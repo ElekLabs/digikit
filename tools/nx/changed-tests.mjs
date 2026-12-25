@@ -1,12 +1,13 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
 // 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level changed`: the `test` level) against DIGI_GATE_BASE (default origin/main).
 // 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
-//    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command; what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
+//    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command (10 or more: no command, they are the gate's); what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEVICE_RUN_LIMIT } from './device-ready.mjs';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
 import { stopOnGateError } from './gate-context.mjs';
@@ -93,6 +94,7 @@ export const devicePlan = ({
   const { deviceRuns, problems } = preflight(pairs.map(idOf), configsOf(projects), facts);
   return {
     now: now.length ? commandOf(now, projects) : '',
+    nowRuns: now.filter((p) => p.target.startsWith('test-device')).length,
     merge: {
       deviceRuns: later.filter((p) => p.project !== DEVICE_CHECK_BASIC.project).map(idOf),
       basicCheck: later.some((p) => p.project === DEVICE_CHECK_BASIC.project),
@@ -121,9 +123,13 @@ export const planLines = (plan) => {
   return [
     `test:changed: rig preflight: ${plan.deviceRuns.length} device runs, ${plan.problems.length} problems`,
     ...plan.problems.map((p) => `  ${problemLine(p)}`),
-    ...(plan.now
-      ? ['test:changed: device proof now (primary device):', `  ${plan.now}`]
-      : ['test:changed: no primary-device test selected']),
+    ...(plan.nowRuns >= DEVICE_RUN_LIMIT
+      ? [
+          `test:changed: ${plan.nowRuns} device runs: they run once at the end with \`mise run test:all\`, when the PR is up to date and CI is green; name single tests meanwhile`,
+        ]
+      : plan.now
+        ? ['test:changed: device proof now (primary device):', `  ${plan.now}`]
+        : ['test:changed: no primary-device test selected']),
     ...(extra.length ? [`test:changed: at merge, the gate also runs: ${extra.join(' and ')}`] : []),
     ...(plan.integration === null
       ? [
