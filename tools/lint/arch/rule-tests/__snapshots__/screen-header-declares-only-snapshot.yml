@@ -1,0 +1,34 @@
+id: screen-header-declares-only
+snapshots:
+  "#define X_STATUS(x) dk_project_status()\n":
+    labels:
+      - source: |
+          #define X_STATUS(x) dk_project_status()
+        style: primary
+        start: 0
+        end: 40
+      - source: dk_project_status()
+        style: secondary
+        start: 20
+        end: 39
+  "#define X_TRACK active_track()\n":
+    labels:
+      - source: |
+          #define X_TRACK active_track()
+        style: primary
+        start: 0
+        end: 31
+      - source: active_track()
+        style: secondary
+        start: 16
+        end: 30
+  "static inline uint32_t x_track(void)\n{\n    return active_track();\n}\n":
+    labels:
+      - source: |-
+          static inline uint32_t x_track(void)
+          {
+              return active_track();
+          }
+        style: primary
+        start: 0
+        end: 67

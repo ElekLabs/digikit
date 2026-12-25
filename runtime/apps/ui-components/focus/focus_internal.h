@@ -1,6 +1,6 @@
 /* core/ui-components: what the focus connectors of the package read of a focus (package-internal: none of these is an import of a module). The files that include this header are the focus layer
    of the package (focus_list.c, plain_list.c, focus_panel.c, focus_scroll_page.c, chooser_view.c): they read the cursor, the window and the scroll position of the module's focus and call the drawing
-   components with them. They are listed in tools/nx/layercheck/ui-layers.mjs. */
+   components with them. The folder is the controls layer of tools/lint/ui-layers/map.mjs. */
 #ifndef DK_UI_COMPONENTS_FOCUS_INTERNAL_H
 #define DK_UI_COMPONENTS_FOCUS_INTERNAL_H
 #include "../src/ui_components.h"

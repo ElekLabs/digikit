@@ -248,4 +248,9 @@ order = [
     "dk_sample_slot_info_line",
     "dk_sample_file_info_count",
     "dk_sample_file_info_line",
+    "dk_project_part_register",
+    "dk_project_part_bytes",
+    "dk_project_part_splice",
+    "dk_project_part_reserve",
+    "dk_focus_cells_pages",
 ]

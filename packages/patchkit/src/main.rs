@@ -499,6 +499,7 @@ fn run(a: Args) -> Result<()> {
                 files.extend(patchkit::chaingen::generate(&a.root)?);
                 files.extend(patchkit::exportgen::generate(&a.root)?);
                 files.extend(patchkit::hookgen::generate(&a.root)?);
+                files.extend(patchkit::versiongen::generate(&a.root)?);
                 let emitted: Vec<String> = files.iter().map(|(rel, _)| rel.clone()).collect();
                 for (rel, text) in files {
                     emit(a.root.join(rel), text)?;

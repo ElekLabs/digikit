@@ -1,7 +1,7 @@
 //! The voice rows of the collected machines: their declared ranges and whether a module has one.
 use super::*;
-use crate::type_numbers;
-use crate::voices::dsp;
+use crate::type_numbers::TypeNumbers;
+use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
 
@@ -57,8 +57,10 @@ pub fn voice_declared(b: &Build, p: &Profile, plan: &Plan, m: usize) -> ([u32; 8
 }
 
 /// Does module record `rec` have a voice row for machine `m` of the collection? Its type is the number the sticky assignment gave the machine's key.
-pub(super) unsafe fn voices<C: CoreApi>(
+pub(super) unsafe fn machines_with_rows<C: CoreApi>(
     core: &C,
+    numbers: &TypeNumbers,
+    voices: &Voices,
     rec: usize,
     b: &Build,
     keys: &KeysCopy,
@@ -66,8 +68,8 @@ pub(super) unsafe fn voices<C: CoreApi>(
     let mut voice = [false; MAX_M];
     let mut m = 0;
     while m < b.nm {
-        let t = type_numbers::resolve(core, machine_key(keys, &b.machines[m]));
-        voice[m] = dsp::voice_row(core, rec, t).is_some();
+        let t = numbers.resolve(core, machine_key(keys, &b.machines[m]));
+        voice[m] = voices.row_of(rec, t).is_some();
         m += 1;
     }
     voice

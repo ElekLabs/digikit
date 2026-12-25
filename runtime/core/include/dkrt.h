@@ -211,44 +211,22 @@
 #define DKRT_HOST_PACKAGE_LO 4
 /* One past the last byte of that block. */
 #define DKRT_HOST_PACKAGE_HI 5
-/* DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes). */
-#define DKRT_HOST_MENU_LOAD 6
-/* DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD. */
-#define DKRT_HOST_MENU_LOAD_N 7
 /* DK_POPUP of the DIGIKIT menu: the title of the last dialog the menu opened. */
 #define DKRT_HOST_MENU_POPUP 8
 /* DK_POPUP_TEXT of the DIGIKIT menu: the text of the last dialog the menu opened. */
 #define DKRT_HOST_MENU_POPUP_TEXT 9
 /* DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened. */
 #define DKRT_HOST_MENU_POPUPS 10
-/* DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes). */
-#define DKRT_HOST_MENU_ABOUT 11
-/* DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT. */
-#define DKRT_HOST_MENU_ABOUT_N 12
-/* DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes). */
-#define DKRT_HOST_MENU_PANEL 13
-/* DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL. */
-#define DKRT_HOST_MENU_PANEL_N 14
-/* DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes). */
-#define DKRT_HOST_MENU_MEM 15
-/* DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM. */
-#define DKRT_HOST_MENU_MEM_N 16
-/* TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row. */
+/* The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows. */
 #define DKRT_HOST_MENU_TICK 17
-/* DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran. */
-#define DKRT_HOST_MENU_APPLIES 21
-/* LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads. */
+/* What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order. */
 #define DKRT_HOST_MENU_LOADED 24
-/* DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes). */
-#define DKRT_HOST_MENU_LINES 25
 /* DK_REDRAWS of the DIGIKIT menu: how many times the HEALTH page redrew. */
 #define DKRT_HOST_MENU_REDRAWS 26
 /* DK_POLLS of the DIGIKIT menu: how many times the HEALTH page polled the runtime. */
 #define DKRT_HOST_MENU_POLLS 27
 /* DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read. */
 #define DKRT_HOST_MENU_HEALTH 28
-/* DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4). */
-#define DKRT_HOST_MENU_HEALTH_MENU 29
 /* DKRT_DSP_RANGES: the DSP loader's ranges per record of the loader: `mod_off[REC_MAX]` then `mod_len[REC_MAX]`, words (the loads that wait follow; no tool reads them). */
 #define DKRT_HOST_DSP_RANGES 30
 #define DKRT_HOST_COUNT 31
@@ -846,6 +824,9 @@ int32_t dkrt_fx(uint32_t index, DkrtFx *out);
 
 /* Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call. */
 int32_t dkrt_service_query(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
+
+/* Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was. */
+int32_t dkrt_service_command(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
 
 /* CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most. */
 void dkrt_health(DkrtHealth *out);

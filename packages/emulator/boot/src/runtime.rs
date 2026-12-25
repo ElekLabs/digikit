@@ -2219,6 +2219,11 @@ impl Emulator {
         self.held_masks.iter().any(|&mask| mask != 0)
     }
 
+    /// The panel code of NO on this device (its key table), for the press that closes a boot dialog.
+    pub fn no_button(&self) -> Result<u8, String> {
+        self.panel.no_button()
+    }
+
     pub fn button(&mut self, code: u8, down: bool) -> Result<(), String> {
         let (channel, bit) = self.panel.button(code).ok_or("unknown panel button code")?;
         let old = self.held_masks[channel as usize];

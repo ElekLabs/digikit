@@ -202,6 +202,7 @@
         "page_rows": 16,
         "param_rows": 48,
         "safe_key": 19,
+        "sample_clients": 2,
         "sample_path_max": 151,
         "send_rows": 2,
         "send_slots": 1,
@@ -232,6 +233,7 @@
         "page_rows": 0,
         "param_rows": 32,
         "safe_key": 19,
+        "sample_clients": 2,
         "sample_path_max": 254,
         "send_rows": 2,
         "send_slots": 2,
@@ -259,6 +261,7 @@
         "page_rows": 0,
         "param_rows": 0,
         "safe_key": 39,
+        "sample_clients": 4,
         "sample_path_max": 151,
         "send_rows": 0,
         "send_slots": 0,
@@ -536,12 +539,26 @@
       "pools": [],
       "records": [],
       "service": "project",
-      "version": "0.13.7"
+      "version": "0.13.8"
     },
     {
       "hash": "0x5c26f3bc",
       "manifest": "services/samples/dks/module.toml",
-      "pools": [],
+      "pools": [
+        {
+          "aggregate": "sum",
+          "draws_from": null,
+          "hash": "0x70cc3f97",
+          "id": "samples.clients",
+          "label": "SMPL",
+          "limit": "device:sample_clients",
+          "limit_kind": "budget",
+          "name": "clients",
+          "scale": null,
+          "title": "modules that play samples",
+          "unit": "modules"
+        }
+      ],
       "records": [],
       "service": "samples",
       "version": "0.8.4"
@@ -560,7 +577,7 @@
       "pools": [],
       "records": [],
       "service": "shortcuts",
-      "version": "0.12.0"
+      "version": "0.13.0"
     }
   ],
   "tables": [

@@ -40,6 +40,7 @@ mod platform_tables;
 mod processor;
 mod provider_sites;
 mod relay;
+mod sample_clients;
 mod settings_page;
 mod workbench;
 
@@ -1130,7 +1131,20 @@ pub(super) unsafe fn planned(
     modules: &[&Fixture],
     services: &[Fixture],
 ) -> (Boot, Plan) {
-    let files = card_of(dev, modules, services);
+    planned_over(dev, image, modules, card_of(dev, modules, services))
+}
+
+/// [`planned`] over the card `files` of `card_of`, as a case may have changed them.
+unsafe fn planned_over(
+    dev: Dev,
+    image: &Image,
+    modules: &[&Fixture],
+    files: Vec<(String, Vec<u8>)>,
+) -> (Boot, Plan) {
+    let captured: Vec<Vec<u8>> = files[..modules.len()]
+        .iter()
+        .map(|(_, bytes)| bytes.clone())
+        .collect();
     let p = image.platform(dev);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
@@ -1144,8 +1158,8 @@ pub(super) unsafe fn planned(
         },
     );
     l.reset_plan();
-    for (k, m) in modules.iter().enumerate() {
-        l.capture(k, &packed(dev, m.leaf, "dkm", m.nx));
+    for (k, file) in captured.iter().enumerate() {
+        l.capture(k, file);
     }
     l.find_providers(modules.len());
     let np = l.found.n;
@@ -1663,6 +1677,50 @@ fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
             }
             let _ = clean_state();
         }
+    }
+}
+
+/// The fx service keeps the module fx values in the project through the project service's calls, so `fx.dks` hard-needs `project.dks`: a card that has the fx service file and no project service
+/// file refuses the effect, and the refusal names a service that is missing; with both files the effect loads (the service of a service is staged by the card preparation, which follows the needs
+/// of services).
+#[test]
+fn an_effect_is_refused_when_the_card_has_fx_and_not_the_project_service_it_needs() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let without: std::vec::Vec<Fixture> = SERVICES
+            .iter()
+            .filter(|f| f.leaf != "project")
+            .map(|f| Fixture {
+                leaf: f.leaf,
+                nx: f.nx,
+            })
+            .collect();
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &without);
+            let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
+            assert_ne!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: the effect needs fx, which needs the project service the card does not hold",
+                dev.name
+            );
+            assert!(
+                matches!(
+                    run.verdict(0),
+                    Verdict::Refused(Reason::NeedMissing(h))
+                        if h == name_hash("fx") || h == name_hash("project")
+                ),
+                "{}: {:?}",
+                dev.name,
+                run.verdict(0)
+            );
+        }
+        let _ = clean_state();
+        unsafe {
+            fits(*dev, "emulator", &[&FX_GAIN], &["fx", "project"]);
+        }
+        let _ = clean_state();
     }
 }
 
@@ -2375,10 +2433,10 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
                     .is_some_and(|s| s.flags & dkheader::FLAG_ABSENT == 0)
             })
             .count();
-        assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
-        assert_eq!(present, 5, "{}: every hook has a site", dev.name);
-        // the functions the service gives modules: current, status, list, get, modules, settings, read
-        assert_eq!(keys.count(tag::EXPORTS), 7, "{}", dev.name);
+        assert_eq!(keys.count(tag::HOOKS), 6, "{}", dev.name);
+        assert_eq!(present, 6, "{}: every hook has a site", dev.name);
+        // the functions the service gives modules: current, status, list, get, modules, settings, read, and the four of the record part
+        assert_eq!(keys.count(tag::EXPORTS), 11, "{}", dev.name);
     }
 }
 
@@ -4633,6 +4691,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
                 "voice_rows",
                 "voice_cost",
             ],
+            "samples" => &["clients"],
             _ => &[],
         }
     };

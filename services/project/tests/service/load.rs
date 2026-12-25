@@ -34,7 +34,7 @@ fn a_project_without_a_file_loads_empty_with_no_toast_no_write_and_no_delete() {
 #[test]
 fn a_file_with_the_stamp_of_the_slot_is_installed_and_the_loaded_event_follows_the_data() {
     let mut r = Rig::new();
-    r.rec(12, b"MY SONG", 0x1234_5678);
+    r.rec_live(12, b"MY SONG", 0x1234_5678);
     r.f().store.insert(
         path(12, b"MY SONG"),
         file_bytes(
@@ -53,7 +53,7 @@ fn a_file_with_the_stamp_of_the_slot_is_installed_and_the_loaded_event_follows_t
     assert_eq!(r.p.status(), ST_FILE);
     assert!(
         r.f().ops.is_empty(),
-        "a load of a file with the right name writes nothing"
+        "a load writes nothing when the live stamp is the file's"
     );
 }
 

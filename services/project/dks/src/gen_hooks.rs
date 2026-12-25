@@ -8,6 +8,12 @@ extern "C" {
 pub extern "C" fn project_hook_slot() {}
 #[cfg(target_arch = "m68k")]
 extern "C" {
+    pub fn project_hook_start();
+}
+#[cfg(not(target_arch = "m68k"))]
+pub extern "C" fn project_hook_start() {}
+#[cfg(target_arch = "m68k")]
+extern "C" {
     pub fn project_hook_save();
 }
 #[cfg(not(target_arch = "m68k"))]
@@ -32,11 +38,15 @@ extern "C" {
 pub extern "C" fn project_hook_paste() {}
 /// The hooks of the service as `init` declares them: the hash of the site's name and the entry.
 #[inline(always)]
-pub fn hook_words() -> [(u32, *const u8); 5] {
+pub fn hook_words() -> [(u32, *const u8); 6] {
     [
         (
             dkrt_svc_rt::name_hash("cf.project.hook.slot_set"),
             project_hook_slot as *const () as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("cf.project.hook.save_entry"),
+            project_hook_start as *const () as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("cf.project.hook.save_exit"),

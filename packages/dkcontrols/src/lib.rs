@@ -64,7 +64,7 @@ pub use control_event::ControlEvent;
 pub use dialog_action::{DialogAction, DialogStep};
 pub use dialog_result::DialogResult;
 pub use event_flags::EventFlags;
-pub use feel::{curve_of_feel, FEEL_CHOICE, FEEL_DETENT, FEEL_SWITCH};
+pub use feel::{curve_of_feel, FEEL_STEPPED};
 pub use focus::{Focus, FOCUS_CAPACITY, FOCUS_TEXTS, FOCUS_WORDS};
 pub use focus_error::FocusError;
 pub use frame_window::FrameWindow;

@@ -2,7 +2,7 @@ import { encoder } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
-import { bits, mainPage, openPages, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { bits, mainPage, masterEffectPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
@@ -41,7 +41,7 @@ for (const device of DEVICES) {
       requireAudible: false,
     });
 
-    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a kit round trip restores both', async () => {
+    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a loaded kit gets the defaults', async () => {
       const { fixture, plan, profile, artifacts, slots } = context;
       let runtime = fixture.runtime;
       const row = async () => (await rows(runtime.session, plan, slots))[0]!;
@@ -70,8 +70,7 @@ for (const device of DEVICES) {
 
       // Master route: the signed values and the PCM.
       await boot('master', [BIPOLAR]);
-      await openPages(runtime);
-      for (let i = 0; i < 3; i++) await runtime.ui.tap('DOWN', { until: { drained: true } });
+      await masterEffectPage(runtime);
       await runtime.ui.wait({ ms: 600, why: NO_PAGE_STATE });
       await shot(runtime.session, artifacts, 'gbp-page-default');
       const kit = pageKit(runtime, profile);
@@ -83,7 +82,7 @@ for (const device of DEVICES) {
 
       // The MIX endpoints: approach, sixty fast events, settle.
       const endpoint = async (near: number, direction: number, target: number, tag: string) => {
-        await ui.fxPage(3);
+        await ui.fxPage(0);
         await kit.setRaw('LEVEL', 7, near);
         for (let i = 0; i < 60; i++) {
           await runtime.session.client.inputTurn(encoder('LEVEL'), direction * 8);
@@ -102,7 +101,7 @@ for (const device of DEVICES) {
       };
       const bias: Record<string, number> = {};
       const turn = async (raw: number, tag: string) => {
-        await ui.fxPage(3);
+        await ui.fxPage(0);
         const got = await kit.setRaw('ENC A', 0, raw);
         const value = biasFloat(got);
         await rowIs('the SHIFT word follows the knob', (r) => r[4] === bits(value));
@@ -117,7 +116,7 @@ for (const device of DEVICES) {
       await mainPage(runtime);
       await endpoint(0x7000, 1, 0x7f00, 'gbp-page-mix-top');
       await mainPage(runtime);
-      await ui.fxPage(3);
+      await ui.fxPage(0);
       const halfRaw = await kit.setRaw('LEVEL', 7, 0x4000);
       await rowIs('the MIX word follows the knob', (r) => Math.abs(floatWord(r[13]!) - halfRaw / 0x7f00) < 1e-4);
       expect(Math.abs(floatWord((await row())[13]!) - halfRaw / 0x7f00)).toBeLessThan(1e-4);
@@ -129,16 +128,18 @@ for (const device of DEVICES) {
       const saved = [await kit.raw(0), await kit.raw(7)];
       await mainPage(runtime);
       await ui.saveKit(2, 'gbp');
-      await ui.fxPage(3);
+      await ui.fxPage(0);
       await kit.setRaw('ENC A', 0, 0x6800);
       await mainPage(runtime);
       const upRaw = await kit.raw(0);
       const loaded = await ui.loadKit(2, 'gbp');
       record(artifacts, 'gbp-load-observations', loaded);
-      expect([await kit.raw(0), await kit.raw(7)]).toEqual(saved);
+      // a kit file holds no module values and the project was not saved: the loaded kit gets the defaults, not the values it was saved with
+      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+      expect(saved[0]).not.toBe(0x4000);
       expect(upRaw).not.toBe(saved[0]);
-      expect(await words()).toEqual([bits(bias.down!), bits(1)]);
-      await ui.fxPage(3);
+      expect(await words()).toEqual([0, bits(1)]);
+      await ui.fxPage(0);
       await runtime.ui.wait({ ms: 300, why: NO_PAGE_STATE });
       await shot(runtime.session, artifacts, 'gbp-page-loaded');
       await mainPage(runtime);

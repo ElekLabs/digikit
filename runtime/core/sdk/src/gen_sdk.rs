@@ -2,6 +2,8 @@
 
 #[path = "gen_sdk/shared/api.rs"]
 pub mod api;
+#[path = "gen_sdk/ui/focus.rs"]
+pub mod focus;
 #[path = "gen_sdk/shared/keys.rs"]
 pub mod keys;
 #[path = "gen_sdk/ui/knob_box.rs"]
@@ -26,6 +28,8 @@ pub mod rows;
 mod runtime_version;
 #[path = "gen_sdk/sample/sample_pool.rs"]
 pub mod sample_pool;
+#[path = "gen_sdk/shared/service_versions.rs"]
+pub mod service_versions;
 #[path = "gen_sdk/settings/settings.rs"]
 pub mod settings;
 #[path = "gen_sdk/shortcuts/shortcuts.rs"]

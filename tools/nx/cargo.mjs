@@ -4,6 +4,7 @@
 // through tools/nx/rust-env.mjs uncached.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DependencyType } from '@nx/devkit';
 import {
   BUILD_DEP_OUTPUTS,
@@ -15,6 +16,7 @@ import {
 import { deviceImageTargets } from './device-image-targets.mjs';
 import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
+import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
 import { hasRustTests } from './test-source.mjs';
 import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
@@ -363,6 +365,7 @@ const NO_TESTS = new Set([
   'patchkit-src-id',
   'patchkit-wasm',
   'dkstories', // its checks are the story goldens (test-host)
+  'dkrt-focus-host', // a test host: its users' tests are its tests
   'dkrt-ui-views', // its tests are host/tests/views.rs of dkui-host, which runs the pool through the C harness
 ]);
 
@@ -399,6 +402,30 @@ const CC_ENV = [
   'MACOSX_DEPLOYMENT_TARGET',
 ].map((env) => ({ env }));
 
+// The files a crate under services/ reads besides its own sources and dependencies; a crate with none has no line.
+const SERVICE_READS = {
+  // Read no firmware, generated core or out/ data (checked with firmware/, out/ and dist/ absent). The extra inputs are the files
+  // compiled in or read at run time outside the crate.
+  'dkrt-svc-project': ['{workspaceRoot}/runtime/core/vectors/dkp-vectors.json'],
+  'dkrt-svc-machines': [
+    ...FIXTURE_SOURCE['dkrt-svc-machines'],
+    '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
+    '{workspaceRoot}/tests/fixtures/records/lowered.golden',
+    '{workspaceRoot}/sdk/tests/canvas/*', // canvas conformance: the case table and the contract text, `#[path]` and `include_str!`
+    '{workspaceRoot}/sdk/include/dk/platform/input_event.h', // input_event tests: the header against the Rust layout
+  ],
+  'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
+  'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
+  'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
+  // the surface the host contract stands for: an edit to its declaration runs it
+  'dkrt-svc-sequencer': [
+    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    '{workspaceRoot}/sdk/decl/services/sequencer.toml',
+  ],
+  'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
+};
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
+
 // Crates whose tests read no firmware, generated core or out/ data; their rust-tests are cached.
 // Extra inputs are files compiled in (include_str!). Check with `node tools/nx/cargo-depfiles.mjs` after a run.
 export const HERMETIC = {
@@ -419,7 +446,10 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
-  'dkrt-menu-list': ['{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_browser.h'], // a test compares the header's DKM_INPUT_* values
+  'dkrt-menu-list': [
+    '{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_{apply,browser,pages,row,scan}.h',
+    '{workspaceRoot}/runtime/core/include/dkrt.h',
+  ], // tests compare the headers' numbers
   'dkrt-tables': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
@@ -428,27 +458,6 @@ export const HERMETIC = {
   'sharc-rt': [],
   dkmidi: [],
   dkbulk: [],
-  // Read no firmware, generated core or out/ data (checked with firmware/, out/ and dist/ absent). The extra inputs are the files
-  // compiled in or read at run time outside the crate.
-  'dkrt-svc-project': ['{workspaceRoot}/runtime/core/vectors/dkp-vectors.json'],
-  'dkrt-svc-machines': [
-    ...FIXTURE_SOURCE['dkrt-svc-machines'],
-    '{workspaceRoot}/tests/fixtures/modules/native-page/src/frame-layout.h',
-    '{workspaceRoot}/tests/fixtures/records/lowered.golden',
-    '{workspaceRoot}/sdk/tests/canvas/*', // canvas conformance: the case table and the contract text, `#[path]` and `include_str!`
-    '{workspaceRoot}/sdk/include/dk/platform/input_event.h', // input_event tests: the header against the Rust layout
-  ],
-  'dkrt-svc-fx': [...FIXTURE_SOURCE['dkrt-svc-fx'], '{workspaceRoot}/tests/fixtures/records/lowered.golden'],
-  'dkrt-svc-lfo': FIXTURE_SOURCE['dkrt-svc-lfo'],
-  'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
-  // the surface the host contract stands for: an edit to its declaration runs it
-  'dkrt-svc-sequencer': [
-    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
-    '{workspaceRoot}/sdk/decl/services/sequencer.toml',
-  ],
-  'dkrt-svc-samples': [],
-  'dkrt-svc-rows': [],
-  'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
   'dkrt-abi': [
     // playhead tests: `include_str!`, the Rust constants against the C and DSP ones
     '{workspaceRoot}/sdk/include/dk/host/playhead.h',
@@ -458,6 +467,8 @@ export const HERMETIC = {
   ],
   'dkrt-link': [],
   'dkrt-svc-rt': [],
+  // every crate under services/
+  ...Object.fromEntries(serviceCrates(REPO).map((name) => [name, SERVICE_READS[name] ?? []])),
   'dkrt-test-support': CC_ENV,
   // build.rs compiles tests/c/*.c against these headers and sources.
   'dkui-host': [
@@ -808,7 +819,8 @@ export const createNodesV2 = [
       });
       // `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact). The groups are the ones tools/nx/wasm.mjs builds
       // for the browser (tools/nx/wasm-crates.mjs), each in ONE cargo call as there, so the crates they share resolve one feature set
-      // and compile once; `dkcontrols` is checked by tools/nx/check-focus-words.mjs (lint). The target dir is the one of that build
+      // and compile once. `dkcontrols` has a check of its own: a `const` assert of its focus.rs compares `FOCUS_WORDS` with the size of `Focus` on a 32-bit target,
+      // which a 64-bit host build cannot see. The target dir is the one of that build
       // (rust-env.mjs without --gen), so a build and a check share the compiled dependencies. Nothing here links the generated core:
       // digi-wasm-core is checked without the features `sharc` and `fast-wasm` of its coupled build (they link the generated SHARC core,
       // which CI lacks), so the code behind them stays unchecked here.
@@ -841,6 +853,7 @@ export const createNodesV2 = [
         [WASM_PATCHKIT_GROUP[0]]: WASM_PATCHKIT_GROUP,
         [WASM_DKPROF_GROUP[0]]: WASM_DKPROF_GROUP,
         [WASM_CORE]: [WASM_CORE],
+        dkcontrols: ['dkcontrols'],
       };
       const projects = {};
       for (const root of workspaceMembers(ctx.workspaceRoot)) {

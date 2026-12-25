@@ -2,7 +2,7 @@
   "fixed": {
     "modules/machine/digikit/shot/tests/shot-dn2-support.ts": 1,
     "modules/machine/digikit/shot/tests/shot-dsp-link.device.test.ts": 2,
-    "modules/machine/digikit/shot/tests/shot-picker.device.test.ts": 14,
+    "modules/machine/digikit/shot/tests/shot-picker.device.test.ts": 6,
     "modules/machine/digikit/shot/tests/shot-pool-unload.device.test.ts": 1,
     "modules/machine/digikit/shot/tests/shot-stereo-audio.device.test.ts": 3,
     "modules/machine/digikit/shot/tests/shot-support.ts": 5,
@@ -10,7 +10,6 @@
     "modules/machine/digikit/shot/tests/syntakt/peer-store-sample.device.test.ts": 3,
     "modules/machine/digikit/shot/tests/syntakt/second-page-rig.ts": 1,
     "modules/machine/digikit/shot/tests/syntakt/second-page.device.test.ts": 1,
-    "modules/tool/digikit/debug/tests/debug-module.device.test.ts": 3,
     "modules/tool/digikit/remote/tests/remote-input.device.test.ts": 1,
     "modules/tool/digikit/usb-fast/tests/usb-fast-mode.device.test.ts": 3,
     "modules/tool/digikit/usb-fast/tests/usb-fast-support.ts": 3,
@@ -44,7 +43,7 @@
     "runtime/platform/usb-bulk-audio/tests/usb-bulk-audio.device.test.ts": 3,
     "runtime/platform/usb-bulk/tests/usb-bulk.device.test.ts": 22,
     "services/fx/tests/pages/effect-pages-suite.ts": 4,
-    "services/fx/tests/pages/kit-persistence.device.test.ts": 16,
+    "services/fx/tests/pages/kit-persistence.device.test.ts": 8,
     "services/fx/tests/pages/signed-knob.device.test.ts": 3,
     "services/fx/tests/routes/route-persistence.device.test.ts": 2,
     "services/fx/tests/send/second-send-effect.device.test.ts": 3,
@@ -62,8 +61,8 @@
     "tests/regression/runtime/card-rig.ts": 3,
     "tests/regression/runtime/debug-kit.ts": 2,
     "tests/regression/runtime/flows/menu.ts": 2,
-    "tests/regression/runtime/fx-kit-ui.ts": 9,
-    "tests/regression/runtime/fx-pages-ui.ts": 9,
+    "tests/regression/runtime/fx-kit-ui.ts": 7,
+    "tests/regression/runtime/fx-pages-ui.ts": 8,
     "tests/regression/runtime/fx-routing-ui.ts": 1,
     "tests/regression/runtime/fx-track-ui.ts": 9,
     "tests/regression/runtime/guest-mailbox.ts": 1,
@@ -72,7 +71,7 @@
     "tests/regression/runtime/note-capture.ts": 1,
     "tests/regression/runtime/panel-ops.ts": 1,
     "tests/regression/runtime/panel-project.ts": 8,
-    "tests/regression/runtime/project-menus.ts": 15,
+    "tests/regression/runtime/project-menus.ts": 16,
     "tests/regression/runtime/runtime-menu.ts": 1
   }
 }

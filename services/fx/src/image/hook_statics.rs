@@ -14,18 +14,8 @@ pub static mut DKRT_FXP_ROWS: [u8; ROW_BYTES * MAX_FX] = [0; ROW_BYTES * MAX_FX]
 pub static mut DKRT_FXP_EMPTY: Aligned16 = Aligned16([0; 16]);
 #[no_mangle]
 pub static mut DKRT_FXP_SEND_ROW: [u8; ROW_BYTES] = [0; ROW_BYTES];
-/// The count cell of the track FX key's list (0: the stock list; 2: the send page follows).
-#[no_mangle]
-pub static mut DKRT_FXP_SEND_COUNT: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_KEY_LIST: [u32; 2] = [0; 2];
 #[no_mangle]
 pub static mut DKRT_FXP_NSOUND: u32 = 0;
-/// The list of page numbers the FX view gets, and its count cell (0: the stock list).
-#[no_mangle]
-pub static mut DKRT_FXP_LIST_BUF: [u32; LIST_WORDS] = [0; LIST_WORDS];
-#[no_mangle]
-pub static mut DKRT_FXP_COUNT: u32 = 0;
 /// The effect ID of each row and the default raw values (halfwords), written when an effect is registered.
 #[no_mangle]
 pub static mut DKRT_FXP_IDS: [u16; IDS_MAX] = [0; IDS_MAX];
@@ -37,15 +27,10 @@ pub static mut DKRT_FXP_LAST_LOAD: u32 = 0;
 #[no_mangle]
 pub static mut DKRT_FXP_NLOAD: u32 = 0;
 #[no_mangle]
-pub static mut DKRT_FXP_NSAVE: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_LAST_SAVE: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_LOAD_SRC: u32 = 0;
-#[no_mangle]
-pub static mut DKRT_FXP_SAVE_DST: u32 = 0;
-#[no_mangle]
 pub static mut DKRT_FXP_NINIT: u32 = 0;
+/// The kits the stock loader ran on since the fx pass last looked: bit `k` of the 17 bytes is kit `k` (0 to 128). The loader hook sets a bit, `Knobs` takes the set (`knobs/kits_loaded.rs`).
+#[no_mangle]
+pub static mut DKRT_FXP_KITS: [u8; 17] = [0; 17];
 
 /// Four-byte alignment for a buffer that `make_rep` writes in words.
 #[repr(C, align(4))]

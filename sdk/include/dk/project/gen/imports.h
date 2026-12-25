@@ -119,4 +119,83 @@ int32_t dk_project_settings(uint32_t slot, const uint8_t *module_id, uint32_t id
  */
 int32_t dk_project_read(uint32_t slot, uint32_t version, uint32_t offset, uint8_t *out, uint32_t max, uint32_t *total);
 
+/**
+ * Registers the record part of the calling service. A part is a block of bytes in the `.dkp` file
+ * of the current project. The project service calls `fn` in the UI task, as the service that
+ * registered. It calls `fn` with event 0 after a project image became current: a load, a restart, a
+ * clear, a new project or no project. It also calls `fn` with event 0 one time after this call,
+ * when a project is current. It calls `fn` with event 1 before a stock save takes the image of the
+ * project. Then the part brings its bytes up to date. It does not call `fn` with event 1 for a save
+ * that is dropped. A repeat of an event must be safe. When `fn` returns DK_E_NOT_FOUND, the
+ * registration ends. The service ignores all other values and does not repeat the call. Call this
+ * function from the `init` or the tick of a service. The registration ends when the service
+ * unloads. The bytes stay in the image and the next save writes them. A reload of the project
+ * service also reloads the services that use it, so register again in `init`. The project service
+ * holds one part. A second call for the same tag replaces the callback and keeps the reserve. A
+ * call that is due stays due. A current project makes the event 0 due again.
+ *
+ * @param tag the number of the section in the file, 3 or more
+ * @param fn receives the events
+ * @param arg the pointer that `fn` gets
+ * @return 0, or a negative error. DK_E_FORMAT: `fn` is NULL. DK_E_RANGE: `tag` is below 3.
+ * DK_E_CONTEXT: no module code runs. DK_E_BUSY: the project service is busy, so call again.
+ * DK_E_BUSY also means that another tag is registered. That tag stays until its service unloads.
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_register(uint32_t tag, dk_project_part_fn *fn, void *arg);
+
+/**
+ * Gives the bytes of part `tag` in the image of the current project. It does not copy them. The
+ * pointer is valid only until the next call into the project service. When you get it in `fn`, it
+ * is also valid only until `fn` returns. The address can be odd, so read the data one byte at a
+ * time.
+ *
+ * @param tag the tag of the registered part
+ * @param out receives the address of the bytes; not written when the part is empty
+ * @return the number of bytes, 0 when the image holds none, or a negative error. DK_E_NOT_FOUND:
+ * `tag` is not registered. DK_E_SET_OFF: no project is current. DK_E_RANGE: `out` is NULL.
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_bytes(uint32_t tag, const uint8_t **out);
+
+/**
+ * Replaces `remove` bytes at `at` in part `tag` with `insert` bytes. The sections behind the part
+ * move. `out` receives the address of the `insert` bytes. These bytes keep their old values where
+ * the part did not grow. Bytes that the part gained are zero. Fill them in place, and write all of
+ * them before the next call. The pointer is valid only until the next call into the project
+ * service. When you get it in `fn`, it is also valid only until `fn` returns. The address can be
+ * odd, so write the data one byte at a time. The call marks the image as changed, so do not call it
+ * when the part has nothing new. A part of 0 bytes has no section.
+ *
+ * @param tag the tag of the registered part
+ * @param at the position in the part
+ * @param remove the number of bytes to remove
+ * @param insert the number of bytes to insert
+ * @param out receives the address of the inserted bytes
+ * @return 0, or a negative error. DK_E_SET_FULL: the image would be larger than 16 KiB. Nothing
+ * changes. DK_E_RANGE: the range is not in the part, the part would be larger than 65535 bytes, or
+ * `out` is NULL. DK_E_SET_OFF: no project is current. DK_E_NOT_FOUND: `tag` is not registered.
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_splice(uint32_t tag, uint32_t at, uint32_t remove, uint32_t insert, uint8_t **out);
+
+/**
+ * Keeps free space in the 16 KiB image for the part `tag`. The module list and the settings cannot
+ * use this space. A change to them that needs the space returns DK_E_SET_FULL. The calls of
+ * `dk_project_part_splice` for this part can use it. A change that does not make the image larger
+ * always works. The service removes nothing from an image that is already fuller. This call does
+ * not change which calls to `fn` are due. Call it each time the need of the part changes. A repeat
+ * is safe.
+ *
+ * @param tag the tag of the registered part
+ * @param bytes the number of bytes to keep free; 0 keeps none
+ * @return 0, or DK_E_NOT_FOUND when `tag` is not registered.
+ * @since project 0.13.8
+ * @note Context: ui.
+ */
+int32_t dk_project_part_reserve(uint32_t tag, uint32_t bytes);
+
 #endif /* DK_GEN_IMPORTS_PROJECT_H */

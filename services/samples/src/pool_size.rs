@@ -1,7 +1,7 @@
 //! The sizes of the module pools: how many client slots and entries each backing has.
 
-/// Client slots of the standard backing.
-pub(crate) const CLIENTS: usize = 2;
+/// Client slots of the standard backing (`[limits] sample_clients` of the device files, the limit of the pool `samples.clients` there).
+pub(crate) const CLIENTS: usize = dkrt_abi::profiles::CARD_SAMPLE_CLIENTS_MAX;
 /// Entries of each client.
 pub(crate) const ENTRIES: usize = 16;
 

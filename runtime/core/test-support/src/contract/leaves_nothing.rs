@@ -33,6 +33,7 @@ pub fn another_module_is_untouched<S: Subject>(f: &Fixture) {
     l.unload(0);
     let lost = b_alone.lost_in(
         &l.snapshot(),
+        &|a, v| (f.parked)(&l.core, a, v),
         &|o, v| (f.kept_dsp)(&l.core, o, v),
         &|o, v| (f.rows.kept)(&l.core, o, v),
     );
@@ -222,7 +223,10 @@ pub fn leaves_no_residue<S: Subject>(f: &Fixture) {
         f.name,
         profile(f)
     );
-    if let Err(d) = end_a.same_after_unload(&end_a2, true) {
+    // what a service keeps for a module that left is the module's own
+    let unparked =
+        |s: &Snapshot| s.without_kept(&start, &|a, v| (f.parked)(&l.core, a, v), &|_, _| false);
+    if let Err(d) = unparked(&end_a).same_after_unload(&unparked(&end_a2), true) {
         panic!(
             "{} ({}): what A leaves after its unload differs from what a2 leaves\n{d}",
             f.name,

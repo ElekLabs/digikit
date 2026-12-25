@@ -23,7 +23,7 @@ pub(crate) fn file_bytes(
     dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
     for (k, v) in data {
         let bare = k.strip_prefix(b"test/owner/").unwrap_or(k);
-        dkp::put(&mut i.0, OWNER, bare, v).unwrap();
+        dkp::put(&mut i.0, dkp::Room::whole(), OWNER, bare, v).unwrap();
     }
     dkp::seal(&mut i.0, counter);
     let used = dkp::head_of(&i.0).used as usize;
@@ -32,4 +32,28 @@ pub(crate) fn file_bytes(
 
 pub(crate) fn path(slot: u32, name: &[u8]) -> Vec<u8> {
     store_name::file_path(slot, &n16(name)).as_bytes().to_vec()
+}
+
+/// A project file with record parts: `parts` are (tag, bytes), in order, after the module list and the data.
+pub(crate) fn file_with_parts(
+    slot: u8,
+    name: &[u8],
+    stamp: u32,
+    counter: u32,
+    data: &[(&[u8], &[u8])],
+    parts: &[(u8, &[u8])],
+) -> Vec<u8> {
+    let mut i = Box::new(Image::new());
+    dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
+    for (k, v) in data {
+        let bare = k.strip_prefix(b"test/owner/").unwrap_or(k);
+        dkp::put(&mut i.0, dkp::Room::whole(), OWNER, bare, v).unwrap();
+    }
+    for (tag, bytes) in parts {
+        let window = dkp::part_splice(&mut i.0, *tag, 0, 0, bytes.len()).unwrap();
+        i.0[window].copy_from_slice(bytes);
+    }
+    dkp::seal(&mut i.0, counter);
+    let used = dkp::head_of(&i.0).used as usize;
+    i.0[..used].to_vec()
 }

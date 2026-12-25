@@ -4,10 +4,10 @@
 
 static void track_cell_contract(const dk_canvas *c)
 {
-    static const dk_track_cell cells[4] = {{"1", DK_TRACK_CELL_ON},
-                                           {"2", DK_TRACK_CELL_OFF},
-                                           {0, DK_TRACK_CELL_UNAVAILABLE},
-                                           {0, DK_TRACK_CELL_EMPTY}};
+    static const dk_track_cell cells[4] = {{"1", DK_TRACK_CELL_ON, 0},
+                                           {"2", DK_TRACK_CELL_OFF, 0},
+                                           {0, DK_TRACK_CELL_UNAVAILABLE, 0},
+                                           {0, DK_TRACK_CELL_EMPTY, 0}};
     dk_grid grid = dk_track_grid_style_stock().grid;
     dk_sub_canvas row, box[4];
     grid.cols = 0;

@@ -1,6 +1,6 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
-use crate::service_fixture::{Changed, OwnerGuard, ServiceFixture, Wiring};
+use crate::service_fixture::{Changed, HeldPool, OwnerGuard, ServiceFixture, Wiring};
 use crate::service_hooks::Hooks;
 use crate::service_manifest::device_name;
 use crate::service_manifest::ServiceManifest;
@@ -23,6 +23,8 @@ pub struct ServiceRun {
     pub hooks: Hooks,
     /// The counted pools the fixture says are judged elsewhere, each with its reason (`ServiceFixture::pools_judged_elsewhere`).
     pub judged_elsewhere: &'static [(&'static str, &'static str)],
+    /// The counted pools whose limit the service keeps (`ServiceFixture::pools_held_by_the_service`).
+    pub held: Vec<HeldPool>,
     /// The answers a full table pool gives besides the registry's own, each with its reason (`ServiceFixture::full_pool_answers`).
     pub full_answers: &'static [(&'static str, i32, &'static str)],
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
@@ -43,6 +45,7 @@ impl ServiceRun {
             owner,
             hooks,
             judged_elsewhere: &[],
+            held: Vec::new(),
             full_answers: &[],
             not_applicable: RefCell::new(Vec::new()),
         }
@@ -101,6 +104,7 @@ impl ServiceRun {
             enable: F::enable(),
             parks_rows: F::absent_rows().is_some(),
             kept: kept_of::<F>,
+            parked: parked_of::<F>,
             kept_dsp: kept_dsp_of::<F>,
             rows: F::rows(),
             absent_rows: F::absent_rows(),
@@ -118,6 +122,7 @@ impl ServiceRun {
         let mut run = ServiceRun::new(f, manifest.clone(), Some(wiring.owner), hooks);
         run.judged_elsewhere = F::pools_judged_elsewhere();
         run.full_answers = F::full_pool_answers();
+        run.held = F::pools_held_by_the_service();
         if let Some(why) = nothing {
             run.not_applicable(
                 "a module that differs from A",
@@ -143,6 +148,10 @@ fn image_of<F: ServiceFixture>(core: &mut FakeCore) {
 
 fn kept_of<F: ServiceFixture>(core: &FakeCore, addr: u32, value: u32) -> bool {
     F::kept(core, addr, value).is_some()
+}
+
+fn parked_of<F: ServiceFixture>(core: &FakeCore, addr: u32, value: u32) -> bool {
+    F::parked(core, addr, value).is_some()
 }
 
 fn kept_dsp_of<F: ServiceFixture>(core: &FakeCore, offset: usize, value: u8) -> bool {

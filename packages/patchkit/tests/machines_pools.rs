@@ -11,7 +11,7 @@ fn types_limit_hash() -> u32 {
     let text = std::fs::read_to_string(path).unwrap();
     let manifest: toml::Table = toml::from_str(&text).unwrap();
     let decl: ServiceDecl = manifest["service"].clone().try_into().unwrap();
-    let pools = service_pools::lower("machines", &decl).unwrap();
+    let pools = service_pools::lower("machines", &decl, None).unwrap();
     let types = pools
         .resources
         .iter()

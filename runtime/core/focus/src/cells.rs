@@ -1,5 +1,5 @@
 use crate::Host;
-use dkcontrols::{Cell, CellKind, Cells, TurnCurve};
+use dkcontrols::{curve_of_feel, Cell, CellKind, Cells, TurnCurve};
 
 /// `dk_cell` of focus.h: one cell as the module shows it now.
 #[repr(C)]
@@ -20,10 +20,6 @@ pub struct CCells {
     pub(crate) cell: Option<unsafe extern "C" fn(arg: *mut u8, index: u32, out: *mut CCell)>,
 }
 
-/// `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH` of focus.h: the three digikit feels beside the stock roles (`DK_ROW_*`, below 0x100).
-const FEEL_DETENT: u32 = 0x100;
-const FEEL_CHOICE: u32 = 0x101;
-const FEEL_SWITCH: u32 = 0x102;
 /// A choice has 2 to 16 labels.
 const LABELS: core::ops::RangeInclusive<i32> = 2..=16;
 
@@ -49,16 +45,6 @@ impl BadCell {
         } else {
             ("dk_cell callback", 0)
         }
-    }
-}
-
-/// The turn curve of a feel: the stock role `feel` on `device` (the one feel table the machine rows use), or a digikit feel; `None` for a value that is neither.
-fn curve(device: u32, feel: u32) -> Option<TurnCurve> {
-    match feel {
-        FEEL_DETENT => Some(TurnCurve::detent()),
-        FEEL_CHOICE => Some(TurnCurve::choice(3)),
-        FEEL_SWITCH => Some(TurnCurve::switch()),
-        role => dkcontrols::feel::curve(device, role),
     }
 }
 
@@ -94,7 +80,8 @@ impl<'a> CCellsView<'a> {
             1 => return Err(BadCell::Labels(index)),
             _ => return Err(BadCell::Kind(index)),
         };
-        let curve = curve(self.device, raw.feel).ok_or(BadCell::Feel(index))?;
+        // the one feel table the machine rows use
+        let curve = curve_of_feel(self.device, raw.feel).ok_or(BadCell::Feel(index))?;
         Ok(Cell {
             kind,
             value: raw.value,
@@ -125,7 +112,7 @@ impl Cells for CCellsView<'_> {
         self.read(index).unwrap_or(Cell {
             kind: CellKind::Number { min: 0, max: 0 },
             value: 0,
-            curve: TurnCurve::detent(),
+            curve: TurnCurve::placeholder(),
         })
     }
 }

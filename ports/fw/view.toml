@@ -204,3 +204,81 @@ devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/ui"]
 doc = "The control block vptr of `_Sp_counted_ptr<View*>`, the immediate of `move.l #vptr,(a0)` in `cf.string.fn.shared_ptr.make` (DT2 0x401f1130, DN2 0x401d9ca0): its dispose calls the View's deleting destructor (slot 1). The make_shared (inplace) blocks differ: their dispose calls slot 0 and the block's destroy frees the memory. The offset is that of the 4-byte immediate (the opcode is 2 bytes before it)."
+
+# ---- the page views of the main screen (finding 241): the page lists the fx service makes live ----
+[[value]]
+name = "cf.view.value.main_screen"
+cpu = "cf"
+rule.dt2 = { kind = "cf_literal", hash = "edc2478619f3a8212936e872070f3e9d", offset = 0x5e, len = 4 }
+rule.dn2 = { kind = "cf_literal", hash = "7ea534f7b64d60458a2371cf94fc5b3f", offset = 0x4a, len = 4 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+codegen = false
+doc = "The `MainScreenView *` variable in RAM (0 until the main screen is built), from its getInstance."
+
+[[site]]
+name = "cf.view.site.parameter_page_view.vptr"
+cpu = "cf"
+rule = { kind = "cf_vtable_word", class = "ParameterPageView", slot = 0 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+codegen = false
+doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view."
+
+[[site]]
+name = "cf.view.site.fx_page_view.vptr"
+cpu = "cf"
+rule = { kind = "cf_vtable_word", class = "FxPageView", slot = 0 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+codegen = false
+doc = "Slot 0 of the `FxPageView` vtable: the vptr of the send FX page view."
+
+[[site]]
+name = "cf.view.site.master_page_view.vptr"
+cpu = "cf"
+rule = { kind = "cf_vtable_word", class = "MasterPageView", slot = 0 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+codegen = false
+doc = "Slot 0 of the `MasterPageView` vtable: the vptr of the master page view."
+
+# DT2 and DN2 have these offsets; the Syntakt is not read.
+[[struct]]
+name = "cf.view.struct.ParameterPageViewVtable"
+size = 0x8c
+fields = [{ name = "current_page", off = 0x88, type = "ptr" }]
+mark = "D"
+users = ["core/services/fx"]
+doc = "Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2."
+
+[[struct]]
+name = "cf.view.struct.ParameterPageView"
+size = 0x94
+fields = [
+  { name = "vptr", off = 0x0, type = "ptr" },
+  { name = "pages_begin", off = 0x7c, type = "ptr" },
+  { name = "pages_end", off = 0x80, type = "ptr" },
+  { name = "pages_cap", off = 0x84, type = "ptr" },
+  { name = "page_index", off = 0x90, type = "u32" },
+]
+mark = "D"
+users = ["core/services/fx"]
+doc = "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2 and DN2."
+
+[[struct]]
+name = "cf.view.struct.MainScreenViewPages"
+size = 0x14c
+fields = [
+  { name = "key_view", off = 0x124, type = "ptr" },
+  { name = "fx_view", off = 0x13c, type = "ptr" },
+  { name = "master_view", off = 0x144, type = "ptr" },
+]
+mark = "D"
+users = ["core/services/fx"]
+doc = "`MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2."
+

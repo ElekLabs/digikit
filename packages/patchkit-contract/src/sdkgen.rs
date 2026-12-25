@@ -63,6 +63,8 @@ pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[knob_box] consts`: the public header.
 pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
+/// The numbers of `[focus]`: the data header that <dk/ui/controls/focus.h> includes.
+pub const C_FOCUS_CONSTS_OUT: &str = "sdk/include/dk/ui/gen/focus_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -139,6 +141,7 @@ struct Sdk {
     import: Vec<Import>,
     page: PageToml,
     knob_box: KnobBoxToml,
+    focus: FocusToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -227,6 +230,29 @@ struct PageToml {
     /// Glyphs, display kinds and routes that builders use: written to the public header.
     consts: Vec<MachineConst>,
 }
+/// The numbers of `dk_focus`: `[focus]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusToml {
+    consts: Vec<FocusConst>,
+    /// `dk_component_kind`.
+    kinds: Vec<FocusConst>,
+    /// `dk_focus_action`.
+    actions: Vec<FocusConst>,
+}
+
+/// One number of `[focus]`. It may be below 0 (`DK_FOCUS_NONE`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusConst {
+    name: String,
+    value: i64,
+    doc: String,
+    /// A host build may define the name before the header, so it is a macro and no enumerator.
+    #[serde(default)]
+    host_override: bool,
+}
+
 /// The stock knob box: `[knob_box]` of `sdk/decl`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -410,6 +436,9 @@ struct ServiceDecl {
     /// A test-only service: not in public SDK headers, docs or templates.
     #[serde(default)]
     test: bool,
+    /// The service file's version (`[module] version` of its manifest), packed like the runtime's: set by `with_services`, not in `sdk/decl`.
+    #[serde(skip)]
+    version: u32,
 }
 /// One record kind: its number, the whole record's length (header included) and the service that owns it.
 #[derive(Deserialize)]
@@ -1245,6 +1274,8 @@ struct Runtime {
     workbench_queries: String,
     /// The runtime version that first knows the processor part (`PART_PROCESSOR`) of a provider row.
     processor_part: String,
+    /// The runtime version that first knows the command part (`PART_COMMAND`) of a provider row.
+    command_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
 }
@@ -1318,6 +1349,11 @@ pub fn processor_part_runtime() -> u32 {
         .expect("sdk/decl [runtime] processor_part")
 }
 
+/// Minimum runtime for a service file that carries the command part.
+pub fn command_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
+}
+
 /// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
@@ -1370,6 +1406,10 @@ struct Kind {
 /// and each owner is a `[[service]]` row.
 fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
     for f in services {
+        if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
+            d.version = parse_runtime(&f.version)
+                .map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+        }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
             let name = r.name.to_uppercase();
@@ -1532,6 +1572,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] processor_part must be between workbench_queries and version"
         ));
     }
+    let command = parse_runtime(&sdk.runtime.command_part)?;
+    if command < queries || command > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] command_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1539,7 +1585,11 @@ fn parse(text: &str) -> Result<Sdk> {
         ));
     }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
-    for (name, floor) in [("processor_part", processor), ("module_exports", exports)] {
+    for (name, floor) in [
+        ("processor_part", processor),
+        ("command_part", command),
+        ("module_exports", exports),
+    ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
                 "{SOURCE}: [runtime] {name} has another MAJOR.MINOR than version: a file with this feature needs the runtime's own MINOR, so raise it with `version` at every MINOR"
@@ -2773,6 +2823,20 @@ pub struct ServiceExports {
     pub rows: Vec<ExportRow>,
 }
 
+/// The version of each service that has a manifest (`[module] version`), by service name in the order of `sdk/decl`; test-only services left out.
+pub fn service_versions(root: &std::path::Path) -> Result<Vec<(String, u32)>> {
+    let decl = decl::Decl::read(root)?;
+    let services = crate::service_catalogue::read(root)?;
+    let text = with_generated_service_rows(&decl.text()?, &services)?;
+    let sdk = with_services(parse(&text)?, &services)?;
+    Ok(sdk
+        .service
+        .iter()
+        .filter(|d| !d.test && d.version != 0)
+        .map(|d| (d.name.clone(), d.version))
+        .collect())
+}
+
 /// For every service with a `dks/` folder under `root` and `provided` imports, its exports. A service file with provided imports and no `dks/` folder is no file yet: it has none.
 /// The list is `provided_exports`, test-only imports included: the header EXPORTS and `exports()` of a file are equal.
 pub fn service_exports(root: &std::path::Path) -> Result<Vec<ServiceExports>> {
@@ -3170,6 +3234,45 @@ fn knob_box_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
+fn focus_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/**\n * @file dk/ui/gen/focus_consts.h\n *\n * These are the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n/* {HEADER} */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+    );
+    let f = &sdk.focus;
+    for c in f.consts.iter().filter(|c| c.host_override) {
+        let _ = writeln!(
+            s,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
+            c.value,
+            name = c.name
+        );
+    }
+    for (doc, tag, consts) in [
+        ("The limits and special values of the focus.", None, &f.consts),
+        ("The kind of a component, and so of the action that it reports.", Some("dk_component_kind"), &f.kinds),
+        ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
+    ] {
+        let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
+        for c in consts.iter().filter(|c| !c.host_override) {
+            let value = if c.value >= 0x100 {
+                format!("0x{:x}", c.value)
+            } else {
+                c.value.to_string()
+            };
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
+        }
+        let _ = match tag {
+            Some(t) => writeln!(s, "}} {t};"),
+            None => writeln!(s, "}};"),
+        };
+    }
+    s.push_str("\n#endif /* DK_GEN_FOCUS_CONSTS_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3265,6 +3368,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
+        (C_FOCUS_CONSTS_OUT.to_string(), focus_consts_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),

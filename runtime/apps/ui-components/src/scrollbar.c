@@ -25,11 +25,13 @@ void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32_t visible, ui
             c->fill_rect(c, x, h - 1 - y, x, h - 1 - y, 1);
     n = count;
     if (n <= visible) {
-        /* the whole strip, as the stock draws it: its box spans one row past the strip, so the bottom edge is not drawn (finding 210 section 3); only the three edges that are */
+        /* a list that fits, as the preset browser draws it (finding 210 section 5 [V]): at as many rows as shown the thumb is the whole strip, at fewer it runs off the bottom, so no bottom edge */
         c->fill_rect(c, 0, 0, right, h - 1, 0);
         c->fill_rect(c, 0, 0, right, 0, 1);
         c->fill_rect(c, 0, 0, 0, h - 1, 1);
         c->fill_rect(c, right, 0, right, h - 1, 1);
+        if (n == visible)
+            c->fill_rect(c, 0, h - 1, right, h - 1, 1);
         return;
     }
     if (offset > n - visible)

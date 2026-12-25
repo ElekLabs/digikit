@@ -18,11 +18,11 @@ _Static_assert(sizeof(dk_browser_list_style) == DK_BROWSER_LIST_STYLE_SIZE_V1,
 static void browser_list_header_row(const dk_canvas *c, const dk_browser_item *it,
                                     const dk_browser_list_style *style)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     int32_t room = (int32_t)c->width - 2 * style->row.text_x, w, from;
-    uint32_t n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, it->name, DK_SUB_TEXT_MAX);
+    uint32_t n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, it->name, DK_CANVAS_TEXT_MAX);
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, style->row.height - 1, 0);
-    dk_text_fit(c, line, n, room);
+    dk_text_left_out(it->name, dk_text_fit(c, line, n, room));
     c->text(c, style->row.text_x, style->row.text_y, line);
     w = line[0] ? c->text_width(c, line) : 0;
     from = style->row.text_x + w + DK_BROWSER_HEADER_GAP;
@@ -175,8 +175,10 @@ uint32_t dk_browser_list_draw_resolved(const dk_canvas *c, const dk_browser_view
     above_fit = dk_layout_browser_above_fit(s->above_y, s->row.pitch, text_h);
     below_fit = dk_layout_browser_below_fit(s->below_y, s->row.pitch, (int32_t)c->height);
     win = dk_layout_browser_window(v->count, v->cursor, above_fit, below_fit);
-    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3) */
-    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit, v->count, &s->scrollbar);
+    /* the rows that fit, not the rows drawn: the stock's thumb keeps its size at every cursor (finding 210 section 3). The stock counts one row more than it shows:
+       8 rows for the 7 of its screen, on both devices (finding 210 section 5). */
+    dk_scrollbar_draw(&bar.canvas, win.cursor, above_fit + 1 + below_fit + 1, v->count,
+                      &s->scrollbar);
     /* the rows above and below the block that fit (at most DK_BROWSER_ROWS_MAX of them) are the module's rows to build */
     if (win.above > DK_BROWSER_ROWS_MAX)
         win.above = DK_BROWSER_ROWS_MAX;

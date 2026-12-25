@@ -1,12 +1,19 @@
 //! The C boundary of the browser (`runtime/apps/digikit-menu/src/dkm_browser.h` declares it): plain functions over a [`Browser`] that C holds as an opaque pointer, and [`export_c_api!`],
 //! which defines the `dkm_*` symbols over the allocator of the one place that links it (the system package: the module arena; the host test: the C heap).
 
-use crate::{Browser, BrowserAction, Category, Fit, InfoFacts, ModuleEntry, Pending};
+use crate::{
+    Browser, BrowserAction, Busy, Category, Fit, InfoFacts, Mismatch, ModuleEntry, Pending,
+};
 use core::mem::size_of;
 use dkcontrols::{Chord, ChordSink};
 
+pub mod apply;
+pub mod pages;
 #[cfg(test)]
 mod tests;
+
+/// What the bar says in safe mode.
+pub const SAFE_NOTICE: &str = "SAFE MODE: NOT LOADED";
 
 /// One module as C gives it (`dkm_entry` of the header). The text is not copied: `id` and `name` stay valid until the next rebuild or the close.
 #[repr(C)]
@@ -22,6 +29,12 @@ pub struct CEntry {
     pub pending: u8,
     pub unmet: u8,
     pub too_big: u8,
+    /// `Mismatch`: 0 none, 1 saved but not loaded, 2 loaded but not saved.
+    pub mismatch: u8,
+    /// `Busy`: 0 none, 1 waiting, 2 loading, 3 unloading.
+    pub busy: u8,
+    /// 1 for a loaded module with a settings page.
+    pub settings: u8,
 }
 
 /// The text of `len` bytes at `p`, or empty when it is not text.
@@ -45,6 +58,18 @@ impl CEntry {
             2 => Pending::Unload,
             _ => Pending::None,
         };
+        e.mismatch = match self.mismatch {
+            1 => Mismatch::NotLoaded,
+            2 => Mismatch::UnloadsAtRestart,
+            _ => Mismatch::None,
+        };
+        e.busy = match self.busy {
+            1 => Some(Busy::Waiting),
+            2 => Some(Busy::Loading),
+            3 => Some(Busy::Unloading),
+            _ => None,
+        };
+        e.settings = self.settings != 0;
         e.unmet = self.unmet != 0;
         e.too_big = self.too_big != 0;
         e
@@ -77,6 +102,11 @@ pub struct CInfo {
     pub has_version: u8,
     /// 0 fits, 1 does not fit (`reason`), 2 not compatible.
     pub fit: u8,
+    /// 1 when a `fit` of 0 is not to be trusted (`dkm_selection_fit_unknown`).
+    pub fit_unknown: u8,
+    pub traced: u8,
+    /// What the boot said of the module, empty or null for none.
+    pub result: *const u8,
 }
 
 /// The NUL ended text at `p` (at most 64 bytes read), or empty for null or text that is not UTF-8.
@@ -100,13 +130,9 @@ impl CInfo {
             dsp: cstr(self.dsp),
             cpu: cstr(self.cpu),
             needs: cstr(self.needs),
-            fit: if self.fit == 1 {
-                Fit::Wont(cstr(self.reason))
-            } else if self.fit == 2 {
-                Fit::NotCompatible
-            } else {
-                Fit::Fits
-            },
+            result: cstr(self.result),
+            traced: self.traced != 0,
+            fit: Fit::of(self.fit, cstr(self.reason), self.fit_unknown != 0),
         }
     }
 }
@@ -119,6 +145,13 @@ pub type SetChords = unsafe fn(view: *mut u8, chords: *const u8, count: u32, mod
 pub struct ViewChords {
     view: *mut u8,
     push: SetChords,
+}
+
+impl ViewChords {
+    /// The sink of the chords of `view` through `push`, for a model that does not keep its view (the SHORTCUTS page).
+    pub fn new(view: *mut u8, push: SetChords) -> ViewChords {
+        ViewChords { view, push }
+    }
 }
 
 /// The sink of `b`'s chords through `push`.
@@ -147,6 +180,11 @@ impl ChordSink for ViewChords {
         // SAFETY: the view is the one the browser was connected to; the list is static
         unsafe { (self.push)(self.view, at, chords.len() as u32, u32::from(modal)) };
     }
+}
+
+/// The chords sink of a view that is no browser.
+pub fn view_chords_of(view: *mut u8, push: SetChords) -> ViewChords {
+    ViewChords { view, push }
 }
 
 /// Connects the browser to `view`: its chords go there from now on, and the focused component's are pushed now.
@@ -245,6 +283,7 @@ pub mod input_result {
     pub const BACK: u32 = 4;
     pub const CHANGED: u32 = 5;
     pub const INFO: u32 = 6;
+    pub const SETTINGS: u32 = 7;
 }
 
 /// One `dk_input_event` as C gives it (`kind` 1 a key, 2 an encoder turn; the fields as the SDK's header has them). A key carries the firmware's own flag bits (DOWN for a press, TAP for a release that ends a
@@ -280,6 +319,8 @@ pub unsafe fn input(b: *mut Browser, now: u32, raw: RawEvent, sink: &mut dyn Cho
         input_result::CHANGED
     } else if matches!(action, BrowserAction::InfoWanted(_)) {
         input_result::INFO
+    } else if matches!(action, BrowserAction::SettingsWanted(_)) {
+        input_result::SETTINGS
     } else if matches!(action, BrowserAction::Picked(_)) {
         input_result::PICKED
     } else {
@@ -335,7 +376,130 @@ pub unsafe fn bar(b: *const Browser, out: *mut u8, cap: u32) -> u32 {
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
 #[macro_export]
 macro_rules! export_c_api {
-    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path) => {
+    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path, selection: $selection:path, run: $run:path) => {
+        /// The one pending selection and the one apply run of the menu.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_get() -> *mut $crate::Selection {
+            $selection()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_get() -> *mut $crate::ApplyRun {
+            $run()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_read(
+            s: *mut $crate::Selection,
+            list: *const $crate::capi::apply::CSavedList,
+        ) -> i32 {
+            $crate::capi::apply::read(s, list)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_load(
+            s: *mut $crate::Selection,
+            scan: *const $crate::capi::apply::CScan,
+        ) {
+            $crate::capi::apply::load(s, scan)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_save(
+            s: *const $crate::Selection,
+            scan: *const $crate::capi::apply::CScan,
+            list: *const $crate::capi::apply::CSavedList,
+        ) -> i32 {
+            $crate::capi::apply::save(s, scan, list)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_unread(s: *mut $crate::Selection) {
+            (*s).unread()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_savable(s: *const $crate::Selection) -> u32 {
+            u32::from((*s).savable())
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_toggle(
+            s: *mut $crate::Selection,
+            i: u32,
+            fits: unsafe extern "C" fn(*mut u8, *const u8) -> i32,
+            ctx: *mut u8,
+        ) -> u32 {
+            $crate::capi::apply::toggle(s, i, fits, ctx)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_entry(
+            s: *const $crate::Selection,
+            run: *const $crate::ApplyRun,
+            i: u32,
+            path: *const u8,
+            len: u32,
+            out: *mut $crate::capi::CEntry,
+        ) -> u32 {
+            $crate::capi::apply::entry(s, run, i, path, len, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_leave(
+            s: *const $crate::Selection,
+            safe: u32,
+            n: *mut u32,
+        ) -> u32 {
+            $crate::capi::apply::leave(s, safe, n)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_is_ticked(
+            s: *const $crate::Selection,
+            i: u32,
+        ) -> u32 {
+            (*s).is_ticked(i as usize) as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_fit_unknown(
+            s: *const $crate::Selection,
+            i: u32,
+        ) -> u32 {
+            (*s).fit_unknown(i as usize) as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_ticked(s: *const $crate::Selection) -> *const u8 {
+            (*s).ticked_bytes()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_discard(s: *mut $crate::Selection) {
+            (*s).discard()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_selection_saved(s: *mut $crate::Selection) {
+            (*s).saved()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_running(run: *const $crate::ApplyRun) -> u32 {
+            (*run).running() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_plan(
+            run: *mut $crate::ApplyRun,
+            s: *const $crate::Selection,
+            safe: u32,
+            path: unsafe extern "C" fn(*mut u8, u32) -> *const u8,
+            ctx: *mut u8,
+        ) -> u32 {
+            $crate::capi::apply::plan(run, s, safe, path, ctx)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_poll(
+            run: *mut $crate::ApplyRun,
+            jobs: *const $crate::capi::apply::CJobs,
+            code: *mut i32,
+        ) -> u32 {
+            $crate::capi::apply::poll(run, jobs, code)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_stop(run: *mut $crate::ApplyRun) {
+            (*run).stop()
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_apply_path(run: *const $crate::ApplyRun) -> *const u8 {
+            $crate::capi::apply::path(run)
+        }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_mem_alloc(n: u32) -> *mut u8 {
             $alloc(n)
@@ -359,6 +523,25 @@ macro_rules! export_c_api {
             n: u32,
         ) {
             $crate::capi::rebuild(b, entries, n)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_set_locked(b: *mut $crate::Browser, locked: u32) {
+            let mut sink = $crate::capi::view_chords(b, $set_chords);
+            (*b).set_locked(locked != 0, &mut sink)
+        }
+        /// 1: the bar says `SAFE MODE: NOT LOADED`.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_set_safe(b: *mut $crate::Browser, safe: u32) {
+            (*b).set_notice(if safe != 0 {
+                $crate::capi::SAFE_NOTICE
+            } else {
+                ""
+            })
+        }
+        /// 1: the bar says `MAY NOT SHOW ALL`.
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_browser_set_partial(b: *mut $crate::Browser, partial: u32) {
+            (*b).set_partial(partial != 0)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_count(b: *const $crate::Browser) -> u32 {
@@ -435,8 +618,12 @@ macro_rules! export_c_api {
             (*b).info_top() as u32
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_browser_info_set_fit(b: *mut $crate::Browser, fit: u32) {
-            (*b).set_info_fit(fit as usize)
+        pub unsafe extern "C" fn dkm_browser_info_set_lines(
+            b: *mut $crate::Browser,
+            lines: u32,
+            fit: u32,
+        ) {
+            (*b).set_info_lines(lines as usize, fit as usize)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_info_row(
@@ -496,6 +683,90 @@ macro_rules! export_c_api {
         #[no_mangle]
         pub unsafe extern "C" fn dkm_browser_empty_result(b: *const $crate::Browser) -> u32 {
             (*b).is_empty_result() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_about_row(
+            facts: *const $crate::capi::pages::CAbout,
+            i: u32,
+            out: *mut $crate::Row,
+        ) -> u32 {
+            $crate::capi::pages::about_row(facts, i, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_health_row(
+            h: *const dkrt_sdk::DkrtHealth,
+            i: u32,
+            out: *mut $crate::Row,
+        ) -> u32 {
+            $crate::capi::pages::health_row(h, i, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_memory_row(
+            pools: *const dkrt_sdk::DkrtPool,
+            count: u32,
+            arena_free: u32,
+            i: u32,
+            out: *mut $crate::Row,
+        ) -> u32 {
+            $crate::capi::pages::memory_row(pools, count, arena_free, i, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_rows(
+            safe: *const u8,
+            out: *mut $crate::RowText<24>,
+        ) -> u32 {
+            $crate::capi::pages::root_rows(safe, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_action(safe: *const u8, row: u32) -> u32 {
+            $crate::capi::pages::root_action(safe, row)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_open(kind: u32) -> *mut $crate::Page {
+            $crate::capi::pages::page_open($alloc, kind)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_close(p: *mut $crate::Page) {
+            if !p.is_null() {
+                $free(p.cast())
+            }
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_connect(p: *mut $crate::Page, view: *mut u8) {
+            let mut sink = $crate::capi::view_chords_of(view, $set_chords);
+            $crate::capi::pages::page_connect(p, view, &mut sink)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_set_rows(p: *mut $crate::Page, rows: u32, fit: u32) {
+            (*p).set_rows(rows as usize, fit as usize)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_cursor(p: *const $crate::Page) -> u32 {
+            (*p).cursor() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_top(p: *const $crate::Page) -> u32 {
+            (*p).top() as u32
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_page_input(
+            p: *mut $crate::Page,
+            now: u32,
+            kind: u32,
+            control: u32,
+            flags: u32,
+            delta: i32,
+            coarse: u32,
+            row: *mut u32,
+        ) -> u32 {
+            let event = $crate::capi::RawEvent {
+                kind,
+                control,
+                flags,
+                delta,
+                coarse,
+            };
+            $crate::capi::pages::page_input(p, now, event, row)
         }
         /// The index of the entry on visible row `row`, or -1 past the last row.
         #[no_mangle]
