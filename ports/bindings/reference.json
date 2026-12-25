@@ -24269,6 +24269,32 @@
     },
     {
       "bindings": {
+        "c": "ParameterPageViewVtable",
+        "gas": "ParameterPageViewVtable_size",
+        "rust": "ParameterPageViewVtable"
+      },
+      "cpu": "cf",
+      "doc": "Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2.",
+      "fields": [
+        {
+          "name": "current_page",
+          "off": 136,
+          "type": "ptr"
+        }
+      ],
+      "file": "devices/fw/view.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.view.struct.ParameterPageViewVtable",
+      "size": 140,
+      "subsystem": "view",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
         "c": "View",
         "gas": "View_size",
         "rust": "View"
@@ -31468,7 +31494,7 @@
       "name": "usb"
     },
     {
-      "count": 20,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/view.toml",
       "meaning": "Brain, ViewController, View, redraw, the UI loop",

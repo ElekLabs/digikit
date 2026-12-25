@@ -45,7 +45,10 @@ impl<C: CoreApi> Provider<C> for Fx {
     /// The file goes (a reload of fx, or of the project service, which takes fx down first): the values of every row go into the project's part, or the next start would install the
     /// part's older bytes over them. The effect modules are down by then: their rows hold their values parked.
     fn stop(&mut self, core: &C) {
-        // SAFETY: the UI task runs `stop`; the views get their stock lists back before the page rows and the code go
+        // No view lists an effect page here, and none did while the loader put the sites of fx back (also over several passes, when a restore answers busy): the loader
+        // takes every effect module down before fx, and its `detach` takes the page out of the views first. `drop_pages` repeats that and writes nothing then. A start
+        // that fails after its hooks went in has placed no effect, so it changed no view.
+        // SAFETY: the UI task runs `stop`
         unsafe {
             self.drop_pages(core);
             self.knobs.save(core, self.project);
@@ -73,7 +76,9 @@ impl<C: CoreApi> Ticker<C> for Fx {
             unsafe {
                 self.tick_values(core);
                 // a main screen that was built since the last pass gets the pages here
-                self.place_pages(core);
+                if self.view_pages.has_new_screen(core) {
+                    self.place_pages(core);
+                }
             }
             // the end of the reload a pick queued
             route_menu::poll(&mut self.route_change, core, self.ui);

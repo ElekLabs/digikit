@@ -11,6 +11,9 @@
 .equ ParameterPageView_pages_end, 0x80
 .equ ParameterPageView_pages_cap, 0x84
 .equ ParameterPageView_page_index, 0x90
+/* cf.view.struct.ParameterPageViewVtable: Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2. */
+.equ ParameterPageViewVtable_size, 0x8c
+.equ ParameterPageViewVtable_current_page, 0x88
 /* cf.view.struct.View: View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D]. */
 .equ View_size, 0x4c
 .equ View_vptr, 0x0

@@ -1500,6 +1500,18 @@ pub mod view {
         assert!(core::mem::offset_of!(ParameterPageView, page_index) == 0x90);
     };
 
+    /// Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2.
+    #[repr(C)]
+    pub struct ParameterPageViewVtable {
+        pub _pad0: [u8; 136],
+        pub current_page: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ParameterPageViewVtable>() == 0x8c);
+        assert!(core::mem::offset_of!(ParameterPageViewVtable, current_page) == 0x88);
+    };
+
     /// View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D].
     #[repr(C)]
     pub struct View {

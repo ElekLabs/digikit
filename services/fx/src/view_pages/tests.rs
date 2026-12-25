@@ -62,6 +62,7 @@ fn views() -> ViewPages {
 /// The firmware calls, recorded; `during_alloc` is what another task does while the allocation waits.
 #[derive(Default)]
 struct Calls<'a> {
+    asked: u32,
     blocks: u32,
     empty_heap: bool,
     set: Vec<(u32, u32)>,
@@ -74,6 +75,7 @@ impl ViewCalls for Calls<'_> {
         if let Some(other) = self.during_alloc.as_mut() {
             other();
         }
+        self.asked += 1;
         if self.empty_heap {
             return 0;
         }
@@ -218,16 +220,37 @@ fn a_set_page_of_another_task_while_the_allocation_waits_is_not_lost() {
 }
 
 #[test]
-fn nothing_is_written_while_the_main_screen_or_a_view_is_not_there() {
+fn a_refused_buffer_is_asked_for_once_and_not_for_the_other_views() {
     let core = core();
-    let mut calls = Calls::default();
+    let mut calls = Calls {
+        empty_heap: true,
+        ..Calls::default()
+    };
+    // a send effect changes the key view and the FUNC+FX view
+    apply(&core, &mut calls, &one(Route::Send));
+    assert_eq!(calls.asked, 1);
+}
+
+#[test]
+fn a_view_of_another_class_is_left_out_and_the_others_get_their_pages() {
+    let core = core();
     unsafe { core.wr(view(1), VPTR + 4) };
-    apply(&core, &mut calls, &one(Route::Master));
-    assert_eq!(list(&core, MASTER), STOCK[MASTER]);
-    unsafe {
-        core.wr(view(1), VPTR);
-        core.wr(MAIN, 0);
-    }
-    apply(&core, &mut calls, &one(Route::Master));
-    assert_eq!(calls.blocks, 0);
+    apply(&core, &mut Calls::default(), &one(Route::Send));
+    assert_eq!(list(&core, 0), [12, 37]);
+    assert_eq!(list(&core, 1), STOCK[1]);
+}
+
+#[test]
+fn a_main_screen_is_new_until_an_apply_reached_it() {
+    let core = core();
+    let mut views = views();
+    unsafe { core.wr(MAIN, 0) };
+    assert!(!unsafe { views.has_new_screen(&core) });
+    // nothing is built yet: an apply does nothing and the screen that comes is still new
+    unsafe { views.apply(&core, &mut Calls::default(), &one(Route::Master)) };
+    unsafe { core.wr(MAIN, SCREEN) };
+    assert!(unsafe { views.has_new_screen(&core) });
+    unsafe { views.apply(&core, &mut Calls::default(), &one(Route::Master)) };
+    assert!(!unsafe { views.has_new_screen(&core) });
+    assert_eq!(list(&core, MASTER), [16, 17, 18, 19, 20, 33]);
 }

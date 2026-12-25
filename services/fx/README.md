@@ -1,7 +1,7 @@
 # fx service
 
-A service of the digikit runtime for run-time effects: a module's effect gets a page after CHO in the FX view, its knobs and MIX are written to its row of the effect chain, its route
-(master or send bus) and send amounts are kept in the settings, and the knob values of the effects are kept in the project's `.dkp` (never in a kit or project file of the firmware). The service owns the effect record kind keeps the page lists of the three effect views live and takes the hooks
+A service of the digikit runtime for run-time effects: a module's effect gets its pages in the effect views (the track FX key, FUNC+FX, FUNC+MOD), its knobs and MIX are written to its row of the effect chain, its route
+(master or send bus) and send amounts are kept in the settings, and the knob values of the effects are kept in the project's `.dkp` (never in a kit or project file of the firmware). The service owns the effect record kind, keeps the page lists of the three effect views and takes the hooks
 of the effect pages. The design is in `docs/design/digikit-registry.md` ("Effect pages") and `docs/findings/61-fx-pages.md`, `64-fx-send-page.md`, `65-fx-routes.md`.
 
 Layout (the template is `services/shortcuts`, see its README for the pattern):
@@ -60,7 +60,7 @@ and the describe words of the effect rows (`Describe`).
 
 ## Firmware
 
-The seven hooks of the effect pages and the kit hooks (two list hooks went and one label hook came: one fewer than before) (assembler in `dks/src/hooks.rs`; the sites come from the port files), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
+The seven hooks of the effect pages, two of them the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the three effect views and their page lists (`dks/src/views.rs`; finding 241), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
 
 ## Needs
 
@@ -72,7 +72,7 @@ builder's collection and gate, and what the guard has logged. Only what somethin
 
 | Static | File | Writer | Reader |
 | --- | --- | --- | --- |
-| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the eight hooks (`dks/src/hooks.rs`) |
+| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the seven hooks (`dks/src/hooks.rs`) |
 | `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/hook_statics.rs` | `Knobs` | the kit hooks |
 | `DKRT_FXP_KITS` | `src/image/hook_statics.rs` | the loader hook (bit `k`: the stock loader ran in place on kit `k`) | `Knobs` (`kits_loaded::take`, which also clears it) |
 | `DKRT_FXP_SEND_ROW`, `DKRT_FXP_NSOUND` | `src/image/hook_statics.rs` | `Sends` and the hook | the page descriptor and sound load hooks |

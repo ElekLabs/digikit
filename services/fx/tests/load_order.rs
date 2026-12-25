@@ -5,6 +5,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
+use dkrt_abi::provider::Provider;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self};
 use dkrt_svc_fx::view_pages::ViewFacts;
@@ -154,4 +155,19 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     assert_eq!(l.load(0, &one_send(0, keys_a)), dkrt_sdk::E_BUSY);
     assert_eq!(trace(&l.core, n), ["row"]);
     assert_eq!(l.core.table_release(sends, 90), 0);
+}
+
+/// fx goes after its effect modules (the loader takes consumers down first), and its sites are back before `stop`: the views already list their stock pages then, so
+/// no paint between those steps draws an effect page. The same holds for a start that failed before any effect was placed.
+#[test]
+fn no_view_is_written_at_the_stop_of_the_service_once_its_effects_are_gone() {
+    let _g = locked();
+    let f = fixture(DT2.id);
+    let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+    views(&l.core);
+    assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
+    l.unload(0);
+    let n = l.core.calls().len();
+    subject::<Fx, _>(|fx| l.core.as_service(|| Provider::stop(fx, &l.core)));
+    assert!(!trace(&l.core, n).contains(&"list"));
 }

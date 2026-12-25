@@ -10,7 +10,10 @@
 //! after it and is never lost. The stock pages are read from the view itself: no copy of a stock list is kept, and a view that was built again gets the effects' pages
 //! at the next run.
 //!
-//! Every open of a view sets page 0, so keeping the shown page matters only while the view is open.
+//! Every open of a view sets page 0, so keeping the shown page matters only while the view is open. `setPage` of a view that is not open is what the stock BgWorker does at a
+//! project load: it writes the view's own index, knob motion and popup only (finding 241), so a change calls it whichever screen is open.
+//!
+//! The lists change only here, and the views are built once, so a change of the placed effects and a new main screen are the two times to apply (`has_new_screen`).
 use crate::page_plan::{pages, EffectView, PageList, Placed, MAX_PAGES, VIEWS};
 use dkrt_abi::core_api::CoreApi;
 mod facts;
@@ -19,7 +22,7 @@ pub use facts::ViewFacts;
 
 /// The firmware calls a change of a view takes.
 pub trait ViewCalls {
-    /// `operator new`: 0 when the heap has no block.
+    /// `operator new`: 0 when the heap has no block (it stops the device only for 0 bytes; finding 241).
     fn alloc(&mut self, bytes: u32) -> u32;
     /// The view's `setPage`: the master view has its own.
     fn set_page(&mut self, kind: EffectView, view: u32, index: u32);
@@ -29,50 +32,57 @@ pub trait ViewCalls {
 /// The calls of this build: into the service file on the ColdFire, none on a host (which has no views).
 pub struct Firmware;
 
-/// The owner of the page lists of the effect views. It holds where the firmware keeps them and nothing of what is in them.
+/// The owner of the page lists of the effect views. It holds where the firmware keeps them and which main screen it last applied to, and nothing of what is in them.
 pub struct ViewPages {
     facts: ViewFacts,
+    served: u32,
 }
 
 impl ViewPages {
     pub fn new(facts: ViewFacts) -> ViewPages {
-        ViewPages { facts }
+        ViewPages { facts, served: 0 }
     }
 
-    /// Make every live view show what `placed` gives it. Nothing happens while the main screen is not built or a view is not the class it is taken for; a view
-    /// that shows its list already is not touched, and one that finds no memory keeps its stock list until a later call. Safe to repeat.
+    /// True when a main screen is built that no `apply` has reached yet. It costs two reads, so a pass may ask each time.
+    ///
+    /// # Safety
+    /// The facts are the port's.
+    pub unsafe fn has_new_screen<C: CoreApi>(&self, core: &C) -> bool {
+        self.facts.main != 0 && core.rd(self.facts.main) != self.served
+    }
+
+    /// Make every live view show what `placed` gives it. Nothing happens while the main screen is not built; a view that is not the class it is taken for is left
+    /// out, and one that shows its list already is not touched. After the heap refused one buffer no other is asked for: a view without one keeps its stock list
+    /// until the next change. Safe to repeat.
     ///
     /// # Safety
     /// The UI task runs it; the facts are the port's.
     pub unsafe fn apply<C: CoreApi, F: ViewCalls>(
-        &self,
+        &mut self,
         core: &C,
         firmware: &mut F,
         placed: &Placed,
     ) {
-        let Some(views) = self.views(core) else {
-            return;
-        };
-        for (kind, view) in VIEWS.into_iter().zip(views) {
-            self.apply_one(core, firmware, kind, view, placed);
-        }
-    }
-
-    unsafe fn views<C: CoreApi>(&self, core: &C) -> Option<[u32; 3]> {
         if self.facts.main == 0 {
-            return None;
+            return;
         }
         let main = core.rd(self.facts.main);
         if main == 0 {
-            return None;
+            return;
         }
-        let views = self.facts.view_at.map(|at| core.rd(main + at));
-        for (view, vptr) in views.iter().zip(self.facts.vptr) {
-            if *view == 0 || core.rd(*view) != vptr {
-                return None;
+        // the firmware stores the pointer after the screen and its views are built
+        self.served = main;
+        let mut heap_answers = true;
+        for ((kind, at), vptr) in VIEWS
+            .into_iter()
+            .zip(self.facts.view_at)
+            .zip(self.facts.vptr)
+        {
+            let view = core.rd(main + at);
+            if view != 0 && core.rd(view) == vptr {
+                self.apply_one(core, firmware, kind, view, placed, &mut heap_answers);
             }
         }
-        Some(views)
     }
 
     unsafe fn apply_one<C: CoreApi, F: ViewCalls>(
@@ -82,6 +92,7 @@ impl ViewPages {
         kind: EffectView,
         view: u32,
         placed: &Placed,
+        heap_answers: &mut bool,
     ) {
         let at = self.facts;
         if change(&self.facts, core, kind, view, placed).is_none() {
@@ -92,14 +103,16 @@ impl ViewPages {
             .rd(view + at.cap_at)
             .wrapping_sub(core.rd(view + at.begin_at))
             / 4;
-        let buffer = if room < MAX_PAGES as u32 {
-            match firmware.alloc(4 * MAX_PAGES as u32) {
-                0 => return,
-                b => b,
+        let mut buffer = 0;
+        if room < MAX_PAGES as u32 {
+            if *heap_answers {
+                buffer = firmware.alloc(4 * MAX_PAGES as u32);
+                *heap_answers = buffer != 0;
             }
-        } else {
-            0
-        };
+            if buffer == 0 {
+                return;
+            }
+        }
         let mask = core.irq_mask();
         let moved = self.store(core, kind, view, placed, buffer);
         core.irq_restore(mask);

@@ -249,6 +249,14 @@ doc = "Slot 0 of the `MasterPageView` vtable: the vptr of the master page view."
 
 # DT2 and DN2 have these offsets; the Syntakt is not read.
 [[struct]]
+name = "cf.view.struct.ParameterPageViewVtable"
+size = 0x8c
+fields = [{ name = "current_page", off = 0x88, type = "ptr" }]
+mark = "D"
+users = ["core/services/fx"]
+doc = "Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2."
+
+[[struct]]
 name = "cf.view.struct.ParameterPageView"
 size = 0x94
 fields = [

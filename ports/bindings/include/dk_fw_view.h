@@ -39,6 +39,14 @@ _Static_assert(offsetof(ParameterPageView, pages_end) == 0x80, "ParameterPageVie
 _Static_assert(offsetof(ParameterPageView, pages_cap) == 0x84, "ParameterPageView.pages_cap offset");
 _Static_assert(offsetof(ParameterPageView, page_index) == 0x90, "ParameterPageView.page_index offset");
 
+/* Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2. */
+typedef struct ParameterPageViewVtable {
+    uint8_t _pad0[136];
+    uint32_t current_page;
+} ParameterPageViewVtable;
+_Static_assert(sizeof(ParameterPageViewVtable) == 0x8c, "ParameterPageViewVtable size");
+_Static_assert(offsetof(ParameterPageViewVtable, current_page) == 0x88, "ParameterPageViewVtable.current_page offset");
+
 /* View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D]. */
 typedef struct View {
     uint32_t vptr;

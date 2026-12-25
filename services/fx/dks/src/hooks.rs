@@ -1,4 +1,4 @@
-//! The eight hooks of the effect pages, in assembler (ColdFire, GNU syntax). They were in the image (the point `core/fxpages`, RC4-2 moved them here); the code for the two devices was the same
+//! The seven hooks of the effect pages, in assembler (ColdFire, GNU syntax). They were in the image (the point `core/fxpages`, RC4-2 moved them here); the code for the two devices was the same
 //! with other numbers. Here the numbers are read when the hook runs, from `DKRT_FXP_TAB` (the service binds it from the generated device facts and `rows_info`, `image::bind`), so one
 //! file serves both devices. Design: docs/design/digikit-registry.md ("Effect pages"), docs/findings/61-fx-pages.md.
 //!
@@ -23,6 +23,8 @@
 //! file's firmware words (`dk_exit_`).
 #[cfg(target_arch = "m68k")]
 use core::arch::global_asm;
+#[cfg(target_arch = "m68k")]
+use dkfw::view::ParameterPageViewVtable;
 #[cfg(target_arch = "m68k")]
 global_asm!(
     r#"
@@ -82,7 +84,7 @@ fxp_sound:
 fxp_master:
     movea.l 4(%sp),%a0                  | the view
     movea.l (%a0),%a1
-    movea.l 0x88(%a1),%a1               | its "current page number" method
+    movea.l {current_page}(%a1),%a1     | its "current page number" method
     move.l  %a0,-(%sp)
     jsr     (%a1)
     addq.l  #4,%sp
@@ -191,5 +193,6 @@ fxp_fill:
     lea     20(%sp),%sp
     rts
 
-"#
+"#,
+    current_page = const core::mem::offset_of!(ParameterPageViewVtable, current_page)
 );
