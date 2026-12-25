@@ -160,12 +160,12 @@ const REASONS: [&str; 8] = [
     "NO PROJECT",
     "NO ROOM",
     "MODULE GONE",
-    "NEWER VERSION",
+    "UPDATE DIGIKIT",
     "SHORTCUTS FULL",
     "CARD ERROR",
-    "DIALOG OPEN",
+    "TRY AGAIN",
     // not said after "NOT SAVED: " (`note`)
-    "SAVED, NOT HERE",
+    "SAVED, NOT IN THIS PROJECT",
 ];
 
 /// The bottom line for C: the capture prompt while the page waits for keys, or why something was not done; empty otherwise.

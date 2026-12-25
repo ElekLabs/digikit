@@ -20,6 +20,6 @@ fn a_combination_is_taken_by_its_hold_key_and_a_shared_press_key() {
 fn a_device_with_no_table_takes_no_key_for_free() {
     assert_eq!(
         stock_action(0, &chord(keys::FUNC, keys::SETTINGS)),
-        Some("UNKNOWN KEYS")
+        Some("OTHER KEYS")
     );
 }
