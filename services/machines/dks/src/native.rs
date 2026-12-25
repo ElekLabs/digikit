@@ -35,7 +35,8 @@ pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)
 }
 
-/// The firmware calls the native pages make. Each is a no-op with the neutral answer where the firmware has no such function (address 0, `guard.rs`) and on the host.
+/// The firmware calls the native pages make: called directly where every device has the function, so a port without one does not build the file; `guard.rs` covers the three that only
+/// some devices have. A host build has no firmware: the calls are no-ops with the neutral answer.
 #[cfg(target_arch = "m68k")]
 mod fwcall {
     use crate::guard::call_if_bound;
@@ -58,41 +59,29 @@ mod fwcall {
         )
     }
     pub unsafe fn track_sound(sounds: *const u8, track: u32) -> *const u8 {
-        call_if_bound(
-            dkfw::page::native_track_sound as usize,
-            core::ptr::null(),
-            || dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8,
-        )
+        dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8
     }
-    /// The address of the SRC page's key handler (`cf.page.fn.source_key`), 0 where the firmware has none.
+    /// The address of the SRC page's key handler (`cf.page.fn.source_key`).
     pub fn source_key() -> usize {
         dkfw::page::source_key as usize
     }
     pub unsafe fn invalidate(view: *const u8) {
-        call_if_bound(dkfw::view::invalidate as usize, (), || {
-            dkfw::view::invalidate(view as *mut u8)
-        })
+        dkfw::view::invalidate(view as *mut u8)
     }
     pub unsafe fn fill_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32, color: i32) {
-        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
-            dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, color)
-        })
+        dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, color)
     }
     pub unsafe fn blit(dst: *mut u8, src: *mut u8, x: i32) {
-        call_if_bound(dkfw::draw::blit as usize, (), || {
-            dkfw::draw::blit(dst, src, x, 0, 0)
-        })
+        dkfw::draw::blit(dst, src, x, 0, 0)
     }
     pub const BLIT: super::BlitFn = dkfw::draw::blit;
     pub unsafe fn invert_rect(bitmap: *mut u8, x0: i32, y0: i32, x1: i32, y1: i32) {
         // the plain invert is the fill routine with colour -1; `cf.draw.fn.invert_rect` also skips the four corners (finding 203 section 4)
-        call_if_bound(dkfw::draw::fill_rect as usize, (), || {
-            dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
-        })
+        dkfw::draw::fill_rect(bitmap, x0, y0, x1, y1, -1)
     }
-    /// The large ROM font's data, or null where the firmware has none (the anchor links 0).
+    /// The large ROM font's data.
     unsafe fn large_font() -> *mut u8 {
-        core::hint::black_box(core::ptr::addr_of!(dkfw::text::FONT_LARGE) as *mut u8)
+        core::ptr::addr_of!(dkfw::text::FONT_LARGE) as *mut u8
     }
     /// The glyph box height of a font (`FontData.height`).
     unsafe fn font_height(font: *const u8) -> i32 {
@@ -117,28 +106,17 @@ mod fwcall {
         }
         font_height(data)
     }
-    /// The glyph box height of the large ROM font; that of the native font where the firmware has none (`text_large` draws the native one then).
+    /// The glyph box height of the large ROM font.
     pub unsafe fn large_font_height() -> i32 {
-        let font = large_font();
-        if font.is_null() {
-            native_font_height()
-        } else {
-            font_height(font)
-        }
+        font_height(large_font())
     }
-    /// `text` in the large ROM font with the bottom row of its box at `y` (bottom-up rows, as `text` takes it); the native font where there is none.
+    /// `text` in the large ROM font with the bottom row of its box at `y` (bottom-up rows, as `text` takes it).
     pub unsafe fn text_large(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
-        let font = large_font();
-        if font.is_null() {
-            return self::text(bitmap, x, y, text);
-        }
-        call_if_bound(dkfw::text::draw as usize, (), || {
-            dkfw::text::draw(bitmap, font, x, y, -1, text);
-        })
+        dkfw::text::draw(bitmap, large_font(), x, y, -1, text);
     }
     /// The width of `text` (NUL-terminated) in the native or the large font: the width routine reads a COW `std::string`.
     pub unsafe fn text_width(large: bool, text: *const u8) -> i32 {
-        let font = if large && !large_font().is_null() {
+        let font = if large {
             large_font()
         } else {
             native_font_data()
@@ -146,26 +124,18 @@ mod fwcall {
         if font.is_null() {
             return 0;
         }
-        call_if_bound(dkfw::string::std_string_ctor as usize, 0, || {
-            call_if_bound(dkfw::string::std_string_dtor as usize, 0, || {
-                call_if_bound(dkfw::text::width as usize, 0, || {
-                    let (mut s, alloc) = (0u32, 0u8);
-                    dkfw::string::std_string_ctor(&mut s, text, &alloc);
-                    let w = dkfw::text::width(font, -1, &s);
-                    dkfw::string::std_string_dtor(&mut s);
-                    w
-                })
-            })
-        })
+        let (mut s, alloc) = (0u32, 0u8);
+        dkfw::string::std_string_ctor(&mut s, text, &alloc);
+        let w = dkfw::text::width(font, -1, &s);
+        dkfw::string::std_string_dtor(&mut s);
+        w
     }
     /// `%s` of `text` (NUL-terminated) in the native font at (x, y).
     pub unsafe fn text(bitmap: *mut u8, x: i32, y: i32, text: *const u8) {
         let font = core::ptr::read_volatile(
             core::ptr::addr_of!(dkfw::page::NATIVE_FONT_OPERAND) as *const u32
         ) as *mut u8;
-        call_if_bound(dkfw::text::draw_fmt as usize, (), || {
-            dkfw::text::draw_fmt(bitmap, font, x, y, 0, b"%s\0".as_ptr(), text);
-        })
+        dkfw::text::draw_fmt(bitmap, font, x, y, 0, b"%s\0".as_ptr(), text);
     }
 }
 #[cfg(not(target_arch = "m68k"))]
@@ -205,8 +175,8 @@ mod fwcall {
 }
 
 /// Is `view` the machine's SRC page? The draw and turn routines are shared with other pages where the firmware has one routine for them (the AMP and MIDI pages of one device inherit
-/// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). Where that handler is not
-/// bound, every view is taken for it, as before.
+/// them), so a hook there sees every such view; the SRC page's is the one whose vtable holds the SRC key handler in slot 2 (`cf.page.fn.source_key`). The host has no handler and
+/// takes every view for it.
 pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
     const VT_KEY: usize = 4 * 2;
     let key = fwcall::source_key();
