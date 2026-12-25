@@ -99,10 +99,8 @@ typedef struct dk_sample_peak {
 /* Peak window: dk_sample_pool_peaks_window(p, index, token, first, frames, columns, out, capacity) gives min/max pairs (dk_sample_peak) of
    `columns` equal parts of the frames [first, first + frames) of a READY entry. The runtime reads the PCM in the background. It returns
    `columns` when out is filled, 0 while the window is computed (call again from the draw callback with the same arguments), or a
-   negative error. A call with other arguments replaces a pending window; one window is kept per module. So one window per draw is
-   served: a page that asks two different windows in each draw makes them replace each other and gets neither. The same holds for the
-   overviews of two entries (dk_sample_pool_peaks). columns is 1..DK_SAMPLE_WINDOW_MAX and capacity is at least columns * 4 bytes.
-   UI task only. */
+   negative error. A call with other arguments replaces a pending window; one window is kept per module. columns is 1..DK_SAMPLE_WINDOW_MAX
+   and capacity is at least columns * 4 bytes. UI task only. */
 
 /* The imports (<dk/platform/samples.h>, <dk/shared/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
    up to DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):

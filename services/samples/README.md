@@ -9,7 +9,6 @@ concepts beside it. It differs from it in having no record kind (so no `Records`
 src/samples.rs   the owner `Samples`: private state, the module API that needs the object as methods (`open`, `peaks`, `peaks_window`), `Provider` (start_in), `DspPart` and `Ticker` in one block each
 src/peak_windows.rs  the waveform a page asks for: `PeakWindows`, one window for all clients, state in the owner
 src/peak_windows/  `peak_job.rs` (`PeakJob` in `PeakJobs`: the one job's data, outside the owner), `window_ask.rs` (`WindowAsk`: what a call asks for, and its checks),
-                 `window_result.rs` (`WindowResult`) and `overview_failure.rs` (`OverviewFailure`): how a job ended, kept for the page that asks again,
                  `job_link.rs` (`JobLink`: the job cells and the end routine the service file gives the owner at its start, through `JobFile`)
 src/pool/        which samples are loaded and where they are read:
   table.rs       `PoolTable` in the cell `POOL_TABLE` (outside the owner): what the pool calls read and write at once, and the bodies of those calls
@@ -52,14 +51,10 @@ What goes where:
   bytes). `publish` stores 32 entries (copied outside the section), `take_request` scans one entry for each client slot and copies one path.
 - Named statics stay only where something reads them by symbol: `DKRT_SMP_RECORDS` and `DKRT_SMP_CONTROL` (the L2 addresses of the 16 records and 16 control sets of each client;
   read by the device tests of the shot machine). `Tracks::reserve` is the only writer; the logic reads the copies in `Writes`.
-- A page is drawn only on input or while a voice sounds, so the owner says when an answer it may wait for has changed (`Samples::take_answer_changed`): a peak window or an overview
-  that was counted or failed (`PeakWindows`), and an entry whose status the owner changed (`PoolTable`). A job that was replaced or whose module left says nothing, and neither does
-  one that ended `E_BUSY`: a page drawn for it would start the job again at once, so the next draw the page makes of its own does. The file's own tick (`dks/src/redraw.rs`, once a
+- A page is drawn only on input or while a voice sounds, so the owner says when an answer it may wait for has changed (`Samples::take_answer_changed`): a peak window that ended
+  `Ready` or `Failed`, an overview that was counted (`PeakWindows`), and an entry whose status the owner changed (`PoolTable`). A job that was replaced or whose module left says
+  nothing, and neither does an overview that failed (the page asks for it on every draw, which would start it again without end). The file's own tick (`dks/src/redraw.rs`, once a
   UI pass, outside the owner) takes it and marks the firmware's top view for drawing.
-- The draw that follows an answer must not start a job for it again, or the page is drawn without end. So the owner keeps each end apart from the job's cell: the columns or the
-  error of the last window until another window is asked, and the error of an overview until another overview fails (a load gives the entry a new token, so a replaced file is
-  counted again once it is loaded again). One request is in flight and one window is kept, so one window and one overview per draw are served: a client that asks two of either in
-  each draw makes them replace each other without end. `src/samples/tests/page.rs` plays a page over the owner, whatever way its jobs end.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner
   is entered. It fires the pool events, which reach the owner as typed events (`events.rs`, the `Reentry` part: `PoolEvent::Done`, `Lost` and `PeakDone`): with the owner idle
   `DK_SVC_OWNER.post` runs each at once, so the completions apply before the writes pump and the track step of the pass, as before the owner had a guard. `tests/dsp.rs` covers the order.

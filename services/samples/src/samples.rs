@@ -102,8 +102,7 @@ impl<F> Samples<F> {
             .free(core, self.table, &self.tracks, &self.pool, handle)
     }
 
-    /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again). The
-    /// error of a job that could not count it is the answer of the calls after it.
+    /// `dk_sample_pool_peaks`. A store backing whose overview is another entry's starts the job that counts it (the answer is `E_CHANGED`, "not ready": the view asks again).
     pub fn peaks<C: CoreApi>(&mut self, core: &C, entry: Entry, answer: Answer) -> i32 {
         let r = self.backing.peaks(
             core,
@@ -120,9 +119,7 @@ impl<F> Samples<F> {
                 self.backing
                     .window_target(core, self.table, &self.tracks, &self.pool, entry)
             {
-                if let Some(error) = self.peaks.overview(core, target, entry) {
-                    return error;
-                }
+                self.peaks.overview(core, target, entry);
             }
         }
         r

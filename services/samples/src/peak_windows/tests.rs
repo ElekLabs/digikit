@@ -10,15 +10,6 @@ use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::vec::Vec;
 
-/// Where the one window of a fixture is: its job, then its kept result.
-#[derive(PartialEq, Debug)]
-enum State {
-    Idle,
-    Pending,
-    Ready,
-    Failed(i32),
-}
-
 std::thread_local! {
     /// The `PeakDone` events the job-end entry made, for the test to apply as the owner would.
     static ENDED: RefCell<Vec<PoolEvent>> = const { RefCell::new(Vec::new()) };
@@ -141,14 +132,7 @@ impl Fixture {
     }
 
     fn state(&self) -> State {
-        if self.pw.job.pending {
-            return State::Pending;
-        }
-        match self.pw.window.ended() {
-            Some(0) => State::Ready,
-            Some(error) => State::Failed(error),
-            None => State::Idle,
-        }
+        self.pw.win.state
     }
 
     fn cell(&self) -> &PeakJob {
@@ -208,10 +192,10 @@ fn new_key_posts_a_job_and_same_key_waits() {
     let mut out = [0i16; 8];
     assert_eq!(f.lookup(0, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
-    let job = f.pw.job.job;
+    let job = f.pw.win.job;
     assert_eq!(f.lookup(0, &mut out), 0);
-    assert_eq!(f.pw.job.job, job);
-    assert!(!f.pw.job.has_next);
+    assert_eq!(f.pw.win.job, job);
+    assert!(!f.pw.win.has_next);
 }
 
 #[test]
@@ -238,16 +222,16 @@ fn key_change_while_pending_cancels_and_restarts() {
     HOOK_MORE.with(|m| m.set(100));
     let mut out = [0i16; 8];
     f.lookup(0, &mut out);
-    let first_job = f.pw.job.job;
+    let first_job = f.pw.win.job;
     f.pump();
     assert_eq!(f.lookup(500, &mut out), 0);
-    assert!(f.pw.job.has_next);
+    assert!(f.pw.win.has_next);
     f.pump(); // the old job ends cancelled; its end event starts the new one
     f.apply_ends();
-    assert!(!f.pw.job.has_next);
+    assert!(!f.pw.win.has_next);
     assert_eq!(f.state(), State::Pending);
-    assert_ne!(f.pw.job.job, first_job);
-    assert_eq!(f.pw.job.cur, key(500));
+    assert_ne!(f.pw.win.job, first_job);
+    assert_eq!(f.pw.win.cur, key(500));
     assert_eq!(f.cursor(), 500);
     HOOK_MORE.with(|m| m.set(0));
     f.pump();
@@ -267,12 +251,12 @@ fn failed_status_stays_until_the_key_changes() {
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Failed(-3));
-    let job = f.pw.job.job;
+    let job = f.pw.win.job;
     assert_eq!(f.lookup(0, &mut out), -3);
-    assert_eq!(f.pw.job.job, job);
+    assert_eq!(f.pw.win.job, job);
     assert_eq!(f.lookup(1, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
-    assert_ne!(f.pw.job.job, job);
+    assert_ne!(f.pw.win.job, job);
 }
 
 #[test]
@@ -280,7 +264,7 @@ fn cancelled_job_goes_idle() {
     let mut f = fixture();
     let mut out = [0i16; 8];
     f.lookup(0, &mut out);
-    assert_eq!(unsafe { f.core.job_cancel(0, f.pw.job.job) }, 0);
+    assert_eq!(unsafe { f.core.job_cancel(0, f.pw.win.job) }, 0);
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Idle);
@@ -311,7 +295,7 @@ fn reset_while_pending_ends_idle_after_the_job() {
     f.pump();
     f.apply_ends();
     assert_eq!(f.state(), State::Idle);
-    assert!(!f.pw.job.abandon);
+    assert!(!f.pw.win.abandon);
 }
 
 #[test]
@@ -346,13 +330,13 @@ fn a_store_that_stays_busy_ends_the_job_with_busy_and_the_next_ask_starts_anothe
     f.pump();
     f.pump();
     f.apply_ends();
-    assert_eq!(f.state(), State::Idle, "busy leaves no result");
-    let job = f.pw.job.job;
+    assert_eq!(f.state(), State::Failed(dkrt_sdk::E_BUSY));
+    let job = f.pw.win.job;
     // busy is about the store, not the window: asked again, a new job starts, and a store that works then gives the columns
     HOOK_END.with(|e| e.set(0));
     assert_eq!(f.lookup(0, &mut out), 0);
     assert_eq!(f.state(), State::Pending);
-    assert_ne!(f.pw.job.job, job);
+    assert_ne!(f.pw.win.job, job);
     f.pump();
     f.pump();
     f.apply_ends();

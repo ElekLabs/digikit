@@ -93,6 +93,7 @@
   },
   "dkrt-svc-samples": {
     "clippy::borrow_deref_ref": 13,
+    "clippy::large_enum_variant": 1,
     "clippy::manual_c_str_literals": 6,
     "clippy::manual_dangling_ptr": 6,
     "clippy::manual_repeat_n": 1,

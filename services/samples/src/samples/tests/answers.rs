@@ -1,7 +1,7 @@
 //! When the owner says that an answer a page may wait for has changed (`Samples::take_answer_changed`): once for a window that ends and for an entry's status that changes, never
 //! for a job that no page waits for, and never twice.
 use super::*;
-use crate::pool::table::{pool_add, pool_info, pool_set};
+use crate::pool::table::{pool_add, pool_set};
 use dkrt_sdk::sample_tracks::{FileId, READY};
 
 impl Store {
@@ -94,66 +94,13 @@ fn an_overview_that_is_counted_reports_once() {
     f.quiet(20);
 }
 
-/// A page asks for its overview on every draw, so a failed one is kept: it is reported once, and the calls after it hear the error and start nothing.
+/// The page asks for an overview that is not there on every draw, so a report of its failure would draw, ask, fail and draw again without end.
 #[test]
-fn an_overview_that_fails_reports_once_and_asking_again_starts_no_job() {
+fn an_overview_that_fails_reports_nothing() {
     let mut f = settled(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
     HOST.with(|h| h.borrow_mut().fail_from_sector = Some(1));
     assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
-    assert_eq!(f.reports(50), 1);
-    assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_READ);
-    assert_eq!(f.core.jobs_queued(), 0);
-    f.quiet(20);
-}
-
-/// The file was replaced: its overview fails until the entry is loaded again, which has a token of its own.
-#[test]
-fn a_replaced_file_gets_its_overview_when_the_entry_is_loaded_again() {
-    let mut f = settled(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
-    let old = f.tokens[0];
-    HOST.with(|h| h.borrow_mut().hash = 1);
-    assert_eq!(f.overview(0, old).0, dkrt_sdk::E_CHANGED);
-    assert_eq!(f.reports(50), 1);
-    assert_eq!(f.overview(0, old).0, dkrt_sdk::E_CHANGED);
-    assert_eq!(f.core.jobs_queued(), 0, "not counted again");
-    let path = b"a.nat\0";
-    assert_eq!(
-        // SAFETY: NUL-terminated
-        unsafe { pool_set(f.s.table, &f.core, f.handle, 0, path.as_ptr()) },
-        0
-    );
-    f.tick(400);
-    let mut info = [0u8; 16];
-    assert_eq!(
-        // SAFETY: 16 bytes
-        unsafe { pool_info(f.s.table, &f.core, f.handle, 0, info.as_mut_ptr()) },
-        0
-    );
-    let new = u32::from_be_bytes([info[12], info[13], info[14], info[15]]);
-    assert_ne!(new, old);
-    f.until_overview(0, new);
-}
-
-#[test]
-fn a_busy_store_is_no_answer_and_the_next_ask_counts_the_overview() {
-    let mut f = settled(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
-    HOST.with(|h| h.borrow_mut().busy_reads = u32::MAX);
-    assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
-    assert_eq!(f.reports(crate::peak_windows::BUSY_STEPS_MAX + 50), 0);
-    assert_eq!(f.core.jobs_queued(), 0, "the job ended");
-    HOST.with(|h| h.borrow_mut().busy_reads = 0);
-    f.until_overview(0, f.tokens[0]);
-}
-
-/// The next module of the slot does not hear what the last one could not read.
-#[test]
-fn a_failed_overview_is_forgotten_with_its_module() {
-    let mut f = settled(&[("a.nat", 20000, 2), ("b.nat", 700, 1)]);
-    HOST.with(|h| h.borrow_mut().fail_from_sector = Some(1));
-    assert_eq!(f.overview(0, f.tokens[0]).0, dkrt_sdk::E_CHANGED);
-    f.reports(50);
-    Provider::detach(&mut *f.s, &f.core, dkrt_abi::provider::ConsumerId::new(5));
-    assert!(!f.s.peaks.keeps_an_overview_failure());
+    assert_eq!(f.reports(50), 0);
 }
 
 #[test]
