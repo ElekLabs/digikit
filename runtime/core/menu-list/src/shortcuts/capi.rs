@@ -1,7 +1,7 @@
 //! The C boundary of the SHORTCUTS page (`runtime/apps/digikit-menu/src/dksp_page.h` declares it): plain functions over a [`ShortcutsPage`] that C holds as an opaque pointer, and [`export_c_api!`], which
 //! defines the `dksp_*` symbols for the one source type of the one place that links the page (the stories now, the system package later).
 
-use super::{BindingSource, Mark, Note, PageAction, RowView, SaveRefusal, ShortcutsPage};
+use super::{BindingSource, Mark, Note, PageAction, RowView, ShortcutsPage};
 use dkcontrols::control_event;
 
 /// The text of a row as C draws it: fixed arrays of NUL-ended upper case text, cut to fit (`dksp_row` of the header).
@@ -137,30 +137,23 @@ pub fn title<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     }
 }
 
-/// The words of a refusal on the bottom line.
-const fn reason(why: SaveRefusal) -> &'static str {
-    // compares, not a `match`: a match over the variants may compile to a jump table, which the ColdFire image check refuses
-    if matches!(why, SaveRefusal::NoProject) {
-        "NO PROJECT"
-    } else if matches!(why, SaveRefusal::NoRoom) {
-        "NO ROOM"
-    } else if matches!(why, SaveRefusal::ModuleGone) {
-        "MODULE GONE"
-    } else if matches!(why, SaveRefusal::Newer) {
-        "NEWER VERSION"
-    } else if matches!(why, SaveRefusal::ShortcutsFull) {
-        "SHORTCUTS FULL"
-    } else {
-        "CARD ERROR"
-    }
-}
+/// The words of each refusal on the bottom line, in the order of `SaveRefusal`. A table, not a `match`: a match over the variants compiles to a jump table in the code section,
+/// which the ColdFire image check refuses.
+const REASONS: [&str; 6] = [
+    "NO PROJECT",
+    "NO ROOM",
+    "MODULE GONE",
+    "NEWER VERSION",
+    "SHORTCUTS FULL",
+    "CARD ERROR",
+];
 
 /// The bottom line for C: the capture prompt while the page waits for keys, or why something was not done; empty otherwise.
 pub fn note<S: BindingSource>(page: &ShortcutsPage<S>, out: &mut CLine) {
     match page.note() {
         Note::None => put_parts(&mut out.text, &[]),
         Note::NothingChanged => put_parts(&mut out.text, &["NOTHING CHANGED"]),
-        Note::NotSaved(why) => put_parts(&mut out.text, &["NOT SAVED: ", reason(why)]),
+        Note::NotSaved(why) => put_parts(&mut out.text, &["NOT SAVED: ", REASONS[why as usize]]),
         Note::Capturing { .. } => put_parts(&mut out.text, &["PRESS THE NEW KEYS  NO CANCELS"]),
     }
 }

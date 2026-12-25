@@ -93,13 +93,17 @@ impl<S: BindingSource> ShortcutsPage<S> {
 
     /// The line under the list: the prompt while capturing, or what was not done; else empty.
     pub fn note(&self) -> Note<'_> {
-        match self.mode {
-            Mode::Capturing(id) => Note::Capturing {
+        // if-chains, not `match`: a match over the modes compiles to a jump table in the code section, which the ColdFire image check refuses
+        if let Mode::Capturing(id) = self.mode {
+            Note::Capturing {
                 label: self.action_by_id(id).map_or("", |a| a.label),
-            },
-            Mode::Refused => Note::NothingChanged,
-            Mode::NotSaved(why) => Note::NotSaved(why),
-            Mode::Confirming { .. } | Mode::Choosing { .. } | Mode::Browsing => Note::None,
+            }
+        } else if let Mode::NotSaved(why) = self.mode {
+            Note::NotSaved(why)
+        } else if matches!(self.mode, Mode::Refused) {
+            Note::NothingChanged
+        } else {
+            Note::None
         }
     }
 
