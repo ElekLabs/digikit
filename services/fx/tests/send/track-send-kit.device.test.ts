@@ -14,7 +14,7 @@ import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 
-trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
+trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link', savesProject: true }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
   test('kit loading never zeros amounts and another pattern receives the same settings', async () => {

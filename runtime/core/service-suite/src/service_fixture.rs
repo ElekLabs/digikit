@@ -91,6 +91,11 @@ pub trait ServiceFixture: 'static {
         None
     }
 
+    /// A word of firmware memory that may hold `value` because the service keeps it for a module that left (`Fixture::parked`): the reason, or `None`.
+    fn parked(_core: &FakeCore, _addr: u32, _value: u32) -> Option<&'static str> {
+        None
+    }
+
     /// The same for a byte of the DSP state at `offset`.
     fn kept_dsp(_core: &FakeCore, _offset: usize, _value: u8) -> Option<&'static str> {
         None

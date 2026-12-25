@@ -180,7 +180,9 @@ cardRigs(
 
         await rt.session.expectNoFault('after case C');
         // A: the first save gives the project its slot (a value put before that is the settings record's alone); a value, a second save: the file of the slot holds it
-        expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A first save');
+        // the first save of the new project takes its name from the name editor: the file has the name that the save wrote, not the one the project had before
+        expectSaved((await saveProjectAs(rt, SLOT_FIRST, { events: log, randomName: true }))!, SLOT_FIRST, 'A first save');
+        expect(nameOfFile(slotFile(await dkpPaths(rt), SLOT_FIRST)!), 'A: the file has the name from the editor').not.toBe('NEW PROJECT');
         await putValue(rt, VALUE_A);
         expectSaved((await savePanelProject(rt, { events: log, from: SLOT_FIRST }))!, SLOT_FIRST, 'A save with the value');
         await snap('a-saved');
@@ -242,6 +244,17 @@ cardRigs(
         expectNoIgnored(log, sinceF, 'F');
 
         await rt.session.expectNoFault('after case F');
+        // I: load the open project again (slot 2, saved by F): the stock load gives it a new live stamp with the same slot, so the service reads its file again. The value put since
+        // the save differs from the file's, so the fixture is reloaded and its `init` reads the saved one. The reload is waited for first: `init` reads nothing at a put, so the
+        // value it holds before the load is the saved one already
+        await putValue(rt, VALUE_A);
+        const reloadsI = await reloadsAt(rt);
+        const loadedI = await loadProject(rt, SLOT_SECOND, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND] });
+        expect(loadedI!.args[0], 'I: slot 2 was loaded again').toBe(SLOT_SECOND);
+        await pollUntil(rt.clock, () => reloadsAt(rt), (n) => n > reloadsI, { withinMs: WITHIN_MS, message: 'I: the fixture is reloaded' });
+        await expectSeen(rt, VALUE_B, 'I: the saved value is back');
+
+        await rt.session.expectNoFault('after case I');
         // E: copy slot 1 to slot 3: a file with the same sections; clear slot 3: its file moves to the archive
         await copyPasteProject(rt, SLOT_FIRST, SLOT_COPY);
         const copyPath = (

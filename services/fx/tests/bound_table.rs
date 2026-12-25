@@ -21,12 +21,10 @@ fn facts(cells: u32) -> DeviceFacts {
         page_first: 14,
         slots: 3,
         values_n: 32,
-        mark_index: 70,
         send_cells: cells,
         knob_block: 2,
         send_block: 3,
         track_page: 13,
-        store_off: 0x80,
         ..Default::default()
     }
 }
@@ -92,8 +90,8 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
                 (17, f.template_bipolar),
                 (18, f.template_mix),
                 (19, f.kit_ptr),
-                (37, f.mark_index),
-                (38, 0x46a7),
+                (37, f.array_off.wrapping_sub(f.kit_skew)),
+                (38, 0),
                 (39, f.send_cells),
                 (42, SEND_FIRST),
                 (43, f.send_index[0]),
@@ -107,7 +105,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
             }
             assert_eq!(
                 (t[61], t[62], t[63]),
-                (f.track_page, f.tail_off, f.store_off),
+                (f.track_page, f.tail_off, 0),
                 "device {}",
                 f.device
             );
@@ -115,14 +113,7 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
             let idx: Vec<u8> = (0..32).map(|i| *tab.add(80 + i)).collect();
             assert_eq!(idx, f.value_indices, "device {}", f.device);
             // the computed words
-            assert_eq!(
-                (t[64], t[65], t[66]),
-                (
-                    f.values_n / 8,
-                    f.store_off + 2 * f.values_n,
-                    2 * f.mark_index
-                )
-            );
+            assert_eq!(t[64], f.values_n / 8);
             image::PageTable.unbind();
         }
     }

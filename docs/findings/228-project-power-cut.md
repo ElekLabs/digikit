@@ -77,3 +77,7 @@ No cut. Same fixture as (c). After the first paste the card holds `003-SONG.dkp`
 ## Open
 
 No fix is proposed. The tests keep what they record: whole files and no lost project data after a cut at any step; the clear, paste, save-as and new-stamp rename are not asserted to end as the run that was not cut (`converges: false`).
+
+## Update: the save order and the copy under the live stamp (2026-12-24)
+
+The save no longer waits for the firmware's list: it writes after the stock save exit, from the live mirror's record, and a load copies the loaded file under the new live stamp (README of the service, "Save order"). `services/project/tests/service/save_order.rs` runs the states of the design's table (loaded, saved once, saved again, New, save-as, clear, rename, paste) against a cut before, during and after the stock save and our write, a failed save and a reload, and `repeat.rs` has two more cases (a save after a load, a save-as after a load): the files stay whole, and a cut at any step leaves a file that matches the slot's record or the state before. **[V]** over the fake store; the stock side (the record refresh after the exit, the live name at the exit) is **[O]** until a device run.

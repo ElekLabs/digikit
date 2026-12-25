@@ -91,10 +91,12 @@ impl Snapshot {
     }
 
     /// What `self` wrote and `other` does not hold any more: every word, link word and DSP state byte that is not 0 in `self` and has another value in `other`.
-    /// `other` may have more (rows a module cleared hold the service's free values, rows that were never used hold 0). Each area lists its first 8.
+    /// `other` may have more (rows a module cleared hold the service's free values, rows that were never used hold 0). A memory word that `parked` names may differ. Each
+    /// area lists its first 8.
     pub fn lost_in(
         &self,
         other: &Snapshot,
+        parked: &dyn Fn(u32, u32) -> bool,
         kept_dsp: &dyn Fn(usize, u8) -> bool,
         kept_rows: &dyn Fn(usize, u8) -> bool,
     ) -> String {
@@ -102,7 +104,7 @@ impl Snapshot {
         let mut n = 0;
         for (k, v) in &self.mem {
             let o = other.mem.get(k).copied().unwrap_or(0);
-            if o != *v && n < 8 {
+            if o != *v && !parked(*k, o) && n < 8 {
                 out.push_str(&std::format!("  mem {k:x}: {v:#x} -> {o:#x}\n"));
                 n += 1;
             }

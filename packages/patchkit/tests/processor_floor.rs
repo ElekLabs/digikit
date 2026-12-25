@@ -56,3 +56,21 @@ fn a_file_with_the_processor_part_needs_the_patch_that_knows_it() {
     with.stamp_isa(); // the part is an edit of the built object: its ISA record is for the bytes it holds now
     assert_eq!(needed(&dkm::pack(&with, &opts()).unwrap()), floor);
 }
+
+#[test]
+fn a_file_with_the_command_part_needs_the_patch_that_knows_it() {
+    let plain = &built_object();
+    let floor = patchkit::sdkgen::command_part_runtime();
+    assert_eq!(
+        needed(&dkm::pack(plain, &opts()).unwrap()),
+        patchkit::sdkgen::minor_runtime()
+    );
+
+    let mut with = plain.clone();
+    let mut part = with.sections[0].clone();
+    part.name = ".rodata._RNvCs0_9some_crate14DK_SVC_COMMAND".into();
+    part.kind = "rodata".into();
+    with.sections.push(part);
+    with.stamp_isa();
+    assert_eq!(needed(&dkm::pack(&with, &opts()).unwrap()), floor);
+}

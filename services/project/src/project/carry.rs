@@ -1,7 +1,7 @@
 //! `ProjectService` over a reload of the service file (the `State` part of the owner): what the old copy hands the new one and the rule for when it may.
 //!
 //! The service may be taken down when nothing is in flight: its stage is idle, no store job is posted and the hooks' work is started (`can_carry`). Then the state is the bound
-//! project (live image, binding, file, dirty flag, generation, epoch, start flag), the restore of the module list, the deferred flag and the hooks' record. The hooks' record is
+//! project (live image, binding, the pair the image belongs to, file, dirty flag, generation, epoch), the restore of the module list, the deferred flag and the hooks' record. The hooks' record is
 //! outside the engine (the file's static, written by the hooks until they are restored), so the owner passes it in. Unsaved edits stay in RAM: nothing is written to the store.
 //! A listing, a task run or an unstarted queue is not carried: the stage is idle and the queue empty by the rule above, and the clock's hold and busy time are fresh.
 //!
@@ -18,11 +18,11 @@ use crate::project_work::Pending;
 use dkrt_sdk::logk;
 
 /// The layout of the carried bytes.
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 6;
 
 /// The most bytes `export` writes.
 pub const EXPORT_MAX: usize =
-    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 4 * 4 + 32;
+    CurrentProject::EXPORT_MAX + ModuleRestore::EXPORT_MAX + 1 + 9 * 4 + 4 * 16;
 
 impl<H: Host> ProjectService<H> {
     /// Write the state and the host's hooks' record into `out` (at least `EXPORT_MAX`): the count written.
@@ -39,6 +39,13 @@ impl<H: Host> ProjectService<H> {
         w.u32(hooks.save_flag);
         w.bytes(&hooks.clear);
         w.bytes(&hooks.paste);
+        w.u32(hooks.slot_stamp);
+        w.u32(hooks.save_stamp);
+        w.u32(hooks.start_slot);
+        w.u32(hooks.start_flag);
+        w.u32(hooks.start_stamp);
+        w.bytes(&hooks.save_name);
+        w.bytes(&hooks.start_name);
         w.finish()
     }
 
@@ -48,13 +55,7 @@ impl<H: Host> ProjectService<H> {
     pub fn import_state(&mut self, from: Option<&[u8]>) -> bool {
         let taken = from.and_then(|bytes| self.take(bytes));
         if taken.is_none() {
-            // A start during a live job (the runtime's live bring-up or reload) that took no carry (none handed over, or one the checks refused) binds from the firmware's current
-            // slot: the project is already current and the stock setter does not run for it. At boot no job has run, so a start stays named and the setter's next call names the project.
-            if self.host.live_job().phase != 0 {
-                self.current.start_live();
-            } else {
-                self.current.start_unbound();
-            }
+            self.current.start_unbound();
             self.restore.start_empty();
             self.work.restore_deferred(false);
             // Carried state that was dropped is not silent: `None` is a first start (nothing was carried).
@@ -81,6 +82,13 @@ impl<H: Host> ProjectService<H> {
             save_flag: r.u32()?,
             clear: r.bytes(16)?.try_into().ok()?,
             paste: r.bytes(16)?.try_into().ok()?,
+            slot_stamp: r.u32()?,
+            save_stamp: r.u32()?,
+            start_slot: r.u32()?,
+            start_flag: r.u32()?,
+            start_stamp: r.u32()?,
+            save_name: r.bytes(16)?.try_into().ok()?,
+            start_name: r.bytes(16)?.try_into().ok()?,
         };
         if !r.is_done() {
             return None;

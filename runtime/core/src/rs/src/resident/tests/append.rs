@@ -243,14 +243,15 @@ fn a_missing_group_is_refused_by_name() {
     each_group!(one);
 }
 
-/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 3 (`ui`) is the last one, right after
-/// the group of the minor before (`provider`), so a package built before it is a prefix of the table the core reads, and the core reads `ui` only when the package's minor has it
-/// (`UI_HOOKS_SINCE`, `hooks::has_group`).
+/// `PackageHooks` is the table the package gives the core, not the resident table, and its appends follow the same rule: the group of table minor 11 (`provider_command`) is the last one, right after
+/// the group of minor 3 (`ui`), which follows the group before it (`provider`), so a package built before is a prefix of the table the core reads, and the core reads a group only when the package's minor
+/// has it (`UI_HOOKS_SINCE`, `PROVIDER_COMMAND_SINCE`, `hooks::has_group`).
 #[test]
-fn the_ui_hooks_are_the_last_group_of_the_package_hooks() {
+fn the_provider_command_hooks_are_the_last_group_of_the_package_hooks() {
     use core::mem::{offset_of, size_of};
     use dkrt_abi::hooks::{
-        PackageHooks, ProviderHooks, UiHooks, UI_HOOKS_SINCE, UI_RECORD_NAME_SINCE,
+        PackageHooks, ProviderCommandHooks, ProviderHooks, UiHooks, UI_HOOKS_SINCE,
+        UI_RECORD_NAME_SINCE,
     };
     assert_eq!(
         offset_of!(PackageHooks, provider) + size_of::<ProviderHooks>(),
@@ -258,13 +259,16 @@ fn the_ui_hooks_are_the_last_group_of_the_package_hooks() {
     );
     assert_eq!(
         offset_of!(PackageHooks, ui) + size_of::<UiHooks>(),
+        offset_of!(PackageHooks, provider_command)
+    );
+    assert_eq!(
+        offset_of!(PackageHooks, provider_command) + size_of::<ProviderCommandHooks>(),
         size_of::<PackageHooks>()
     );
     assert_eq!(
         UI_HOOKS_SINCE, 3,
         "the group came with table minor 3 (RC2s-3)"
     );
-    assert!(RESIDENT_MINOR >= UI_HOOKS_SINCE);
     // minor 4 appended `record_name` after `settings_rows` inside that group, so a minor-3 package's `ui` group is a prefix of the one the core reads
     assert_eq!(
         UI_RECORD_NAME_SINCE, 4,

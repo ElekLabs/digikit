@@ -173,16 +173,6 @@ mark = "D"
 rule = "fw/page:cf_func"
 
 [[anchor]]
-name = "cf.page.site.fx_array.save"
-cpu = "cf"
-kind = "code"
-addr = 0x400dcf74
-len = 6
-sha256 = "3c3db38ec05af3bf3ca1fa20e6e812a24358cf2392410d08907821ad3db68dfd"
-mark = "D"
-rule = "fw/page:cf_func"
-
-[[anchor]]
 name = "cf.page.site.fx_key_list.load"
 cpu = "cf"
 kind = "code"
@@ -278,15 +268,6 @@ clobbers = ["d0", "d1", "a0", "a2", "a3", "ccr"]
 len = 6
 kind = "raw"
 check = "8c43b637a3dd07ac"
-
-[[hook]]
-name = "cf.page.hook.fx_array.save"
-site = "cf.page.site.fx_array.save"
-mode = "replace"
-clobbers = ["d0", "d1", "a0", "a1", "ccr"]
-len = 6
-kind = "raw"
-check = "3c3db38ec05af3bf"
 
 [[hook]]
 name = "cf.page.hook.fx_key_list.load"

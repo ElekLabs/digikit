@@ -60,6 +60,10 @@ pub struct Fixture {
     /// free values, such as the empty string a released row points to). The value is part of the question: a word that holds anything else, such as the value `A`
     /// wrote, is a leftover.
     pub kept: fn(&FakeCore, u32, u32) -> bool,
+    /// `(core, address, value)`: whether a word may hold `value` because the service keeps it for a module that left (the row has no module now). Unlike `kept` it is asked
+    /// where two states are compared: a neighbour's state after `A`'s unload, and what `A` and `a2` leave. A word that shares bytes with a module that is there must be
+    /// refused unless those bytes are that module's.
+    pub parked: fn(&FakeCore, u32, u32) -> bool,
     /// The same for the DSP state: `(byte offset in DspState, value)` pairs a release leaves other than at the start, on purpose. Each entry has a reason in the fixture.
     pub kept_dsp: fn(&FakeCore, usize, u8) -> bool,
     /// The service's row tables (`Rows`), snapshotted with the DSP state and compared the same way.

@@ -16,9 +16,9 @@ The effect has a page of its own in the FX view (FUNC + FX, then UP or DOWN afte
   the shift inside each block of 32 samples and never jumps the phase, so there are no clicks.
 - **SPREAD** (second knob, shown from 0 to 127): adds up to 8 Hz to the left shift and subtracts the same amount from the right. Near the ends of SHIFT the
   offset narrows so neither channel exceeds the original range. At 0, the side phase settles back to the shared oscillator. The default is 0 in a fresh
-  kit. If a kit saved with the one-knob prototype opens with nonzero SPREAD, turn it to 0 for the original sound.
+  kit.
 - **DRIFT** (third knob) moves the centre shift up and down by up to 4 Hz with a slow triangle. Start with a low depth on a sustained synth or send return.
-  At 0 the centre goes back to SHIFT and the modulation phase parks. If a kit from before Drift opens with nonzero DRIFT, turn it to 0 for the previous sound.
+  At 0 the centre goes back to SHIFT and the modulation phase parks.
 - **RATE** (fourth knob) runs from a 32-second cycle at the left to an 8-second cycle at the right, with a 16-second default. Changing it changes the speed
   without restarting the sweep. It has no audible effect when DRIFT is 0.
 - **FDBK** (fifth knob) feeds the filtered shifted signal back after a fixed **55 ms**, so each repeat is shifted again. At zero, the previous

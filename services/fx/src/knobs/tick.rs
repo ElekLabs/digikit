@@ -1,5 +1,5 @@
 //! The UI-loop pass: the values of the kit's array against the DSP rows, and what the DSP has taken.
-use super::{knob_value, mark, mix_value, Knobs};
+use super::{knob_value, mix_value, Knobs};
 use crate::effects::{Effects, RowSet};
 use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
@@ -36,26 +36,6 @@ impl Knobs {
             return;
         }
         let arr = kit + iw(inf, w::ARRAY_OFF);
-        if core.rd16(arr + 2 * iw(inf, w::MARK_INDEX)) != iw(inf, w::MARK_VALUE) as i32 {
-            // no mark: the hooks of the effect pages have not given this kit object its rows (a kit that was there before the effect was loaded: another pattern's, or one the
-            // firmware cleared without them): the defaults, and the mark, before anything is read from it (a zero is never sent)
-            k = 0;
-            while k < MAX_FX {
-                if effects.is_loaded(k) {
-                    self.seed_row(core, inf, k, arr);
-                }
-                k += 1;
-            }
-            mark(core, inf, arr);
-            self.seeds += 1;
-            self.kit = kit;
-            return;
-        }
-        if kit != self.kit {
-            self.adopts += 1; // a kit object with its rows: the live kit changed (a pattern change); the poll sends what differs from the DSP
-            self.kit = kit;
-            return;
-        }
         self.polls = self.polls.wrapping_add(1);
         k = 0;
         while k < MAX_FX {
