@@ -539,7 +539,7 @@
       "pools": [],
       "records": [],
       "service": "project",
-      "version": "0.13.7"
+      "version": "0.13.8"
     },
     {
       "hash": "0x5c26f3bc",
@@ -577,7 +577,7 @@
       "pools": [],
       "records": [],
       "service": "shortcuts",
-      "version": "0.12.0"
+      "version": "0.13.0"
     }
   ],
   "tables": [

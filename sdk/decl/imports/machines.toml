@@ -6,9 +6,9 @@ wrapper = "fw"
 since = "0.13.0"
 context = "ui"
 sig = "i32 (u32 track, u32 word)"
-doc = "Raw value (unit * 256) of parameter word `word` of the calling module on `track`. Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn). See <dk/platform/param.h>."
-params = { track = "track number, 0 to the device's machine tracks minus 1: 15 on the Digitakt II and Digitone II, 7 on the Syntakt (its tracks 8 to 11 are analog)", word = "the word-th DK_PARAM row of the calling module, in declaration order, from 0" }
-returns = "the raw value, a halfword from -0x8000 to 0x7fff (unit * 256); DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no such word, or (on a track other than the page's) the firmware has no parameter object for it"
+doc = "Reads the value of a parameter of your machine on a track. It works only after a click of a knob. See <dk/platform/param.h>."
+params = { track = "the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0 to 7: its tracks 8 to 11 are analog", word = "the number of the parameter in your module, in the order of declaration, from 0" }
+returns = "the raw value (the unit times 256), from -0x8000 to 0x7fff. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it on another track"
 
 [[import]]
 name = "dk_machine_param_set"
@@ -18,9 +18,9 @@ wrapper = "fw"
 since = "0.13.0"
 context = "ui"
 sig = "i32 (u32 track, u32 word, i32 raw)"
-doc = "Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get."
-params = { track = "track number, 0 to the device's machine tracks minus 1: 15 on the Digitakt II and Digitone II, 7 on the Syntakt (its tracks 8 to 11 are analog)", word = "the word-th DK_PARAM row of the calling module, in declaration order, from 0", raw = "the new value, unit * 256; the stock setter clamps it to the parameter's range" }
-returns = "0 when written; DK_PARAM_E_STATE outside the flow of a click; DK_PARAM_E_ARG when track is not one of the device's machine tracks (above 15, on the Syntakt above 7), the module has no such word, or the firmware has no parameter object for it; DK_PARAM_E_HELD while a mode key (TRK, FUNC or PAGE) is held"
+doc = "Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works only after a click of a knob, as `dk_machine_param_get`."
+params = { track = "the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0 to 7: its tracks 8 to 11 are analog", word = "the number of the parameter in your module, from 0", raw = "the new value, the unit times 256; the firmware limits it to the range of the parameter" }
+returns = "0 on success. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it. DK_PARAM_E_HELD: TRK, FUNC or PAGE is held"
 
 [[import]]
 name = "dk_machine_page_set_turn_scale"
@@ -30,9 +30,9 @@ wrapper = "fw"
 since = "0.13.3"
 context = "ui"
 sig = "i32 (u32 slot, u32 raw_per_step)"
-doc = "Call while the page draws: the row under encoder `slot` (0 to 7) of the page on the screen steps `raw_per_step` raw word units for each emitted step instead of the row's own step, for a page that wants a finer knob than one unit (zoomed in). The stock feel of the row's role (dead zone, acceleration, lockout, the coarse turn) stays; only the size of what a step emits changes, in the ratio `raw_per_step` to the row's own step. 256 (one unit) is the own step of a row that steps in whole units; a row that steps in smaller words (a tune row) has that word as its step and no finer setting. A value below a unit leaves the low byte in the stored word; the display still shows whole units. The scale is the state of the page on the screen and nothing else: it is back to the default whenever the page draws again, so the page sets it on every draw, and a page, track or machine that changes or a module that goes leaves none behind. It applies to the turn of the page; a p-lock turn (a step key held) stays with the stock firmware."
-params = { slot = "the encoder position of the binding on the page being drawn, 0 to 7", raw_per_step = "raw word units of one emitted step, 1 up to the row's own step (256 for a row that steps in whole units)" }
-returns = "0 when set; DK_PARAM_E_ARG when the slot holds no parameter row on the page or raw_per_step is 0 or above the row's own step (also logged as PARAM_REFUSED)"
+doc = "Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock."
+params = { slot = "the encoder, 0 to 7", raw_per_step = "the size of one step in raw units, from 1 to the usual step of the parameter (256 for whole units)" }
+returns = "0, or DK_PARAM_E_ARG when `slot` is above 7 or `raw_per_step` is not 1 to 256; the runtime also logs PARAM_REFUSED"
 
 [[import]]
 name = "dk_machine_add"
@@ -42,9 +42,9 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "dk_machine *(dk_module_ctx *ctx, u32 index, const char *name, const char *short_name)"
-doc = "Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. The error of a refused call is reported when `init` returns."
-params = { ctx = "the module context passed to init", index = "the machine's DK_MACHINE_ID_<ID> from build/gen/module_ids.h; an index that is not a row of the keys table refuses the module at the commit", name = "the long name, NUL-terminated, 1 to 23 characters", short_name = "the short name, NUL-terminated, 1 to 23 characters" }
-returns = "the machine handle; a placeholder handle (the setters ignore it) when the call is outside init, the module declares more machines than its header counts, or a name is NULL, empty or too long"
+doc = "Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<x>_render` and `_<x>_note_on`; `<x>` is the `dsp` name of the `[[machine]]`, else its id with `-` changed to `_`. The error of a refused call is reported when `init` returns."
+params = { ctx = "the context of your module", index = "the `DK_MACHINE_ID_<ID>` of the machine, from build/gen/module_ids.h; a wrong number refuses the module", name = "the long name, 1 to 23 characters", short_name = "the short name, 1 to 23 characters" }
+returns = "the machine. The call gives a placeholder, which the other calls ignore, in three cases. You did not call it in `init`, the module declares too many machines, or a name is wrong"
 
 [[import]]
 name = "dk_machine_add_page"
@@ -54,9 +54,9 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "dk_page *(dk_machine *m, const char *name, const char *short_name)"
-doc = "Add a page to the machine, after the pages already added."
-params = { m = "a machine from dk_machine_add", name = "the page title, NUL-terminated, 1 to 23 characters", short_name = "the tab label, NUL-terminated, 1 to 23 characters; used on a device that keeps knobs in page rows" }
-returns = "the page handle; a placeholder handle when m is not a machine of this module, the module declares more pages than its header counts, or a name is NULL, empty or too long"
+doc = "Adds a parameter page to a machine, after the pages that it has. A machine has at most one page that is not a canvas page: a second one refuses the module. A canvas page takes no `dk_machine_page_add_param`."
+params = { m = "the machine, from `dk_machine_add`", name = "the title of the page, 1 to 23 characters", short_name = "the label of the tab, 1 to 23 characters; used on a device with rows of knobs" }
+returns = "the page. A placeholder when `m` is not your machine, the module declares too many pages or a name is wrong"
 
 [[import]]
 name = "dk_machine_page_add_param"
@@ -66,9 +66,9 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "dk_param *(dk_page *p, const char *name, const char *short_name, u32 def)"
-doc = "Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`)."
-params = { p = "a page from dk_machine_add_page", name = "the parameter name, NUL-terminated, 1 to 31 characters", short_name = "the short name, NUL-terminated, 1 to 15 characters", def = "the default value in knob units (the raw value is 256 times it); it is not clamped to the range" }
-returns = "the parameter handle; a placeholder handle when p is not a page of this module, the module declares more parameters than its header counts, or a name is NULL, empty or too long (more parameters than the page has knobs refuses the module at the commit)"
+doc = "Adds a parameter to a page, on the next knob. Its range is 0 to 127 until you call `dk_machine_param_set_range`. More parameters than the page has knobs refuses the module."
+params = { p = "the page, from `dk_machine_add_page`", name = "the name, 1 to 31 characters", short_name = "the short name, 1 to 15 characters", def = "the default value in the unit of the knob; the runtime limits it to the range" }
+returns = "the parameter. A placeholder when `p` is not your page, the module declares too many parameters or a name is wrong"
 
 [[import]]
 name = "dk_machine_param_set_range"
@@ -78,8 +78,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm, u32 min, u32 max)"
-doc = "Set the range of a machine parameter (default 0 to 127)."
-params = { prm = "a parameter from dk_machine_page_add_param", min = "lowest value in knob units (the raw value is 256 times it); it must fit the row template", max = "highest value in knob units (the raw value is 256 times it); it must fit the row template" }
+doc = "Sets the range of a parameter."
+params = { prm = "the parameter, from `dk_machine_page_add_param`", min = "the lowest value, in the unit of the knob; it must fit the row template", max = "the highest value, in the unit of the knob; it must fit the row template" }
 
 [[import]]
 name = "dk_machine_param_set_row"
@@ -89,8 +89,8 @@ wrapper = "builder"
 since = "0.13.1"
 context = "init"
 sig = "void (dk_param *prm, u32 row)"
-doc = "Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that floor, so an older machines refuses the module with the version refusal."
-params = { prm = "a parameter from dk_machine_page_add_param", row = "a DK_ROW_* template; a row that is not a template, or one the range does not fit, refuses the module at the commit" }
+doc = "Sets the row template of a parameter: how its knob behaves and shows the value. DK_ROW_SLOT needs machines 0.13.1."
+params = { prm = "the parameter, from `dk_machine_page_add_param`", row = "a `DK_ROW_*` value of <dk/page/gen/page_consts.h>; a wrong value, or a range that does not fit it, refuses the module" }
 
 [[import]]
 name = "dk_machine_param_set_glyph"
@@ -100,8 +100,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm, const dk_glyph *glyph)"
-doc = "Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob."
-params = { prm = "a parameter from dk_machine_page_add_param", glyph = "a dk_glyph_<family>_<name> of the module, from <dk_glyphs.h>" }
+doc = "Draws a glyph in the cell of a parameter, in place of the knob. The frame of the glyph follows the value. The text, the value and the highlight do not change."
+params = { prm = "the parameter, from `dk_machine_page_add_param`", glyph = "a `dk_glyph_<family>_<name>` of your module, from <dk_glyphs.h>" }
 
 [[import]]
 name = "dk_machine_param_set_latched"
@@ -111,8 +111,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm)"
-doc = "Latch the parameter at note_on (machines 0.8.2)."
-params = { prm = "a parameter from dk_machine_page_add_param" }
+doc = "Makes a parameter keep, during a note, the value that it had at the start of the note. On the Syntakt this call has no effect: the voice reads the live value."
+params = { prm = "the parameter, from `dk_machine_page_add_param`" }
 
 [[import]]
 name = "dk_machine_param_set_bound"
@@ -122,8 +122,8 @@ wrapper = "builder"
 since = "0.13.3"
 context = "init"
 sig = "void (dk_param *lower, dk_param *upper, u32 min_gap_raw)"
-doc = "Declare that `lower` stays at least `min_gap_raw` raw word units below `upper` (and `upper` at least that above `lower`), for START and END of a sample range. The turn of either row, on every page that shows it, is held against the other row's stored word at the moment of the turn: a turn that would cross or come closer than the gap stops at the gap. A word that already breaks the bound (saved, p-locked or moved by an LFO) is never rewritten by itself; a turn moves it only towards the valid range. The bound covers the turn of the page; a p-lock turn (a step key held) stays with the stock firmware and is not covered. Both parameters must belong to the same module and the same machine, `lower` is added before `upper`, and neither may be bound already; a call that breaks this refuses the module at the commit."
-params = { lower = "the parameter that stays below, from dk_machine_page_add_param", upper = "the parameter that stays above, from dk_machine_page_add_param", min_gap_raw = "the smallest distance in raw word units (unit * 256), 1 to 255" }
+doc = "Keeps one parameter at least a given distance below another, for example the START and END of a sample. A turn that would break the distance stops at it. A saved or locked value that breaks it already is not changed: a turn only moves it to the correct side. It does not apply to a turn that sets a p-lock. Add `lower` before `upper`, both on the same machine. A parameter can have only one such pair. A call that breaks these rules refuses the module."
+params = { lower = "the parameter that stays below", upper = "the parameter that stays above", min_gap_raw = "the smallest distance, in raw units (the unit times 256), 1 to 255" }
 
 [[import]]
 name = "dk_machine_param_set_role"
@@ -133,7 +133,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm, u32 role)"
-doc = "Declare the role of a machine parameter (DK_ROLE_*). DK_ROLE_TUNE: the parameter is the machine's pitch offset; a device whose machine page has a stock TUNE knob (`tune_slot` in its device data) shows the parameter on that knob and gives it no knob of its own, any other device shows an ordinary knob. The module's parameter keeps its word in the voice either way."
+doc = "Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob. On the TUNE knob, the range is that of the knob and one unit is one semitone. Elsewhere one unit is 3/8 of a semitone."
+params = { prm = "the parameter, from `dk_machine_page_add_param`", role = "a `DK_ROLE_*` value of <dk/page/gen/page_consts.h>" }
 
 [[import]]
 name = "dk_machine_param_on_click"
@@ -143,8 +144,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_param *prm, param_click_fn fn, void *arg)"
-doc = "Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page."
-params = { prm = "a parameter from dk_machine_page_add_param", fn = "called as fn(arg, track) on a click of the knob", arg = "passed to fn unchanged" }
+doc = "Calls your function when the user clicks the knob of a parameter on the page of the machine."
+params = { prm = "the parameter, from `dk_machine_page_add_param`", fn = "called as `fn(arg, track)`", arg = "given to `fn`" }
 
 [[import]]
 name = "dk_machine_page_set_canvas"
@@ -154,8 +155,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_page *p, u32 flags, page_draw_fn draw, page_input_fn input, void *arg)"
-doc = "Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `input` run in the UI task with `arg`. `input` gets the encoder turns of the page's LOCAL controls as a `dk_input_event` next to the page state."
-params = { p = "a page from dk_machine_add_page", flags = "DK_PAGE_STOCK_OVERLAY, DK_PAGE_WIDE_CANVAS or 0", draw = "draws the page, called as draw(arg, frame) in the UI task", input = "receives the encoder turns of the page's local controls, called as input(arg, event, state) in the UI task", arg = "passed to draw and input" }
+doc = "Makes a page a canvas page, which your module draws."
+params = { p = "the page, from `dk_machine_add_page`", flags = "DK_PAGE_STOCK_OVERLAY, DK_PAGE_WIDE_CANVAS or 0 (<dk/page/page.h>)", draw = "draws the page; runs in the UI task", input = "gets the turns of the encoders that `dk_machine_page_bind_local` binds; runs in the UI task", arg = "given to `draw` and `input`" }
 
 [[import]]
 name = "dk_machine_page_bind"
@@ -165,8 +166,8 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_page *p, dk_param *prm, u32 slot)"
-doc = "On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7)."
-params = { p = "a canvas page", prm = "a parameter of the machine, from dk_machine_page_add_param", slot = "encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses the module at the commit" }
+doc = "On a canvas page, puts a parameter of the machine on an encoder."
+params = { p = "the canvas page", prm = "a parameter of the same machine", slot = "the encoder, 0 to 7; a larger number, or a ninth binding on the page, refuses the module" }
 
 [[import]]
 name = "dk_machine_page_bind_local"
@@ -176,6 +177,6 @@ wrapper = "builder"
 since = "0.13.0"
 context = "init"
 sig = "void (dk_page *p, u32 local, u32 slot)"
-doc = "On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback."
-params = { p = "a canvas page", local = "the page's local control number", slot = "encoder slot, 0 to 7; a slot of 8 or more, or a ninth binding of the page, refuses the module at the commit; its turns arrive in the event callback" }
+doc = "On a canvas page, binds a control of your own to an encoder. Its turns come to the `input` function of the page."
+params = { p = "the canvas page", local = "your number for the control", slot = "the encoder, 0 to 7; a larger number, or a ninth binding on the page, refuses the module" }
 

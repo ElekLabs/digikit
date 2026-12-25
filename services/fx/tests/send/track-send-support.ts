@@ -118,6 +118,8 @@ export function trackRouteSuite(
     presets: Preset[];
     base: boolean;
     dsp?: 'sharc' | 'link';
+    /** A test of the file saves the project (`PreparedFxSessionOptions.savesProject`). */
+    savesProject?: boolean;
   },
   register: (t: TrackRoute) => void,
 ): void {
@@ -160,6 +162,7 @@ export function trackRouteSuite(
           initial: opts.initial,
           presets: Object.fromEntries(opts.presets.map((name) => [name, presets[name]])),
           dsp: opts.dsp,
+          savesProject: opts.savesProject,
           // Page, kit and project legs are idle; PCM legs explicitly require an audible signal.
           requireAudible: false,
         });

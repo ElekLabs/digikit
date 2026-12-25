@@ -234,7 +234,7 @@ template = 0x75
 
 # The effect pages of run-time effects (services/fx, docs/design/digikit-registry.md "Effect pages", docs/findings/61-fx-pages.md "The Digitone II"): the
 # same facts as in the Digitakt II file, read from the 1.12 image. The kit's Fx array has 101 halfwords here (the Fx parameters use the indices 1 to 69; the
-# indices 70 to 100 belong to no Fx parameter, are not sent to the DSP and not saved by the stock saver), so the effect values and the mark live above 69.
+# indices 70 to 100 belong to no Fx parameter, are not sent to the DSP and not saved by the stock saver), so the effect values live above 69.
 [fx]
 kit_ptr = 0x800052a0
 array_off = 0x48e4
@@ -245,11 +245,10 @@ value_indices = [70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
 template_percent = 0x75
 template_bipolar = 0x73
 template_mix = 0x79
-# The storage record of the Fx array is the Digitakt II's (a u32 at +0, 46 halfwords from +4, spare from +0x60, a u32 at +0x98).
-store_off = 0x60
-store_halfwords = 28
-mark_index = 100
-# The u32 after the array's 101 halfwords.
+# Where the kit objects are in the project: kit k is at data + kit_base - kit_skew + k * kit_stride (the Digitakt II's comment says what each is). The reload's number is the start of the 16
+# Sound objects, which lie 0x34 into the kit object (finding 236 section 7: kit 0 is data + 0xef371c, the live kit pointer equals it).
+kit_skew = 0x34
+# The u32 after the array's 101 halfwords (the loader copies it from the storage record's +0x98).
 tail_off = 0xca
 # The send page (FX routing step 6, finding 67): the track FX key's page 16 (the stock page: cells 0x12d, 0x130, 0x12e, 0x12f, 0x44, 0x45, 0x43, 0x131 and the level slot 0xa) gets a second page with
 # a knob for each effect on a send bus, as on the Digitakt II (its comment says what each fact is). The 16 Sound objects lie inline in the kit object, track t at kit + 0x34 + 0x48b * t (an

@@ -1,18 +1,21 @@
-/* <dk/ui/widgets/choice_icon.h>: shows a discrete parameter as the static icon of the selected option. The caller gives the options as a list of glyphs of one family (the LFO
-   shapes of the `lfo` category, the waves of `wave`, the envelopes of `env`, the filters of `filter`, the effects of `fx`) and the index of the selected one; the widget draws that glyph's first frame, placed
-   in the box it is given. An index past the last option uses the last option. No options, a NULL list or a NULL entry draw nothing. Display only: bindings decide input. */
+/**
+ * @file dk/ui/widgets/choice_icon.h
+ * A choice icon shows the selected option of a parameter as its icon, for example an LFO shape.
+ *
+ * Use it for a parameter with a list of options. Give `dk_choice_icon_draw` the box, one glyph for each option and the number of the selected option.
+ */
 #ifndef DK_UI_WIDGETS_CHOICE_ICON_H
 #define DK_UI_WIDGETS_CHOICE_ICON_H
 #include <dk/platform/canvas.h>
 #include <dk/ui/layout/align.h>
 
 /**
- * Draws the icon of option `index`, placed in `box`.
- * @param box the box to draw in
- * @param place where the icon sits in the box
- * @param options `count` glyphs, the family of the parameter's options in order
- * @param count the number of options
- * @param index the selected option; past the last it uses the last one
+ * Draws the icon of option `index`, in the box `box`.
+ * @param box the box to draw in; NULL or a canvas without a `glyph` call draws nothing
+ * @param place where the icon stands in the box
+ * @param options `count` glyphs, one for each option, in order; NULL, or a NULL entry, draws nothing
+ * @param count the number of options; 0 draws nothing
+ * @param index the selected option; a value after the last option counts as the last
  */
 static inline void dk_choice_icon_draw(const dk_canvas *box, dk_place place,
                                        const dk_glyph *const *options, uint32_t count,

@@ -6,10 +6,12 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "core/services/project",
     "core/fx",
     "core/dynfx",
     "core/runtime-package",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -23,7 +25,8 @@
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
           "test/dyn-fx-gain-sendonly",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "aliases": {
           "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"
@@ -40,7 +43,8 @@
           "test/dyn-fx-gain",
           "test/dyn-fx-gain-send",
           "test/dyn-fx-gain-sendonly",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "aliases": {
           "test/dyn-fx-gain-send-3": "test/dyn-fx-gain-send"

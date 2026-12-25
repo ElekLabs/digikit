@@ -19,5 +19,6 @@ dkrt_svc_rt::service!(
     parts = [Tick, State],
     hooks = [..gen_hooks::hook_words],
     fills = [],
-    exports = gen_exports::exports()
+    exports = gen_exports::exports(),
+    tick = glue::tick
 );

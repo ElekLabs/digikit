@@ -6,10 +6,12 @@
   ],
   "implicitDependencies": [
     "core/services/fx",
+    "core/services/project",
     "core/fx",
     "core/dynfx",
     "core/runtime-package",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -27,6 +29,7 @@
           "test/dyn-fx-gain-both",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "sources": [
@@ -51,7 +54,8 @@
         },
         "modules": [
           "test/dyn-fx-gain-both",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
@@ -69,7 +73,8 @@
         },
         "modules": [
           "test/dyn-fx-gain-both",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
@@ -87,7 +92,8 @@
         },
         "modules": [
           "test/dyn-fx-gain-both",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "sources": [
           "tools/patchkit/hook_ab.py"
@@ -104,6 +110,7 @@
           "test/dyn-fx-gain",
           "test/sine",
           "core/services/fx",
+          "core/services/project",
           "core/services/machines"
         ],
         "sources": [

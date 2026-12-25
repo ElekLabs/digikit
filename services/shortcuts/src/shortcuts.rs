@@ -8,6 +8,7 @@ use crate::actions::ActionRegistry;
 use crate::bindings::{lacks_key, Added, Binding, KeyBindings};
 pub use crate::chords::Verdict;
 use crate::chords::{ChordMatcher, Fire, KeyFlags, Precedence};
+use crate::key_range::KeyRange;
 use crate::page::TopPage;
 use crate::subscription::{subscribe, KeyRoutine};
 use crate::tables::ModuleTables;
@@ -16,6 +17,7 @@ use core::mem::MaybeUninit;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
+use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{logk, E_TABLE_FULL};
@@ -34,6 +36,16 @@ struct Pending {
     index: u32,
 }
 
+/// The key group of `profile` that has the logical key `key`, as a press range (the first when two overlap).
+fn group_of(profile: &DeviceProfile, key: u32) -> Option<KeyRange> {
+    profile
+        .key_groups
+        .iter()
+        .filter(|g| g.count != 0)
+        .find(|g| key >= u32::from(g.first) && key - u32::from(g.first) < u32::from(g.count))
+        .map(|g| KeyRange::new(g.first, g.count))
+}
+
 /// The owner object of the service: no key held, no binding, nothing active, nothing pending. The file's cell holds the one instance (`Provider::start_in`), and everything
 /// that reaches it (the part functions, the key hook, the builder call) runs in the UI task, so the fields need no lock.
 pub struct Shortcuts<R: KeyRoutine> {
@@ -46,6 +58,8 @@ pub struct Shortcuts<R: KeyRoutine> {
     /// The actions of every loaded module.
     actions: ActionRegistry,
     bindings: KeyBindings,
+    /// Moves when a module comes or goes, the only times the actions and their bindings change.
+    revision: u32,
     /// The routine of the key walk: the service's row of `key_subscribers` is made in `start_in` and cleared by the table when the service stops (`subscription.rs`).
     _routine: PhantomData<R>,
 }
@@ -62,6 +76,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
             chords: ChordMatcher::new(),
             actions: ActionRegistry::new(),
             bindings: KeyBindings::new(),
+            revision: 0,
             _routine: PhantomData,
         }
     }
@@ -90,13 +105,35 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
+    /// The revision of the list of actions: a reader that saw this one has nothing new to read.
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    fn list_changed(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     /// Calls waiting for `run_pending`.
     pub fn pending(&self) -> usize {
         self.len
     }
 
+    /// The chord matcher: the capture's state is read from it.
+    pub fn chords(&self) -> &ChordMatcher {
+        &self.chords
+    }
+
+    pub(crate) fn chords_mut(&mut self) -> &mut ChordMatcher {
+        &mut self.chords
+    }
+
     pub fn actions(&self) -> &ActionRegistry {
         &self.actions
+    }
+
+    pub fn actions_mut(&mut self) -> &mut ActionRegistry {
+        &mut self.actions
     }
 
     pub fn bindings(&self) -> &KeyBindings {
@@ -111,6 +148,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     /// because the keys are still physically down: the first key stays held (a binding added later completes with it), and core/input still routes the second key's release to this service's slot (a reload turns it into an orphan).
     fn drop_owner(&mut self, owner: u8) {
         self.chords.end_owner(owner, &self.bindings);
+        self.chords.end_capture_of(owner);
         self.bindings.unbind(owner);
         self.actions.remove(owner);
         let mut kept = 0;
@@ -174,7 +212,19 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if flags & KeyFlags::REPEAT != 0 {
             return Verdict::Pass;
         }
-        let (verdict, fires) = self.chords.press(key, &self.bindings, ask, rule);
+        // the page on top is asked once per key press, by whoever needs it first
+        let mut ask = Some(ask);
+        let mut top: Option<Option<TopPage>> = None;
+        let mut page = || *top.get_or_insert_with(|| ask.take().and_then(|f| f()));
+        // a capture belongs to the page that started it: with that page gone or covered it ends here, and this key is an ordinary one
+        if self.chords.has_capture() {
+            let now = page();
+            self.chords.keep_capture_on(now.as_ref());
+        }
+        if self.chords.capturing() {
+            return self.chords.press_captured(key, |k| group_of(profile, k));
+        }
+        let (verdict, fires) = self.chords.press(key, &self.bindings, page, rule);
         for fire in fires.iter() {
             self.defer(fire);
         }
@@ -182,7 +232,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     }
 
     /// Bind the action `action` of module `owner` to the keys `hold` and `press` name on the device of `profile`. An action the module does not declare, or one that fires nothing, is
-    /// no binding. A clash with an earlier owner's keys, and a key the device lacks, are logged and keep the binding disabled; only a full table is an error.
+    /// no binding. A clash with an earlier owner's keys, and a key the device lacks, are logged and the binding is `clashed` or `inactive`; only a full table is an error.
     fn bind<C: CoreApi>(
         &mut self,
         core: &C,
@@ -201,7 +251,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         let b = Binding {
             owner,
             keys,
-            disabled: false,
+            clashed: false,
             inactive: lacks_key(profile, keys),
             on: found.on(),
             off: found.off(),
@@ -212,7 +262,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         let log_keys = [u32::from(keys.hold()), u32::from(keys.press().first())];
         match self.bindings.bind(b) {
             Added::Enabled => Ok(()),
-            Added::Disabled { owner: keeper } => {
+            Added::Clashed { owner: keeper } => {
                 // not an error: the module loads, its shortcut does nothing
                 // SAFETY: a plain log record of the core.
                 unsafe {
@@ -262,6 +312,9 @@ impl<R: KeyRoutine> Shortcuts<R> {
         result?;
         let profile = DeviceProfile::by_id(core.device_id());
         tables.key_bindings(|item| {
+            if u32::from(item.press()) > KEY_GROUP_BASE {
+                self.actions.mark_grouped(owner, item.action());
+            }
             if result.is_ok() {
                 result = self.bind(
                     core,
@@ -298,7 +351,7 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
     }
 
     /// A module comes up: its actions are registered, then each default key binding it declares binds the action it names (`ModuleTables` reads both tables from the loaded module). A
-    /// binding that clashes with another module's keys stays, disabled, and the log says so; a module whose tables do not fit is refused (`E_TABLE_FULL`), and one whose tables are
+    /// binding that clashes with another module's keys stays, `clashed`, and the log says so; a module whose tables do not fit is refused (`E_TABLE_FULL`), and one whose tables are
     /// damaged is refused (`E_FORMAT`). A refused attach leaves nothing of the module behind (`drop_owner`): the core's walk does not detach the provider that refused (a module
     /// without records is refused after its actions were registered), so this undoes its own work.
     fn attach(&mut self, core: &C, consumer: &Consumer<'_>) -> Result<(), Status> {
@@ -307,6 +360,7 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
         if result.is_err() {
             self.drop_owner(owner);
         }
+        self.list_changed();
         result
     }
 
@@ -314,6 +368,7 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
     /// code, `off` of an active binding included.
     fn detach(&mut self, _core: &C, consumer: ConsumerId) {
         self.drop_owner(consumer.get());
+        self.list_changed();
     }
 }
 

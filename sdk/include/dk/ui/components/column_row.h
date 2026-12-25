@@ -1,11 +1,14 @@
-/* <dk/ui/components/column_row.h>: one row of a list drawn as aligned columns (the check, the name and the kind tag of the modules list; the label and the value of an info page; a
-   name and a sort key). The boxes come from <dk/ui/layout/row_columns.h>: the row is a selection row (<dk/ui/components/selection_row.h>) with an optional leading glyph (the check
-   mark), and the columns lie in the room between its text margins. Each column shows one text, at the left or the right of its box and cut by whole characters. The first flex column is
-   the one that gives way when the row is too narrow; when its row is selected it scrolls by the default rule (<dk/ui/components/scroll_text.h>, finding 209): the caller keeps one
-   `dk_scroll_text` for the selected row, advances it with `dk_column_row_advance` and passes it to the draw; a row that is not selected passes NULL and shows the start of its text.
-   The fixed columns are measured once per list (`dk_layout_widest_text`) so every row has the same boxes. Digikit's own row shape (the stock compact rows have one text column). */
+/**
+ * @file dk/ui/components/column_row.h
+ * A column row is one row of a list whose texts stand in aligned columns, for example a name and a value.
+ *
+ * Use it for a list with more than one text per row. Give `dk_column_row_draw` the width rule and the text of each column, and use the same rules for every row. One column can take the room that is left. In the selected row, its long text can scroll.
+ *
+ * Limits: at most 8 columns.
+ */
 #ifndef DK_UI_COMPONENTS_COLUMN_ROW_H
 #define DK_UI_COMPONENTS_COLUMN_ROW_H
+/* For maintainers: the drawing is in runtime/apps/ui-components/src/column_row.c, in the system package. The stock compact rows have one text column; the columns are the choice of digikit. */
 #include <dk/platform/canvas.h>
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/scroll_text.h>
@@ -15,40 +18,37 @@
 #include <dk/ui/layout/row_columns.h>
 #include <dk/ui/layout/text_fit.h>
 
-/** The text of one column and where it sits in the column's box (a left text starts at the box's left edge, a right one ends at its right edge). */
+/** The text of one column and its place in the column. */
 typedef struct dk_column_cell {
-    const char *text; /**< the column's text; NULL for none */
+    const char *text; /**< the text; NULL for none */
     dk_align_h
-        align; /**< `DK_ALIGN_LEFT` or `DK_ALIGN_RIGHT`; the flex column's text always starts at its left edge */
+        align; /**< `DK_ALIGN_LEFT` or `DK_ALIGN_RIGHT`; the flex column always starts its text at its left edge */
 } dk_column_cell;
 
-/** What one row shows. Plain data; the arrays have `count` entries and outlive the call. */
+/** What one row shows. The arrays have `count` entries, and they must stay valid during the call. */
 typedef struct dk_column_row_view {
-    const dk_glyph
-        *glyph;     /**< a glyph at the style's icon place (the check mark), or NULL for none */
-    uint32_t count; /**< the columns */
+    const dk_glyph *
+        glyph; /**< a glyph at the icon place of the style, for example a check mark; NULL for none */
+    uint32_t count; /**< the number of columns, at most 8 */
     const dk_column_spec
-        *spec; /**< the width rule of each column, the same for every row of a list */
+        *spec; /**< the width rule of each column; use the same rules for every row of a list */
     const dk_column_cell *cell; /**< the text of each column */
 } dk_column_row_view;
 
-/**
- * The mark of a row: one character before the keys column of a list of shortcuts (the SHORTCUTS page). A row shows one mark. When more than one applies, the first of this order shows: clash,
- * stock, page-only, changed. `DK_COLUMN_MARK_NONE` shows no character.
- */
+/** A mark of one character for a row in a list of keyboard shortcuts. A row shows one mark. When more than one applies, show the first in this order: clash, stock, page only, changed. */
 typedef enum dk_column_mark {
     DK_COLUMN_MARK_NONE = 0,     /**< no mark */
-    DK_COLUMN_MARK_CLASH = '!',  /**< the keys clash with another action; the first in the order */
-    DK_COLUMN_MARK_STOCK = '*',  /**< the keys are the stock's own */
+    DK_COLUMN_MARK_CLASH = '!',  /**< the keys clash with another action */
+    DK_COLUMN_MARK_STOCK = '*',  /**< the keys are the keys of the stock firmware */
     DK_COLUMN_MARK_PAGE = 'P',   /**< the action works on one page only */
-    DK_COLUMN_MARK_CHANGED = '+' /**< the keys differ from the default; the last in the order */
+    DK_COLUMN_MARK_CHANGED = '+' /**< the keys differ from the default keys */
 } dk_column_mark;
 
-#define DK_COLUMN_MARKS 4 /* the marks in `dk_column_mark_table` */
+#define DK_COLUMN_MARKS 4 /**< the number of marks in `dk_column_mark_table` */
 
 /**
- * The texts of the marks: the one table both the mark's text and the widest text read. A mark's value is its character, so a text is found by it.
- * @return the table of `DK_COLUMN_MARKS` static texts
+ * Returns the texts of all marks, for `dk_layout_widest_text`.
+ * @return `DK_COLUMN_MARKS` static texts
  */
 static inline const char *const *dk_column_mark_table(void)
 {
@@ -57,9 +57,9 @@ static inline const char *const *dk_column_mark_table(void)
 }
 
 /**
- * The text of a mark: a string of one character, or NULL for no mark. The text is static, so a row keeps no buffer for it.
+ * Returns the text of a mark: one character.
  * @param mark the mark
- * @return the text, or NULL
+ * @return a static text, or NULL for no mark
  */
 static inline const char *dk_column_mark_text(dk_column_mark mark)
 {
@@ -71,10 +71,10 @@ static inline const char *dk_column_mark_text(dk_column_mark mark)
 }
 
 /**
- * The spec of the mark column, a fixed column as wide as the widest mark, so every row has the same box whatever its mark. Put it before the keys column and after the label column.
- * @param c the list's box; a NULL box or one without `text_width` gives a column of width 0
- * @param gap_after the pixels between the mark column and the next column
- * @return the spec
+ * Returns the width rule of the mark column: as wide as the widest mark, so it is the same in every row. Put this column after the label and before the keys.
+ * @param c the box of the list; NULL or a box without a `text_width` call gives width 0
+ * @param gap_after the pixels between this column and the next
+ * @return the width rule
  */
 static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap_after)
 {
@@ -86,12 +86,11 @@ static inline dk_column_spec dk_column_mark_spec(const dk_canvas *c, int32_t gap
 }
 
 /**
- * The room of the columns of a row: the row inset by the style's text margins (the left one after the glyph when there is one, the same at the right, the text's top row down).
- * The caller splits it with `dk_layout_row_columns` and keeps it alive while the column boxes are used.
- * @param c the row's box; NULL gives a box with no pixels that must not be drawn on
- * @param view the row
- * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
- * @return the room, valid only while `c` lives
+ * Returns the part of the row where the columns stand: the row without the text margins of the style. Split it with `dk_layout_row_columns`.
+ * @param c the box of the row; NULL gives an empty box, and you must not draw on it
+ * @param view the row; not NULL
+ * @param style the measurements; NULL for the one-line popup list style
+ * @return the box; it is valid only while `c` is
  */
 static inline dk_sub_canvas dk_column_row_room(const dk_canvas *c, const dk_column_row_view *view,
                                                const dk_selection_row_style *style)
@@ -105,7 +104,7 @@ static inline dk_sub_canvas dk_column_row_room(const dk_canvas *c, const dk_colu
                            style->text_x, 0);
 }
 
-/** The index of the first flex column of `view`, or `view->count` when there is none. */
+/** Returns the index of the first flex column of `view`, or `view->count` when there is none. */
 static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
 {
     uint32_t i = 0;
@@ -115,23 +114,24 @@ static inline uint32_t dk_column_row_flex(const dk_column_row_view *view)
 }
 
 /**
- * An import of the system package. Advances the scroll of the flex column's text of the selected row, in the column's box, by the block clock time since the last call. A row with no flex column does nothing.
- * @param c the row's box
- * @param view the row
- * @param scroll the state of the selected row's scroll; NULL does nothing
- * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
+ * Moves the long text of the flex column in the selected row, for the time since the last call. Call it before the draw. A row with no flex column does not change.
+ * @param c the box of the row; NULL does nothing
+ * @param view the row; not NULL
+ * @param scroll the scroll state of the selected row; NULL does nothing
+ * @param style the measurements; NULL for the one-line popup list style. When `style->size` is too small, the call logs a warning and does nothing
+ * @since runtime 0.20.4
  */
 void dk_column_row_advance(const dk_canvas *c, const dk_column_row_view *view,
                            dk_scroll_text *scroll, const dk_selection_row_style *style);
 
 /**
- * An import of the system package. Draws one row in `c`, which is its box: the glyph at the left, the texts in their columns, the whole row inverted when selected. The bar is plain (not rounded), as the compact
- * list's. A fixed column's text that is wider than its box is cut by whole characters.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param view the row; at most 8 columns
- * @param scroll the scroll of the flex column's text, for the selected row; NULL shows the start of it
- * @param selected nonzero for the highlighted row
- * @param style the measurements, made by `dk_selection_row_style_stock_compact`; NULL for the stock compact row style
+ * Draws one row in the box `c`: the glyph at the left, then the texts in their columns. The selected row is inverted. The call cuts a text that is too wide by whole characters.
+ * @param c the box of the row; the call draws nothing when `c` is NULL, is empty or has no `fill_rect`, `invert_rect`, `text` or `text_width` call
+ * @param view the row; not NULL; with more than 8 columns the call draws nothing
+ * @param scroll the scroll state, for the selected row only; NULL shows the start of the text
+ * @param selected not 0 for the selected row
+ * @param style the measurements; NULL for the one-line popup list style. When `style->size` is too small, the call logs a warning and draws nothing
+ * @since runtime 0.20.4
  */
 void dk_column_row_draw(const dk_canvas *c, const dk_column_row_view *view,
                         const dk_scroll_text *scroll, int selected,

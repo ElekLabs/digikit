@@ -66,6 +66,8 @@ in the scenario's work folder; `DIGIKIT_SHOTS=DIR` copies them.
 
 ## Persistence (F4 step 3) **[D]**
 
+**[C] Superseded.** The values are no longer saved with the kit: no saver hook, no spare halfwords, no mark. They are in the project's `.dkp` ([digikit-project.md](../design/digikit-project.md) section 9, finding 236). This section records the first design.
+
 The values of the effect rows are saved with the kit (Save Kit, a project, a pattern's kit) and come back with a load, only to the effect they belong to.
 
 **Firmware facts (DT2 1.17; 1.16 has the same code, the anchors resolve by hash on both).**

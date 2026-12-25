@@ -1680,6 +1680,50 @@ fn the_fx_service_file_loads_over_an_image_with_no_effect_pages_point() {
     }
 }
 
+/// The fx service keeps the module fx values in the project through the project service's calls, so `fx.dks` hard-needs `project.dks`: a card that has the fx service file and no project service
+/// file refuses the effect, and the refusal names a service that is missing; with both files the effect loads (the service of a service is staged by the card preparation, which follows the needs
+/// of services).
+#[test]
+fn an_effect_is_refused_when_the_card_has_fx_and_not_the_project_service_it_needs() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let without: std::vec::Vec<Fixture> = SERVICES
+            .iter()
+            .filter(|f| f.leaf != "project")
+            .map(|f| Fixture {
+                leaf: f.leaf,
+                nx: f.nx,
+            })
+            .collect();
+        unsafe {
+            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &without);
+            let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
+            assert_ne!(
+                run.verdict(0),
+                Verdict::Accepted,
+                "{}: the effect needs fx, which needs the project service the card does not hold",
+                dev.name
+            );
+            assert!(
+                matches!(
+                    run.verdict(0),
+                    Verdict::Refused(Reason::NeedMissing(h))
+                        if h == name_hash("fx") || h == name_hash("project")
+                ),
+                "{}: {:?}",
+                dev.name,
+                run.verdict(0)
+            );
+        }
+        let _ = clean_state();
+        unsafe {
+            fits(*dev, "emulator", &[&FX_GAIN], &["fx", "project"]);
+        }
+        let _ = clean_state();
+    }
+}
+
 /// The six interrupt sites of the LFO tick per device and their stock bytes: `moveq 6,Dn; cmp.l D3,Dn; beq|bne` (finding 149).
 const LFO_TICK_SITES: [(&str, &str, [u8; 6]); 12] = [
     ("dt2", "tick_call", [0x7e, 0x06, 0xbe, 0x83, 0x67, 0x28]),
@@ -2389,10 +2433,10 @@ fn a_project_user_loads_with_the_project_service_file_and_takes_its_hooks() {
                     .is_some_and(|s| s.flags & dkheader::FLAG_ABSENT == 0)
             })
             .count();
-        assert_eq!(keys.count(tag::HOOKS), 5, "{}", dev.name);
-        assert_eq!(present, 5, "{}: every hook has a site", dev.name);
-        // the functions the service gives modules: current, status, list, get, modules, settings, read
-        assert_eq!(keys.count(tag::EXPORTS), 7, "{}", dev.name);
+        assert_eq!(keys.count(tag::HOOKS), 6, "{}", dev.name);
+        assert_eq!(present, 6, "{}: every hook has a site", dev.name);
+        // the functions the service gives modules: current, status, list, get, modules, settings, read, and the four of the record part
+        assert_eq!(keys.count(tag::EXPORTS), 11, "{}", dev.name);
     }
 }
 

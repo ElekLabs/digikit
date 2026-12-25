@@ -70,7 +70,7 @@ mod transport;
 mod store_cmds;
 mod admin_cmds;
 
-pub use resident_query::dkrt_service_query;
+pub use resident_query::{dkrt_service_command, dkrt_service_query};
 
 #[cfg(not(test))]
 #[panic_handler]

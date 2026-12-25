@@ -523,7 +523,7 @@
   },
   "DIGI_PK_PGO": {
    "owner": "python:tools/patchkit",
-   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary (pk_load.py defaults it to 0)."
+   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary."
   },
   "DIGI_PK_READY_DN2_112": {
    "owner": "python:tests/patchkit",

@@ -14,8 +14,10 @@
     "core/services/samples",
     "test/sample-table",
     "test/track-select",
+    "core/services/project",
     "dkrt-svc-machines",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -28,6 +30,7 @@
         "modules": [
           "test/dyn-fx-gain",
           "core/services/fx",
+          "core/services/project",
           "digikit/debug",
           "digikit/probe",
           "digikit/remote",
@@ -75,7 +78,8 @@
         "modules": [
           "test/commit-demo",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       }

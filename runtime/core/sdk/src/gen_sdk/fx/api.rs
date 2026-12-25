@@ -3,20 +3,20 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_fx_add`: Declare an effect of this module: `index` is its DK_FX_ID_<ID>: the position of the id in the `[[fx]]` list of module.toml, which is the row of its id in the keys table. `name` the long name, `short_name` the short one. The DSP entry is `_<id>_process`. Returns the builder handle (a placeholder on an error, reported at commit).
+/// `dk_fx_add`: Declares an effect of your module. Call it in `init`. The DSP function has the name `_<x>_process`; `<x>` is the `dsp` name of the `[[fx]]`, else its id with `-` changed to `_`. An effect needs a page from `dk_fx_add_page`: without one, it does not appear.
 pub type DkFxAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_fx_add_page`: Add the effect's page: `name` is its title, `short_name` its tab label (3 characters at most). Returns the page handle (a placeholder on an error).
+/// `dk_fx_add_page`: Adds the page of an effect.
 pub type DkFxAddPageFn = unsafe extern "C" fn(fx: *mut u8, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_fx_param_set_glyph`: Draw `glyph` in the effect parameter's cell in place of the stock knob, as dk_machine_param_set_glyph does for a machine parameter.
+/// `dk_fx_param_set_glyph`: Draws a glyph in the cell of an effect parameter in place of the knob, as `dk_machine_param_set_glyph` does.
 pub type DkFxParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
 
-/// `dk_fx_page_add_param`: Add an effect parameter on the next knob of the page. `kind` is DK_PERCENT or DK_BIPOLAR (the display); `min`, `max` and `def` are in the parameter's unit. Returns the parameter handle (a placeholder on an error).
+/// `dk_fx_page_add_param`: Adds a parameter to the page of an effect, on the next knob. A page has at most 7 parameters. A call that breaks a rule refuses the module.
 pub type DkFxPageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, kind: u32, min: f32, max: f32, def: f32) -> *mut u8;
 
-/// `dk_fx_set_routes`: Set the routes the effect may run on (DK_ROUTE_MASTER, DK_ROUTE_SEND, or both) and the default one.
+/// `dk_fx_set_routes`: Sets where the effect can run, and where it runs by default.
 pub type DkFxSetRoutesFn = unsafe extern "C" fn(fx: *mut u8, allowed: u32, def: u32);
 
-/// `dk_fx_set_mix`: Set the default of the effect's MIX knob, 0 to 127 (127 when this is not called).
+/// `dk_fx_set_mix`: Sets the default value of the MIX knob of the effect. Without this call it is 127.
 pub type DkFxSetMixFn = unsafe extern "C" fn(fx: *mut u8, def: u32);

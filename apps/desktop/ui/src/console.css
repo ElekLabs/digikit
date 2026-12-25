@@ -81,6 +81,19 @@ body {
 .surface .panel-surface {
   filter: drop-shadow(0 24px 30px var(--stage-shadow));
 }
+.start-emulator {
+  padding: 6px 14px;
+  border: 1px solid var(--content-border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.start-emulator:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
 
 .statusbar {
   flex-shrink: 0;
@@ -160,7 +173,7 @@ body {
 .statusbar .job .more {
   color: var(--ink-3);
 }
-/* a long status line gives way: the Log button stays in view */
+/* a long status line gives way: the error button stays in view */
 .statusbar > button {
   flex-shrink: 0;
 }
@@ -683,6 +696,15 @@ body {
   color: var(--ink-3);
   font-size: 11.5px;
   line-height: 1.4;
+}
+.log-hidden {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 14px;
+  color: var(--ink-3);
+  font-size: 12px;
 }
 .log-list {
   flex: 1;

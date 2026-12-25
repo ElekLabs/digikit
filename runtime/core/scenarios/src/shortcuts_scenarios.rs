@@ -1,14 +1,17 @@
-//! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the bindings with the module that
-//! registered each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
+//! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the actions with the module that
+//! declared each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
+use dkrt_sdk::shortcuts::action_kind;
+use dkrt_svc_shortcuts::actions::Action;
 use dkrt_svc_shortcuts::bindings::Binding;
+use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::LIST_KIND_BINDING;
+use dkrt_svc_shortcuts::query::{CaptureReply, LIST_KIND_ACTION, Q_CAPTURE};
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
 use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -26,8 +29,13 @@ impl KeyRoutine for Routine {
     }
 
     fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
-        None
+        TOP.get()
     }
+}
+
+thread_local! {
+    /// The page core/ui answers with (a test thread has its own); None: no module page is on top.
+    static TOP: core::cell::Cell<Option<TopPage>> = const { core::cell::Cell::new(None) };
 }
 
 struct ShortcutsRecipe;
@@ -36,7 +44,7 @@ impl Recipe for ShortcutsRecipe {
     type P = Shortcuts<Routine>;
     const NAME: &'static str = "shortcuts";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
-        b.tick().query()
+        b.tick().query().command()
     }
 }
 
@@ -60,12 +68,26 @@ fn column(core: &FakeCore) -> Vec<Vec<u8>> {
     (0..ROWS).map(|r| t.writer().column(&d, r, 0)).collect()
 }
 
-fn binding(owner: u8, keys: [u8; 2], id: &str) -> Binding {
+/// The action `id` of module `owner`, and its binding to `keys`.
+fn declare(s: &mut Shortcuts<Routine>, owner: u8, keys: [u8; 2], id: &str) {
+    let hash = name_hash(id);
+    s.actions_mut()
+        .register(Action::of(
+            owner,
+            hash,
+            id.as_bytes(),
+            u32::from(action_kind::TRIGGER),
+            (0, 0),
+            None,
+            None,
+        ))
+        .unwrap();
     let mut b = Binding::free();
     b.owner = owner;
     b.keys = KeyPair::new(keys[0], KeyRange::single(keys[1]));
+    b.action = hash;
     b.label[..id.len()].copy_from_slice(id.as_bytes());
-    b
+    s.bindings_mut().bind(b);
 }
 
 /// `Q_LIST` of the service: (keys, consumer, label).
@@ -82,7 +104,7 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
     assert_eq!(items.next_cursor(), CURSOR_END);
     items
         .map(|i| {
-            assert_eq!(i.kind, LIST_KIND_BINDING);
+            assert_eq!(i.kind, LIST_KIND_ACTION);
             let id = i.body[4..28].split(|&c| c == 0).next().unwrap();
             (i.key, i.consumer, String::from_utf8(id.to_vec()).unwrap())
         })
@@ -101,9 +123,9 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
     d.with_instance(|s| {
-        s.bindings_mut().bind(binding(1, [1, 2], "hint"));
-        s.bindings_mut().bind(binding(2, [1, 3], "other"));
-        s.bindings_mut().bind(binding(2, [1, 4], "third"));
+        declare(s, 1, [1, 2], "hint");
+        declare(s, 2, [1, 3], "other");
+        declare(s, 2, [1, 4], "third");
     });
     let key = |a: u32, b: u32| a << 8 | b;
     assert_eq!(
@@ -120,7 +142,7 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
         list(&d, &core).iter().map(|i| i.1).collect::<Vec<_>>(),
         [2, 2]
     );
-    d.with_instance(|s| s.bindings_mut().bind(binding(1, [1, 2], "hint")));
+    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
     assert_eq!(list(&d, &core).len(), 3);
 }
 
@@ -148,4 +170,177 @@ fn the_service_holds_one_row_of_the_shared_table_from_start_to_stop_and_the_othe
     let d = <Driven as Driver>::start(&core);
     assert_eq!(column(&core)[1], routine);
     assert_eq!(list(&d, &core), []);
+}
+
+/// `Q_CAPTURE` through the row's query part.
+fn capture_state(d: &Driven, core: &FakeCore) -> CaptureReply {
+    let mut reply = [0u8; 64];
+    let n = unsafe { d.query(core, Q_CAPTURE, &[], &mut reply) };
+    assert!(n >= 0, "Q_CAPTURE: {n}");
+    CaptureReply::parse(&reply[..n as usize]).unwrap()
+}
+
+#[test]
+fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
+    let _lock = locked();
+    let core = core_with_the_table();
+    let d = <Driven as Driver>::start(&core);
+    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    let mut req = [0u8; 8];
+    req[0] = 1;
+    req[4..].copy_from_slice(&name_hash("hint").to_be_bytes());
+    let mut reply = [0u8; 0];
+    // no page on top: the capture is refused and nothing waits
+    assert_eq!(
+        unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
+        dkrt_sdk::E_CONTEXT
+    );
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    // a module page is on top
+    TOP.set(Some(TopPage::new(
+        dkrt_sdk::module_owner::ModuleOwner::from_id(1).unwrap(),
+        name_hash("page"),
+        0,
+        0,
+        false,
+    )));
+    assert_eq!(unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) }, 0);
+    let waiting = capture_state(&d, &core);
+    assert_eq!(
+        (waiting.phase, waiting.owner, waiting.action),
+        (1, 1, name_hash("hint"))
+    );
+    // an action nobody declared is refused and the capture waits as it did
+    req[4..].copy_from_slice(&name_hash("none").to_be_bytes());
+    assert_eq!(
+        unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
+        dkrt_sdk::E_NOT_FOUND
+    );
+    assert_eq!(capture_state(&d, &core), waiting);
+    assert_eq!(
+        unsafe { d.command(&core, C_CANCEL_CAPTURE, &[], &mut reply) },
+        0
+    );
+    assert_eq!(capture_state(&d, &core).phase, 0);
+}
+
+/// The page's link to the real service: the calls the system package makes through `dkrt_service_query` and `dkrt_service_command`, here straight into the driven row, and the module names of
+/// the fake core.
+struct DrivenLink<'a> {
+    d: &'a Driven,
+    core: &'a FakeCore,
+}
+
+impl dkrt_menu_list::shortcuts::ResidentLink for DrivenLink<'_> {
+    fn query(&mut self, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, i32> {
+        let n = unsafe { self.d.query(self.core, op, req, reply) };
+        if n < 0 {
+            Err(n)
+        } else {
+            Ok(n as usize)
+        }
+    }
+
+    fn command(&mut self, op: u32, req: &[u8]) -> Result<(), i32> {
+        let n = unsafe { self.d.command(self.core, op, req, &mut []) };
+        if n < 0 {
+            Err(n)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn module_name(
+        &self,
+        record: u8,
+        out: &mut [u8; dkrt_menu_list::shortcuts::MODULE_NAME_BYTES],
+    ) -> bool {
+        let name = unsafe { CoreApi::module_name(self.core, record + 1) };
+        if name.is_null() {
+            return false;
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(name as *const std::ffi::c_char) }.to_bytes();
+        if text.is_empty() {
+            return false;
+        }
+        out[..text.len()].copy_from_slice(text);
+        true
+    }
+}
+
+/// The key `key` pressed on the panel: the hold key and then the press key of a chord.
+fn press(d: &Driven, key: u32) {
+    let panel = dkrt_abi::profiles::ALL[0];
+    d.with_instance(|s| {
+        s.on_key(
+            &panel,
+            panel.key_code(key),
+            0,
+            || TOP.get(),
+            |_| dkrt_svc_shortcuts::chords::Precedence::global_only(),
+        )
+    });
+}
+
+#[test]
+fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_captured_chord() {
+    let _lock = locked();
+    use dkcontrols::{Control, ControlEvent, EventFlags};
+    use dkrt_menu_list::shortcuts::{
+        BindingSource, Captured, Note, PageAction, ServiceBindings, ShortcutsPage,
+    };
+    use dkrt_sdk::keys;
+
+    let mut core = core_with_the_table();
+    core.device = dkrt_abi::profiles::ALL[0].id;
+    core.load_module(1, b"track");
+    core.load_module(2, b"mantra");
+    let d = <Driven as Driver>::start(&core);
+    d.with_instance(|s| {
+        declare(s, 1, [keys::FUNC as u8, keys::RIGHT as u8], "next");
+        declare(s, 2, [keys::FUNC as u8, keys::LEFT as u8], "previous");
+        declare(s, 2, [keys::FUNC as u8, keys::DOWN as u8], "random");
+    });
+    let source = ServiceBindings::open(DrivenLink { d: &d, core: &core }).unwrap();
+    let mut page = ShortcutsPage::new(source);
+    let key = |c: Control, bits: u8| ControlEvent::key(c, EventFlags::from_bits(bits));
+    let tap = |p: &mut ShortcutsPage<ServiceBindings<DrivenLink<'_>>>, c: Control| {
+        p.input(0, &key(c, EventFlags::DOWN));
+        p.input(0, &key(c, EventFlags::TAP))
+    };
+    // two modules, in load order; the first has one action
+    assert_eq!(page.count(), 2);
+    assert_eq!(page.open_module_name(), None);
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Changed);
+    assert_eq!(page.open_module_name(), Some("track"));
+    // the binding list is not there yet, so the service cannot keep a change: YES on the action records nothing
+    assert!(!page.source().can_change());
+    assert_eq!(tap(&mut page, Control::Yes), PageAction::Consumed);
+    assert!(matches!(page.note(), Note::None));
+    assert_eq!(capture_state(&d, &core).phase, 0);
+    // the capture of the page's source over the service's wire: a module page is on top, because a capture belongs to the page that started it
+    TOP.set(Some(TopPage::new(
+        dkrt_sdk::module_owner::ModuleOwner::from_id(1).unwrap(),
+        name_hash("page"),
+        0,
+        0,
+        false,
+    )));
+    let id = page.source().action(0).id;
+    assert!(page.source_mut().capture_next(id).is_ok());
+    assert_eq!(capture_state(&d, &core).phase, 1);
+    // the user plays a chord: the service takes it and the page reads it
+    press(&d, keys::FUNC);
+    assert!(
+        matches!(page.source_mut().take_captured(), Captured::Pending),
+        "no chord yet"
+    );
+    press(&d, keys::PLAY);
+    let Captured::Chord(chord) = page.source_mut().take_captured() else {
+        panic!("the service reports the chord");
+    };
+    assert_eq!(chord.press().first() as u32, keys::PLAY);
+    page.source_mut().cancel_capture();
+    assert_eq!(capture_state(&d, &core).phase, 0);
 }

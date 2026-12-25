@@ -254,7 +254,7 @@
 #define DKRT_HOST_COUNT 31
 
 /* Result codes (negative = error), from [load.status] of sdk/sdk.toml. Additive: a code is never renumbered. */
-#define DKRT_E_NOT_FOUND (-1)            /* no store, or no such file or module */
+#define DKRT_E_NOT_FOUND (-1)            /* no store, file, module or other item with this name or number; or a call that works only in init came too late */
 #define DKRT_E_BAD_STORE (-2)            /* store header or table check failed */
 #define DKRT_E_READ (-3)                 /* the firmware's block read failed */
 #define DKRT_E_SHA (-4)                  /* store file hash or .dkm sha256 does not match */
@@ -265,9 +265,9 @@
 #define DKRT_E_INIT (-9)                 /* init returned non-zero */
 #define DKRT_E_LOADED (-10)              /* a module of that name is loaded */
 #define DKRT_E_BUSY (-12)                /* a task is still inside the module, or the store is in use, or a table row is not free (try again) */
-#define DKRT_E_TOO_BIG (-13)             /* larger than the staging buffer */
+#define DKRT_E_TOO_BIG (-13)             /* larger than the staging buffer, the given buffer or the path limit */
 #define DKRT_E_TABLE_FULL (-14)          /* no free module record, or no free row in a platform table */
-#define DKRT_E_LOST (-15)                /* the sample backing was lost and the reload failed */
+#define DKRT_E_LOST (-15)                /* the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll */
 #define DKRT_E_POOL (-16)                /* the sample pool is full */
 #define DKRT_E_CHANGED (-17)             /* the data changed since it was read */
 #define DKRT_E_EXISTS (-18)              /* the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table */
@@ -296,9 +296,9 @@
 #define DKRT_E_CARD_BUSY (-43)           /* a card transfer is in flight */
 #define DKRT_E_SAFE_MODE (-44)           /* this boot is in safe mode: no module was loaded */
 #define DKRT_E_BOOT_ONLY (-45)           /* the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load) */
-#define DKRT_E_RANGE (-46)               /* a card write outside the store range */
+#define DKRT_E_RANGE (-46)               /* a value is out of range, for example a card write outside the store, a track or a sink channel */
 #define DKRT_E_CARD_RO (-47)             /* the card's store area is not ours and not blank */
-#define DKRT_E_CONTRACT (-48)            /* the module needs another runtime version than this one (another major or minor, or a higher patch) */
+#define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module needs another runtime version than this one */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
 #define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
@@ -310,7 +310,7 @@
 #define DKRT_E_SVC_ABI (-81)             /* a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint) */
 #define DKRT_E_HOOK_STOCK (-82)          /* a hook site of a service does not hold the stock bytes the bind recorded (another firmware, or a patched site): the service is refused before its init */
 #define DKRT_E_RELOAD_PLAYING (-83)      /* reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read) */
-#define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the module built menus of its own */
+#define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the SETTINGS page of the module is open */
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
 #define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
@@ -318,7 +318,7 @@
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
 #define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
-#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
+#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker). DK_E_SET_NO_PROJECT has the same number */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -846,6 +846,9 @@ int32_t dkrt_fx(uint32_t index, DkrtFx *out);
 
 /* Resident query v1. UI task only, synchronous. Use the provider's typed wrapper. E_MISSING means the provider or facet is absent, E_CONTRACT an incompatible provider or invalid call, E_CONTEXT outside the UI task, E_BUSY for a nested call. */
 int32_t dkrt_service_query(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
+
+/* Resident command v1: a change a provider's command part makes on its owner. As dkrt_service_query (UI task only, synchronous, the same codes), except that the provider's own refusal comes back unchanged (its E_MISSING is E_NOT_FOUND, as in a query) and a provider without the command part is E_MISSING. A command is safe to repeat and a refusal leaves the provider as it was. */
+int32_t dkrt_service_command(uint32_t provider, uint32_t minimum, uint32_t op, const uint8_t *request, uint32_t request_size, uint8_t *reply, uint32_t reply_size);
 
 /* CPU load, the DSP's block time, the heap, the arena and the DSP area (finding 41). The heap walk is bounded: ask twice a second at most. */
 void dkrt_health(DkrtHealth *out);

@@ -2,7 +2,7 @@
 use super::is_busy;
 use super::writer::JobSpec;
 use crate::current_project::{CurrentProject, WriteLive};
-use crate::dkp::{self, Image, AREA};
+use crate::dkp::{self, Image, AREA, TOAST_SAVE_FAILED};
 use crate::env::{Env, SlotRecord};
 use crate::store_name::{self, Path};
 use dkrt_sdk::logk;
@@ -159,6 +159,9 @@ impl Task {
         } = *self
         {
             let size = env.read(from.as_bytes(), &mut buffer.0);
+            if is_busy(size) {
+                return Prepared::Busy(size);
+            }
             if size < 0 || dkp::check(&buffer.0[..(size as usize).min(AREA)], env.device()).is_err()
             {
                 return Prepared::Skip;
@@ -185,6 +188,8 @@ pub struct SaveEnd {
     pub bytes: u32,
     /// Its write counter.
     pub counter: u32,
+    /// The clock of the save's exit (its fact): `log_end` reports the time from it (`save_exit_to_file_ms`).
+    pub since: u32,
 }
 
 /// Owns the tasks of one piece of work and where their run is: the planner fills it in place (`begin`, `push`), the tick prepares and posts the task at `at`. Reused for each piece
@@ -285,10 +290,15 @@ impl TaskRun {
     /// The run ended (all its tasks ran, or it was aborted): a save logs SAVED.
     pub fn log_end<E: Env + ?Sized>(&self, env: &mut E) {
         if let Some(end) = self.save_end {
+            let ms = env.now_ms().wrapping_sub(end.since);
             env.log(
                 logk::PROJECT_SAVED,
-                [end.slot, end.bytes, end.counter, self.result as u32, 0],
+                [end.slot, end.bytes, end.counter, self.result as u32, ms],
             );
+            if self.result != OK {
+                // the file was not written, or not cleaned up: the project stays unsaved, and a load after this may replace it
+                env.toast(TOAST_SAVE_FAILED);
+            }
         }
     }
 

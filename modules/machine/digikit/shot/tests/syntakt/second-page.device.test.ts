@@ -126,7 +126,9 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
     });
   });
 
-  test('a turn under the held step key on the wave page records no base change', async () => {
+  // Proves only that the step key held and let go on the wave page leaves START and PLAY: the one count turned here is swallowed by the stock encoder filter (finding 201).
+  // Nothing about a p-lock turn: one that arrives writes the live word on this device (finding 202, smp-turn.device.test.ts), and no step-lock reader exists for the Syntakt [O].
+  test('the step key held and let go on the wave page leaves START and PLAY', async () => {
     await withShot([SHOT_TRACK], async ({ rt, base, word }) => {
       await rt.ui.tap(`TRIG ${SHOT_TRACK}`, onScreen(rt, overlay, 'TRIG shows the SRC page of SHOT, whose first page is the SYN page (the SYN key would page on a SHOT track)'));
       const view = await sourceView(rt, base.object);
@@ -137,8 +139,7 @@ describeOn('st', 'SHOT second page on the Syntakt', () => {
       await rt.session.client.inputButton(stepKey, true);
       await scheduledTurns(rt.session, rt.clock).burst(enc(WAVE_ENCODER.start), 1, 1);
       await rt.session.client.inputButton(stepKey, false);
-      expect([await word(SHOT_TRACK, POSITION.start), await word(SHOT_TRACK, POSITION.play)], 'a p-lock turn leaves the base words: START is the locked parameter, PLAY is not touched').toEqual(before);
-      // [O] the lock's parameter (START, not PLAY) is read back once a step-lock reader exists for the Syntakt; the held-trig path is the one the stock page uses for the code
+      expect([await word(SHOT_TRACK, POSITION.start), await word(SHOT_TRACK, POSITION.play)], 'the held step key leaves the START and PLAY words').toEqual(before);
       await pageTo(rt, view, 0); // the tests share one session: the next one starts on the first page
     });
   });
