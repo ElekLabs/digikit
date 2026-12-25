@@ -1,6 +1,6 @@
 // The emulator of the open workspace: Start, Revert, Reload, Cold Boot, Rebuild Modules and the file watcher's reload, the firmware commands, the
 // Runtime and DSP ticks and Set Up Emulator. A command that needs the emulator section is hidden from a workspace without one (an empty or hardware-only workspace), and
-// the ones the Workspace menu offers only for the emulator target are hidden while a device is the target. Where a boot may be interrupted
+// the ones the Target menu offers only for the emulator target are hidden while a device is the target. Where a boot may be interrupted
 // (Change Firmware and the other commands that take a new firmware) the queue's admission says so (`admission.ts`).
 import { isEmpty } from '@digi/workbench-core/host/workspace.ts';
 import { ask, cancelled, makePlan, wait, type Outcome, type Step } from '../plan';

@@ -89,6 +89,11 @@ export async function invoke<T>(
     case 'app_set_icon':
     case 'app_log_ready':
       return undefined as T;
+    case 'dsp_quality_modules':
+      return [{ id: 'acme/send-effect', name: 'Send Effect' }] as T;
+    case 'dsp_quality_reports':
+    case 'dsp_target_scenarios':
+      return [] as T;
     case 'remote_audio_inputs':
       return [{ id: 'audio-input', name: remotePort }] as T;
     case 'remote_audio_start':

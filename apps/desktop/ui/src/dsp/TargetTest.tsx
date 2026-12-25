@@ -21,6 +21,7 @@ import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { AuditionTarget } from './Audition';
 import { errorText } from '@digi/error-text';
+import { settled } from '@digi/workbench-core/ui/settled.ts';
 
 type Script = { name: string; text: string };
 type TargetReport = Awaited<ReturnType<typeof runEffectTargetTest>>;
@@ -106,7 +107,7 @@ export default function TargetTest(props: {
   const setupReady = () =>
     !props.provision ||
     (() => {
-      const plan = setup();
+      const plan = settled(setup);
       return !!plan?.ok && plan.needed.length === 0;
     })();
   const [artifacts, setArtifacts] = createSignal<TargetArtifacts>();
@@ -120,12 +121,12 @@ export default function TargetTest(props: {
   const [error, setError] = createSignal('');
   let input!: HTMLInputElement;
 
-  const scripts = () => catalog()?.scripts ?? [];
+  const scripts = () => settled(catalog)?.scripts ?? [];
   const scenario = createMemo(() => {
     const script = selected() === 'file' ? opened() : scripts()[Number(selected())];
     if (!script) {
-      if (selected() !== 'file' && !catalog.loading && !catalog()?.error)
-        return { parsed: defaultSendScenario(props.module) };
+      const listed = settled(catalog);
+      if (selected() !== 'file' && listed && !listed.error) return { parsed: defaultSendScenario(props.module) };
       return;
     }
     try {
@@ -142,15 +143,18 @@ export default function TargetTest(props: {
   // Empty: the flow picks the highest empty slot; a typed slot must be valid (the flow refuses an occupied one).
   const slotValid = () => !keep() || testSlot().trim() === '' || slot(testSlot().trim()) !== undefined;
   // The current project has a slot of its own that the flow can save to.
-  const saveable = () => (original()?.slot ?? -1) >= 0;
+  const saveable = () => (settled(original)?.slot ?? -1) >= 0;
   const canRun = () =>
     setupReady() &&
+    !setup.loading &&
+    !original.loading &&
+    pending.state === 'ready' &&
     !provisioning() &&
     !!scenario()?.parsed &&
     slotValid() &&
     saveable() &&
     saved() &&
-    !pending() &&
+    !settled(pending) &&
     !props.busy &&
     !reading();
 
@@ -188,7 +192,7 @@ export default function TargetTest(props: {
       setError('This host cannot run target test checks.');
       return;
     }
-    const flow = setup();
+    const flow = settled(setup);
     const projectCarrier = flow?.ok ? flow.carrier : undefined;
     if (!projectCarrier) {
       setError('Project service module not found. The library is not readable here.');
@@ -250,7 +254,7 @@ export default function TargetTest(props: {
 
   async function install() {
     const port = props.provision;
-    const plan = setup();
+    const plan = settled(setup);
     if (!port || !plan?.ok || !plan.needed.length) return;
     const release = props.beginOperation();
     if (!release) return;
@@ -367,7 +371,7 @@ export default function TargetTest(props: {
       <Show when={catalog.loading || reading()}>
         <p role="status">{reading() ? 'Opening target script…' : 'Finding module target scripts…'}</p>
       </Show>
-      <Show when={catalog()?.error}>
+      <Show when={settled(catalog)?.error}>
         {(reason) => (
           <p class="dsp-fail" role="alert">
             {reason()}
@@ -381,7 +385,10 @@ export default function TargetTest(props: {
           </p>
         )}
       </Show>
-      <Show when={setup()}>
+      <Show when={setup.state === 'pending'}>
+        <p role="status">Checking device modules…</p>
+      </Show>
+      <Show when={settled(setup)}>
         {(plan) => (
           <Show
             when={plan().ok ? (plan() as { needed: ProvisionNeed[] }).needed : undefined}
@@ -404,7 +411,7 @@ export default function TargetTest(props: {
                   <button
                     type="button"
                     class="btn sm"
-                    disabled={props.busy || provisioning() || running()}
+                    disabled={props.busy || provisioning() || running() || setup.loading}
                     onClick={() => void install()}
                   >
                     {provisioning() ? 'Installing…' : 'Install and restart'}
@@ -415,7 +422,7 @@ export default function TargetTest(props: {
           </Show>
         )}
       </Show>
-      <Show when={pending()}>
+      <Show when={settled(pending)}>
         {(left) => (
           <div class="dsp-actions dsp-run">
             <p role="alert" class="dsp-fail">
@@ -423,7 +430,12 @@ export default function TargetTest(props: {
               {left().testSlot >= 0 ? `the test project (slot ${left().testSlot + 1})` : 'its new test project'} on a{' '}
               {left().device}. Your original project is {projectLabel(left().originalSlot, originalName(left()))}.
             </p>
-            <button type="button" class="btn sm" disabled={props.busy || restoring()} onClick={() => void restore()}>
+            <button
+              type="button"
+              class="btn sm"
+              disabled={props.busy || restoring() || pending.loading}
+              onClick={() => void restore()}
+            >
               Restore original project {projectLabel(left().originalSlot, originalName(left()))}
             </button>
           </div>
@@ -471,13 +483,13 @@ export default function TargetTest(props: {
         </Show>
         <p>
           Current project (loaded on the device):{' '}
-          {original.loading
+          {original.state === 'pending'
             ? '…'
-            : original() === undefined
+            : settled(original) === undefined
               ? 'not readable'
-              : original()!.slot < 0
+              : settled(original)!.slot < 0
                 ? 'none saved'
-                : projectLabel(original()!.slot, original()!.name)}
+                : projectLabel(settled(original)!.slot, settled(original)!.name)}
         </p>
       </div>
       <Show when={keep()}>
@@ -488,11 +500,11 @@ export default function TargetTest(props: {
           <input
             type="checkbox"
             checked={saved()}
-            disabled={!scenario()?.parsed || !saveable() || props.busy || reading()}
+            disabled={!scenario()?.parsed || !saveable() || original.loading || props.busy || reading()}
             onChange={(event) => setSaved(event.currentTarget.checked)}
           />
           {saveable()
-            ? `Save project ${original()!.slot + 1} ${original()!.name ?? ''} first, then run the test`
+            ? `Save project ${settled(original)!.slot + 1} ${settled(original)!.name ?? ''} first, then run the test`
             : 'Save the current project first'}
         </label>
         <button type="button" class="btn sm" disabled={!canRun()} onClick={() => void run()}>
