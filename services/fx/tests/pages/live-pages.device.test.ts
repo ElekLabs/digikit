@@ -36,7 +36,7 @@ for (const device of DEVICES) {
       await inspectFxBoot(runtime, plan, [SEND], artifacts, 'boot');
       const stock = STOCK[device];
       const page = profile.fx.page_first;
-      const send = page + deviceProfile(device).limits.fx_slots!;
+      const send = page + deviceProfile(device).limits.fx_slots;
       const ui = routingUi(runtime, plan, artifacts, slots);
       const unload = async () => {
         expect(await withPausedFxProtocol(runtime, (dk) => dk.unloadAndWait(FILE))).toEqual({ result: 0, unloaded: true });
