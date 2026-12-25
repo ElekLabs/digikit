@@ -28,11 +28,15 @@ export const classify = (file, areas) => {
   return governed ? { kind: 'unclassified' } : undefined;
 };
 
-/** The entries an area runs. `wide`: the area's `dependents` run too. */
-export const entriesOf = (area, areas, wide = true) => [
-  ...areas.areas[area].tests,
-  ...(wide ? (areas.areas[area].dependents ?? []) : []),
-];
+/** The entries an area runs; '@all' is every entry of every other area, dependents included. `wide`: the area's `dependents` run too. */
+export const entriesOf = (area, areas, wide = true) =>
+  [...areas.areas[area].tests, ...(wide ? (areas.areas[area].dependents ?? []) : [])].flatMap((entry) =>
+    entry === '@all'
+      ? Object.entries(areas.areas)
+          .filter(([name]) => name !== area)
+          .flatMap(([name]) => entriesOf(name, areas))
+      : [entry],
+  );
 
 /** How an area treats `file`: { wide, why }. An area with `dependents` narrows to its `tests` when the runtime-abi class (`abi()`, see
  * abi-class.mjs) is none or additive, or the file is in its `contractOnly` set; breaking and no classifier stay wide, and a classifier error is breaking (wide, and the conformance cells run). */
@@ -129,6 +133,7 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
     notes.push(
       `area ${area}: ${why}: ${wide ? 'its tests and dependents run' : 'its tests only, its dependents are left to the full tier'}`,
     );
+  if (hit.has('image')) notes.push('area image: a whole-image file changed, so the tests of every area run');
   notes.push(...reasons);
   return { tests: [...byKey.values()], governed, notes, unclassified, breaking };
 };
