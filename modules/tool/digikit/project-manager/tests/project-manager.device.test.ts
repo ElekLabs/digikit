@@ -1,11 +1,14 @@
-import { pollUntil, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
+import fs from 'node:fs';
+import path from 'node:path';
+import { oledPng, pollUntil, readTopMenuItems, readViewStack, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
+import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
-import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
+import { readSmallRing, ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 
 /**
@@ -33,7 +36,16 @@ cardRigs('project manager', { dsp: 'zero', devices: ['dn2'], symbols: CARD_SYMBO
     await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
     expect((await top())?.opaque, 'the project screen is full screen').not.toBe(0);
 
-    await events.tap(rt.ui, 'NO', 'VIEW_CLOSED');
+    // NO was once seen to leave the view open (no event, the stack unchanged): a failure keeps what the firmware showed
+    try {
+      await events.tap(rt.ui, 'NO', 'VIEW_CLOSED');
+    } catch (error) {
+      const frame = await rt.session.client.framebufferGet({ data: true });
+      const png = path.join(liveArtifacts(rt.session, 'project-manager-no'), 'screen.png');
+      fs.writeFileSync(png, oledPng(Buffer.from(frame.data_b64!, 'base64')));
+      console.log('NO left the view', JSON.stringify({ png, stack: await readViewStack(read, facts), ring: await readSmallRing(rt.session, h.plan) }));
+      throw error;
+    }
     await pollUntil(rt.clock, top, (v) => v?.view === settings?.view, { withinMs: 20_000, intervalMs: 100, message: 'SETTINGS is not the top view again' });
     await rt.session.expectNoFault('project manager screen');
   });
