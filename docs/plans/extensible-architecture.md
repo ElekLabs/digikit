@@ -687,7 +687,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
-- **Agreed, not started:** 3c ([module limits](../design/module-limits.md)), S8 ([service template](../design/service-template.md)), the owners of `machines` ([machines owners](../design/machines-owners.md)).
+- **Agreed:** 3c (module limits), S8 (service template) and the owners of `machines` (machines owners). Their design files are not on main yet.
 - **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
@@ -814,7 +814,7 @@ Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md
 
 **PR 3c, shared limits in the ledger**
 
-Design agreed with Em on 2026-12-25: [module limits](../design/module-limits.md). The ledger takes a limit that all modules share, that is a plain count and that the module's file states. Track claims in `sequencer` and the 16 sample entries of each module stay with their owners.
+Design agreed with Em on 2026-12-25: module limits (`docs/design/module-limits.md`, not on main yet). The ledger takes a limit that all modules share, that is a plain count and that the module's file states. Track claims in `sequencer` and the 16 sample entries of each module stay with their owners.
 
 1. Declare pools for sample clients in `samples`, then for key bindings and actions in `shortcuts` (after that service's open PRs). The packer states what a module takes.
 2. Add the checks in 4.13 for pools and for a load that fails at each step. Fix what that test finds.
