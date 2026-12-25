@@ -2,11 +2,14 @@
 //! tables, asks core/ui for the page on top (the fake routine answers) and decides at the press.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
+use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_FLAG_DOWN, INPUT_FLAG_FUNC, INPUT_KEY};
-use dkrt_sdk::keys::{PAGE, TRIG1, TRK, YES};
+use dkrt_sdk::keys::{DOWN, FUNC, PAGE, TRIG1, TRK, YES};
 use dkrt_sdk::logk;
 use dkrt_svc_shortcuts::chords::KeyFlags;
+use dkrt_svc_shortcuts::command::C_CAPTURE_NEXT;
 use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
@@ -212,6 +215,59 @@ fn a_chord_of_the_focused_control_wins_over_every_shortcut() {
 }
 
 #[test]
+fn a_capture_takes_the_chord_before_the_focused_control_s_chords() {
+    let p = device();
+    let core = core(&p);
+    let mut s = Shortcuts::new();
+    module(
+        &core,
+        0,
+        &[Spec("global", None, FUNC, DOWN as u16, GLOBAL_ON)],
+    );
+    module(
+        &core,
+        1,
+        &[Spec("local", Some(PAGE_ID), TRK, PAGE as u16, PAGE_ON)],
+    );
+    attach(&mut s, &core, 0, 1).unwrap();
+    attach(&mut s, &core, 1, 2).unwrap();
+    // a focused list that acts on FUNC + DOWN
+    let list = [INPUT_KEY, DOWN, 0, INPUT_FLAG_DOWN | INPUT_FLAG_FUNC, 0];
+    write_chords(&core, &[list]);
+    FakeRoutine::answer(page_on_top(2, false, &[list]));
+    let func_down = 1 << p.key_flags.press | 1 << p.key_flags.func;
+
+    // no capture: the list gets the press, and no shortcut fires
+    key(&mut s, &p, &core, FUNC, 0);
+    assert_eq!(
+        s.dispatch(&core, p.key_code(DOWN), func_down),
+        Verdict::Pass
+    );
+    key(&mut s, &p, &core, DOWN, KeyFlags::RELEASE);
+    key(&mut s, &p, &core, FUNC, KeyFlags::RELEASE);
+    assert!(core.module_calls.borrow().is_empty());
+
+    // capture armed: the press is swallowed, so the list never sees it, and the page reads the chord
+    let mut request = [0u8; 8];
+    request[0] = 2; // the module loaded as owner 2
+    request[4..].copy_from_slice(&id("local").to_be_bytes());
+    assert_eq!(s.command(&core, C_CAPTURE_NEXT, &request, &mut []), Ok(0));
+    assert_eq!(key(&mut s, &p, &core, FUNC, 0), Verdict::Swallow);
+    assert_eq!(
+        s.dispatch(&core, p.key_code(DOWN), func_down),
+        Verdict::Swallow
+    );
+    let mut reply = [0u8; 32];
+    let n = s.query(&core, Q_CAPTURE, &[], &mut reply).unwrap();
+    let taken = CaptureReply::parse(&reply[..n]).unwrap();
+    assert_eq!(
+        (taken.phase, taken.hold, taken.press_first),
+        (2, FUNC as u16, DOWN as u16)
+    );
+    assert!(core.module_calls.borrow().is_empty());
+}
+
+#[test]
 fn a_chord_names_the_flags_of_the_event_it_takes() {
     let (p, core, mut s) = both();
     // a chord of the release of the key (down clear) is not a press
@@ -383,11 +439,11 @@ fn bindings_clash_only_within_one_scope() {
     );
     attach(&mut s, &core, 0, 1).unwrap();
     attach(&mut s, &core, 1, 2).unwrap();
-    let disabled: Vec<bool> = (0..4)
-        .map(|i| s.bindings().get(i).unwrap().disabled)
+    let clashed: Vec<bool> = (0..4)
+        .map(|i| s.bindings().get(i).unwrap().clashed)
         .collect();
     assert_eq!(
-        disabled,
+        clashed,
         [false, false, true, false],
         "the page's second binding clashes with its first; the global one, and the page of another module, do not"
     );
@@ -400,7 +456,7 @@ fn bindings_clash_only_within_one_scope() {
     // the first owner of a clash in a scope is back when its keeper goes
     detach(&mut s, &core, 2);
     assert!(
-        s.bindings().get(2).unwrap().disabled,
+        s.bindings().get(2).unwrap().clashed,
         "its keeper is still there"
     );
 }

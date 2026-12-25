@@ -43,6 +43,8 @@ pub use patchkit_gen::exportgen;
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::hookgen;
 pub use patchkit_gen::modgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub use patchkit_gen::versiongen;
 pub use patchkit_module::dkm;
 pub use patchkit_module::dkm_identity;
 pub use patchkit_module::dkmdsp;

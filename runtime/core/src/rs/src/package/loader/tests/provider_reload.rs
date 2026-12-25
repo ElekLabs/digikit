@@ -43,7 +43,7 @@ fn svc_with_hooks(exports: &[(&str, u32)], version: u32, hooks: &[&str]) -> Vec<
 }
 
 /// A boot of the consumer `a` (needs `svc-test` at 0.8.2, imports its export `dk_svctest_ping`) over the service file `svc`: both are up, the service is provider record 0.
-unsafe fn up() -> (
+pub(super) unsafe fn up() -> (
     Fake,
     Box<crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>>,
 ) {
