@@ -124,6 +124,7 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
 /// twice, another type bound or a mode that mixes (`E_FORMAT`); `check` has refused every record that could come to that.
 pub unsafe fn apply<C: CoreApi>(
     core: &C,
+    numbers: &crate::type_numbers::TypeNumbers,
     pages: &mut PageTable,
     kind: u32,
     body: *const u8,
@@ -147,7 +148,7 @@ pub unsafe fn apply<C: CoreApi>(
         };
         binding[2] = rd32(b.add(8));
     }
-    let ty = crate::type_numbers::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
+    let ty = numbers.resolve(core, rd32(body.add(OFF_TYPE)));
     let (mode, index, flags) = if kind == KIND_V2 {
         (2, page_index(kind, body), rd32(body.add(OFF_FLAGS)))
     } else {

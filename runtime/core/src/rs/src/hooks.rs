@@ -363,6 +363,35 @@ pub(crate) unsafe fn provider_query(provider: u32, minimum: u32) -> Result<u32, 
     }
 }
 
+/// Run operation `op` of the command part of `provider` (at version `minimum`) on its owner: the length of the reply or a negative code. Default: `E_NOT_FOUND` (no package, or a package
+/// built before the entry).
+pub(crate) unsafe fn provider_command(
+    provider: u32,
+    minimum: u32,
+    op: u32,
+    request: *const u8,
+    request_size: u32,
+    reply: *mut u8,
+    reply_size: u32,
+) -> i32 {
+    if has_group(dkrt_abi::hooks::PROVIDER_COMMAND_SINCE) {
+        call!(
+            provider_command.command(
+                provider,
+                minimum,
+                op,
+                request,
+                request_size,
+                reply,
+                reply_size
+            ),
+            E_NOT_FOUND
+        )
+    } else {
+        E_NOT_FOUND
+    }
+}
+
 // ---- the UI ------------------------------------------------------------------------------------------------------------------
 
 /// The end of the SETTINGS rebuild (`core/ui`): the package adds its rows to the stock menu `menu`. Default: the stock menu stays as it is (no package, a package built

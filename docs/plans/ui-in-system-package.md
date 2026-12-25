@@ -71,6 +71,14 @@ arithmetic from the strides and row counts in `runtime/platform/rows/module.toml
 the image before the stock boot reads the tables, and that no original has been changed or overwritten by then. It runs on every boot, so it needs emulator runs of every boot level and a session on a real
 Syntakt. Do it when the Syntakt gets tight (about 35 KB free today), before step 4 of this plan if space is the only reason.
 
+**Parked (Em, 2026-12-21) [D]:** until a Syntakt feature runs short of flash. Investigation result:
+
+- Build at reset saves about 32.8 KB stored: the parameter table (26,260 B), the pagemap (5,940 B), and the names, permit and pertype tables.
+- RAM and boot cost stay unchanged: the reset loader of core/expansion already copies the stored copy to RAM.
+- It needs a "copy from anchor" loader section type in patchkit and in core/expansion. The anchors are hash-guarded.
+- Rejected: reference in place (no room to grow the tables) and compression (it adds a decompressor and keeps the dependence on the firmware bytes).
+- Proof when taken up: a ColdFire-rig loader test that compares the RAM bytes with today's copy, then one Syntakt boot.
+
 ## 7. Other candidates
 
 Dropping any other module saves less than 1 KB on DN2. What remains is the resident part of the runtime: 142 KB of text and data now, against about 108 KB estimated in November. **[O]** Whether both numbers

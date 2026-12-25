@@ -37,6 +37,14 @@
    "owner": "python:tools/devtools",
    "purpose": "Marker a heavy-run holder exports to its children (lock path, pid, start) so a nested heavy run takes no second slot; set by benchlock, never by hand"
   },
+  "DIGI_DEVICE_RUN_OK": {
+   "owner": "js:tools/nx",
+   "purpose": "Em's exception to the check before a big device run: the reason, written into the run's record; only Em gives one"
+  },
+  "DIGI_DEVICE_CHECKED": {
+   "owner": "js:tools/nx",
+   "purpose": "Pid of the run that already made the check before a big device run, for the launches it starts; set by tools/nx, never by hand"
+  },
   "DIGI_NX_LAUNCHER": {
    "owner": "js:tools/nx",
    "purpose": "Marker an outermost Nx launcher run exports to its children (its pid) so a nested launcher is not counted in the share of Nx tasks; set by tools/nx/nx.mjs, never by hand"
@@ -515,7 +523,7 @@
   },
   "DIGI_PK_PGO": {
    "owner": "python:tools/patchkit",
-   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary (pk_load.py defaults it to 0)."
+   "purpose": "Set to 0 to run the patchkit harness on a non-PGO emulator binary."
   },
   "DIGI_PK_READY_DN2_112": {
    "owner": "python:tests/patchkit",

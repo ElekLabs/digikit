@@ -56,6 +56,7 @@ impl<C: CoreApi> Records<C> for Machines {
                 image_size: c.image_size,
                 inf,
                 state: self.reg(),
+                numbers: self.numbers(),
             };
             status(if step == st::COUNTS {
                 ck_counts(c)

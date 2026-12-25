@@ -11,11 +11,12 @@ use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
-    Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1, Provider,
-    ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State, StateV1, Status,
-    TickV1, Ticker, DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
-    PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
-    PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
+    Command, CommandV1, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads,
+    PayloadsV1, Provider, ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State,
+    StateV1, Status, TickV1, Ticker, COMMAND_NEWEST, DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST,
+    PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS,
+    PART_STATE, PART_TICK, PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST,
+    TICK_NEWEST,
 };
 use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{
@@ -115,6 +116,18 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
             PART_QUERY,
             QUERY_NEWEST,
             leak(QueryV1::of::<P, FakeCore>()),
+        ));
+        self
+    }
+
+    pub fn command(mut self) -> Self
+    where
+        P: Command<FakeCore>,
+    {
+        self.parts.push(PartRef::new(
+            PART_COMMAND,
+            COMMAND_NEWEST,
+            leak(CommandV1::of::<P, FakeCore>()),
         ));
         self
     }
@@ -364,6 +377,15 @@ impl<R: Recipe> ProviderDriver<R> {
     /// The query part's call (`ProviderHandle::query`) with `core`: the length of the reply or a negative status.
     pub unsafe fn query(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
         core.within(|| self.handle().query(cptr(core), op, req, reply))
+    }
+
+    /// The command part's call (`ProviderHandle::command`) with `core`: the length of the reply or a negative status.
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
+    pub unsafe fn command(&self, core: &FakeCore, op: u32, req: &[u8], reply: &mut [u8]) -> i32 {
+        self.handle().command(cptr(core), op, req, reply)
     }
 
     /// `Provider::stop` (the file's `fini`): the instance is gone after.

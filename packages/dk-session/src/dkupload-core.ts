@@ -54,6 +54,8 @@ export interface DkEntry {
   /** The file's hash slot, hex (64 characters): the content hash, 4 bytes, then 28 zeros (`fileHashHex`); all zero for a folder. */
   hash: string;
 }
+/** An empty folder entry: LIST has no kind field, so a folder is size 0 with an all-zero hash. */
+export const isFolderEntry = (e: DkEntry): boolean => e.size === 0 && /^0*$/.test(e.hash);
 export interface DkReply {
   cmd: number;
   seq: number;

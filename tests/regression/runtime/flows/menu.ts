@@ -1,7 +1,7 @@
 import { fmtVersion } from '@digi/dk-session';
 import type { StackView } from '@digi/test-support';
 import { stackChanged, stackKey } from '../ui.ts';
-import { moveCursor } from '../menu-cursor.ts';
+import { moveCursor, moveCursorTo } from '../menu-cursor.ts';
 import { expect } from 'vitest';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { record } from '../artifacts.ts';
@@ -45,6 +45,19 @@ export async function openDigikitMenu(
   await checkpoint?.('digikit-main');
 }
 
+/**
+ * SETTINGS > DIGIKIT with the cursor on the row `row` (its text), from any state. Every walk of the DIGIKIT menu goes through here or `moveCursorTo`: the menu keeps its
+ * cursor between visits, so a count of DOWN presses names no row.
+ */
+export async function openDigikitRow(
+  rt: Rt,
+  row: string,
+  o: Parameters<typeof openDigikitMenu>[1] = {},
+): Promise<void> {
+  await openDigikitMenu(rt, o);
+  await moveCursorTo(rt, row);
+}
+
 /** The ABOUT rows once the page is complete (`fill_about` ends on RAM KEPT); [] while the buffer is empty or half filled. */
 async function aboutNow(rt: Rt, plan: RuntimePlan): Promise<string[]> {
   const count = await rt.session.client.memPeek(await packageSymbol(rt.session, plan, 'MENU_ABOUT_N'));
@@ -52,7 +65,7 @@ async function aboutNow(rt: Rt, plan: RuntimePlan): Promise<string[]> {
   return readAboutRows(rt.session, plan);
 }
 
-/** YES on the first row (ABOUT), ending on the complete ABOUT rows. */
+/** YES with the open DIGIKIT menu's cursor on ABOUT (`openDigikitRow`), ending on the complete ABOUT rows. */
 async function pressAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts): Promise<string[]> {
   let rows: string[] = [];
   await rt.ui.tap('YES', {
@@ -69,7 +82,7 @@ async function pressAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts): Promise<strin
 
 /** The ABOUT page of the DIGIKIT menu, opened through the panel (a session that runs freely or one that steps). */
 export async function openAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
-  await openDigikitMenu(rt, o);
+  await openDigikitRow(rt, 'ABOUT', o);
   return pressAbout(rt, plan, o);
 }
 
@@ -103,8 +116,7 @@ export async function openRuntimeAbout(
 }
 
 /**
- * ABOUT in safe mode: opening DIGIKIT shows a dialog that names the reason (NO closes it), and the first row is the SAFE notice, so ABOUT is the second.
- * The cursor may rest below the first row after the dialog: go to the top, then to ABOUT.
+ * ABOUT in safe mode: opening DIGIKIT shows a dialog that names the reason (NO closes it), and the first row is the SAFE notice.
  */
 export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {}): Promise<string[]> {
   // The SETTINGS list is on top of the stack at the ninth-row checkpoint, just before YES opens DIGIKIT. In safe mode the dialog sits above the menu: the list is then two or more
@@ -120,6 +132,6 @@ export async function openSafeAbout(rt: Rt, plan: RuntimePlan, o: MenuOpts = {})
   const at = list ? now.findIndex((v) => stackKey([v]) === stackKey([list!])) : -1;
   const dialogUp = at >= 2 || (at < 0 && now.length > 1);
   if (dialogUp) await viewKey(rt, 'NO', 'safe-mode dialog closes', o);
-  await moveCursor(rt, 1);
+  await moveCursorTo(rt, 'ABOUT');
   return pressAbout(rt, plan, o);
 }

@@ -1,39 +1,32 @@
-/* <dk/platform/io.h> (the imports dk_io_post, dk_io_cancel, dk_io_wake, dk_helper_run and dk_helper_wait): run work on the runtime's own I/O task.
+/**
+ * @file dk/platform/io.h
  *
- * step(arg) runs on that task (priority 3: below the UI task, so a long transfer does not slow the UI). It may block and it may call
- * dk_files_create/write/close/abort/delete (<dk/platform/files.h>), which answer E_CONTEXT anywhere else. It returns:
- *   DK_IO_MORE  call me again (other jobs get their turn first: round robin),
- *   DK_IO_WAIT  sleep until dk_io_wake(id), from an interrupt handler, an adapter or any task,
- *   0           finished,
- *   < 0         failed (the error is the status of `done`).
- * done(arg, status) is called once in the UI task with the last result, or DK_IO_E_CANCELLED after io_cancel. A module that is unloaded
- * gets no `done`; its running step is cancelled and the runtime keeps the module's memory until the step has returned.
+ * An I/O job runs your function in steps on the I/O task, which can wait for the card.
  *
- * The task wakes once for several posts and wakes: after each wake it runs jobs until none is runnable, so a step must find all its
- * work (a wake that comes while it runs is kept: its next DK_IO_WAIT does not sleep). A step that returns DK_IO_MORE all the time takes all the CPU
- * the UI and MIDI tasks leave. The job table has 8 entries (dk_io_post: E_BUSY when full). dk_io_post is for task context, not an interrupt.
+ * Use it to write and delete files. Call `dk_io_post` with a step function and a done function (<dk/runtime/gen/imports.h>).
+ * `step(arg)` runs below the UI task. It can block, and it can call `dk_files_create`, `dk_files_write`, `dk_files_close`, `dk_files_abort` and `dk_files_delete`. It returns:
+ * - DK_IO_MORE: run it again, after the other jobs.
+ * - DK_IO_WAIT: sleep until `dk_io_wake`, which an interrupt handler or any task can call. A wake during the step is kept.
+ * - 0: complete.
+ * - A negative value: failed.
  *
- * There is one I/O task and it runs one step at a time: a step that never returns (an endless loop, or a wait on something other than
- * the file calls) blocks every other module's I/O jobs. Do a bounded amount of work per step and return DK_IO_MORE or DK_IO_WAIT.
+ * `done(arg, status)` runs one time in the UI task with the last result, or with DK_IO_E_CANCELLED after `dk_io_cancel`. An unloaded module gets no `done`.
+ * A write session that is open when the job ends is aborted.
  *
- * A file session that a job leaves open when it ends (finished, failed or cancelled) is aborted by the runtime.
+ * While a step waits for a file call, `dk_helper_run` can run a second function. `dk_helper_wait` waits for it:
  *
- * The helper task (runtime 0.8.3): while a step blocks in a file call, `dk_helper_run(work, arg)` lets `work(arg)` run on the runtime's helper task (priority 3,
- * 4 KiB stack), and `dk_helper_wait()` collects it. Both are I/O-step calls (DK_E_CONTEXT elsewhere). `work` is pure compute on memory the step owns and the
- * step does not touch meanwhile: it calls no import, does not wait and keeps to 4 KiB of stack. There is one helper and one run at a time: dk_helper_run
- * returns DK_E_BUSY while a run is uncollected, and DK_E_NOT_FOUND when the kernel gave no task; the step then runs `work` itself. The runtime's own use is
- * the read-back hash inside dk_files_close, which never overlaps the step's own calls: a run that is still uncollected when dk_files_close starts makes the
- * close hash on its own (slower, same result). Collect the run in the same step (a run left behind is collected when the step returns). Example, copying
- * while a card write blocks:
+ *   dk_helper_run(copy_job, &job);      // DK_E_BUSY: call copy_job(&job) here
+ *   dk_files_write(files, h, off, buf, len);
+ *   dk_helper_wait();
  *
- *     dk_helper_run(copy_job, &job);      // E_BUSY: call copy_job(&job) here
- *     dk_files_write(files, h, off, buf, len);
- *     dk_helper_wait();                   // E_STATE when dk_helper_run did not start one
+ * The helper function only computes. It calls no import, does not wait and uses at most 4 KiB of stack.
  *
- * The values must match runtime/core/src/rs/src/io.rs. */
+ * Limits: there are at most 8 jobs, and one I/O task for all modules. A step that never returns stops the jobs of all modules. Do a limited amount of work in each step. */
 #ifndef DK_IO_H
 #define DK_IO_H
 
+/* For maintainers: the I/O task has priority 3; the helper task has priority 3 and a 4 KiB stack. The runtime uses the helper for the read-back hash in dk_files_close; an uncollected module run makes the close hash
+   on its own. The values must match runtime/core/src/rs/src/io.rs. */
 #include <dk/core/module.h>
 
 #define DK_IO_MORE 1

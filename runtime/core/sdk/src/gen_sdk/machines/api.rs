@@ -12,50 +12,50 @@ pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, stat
 /// The callback type `param_click_fn` of `[handle.callbacks]`.
 pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
 
-/// `dk_machine_param_get`: Raw value (unit * 256) of parameter word `word` of the calling module on `track`. Only in the flow of a click (from a DK_PARAM_ACTION callback until the page gets its next key or turn). See <dk/platform/param.h>.
+/// `dk_machine_param_get`: Reads the value of a parameter of your machine on a track. It works only after a click of a knob. See <dk/platform/param.h>.
 pub type DkMachineParamGetFn = unsafe extern "C" fn(track: u32, word: u32) -> i32;
 
-/// `dk_machine_param_set`: Set parameter word `word` of the calling module on `track` to `raw` (unit * 256) with the stock setter of a knob turn. Same click flow as dk_machine_param_get.
+/// `dk_machine_param_set`: Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works only after a click of a knob, as `dk_machine_param_get`.
 pub type DkMachineParamSetFn = unsafe extern "C" fn(track: u32, word: u32, raw: i32) -> i32;
 
-/// `dk_machine_add`: Declare a machine of this module: `index` is its DK_MACHINE_ID_<ID> (build/gen/module_ids.h): the position of the id in the `[[machine]]` list of module.toml, which is the row of its key in the keys table. The DSP entry points are found by the names `_<id>_render` and `_<id>_note_on`. The error of a refused call is reported when `init` returns.
+/// `dk_machine_add`: Declares a machine of your module. Call it in `init`. The DSP functions have the names `_<x>_render` and `_<x>_note_on`; `<x>` is the `dsp` name of the `[[machine]]`, else its id with `-` changed to `_`. The error of a refused call is reported when `init` returns.
 pub type DkMachineAddFn = unsafe extern "C" fn(ctx: *mut u8, index: u32, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_machine_add_page`: Add a page to the machine, after the pages already added.
+/// `dk_machine_add_page`: Adds a parameter page to a machine, after the pages that it has. A machine has at most one page that is not a canvas page: a second one refuses the module. A canvas page takes no `dk_machine_page_add_param`.
 pub type DkMachineAddPageFn = unsafe extern "C" fn(m: *mut u8, name: *const u8, short_name: *const u8) -> *mut u8;
 
-/// `dk_machine_page_add_param`: Add a machine parameter on the next knob of the page (word = order of declaration, range 0 to 127 until `dk_machine_param_set_range`).
+/// `dk_machine_page_add_param`: Adds a parameter to a page, on the next knob. Its range is 0 to 127 until you call `dk_machine_param_set_range`. More parameters than the page has knobs refuses the module.
 pub type DkMachinePageAddParamFn = unsafe extern "C" fn(p: *mut u8, name: *const u8, short_name: *const u8, def: u32) -> *mut u8;
 
-/// `dk_machine_param_set_range`: Set the range of a machine parameter (default 0 to 127).
+/// `dk_machine_param_set_range`: Sets the range of a parameter.
 pub type DkMachineParamSetRangeFn = unsafe extern "C" fn(prm: *mut u8, min: u32, max: u32);
 
-/// `dk_machine_param_set_row`: Set the row template of a machine parameter (DK_ROW_*); its range must fit the template, or the commit refuses the module. DK_ROW_SLOT is a row of machines 0.13.1: the import carries that floor, so an older machines refuses the module with the version refusal.
+/// `dk_machine_param_set_row`: Sets the row template of a parameter: how its knob behaves and shows the value. DK_ROW_SLOT needs machines 0.13.1.
 pub type DkMachineParamSetRowFn = unsafe extern "C" fn(prm: *mut u8, row: u32);
 
-/// `dk_machine_param_set_glyph`: Draw `glyph` (a `dk_glyph_<family>_<name>` of <dk_glyphs.h>) in the parameter's cell in place of the stock knob; the glyph's frame follows the parameter's value. The text, the value and the highlight stay stock. A parameter with no glyph keeps the stock knob.
+/// `dk_machine_param_set_glyph`: Draws a glyph in the cell of a parameter, in place of the knob. The frame of the glyph follows the value. The text, the value and the highlight do not change.
 pub type DkMachineParamSetGlyphFn = unsafe extern "C" fn(prm: *mut u8, glyph: *const u8);
 
-/// `dk_machine_param_set_latched`: Latch the parameter at note_on (machines 0.8.2).
+/// `dk_machine_param_set_latched`: Makes a parameter keep, during a note, the value that it had at the start of the note. On the Syntakt this call has no effect: the voice reads the live value.
 pub type DkMachineParamSetLatchedFn = unsafe extern "C" fn(prm: *mut u8);
 
-/// `dk_machine_param_set_role`: Declare the role of a machine parameter (DK_ROLE_*). DK_ROLE_TUNE: the parameter is the machine's pitch offset; a device whose machine page has a stock TUNE knob (`tune_slot` in its device data) shows the parameter on that knob and gives it no knob of its own, any other device shows an ordinary knob. The module's parameter keeps its word in the voice either way.
+/// `dk_machine_param_set_role`: Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show it on its own knob. On the TUNE knob, the range is that of the knob and one unit is one semitone. Elsewhere one unit is 3/8 of a semitone.
 pub type DkMachineParamSetRoleFn = unsafe extern "C" fn(prm: *mut u8, role: u32);
 
-/// `dk_machine_param_on_click`: Run `fn(arg, track)` when the parameter's knob is clicked on the machine's page.
+/// `dk_machine_param_on_click`: Calls your function when the user clicks the knob of a parameter on the page of the machine.
 pub type DkMachineParamOnClickFn = unsafe extern "C" fn(prm: *mut u8, r#fn: Option<ParamClickFn>, arg: *mut u8);
 
-/// `dk_machine_page_set_canvas`: Make the page a native canvas page: `flags` are DK_PAGE_STOCK_OVERLAY or DK_PAGE_WIDE_CANVAS (or 0), `draw` and `input` run in the UI task with `arg`. `input` gets the encoder turns of the page's LOCAL controls as a `dk_input_event` next to the page state.
+/// `dk_machine_page_set_canvas`: Makes a page a canvas page, which your module draws.
 pub type DkMachinePageSetCanvasFn = unsafe extern "C" fn(p: *mut u8, flags: u32, draw: Option<PageDrawFn>, input: Option<PageInputFn>, arg: *mut u8);
 
-/// `dk_machine_page_bind`: On a canvas page, bind a shared parameter of the machine to the encoder `slot` (0 to 7).
+/// `dk_machine_page_bind`: On a canvas page, puts a parameter of the machine on an encoder.
 pub type DkMachinePageBindFn = unsafe extern "C" fn(p: *mut u8, prm: *mut u8, slot: u32);
 
-/// `dk_machine_page_bind_local`: On a canvas page, bind the page's local control number `local` to the encoder `slot` (0 to 7); its turns arrive in the event callback.
+/// `dk_machine_page_bind_local`: On a canvas page, binds a control of your own to an encoder. Its turns come to the `input` function of the page.
 pub type DkMachinePageBindLocalFn = unsafe extern "C" fn(p: *mut u8, local: u32, slot: u32);
 
-/// `dk_machine_param_set_bound`: Declare that `lower` stays at least `min_gap_raw` raw word units below `upper` (and `upper` at least that above `lower`), for START and END of a sample range. The turn of either row, on every page that shows it, is held against the other row's stored word at the moment of the turn: a turn that would cross or come closer than the gap stops at the gap. A word that already breaks the bound (saved, p-locked or moved by an LFO) is never rewritten by itself; a turn moves it only towards the valid range. The bound covers the turn of the page; a p-lock turn (a step key held) stays with the stock firmware and is not covered. Both parameters must belong to the same module and the same machine, `lower` is added before `upper`, and neither may be bound already; a call that breaks this refuses the module at the commit.
+/// `dk_machine_param_set_bound`: Keeps one parameter at least a given distance below another, for example the START and END of a sample. A turn that would break the distance stops at it. A saved or locked value that breaks it already is not changed: a turn only moves it to the correct side. It does not apply to a turn that sets a p-lock. Add `lower` before `upper`, both on the same machine. A parameter can have only one such pair. A call that breaks these rules refuses the module.
 pub type DkMachineParamSetBoundFn = unsafe extern "C" fn(lower: *mut u8, upper: *mut u8, min_gap_raw: u32);
 
-/// `dk_machine_page_set_turn_scale`: Call while the page draws: the row under encoder `slot` (0 to 7) of the page on the screen steps `raw_per_step` raw word units for each emitted step instead of the row's own step, for a page that wants a finer knob than one unit (zoomed in). The stock feel of the row's role (dead zone, acceleration, lockout, the coarse turn) stays; only the size of what a step emits changes, in the ratio `raw_per_step` to the row's own step. 256 (one unit) is the own step of a row that steps in whole units; a row that steps in smaller words (a tune row) has that word as its step and no finer setting. A value below a unit leaves the low byte in the stored word; the display still shows whole units. The scale is the state of the page on the screen and nothing else: it is back to the default whenever the page draws again, so the page sets it on every draw, and a page, track or machine that changes or a module that goes leaves none behind. It applies to the turn of the page; a p-lock turn (a step key held) stays with the stock firmware.
+/// `dk_machine_page_set_turn_scale`: Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock.
 pub type DkMachinePageSetTurnScaleFn = unsafe extern "C" fn(slot: u32, raw_per_step: u32) -> i32;

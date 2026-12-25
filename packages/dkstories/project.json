@@ -14,7 +14,8 @@
         "{workspaceRoot}/runtime/apps/ui-components/src/**/*",
         "{workspaceRoot}/sdk/include/**/*",
         "{workspaceRoot}/sdk/design/**/*",
-        "{workspaceRoot}/runtime/apps/digikit-menu/src/browser_screen.{c,h}",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/{browser_screen,shortcuts_draw}.{c,h}",
+        "{workspaceRoot}/runtime/apps/digikit-menu/src/dksp_page.h",
         "{workspaceRoot}/packages/dkglyph/{src,cli}/**/*",
         "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
         "{workspaceRoot}/packages/dkcontrols/src/**/*",
@@ -41,6 +42,7 @@
         "{projectRoot}/cli/**/*",
         "{workspaceRoot}/sdk/stories/**/*",
         "{workspaceRoot}/sdk/include/dk/ui/**/*",
+        "{workspaceRoot}/services/machines/src/native_page/canvas.rs",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*"
       ],

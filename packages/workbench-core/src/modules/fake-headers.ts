@@ -76,7 +76,7 @@ export class FakeHeaders implements HeaderReader {
       version: h.version ?? (this.plain ? word(bytes, 0x34) : 0),
       size: h.size ?? (this.plain ? word(bytes, 8) : bytes.length),
       abi: h.abi ?? 0,
-      group: h.group ?? 'Tools',
+      group: table ? (h.group ?? 'Tools') : null,
       table,
       tableError: table ? null : (h.tableError ?? 'no header table of this runtime'),
     };

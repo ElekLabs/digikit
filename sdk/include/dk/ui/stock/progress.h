@@ -1,7 +1,12 @@
-/* <dk/ui/stock/progress.h>: the stock tier, progress windows: `dk_ui_progress_open`, `dk_ui_progress_set` (the bar shows value / max) and `dk_ui_progress_close`. The firmware draws the window and the
-   caller closes it; the handles, the limit rules, the room (DK_UI_WINDOWS, shared with the other stock window) and the lifetime are documented where they are declared, in
-   <dk/platform/ui.h>, which stays whole: the generated import header of the service `ui` (<dk/ui/gen/imports.h>) is one file per service and is not split by kind. This header
-   re-exports them, so a module includes the tier by its name and no declaration is repeated. Since runtime 0.18.2. */
+/**
+ * @file dk/ui/stock/progress.h
+ *
+ * A stock progress window is a box with a title and a bar that the firmware draws.
+
+   Use it for work that takes some time. Call `dk_ui_progress_open`, then `dk_ui_progress_set` with a value and a maximum, then `dk_ui_progress_close`.
+   The window takes all keys and does not close by itself. The calls are described in <dk/platform/ui.h>, which this header includes. They need ui 0.18.2.
+
+   Limits: the title has at most 23 characters. All modules share 4 popup and progress windows. */
 #ifndef DK_UI_STOCK_PROGRESS_H
 #define DK_UI_STOCK_PROGRESS_H
 #include <dk/platform/ui.h>

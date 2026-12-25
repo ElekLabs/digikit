@@ -52,7 +52,7 @@ and `core/sample-pool` reach `main` with that branch. Paths without a directory 
   (`apps/web/src/modules/dktransfer.ts:77` `groupOf`, `tools/device/dkmodule.py` `group_of`). **A `raw` machine would show under
   Tools.** This is the defect that the category field fixes.
 - The module gallery shows the manifest category (`apps/web/src/data/modules.ts:26` and `:87`, `apps/web/src/components/ModuleCard.tsx`).
-- `module:new` picks the folder from the type (`tools/patchkit/pk_new.py:28`, `KIND_DIRS`).
+- `module:new` picks the folder from the type (`tools/generators/module/module-folder.ts`).
 - `raw` in `docs/design/module-sdk.md` D2: "no contract, only the generic load checks, shown as unchecked in the menu". The badge is not
   built.
 
@@ -351,14 +351,15 @@ A `raw` machine adds one line: `contract = "raw"`.
 ### 6.4 Files that change in step 1
 
 - patchkit: `packages/patchkit/src/module.rs` (the enum and the field), `packages/patchkit/src/dkm.rs` (the header, the contract check).
-- Python tools: `tools/patchkit/pk_new.py` (folder from the category), `tools/patchkit/pk_package.py`, `tools/device/dkmodule.py`
+- Generator: `tools/generators/module/module-folder.ts` (folder from the category).
+- Python tools: `tools/patchkit/pk_package.py`, `tools/device/dkmodule.py`
   (`group_of`), `tools/devtools/verify_route.py`, `tools/nx/layercheck.mjs`.
 - Web and desktop: `apps/web/src/modules/dktransfer.ts` (`groupOf`), `apps/web/src/transfer/transfer-core.ts`,
   `apps/web/src/data/modules.ts`, `apps/web/src/data/shipped.mjs`, `apps/web/src/components/ModuleCard.tsx`,
   `apps/desktop/ui/src/memory/memory-backend.ts` and its preview fixtures.
 - Templates: `sdk/templates/*/module.toml`.
 - Manifests: the 9 content modules, every fixture in `tests/fixtures/modules/`, the 21 `core/*` modules (`type` removed).
-- Tests that pin the strings: `tests/patchkit/test_pk_new.py`, `tests/patchkit/test_pk_package.py`,
+- Tests that pin the strings: `tools/generators/module/tests/generator.test.ts`, `tests/patchkit/test_pk_package.py`,
   `tests/devtools/test_verify.py`, `tests/conformance/load.ts`.
 - Docs: `docs/MODULE-AUTHORING.md`, `docs/design/digikit-dkm.md`, `docs/design/module-sdk.md` (D2, D10).
 

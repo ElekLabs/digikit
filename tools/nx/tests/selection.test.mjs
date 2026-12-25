@@ -206,10 +206,31 @@ describe('a record reached by a change', () => {
     const a = ['a.device.test.ts', [`test-device--a--${DEV}`]];
     const b = ['b.device.test.ts', [`test-device-full--b--${DEV}`]];
     expect(only(['tests/two/a.device.test.ts'])).toEqual([a]);
-    expect(only(['tests/two/b.device.test.ts'])).toEqual([a, b]);
-    // a helper only a imports selects the record, but not b's device runs
+    expect(only(['tests/two/b.device.test.ts'])).toEqual([b]);
+    // a helper only a imports selects a alone
     const importsOf = (ids) => new Set(ids.some((id) => id.includes('--a--')) ? ['tests/two/helper.ts'] : []);
     expect(only(['tests/two/helper.ts'], { importsOf })).toEqual([a]);
+  });
+
+  const folder = {
+    name: 'folder',
+    root: 'tests/folder',
+    tags: ['test-only'],
+    modulesUnderTest: [],
+    targets: ['a', 'b', 'c'].map((f) => `test-device--${f}--${DEV}`),
+    metadata: { runtimeAcceptance: [{ files: ['a.device.test.ts', 'b.device.test.ts', 'c.device.test.ts'] }] },
+  };
+  const filesOf = (changed, extra) => ownershipSelection([folder], { changed, ...extra }).tests.map((t) => t.file);
+
+  it('selects an edited test file alone, not its record', () => {
+    expect(filesOf(['tests/folder/b.device.test.ts'])).toEqual(['b.device.test.ts']);
+  });
+
+  it('selects a changed helper of a test folder by the files that import it, or every file when none does', () => {
+    const importsOf = (ids) => new Set(ids.some((id) => !id.includes('--c--')) ? ['tests/folder/helper.ts'] : []);
+    expect(filesOf(['tests/folder/helper.ts'], { importsOf })).toEqual(['a.device.test.ts', 'b.device.test.ts']);
+    expect(filesOf(['tests/folder/frame.c'], { importsOf })).toHaveLength(3);
+    expect(filesOf(['tests/folder/helper.ts'], { importsOf: () => new Set() })).toHaveLength(3);
   });
 
   it('selects the record with leaves and counts the change covered', () => {

@@ -7,6 +7,9 @@ passes (the coordinator, deliberately). Registered in .claude/settings.json. Std
 
 The hook reads one JSON object from stdin. Exit 2 with a reason on stderr blocks the command; exit 0 lets it
 run. Malformed input never blocks (a hook bug must not stop work).
+A device run past the fan-out limit (`--wide`, or that many device targets by name), one that sets `DIGI_DEVICE_RUN_OK` and
+one that starts Nx itself with a test-device target are not blocked but ask Em, in every permission mode, and `DIGI_GUARD=off` does not
+lift it: the answer is the "ask" decision on stdout.
 Text inside quotes (commit messages, echo) is not checked; `bash -c '...'` is therefore not checked either.
 """
 
@@ -42,9 +45,17 @@ ALL_AFFECTED_RE = re.compile(r"--all-affected\b")
 DEVICE_TARGET_RE = re.compile(r"(?:-t|--targets?)[ =]\S*test-device")
 PROJECTS_FLAG_RE = re.compile(r"(?:^|\s)(?:-p|--projects?)(?:[ =]|\s)")
 MERGE_GATE_RE = re.compile(r"\btest:all\b|\bgate\.mjs\b[^|;&\n]*--level[ =]all\b")
+# Nx started without tools/nx/nx.mjs (`pnpm nx:pilot`), which checks a big device run; `show` and `graph` only list.
+DIRECT_NX_RE = re.compile(
+    r"(?:^| )(?:(?:pnpm(?: exec)?|npx) nx|\S*node_modules/\.bin/nx) (?!(?:show|graph) )"
+)
 # A marker file: while it exists a device run or audit has the machine (docs/TESTING.md "Device window").
 DEVICE_WINDOW = Path("out/device-window")
 GUARD_OFF_RE = re.compile(r"^\s*DIGI_GUARD=off\s")
+# Commands that start the gate or the test selection; `--wide` lifts their limit of `fanOutLimit` device test files (config/gate.json).
+RUNNER_RE = re.compile(r"(?:^|/)(?:gate|test-subset)\.mjs$|^test:[\w:-]+$")
+SHELLS = {"bash", "sh", "zsh"}
+OPERATOR_RE = re.compile(r"[;&|()<>]+")
 
 # Options of pytest and of the test runners that take a separate value; the value is not a test path.
 VALUE_OPTS = {
@@ -180,6 +191,107 @@ def device_window(cwd: Path) -> Path | None:
     )
 
 
+def direct_nx_device_run(line: str) -> bool:
+    """Whether `line` starts Nx itself, past the launcher and its checks, with a test-device target."""
+    found = DIRECT_NX_RE.search(line)
+    return found is not None and "test-device" in line[found.end() :]
+
+
+def fan_out_limit(cwd: Path) -> int:
+    """`fanOutLimit` of the checkout of `cwd`, the one number that the gate uses too; 25 when it cannot be read."""
+    for root in [cwd, *cwd.parents]:
+        try:
+            return int(
+                json.loads((root / "config/gate.json").read_text())["fanOutLimit"]
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return 25
+
+
+def commands(command: str) -> list[list[str]]:
+    """The words of each simple command in `command`, quotes resolved; a `bash -c` text gives its own commands."""
+    lexer = shlex.shlex(
+        command.replace("\\\n", " ").replace("\n", " ; "),
+        posix=True,
+        punctuation_chars=True,
+    )
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    found: list[list[str]] = [[]]
+    try:
+        for word in lexer:
+            if OPERATOR_RE.fullmatch(word):
+                found.append([])
+            else:
+                found[-1].append(word)
+    except ValueError:
+        pass  # an open quote: the words before it still count
+    for words in list(found):
+        for i, word in enumerate(words[:-2]):
+            if word.rsplit("/", 1)[-1] in SHELLS and re.fullmatch(
+                r"-\w*c", words[i + 1]
+            ):
+                found += commands(words[i + 2])
+    return [words for words in found if words]
+
+
+def option_values(words: list[str], names: tuple[str, ...]) -> list[str]:
+    """The comma-separated values of every option in `names`."""
+    values = []
+    for i, word in enumerate(words):
+        name, eq, value = word.partition("=")
+        if name in names:
+            values += (value if eq else " ".join(words[i + 1 : i + 2])).split(",")
+    return [v for v in values if v]
+
+
+def named_device_targets(words: list[str]) -> int:
+    """How many device test runs one Nx command names. A target without a test name counts once for each project of `-p`."""
+    targets = [
+        t
+        for t in option_values(words, ("-t", "--target", "--targets"))
+        if "test-device" in t
+    ]
+    projects = len(option_values(words, ("-p", "--project", "--projects")))
+    general = [t for t in targets if "*" in t or t == "test-device"]
+    if general and not projects:
+        return 10**6
+    return len(targets) - len(general) + len(general) * projects
+
+
+def needs_em(command: str, cwd: Path) -> str | None:
+    """Why only Em may start `command`: a device run past the fan-out limit, or one that skips the check of a big device run
+    (tools/nx/device-ready.mjs). None when it is neither."""
+    guard_off = "DIGI_GUARD=off" in command
+    for words in commands(command):
+        if words[0] in ("git", "grep", "rg", "echo", "gh") or "--explain" in words:
+            continue
+        if any(RUNNER_RE.search(w) for w in words) and any(
+            w == "--wide" or w.startswith("--wide=") for w in words
+        ):
+            return (
+                "a device run past the fan-out limit (--wide). Without --wide the gate names the shared files that "
+                "select so many tests: narrow those first (docs/TESTING.md)"
+            )
+        line = " ".join(words)
+        if any(w.startswith("DIGI_DEVICE_RUN_OK=") for w in words):
+            return "a device run that skips the ready-branch check (DIGI_DEVICE_RUN_OK)"
+        if direct_nx_device_run(line):
+            return "a device run through Nx itself, past the launcher's ready-branch check: use pnpm nx:pilot"
+        # `check` blocks these; DIGI_GUARD=off would let them run
+        if guard_off and (
+            TIER_FULL_RE.search(line)
+            or FULL_TEST_RE.search(line)
+            or ALL_AFFECTED_RE.search(line)
+        ):
+            return "every device test (test:full, --tier full or --all-affected)"
+        count = named_device_targets(words)
+        if count > fan_out_limit(cwd) and (guard_off or count < 10**6):
+            return "a run of more device test targets than the fan-out limit"
+    return None
+
+
 def check(command: str, cwd: Path) -> str | None:
     """The reason to block `command`, or None. The first match wins."""
     bare = unquoted(command)
@@ -277,6 +389,21 @@ def main() -> int:
             return 0
         cwd = Path(event.get("cwd") or Path.cwd())
     except (ValueError, AttributeError):
+        return 0
+    # before DIGI_GUARD=off: no session lifts this one for itself
+    wide = needs_em(command, cwd)
+    if wide:
+        print(
+            json.dumps(
+                {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "ask",
+                        "permissionDecisionReason": f"agent_guard: only Em starts {wide}",
+                    }
+                }
+            )
+        )
         return 0
     if GUARD_OFF_RE.match(command):
         return 0

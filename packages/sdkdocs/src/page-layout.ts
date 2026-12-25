@@ -1,5 +1,6 @@
 import type { DocSymbol } from './doc-symbol.ts';
 import type { HeaderDoc } from './header-doc.ts';
+import { headerName } from './readable-name.ts';
 
 /** The symbols of a page under its two sections. */
 export function sectionsOf(header: HeaderDoc): { functions: DocSymbol[]; types: DocSymbol[] } {
@@ -23,5 +24,8 @@ export function headingTexts(header: HeaderDoc): { text: string; symbol: DocSymb
 
 /** The page title heading text. */
 export function titleOf(header: HeaderDoc): string {
-  return `<${header.path}>`;
+  return headerName(
+    header.path,
+    header.symbols.filter((s) => s.kind === 'function').map((s) => s.name),
+  );
 }

@@ -489,10 +489,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         process.env.DIGI_GATE_BASE,
         '--guard',
         ...(wide ? ['--wide'] : []),
+        ...(allDevices ? ['--all-devices'] : []),
       ],
       { stdio: 'inherit' },
     );
     if (guard.status !== 0) process.exit(guard.status ?? 1);
+    process.env.DIGI_DEVICE_CHECKED = String(process.pid); // the guard checked the branch for the whole selection
   }
   // The committed objects at the start: a change during the run fails the gate (object-state.mjs).
   const objectsAtStart = tier && !explain ? objectState('.') : undefined;

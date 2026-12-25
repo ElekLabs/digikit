@@ -2,6 +2,7 @@
 // refused file with its library module, and the update (install from the library, then ONE restart). Both go through the transfer backend: its install
 // builds the module from source, uploads it with the services and port file it needs and verifies it; `addToBootSelection` restarts and reads the verdict.
 import type { ModuleState } from '@digi/dk-session';
+import { conflictText } from '../modules/migration.ts';
 import type { TransferEvent, TransferRow } from '../modules/transfer-types.ts';
 import type { TransferBackendApp } from './transfer-backend.ts';
 
@@ -9,8 +10,8 @@ import type { TransferBackendApp } from './transfer-backend.ts';
 export type StaleBackend = Pick<TransferBackendApp['transferBackend'], 'list' | 'install' | 'addToBootSelection'>;
 
 /** The files of the card as the Transfer list has them: the library's modules and the card-only files. */
-export async function cardRows(backend: StaleBackend, device: string): Promise<TransferRow[]> {
-  const view = await backend.list(device, () => {});
+export async function cardRows(backend: StaleBackend): Promise<TransferRow[]> {
+  const view = await backend.list();
   return [...view.modules, ...view.card_only];
 }
 
@@ -33,14 +34,15 @@ export interface StaleUpdate {
  */
 export async function updateStaleModules(
   backend: StaleBackend,
-  device: string,
   ids: string[],
   emit: (e: TransferEvent) => void = () => {},
 ): Promise<StaleUpdate> {
-  const rows = await cardRows(backend, device);
-  const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.path;
-  const installed = await backend.install(ids, emit);
+  const rows = await cardRows(backend);
+  // the install puts the build (and moves the old file) to the target path
+  const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.target_path;
   const left = new Map<string, string>();
+  const installed = await backend.install(ids, emit);
+  for (const c of installed.conflicts) left.set(c.id, conflictText([c]));
   for (const id of installed.failed) left.set(id, 'did not build');
   for (const r of installed.refused) left.set(r.module, `refused by the service check (${r.kind}: ${r.service})`);
   const going = ids.filter((id) => !left.has(id));

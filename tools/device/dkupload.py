@@ -21,7 +21,7 @@
 `put FILE [PATH]` streams FILE (read from disk in chunks, so a large sample is not held in memory) to PATH (default: `modules/<file name>`) in chunks of at most 32 KiB, two requests in flight, and
 checks the file's hash on the device (END reads the staged file back from the card). `--chunk` and `--depth` set the chunk size and the
 requests in flight; `put` prints a timing line (tools/device/dktiming.py) and `--timing FILE` keeps every request and reply as JSON lines. It changes only the module store; an uploaded
-module appears in DIGIKIT > MODULES and loads after APPLY & RESTART (or `tools.device.dkrun`, which also selects and restarts).
+module appears in DIGIKIT > MODULES and loads after APPLY & RESTART (or `mise run dk:run`, which also selects and restarts).
 
 Python (the kept scenarios use it): ``Uploader(EmuTransport(emu))`` or ``Uploader(RtMidiTransport("Digitakt"))``. The framing is
 `frame()` / `parse_reply()`; the 8-in-7 packing is `tools.firmware.build.encode_8in7` and `tools.device.midisniff.unpack_8in7`.

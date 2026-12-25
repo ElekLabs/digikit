@@ -449,10 +449,34 @@ def own_device_targets(mid: str) -> list[str]:
     return [f"{owner}:test-device" for owner in sorted(owners)]
 
 
+def device_test_names(targets: list[str], device: str | None) -> list[str]:
+    """The run targets of the owners of TARGETS: `test-device--<file>--<dev>`, or `test-device--<dev>` in a project with one test file; without DEVICE of every device."""
+    from tools.devtools import nx_graph
+
+    nodes = nx_graph.nx_graph()["nodes"]
+    pattern = re.compile(rf"^test-device(--.+)?--({device or 'dt2|dn2|st'})$")
+    return sorted(
+        {
+            name
+            for target in targets
+            for name in nodes[target.rsplit(":", 1)[0]]["data"]["targets"]
+            if pattern.match(name)
+        }
+    )
+
+
+def device_run_refused(targets: list[str], device: str | None) -> bool:
+    """The launcher's check of a big device run (tools/nx/device-ready.mjs, which prints why), made before anything of the module check runs."""
+    names = device_test_names(targets, device)
+    projects = [t.rsplit(":", 1)[0] for t in targets]
+    command = ["node", "tools/nx/device-ready.mjs"]
+    command += [",".join(names), ",".join(projects)]
+    return bool(names) and subprocess.run(command, cwd=ROOT).returncode != 0
+
+
 def run_device_targets(mid: str, targets: list[str], device: str | None = None) -> int:
-    """Resolve the device inputs once, then schedule all owned suites serially through Nx. Without DEVICE both devices run through each
-    project's `test-device`, uncached and with `DIGIKIT_TIER=full`. With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and
-    only the run halves of the owners run: `test-device--<file>--<device>`, or `test-device--<device>` in a project with one test file;
+    """Resolve the device inputs once, then schedule all owned suites serially through Nx, uncached and with `DIGIKIT_TIER=full`, naming each run target
+    (`device_test_names`). With DEVICE only that device's inputs are resolved (a missing image of the other device does not matter) and only its runs run;
     with none, there is nothing to run and the result is 0."""
     from tools.control import emu_session as pk_harness
     from tools.devtools import benchlock
@@ -469,30 +493,11 @@ def run_device_targets(mid: str, targets: list[str], device: str | None = None) 
                 pk_harness.daemon_binary(dev, syx, pgo=None)
             )
     projects = [t.rsplit(":", 1)[0] for t in targets]
-    names = ["test-device"]
-    if device is not None:
-        pattern = re.compile(rf"^test-device(--.+)?--{re.escape(device)}$")
-        found: set[str] = set()
-        for project in projects:
-            r = subprocess.run(
-                ["pnpm", "nx:pilot", "show", "project", project, "--json"],
-                cwd=ROOT,
-                env=python_env(dict(os.environ)),
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            lines = r.stdout.splitlines()
-            start = next(i for i, ln in enumerate(lines) if ln.startswith("{"))
-            tgts = json.loads("\n".join(lines[start:])).get("targets", {})
-            found.update(n for n in tgts if pattern.match(n))
-        if not found:
-            print(
-                f"{mid}: no {device.upper()} device tests in {', '.join(projects)}",
-                flush=True,
-            )
-            return 0
-        names = sorted(found)
+    names = device_test_names(targets, device)
+    if not names:
+        which = "" if device is None else f"{device.upper()} "
+        print(f"{mid}: no {which}device tests in {', '.join(projects)}", flush=True)
+        return 0
     which = "DT2 and DN2" if device is None else f"{device.upper()} only"
     print(f"{mid}: device acceptance {', '.join(targets)} ({which})", flush=True)
     # The launcher sets no-daemon and the job budget and takes the shared lock, so the hold above must end first.
@@ -650,9 +655,11 @@ def main() -> int:
     if a.name.startswith("service/"):
         return service_check(a.name.split("/", 1)[1])
     mid = resolve(a.name)
+    targets = own_device_targets(mid)
+    if targets and device_run_refused(targets, a.device):
+        return 2
     commit_stage(mid, [a.device] if a.device else list(pk_conform.DEVICES))
     paths, env = plan(mid, a.device)
-    targets = own_device_targets(mid)
     machine, effect = pk_conform.is_machine_module(mid), pk_conform.is_fx_module(mid)
     kind = (
         "machine module"

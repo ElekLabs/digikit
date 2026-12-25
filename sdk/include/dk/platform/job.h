@@ -1,14 +1,18 @@
-/* Background jobs: dk_job_post(step, done, arg) and dk_job_cancel(id) run work on a background task: the firmware's loader worker where the port declares it (DT2, DN2), the runtime's I/O task otherwise (Syntakt). The contract is the same on both; a job that finds no task ends with E_NO_EXECUTOR.
+/**
+ * @file dk/platform/job.h
  *
- * step(arg) returns DK_JOB_MORE to be called again, 0 when finished, or a negative error. done(arg, status) is called once
- * in the UI task with the last result, or DK_JOB_E_CANCELLED after a cancel. A step runs in the background task: it computes on
- * its own memory and calls no import. The task is shared (with the stock sample loads, or with the project store's jobs), so a step should take
- * well under 10 ms; a long job is many steps.
+ * A background job runs your function in steps on a background task.
  *
- * The values must match runtime/core/src/rs/src/worker.rs. */
+ * Use it for work that is too long for the UI task. Call `dk_job_post` with a step function and a done function (<dk/runtime/gen/imports.h>).
+ * `step(arg)` returns DK_JOB_MORE (run it again), 0 (complete) or a negative error. It computes on your own memory and calls no import.
+ * `done(arg, status)` runs one time in the UI task with the last result, or with DK_JOB_E_CANCELLED after `dk_job_cancel`. When no task can run the job, `status` is DK_E_NO_EXECUTOR.
+ *
+ * Limits: the background task also does other work, so one step must take much less than 10 ms. Split a long job into many steps. */
 #ifndef DK_JOB_H
 #define DK_JOB_H
 
+/* For maintainers: the task is the firmware's loader worker where the port declares it (DT2, DN2), else the runtime's I/O task (Syntakt). It is shared with the stock sample loads or the project store's jobs.
+   The values must match runtime/core/src/rs/src/worker.rs. */
 #include <dk/core/module.h>
 
 #define DK_JOB_MORE 1

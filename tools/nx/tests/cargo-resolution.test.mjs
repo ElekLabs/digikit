@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolutionMoved } from '../cargo-resolution.mjs';
+import { gainedEdge, resolutionMoved } from '../cargo-resolution.mjs';
 
 const pkg = (features = [], deps = []) => ({ features, deps });
 const N = (key) => `${key}|normal|`;
@@ -45,12 +45,12 @@ describe('resolutionMoved', () => {
     after.set('app@0.1.0+path', pkg([], [N('new@0.1.0+path')]));
     expect(resolutionMoved(before, after)).toBe(false);
   });
-  it('is true when an existing crate gains a dependency on an existing crate', () => {
+  it('is false when an existing crate gains a dependency on an existing crate', () => {
     const before = base();
     before.set('rand@0.8.0+registry', pkg());
     const after = new Map(before);
     after.set('app@0.1.0+path', pkg([], [N('rand@0.8.0+registry'), N('serde@1.0.0+registry')]));
-    expect(resolutionMoved(before, after)).toBe(true);
+    expect(resolutionMoved(before, after)).toBe(false);
   });
   it('is true for a version bump', () => {
     const after = new Map(base());
@@ -82,5 +82,23 @@ describe('resolutionMoved', () => {
     const after = base();
     after.set('app@0.1.0+path', pkg([], ['serde@1.0.0+registry|normal|cfg(unix)']));
     expect(resolutionMoved(base(), after)).toBe(true);
+  });
+});
+
+describe('gainedEdge', () => {
+  const app = 'app@0.1.0+path:a/Cargo.toml';
+  const lib = 'lib@0.1.0+path:b/Cargo.toml';
+  const before = new Map([
+    [app, pkg()],
+    [lib, pkg()],
+  ]);
+  it('names the crate that gains a dependency on an existing crate, and no other', () => {
+    const after = new Map(before).set(app, pkg([], [N(lib)]));
+    expect(gainedEdge(before, after, 'a/Cargo.toml')).toBe(true);
+    expect(gainedEdge(before, after, 'b/Cargo.toml')).toBe(false);
+  });
+  it('is false for a dependency on a new crate', () => {
+    const after = new Map(before).set(app, pkg([], [N('rand@0.8.0+registry')]));
+    expect(gainedEdge(before, after.set('rand@0.8.0+registry', pkg()), 'a/Cargo.toml')).toBe(false);
   });
 });

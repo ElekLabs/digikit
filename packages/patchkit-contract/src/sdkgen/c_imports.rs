@@ -23,7 +23,7 @@ fn guard(name: &str) -> String {
 /// A header: the banner, the guard and the body.
 fn header(file: &str, purpose: &str, guard: &str, body: &str) -> String {
     format!(
-        "/* {HEADER} */\n/* sdk/include/{file} -- {purpose} */\n#ifndef {guard}\n#define {guard}\n\n{body}\n#endif /* {guard} */\n"
+        "/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n{body}\n#endif /* {guard} */\n"
     )
 }
 
@@ -32,20 +32,27 @@ fn handles_h(sdk: &Sdk) -> Result<String> {
     let mut s = String::from(
         "#include <stdint.h>\n\n/* Opaque handles ([handle] types): the runtime or the provider module gives one out in `init`. */\n",
     );
+    let doc = |name: &str| -> Result<&String> {
+        sdk.handle
+            .docs
+            .get(name)
+            .ok_or_else(|| err!("[handle.docs]: no doc for {name}"))
+    };
     for h in &sdk.handle.types {
-        let _ = writeln!(s, "typedef struct {h} {h};");
+        let _ = writeln!(s, "{}\ntypedef struct {h} {h};", c_doc("", doc(h)?));
     }
     s.push_str("\n/* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */\n");
     for (n, sig) in callback_types(sdk)? {
         let _ = writeln!(
             s,
-            "typedef {};",
+            "{}\ntypedef {};",
+            c_doc("", doc(n)?),
             c_decl(&sig.ret, &format!("dk_{n}({})", c_args(&sig)))
         );
     }
     Ok(header(
         &include_path("handles"),
-        "the handles and the callback types of the service imports.",
+        "The handles and callback types are the types that the service functions use.",
         &guard("handles"),
         &s,
     ))
@@ -72,9 +79,9 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
                     "missing" => "returns DK_E_MISSING".to_string(),
                     n => format!("returns {n}"),
                 };
-                format!(" Needs {r}: without it the import binds to a stub that {what}.")
+                format!(" Needs {r}: without it, the call {what}.")
             }
-            (Some(r), None) => format!(" Needs {r}: the import is not found without it."),
+            (Some(r), None) => format!(" Needs {r}: without it, the module does not load."),
             _ => String::new(),
         };
         s.push('\n');
@@ -88,7 +95,7 @@ fn service_h(svc: &str, imps: &[(&Import, Option<Sig>)]) -> Option<String> {
     Some(header(
         &include_path(svc),
         &format!(
-            "the prototypes of the imports of the service {svc} (docs/plans/sdk.md section 5.1): one per [[import]] with `service`."
+            "These are the functions of the {svc} service. Each function says where you can call it and which version added it. Context \"init\": only in `init`. \"ui\": the UI task. \"io-step\": only in an I/O step. \"any\": any task, but not an interrupt. \"isr\": also an interrupt."
         ),
         &guard(svc),
         &s,
@@ -119,7 +126,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         C_IMPORTS_OUT.to_string(),
         header(
             &include_path("imports"),
-            "the service imports of a module (docs/plans/sdk.md section 5.1): one prototype per [[import]] with `service`, in one header per service.\n   Each comment gives the context the call may run in and the runtime version that added it; `patchkit pack` takes the runtime version a module needs from the newest.",
+            "This header includes the functions of all services, so a module needs one include.\n\n   `patchkit pack` records the newest runtime version that the calls of your module need.",
             "DK_GEN_IMPORTS_H",
             &includes,
         ),

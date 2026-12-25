@@ -1,6 +1,7 @@
 # Dev tooling in TypeScript
 
-Status: the decision and the scope are agreed (Em, 2026-12-23); step 1a1 (`wb store`) is merged (#1473); step 1a2 (`wb log`) is in review. Owner: unassigned.
+Status: the decision and the scope are agreed (Em, 2026-12-23); steps 1a1 (`wb store`, #1473), 1a2 (`wb log`, #1487) and 1a3 (`wb run`, #1492) are
+merged; step 1c is in review; 1b and 2 are open. Owner: unassigned.
 
 Em's rule: all dev tooling is TypeScript (or Rust where a crate already owns the concern). Python stays only for reverse
 engineering (RE) and firmware analysis: `tools/coldfire`, `tools/sharc_dev`, `fw.py` and the analysis tools next to them.
@@ -43,9 +44,9 @@ tools import it. "Moves to" is the named owner. "Step" says when.
 
 | Tool (lines) | Callers | Moves to | Step |
 | --- | --- | --- | --- |
-| `device/dkupload` (1196), `dksettings` (190), `dktiming` (171), `modules_reply` (151), `dkmodule` (59), `winmidi` (283), `dkneeds` (179) | `dk:store` (mise-tasks.toml:649); `dkrun`, `dklog`, `dkprobe_run`, `devprobe`, `dkcardinfo`; `tests/digikit` | `wb store` over `packages/dk-session` and the Rust `dkupload` core (`dkupload-core.ts`); MIDI through `packages/dkmidi`; needs through Rust `dkheader` | 1a |
+| `device/dkupload` (1196), `dksettings` (190), `dktiming` (171), `modules_reply` (151), `winmidi` (283), `dkneeds` (179) | `dk:store` (mise-tasks.toml:649); `dkrun`, `dklog`, `dkprobe_run`, `devprobe`, `dkcardinfo`; `tests/digikit` | `wb store` over `packages/dk-session` and the Rust `dkupload` core (`dkupload-core.ts`); MIDI through `packages/dkmidi`; needs through Rust `dkheader` | 1a |
 | `device/dklog` (1076), `dklog_kinds` (102) | `dk:log` (:627); `dkrun`, `dkprobe_run` | `wb log follow/peek/crash/level/info` over `dk-session/src/runtime-log.ts` and `log-names.ts` | 1a |
-| `device/dkrun` (476) | `dk:run` (:619); `tests/digikit` | `dk:dev --port` (dk-dev-typescript.md "Later") plus `wb transfer install --restart` | 1a |
+| `device/dkrun` (476) | `dk:run` (:619); `tests/digikit` | `wb run` (`tools/devtools/wb_run.mjs`); the library of the probes and checks stays | 1a |
 | `devtools/agent_guard` (294), `restrict_readonly_bash` (335) | `.claude/settings.json:9` (runs `.venv/bin/python`), reviewer agent | `tools/devtools/hooks/agent-guard.mjs`, `readonly-bash.mjs` | 1b |
 | `devtools/benchlock` (754), `heavy_admission` (70), `portable_flock` (83), `qos` (65) | `tools/nx/bench-lock.mjs` (calls it as a process), `nx.mjs`, `resources.mjs`, `rust-env.mjs`, `coupled_ab`, `core_store`, `rt_matrix`, `fastcov`, `fx_tier` | `tools/nx/bench-lock.mjs` becomes the implementation (see Design) | 2 |
 | `device/dkprobe*` (2123), `dkcardinfo` (527), `devrpc` (215), `midisniff` (157), `mmon` (110), `devprobe` (516) | `dk:probe` (:623), `device:probe` (:635); by hand | `packages/target` probe module (a noun per file) over `dk-session`; `wb probe keys`, `wb midi sniff`; audio capture is an open question | 3 (see 1a) |
@@ -55,7 +56,7 @@ tools import it. "Moves to" is the named owner. "Step" says when.
 | `emulator/coupled` (1072), `coupled_matrix`, `scenario_dsl`, `native_pgo`, `pgo_workload` | `scenario:*` (:251-268), `test:quick`, `test:slow`, PGO | `wb scenario` over the Rust `coupled-run`, and `wb pgo` (exists) | 3 |
 | `devtools/perf*`, `fastcov` (483), `fast_roots` (577), `rt_matrix` (1392), `sharc_cells` (478), `sharc_matrix` (805), `sharc_regionbench` (952), `coupled_ab` (663), `dual_core_check`, `fx_tier`, `xctrace_bottleneck` | `perf*` tasks (:412-428), Nx `gate-fast-roots`, AGENTS.md "performance claims" | new `packages/bench` (Run, Pair, Matrix, Report through `dkprof`) with `tools/devtools/bench.mjs` | 3, tool by tool |
 | `devtools/py_select` (760), `test_outcomes` (522), `size_cap`, `nx_graph` | `tools/project.json:52-139`, reviewer agent, `lint:py`, `test:slow` | `tools/nx/` (selection, outcomes); one Nx target per RE folder runs pytest | 3, after python-test-triage |
-| `patchkit/patchkit` (474), `pk_modcheck` (727), `pk_new`, `pk_dev`, `pk_toolchains` (527) | `patch:*`, `module:*` tasks (:501-613), `pages.yml:54`, `toolchain-image.yml` | the Rust `patchkit` binary (`patchkitBinary()` in `test-support/src/rig/patchkit-exec.ts`); the scripts as `.mjs` under `tools/patchkit/` | 3 |
+| `patchkit/patchkit` (474), `pk_modcheck` (727), `pk_dev`, `pk_toolchains` (527) | `patch:*`, `module:*` tasks (:501-613), `pages.yml:54`, `toolchain-image.yml` | the Rust `patchkit` binary (`patchkitBinary()` in `test-support/src/rig/patchkit-exec.ts`); the scripts as `.mjs` under `tools/patchkit/` | 3 |
 | `patchkit/pk_harness`, `pk_dkrt*`, `pk_proof*`, `machine*`, `dsp_*` and others (about 10,000) | Python gates (`tools/gate/*`) | [python-test-triage.md](python-test-triage.md) and [scenario-port-map.md](scenario-port-map.md) own these | those plans |
 | `emulator/` one-off analyses and `firmware/` format code (about 13,000) | by hand; some from `tests/` | the uncalled files go in step 1c; format code that a Rust crate owns is deleted when touched | 1c, then 3 |
 
@@ -104,18 +105,14 @@ Each PR deletes what it replaces and runs `mise run test:changed` (and `mise run
 ### Step 1a: device CLIs (about 4 days, three PRs)
 
 1. **`dk:store` to `wb store`.** Design below. Merged (#1473).
-2. **`dk:log` to `wb log`.** Design below. In review. `dklog.py` and `dklog_kinds.py` stay until step 1a3 (see the catch below).
+2. **`dk:log` to `wb log`.** Design below. In review (#1487). `dklog.py` and `dklog_kinds.py` stay until step 1a3 (see the catch below).
    Proof: both tools on one emulator give the same facts; one device `follow`. No saved crash capture existed, so one is recorded
    from the emulator. 1.5 days.
-3. **`dk:run` to `dk:dev --port`.** `dk:dev` already runs in TypeScript (`tools/devtools/dk-dev.mjs`). dk-dev-typescript.md puts
-   `--port` under "Later", after real-device checks; this step takes it over, checks included. It adds `--port SUB` (build, pack, install,
-   restart, follow the log through `wb log`). Then delete `tools/device/dkupload.py`, `dksettings.py`, `dktiming.py`,
-   `modules_reply.py`, `dkmodule.py`, `winmidi.py`, `dkneeds.py`, `dkrun.py`, `dklog.py`, `dklog_kinds.py` and the Python-only
-   tests (`tests/digikit/test_dkupload.py`, `test_dksettings.py`, `test_dktiming.py`, `test_modules_reply.py` and the
-   upload_dn2 and upload_dt2 stubs). Proof: one module run on DT2, then DN2, and on the emulator. 2 days. Answer the ALSA
-   question below first.
+3. **`dk:run` to `wb run`.** In review. `wb run` and not `dk:dev --port`: dk:dev is shaped for the emulator, and real devices there would
+   change `packages/test-support`, which re-keys the device tests. Only `dk:run` moves (Em, 2026-12-24): the Python upload code stays for
+   the probes and checks until they are next changed, and `dkrun.py` keeps only the steps they use. Linux uploads keep the Python command.
 
-Catch: other files use the modules on that list, so they cannot all go yet (tests of the modules themselves left out):
+Python modules that still have users and go when those users are next changed:
 
 - `dkupload.py`: `dkprobe`, `dkprobe_run`, `devprobe`, `dkcardinfo`, `dual_core_check`, `plusdrive_check`, `pk_digikit_upload`,
   `tests/control/test_runtime_load.py` and `tests/emulator/test_coupled_patched.py`.
@@ -123,9 +120,6 @@ Catch: other files use the modules on that list, so they cannot all go yet (test
 - `dkneeds.py`: `pk_modcheck`, its needs test and `runtime/platform/dynfx/tests/test_dyn_fx.py`.
 - `dklog_kinds.py`: `emu_session` and `pk_dkrt_boot`. `patchkit gen` writes this file, so the generator changes with it.
 - The card, smoke and fast-roots gates list several of them as inputs (`tools/gate/*/project.json`).
-
-Either the users move or go inside step 1a (at least one more PR, about 3 days for the probes), or the deletion list shrinks to what
-they do not import. Em decides before 1a3 (open questions). Steps 1a1 and 1a2 do not wait for it.
 
 ### Step 1a, first PR: `dk:store` to `wb store`
 
@@ -145,7 +139,7 @@ For Em to OK before code.
   `clear` (`:1414`), `mkdir` (`:1397`), `rename` (`:1403`), `list` (`:1378`), `delete` (`:1411`), and `put` with `verifyFile`
   (`:1538`). `put FILE` with no path keeps its default place in the store.
 - **Not in this PR.** `read`, `settings`, `remote`, `cmd`, and the options `--winmm`, `--chunk`, `--depth` and `--timing`.
-  `dkupload.py` keeps them, run as a module. Step 1a3 deletes that file, so each needs a new home or a decision to drop it
+  `dkupload.py` keeps them, run as a module. When that file goes, each needs a new home or a decision to drop it
   first. `remote` is documented (docs/PATCHING.md:319), and the client already has its calls (`:2033-2060`).
 - **Linux.** Uploads need `--chunk 8192` there today (docs/DEVELOPMENT.md). If the ALSA question below is still open, this PR
   keeps the Python command for Linux in the docs.
@@ -169,8 +163,8 @@ Approved by Em, 2026-12-24.
   `wb store` (`wb_target.mjs`).
 - **The log check.** `follow` and `crash` print the log, so they skip the automatic check (#1304). They keep the saved position,
   so that the next command does not report what they showed.
-- **Follow.** Ctrl-C ends it with exit 0 and keeps the file. It stops when the device restarts or stops answering; following
-  across a restart belongs to step 1a3.
+- **Follow.** Ctrl-C ends it with exit 0 and keeps the file. It stops when the device restarts or stops answering; a
+  restart is `wb run`'s, which follows from the start of the new boot (step 1a3).
 - **Proof.** Unit tests for the filters, the choice between crash records, the target rule and the skipped log check; a recorded
   emulator crash as a fixture; both tools side by side on one emulator.
 
@@ -181,13 +175,16 @@ Approved by Em, 2026-12-24.
 the cases the Python guard blocks (listed in its source and tests) through both; the decision cases then sit as unit tests
 beside the `.mjs`. Not a device step. It can run beside 1a.
 
-### Step 1c: one deletion PR (about 1 day, plus Em's check)
+### Step 1c: one deletion PR (in review; list checked by Em, 2026-12-25)
 
-Delete the non-RE Python that nothing calls, with its Python tests. The PR body lists each file with its line count and why it
-is uncalled, and which callers were searched (mise tasks, CI, hooks, JSON config, TypeScript and `.mjs`, Python imports).
-Measured today: about 16,600 lines. Em checks the list before merge. A file Em keeps is removed from the PR. Run
-`mise run test:ledger` before and after with `--diff`; it must show only the removed Python tests. The new-file lint rule
-(step 3) lands in this PR.
+A parse of every Python import, with a search in mise tasks, CI, hooks, JSON config, TypeScript, Rust, skills and guides, found 55 files (about
+11,000 lines) that nothing reaches; the 16,600 above came from a name match. A closer look kept 18 of them, which a hook, the SDK kernel tests, the
+patch proofs or firmware analysis need. Deleted: 17 files that only old findings name, 5 that only their own tests import, and `machinepatch.py`
+with `machinebuild.py` (the eighth machine as a static patch; modules replaced it). Kept for now, because a guide names them: `palette`, `audiotone`,
+`mmon`, `pk_ctxprobe`, `dspi_log`, `boot_phases`, `fast_timeline`, `xctrace_bottleneck`, `dt2fx`, `app_soak`, `pk_variant`, `pcdump_names`. Kept
+with an open question: `site_firmware_scan.py` looks for firmware bytes in the built site, but nothing runs it; CI should.
+
+The rule against new Python tools is `tools/lint/new-python.mjs`, part of `arch-rules`. It compares with the merge-base, so it has no list to keep.
 
 ### Step 2: BenchLock (about 2 days)
 
@@ -201,11 +198,8 @@ merge it when no timed run is going.
 No scheduled work. Whoever changes a tool in the table ports it to its named owner in the same PR, with the proof its row
 implies, and deletes the Python. One part is scheduled:
 
-- **A lint rule fails a new non-RE Python file under `tools/`**, so the set only shrinks. It lives in
-  `tools/lint/arch-rules.mjs`, as a check over tracked files: every `tools/**/*.py` outside the RE folders (`tools/coldfire`,
-  `tools/sharc_dev`, the firmware analysis files, `tools/patchkit/port_resolve.py`) must be in a baseline list. The list sits
-  in `config/arch-rules-baseline.json` with the other counts and only goes down (`tools/lint/ratchet.mjs`). An ast-grep rule
-  cannot do it, because it reads file contents, not file names. Land it with step 1c.
+- **A lint rule fails a new Python file under `tools/`** outside `tools/coldfire`, `tools/sharc_dev` and `tools/firmware`, so the set only
+  shrinks (`tools/lint/new-python.mjs`, landed with step 1c).
 
 Close-out, when the table is empty: narrow `pyproject.toml`, `lefthook.yml`, the CI `setup-uv` steps and `mise-tasks.toml`
 (`uv run --with python-rtmidi`, `lint:py`, `fmt:py`), and update AGENTS.md "Development and analysis" and docs/TOOLS.md.
@@ -215,10 +209,9 @@ Close-out, when the table is empty: narrow `pyproject.toml`, `lefthook.yml`, the
 - **Large SysEx on Linux (ALSA).** PR #1290 found that `python-rtmidi` on ALSA refuses SysEx above alsa-lib's 16 KiB
   output buffer: 32 KiB upload chunks fail, 8192 works. The Rust `dkmidi` uses `midir`; whether it has the same limit is
   unverified. Proposal: the MIDI transport states its largest message, and the uploader (`dkupload-core`) uses the smaller of
-  that and the protocol chunk. Check on a Linux host before step 1a3 closes. It blocks Linux use of `wb store` for big
+  that and the protocol chunk. Check on a Linux host before the Python upload command goes. It blocks Linux use of `wb store` and `wb run` for big
   files, not macOS.
-- **Probes block the upload deletion.** See step 1a: the probes import `dkupload.py`. Em decides whether they move inside
-  step 1a or the deletion list shrinks.
+- **Probes block the upload deletion.** Decided (Em, 2026-12-24): the deletion list shrinks; the probes move when next changed.
 - **The SHARC generator.** `sharc_transpile` and `sharc_rsgen` generate the Rust core and carry `CORE_FINGERPRINT`. They
   stay Python as RE and generator code. Em to confirm that the generator counts as RE; if not, it is a separate, large plan.
 - **Audio capture for `devprobe`.** It records the device's USB audio with `sounddevice`. The workbench has `wb_audio.mjs`
@@ -226,7 +219,7 @@ Close-out, when the table is empty: narrow `pyproject.toml`, `lefthook.yml`, the
   `dkmidi` (`cpal`, already used by `packages/emulator/live`); a Node addon; or drop the tool.
 - **Windows.** Windows hosts count for the developer tools (Em, 2026-12-23; #1427 brought the outside fixes in). `winmidi.py`
   and `portable_flock.py` exist for Windows, so their replacements must work there too. `dkmidi` on Windows (`midir`) is untested, and
-  no CI job runs on Windows. Before step 1a3 deletes `winmidi.py`, and before step 2 merges, one run on a Windows host is needed.
+  no CI job runs on Windows. Before `winmidi.py` is deleted, and before step 2 merges, one run on a Windows host is needed.
 - **Python checks that CI and hooks call.** `lefthook.yml` runs `ruff`; `tools/project.json` runs `py_select checks` (layers,
   env-registry, generated sources). They stay until `py_select` moves in step 3, and the layer and env-registry checks need a
   TypeScript home in `tools/lint/` first. Briefs keep running the py_select checks before any gate.

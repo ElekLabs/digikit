@@ -77,6 +77,12 @@ fn text(b: &mut [u8], at: usize, field: usize, s: &[u8]) {
     b[at..at + s.len()].copy_from_slice(s);
 }
 
+/// Numbers with nothing planned, over a table of the test's own.
+fn numbers() -> crate::type_numbers::TypeNumbers {
+    let table = std::boxed::Box::leak(std::boxed::Box::new(crate::type_numbers::State::new()));
+    crate::type_numbers::TypeNumbers::new(table)
+}
+
 /// A registry state with no row owned (the owner's field, here made alone).
 fn state() -> dkrt_svc_rows::rows_info::RegState {
     // SAFETY: all-zero bytes are the state of a registry with no row owned
@@ -91,6 +97,7 @@ fn check(f: for<'a> unsafe fn(&Ctx<'a>) -> i32, recs: &[Rec], pages: bool) -> i3
             image_size: 100,
             inf: inf.as_ptr(),
             state: &state(),
+            numbers: &numbers(),
         })
     }
 }
@@ -120,6 +127,7 @@ fn check_core_with(
                 image_size: 100,
                 inf: inf.as_ptr(),
                 state: &state(),
+                numbers: &numbers(),
             },
         )
     }
