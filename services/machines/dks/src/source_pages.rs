@@ -8,9 +8,9 @@ use crate::native::{
 };
 use core::ptr::write_volatile;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::source_knob::{SourceKnob, SourceView};
-use dkrt_svc_machines::source_pages::{PageCursor, SourcePages};
-use dkrt_svc_machines::track_machine::TrackMachine;
+use dkrt_svc_machines::native_page::source_knob::{SourceKnob, SourceView};
+use dkrt_svc_machines::native_page::source_pages::{PageCursor, SourcePages};
+use dkrt_svc_machines::native_page::track_machine::TrackMachine;
 use dkrt_svc_rt::ImportCore;
 
 /// Does this firmware have the live count? The port binds the capacity anchor (`cf.page.site.source_pages.capacity`) only where the view's page vector is built once for every track.

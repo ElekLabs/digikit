@@ -9,7 +9,7 @@ description = "The machines service of the digikit runtime: machine types, param
 path = "src/lib.rs"
 
 [features]
-# the methods the service file's host tests use to set up state a loaded module would (`own_row_for_test`, `open_flow_for_test`)
+# the methods the service file's host tests use to set up state a loaded module would (`bind_params_for_test`, `register_page_for_test`, `set_args_for_test`, `steps`)
 test-support = []
 # The peer-specific service file opts in. SHARC provider builds keep their existing owner.
 peer-audio = []
@@ -24,7 +24,8 @@ dkcontrols = { path = "../../packages/dkcontrols" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
-# the service file's own source is compiled into two tests by path (tests/file.rs, tests/contract.rs): it has its own cargo workspace, so it cannot be a dependency
+dkrt-service-suite = { path = "../../runtime/core/service-suite" }
+# the service file's own source is compiled into two tests by path (tests/file.rs and every test that includes tests/fixture/mod.rs): it has its own cargo workspace, so it cannot be a dependency
 dkrt-svc-rt = { path = "../../runtime/core/svc-rt" }
 dkrt-svc-machines = { path = ".", features = ["test-support"] }
 

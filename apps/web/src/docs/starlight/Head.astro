@@ -1,0 +1,11 @@
+---
+// Starlight's head with the site's icon (its default is a file in public/, which the site has not) and theme colour.
+import Default from '@astrojs/starlight/components/Head.astro';
+import favicon from '@digi/workbench-core/ui/brand/digikit.svg?url';
+
+const icon = Astro.locals.starlightRoute.head.find((t) => t.tag === 'link' && t.attrs?.rel === 'shortcut icon');
+if (icon?.attrs) icon.attrs.href = favicon;
+---
+
+<Default />
+<meta name="theme-color" content="#0b0c0e" />
