@@ -375,7 +375,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             at.write_bytes(0, 1);
             Builder::init(core::ptr::addr_of_mut!((*at).builder));
             // the file has one owner: the service starts one at a time
-            core::ptr::addr_of_mut!((*at).numbers).write(TypeNumbers::at_its_place());
+            TypeNumbers::init_in(core::ptr::addr_of_mut!((*at).numbers));
             core::ptr::addr_of_mut!((*at).clicks).write(ClickQueue::new());
             core::ptr::addr_of_mut!((*at).glyphs).write(Glyphs::new());
             // every voice row is free before the first claim
@@ -436,21 +436,14 @@ impl<C: CoreApi> Provider<C> for Machines {
         self.builder.end();
         // SAFETY: the rows are the registry's; `consumer` is a module record + 1
         unsafe {
-            unload::remove_machines(
+            unload::remove(
                 core,
                 &mut self.reg,
-                &self.numbers,
-                &self.voices,
+                (&self.numbers, &self.voices),
                 consumer.get(),
                 |k, hold| self.parking.row_removed(k, hold),
+                (&mut self.clicks, &mut self.glyphs),
                 &mut self.pages,
-            );
-            unload::remove_parameters(
-                core,
-                &mut self.reg,
-                consumer.get(),
-                &mut self.clicks,
-                &mut self.glyphs,
             )
         }
     }

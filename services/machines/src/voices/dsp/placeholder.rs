@@ -27,11 +27,12 @@ impl Voices {
         let mut k = 0;
         while k < MAX_ROWS {
             if self.rows.owner(k) == rec as u8 + 1 && self.rows.published(k) != 0 {
-                let park = reload || numbers.holds(self.rows.type_of(k));
+                let t = self.rows.type_of(k);
+                let park = reload || numbers.holds(t);
                 let at = ROW_WORDS * (first + k as u32);
                 let mut seq = Sequence::new();
                 if park {
-                    seq.push(WIN_VOICES, at + 10, self.rows.type_of(k));
+                    seq.push(WIN_VOICES, at + 10, t);
                     seq.push(WIN_VOICES, at + 1, PLACEHOLDER_PC);
                 } else {
                     seq.push(WIN_VOICES, at, FREE_TYPE);
@@ -42,7 +43,6 @@ impl Voices {
                 }
                 if park {
                     // the row is invalidated (disabled): its mark stands for the module's own row
-                    let t = self.rows.type_of(k);
                     self.rows.reset(k, PLACEHOLDER_OWNER, t, PLACEHOLDER_PC);
                     self.rows.forget_mod_row(rec, k);
                 } else {

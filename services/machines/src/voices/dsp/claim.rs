@@ -1,7 +1,6 @@
 //! Claiming and giving back the voice rows of a module, and the row words in publish order.
 use super::*;
 use crate::type_numbers::TypeNumbers;
-use crate::voices::voice_rows::RowWords;
 use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::*;
@@ -44,43 +43,34 @@ impl Voices {
             let fresh = parked == MAX_ROWS;
             let at = if fresh { row } else { parked };
             let pc = L2_SW_BASE + (base + rd32(e.add(VOICE_ENTRY as usize)) - L2_BYTE_BASE) / 2;
-            let mut rng = [0u32; 8];
+            // 2: the DSP holds a disabled placeholder of this type (`next_word` marks the row live one step earlier)
+            self.rows.claim(at, rec, t, pc, if fresh { 0 } else { 2 });
             let mut k = 0;
             while k < 8 {
-                rng[k] = match job.vstride {
+                let range = match job.vstride {
                     VOICE_V2 => rd32(e.add(VOICE_V2_RANGES as usize + 4 * k)),
                     VOICE_V3 => rd32(e.add(VOICE_V3_RANGES as usize + 4 * k)),
                     _ => 0,
                 };
+                self.rows.set_range(at, k, range);
                 k += 1;
             }
-            let mut words = RowWords {
-                ty: t,
-                pc,
-                rng,
-                note_on: 0,
-                state_base: 0,
-                stride: 0,
-                clear: 0,
-                latched: 0,
-            };
             if job.vstride == VOICE_V3 {
                 let note_on = rd32(e.add(VOICE_NOTE_ON as usize));
                 let stride = (rd32(e.add(VOICE_STATE_BYTES as usize)) + 7) & !7;
-                words.note_on = if note_on == 0 {
+                let note_on = if note_on == 0 {
                     0
                 } else {
                     L2_SW_BASE + (base + note_on - L2_BYTE_BASE) / 2
                 };
                 // the byte address of a data symbol at image offset `state_at`: nominal L2_BYTE_BASE + state_at, plus the byte shift
-                words.state_base = L2_BYTE_BASE + state_at + byte_shift;
-                words.stride = stride;
-                words.clear = rd32(e.add(VOICE_CLEAR_BYTES as usize));
-                words.latched = rd32(e.add(VOICE_LATCH as usize));
+                let state_base = L2_BYTE_BASE + state_at + byte_shift;
+                let clear = rd32(e.add(VOICE_CLEAR_BYTES as usize));
+                let latched = rd32(e.add(VOICE_LATCH as usize));
+                self.rows
+                    .set_state(at, note_on, (state_base, stride), (clear, latched));
                 state_at += rd32(e.add(VOICE_VOICES as usize)) * stride;
             }
-            // 2: the DSP holds a disabled placeholder of this type (`next_word` marks the row live one step earlier)
-            self.rows.claim(at, rec, words, if fresh { 0 } else { 2 });
             claimed |= 1 << at;
             if fresh {
                 row += 1;

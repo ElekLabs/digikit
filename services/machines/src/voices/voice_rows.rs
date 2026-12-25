@@ -29,18 +29,6 @@ pub struct RowsImage {
     pub row_latched: [u32; MAX_ROWS],
 }
 
-/// What a claim puts in a row.
-pub(super) struct RowWords {
-    pub(super) ty: u32,
-    pub(super) pc: u32,
-    pub(super) rng: [u32; 8],
-    pub(super) note_on: u32,
-    pub(super) state_base: u32,
-    pub(super) stride: u32,
-    pub(super) clear: u32,
-    pub(super) latched: u32,
-}
-
 /// The voice rows.
 pub struct VoiceRows {
     table: RowsImage,
@@ -70,55 +58,67 @@ impl VoiceRows {
     ///
     /// # Safety
     /// `at` points to zero bytes of a `VoiceRows`.
+    #[inline(always)]
     pub(super) unsafe fn init_in(at: *mut VoiceRows) {
         addr_of_mut!((*at).table.row_type).write([FREE_TYPE; MAX_ROWS]);
     }
 
     /// The owner of each row.
+    #[inline(always)]
     pub(super) fn owners(&self) -> &[u8; MAX_ROWS] {
         &self.table.row_owner
     }
 
+    #[inline(always)]
     pub(super) fn owner(&self, k: usize) -> u8 {
         self.table.row_owner[k]
     }
 
+    #[inline(always)]
     pub(super) fn type_of(&self, k: usize) -> u32 {
         self.table.row_type[k]
     }
 
+    #[inline(always)]
     pub(super) fn is_placeholder(&self, k: usize) -> bool {
         self.table.row_owner[k] == PLACEHOLDER_OWNER
     }
 
     /// The note_on pc of row `k` (0: none).
+    #[inline(always)]
     pub(super) fn note_on(&self, k: usize) -> u32 {
         self.table.row_note_on[k]
     }
 
     /// Whether row `k` holds a row the DSP was told of.
+    #[inline(always)]
     pub(super) fn published(&self, k: usize) -> u8 {
         self.table.row_pub[k]
     }
 
     /// The mark the DSP loader sets when the word that makes row `k` live went out.
+    #[inline(always)]
     pub(super) fn publish_mark(&mut self, k: usize) -> &mut u8 {
         &mut self.table.row_pub[k]
     }
 
     /// Row `k` is no row of the DSP any more, and stays its module's.
+    #[inline(always)]
     pub(super) fn unpublish(&mut self, k: usize) {
         self.table.row_pub[k] = 0;
     }
 
+    #[inline(always)]
     pub(super) fn mod_rows(&self, rec: usize) -> u32 {
         self.table.mod_rows[rec]
     }
 
+    #[inline(always)]
     pub(super) fn set_mod_rows(&mut self, rec: usize, rows: u32) {
         self.table.mod_rows[rec] = rows;
     }
 
+    #[inline(always)]
     pub(super) fn forget_mod_row(&mut self, rec: usize, k: usize) {
         self.table.mod_rows[rec] &= !(1 << k);
     }
@@ -139,22 +139,38 @@ impl VoiceRows {
         d.row_latched[k] = 0;
     }
 
-    /// Row `k` to module record `rec` with the words `w`; `published` is 2 when the DSP holds a disabled placeholder of the type.
-    pub(super) fn claim(&mut self, k: usize, rec: usize, w: RowWords, published: u8) {
-        let d = &mut self.table;
-        d.row_type[k] = w.ty;
-        d.row_pc[k] = w.pc;
-        d.row_rng[k] = w.rng;
-        d.row_note_on[k] = w.note_on;
-        d.row_state_base[k] = w.state_base;
-        d.row_stride[k] = w.stride;
-        d.row_clear[k] = w.clear;
-        d.row_latched[k] = w.latched;
-        d.row_owner[k] = rec as u8 + 1;
-        d.row_pub[k] = published;
+    /// Row `k` to module record `rec` for type `ty` and `pc`, every other field cleared; `published` is 2 when the DSP holds a disabled placeholder of the type.
+    #[inline(always)]
+    pub(super) fn claim(&mut self, k: usize, rec: usize, ty: u32, pc: u32, published: u8) {
+        self.reset(k, rec as u8 + 1, ty, pc);
+        self.table.row_pub[k] = published;
+    }
+
+    /// The declared range of knob `knob` of row `k`.
+    #[inline(always)]
+    pub(super) fn set_range(&mut self, k: usize, knob: usize, range: u32) {
+        self.table.row_rng[k][knob] = range;
+    }
+
+    /// The per-voice state of row `k`: the note_on pc, the state's address and stride, the bytes cleared at
+    /// note-on and the latch mask.
+    #[inline(always)]
+    pub(super) fn set_state(
+        &mut self,
+        k: usize,
+        note_on: u32,
+        (base, stride): (u32, u32),
+        (clear, latched): (u32, u32),
+    ) {
+        self.table.row_note_on[k] = note_on;
+        self.table.row_state_base[k] = base;
+        self.table.row_stride[k] = stride;
+        self.table.row_clear[k] = clear;
+        self.table.row_latched[k] = latched;
     }
 
     /// The knob ranges and the latch mask of row `k`.
+    #[inline(always)]
     pub(super) fn declare(&mut self, k: usize, rng: [u32; 8], latched: u32) {
         self.table.row_rng[k] = rng;
         self.table.row_latched[k] = latched;
@@ -162,6 +178,7 @@ impl VoiceRows {
 
     /// The word of row `k` at step `step` of its publication: (offset in the DSP's row, value). The order is the steps': the 8 ranges, the pc, note_on, state base,
     /// stride, clear bytes, the latch mask, the zeroed-tracks mask, the disabled word cleared, the type.
+    #[inline(always)]
     pub(super) fn step_word(&self, k: usize, step: u32) -> (u32, u32) {
         let d = &self.table;
         if step < 8 {
@@ -188,6 +205,7 @@ impl VoiceRows {
     }
 
     /// Publish the machines of every module record for the MODULES reply (`published`): call it when a change of the machine rows or of these rows is complete.
+    #[inline(always)]
     pub(super) fn publish<C: CoreApi>(&self, core: &C, types: &RowTable) {
         let d = &self.table;
         crate::published::publish(core, types, &d.row_owner, &d.row_type, &d.mod_rows);

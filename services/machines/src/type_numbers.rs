@@ -50,6 +50,7 @@ pub struct State {
 
 impl State {
     /// A table with nothing planned and an empty map.
+    #[inline(always)]
     pub const fn new() -> State {
         State {
             magic: 0,
@@ -122,6 +123,7 @@ pub struct TypeNumbers {
 
 impl TypeNumbers {
     /// The numbers kept in `table`, with nothing carried.
+    #[inline]
     pub fn new(table: &'static mut State) -> TypeNumbers {
         TypeNumbers {
             table,
@@ -133,8 +135,18 @@ impl TypeNumbers {
     ///
     /// # Safety
     /// No other `TypeNumbers` of `DKRT_ASSIGN` is alive: the file has one owner at a time.
+    #[inline(always)]
     pub unsafe fn at_its_place() -> TypeNumbers {
         TypeNumbers::new(&mut *addr_of_mut!(DKRT_ASSIGN))
+    }
+
+    /// `at_its_place` in place, over zero bytes (nothing carried): only the table's reference is written.
+    ///
+    /// # Safety
+    /// `at` points to zero bytes of a `TypeNumbers`; as `at_its_place`.
+    #[inline(always)]
+    pub(crate) unsafe fn init_in(at: *mut TypeNumbers) {
+        core::ptr::addr_of_mut!((*at).table).write(&mut *addr_of_mut!(DKRT_ASSIGN));
     }
 
     /// Entries of the sticky map in use now.
@@ -152,6 +164,7 @@ impl TypeNumbers {
 
     /// Whether the map holds machine type number `t`: an absent module of that number keeps a MISSING placeholder (a machine row and a parked voice row) while it does.
     /// A pinned number is in no map entry.
+    #[inline(always)]
     pub fn holds(&self, t: u32) -> bool {
         let mut i = 0;
         while i < MAP_N {
@@ -165,6 +178,7 @@ impl TypeNumbers {
     }
 
     /// The hash of the machine that holds number `t` in the map (0: none).
+    #[inline(always)]
     pub fn hash_of(&self, t: u32) -> u32 {
         let mut i = 0;
         while i < MAP_N {
@@ -178,6 +192,7 @@ impl TypeNumbers {
     }
 
     /// The type number of map entry `i` (0 when the entry is empty).
+    #[inline(always)]
     pub fn number_at(&self, i: usize) -> u32 {
         let e = self.table.map[i];
         if e == 0 {
@@ -188,16 +203,19 @@ impl TypeNumbers {
     }
 
     /// The map as it is now (the old copy's half of a reload's carry).
+    #[inline(always)]
     pub(crate) fn map_words(&self) -> [u32; MAP_N] {
         self.table.map
     }
 
     /// Keep the map the copy before a reload handed over for the next plan of numbers.
+    #[inline(always)]
     pub(crate) fn carry(&mut self, map: [u32; MAP_N]) {
         self.carried.keep(map);
     }
 
     /// The carried map, once: the plan that takes it is the one that numbers the modules of the reload; later plans read the settings key.
+    #[inline(always)]
     fn take_carried(&mut self) -> Option<[u32; MAP_N]> {
         self.carried.take()
     }

@@ -1,4 +1,4 @@
-//! Giving rows back: `remove_machines` and `remove_parameters` free the machine, page and parameter rows of a module; `reset_machine_row` hides one machine row and resets it to a gap row or a MISSING placeholder.
+//! Giving rows back: `remove` frees the machine, page and parameter rows of a module; `reset_machine_row` hides one machine row and resets it to a gap row or a MISSING placeholder.
 use crate::controls::click_queue::ClickQueue;
 use crate::native_page::PageTable;
 use crate::registry::{mach_owner, machine_text, Glyphs, KNOBS, MAX_MACH, MAX_PAGE, MAX_PARAM};
@@ -74,15 +74,15 @@ pub(crate) unsafe fn reset_machine_row<C: CoreApi>(
     }
 }
 
-/// Give back the machine rows `owner` filled (hidden, then reset to a gap row, or to the MISSING placeholder during a reload), then its pages. `row_removed(k, hold)` tells
-/// the caller's parking state about each machine row given back (`Parking::row_removed`). `remove_parameters` follows.
-pub(crate) unsafe fn remove_machines<C: CoreApi>(
+/// Give back the machine rows `owner` filled (hidden, then reset to a gap row, or to the MISSING placeholder during a reload), then its pages, then its parameters.
+/// `row_removed(k, hold)` tells the caller's parking state about each machine row given back (`Parking::row_removed`).
+pub(crate) unsafe fn remove<C: CoreApi>(
     core: &C,
     s: &mut RegState,
-    numbers: &TypeNumbers,
-    voices: &Voices,
+    (numbers, voices): (&TypeNumbers, &Voices),
     owner: u8,
     mut row_removed: impl FnMut(usize, bool),
+    (slots, glyphs): (&mut ClickQueue, &mut Glyphs),
     pages: &mut PageTable,
 ) {
     let inf = dkrt_svc_rows::rows_info(core);
@@ -114,21 +114,7 @@ pub(crate) unsafe fn remove_machines<C: CoreApi>(
         }
         k += 1;
     }
-}
-
-/// Give back the parameter rows of `owner`, after its machine rows and pages (`remove_machines`).
-pub(crate) unsafe fn remove_parameters<C: CoreApi>(
-    core: &C,
-    s: &mut RegState,
-    owner: u8,
-    slots: &mut ClickQueue,
-    glyphs: &mut Glyphs,
-) {
-    if dkrt_svc_rows::rows_info(core).is_null() {
-        return;
-    }
-    // parameters: the click state and the glyph go; the table row of a stopped module (and its registry row of core/rows) is vacated by the lifecycle (`vacate_consumer`) after this call
-    let mut k = 0;
+    k = 0;
     while k < MAX_PARAM {
         if s.params.consumer(core, s.params.first() + k as u32) == owner {
             slots.set(k, 0);

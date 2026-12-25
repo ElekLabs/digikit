@@ -23,6 +23,7 @@ impl Voices {
     ///
     /// # Safety
     /// `at` points to zero bytes of a `Voices`.
+    #[inline(always)]
     pub(crate) unsafe fn init_in(at: *mut Voices) {
         VoiceRows::init_in(core::ptr::addr_of_mut!((*at).rows));
         core::ptr::addr_of_mut!((*at).ranges).write(VoiceRanges::new());
@@ -40,6 +41,7 @@ impl Voices {
     }
 
     /// Keep the ranges machine `key` reads its words in, for the install of its voice on the peer CPU.
+    #[inline(always)]
     pub(crate) fn set_ranges(&mut self, key: u32, ranges: [(i32, i32); 8]) {
         self.ranges.set(key, ranges);
     }
@@ -51,6 +53,7 @@ impl Voices {
     }
 
     /// Publish the machines of every module record for the MODULES reply: call it when a change of the machine rows or of the voice rows is complete.
+    #[inline(always)]
     pub fn publish<C: CoreApi>(&self, core: &C, types: &RowTable) {
         self.rows.publish(core, types);
     }
