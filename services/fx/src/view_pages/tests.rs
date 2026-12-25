@@ -139,8 +139,8 @@ fn an_effect_grows_its_views_and_its_leaving_shrinks_them() {
     assert_eq!(list(&core, 1), STOCK[1]);
     assert_eq!(list(&core, MASTER), [16, 17, 18, 19, 20, 33]);
     apply(&core, &mut calls, &placed(NONE));
-    for i in 0..3 {
-        assert_eq!(list(&core, i), STOCK[i]);
+    for (i, stock) in STOCK.iter().enumerate() {
+        assert_eq!(list(&core, i), *stock);
     }
     assert_eq!(calls.blocks, 3, "one buffer for each view, ever");
 }

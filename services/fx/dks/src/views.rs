@@ -1,8 +1,8 @@
 //! What is the firmware's of the effect views, for `ViewPages`: the port's addresses, the layout (`dkfw::view`) and the stock calls.
 use core::mem::offset_of;
 use dkfw::view::{MainScreenViewPages, ParameterPageView};
-use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_fx::view_pages::ViewFacts;
+use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 
 extern "C" {
     static fx_main_screen: u8;
