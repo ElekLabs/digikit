@@ -865,6 +865,70 @@ test('install moves the copy of a module whose kind changed instead of leaving t
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm']);
 });
 
+/** Two modules in files of one name, both in place, and a selected pluck that an install as a machine moves. */
+function sameNameDevice(): FakeDevice {
+  const dev = deviceOn();
+  dev.files.set('modules/machine/x.dkm', dkm('x/one', { machine: 1, size: 500 }));
+  dev.files.set('modules/tool/x.dkm', dkm('x/two', { size: 600 }));
+  dev.files.set('modules/tool/someone-pluck.dkm', dkm('someone/pluck', { size: 900 }));
+  dev.loadFailures = [
+    { name: 'x.dkm', result: -7 },
+    { name: 'someone-pluck.dkm', result: -7 },
+  ];
+  return dev;
+}
+
+test('install: a selected file name that fits two files is a conflict before anything is written', async () => {
+  const dev = sameNameDevice();
+  const before = [...dev.files];
+  const machine = (await libraryModule(headers, dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
+  const out = await install(session(dev), headers, ['someone/pluck'], [machine], () => {}, depsOf([]));
+  assert.deepEqual(out.conflicts, [
+    {
+      id: 'someone/pluck',
+      path: 'modules/tool/someone-pluck.dkm',
+      to: 'modules/machine/someone-pluck.dkm',
+      files: ['modules/machine/x.dkm', 'modules/tool/x.dkm'],
+    },
+  ]);
+  assert.deepEqual(
+    dev.seen.filter((c) => ['RENAME', 'DELETE', 'SELECT'].includes(c)),
+    [],
+  );
+  assert.deepEqual([...dev.files], before);
+});
+
+test('install: the id MODULES lists decides which file of one name was selected', async () => {
+  const dev = sameNameDevice();
+  dev.loaded = ['x/one'];
+  const machine = (await libraryModule(headers, dkm('someone/pluck', { machine: 1, size: 900 }), needsOf))!;
+  await install(session(dev), headers, ['someone/pluck'], [machine], () => {}, depsOf([]));
+  assert.deepEqual(dev.selection, ['modules/machine/x.dkm', machine.path]);
+});
+
+test('migration: an unfinished selection write with an ambiguous name writes nothing and says why', async () => {
+  const dev = sameNameDevice();
+  dev.files.delete('modules/tool/someone-pluck.dkm');
+  dev.files.set('modules/machine/someone-pluck.dkm', dkm('someone/pluck', { machine: 1, size: 900 }));
+  dev.loadFailures = [
+    { name: 'x.dkm', result: -7 },
+    { name: 'pluck.dkm', result: -7 },
+  ];
+  const events: TransferEvent[] = [];
+  await migrateModuleFolders(session(dev), headers, await session(dev).info(), (e) => events.push(e));
+  assert.deepEqual(
+    events.filter((e) => e.event === 'stale-selection'),
+    [
+      {
+        event: 'stale-selection',
+        reason: 'ambiguous',
+        names: ['x.dkm'],
+        files: ['modules/machine/x.dkm', 'modules/tool/x.dkm'],
+      },
+    ],
+  );
+});
+
 /** A device with `ownerCard()`; `headers` decodes its files as the real decoder does, with no readable table. */
 function ownerDevice(): FakeDevice {
   const dev = deviceOn();
@@ -950,7 +1014,7 @@ test('install: a selected module in another folder still gives the key warning',
   });
   try {
     const events: TransferEvent[] = [];
-    await install(session(dev), headers, ['digikit/shot'], lib, (e) => events.push(e));
+    await install(session(dev), headers, ['digikit/shot'], lib, (e) => events.push(e), depsOf([]));
     assert.deepEqual(
       events.filter((e) => e.event === 'keys').map((e) => e.text),
       ['shot and debug both have the machine key 0x00a10100: the second is refused at the next boot'],
@@ -989,7 +1053,7 @@ test('stale update: a refused machine lying in modules/tool/ is updated and ends
   const backend = {
     list: () => buildView(session(dev), headers, lib),
     install: async (ids: string[]) => {
-      const out = await install(session(dev), headers, ids, lib);
+      const out = await install(session(dev), headers, ids, lib, () => {}, depsOf([]));
       return { ...out, refused: out.refused ?? [], failed: [], conflicts: out.conflicts ?? [] };
     },
     addToBootSelection: async (paths: string[]) => {
@@ -1017,7 +1081,7 @@ test('stale update: a differing second copy gives that module the conflict text,
   const backend = {
     list: () => buildView(session(dev), headers, lib),
     install: async (ids: string[], emit: (e: TransferEvent) => void) => {
-      const out = await install(session(dev), headers, ids, lib, emit);
+      const out = await install(session(dev), headers, ids, lib, emit, depsOf([]));
       assert.deepEqual(installOutcome({ ...out, refused: [] }, DONE_ON_CARD), {
         message: `${DONE_ON_CARD} Not installed: digikit/shot.`,
       });

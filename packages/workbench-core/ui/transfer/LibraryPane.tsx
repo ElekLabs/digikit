@@ -7,6 +7,7 @@ import { ListRow, LocalPane, SelectAll, writing } from './TransferParts.tsx';
 import { bootSelectionText } from '../../src/transfer/boot-selection.ts';
 import { runLibrary } from '../../src/transfer/run-library.ts';
 import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { ASSET_TEXT } from '../../src/assets/asset-status.ts';
 import { createPaneSelect } from '../../src/transfer/pane-select.ts';
 import {
   available,
@@ -39,7 +40,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
   const transferBackend = app.backend;
   const assetFailure = () => {
     const status = app.env.assets.groups().app;
-    return status.state === 'failed' ? `Preparing assets failed: see ${status.log}` : undefined;
+    return status.state === 'failed' ? `${ASSET_TEXT.app.failed}: see ${status.log}` : undefined;
   };
   const {
     browseDevice,
@@ -297,7 +298,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       }
     >
       <Show when={app.env.assets.groups().app.state === 'building'}>
-        <p class="empty">Preparing assets…</p>
+        <p class="empty">{ASSET_TEXT.app.building}</p>
       </Show>
       <Show when={jobNote()}>
         {(text) => (

@@ -11,8 +11,11 @@ import { listModules, headerWithKeys } from './card-store.ts';
 export interface Migration {
   /** The files renamed (old path, new path). */
   moved: [string, string][];
-  /** Files whose new path holds another file: nothing was changed for them. */
-  conflicts: { id: string; path: string; to: string }[];
+  /**
+   * Files whose new path holds another file, or (`files`) whose move needs the selection written again while a name of the last boot fits more than one of `files`: nothing
+   * was changed for them.
+   */
+  conflicts: { id: string; path: string; to: string; files?: string[] }[];
 }
 
 /** What `planMigration` found by reading the card, for `applyMigration` to write. */
@@ -24,6 +27,8 @@ export interface MigrationPlan {
   ids: Map<string, string>;
   /** The module files of the card after all of `moves`. */
   paths: string[];
+  /** The selection to write after `moves` (`stale`: names that match no file); `null`: it is not written. */
+  selection: { paths: string[]; stale: string[] } | null;
 }
 
 /** Whether the device can move files and read their headers; without that the card is left as it is. */
@@ -45,7 +50,7 @@ export async function planMigration(
   emit: Emit = () => {},
   want: ReadonlyMap<string, string> = new Map(),
 ): Promise<MigrationPlan> {
-  const plan: MigrationPlan = { moves: [], conflicts: [], ids: new Map(), paths: [] };
+  const plan: MigrationPlan = { moves: [], conflicts: [], ids: new Map(), paths: [], selection: null };
   if (!canMigrate(info)) return plan;
   const before = await listModules(s, info);
   const files = before.filter((e) => isModuleFile(e.path));
@@ -90,6 +95,13 @@ export async function planMigration(
   }
   const refused = new Set(plan.conflicts.map((c) => c.id).filter((id) => want.has(id)));
   plan.moves = plan.moves.filter((m) => !refused.has(m.id));
+  await planSelection(
+    s,
+    info,
+    plan,
+    files.map((e) => e.path),
+    emit,
+  );
   const paths = new Set(before.map((e) => e.path));
   for (const m of plan.moves) {
     paths.delete(m.from);
@@ -100,12 +112,82 @@ export async function planMigration(
 }
 
 /**
- * Writes `plan`. A file moves with RENAME (the data and its hash stay); a duplicate is deleted.
- *
  * The selection record is not readable. It is written again from the file names of the last boot (LOADS, else MODULES: what the boot selected, in its order) when a moved
  * file is in it, or when a name of it is only known by the old flat file name of a module (an earlier run moved the files and stopped before it wrote the selection).
- * A selection the menu changed after the boot is therefore not touched by a run that moves nothing. A name that matches no file is reported (a `stale-selection` event).
- * A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
+ * A selection the menu changed after the boot is therefore not touched by a run that moves nothing.
+ *
+ * A name that fits more than one file means those whose header id MODULES lists. When that does not decide it, the selection is not written, and each move that the
+ * selection would need to be written for is taken out of `plan` and put in its conflicts.
+ */
+async function planSelection(
+  s: DkSession,
+  info: DkInfoFull,
+  plan: MigrationPlan,
+  files: string[],
+  emit: Emit,
+): Promise<void> {
+  const loaded = hasCap(info, 'MODULES') ? (await s.modules()).map((m) => m.name) : [];
+  const names = hasCap(info, 'LOADS') ? (await s.loadStates()).map((m) => m.name) : loaded;
+  if (names.length === 0) return;
+  const leaf = (p: string): string => (p.split('/').pop() ?? p).slice(0, 27);
+  // the module files after the moves, each with the id in its header
+  const after = new Map(files.map((p) => [p, plan.ids.get(p)]));
+  for (const m of plan.moves) {
+    after.delete(m.from);
+    after.set(m.to, m.id);
+  }
+  const fits = (test: (path: string, id: string | undefined) => boolean): string[] =>
+    [...after].filter(([p, id]) => test(p, id)).map(([p]) => p);
+  const selection: string[] = [];
+  const stale: string[] = [];
+  const unsure: string[] = [];
+  const unsureFiles = new Set<string>();
+  const seen = new Map<string, number>();
+  let oldName = false;
+  for (const n of names) {
+    let candidates = fits((_p, id) => id === n);
+    if (!candidates.length) candidates = fits((p) => leaf(p) === n.slice(0, 27));
+    let old = false;
+    if (!candidates.length) {
+      candidates = fits((_p, id) => id !== undefined && leaf(flatModulePath(id)) === n.slice(0, 27));
+      old = candidates.length > 0;
+    }
+    oldName ||= old;
+    const nth = seen.get(n) ?? 0;
+    seen.set(n, nth + 1);
+    let picked = candidates;
+    if (candidates.length > 1) {
+      picked = candidates.filter((p) => loaded.includes(after.get(p) ?? ''));
+      if (picked.length !== names.filter((o) => o === n).length) {
+        unsure.push(n);
+        for (const p of candidates) unsureFiles.add(p);
+        continue;
+      }
+    }
+    const path = picked[Math.min(nth, picked.length - 1)];
+    if (path === undefined) stale.push(n);
+    else selection.push(path);
+  }
+  const needed = (to: string): boolean => selection.includes(to) || unsureFiles.has(to);
+  if (unsure.length) {
+    const blocked = plan.moves.filter((m) => needed(m.to));
+    plan.moves = plan.moves.filter((m) => !needed(m.to));
+    for (const { id, from, to } of blocked) {
+      const conflict = { id, path: from, to, files: [...unsureFiles].toSorted() };
+      emit({ event: 'conflict', ...conflict });
+      plan.conflicts.push(conflict);
+    }
+    // an earlier run's unfinished write: no move to leave out, and the write would drop or guess a name
+    if (!blocked.length && oldName)
+      emit({ event: 'stale-selection', reason: 'ambiguous', names: unsure, files: [...unsureFiles].toSorted() });
+  } else if (oldName || plan.moves.some((m) => needed(m.to))) {
+    plan.selection = { paths: selection, stale };
+  }
+}
+
+/**
+ * Writes `plan`. A file moves with RENAME (the data and its hash stay); a duplicate is deleted. Then the planned selection is written; a name of it that matches no file
+ * is reported (a `stale-selection` event). A failed RENAME, DELETE or SELECT is thrown. A device without RENAME or READ is left as it is.
  */
 export async function applyMigration(
   s: DkSession,
@@ -125,35 +207,12 @@ export async function applyMigration(
     }
     result.moved.push([from, to]);
   }
-  // the selection, rebuilt from the last boot's names at the current paths
-  const names = hasCap(info, 'LOADS')
-    ? (await s.loadStates()).map((m) => m.name)
-    : hasCap(info, 'MODULES')
-      ? (await s.modules()).map((m) => m.name)
-      : [];
-  if (names.length === 0) return result;
-  const leaf = (p: string): string => (p.split('/').pop() ?? p).slice(0, 27);
-  const byLeaf = new Map(plan.paths.map((p) => [leaf(p), p]));
-  const where = new Map<string, string>(); // module id: current path
-  for (const [old, id] of plan.ids) where.set(id, result.moved.find(([from]) => from === old)?.[1] ?? old);
-  const byOldLeaf = new Map([...where].map(([id, p]) => [leaf(flatModulePath(id)), p]));
-  const selection: string[] = [];
-  const stale: string[] = [];
-  let rewrite = false;
-  for (const n of names) {
-    const direct = where.get(n) ?? byLeaf.get(n.slice(0, 27));
-    const old = byOldLeaf.get(n.slice(0, 27));
-    const path = direct ?? old;
-    if (path === undefined) stale.push(n);
-    else selection.push(path);
-    if (direct === undefined && old !== undefined) rewrite = true;
-    if (path !== undefined && result.moved.some(([, to]) => to === path)) rewrite = true;
-  }
-  if (!rewrite) return result;
-  if (stale.length) emit({ event: 'stale-selection', names: stale });
-  if (selection.length) {
-    emit({ event: 'select', paths: selection });
-    await s.select(selection);
+  if (!plan.selection) return result;
+  const { paths, stale } = plan.selection;
+  if (stale.length) emit({ event: 'stale-selection', reason: 'missing', names: stale });
+  if (paths.length) {
+    emit({ event: 'select', paths });
+    await s.select(paths);
   }
   return result;
 }
@@ -172,8 +231,9 @@ export async function migrateModuleFolders(
 /** What to tell a person about files `migrateModuleFolders` could not move. */
 export const conflictText = (conflicts: Migration['conflicts']): string =>
   conflicts
-    .map(
-      (c) =>
-        `${c.id}: ${c.path} should be ${c.to}, which holds another file; nothing was uploaded for it (delete one of the two)`,
+    .map((c) =>
+      c.files
+        ? `${c.id}: ${c.path} should be ${c.to}, but the selection cannot be written again: a selected file name fits ${c.files.join(' and ')}; nothing was uploaded for it (delete one of them)`
+        : `${c.id}: ${c.path} should be ${c.to}, which holds another file; nothing was uploaded for it (delete one of the two)`,
     )
     .join('; ');

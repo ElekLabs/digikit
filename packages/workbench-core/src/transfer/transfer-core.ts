@@ -258,9 +258,13 @@ export function eventText(e: TransferEvent): string {
     case 'select':
       return `Writing the selection again with the new paths`;
     case 'conflict':
-      return `${s(e.id)}: ${e.path} should be ${s(e.to)}, which holds another file; not uploaded (delete one of the two)`;
+      return e.files
+        ? conflictText([e as unknown as Migration['conflicts'][number]])
+        : `${s(e.id)}: ${e.path} should be ${s(e.to)}, which holds another file; not uploaded (delete one of the two)`;
     case 'stale-selection':
-      return `The selection names ${s(e.names)}, which are not on the card any more`;
+      return e.reason === 'ambiguous'
+        ? `The selection was not written again: ${s(e.names)} fits more than one file (${s(e.files)})`
+        : `The selection names ${s(e.names)}, which are not on the card any more`;
     case 'delete':
       return e.why === 'duplicate'
         ? `Deleted ${e.path} (the same module is at its new path)`

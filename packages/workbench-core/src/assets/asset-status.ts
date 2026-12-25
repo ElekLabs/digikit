@@ -9,6 +9,12 @@ export type AssetGroups = Record<AssetGroup, GroupStatus>;
 
 const GROUPS: readonly AssetGroup[] = ['app', 'compiler'];
 
+/** What a user reads of each group. */
+export const ASSET_TEXT: Record<AssetGroup, { building: string; failed: string }> = {
+  app: { building: 'Preparing the module library…', failed: 'Module library build failed' },
+  compiler: { building: 'Building the module compiler…', failed: 'Module compiler build failed' },
+};
+
 /** What a host with nothing to build says (the site, the NodeHost). */
 export const READY_ASSETS: AssetGroups = { app: { state: 'ready' }, compiler: { state: 'ready' } };
 

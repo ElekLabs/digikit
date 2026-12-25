@@ -97,6 +97,12 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     const v = lastView();
     return v ? deletePaths(v, delTicks()).length : 0;
   };
+  /** The confirm text when a service or port file is ticked and the needs of some card files are unknown, else ''. */
+  const uncheckedConfirm = () => {
+    const v = lastView();
+    const system = v?.incomplete_card_needs && deletePaths(v, delTicks()).some((p) => /\.(dks|dkport)$/.test(p));
+    return system ? `Some module needs unknown. Confirm delete (${nDelete()})` : '';
+  };
   const removeSelected = () =>
     run('Deleting', async () => {
       const v = lastView();
@@ -270,6 +276,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
               n={browsing() || props.coreOnly() ? 0 : nDelete()}
               busy={busy()}
               confirming={confirm.confirming()}
+              confirmLabel={uncheckedConfirm()}
               title="Delete selected files. Loaded modules stay until restart."
               onClick={() => confirm.click(() => void removeSelected())}
             />
