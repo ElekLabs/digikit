@@ -1,18 +1,10 @@
-#!/usr/bin/env python3
-"""`dk run MODULE`: build, pack, upload, select, restart and follow the log, in one command (docs/design/digikit-upload.md, runtime 4).
-
-    uv run --with python-rtmidi python -m tools.device.dkrun <author/name> --port Digitakt
-    uv run python -m tools.device.dkrun <author/name> --emu            # the running emulator (desktop app or `mise run emu:serve`)
-    mise run dk:run -- <author/name> --port Digitakt --seconds 30
-
-Steps, one line each: INFO (the runtime must be 4 or newer; its device id picks the pack target), build and pack (`patchkit pack` builds the objects that are stale, in memory), upload to `modules/<name>.dkm` (skipped when LIST shows the same file hash), SELECT (the selection becomes the debug module `digikit/debug`, which the log needs, and this module), RESTART, wait for the new boot, then the boot's MOD_LOAD / MOD_DSP results, then the log for `--seconds`.
-
-It changes only the module store and the selection record (the menu's own code writes it). `--no-restart` stops after SELECT. Time on the emulator is stepped, not real: `--seconds` is emulated time, approximately.
+"""The steps of the Python device tools that put a module on a device or the emulator: pack it, upload it, restart and read the boot's module results. The library of
+`dkprobe_run` and `tools/devtools/dual_core_check.py`. The command that does this for a developer is `wb run` (`mise run dk:run`, tools/devtools/wb_run.mjs).
+Time on the emulator is stepped, not real: `EMU_IPS` instructions count as one second.
 """
 
 from __future__ import annotations
 
-import argparse
 import subprocess
 import sys
 import time
@@ -24,12 +16,11 @@ from tools import python_env
 from tools.device import dklog as L
 from tools.device import dkneeds as N
 from tools.device import dkupload as D
-from tools.patchkit import modroots
 
 ROOT = Path(__file__).resolve().parents[2]
 MIN_RUNTIME = 4
 DEBUG_MODULE = "digikit/debug"  # the log exists only while it is loaded
-EMU_IPS = 100_000_000  # emulated instructions counted as one second of `--seconds` on the emulator
+EMU_IPS = 100_000_000  # emulated instructions counted as one second on the emulator
 CMD_RESTART_KIND = L.K["UPLOAD"]
 
 
@@ -39,27 +30,6 @@ class RunError(RuntimeError):
 
 def say(msg: str) -> None:
     print(f"dk run: {msg}", flush=True)
-
-
-def build_objects(module: str) -> None:
-    """Compile the module's objects (`patchkit build` skips an object whose source hash is unchanged)."""
-    r = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "tools.patchkit.patchkit",
-            "build",
-            str(modroots.module_dir(module)),
-        ],
-        cwd=ROOT,
-        env=python_env(),
-        capture_output=True,
-        text=True,
-    )
-    sys.stdout.write(r.stdout)
-    if r.returncode:
-        sys.stderr.write(r.stderr)
-        raise RunError(f"build of {module} failed")
 
 
 def pack_module(module: str, device: str, out: Path | None = None) -> Path:
@@ -284,81 +254,6 @@ def check_results(res: list[dict[str, Any]]) -> None:
         )
 
 
-def run(
-    up: D.Uploader,
-    module: str,
-    connect: Callable[[], D.Uploader] | None = None,
-    wait_boot: Callable[[], None] | None = None,
-    sleep: Callable[[float], None] = time.sleep,
-    now: Callable[[], float] = time.monotonic,
-    seconds: float = 10.0,
-    device: str | None = None,
-    restart: bool = True,
-    emit: Callable[[str, dict[str, Any] | None], None] | None = None,
-    dkm: Path | None = None,
-    force: bool = False,
-) -> dict[str, Any]:
-    """The whole sequence (a module that will not fit is refused before the upload, unless FORCE). UP talks to the device now; CONNECT returns an uploader after the restart (default: the same one);
-    WAIT_BOOT (the emulator) returns when the guest has booted again. Returns a summary dict."""
-    out: dict[str, Any] = {}
-    info = up.info()
-    require_runtime(info)
-    out["info"] = info
-    say(
-        f"{info['port']}, runtime {D.fmt_runtime(info['runtime'])}, free {info['free_bytes']} bytes"
-        + (", safe mode" if info["safe"] else "")
-    )
-    dev = device or info["port"]
-    if dkm is None:
-        t0 = time.monotonic()
-        dkm = build_pack(module, dev)
-        say(f"packed {dkm.name} ({time.monotonic() - t0:.1f} s)")
-    data = dkm.read_bytes()
-    why = check_fit(up, info, data)
-    if why and not force:
-        raise RunError(
-            f"{module} will not fit this device: {why} (--force uploads it anyway)"
-        )
-    if why:
-        say(
-            f"WARNING {module} will not fit this device: {why}; uploading anyway (--force)"
-        )
-    path = module_path(module)
-    out["path"] = path
-    out["uploaded"] = upload_if_changed(up, path, data)
-    # the log (LOG, which this tool reads) exists only while the debug module is loaded: it is selected first, next to the module
-    selection = [path]
-    if module != DEBUG_MODULE:
-        debug_path = module_path(DEBUG_MODULE)
-        upload_if_changed(up, debug_path, build_pack(DEBUG_MODULE, dev).read_bytes())
-        selection = [debug_path, path]
-    up.select(selection)
-    say(f"selected {', '.join(selection)} (the modules of the next boot)")
-    if not restart:
-        return out
-    up = restart_and_wait(up, connect, wait_boot, sleep, now)
-    res = module_results(up, sleep, 60.0, now)
-    out["results"] = res
-    for d in res:
-        say(L.text_of(d).strip())
-        if emit:
-            emit(L.text_of(d), d)
-    check_results(res)
-    if seconds > 0:
-        say(f"following the log for {seconds:g} s")
-        fol = L.Follower(
-            up,
-            emit or (lambda t, d: print(t if d is not None else f"# {t}", flush=True)),
-        )
-        fol.next = max([d["seq"] for d in res] + [0]) + 1
-        end = now() + seconds
-        while now() < end:
-            fol.poll()
-            sleep(1.0)
-        fol.poll()
-    return out
-
-
 def emu_boot_waiter(emu: Any, timeout_s: float = 600.0) -> Callable[[], None]:
     """Step the emulator until its soft reset has cold-booted the firmware again (the emulator's `firmware.loaded` event)."""
 
@@ -379,105 +274,3 @@ def emu_boot_waiter(emu: Any, timeout_s: float = 600.0) -> Callable[[], None]:
         raise RunError("restart: the emulator did not boot again")
 
     return wait
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("module", help="module id, e.g. <author/name>")
-    where = ap.add_mutually_exclusive_group(required=True)
-    where.add_argument("--emu", action="store_true", help="the running emulator")
-    where.add_argument(
-        "--port", help="MIDI port name substring (a real device; python-rtmidi)"
-    )
-    ap.add_argument("--run-dir", type=Path, help="with --emu: a daemon's run directory")
-    ap.add_argument(
-        "--seconds",
-        type=float,
-        default=10.0,
-        help="follow the log this long after the boot (default 10)",
-    )
-    ap.add_argument(
-        "--device", help="pack target (default: the device id INFO reports)"
-    )
-    ap.add_argument("--no-restart", action="store_true", help="stop after SELECT")
-    ap.add_argument(
-        "--force",
-        action="store_true",
-        help="upload the module even when its needs do not fit the device (or the file is not one the loader accepts); the boot then refuses it",
-    )
-    ap.add_argument(
-        "--out",
-        type=Path,
-        help="also write the followed events here (JSON lines, as dklog follow)",
-    )
-    ap.add_argument(
-        "--chunk",
-        type=D._chunk,
-        default=D.MAX_CHUNK,
-        help="bytes per DATA request on a MIDI port, a multiple of 512 up to 32768 (default). On Linux, python-rtmidi's ALSA "
-        "output rejects a SysEx message larger than alsa-lib's 16 KiB output buffer: use 8192 there",
-    )
-    args = ap.parse_args(argv)
-
-    emu = None
-    if args.emu:
-        emu = D._emu(args.run_dir)
-        emu.subscribe()  # the boot waiter reads the cpu.reset and firmware.loaded events
-        t = D.EmuTransport(emu)
-        up = D.Uploader(t)
-        steps = {"n": 0}
-
-        def sleep(s: float) -> None:
-            n = int(s * EMU_IPS)
-            emu.step(n)
-            steps["n"] += n
-
-        def now() -> float:
-            return steps["n"] / EMU_IPS
-
-        connect: Callable[[], D.Uploader] | None = None
-        wait_boot = emu_boot_waiter(emu)
-    else:
-        up = D.Uploader(D.RtMidiTransport(args.port), chunk=args.chunk)
-        sleep, now, wait_boot = time.sleep, time.monotonic, None
-
-        def connect() -> D.Uploader:
-            return D.Uploader(D.RtMidiTransport(args.port), chunk=args.chunk)
-
-    emit = None
-    if args.out:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        import json
-
-        f = args.out.open("a")
-
-        def emit(text: str, d: dict[str, Any] | None) -> None:
-            print(text if d is not None else f"# {text}", flush=True)
-            if d is not None:
-                f.write(json.dumps(d) + "\n")
-                f.flush()
-
-    try:
-        run(
-            up,
-            args.module,
-            connect,
-            wait_boot,
-            sleep,
-            now,
-            args.seconds,
-            args.device,
-            not args.no_restart,
-            emit,
-            force=args.force,
-        )
-    except (RunError, D.UploadError, TimeoutError) as e:
-        print(f"error: {e}", file=sys.stderr)
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

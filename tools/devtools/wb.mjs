@@ -11,10 +11,11 @@
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples put FILE... [--folder [LOCATION/]F] [--slot N] [--bulk auto|off|force] [--bulk-bin PATH] [--verify auto|always|never] [--speed MASK]
 //     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] samples rm [LOCATION/]FOLDER...
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] store info | ls [PREFIX] | modules | put FILE [PATH] | rm PATH | clear | mkdir PATH | mv SRC DST   (wb_store.mjs; `mise run dk:store`)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer restart
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH...   (modules with the services they need; tools/devtools/wb_transfer.mjs)
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer restart
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE]   (build, install, select, restart, check, log; wb_run.mjs; `mise run dk:run`)
 //     node tools/devtools/wb.mjs [--port SUB | --emu [--run-dir DIR]] flash FIRMWARE [--set NAME] [--restore] [--yes] [--dry-run] [--modules ID,...] [--library DIR]   (docs/PATCHING.md "Flash from the command line"; tools/devtools/wb_flash.mjs)
-//     node tools/devtools/wb.mjs [--port SUB] [--bin PATH] transfer delete PATH...
+//     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] transfer delete PATH...
 //     node tools/devtools/wb.mjs --port SUB [--bin PATH] heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] [--bulk auto|off|force] [--bulk-bin PATH]   (docs/HEAVY-LOAD.md; wb_heavy.mjs)
 //     node tools/devtools/wb.mjs (--port SUB | --emu) [--bin PATH] log follow | crash | level [L] | peek ADDR LEN | card [on|off|get [--out DIR]]   (wb_log_commands.mjs; `mise run dk:log`)
 //     node tools/devtools/wb.mjs [--format json|text] addrmap lookup ADDR... | module analyse DKM DKO | profile report FILE | profile record --seconds N --out FILE [--cpu cf|sharc]
@@ -86,7 +87,9 @@ import { calibrateRun } from './wb_calibrate.mjs';
 import { profCommand, profSpans } from './wb_prof.mjs';
 import { heavyLoadCommand, heavyOptions } from './wb_heavy.mjs';
 import { speedLine } from './wb_speed.mjs';
-import { transferCommand } from './wb_transfer.mjs';
+import { transferCli } from './wb_transfer.mjs';
+import { runCommand } from './wb_run.mjs';
+import { patchkit } from '../../packages/sharc-rig-kit/src/index.ts';
 import { storeCommand } from './wb_store.mjs';
 import { checkLog, logPlace, wantsLogCheck } from './wb_log.mjs';
 import { logCommand } from './wb_log_commands.mjs';
@@ -98,7 +101,7 @@ const targetRoot = existsSync(path.join(root, '.git', 'HEAD'))
   ? path.join(root, 'out/native/target')
   : path.join(root, 'dist/native-target');
 const usage =
-  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | (--port SUB | --emu) log follow|crash|level [L]|peek ADDR LEN|card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
+  'usage: node tools/devtools/wb.mjs [--port SUB] [--device ID] [--bin PATH] ports | info | screen OUT.png [--every S --count N] [--scale N] | samples ls [[LOCATION/]FOLDER] | samples put FILE... [--folder [LOCATION/]F] [--slot N] (--slot N writes slot N and replaces what it holds; a cancelled write leaves the slot empty) | samples rm [LOCATION/]FOLDER... | (--port SUB | --emu) store info|ls [PREFIX]|modules|put FILE [PATH]|rm PATH|clear|mkdir PATH|mv SRC DST | (--port SUB | --emu) transfer install ID... [--restart] [--reload] [--library DIR] | transfer reload|load|unload PATH... | transfer restart | transfer delete PATH... | (--port SUB | --emu) run AUTHOR/NAME [--only] [--no-restart] [--force] [--seconds N] [--out FILE] | flash FIRMWARE [--set NAME] [--restore] [--route rpc|menu] [--chunk N] [--yes] [--dry-run] [--modules ID,...] [--library DIR] (the patchkit flash, then the same setup as the workbench: the services of this build and the default modules, one restart, the new boot and the modules confirmed) | heavy-load [--mib N] [--seed N] [--force-upload] [--discard-current] [--slot N] [--out DIR] | (--port SUB | --emu) log follow|crash|level [L]|peek ADDR LEN|card [on|off|get [--out DIR]] | (any device command) [--expect-log KIND[,KIND]] | profile spans [--start|--stop|--reset] [--out FILE] | profile calibrate run --profile NAME|FILE [--case ID] [--trace] [--out DIR] [--allow-unidentified-firmware] [--emu-window]';
 
 // options anywhere on the line; the rest are the command words
 const args = process.argv.slice(2);
@@ -213,6 +216,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--with-preview') opts['with-preview'] = true;
   else if (a === '--progress') opts.progress = true;
   else if (a === '--once') opts.once = true;
+  else if (a === '--only' || a === '--no-restart' || a === '--force') opts[a.slice(2)] = true;
   else if (a === '--project-flow') opts['project-flow'] = true;
   else if (a === '--allow-unidentified-firmware') opts['allow-unidentified-firmware'] = true;
   else if (a === '--emu-window') opts['emu-window'] = true;
@@ -425,7 +429,7 @@ function connect(timeoutMs = 60000) {
   // a calibration run also sends notes and control changes: `--raw` lets the bridge pass them (it drops them otherwise)
   const child = spawn(opts.bin, ['open', opts.port, ...(CALIBRATE || REFERENCE_RUN ? ['--raw'] : [])], {
     // Keep MIDI alive during a terminal interrupt: for the key-up and restoration of a target test, and for the last read of `log follow`.
-    detached: TARGET_TEST || (words[0] === 'log' && words[1] === 'follow'),
+    detached: TARGET_TEST || words[0] === 'run' || (words[0] === 'log' && words[1] === 'follow'),
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const exited = new Promise((resolve) => child.on('exit', resolve));
@@ -901,7 +905,7 @@ if (SPANS) {
         `phases prep ${tPrep.toFixed(0)} ms put ${tPut.toFixed(0)} ms commit ${tCommit.toFixed(0)} ms verify ${tVerify.toFixed(0)} ms, ${count} files ${(count / s).toFixed(2)} files/s`,
       );
       if (at.location.apply === 'restart')
-        console.log('the device uses new samples after it restarts (wb transfer restart)');
+        console.log('the device uses new samples after it restarts (wb --port NAME transfer restart)');
     })();
   } finally {
     await bulk?.close();
@@ -999,7 +1003,7 @@ if (SPANS) {
   await logCommand({ sub, rest, opts, portGiven: explicitMidiPort, root, withSession, memory, fail, setStatus });
 } else if (cmd === 'flash') {
   const { flashCommand } = await import('./wb_flash.mjs');
-  status = await flashCommand({
+  const code = await flashCommand({
     host,
     root,
     firmware: sub,
@@ -1014,9 +1018,27 @@ if (SPANS) {
       return sock;
     },
   });
+  status ||= code; // the log check may have set it when the link closed
 } else if (cmd === 'transfer') {
-  await withSession(async (session) => {
-    status = await transferCommand({ host, root, session, sub, rest, opts, fail });
+  const code = await transferCli({ host, root, sub, rest, opts, fail, portGiven: explicitMidiPort, withSession });
+  status ||= code; // the log check may have set it when the link closed
+} else if (cmd === 'run') {
+  await runCommand({
+    rest: words.slice(1),
+    opts,
+    portGiven: explicitMidiPort,
+    root,
+    async withLink(use) {
+      const link = await connectReady();
+      try {
+        await use(link);
+      } finally {
+        await link.close();
+      }
+    },
+    pack: (id, device, file) => patchkit(['pack', id, '--device', device, '-o', file]),
+    fail,
+    setStatus: (code) => (status ||= code),
   });
 } else if (cmd === 'store') {
   const setStatus = (code) => (status ||= code);

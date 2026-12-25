@@ -104,7 +104,7 @@ export async function heavyLoadCommand({
   const missing = missingModules(loaded);
   if (missing.length > 0)
     fail(
-      `${missing.join(' and ')} must be loaded on the device (wb transfer install ${missing.join(' ')} --restart)`,
+      `${missing.join(' and ')} must be loaded on the device (wb --port NAME transfer install ${missing.join(' ')} --restart)`,
       1,
     );
   const info = await session.info();
