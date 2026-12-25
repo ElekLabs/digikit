@@ -137,7 +137,7 @@ fn check(r: &[u8]) -> i32 {
     let f = facts();
     let core = core_for();
     unsafe {
-        assert_eq!(image::PageTable.bind_facts(&core, &f, [0, 0]), OK);
+        assert_eq!(image::PageTable.bind_facts(&core, &f), OK);
         declared::check_record(&core, r.as_ptr())
     }
 }
@@ -324,7 +324,7 @@ fn facts_are_bound_only_when_the_sizes_fit_what_the_service_holds_state_for() {
     let _g = lock();
     let bound = |f: image::DeviceFacts| {
         let core = core_for();
-        let r = unsafe { image::PageTable.bind_facts(&core, &f, [0, 0]) } == OK;
+        let r = unsafe { image::PageTable.bind_facts(&core, &f) } == OK;
         unsafe { image::PageTable.unbind() };
         r
     };
