@@ -5,7 +5,11 @@
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["hostTests", "{workspaceRoot}/vitest.host/module-generator.json", "{workspaceRoot}/sdk/templates/**/*"],
+      "inputs": [
+        "hostTests",
+        "{workspaceRoot}/vitest.host/module-generator.json",
+        "{workspaceRoot}/sdk/templates/**/*"
+      ],
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
@@ -16,22 +20,35 @@
     "test-host-integration": {
       "executor": "nx:run-commands",
       "cache": false,
-      "description": "Level integration: a service made by the generator in a copy of the repository builds, packs for the three devices and passes its suite; a module of each other kind builds. Needs the ColdFire and SHARC toolchains (out/tools).",
+      "description": "Level integration: a module of every kind from sdk/templates, made by the generator in a copy of the repository, is generated and built by the built patchkit; the service also packs for the three devices, passes service-check and its suite. Needs the ColdFire and SHARC toolchains (out/tools).",
       "inputs": [
         "hostTests",
         "{workspaceRoot}/vitest.host/module-generator-integration.json",
         "{workspaceRoot}/sdk/templates/**/*",
-        "{workspaceRoot}/sdk/decl/**/*",
-        "{workspaceRoot}/packages/patchkit*/**/*",
-        "{workspaceRoot}/runtime/core/{abi,sdk,service-suite,svc-rt,test-support}/**/*",
-        "!{workspaceRoot}/packages/**/*.md"
+        "{workspaceRoot}/runtime/core/{abi,sdk,svc-rt,service-suite,test-support}/{src/**/*,Cargo.toml,build.rs}",
+        "{workspaceRoot}/packages/{dkheader,patchkit,patchkit-build,patchkit-contract,patchkit-gen,patchkit-module,patchkit-tools}/{src/**/*,Cargo.toml,build.rs}",
+        "{workspaceRoot}/tools/patchkit/toolchain/**/*"
       ],
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-generator-integration",
         "cwd": "."
-      }
+      },
+      "dependsOn": [
+        {
+          "projects": [
+            "patchkit"
+          ],
+          "target": "cli"
+        },
+        {
+          "projects": [
+            "patchkit-tools"
+          ],
+          "target": "cli"
+        }
+      ]
     }
   }
 }
