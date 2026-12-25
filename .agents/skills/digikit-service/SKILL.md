@@ -43,7 +43,7 @@ Policy (who wins, ordering, conflicts) lives in the service. The platform only g
 
 ## The provider contract
 
-Start with `mise run module:new -- service NAME`: it writes the standard service of `docs/design/service-standard.md` (a service that passes `patchkit service-check` and the shared suite as it is, after one `patchkit gen`). The layout, the same for every service:
+Start with `mise run module:new -- service NAME`: it writes the standard service of `docs/design/service-standard.md`, runs `patchkit gen` and builds it (a service that passes `patchkit service-check` and the shared suite as it is, on DT2, DN2 and Syntakt). It has no function of its own that modules call; its README gives the steps to add one. The layout, the same for every service:
 
 - `README.md`: five answers under the headings Owns, Offers, Limits, Firmware, Needs.
 - `src/lib.rs` holds docs, `mod` and `pub use` only. `src/NAME.rs` is the owner (private state, verb methods); its parts sit beside it, one file per concept (`src/<noun>.rs`, tests in `src/<noun>/tests.rs`). A service with record kinds exports the free `validate` at the crate root.

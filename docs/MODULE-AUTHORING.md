@@ -358,7 +358,19 @@ mise run module:new -- fx alice/crunch --title Crunch --short CRU
 mise run module:new -- tool alice/hello --dir ~/my-modules
 ```
 
-The command copies the template, replaces the names and builds it. You start from code that compiles.
+The command is an Nx generator (`tools/generators/module`). It checks the name, copies the template of the kind, replaces the names, runs `patchkit gen` and builds it.
+You start from code that compiles. Nothing is written when a check fails; when the generation or the build fails, the files stay and the message says what to run.
+
+```console
+$ mise run module:new -- fx alice/crunch
+created modules/fx/alice/crunch
+next: mise run module:check -- alice/crunch
+      mise run module:pack -- alice/crunch --device dt2
+      mise run dk:run -- alice/crunch --emu --seconds 10    # needs `mise run workbench` running
+```
+
+`mise run module:new -- service NAME` makes a runtime service instead (`services/NAME`, [DEVELOPMENT.md](DEVELOPMENT.md) "Module loop"). Nx also prints the files it
+writes, and takes `--dry-run`.
 
 | Kind | Folder | Files you get |
 | --- | --- | --- |

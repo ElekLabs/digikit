@@ -552,16 +552,26 @@ mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the l
 
 ## Module loop
 
-1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
+1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx`, `tool` or `lfo-shape`; the generator is `tools/generators/module`). It writes the template, runs `patchkit gen` and builds. Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
 3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests; it prints the packed size by section per device).
 4. Run it in the emulator: `mise run dk:run -- fx/NAME --emu`. An emulator must already run (`mise run workbench` or `mise run emu:serve`). It builds, packs, uploads, selects the module, restarts the guest and follows the log.
 5. Run it on the device: `mise run dk:run -- fx/NAME --port Digitakt`. The device needs the digikit runtime (version 0.1.0 or newer for the log levels): `mise run patch`, then `mise run patch:preflight` on the image before you flash it. On Linux (WSL2 included) add `--chunk 8192`: python-rtmidi's ALSA output rejects a SysEx message larger than alsa-lib's 16 KiB buffer, and the default chunk is 32 KiB.
 
-**A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
-(`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
-id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that complete it
-(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
+**A service** (`services/NAME`): `mise run module:new -- service NAME` writes `sdk/templates/service`, runs `patchkit gen` and builds its object.
+The result is the neutral crate (`Cargo.toml`, the owner `src/NAME.rs`, the record rule `src/records.rs`, `tests/`) and the service file `dks/` (`module.toml` with id
+`core/services/NAME`, `src/lib.rs` with the `service!` call), for DT2, DN2 and Syntakt. It passes the standard suite as written, and its `README.md` says what to change:
+
+```console
+$ mise run module:new -- service midi
+created services/midi
+next: answer the questions of services/midi/README.md, then
+      mise run module:check -- service/midi
+```
+
+No file is edited by hand: the workspace takes the folder (`services/*`), Dependabot and the Nx cache rules cover every service, and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule
+and the declarations from the manifest. Commit the generated files with the service ([design](design/service-template.md)). The record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and
+`[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`. `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
 at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:

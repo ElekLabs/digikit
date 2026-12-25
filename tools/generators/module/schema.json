@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "title": "module",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["fx", "lfo-shape", "machine", "service", "tool"],
+      "description": "What to make",
+      "$default": { "$source": "argv", "index": 0 }
+    },
+    "id": {
+      "type": "string",
+      "description": "AUTHOR/NAME (for example alice/drone); for a service, NAME",
+      "$default": { "$source": "argv", "index": 1 }
+    },
+    "dir": {
+      "type": "string",
+      "description": "Write DIR/NAME instead of modules/KIND/AUTHOR/NAME or services/NAME (list DIR in PATCHKIT_MODULES to use it)"
+    },
+    "title": { "type": "string", "description": "Display name (default: the name in Title Case)" },
+    "short": { "type": "string", "description": "Short name, 3 to 6 characters of A-Z and 0-9 (default: from the name)" },
+    "build": { "type": "boolean", "default": true, "description": "Build the new module (--no-build leaves it unbuilt)" }
+  },
+  "required": ["kind", "id"],
+  "additionalProperties": false
+}

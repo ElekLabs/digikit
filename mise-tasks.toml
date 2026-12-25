@@ -498,8 +498,8 @@ description = "Build or inspect a standalone +Drive image"
 # --- modules (docs/plans/patchkit.md) ---
 
 ["module:new"]
-run = "uv run python -m tools.patchkit.pk_new"
-description = "Create a run-time module from a template in sdk/templates and build it: mise run module:new -- machine|fx|tool AUTHOR/NAME [--dir DIR], or a service crate of the runtime: module:new -- service NAME (docs/MODULE-AUTHORING.md)"
+run = "node tools/nx/nx.mjs generate ./tools/generators/module:module --interactive=false"
+description = "Create a module from a template in sdk/templates and build it: mise run module:new -- machine|fx|tool|lfo-shape AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--no-build], or a service crate of the runtime: module:new -- service NAME (docs/MODULE-AUTHORING.md)"
 
 ["module:build"]
 run = "uv run python -m tools.patchkit.patchkit build"
