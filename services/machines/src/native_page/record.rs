@@ -147,7 +147,7 @@ pub unsafe fn apply<C: CoreApi>(
         };
         binding[2] = rd32(b.add(8));
     }
-    let ty = crate::assign::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
+    let ty = crate::type_numbers::resolve(core, rd32(body.add(OFF_TYPE))) as u32;
     let (mode, index, flags) = if kind == KIND_V2 {
         (2, page_index(kind, body), rd32(body.add(OFF_FLAGS)))
     } else {

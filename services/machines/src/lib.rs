@@ -5,51 +5,29 @@
 //! one takes it by reference (`core: &C`, `fw: &impl Fw`): the runtime passes its `RealCore` and `RuntimeFw` (zero-sized types, so the calls are static) and a
 //! host test passes a `FakeCore` and a `FakeFw`. The click state, the collection of the builder calls, the parking passes and the state between `attach` and `apply` belong to the owner `Machines`; the
 //! registry, the numbers, the voice rows and the guard are tables the service keeps by name (README.md). The runtime's hooks (`dkrt_page_key`, `dkrt_page_turn`) are thin wrappers in `handlers.rs`.
-//! Layout (README.md): `machines` (the owner `Machines` with `Provider`, `Ticker` and `Describe`, and the state the old statics held), `records` (the `Records` part and the free
-//! `validate`), `dsp/` (the `DspPart` and the voice rows' loader steps), `apply` (`attach` and the per-record `apply`: the rows of a module), `check/` (the load check),
-//! `carry` (the bytes a reload hands to the next copy), `unload` and `parking` (give rows back; absent numbers), `registry` (the registry state), `slots/` (the click state; host tests in `slots/tests.rs`), `build/` (the builder
-//! calls and their commit), `assign` (sticky type numbers), `guard` (the machine guard's diagnostics), `modules` (the MODULES reply), `validate` (the record rules), `rows` (the
-//! voice rows), `info` (the image table), `device_profile` (the device's profile), `service_device` (the click id of encoder A and the track count for each device, generated), `machine_tracks` (the tracks that can hold one of our machines), `row_gate` and `track_machine` (what a turn and a page may do on a track past that count), `held_keys` (the mode and step keys held during a turn), `list` (the machine list and rank tables), `selection_view` (the machine selection view), `native_page/` (the native page record, its checks, the page logic and the page table the owner holds), `paramapi`, `source_knob` (the parameter code of a source view's knob). Tests that cross the
-//! crate are in `tests/`.
+//! Layout (README.md): `machines` (the owner `Machines` with `Provider`, `Ticker` and `Describe`; its folder holds the `Records` and `DspPart` impl blocks and the `State`), `registry`
+//! (row counts and owners that most parts read), `published` (what the MODULES reply reads), `module_report` (the MODULES reply), and one folder or file for each concept:
+//! `type_numbers` (sticky numbers, their carry over a reload, the rows of the firmware tables), `machine_list` (the list, the image table, the selection view), `module_records`
+//! (records in: `check`, `record_rules`, `apply`; out: `unload`, `parking`), `voices` (voice rows, declared ranges, faults, `dsp/`, the peer voice host), `controls` (click
+//! queue, held keys, key capture, knob turns, parameter access, row gate), `device` (profile, service device, machine tracks), `native_page/` (the native pages, the source
+//! view's pages and knobs, `track_machine`) and `build/` (the builder calls and their commit). Tests that cross the crate are in `tests/`.
 #![no_std]
 #[cfg(test)]
 extern crate std;
 
-pub mod apply;
-pub mod assign;
 pub mod build;
-pub mod carry;
-pub mod check;
-pub mod declared;
-pub mod device_profile;
-pub mod dsp;
-pub mod guard;
-pub mod held_keys;
-pub mod info;
-pub mod key_capture;
-pub mod list;
-pub mod machine_tracks;
+pub mod controls;
+pub mod device;
+pub mod machine_list;
 pub mod machines;
-pub mod modules;
+pub mod module_records;
+pub mod module_report;
 pub mod native_page;
-pub mod paramapi;
-pub mod parking;
-#[cfg(any(feature = "peer-audio", test))]
-mod peer_voices;
-pub mod records;
-pub use records::validate;
+pub mod published;
 pub mod registry;
-pub mod row_gate;
-pub mod rows;
-pub mod selection_view;
-mod service_device;
-pub mod slots;
-pub mod source_knob;
-pub mod source_pages;
-pub mod steps;
-pub mod track_machine;
-mod type_tables;
-pub mod unload;
-pub mod validate;
+pub mod type_numbers;
+pub mod voices;
 
-pub(crate) use device_profile::profile;
+pub use module_records::records::validate;
+
+pub(crate) use device::device_profile::profile;
