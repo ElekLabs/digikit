@@ -20,7 +20,7 @@ import type { DkmodInfo, DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
 import { groupOfType, manifestDevices, moduleTypeNames, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
-import { CompileError, type CompilerProvider, type ModuleCompiler } from './module-compiler.ts';
+import { CompileError, type CompilerProvider, type ModuleCompiler, type Note } from './module-compiler.ts';
 import { errorText } from '@digi/error-text';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
@@ -64,7 +64,7 @@ export interface Library {
    * The `.dkm` of an entry for the target's device: a built file as it is; a package or folder compiled by the compiler (from the build cache when the same
    * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
    */
-  compile(entry: LibraryEntry, target: LibraryTarget): Promise<LibraryModule>;
+  compile(entry: LibraryEntry, target: LibraryTarget, note?: Note): Promise<LibraryModule>;
   /** The size of the `.dkm` of the last build of a module for the device (the cached build), or undefined until it was compiled. */
   compiledSize(device: string, id: string): Promise<number | undefined>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
@@ -247,9 +247,9 @@ export function createLibrary({
       }));
     },
 
-    async compile(entry, target) {
+    async compile(entry, target, note) {
       if (entry.module) return entry.module;
-      const toolchain = await compiler?.();
+      const toolchain = await compiler?.(note);
       if (!toolchain) throw new CompileError('the module compiler is not available in this app');
       const source = sources.find((s) => s.id === entry.source);
       if (!source) throw new Error(`${entry.id}: its source ${entry.source} is gone`);

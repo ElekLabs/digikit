@@ -1,6 +1,7 @@
 // The Transfer backend of one app (createTransferBackend): the protocol client and the Transfer logic of packages/workbench-core/src/modules (TypeScript), over the selected target (target.ts).
 // What differs between the apps comes from the environment (env.ts): the library of built modules, patchkit.wasm and the transports.
 // Nothing is built here and no process is started.
+import type { Note } from '../library/module-compiler.ts';
 import { DkNeeds, type NeedsLike } from '../modules/dkneeds.ts';
 import { createDeviceReader } from '../modules/device-listing.ts';
 import { setFitReader } from '../modules/fit.ts';
@@ -146,6 +147,7 @@ export function createTransferBackend({
     device: string,
     ids: string[],
     onEvent: (e: TransferEvent) => void,
+    note?: Note,
   ): Promise<{ library: LibraryModule[]; failed: string[]; files: LibraryFile[] }> {
     const files = await env.library.scan(device);
     const listed = await loadLibrary(device, files);
@@ -154,7 +156,7 @@ export function createTransferBackend({
       listed,
       files,
       ids,
-      (path) => env.library.read(device, path),
+      (path) => env.library.read(device, path, note),
       reader,
       (b) => reader.of(b),
       onEvent,
@@ -334,11 +336,11 @@ export function createTransferBackend({
       return combineView(listing, library, await needs());
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
-    async install(modules: string[], onEvent: (e: TransferEvent) => void): Promise<InstallResult> {
+    async install(modules: string[], onEvent: (e: TransferEvent) => void, note?: Note): Promise<InstallResult> {
       const selected = target();
       const { info } = await opened();
       // compiled and prepared before the card is held: a compiler that is still building holds no device read back
-      const { library, failed, files } = await loadCompiled(info.port, modules, onEvent);
+      const { library, failed, files } = await loadCompiled(info.port, modules, onEvent, note);
       const ids = modules.filter((id) => !failed.includes(id));
       const deps = ids.length ? await installDeps(info.port, files) : undefined;
       const reader = await needs();

@@ -36,9 +36,9 @@ export async function portsOfStatus(
   return cf ? lookup(cf.device, cf.version) : undefined;
 }
 
-/** What the build of imported packages needs from the app: the compiler (given the note that shows a wait) and a store for the build cache. */
+/** What the build of imported packages needs from the app: the compiler and a store for the build cache. */
 export interface ModuleBuildDeps {
-  compiler: (note: (text: string | undefined) => void) => CompilerProvider;
+  compiler: CompilerProvider;
   blobs: BlobStore;
   assets: AssetStatus;
 }
@@ -108,13 +108,13 @@ export function createDesktopEnv(
     },
     imported: importedSource(host.imported),
     blobs: modules.blobs,
-    async load(note) {
+    async load() {
       const needs = await DkNeeds.create(await wasm.bytes('patchkit.wasm'));
       return {
         dkmod: { read: (bytes) => needs.dkmod(bytes), page: (bytes) => needs.dkmodPage(bytes) },
         headers: needs,
         needsOf: (bytes) => needs.of(bytes),
-        compiler: modules.compiler(note),
+        compiler: modules.compiler,
       };
     },
     pages: windowPageEnv,
@@ -125,7 +125,6 @@ export function createDesktopEnv(
     },
     devices: [...runtimeDeviceIds],
     keepMap: (device, id, json) => host.library.storeMap(device, id, json),
-    baseNote: () => 'Reading the library…',
   });
 
   const env: TransferEnv = {

@@ -3,11 +3,12 @@
 // an app over fakes (`memoryKeyValue`, a SessionHub that makes fake sessions, a TransferEnv of stubs); the desktop (main.tsx) and the site
 // (web-env.ts, `createWebTransferApp`) each build one at startup.
 import { createJobs, type JobsApp } from '../jobs/jobs.ts';
+import { createLibraryReader, type LibraryReader } from '../library/library-reader.ts';
 import type { KeyValue } from '../storage.ts';
 import { createConnection, type ConnectionApp } from './connection-state.ts';
 import type { TransferEnv } from './env.ts';
 import { createModuleInventory } from './module-inventory.ts';
-import { readLibrary } from './read-library.ts';
+import { applyPendingAdd } from './pending-add.ts';
 import type { SessionHub } from './session-core.ts';
 import { createTarget, type TargetApp } from './target.ts';
 import { createTransferBackend, type BackendDeps, type TransferBackendApp } from './transfer-backend.ts';
@@ -24,6 +25,8 @@ export interface TransferApp {
   target: TargetApp;
   /** The Transfer page's state. */
   state: TransferState;
+  /** The library read of the Transfer page. */
+  libraryReader: LibraryReader;
   /** The Transfer logic over the selected target (`transferBackend`) and the built modules (`loadLibrary`). */
   backend: TransferBackendApp['transferBackend'];
   loadLibrary: TransferBackendApp['loadLibrary'];
@@ -50,7 +53,15 @@ export function createTransferApp(
   const { storage, sessions } = deps;
   const inventory = createModuleInventory();
   const jobs = createJobs((line) => env.logJob(line));
-  const state = createTransferState({ env, storage, jobs });
+  const state = createTransferState({
+    env,
+    storage,
+    jobs,
+    knownDevice: () => {
+      const c = connection.connection();
+      return c.state === 'connected' ? c.device.id : undefined;
+    },
+  });
   let rereading = false;
   // set once the backend is made
   let dropRead: () => void = () => {};
@@ -91,6 +102,25 @@ export function createTransferApp(
     runtimeServices: deps.runtimeServices,
   });
   dropRead = transferBackend.dropRead;
+  /** The header decoder, given to the page's state: the one place that sets it. */
+  const headers = async () => {
+    const reader = await transferBackend.headers();
+    state.setHeaderReader(reader);
+    return reader;
+  };
+  const libraryReader = createLibraryReader({
+    enabled: () => state.activeMode() === 'modules',
+    scan: async (device) => {
+      const listing = await transferBackend.listLibrary(device);
+      await headers();
+      return listing;
+    },
+    publish: (listing) => {
+      state.setLibraryListing(listing);
+      const view = state.lastView();
+      if (view && state.activeMode() === 'modules') applyPendingAdd(app, view);
+    },
+  });
   const app: TransferApp = {
     env,
     storage,
@@ -99,14 +129,15 @@ export function createTransferApp(
     jobs,
     target,
     state,
+    libraryReader,
     backend: transferBackend,
     loadLibrary,
     loadLibraryFiles,
     loadCompiled,
     installDeps,
-    headers: transferBackend.headers,
+    headers,
   };
   // the library could not be read while its files were being built; the device is not asked again
-  env.assets.onReady('app', () => void readLibrary(app));
+  env.assets.onReady('app', () => void libraryReader.invalidate());
   return app;
 }

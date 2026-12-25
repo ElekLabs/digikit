@@ -35,8 +35,8 @@ export interface ModulesTransferDeps {
   imported: LibrarySource;
   /** Where the build cache lives. */
   blobs: BlobStore;
-  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use; `note` shows a line in the list's progress text (the compiler waiting for the toolchain build). */
-  load: (note: (text: string | undefined) => void) => Promise<{
+  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use. */
+  load: () => Promise<{
     dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
     /** The header decoder (`DkNeeds`). */
     headers: HeaderReader;
@@ -51,8 +51,6 @@ export interface ModulesTransferDeps {
   devices: string[];
   /** Where the address map of a compiled module is kept (`LibraryDeps.keepMap`). */
   keepMap?: (device: string, id: string, addrmap: string) => Promise<void>;
-  /** What the page says while the repository's services and port files of a device are read; default "Reading the library…". */
-  baseNote?: (device: string) => string;
 }
 
 const isProvider = (path: string) => path.endsWith(SERVICE_EXT) || path.endsWith(PORT_EXT);
@@ -67,22 +65,6 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   /** The source modules of the last list, by device and path: what `read` compiles. */
   const uncompiled = new Map<string, LibraryEntry>();
   let base: TransferLibrary | undefined;
-  let note: string | undefined;
-  const listeners = new Set<(text: string | undefined) => void>();
-  const say = (text: string | undefined) => {
-    note = text;
-    for (const l of listeners) l(text);
-  };
-  /** `work` with `text` shown while it runs. */
-  const noting = async <T>(text: string, work: () => Promise<T>): Promise<T> => {
-    const before = note;
-    say(text);
-    try {
-      return await work();
-    } finally {
-      say(before);
-    }
-  };
   let ready:
     | Promise<{
         library: Library;
@@ -94,7 +76,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   const start = () => {
     ready ??= (async () => {
       base = await deps.base();
-      const { dkmod, headers, needsOf, compiler } = await deps.load(say);
+      const { dkmod, headers, needsOf, compiler } = await deps.load();
       const sources: LibrarySource[] = [];
       if (base) {
         const repo = transferLibrarySource('repo', base);
@@ -104,9 +86,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
             : {
                 ...repo,
                 scan: async (device) => {
-                  const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () =>
-                    repo.scan(device),
-                  );
+                  const files = await repo.scan(device);
                   repoScans.set(device, files);
                   return files;
                 },
@@ -179,11 +159,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       for (const e of list) if (e.source === deps.imported.id) importedEntries.set(e.path, e);
       const { library } = await start();
       // the repository's services and port files (its modules are entries of the list: manifests, or built files of its scan)
-      const scanned = !base
-        ? []
-        : deps.repoModules
-          ? await noting(deps.baseNote?.(device) ?? 'Reading the library…', () => base!.scan(device))
-          : (repoScans.get(device) ?? []);
+      const scanned = !base ? [] : deps.repoModules ? await base.scan(device) : (repoScans.get(device) ?? []);
       const files = scanned.filter((f) => isProvider(f.path));
       for (const e of list) {
         if (e.compatibility.kind === 'refused' && e.compatibility.reasons.some((r) => r.why === 'device')) continue; // for another device: not listed
@@ -210,24 +186,19 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       }
       return files;
     },
-    async read(device, path) {
+    async read(device, path, note) {
       const { library, compiler } = await start();
       const entry = uncompiled.get(`${device}:${path}`);
       // the install asks for the ticked modules: compiled for the device here (the build cache answers a module built before)
       if (entry) {
         // the compiler first: it waits for a toolchain that is still building, and the versions are read from it
-        await compiler?.();
-        return (await library.compile(entry, { device, ...(await deps.versions(device)) })).bytes;
+        await compiler?.(note);
+        return (await library.compile(entry, { device, ...(await deps.versions(device)) }, note)).bytes;
       }
       const have = bytes.get(`${device}:${path}`);
       if (have) return have;
       if (!base) throw new Error(`${path} is not in the library any more`);
       return base.read(device, path);
-    },
-    onNote(listener) {
-      listeners.add(listener);
-      listener(note);
-      return () => void listeners.delete(listener);
     },
     removable: (path) => importedEntries.has(path),
     async removeFiles(paths) {
@@ -242,31 +213,28 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       }
       return lines;
     },
-    async addFiles(files) {
-      const { library, compiler } = await noting('Preparing the module library…', start);
+    async addFiles(files, note) {
+      note?.('Preparing the module library…');
+      const { library, compiler } = await start();
       const lines: string[] = [];
-      try {
-        for (const f of files) {
-          // adding compiles nothing: only an app with no compiler at all refuses a package (it could never be installed)
-          if (f.name.endsWith('.dkmod') && !compiler) {
-            lines.push(`${f.name} was not added: the module compiler is not available in this app`);
-            continue;
-          }
-          try {
-            say(`Adding ${f.name}…`);
-            const added = await library.importFile(f.data, f.name);
-            lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
-            if (added.pageAuthor !== undefined)
-              lines.push(
-                `${f.name} includes a Workbench page from ${added.pageAuthor}. It runs with Workbench's access.`,
-              );
-          } catch (e) {
-            if (!(e instanceof AlreadyInLibraryError)) throw e;
-            lines.push(e.message);
-          }
+      for (const f of files) {
+        // adding compiles nothing: only an app with no compiler at all refuses a package (it could never be installed)
+        if (f.name.endsWith('.dkmod') && !compiler) {
+          lines.push(`${f.name} was not added: the module compiler is not available in this app`);
+          continue;
         }
-      } finally {
-        say(undefined);
+        try {
+          note?.(`Adding ${f.name}…`);
+          const added = await library.importFile(f.data, f.name);
+          lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
+          if (added.pageAuthor !== undefined)
+            lines.push(
+              `${f.name} includes a Workbench page from ${added.pageAuthor}. It runs with Workbench's access.`,
+            );
+        } catch (e) {
+          if (!(e instanceof AlreadyInLibraryError)) throw e;
+          lines.push(e.message);
+        }
       }
       return lines;
     },

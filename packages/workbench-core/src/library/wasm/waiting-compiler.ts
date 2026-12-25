@@ -8,8 +8,6 @@ export interface WaitingCompilerDeps {
   resolve(): Promise<ModuleCompiler | undefined>;
   /** The app's asset status. */
   assets: Pick<AssetStatus, 'refresh' | 'settled'>;
-  /** Shown while waiting. */
-  note?(text: string | undefined): void;
   /** The bound of the wait (default: a timer). */
   deadline?(ms: number): { expired: Promise<void>; cancel(): void };
   /** The longest wait for the build, in ms (default 30 minutes: a cold toolchain build is slow). */
@@ -28,14 +26,14 @@ function timer(ms: number): { expired: Promise<void>; cancel(): void } {
 export function waitingCompiler(deps: WaitingCompilerDeps): CompilerProvider {
   const { waitMs = 30 * 60_000, deadline = timer } = deps;
   let have: ModuleCompiler | undefined;
-  return async () => {
+  return async (note) => {
     if (have) return have;
     have = await deps.resolve();
     if (have) return have;
     let status = (await deps.assets.refresh()).compiler;
     if (status.state === 'building') {
       const limit = deadline(waitMs);
-      deps.note?.(WAITING_NOTE);
+      note?.(WAITING_NOTE);
       try {
         status = await Promise.race([
           deps.assets.settled('compiler'),
@@ -47,7 +45,6 @@ export function waitingCompiler(deps: WaitingCompilerDeps): CompilerProvider {
         ]);
       } finally {
         limit.cancel();
-        deps.note?.(undefined);
       }
     }
     // the build may have ended between the two looks

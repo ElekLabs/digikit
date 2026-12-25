@@ -461,7 +461,6 @@
   "packages/workbench-core/src/runtime/runtime.ts: typescript/no-unsafe-member-access": 5,
   "packages/workbench-core/src/runtime/runtime.ts: typescript/prefer-nullish-coalescing": 3,
   "packages/workbench-core/src/transfer/link-core.ts: typescript/prefer-nullish-coalescing": 2,
-  "packages/workbench-core/src/transfer/read-library.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/transfer/samples/app.ts: typescript/no-unnecessary-condition": 1,
   "packages/workbench-core/src/transfer/samples/destination.ts: eslint/no-shadow": 4,
   "packages/workbench-core/src/transfer/samples/device-session.ts: eslint/no-shadow": 3,

@@ -66,7 +66,7 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
     previewSessions(stores, emulator.hasRuntime),
     {
       blobs: memoryBlobStore(),
-      compiler: () => previewCompiler(fixture),
+      compiler: previewCompiler(fixture),
       assets: createAssetStatus(() => host.firmware.assetStatus()),
     },
   );

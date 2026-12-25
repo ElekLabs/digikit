@@ -10,7 +10,7 @@ import { WAITING_NOTE, waitingCompiler } from '../src/library/wasm/waiting-compi
 const compiler = (): ModuleCompiler => new FakeCompiler({ build: () => new Uint8Array() });
 
 function setup(over: { status?: GroupStatus; ends?: GroupStatus; arrives?: boolean; expires?: boolean } = {}) {
-  const log = { notes: [] as (string | undefined)[], cancelled: 0 };
+  const log = { notes: [] as string[], cancelled: 0 };
   const have = compiler();
   let built = false;
   const provider = waitingCompiler({
@@ -23,7 +23,6 @@ function setup(over: { status?: GroupStatus; ends?: GroupStatus; arrives?: boole
         return Promise.resolve(over.ends ?? { state: 'ready' });
       },
     },
-    note: (t) => log.notes.push(t),
     deadline: () => ({
       expired: over.expires ? Promise.resolve() : new Promise<void>(() => {}),
       cancel: () => void log.cancelled++,
@@ -34,8 +33,8 @@ function setup(over: { status?: GroupStatus; ends?: GroupStatus; arrives?: boole
 
 test('waits while the build runs, shows the progress text, then gives the compiler', async () => {
   const { provider, log, have } = setup({ arrives: true });
-  assert.equal(await provider(), have);
-  assert.deepEqual(log.notes, [WAITING_NOTE, undefined]);
+  assert.equal(await provider((t) => log.notes.push(t)), have);
+  assert.deepEqual(log.notes, [WAITING_NOTE]);
   assert.equal(await provider(), have);
   assert.equal(log.cancelled, 1, 'a compiler once found is kept');
 });
@@ -43,7 +42,7 @@ test('waits while the build runs, shows the progress text, then gives the compil
 test('no build running and no toolchain: the error says to run wb:compiler', async () => {
   const { provider, log } = setup({ status: { state: 'ready' } });
   await assert.rejects(
-    provider(),
+    provider((t) => log.notes.push(t)),
     (e: unknown) => e instanceof CompileError && e.message.includes('mise run wb:compiler'),
   );
   assert.deepEqual(log.notes, []);

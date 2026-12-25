@@ -1,6 +1,6 @@
 // The "On device" pane of Modules mode (ModulesMode.tsx): what the card holds, its live Load, Unload and Reload, Delete and Restart.
 import WaitNotice from './WaitNotice.tsx';
-import { For, Show, createMemo, createSignal, onCleanup, untrack, type JSX } from 'solid-js';
+import { For, Show, createMemo, untrack, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton.tsx';
 import { formatBytes } from '../../src/modules/backend.ts';
 import {
@@ -82,10 +82,14 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       }
       setVerified({});
     });
-  // what the library is doing that takes a while (building its modules, adding and compiling a package), shown under the buttons
-  const [libraryNote, setLibraryNote] = createSignal<string>();
-  const unsubscribe = env.library.onNote?.(setLibraryNote);
-  onCleanup(() => unsubscribe?.());
+  /** What the device read is waiting for, shown under the buttons. */
+  const readNote = (): string | undefined => {
+    const { target, libraryOnly } = app.target;
+    if (busy() !== 'Reading' || libraryOnly() || target().kind === 'none') return undefined;
+    const v = lastView();
+    if (v && !browsing()) return v.facts_pending && !v.read_error ? 'Reading the device…' : undefined;
+    return target().kind === 'emulator' ? 'Waiting for the emulator to start…' : 'Waiting for the device…';
+  };
 
   const confirm = createConfirm();
   const nDelete = () => {
@@ -242,7 +246,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
             </Show>
           </Show>
         }
-        working={libraryNote()}
+        working={readNote()}
         status={<WaitNotice active={!!busy()} cancel={busy() !== 'Installing' && !readingAfterJob()} />}
         select={dsel}
         selectAll={

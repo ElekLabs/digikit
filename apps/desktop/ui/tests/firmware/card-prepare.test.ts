@@ -20,10 +20,10 @@ function setup(
     libraryNote?: string;
   } = {},
 ) {
-  let listener: ((text: string | undefined) => void) | undefined;
   const ids = options.ticked ?? ['digikit/debug'];
   const storeModule = vi.fn(async () => {});
   const log = vi.fn();
+  const invalidate = vi.fn(async () => {});
   const prepare = createCardPrepare({
     firmware: {
       identity: vi.fn(async () => ({
@@ -36,13 +36,8 @@ function setup(
     installer: { ticked: () => ids },
     systemPackage: async () => PACKAGE,
     transfer: () => ({
-      env: {
-        library: {
-          onNote: (l: (text: string | undefined) => void) => ((listener = l), () => (listener = undefined)),
-        },
-      } as never,
-      loadCompiled: async (_device, _ids, emit) => {
-        listener?.(options.libraryNote);
+      loadCompiled: async (_device, _ids, emit, say) => {
+        if (options.libraryNote) say?.(options.libraryNote);
         for (const id of options.failures ?? []) emit({ event: 'compile-failed', id, log: 'E1' });
         return { library: options.library ?? ids.map(compiled), failed: options.failures ?? [], files: [] };
       },
@@ -53,14 +48,15 @@ function setup(
         runtimeServices: new Set(),
       }),
       headers: async () => ({ header: () => null }) as never,
+      libraryReader: { invalidate } as never,
     }),
     log,
   });
-  return { prepare, storeModule, log };
+  return { prepare, storeModule, log, invalidate };
 }
 
 test('a stock image with the runtime gets the package, the modules the page compiled and their selection; each compiled module is kept in the host library first', async () => {
-  const { prepare, storeModule } = setup();
+  const { prepare, storeModule, invalidate } = setup();
   expect(await prepare('/fw.syx', true)).toEqual({
     files: [
       { path: 'digikit/system.dksp', from: { kind: 'package' } },
@@ -73,6 +69,7 @@ test('a stock image with the runtime gets the package, the modules the page comp
     setUp: true,
   });
   expect(storeModule).toHaveBeenCalledExactlyOnceWith('dev', 'digikit/debug', new Uint8Array([9]));
+  expect(invalidate).toHaveBeenCalledOnce();
 });
 
 test('a wait for the compiler build is told to the start job', async () => {

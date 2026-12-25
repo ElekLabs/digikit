@@ -32,7 +32,6 @@ import { MODES, installBytes, modulesBar, parseMode } from '../../src/transfer/t
 import type { ModulePageLinks } from '../../src/module-ui/page-open-action.ts';
 import { storageBar } from '../../src/transfer/storage-bar.ts';
 import { formatBytes } from '../../src/modules/backend.ts';
-import { readLibrary } from '../../src/transfer/read-library.ts';
 import { cancellable, cancelJob, runTransfer } from '../../src/transfer/run-transfer.ts';
 import { writing, type PageCtx } from './TransferParts.tsx';
 import './transfer-page.css';
@@ -98,7 +97,7 @@ export default function TransferPage(props: {
 
   // A write reads at its end. An unfinished first Samples listing may have been interrupted while away.
   onMount(() => {
-    void readLibrary(app);
+    void app.libraryReader.read(app.state.libraryDevice());
     const job = busy();
     if (
       !job ||
@@ -196,7 +195,7 @@ export default function TransferPage(props: {
       </header>
       <AutoRefresh
         busy={busy}
-        readLibrary={() => void readLibrary(app)}
+        readLibrary={() => void app.libraryReader.invalidate()}
         read={autoRead}
         rescanPorts={() => {
           batch(() => {

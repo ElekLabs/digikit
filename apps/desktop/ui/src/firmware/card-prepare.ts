@@ -9,7 +9,6 @@ import type { FirmwareHost, LibraryHost } from '@digi/workbench-core/host/host.t
 import type { CardRequest, WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
 import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
-import { WAITING_NOTE } from '@digi/workbench-core/library/wasm/waiting-compiler.ts';
 import { errorText } from '@digi/error-text';
 
 export interface CardPrepareDeps {
@@ -19,7 +18,7 @@ export interface CardPrepareDeps {
   installer: Pick<ModuleInstaller, 'ticked'>;
   /** The built system package; absent where the app has none. */
   systemPackage: (() => Promise<SystemPackage>) | undefined;
-  transfer(): Pick<TransferApp, 'loadCompiled' | 'installDeps' | 'headers' | 'env'>;
+  transfer(): Pick<TransferApp, 'loadCompiled' | 'installDeps' | 'headers' | 'libraryReader'>;
   log(text: string, detail?: string): void;
 }
 
@@ -40,24 +39,24 @@ export function createCardPrepare(deps: CardPrepareDeps): PrepareCard {
       const pkg = await deps.systemPackage();
       const transfer = deps.transfer();
       const ids = deps.installer.ticked(device);
-      const unsubscribe = transfer.env.library.onNote?.((text) => {
-        if (text === WAITING_NOTE) note?.(text);
-      });
       const built = await buildLibrary(
-        (want, emit) => transfer.loadCompiled(device, want, emit),
+        (want, emit) => transfer.loadCompiled(device, want, emit, note),
         ids,
         () => {},
-      ).finally(() => unsubscribe?.());
+      );
       const installDeps = await transfer.installDeps(device);
       if (!installDeps) return undefined;
       // a module compiled by the page is kept in the host's library as `<id>.dkm`: the file the plan names
+      let stored = false;
       const library = await Promise.all(
         built.library.map(async (m) => {
           if (!ids.includes(m.id) || m.entry || built.failures[m.id] !== undefined || m.bytes.length === 0) return m;
           await deps.library.storeModule(device, m.id, m.bytes);
+          stored = true;
           return { ...m, entry: `${m.id}.dkm` };
         }),
       );
+      if (stored) void transfer.libraryReader.invalidate();
       const card = await planCard(
         { device, defaults: true, systemPackage: { read: async () => pkg, identity: { device } } },
         deps.installer,
