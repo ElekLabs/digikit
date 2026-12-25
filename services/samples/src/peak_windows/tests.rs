@@ -126,7 +126,7 @@ impl Fixture {
                 &self.core,
                 Some(WindowSource::Adapter(test_hook)),
                 |_, _, _| !gone,
-                |_| {},
+                |_| false,
             );
         }
     }

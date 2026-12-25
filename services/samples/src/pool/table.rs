@@ -42,6 +42,8 @@ struct Slot {
     info: Info,
     /// The content hash of the card file a READY entry was loaded from (the store backing; 0 on the standard backing): what a window of the entry reads must be that file.
     stamp: u32,
+    /// An overview of this load has been counted (`first_overview`).
+    overviewed: bool,
 }
 
 const SLOT0: Slot = Slot {
@@ -58,6 +60,7 @@ const SLOT0: Slot = Slot {
         token: 0,
     },
     stamp: 0,
+    overviewed: false,
 };
 
 /// The table. All-zero bytes are the empty table, so the static is `.bss`.
@@ -215,6 +218,7 @@ impl PoolTable {
         match result {
             Ok((info, stamp)) => {
                 self.loaded = true;
+                slot.overviewed = false;
                 slot.status = READY;
                 slot.info = info;
                 slot.stamp = stamp;
@@ -350,6 +354,11 @@ impl PoolTable {
         Some((c, k, req, s.plen))
     }
 
+    /// An overview of entry `k` of client `c` was counted: is it the first one since the entry became READY?
+    pub(crate) fn first_overview(&mut self, c: usize, k: usize) -> bool {
+        !core::mem::replace(&mut self.slots[c][k].overviewed, true)
+    }
+
     /// Did an entry become READY since the last call of this?
     pub(crate) fn take_loaded(&mut self) -> bool {
         core::mem::take(&mut self.loaded)
@@ -368,7 +377,10 @@ impl PoolTable {
                 } else if s.req == PoolRequest::None {
                     // another token is another sample
                     let new = s.status != READY || s.info.token != snap[c][k].info.token;
-                    self.loaded |= new && snap[c][k].status == READY;
+                    if new && snap[c][k].status == READY {
+                        self.loaded = true;
+                        s.overviewed = false;
+                    }
                     s.status = snap[c][k].status;
                     s.info = snap[c][k].info;
                 }

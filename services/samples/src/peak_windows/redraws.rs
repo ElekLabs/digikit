@@ -1,11 +1,12 @@
-//! When a page is drawn again for a job that was counted: once for each answer. A page is otherwise drawn on input or while a voice sounds. An error, a busy store and a job that
-//! was replaced or released ask for nothing, and the next draw the page makes of its own shows them. A redraw needs another key than the one before it, so a page that asks for the
-//! same window and the same overview is not drawn without end.
+//! When a page is drawn again for a job that was counted. A page is otherwise drawn on input or while a voice sounds. An error, a busy store and a job that was replaced or
+//! released ask for nothing, and the next draw the page makes of its own shows them. A redraw is asked once for each answer, so that a page that asks the same in each draw is
+//! not drawn without end: a window asks when its key is not that of the last window that asked, an overview when it is the first one of its entry since it was loaded (the pool
+//! table keeps that bit, `PoolTable::first_overview`; a store holds one overview, so a page that shows two is counted for ever).
 use super::peak_job::{Key, KEY0};
 
 pub(super) struct Redraws {
-    /// The last overview and the last window a redraw was asked for.
-    asked: [Key; 2],
+    /// The last window a redraw was asked for.
+    window: Key,
     /// No tick has taken the redraw yet.
     due: bool,
 }
@@ -13,16 +14,20 @@ pub(super) struct Redraws {
 impl Redraws {
     pub(super) const fn new() -> Redraws {
         Redraws {
-            asked: [KEY0; 2],
+            window: KEY0,
             due: false,
         }
     }
 
-    /// The job of `key` was counted.
-    pub(super) fn ask(&mut self, key: &Key) {
-        let asked = &mut self.asked[usize::from(key.is_window())];
-        self.due |= *asked != *key;
-        *asked = *key;
+    /// The window of `key` was counted.
+    pub(super) fn window(&mut self, key: &Key) {
+        self.due |= self.window != *key;
+        self.window = *key;
+    }
+
+    /// An overview was counted; `first`: the first one of its entry.
+    pub(super) fn overview(&mut self, first: bool) {
+        self.due |= first;
     }
 
     pub(super) fn take(&mut self) -> bool {

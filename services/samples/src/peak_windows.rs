@@ -181,7 +181,7 @@ impl PeakWindows {
         unsafe {
             addr_of_mut!((*p).win).write(WINDOW0);
             addr_of_mut!((*p).link).write(link);
-            // all-zero bytes are `Redraws::new()`: `KEY0` and no redraw due. Written whole, the keys cost 200 bytes of code.
+            // all-zero bytes are `Redraws::new()`: `KEY0` and no redraw due. Written whole, the key costs more code.
             addr_of_mut!((*p).redraws).write_bytes(0, 1);
         }
     }
@@ -197,7 +197,8 @@ impl PeakWindows {
     }
 
     /// The end of a job (the `PeakDone` event, applied after the call it arrived in): a newer request waits in `next`: start it. Otherwise take the result: a window keeps it for its
-    /// caller, an overview is given to `deliver` (the client's overview).
+    /// caller, an overview is given to `deliver` (the client's overview), which answers whether
+    /// it is the first one counted for its entry.
     ///
     /// `alive(client, index, token)`: does the entry still hold the same load? (Supplied by the backing: a reloaded, cleared or unloaded entry drops the result.)
     pub(crate) fn finish<C: CoreApi>(
@@ -205,7 +206,7 @@ impl PeakWindows {
         core: &C,
         source: Option<WindowSource>,
         alive: impl Fn(usize, u32, u32) -> bool,
-        deliver: impl FnOnce(Counted<'_>),
+        deliver: impl FnOnce(Counted<'_>) -> bool,
     ) {
         let link = self.link;
         let cell = &link.cells().job;
@@ -240,7 +241,7 @@ impl PeakWindows {
         if !key.is_window() && status == 0 && live {
             // SAFETY: the job ended, and the next one starts after the pairs are delivered
             let pairs = unsafe { cell.pairs(key.columns) };
-            deliver(Counted {
+            let first = deliver(Counted {
                 client: key.client as usize,
                 index: key.index,
                 token: key.token,
@@ -248,7 +249,7 @@ impl PeakWindows {
                 width: key.width,
                 pairs,
             });
-            self.redraws.ask(&key);
+            self.redraws.overview(first);
         }
         if w.has_next {
             w.has_next = false;
@@ -271,7 +272,7 @@ impl PeakWindows {
             State::Failed(status)
         };
         if w.state == State::Ready {
-            self.redraws.ask(&key);
+            self.redraws.window(&key);
         }
     }
 

@@ -56,9 +56,10 @@ What goes where:
   overview that was counted (`PeakWindows`), and an entry that became READY (`PoolTable`). The file's own tick (`dks/src/redraw.rs`, once a UI pass, outside the owner) takes it
   and marks the firmware's top view for drawing.
 - An error, a busy store and a job that was replaced or released ask for nothing: the next draw the page makes of its own shows them, or asks again.
-- A redraw is asked once for each answer (`peak_windows/redraws.rs` keeps the key of the last window and of the last overview that asked), so a page that asks the same in each
-  draw is not drawn without end, also when the draw starts a job again (a failed overview takes the job from the window). The exception: a client that asks the overviews of two
-  entries of a store in each draw gets neither to stay, and is drawn again and again while it is shown.
+- A redraw is asked once for each answer, so a page that asks the same in each draw is not drawn without end, also when the draw starts a job again. A window asks when its key
+  is not that of the last window that asked (`peak_windows/redraws.rs`). An overview asks once for each load of its entry (a bit per slot in `PoolTable`): a store holds one
+  overview, so a page that shows two entries counts them again in turn, and those recounts ask nothing.
+  Not covered: a page whose draw asks another window than its draw before, for example a second window only once the first one is there, is drawn again while it is shown.
 - `Ticker::tick` runs in the early phase only. The adapter's `dkpool_tick` is the part's pre-tick step (`Ticker::pre_tick`): the table's tick function runs it first, before the owner
   is entered. It fires the pool events, which reach the owner as typed events (`events.rs`, the `Reentry` part: `PoolEvent::Done`, `Lost` and `PeakDone`): with the owner idle
   `DK_SVC_OWNER.post` runs each at once, so the completions apply before the writes pump and the track step of the pass, as before the owner had a guard. `tests/dsp.rs` covers the order.

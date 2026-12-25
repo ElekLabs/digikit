@@ -163,7 +163,7 @@ fn a_store_page_of_a_slot_loaded_again_shows_the_new_sample() {
     assert_eq!(rc, 0);
     f.tokens[0] = u32::from_be_bytes([info[12], info[13], info[14], info[15]]);
     let mut page = Page::zoomed(500);
-    assert!(page.settle(&mut f) <= 2);
+    assert_eq!(page.settle(&mut f), 2);
     assert!(page.has_overview);
     assert_eq!(page.window, COLUMNS as i32);
 }
@@ -245,6 +245,52 @@ fn a_store_page_without_a_zoom_shows_its_overview_at_the_second_draw() {
     let mut page = Page::default();
     assert_eq!(page.settle(&mut f), 2);
     assert!(page.has_overview);
+}
+
+/// A page that asks what `draw` asks, drawn by its inputs: each input's draws stop, and after the first one no draw asks for another.
+fn settles(f: &mut Store, mut draw: impl FnMut(&mut Store)) {
+    for input in 0..6 {
+        let mut draws = 1;
+        loop {
+            draw(f);
+            f.run_jobs();
+            if !f.redraw() {
+                break;
+            }
+            draws += 1;
+            assert!(draws <= ROUNDS, "the page is drawn again and again");
+        }
+        assert!(input == 0 || draws == 1, "input {input}: {draws} draws");
+    }
+}
+
+/// Three entries; the last one holds the store's one overview.
+fn syntakt_three() -> Store {
+    let mut f = store(&[("a.nat", 40000, 2), ("b.nat", 700, 1), ("c.nat", 900, 1)]);
+    f.tick(2);
+    f.redraw();
+    f
+}
+
+#[test]
+fn a_store_page_with_the_overviews_of_two_or_three_entries_settles() {
+    for entries in [&[0, 1][..], &[0, 1, 2]] {
+        let mut f = syntakt_three();
+        settles(&mut f, |f| {
+            for &entry in entries {
+                f.overview(entry, f.tokens[entry as usize]);
+            }
+        });
+    }
+}
+
+#[test]
+fn a_store_page_with_an_overview_and_a_window_of_another_entry_settles() {
+    let mut f = syntakt_three();
+    settles(&mut f, |f| {
+        f.overview(0, f.tokens[0]);
+        f.window(1, f.tokens[1], 0, 500, COLUMNS);
+    });
 }
 
 // ---- the card backing (DT2, DN2): the adapter answers the overview at once, the window is a job --------------------------------------

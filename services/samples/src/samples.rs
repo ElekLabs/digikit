@@ -148,7 +148,11 @@ impl<F> Samples<F> {
                 self.backing
                     .window_alive(core, self.table, &self.tracks, client, index, token)
             },
-            |counted| self.backing.take_overview(&mut self.overviews, counted),
+            |counted| {
+                let (client, entry) = (counted.client, counted.index as usize);
+                self.backing.take_overview(&mut self.overviews, counted);
+                self.table.with(core, |t| t.first_overview(client, entry))
+            },
         );
     }
 
