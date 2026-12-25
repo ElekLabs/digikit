@@ -1,5 +1,7 @@
-/* The docs pages (Starlight). First the site's tokens mapped to Starlight's variables, then what our pages have beyond Starlight: the galleries,
-   the framed story pictures and the header page. Starlight's own rules are in cascade layers, so these win without !important. */
+/* The docs pages (Starlight): only what Starlight has no setting for, each block with its reason. Starlight's own rules are in cascade layers, so
+   these win without !important. Select our own classes or plain elements; a name of Starlight's markup goes in starlight-names.mjs too. */
+
+/* Starlight is themed through these variables: they take the site's tokens. */
 :root,
 :root[data-theme='dark'] {
   --sl-color-white: var(--ink);
@@ -31,9 +33,13 @@
   --sl-text-h1: var(--t-xl);
   --sl-text-h2: var(--t-lg);
   --sl-text-h3: var(--t-md);
-  --sl-nav-height: var(--sitenav-h);
+  /* the header is the site's top bar, which has its own height; 1px is the header's line */
+  --sl-nav-height: calc(var(--sitenav-h) + 1px);
+  --sl-nav-pad-x: var(--gutter);
+  --sl-nav-pad-y: 0px;
 }
 
+/* Headings in the site's display face, signatures in mono: Starlight has no heading font. */
 h1,
 h2,
 h3 {
@@ -41,45 +47,41 @@ h3 {
   font-stretch: 118%;
   letter-spacing: -0.02em;
 }
-.sl-markdown-content h3 {
+.docs-content h3 {
   font-family: var(--font-mono);
   font-stretch: 100%;
 }
-.sl-markdown-content h3 code {
+.docs-content h3 code {
   background: none;
   padding: 0;
 }
-/* Expressive Code marks a wrapping block with the class `wrap`, which is also the site's page column (sitenav.css) */
-.expressive-code pre.wrap {
-  max-width: none;
-  margin: 0;
-  padding: 0;
-}
-/* the matches in a search result */
-#starlight__search mark {
+/* the matches in a search result in the action colour: Starlight has no variable for them */
+mark {
   color: var(--action);
 }
-/* `->` stays two characters; inline code moves to the next line whole and breaks only when it is longer than a line */
+/* C code: `->` stays two characters; inline code moves to the next line whole and breaks only when it is longer than a line */
 code {
   font-variant-ligatures: none;
 }
-.sl-markdown-content :not(pre) > code {
+.docs-content :not(pre) > code {
   display: inline-block;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+/* long function names wrap in "On this page" (Starlight cuts them off) */
+nav a span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
-/* The site's top bar in Starlight's fixed header: it brings its own height, padding and line. */
-.page > header.header {
-  height: var(--sitenav-h);
-  padding: 0;
+/* The site's top bar inside Starlight's header, which already sticks, draws the line and keeps the room for its menu button. */
+.docs-bar .sitenav {
+  position: static;
   border: 0;
 }
-.header .sitenav {
-  position: static;
-}
-.header .sitenav .wrap {
+.docs-bar .wrap {
   max-width: none;
+  padding: 0;
 }
 .docs-search-slot {
   display: flex;
@@ -89,25 +91,22 @@ code {
 .docs-search-slot + .nav-source {
   margin-left: 0;
 }
-/* On a narrow screen the bar also holds search and Starlight's menu button (top right): the mark stands for the brand and the Source link goes. */
+/* On a narrow screen the bar also holds search and Starlight's menu button: the mark stands for the brand, and the Source link is in the menu. */
 @media (max-width: 50rem) {
-  .header .sitenav .wrap {
+  .docs-bar .wrap {
     gap: 10px;
   }
-  :root[data-has-sidebar] .header .sitenav .wrap {
-    padding-inline-end: calc(var(--gutter) + var(--sl-menu-button-size) + 8px);
-  }
-  .header .brand {
+  .docs-bar .brand {
     gap: 0;
     font-size: 0;
   }
-  .header .nav-links {
+  .docs-bar .nav-links {
     gap: 10px;
   }
-  .header .nav-links a {
+  .docs-bar .nav-links a {
     font-size: var(--t-sm);
   }
-  .header .nav-source {
+  .docs-bar .nav-source {
     display: none;
   }
 }
@@ -118,23 +117,23 @@ code {
 }
 
 /* The story screenshots are 1-bit pixel art, generated at 2x and shown at that size; scale them without smoothing. The edge: the screen is black
-   on a dark page. */
-.sl-markdown-content img {
+   on a dark page. Starlight knows neither. */
+.docs-content img {
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
   border: 1px solid var(--line-2);
 }
 
-/* an overview: its lists are galleries of cards (picture, name, one line). The name's link covers the whole card. */
-.docs-gallery .sl-markdown-content ul {
+/* an overview: its lists are galleries of cards (picture, name, one line), which Starlight's Markdown has not. The name's link covers the whole card. */
+.docs-gallery ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 284px), 1fr));
   gap: var(--t-sm);
   padding: 0;
   list-style: none;
 }
-.docs-gallery .sl-markdown-content li {
+.docs-gallery li {
   position: relative;
   min-width: 0;
   margin: 0;
@@ -143,109 +142,94 @@ code {
   border: 1px solid var(--line);
   border-radius: var(--r-m);
 }
-.docs-gallery .sl-markdown-content li:hover {
+.docs-gallery li:hover {
   border-color: var(--line-2);
 }
-.docs-gallery .sl-markdown-content li p {
+.docs-gallery li p {
   margin: 0;
 }
 /* every card has a picture area of one size, a whole screen, with the picture centred in it */
-.docs-gallery .sl-markdown-content li p:has(> img) {
+.docs-gallery li p:has(> img) {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 130px;
   margin-bottom: 10px;
 }
-.docs-gallery .sl-markdown-content li strong a::after {
+.docs-gallery li strong a::after {
   content: '';
   position: absolute;
   inset: 0;
 }
 /* the summary under the name; its own links stay above the card's link */
-.docs-gallery .sl-markdown-content li p:not(:has(> strong, > img)) {
+.docs-gallery li p:not(:has(> strong, > img)) {
   color: var(--ink-2);
   font-size: var(--t-sm);
 }
-.docs-gallery .sl-markdown-content li p:not(:has(> strong)) a {
+.docs-gallery li p:not(:has(> strong)) a {
   position: relative;
   z-index: 1;
 }
 
-/* a header page: the summary, the captions, the examples in two columns, names over their text. Starlight wraps each heading (anchor link). */
-.docs-header .sl-markdown-content > p:first-child {
+/* a header page: the summary, the captions, the examples in two columns, names over their text. `:has(> #id)` is the heading or what wraps it. */
+.docs-header > div > p:first-child {
   color: var(--ink-2);
   font-size: var(--t-md);
 }
-.docs-header .sl-markdown-content p:has(> img) {
+.docs-header p:has(> img) {
   margin-bottom: 4px;
 }
-.docs-header .sl-markdown-content p:has(> img) + p {
+.docs-header p:has(> img) + p {
   margin-top: 0;
   color: var(--ink-3);
   font-size: var(--t-sm);
 }
-.docs-header .sl-markdown-content .sl-heading-wrapper:has(> #examples) + ul {
+.docs-header :has(> #examples) + ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 258px), 1fr));
   gap: 0 var(--t-md);
   padding: 0;
   list-style: none;
 }
-.docs-header .sl-markdown-content .sl-heading-wrapper:has(> #examples) + ul > li {
+.docs-header :has(> #examples) + ul > li {
   margin: 0;
 }
-.docs-header .sl-markdown-content h4 {
+.docs-header h4 {
   color: var(--ink-3);
   font-size: var(--t-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.docs-header .sl-markdown-content .sl-heading-wrapper:has(> h4) + ul {
+.docs-header :has(> h4) + ul {
   padding: 0;
   list-style: none;
 }
-.docs-header .sl-markdown-content .sl-heading-wrapper:has(> h4) + ul > li > p {
+.docs-header :has(> h4) + ul > li > p {
   margin: 0;
 }
-.docs-header .sl-markdown-content .sl-heading-wrapper:has(> h4) + ul > li > p + p {
+.docs-header :has(> h4) + ul > li > p + p {
   padding-left: var(--t-md);
 }
-.docs-header .sl-markdown-content h2#test-picture {
+.docs-header h2#test-picture {
   color: var(--ink-3);
   font-size: var(--t-md);
 }
 
-/* The menu's levels, each heading of one level alike: the two sections, then the groups, then the folders. Starlight indents each level. */
-.sidebar-content ul.top-level > li > a,
-.sidebar-content ul.top-level > li > details > summary .large {
+/* The menu's levels, each heading of one level alike: the sections, then their groups, then the folders. Starlight has no setting for this.
+   `sl-sidebar-pane` is Starlight's (starlight-names.mjs). */
+sl-sidebar-pane summary span {
   font-size: var(--t-md);
   font-weight: 700;
   color: var(--ink);
 }
-.sidebar-content ul.top-level > li > details > ul > li > details > summary .large {
+sl-sidebar-pane ul ul summary span {
   font-size: var(--t-sm);
-  font-weight: 700;
-  color: var(--ink);
 }
-.sidebar-content ul.top-level ul ul summary .large {
-  font-size: var(--t-sm);
+sl-sidebar-pane ul ul ul summary span {
   font-weight: 500;
   color: var(--ink-2);
 }
-.sidebar-content ul.top-level > li > a[aria-current='page'] {
-  color: var(--action-ink);
-}
-/* long function names wrap in "On this page"; it never scrolls sideways */
-starlight-toc a span,
-mobile-starlight-toc a span {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.right-sidebar {
-  overflow-x: hidden;
-}
 /* on a narrow screen Starlight's links grow past the group headings */
-.sidebar-content ul ul a {
+sl-sidebar-pane ul ul a {
   font-size: var(--t-sm);
 }

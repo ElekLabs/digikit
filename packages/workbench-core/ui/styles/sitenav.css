@@ -1,8 +1,9 @@
-/* The site's page column, top bar and footer: every site page (through site.css) and the docs pages, which take only the tokens beside it. */
+/* The site's page column, top bar and footer: every site page (through site.css) and the docs pages, which take only the tokens beside it.
+   `pre` is left out of the column: Expressive Code marks a wrapping code block of the docs with the class `wrap`. */
 :root {
   --sitenav-h: 62px;
 }
-.wrap {
+.wrap:where(:not(pre)) {
   width: 100%;
   max-width: 1200px;
   margin-inline: auto;

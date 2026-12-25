@@ -9,6 +9,8 @@ import { satteri } from '@astrojs/markdown-satteri';
 import { sdkLinks } from './src/docs/remark-sdk-links.mjs';
 import { sdkDocsRoot } from './src/docs/sdk-docs-root.mjs';
 import { docsSidebar } from './src/docs/sidebar.ts';
+import { starlightNames } from './src/docs/starlight-names.mjs';
+import { SITE_SUMMARY, SOCIAL_CARD } from './src/social-card.mjs';
 import { SHOW_EMULATOR } from './site.config.mjs';
 
 // Dev-only (`apply: 'serve'`): these files are firmware-derived and are never part of a build.
@@ -136,11 +138,29 @@ const emulatorPage = {
   },
 };
 
+// The card picture needs an absolute address, so only the published build has one (as on the other pages, Base.astro).
+const siteBase = (process.env.DIGI_SITE_BASE ?? '/').replace(/\/?$/, '/');
+const card =
+  process.env.DIGI_SITE_ORIGIN && new URL(`${siteBase}${SOCIAL_CARD.path}`, process.env.DIGI_SITE_ORIGIN).href;
+const cardMeta = card
+  ? [
+      { property: 'og:image', content: card },
+      { property: 'og:image:width', content: SOCIAL_CARD.width },
+      { property: 'og:image:height', content: SOCIAL_CARD.height },
+      { property: 'og:image:alt', content: SOCIAL_CARD.alt },
+      { name: 'twitter:image', content: card },
+    ]
+  : [];
+
 // The docs section (/docs/) is Starlight: the site's top bar and tokens, the generated SDK pages as its content (content.config.ts).
 const override = (name) => `./src/docs/starlight/${name}.astro`;
 const docs = starlight({
   title: 'digikit',
   titleDelimiter: '·',
+  description: SITE_SUMMARY,
+  head: cardMeta.map((attrs) => ({ tag: 'meta', attrs })),
+  // the top bar has its own Source link; on a phone Starlight shows this one in its menu
+  social: [{ icon: 'github', label: 'Source', href: 'https://github.com/ElekLabs/digikit' }],
   disable404Route: true,
   // previous and next would mostly read "Overview": every folder has one
   pagination: false,
@@ -150,7 +170,7 @@ const docs = starlight({
     PageTitle: override('PageTitle'),
     MarkdownContent: override('MarkdownContent'),
     Head: override('Head'),
-    Footer: override('Footer'),
+    Footer: './src/components/SiteFoot.astro',
     ThemeProvider: override('Empty'),
     ThemeSelect: override('Empty'),
   },
@@ -186,7 +206,7 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // Starlight would otherwise add its link prefetch script to every page of the site
   prefetch: false,
-  integrations: [docs, solid(), emulatorPage],
+  integrations: [docs, solid(), emulatorPage, starlightNames],
   // the generated SDK pages link each other as relative .md paths; on the site they are routes
   markdown: {
     processor: satteri({ mdastPlugins: [sdkLinks({ root: sdkDocsRoot, base: process.env.DIGI_SITE_BASE ?? '/' })] }),

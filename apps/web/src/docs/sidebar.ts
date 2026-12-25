@@ -41,8 +41,8 @@ const section = (s: MenuSection): Group => {
 export function docsSidebar(root: string) {
   const entries = [...sdkPageIds(root)].map((id) => ({ id, data: frontMatterOf(path.join(root, `${id}.md`)) }));
   const { overview, areas, sections } = sdkMenu(entries);
+  // a hand-written page (src/pages/docs) takes an entry here: `{ label, link: '/docs/<name>/' }`
   return [
-    { label: 'Getting Started', link: '/docs/getting-started/' },
     {
       label: 'SDK documentation',
       items: [...(overview ? [link('Overview', overview)] : []), ...areas.map(group), ...sections.map(section)],

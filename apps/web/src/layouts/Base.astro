@@ -10,6 +10,7 @@ import favicon from '@digi/workbench-core/ui/brand/digikit.svg?url';
 import { SHOW_EMULATOR } from '../../site.config.mjs';
 import SiteFoot from '../components/SiteFoot.astro';
 import SiteNav from '../components/SiteNav.astro';
+import { SITE_SUMMARY, SOCIAL_CARD } from '../social-card.mjs';
 interface Props {
   title: string;
   description?: string;
@@ -20,9 +21,8 @@ interface Props {
 const { title, description, active, fill = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 // Open Graph and Twitter cards. An og:image must be an absolute address, so the tags need Astro.site (the Pages build sets DIGI_SITE_ORIGIN).
-const summary = description ?? 'New machines and effects for your Digitakt II and Digitone II.';
-const cardImage = Astro.site ? new URL(`${base}images/social-preview.png`, Astro.site).href : undefined;
-const cardAlt = 'digikit: new machines and effects for your Digitakt II and Digitone II';
+const summary = description ?? SITE_SUMMARY;
+const cardImage = Astro.site ? new URL(`${base}${SOCIAL_CARD.path}`, Astro.site).href : undefined;
 ---
 
 <!doctype html>
@@ -40,9 +40,9 @@ const cardAlt = 'digikit: new machines and effects for your Digitakt II and Digi
     <meta property="og:title" content={title} />
     <meta property="og:description" content={summary} />
     {cardImage && <meta property="og:image" content={cardImage} />}
-    {cardImage && <meta property="og:image:width" content="1280" />}
-    {cardImage && <meta property="og:image:height" content="640" />}
-    {cardImage && <meta property="og:image:alt" content={cardAlt} />}
+    {cardImage && <meta property="og:image:width" content={SOCIAL_CARD.width} />}
+    {cardImage && <meta property="og:image:height" content={SOCIAL_CARD.height} />}
+    {cardImage && <meta property="og:image:alt" content={SOCIAL_CARD.alt} />}
     <meta name="twitter:card" content={cardImage ? 'summary_large_image' : 'summary'} />
     {cardImage && <meta name="twitter:image" content={cardImage} />}
     {SHOW_EMULATOR && <script is:inline src={`${base}coi-serviceworker.js`}></script>}

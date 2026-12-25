@@ -6,7 +6,12 @@ const { data } = Astro.locals.starlightRoute.entry;
 const kind = 'kind' in data ? data.kind : undefined;
 ---
 
-<div class:list={{ 'docs-gallery': kind === 'index' || kind === 'overview', 'docs-header': kind === 'header' }}>
+<div
+  class:list={[
+    'docs-content',
+    { 'docs-gallery': kind === 'index' || kind === 'overview', 'docs-header': kind === 'header' },
+  ]}
+>
   <Default>
     <slot />
   </Default>
