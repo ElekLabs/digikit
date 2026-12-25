@@ -227,7 +227,7 @@ This follows `dk_module_actions`, which ships. The packer reads the table from t
 
 **Why this is not a service.** A `parameters` service would have to be imported by `machines` and `fx` when it happens to be there. The loader accepts a service import only with a hard need, a running service is not told when another one starts, and reloading `parameters` would take down `machines`, `fx` and every module they serve [checked]. The system package is always there, so there is no load order to handle. A snapshots module stays up while `machines` reloads, and its values return when their owner does. The cost is a new provider part: every service is rebuilt and older ones are refused, with no flash.
 
-**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter (finding 160 on the closed #1058 branch, to return under a new number), so `set` changes the base value and never writes a lock. It refuses while a mode key (TRK, FUNC, PAGE) is held, as the sample picker does today; with a trig held it still sets the base value (finding 238).
+**P-locks.** Stock p-locks work by position in the Sound, so a module's machine knobs are in range for them. Nobody has tested one end to end (finding 200). A turn with a trig held takes a different route from the plain setter ([finding 241](../findings/241-plock-turn-step.md)), so `set` changes the base value and never writes a lock. It refuses while a mode key (TRK, FUNC, PAGE) is held, as the sample picker does today; with a trig held it still sets the base value (finding 238).
 
 **How values combine.**
 
@@ -1188,7 +1188,7 @@ Read statically on 2026-12-17. "Bytes confirmed" means the author re-read the in
 
 **Which row is which.** DT2 and Syntakt have one row per track. DN2 has one per voice, and `0x80005308` holds the track number for each of its 16 voices. An offset for a track goes to every voice with that number. What writes this map was not found.
 
-**A turn with a trig held** does not use this setter. It goes through a separate store that writes the p-lock (finding 160 on the closed #1058 branch), so the two cannot be confused.
+**A turn with a trig held** does not use this setter. It goes through a separate store that writes the p-lock ([finding 241](../findings/241-plock-turn-step.md)), so the two cannot be confused.
 
 **Setting a base value.** `cf.param.fn.set_value` is already declared for all three devices. The object it needs can be found from the project, parameter code and track, with no open page (DT2, `0x40045582`, not declared yet). Calling the Sound's own store with notify off and redraw on skips the p-lock recorder. The DN2 version was not read.
 
