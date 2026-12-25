@@ -47,7 +47,8 @@ import {
 
 const row = (id: string | null, group: Group, extra: Partial<TransferRow> = {}): TransferRow => ({
   id,
-  path: `modules/${(id ?? 'x').split('/').pop()}.dkm`,
+  target_path: `modules/${(id ?? 'x').split('/').pop()}.dkm`,
+  ...(extra.on_card && extra.on_card !== 'no' ? { card_path: `modules/${(id ?? 'x').split('/').pop()}.dkm` } : {}),
   name: id ?? 'x',
   group,
   test: !!id && id.startsWith('test/'),
@@ -68,14 +69,27 @@ const view: TransferView = {
     row('test/dyn-demo', 'Tools', { warnings: ['arena: needs 5, largest free 1'], fits: false }),
   ],
   card_only: [
-    { ...row(null, 'Effects', { loaded: true, on_card: 'yes', name: 'someone/effect' }), path: 'modules/effect.dkm' },
-    { ...row(null, 'Tools', { name: 'junk' }), path: 'modules/junk.dkm' },
+    row(null, 'Effects', {
+      loaded: true,
+      on_card: 'yes',
+      name: 'someone/effect',
+      card_path: 'modules/effect.dkm',
+      target_path: undefined,
+      not_in_library: true,
+    }),
+    row(null, 'Tools', {
+      on_card: 'yes',
+      name: 'junk',
+      card_path: 'modules/junk.dkm',
+      target_path: undefined,
+      not_in_library: true,
+    }),
   ],
 };
 
 test('the lists: on device is every card file, available is the repo in four groups', () => {
   assert.deepEqual(
-    onDevice(view).map((r) => r.path),
+    onDevice(view).map((r) => r.card_path),
     ['modules/effect.dkm', 'modules/junk.dkm', 'modules/machine.dkm'],
   );
   const a = available(view, false);
@@ -169,11 +183,11 @@ test('a file row: upload bar, verifying, then verified or failed; a pending row 
   assert.deepEqual(rowStatus(p, {}, 'modules/sine.dkm'), { kind: 'uploading', sent: 0, bytes: 700 });
   // the file is not on the card yet: the On device list gets a pending row for it
   const rows = onDeviceWithPending(view, p);
-  const pending = rows.find((r) => r.path === 'modules/sine.dkm');
+  const pending = rows.find((r) => r.target_path === 'modules/sine.dkm');
   assert.ok(pending);
   assert.equal(pending.id, 'test/sine');
   assert.equal(pending.file_size, 700);
-  assert.equal(rows.filter((r) => r.path === 'modules/machine.dkm').length, 1); // no double rows
+  assert.equal(rows.filter((r) => r.card_path === 'modules/machine.dkm').length, 1); // no double rows
   p = applyEvent(p, { event: 'progress', id: 'test/sine', sent: 350, bytes: 700 });
   assert.deepEqual(rowStatus(p, {}, 'modules/sine.dkm'), { kind: 'uploading', sent: 350, bytes: 700 });
   p = applyEvent(p, { event: 'progress', id: 'test/sine', sent: 700, bytes: 700 });

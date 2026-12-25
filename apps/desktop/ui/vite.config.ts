@@ -22,6 +22,11 @@ export default defineConfig({
   plugins: [solid(), inlineBrandMark()],
   resolve: { dedupe: ['solid-js'] },
   build: { outDir: 'dist', emptyOutDir: true, target: 'safari16' },
+  // The dependency scan starts at the page and at the workers, which the page's imports do not reach: a dependency found later
+  // makes Vite optimize again and reload the page.
+  optimizeDeps: {
+    entries: ['index.html', 'src/**/*-worker.ts', '../../../packages/workbench-core/src/**/*-worker.ts'],
+  },
   server: {
     fs: { allow: [here('../../..')] },
     // Tauri dev starts Vite long before the window opens (cargo builds in between): transform the entry graph meanwhile.

@@ -9,6 +9,7 @@ import type { CaptureHost } from '../audition/capture.ts';
 import type { DspQualityProgress } from './dsp-quality.ts';
 import type { ModuleManifest } from '../library/manifest.ts';
 import type { EditionKind } from '../edition/edition.ts';
+import type { AssetGroups } from '../assets/asset-status.ts';
 
 /** The emulator control RPC (`emu_call`): one protocol method of the controller (docs/CONTROL.md). */
 export interface EmuRpc {
@@ -191,8 +192,8 @@ export interface FirmwareHost {
   sampleWasm(): Promise<ArrayBuffer>;
   /** A file of the WebAssembly module toolchain (`cc1.wasm`, ..., `toolchain.json`, `inputs.bin`: `patchkit:gcc-wasm`, `patchkit:gcc-wasm-inputs`); throws when the build has none. */
   toolchainFile(name: string): Promise<ArrayBuffer>;
-  /** Whether the background build of the app's assets (`mise run wb`) is still running: a missing toolchain file is then not built yet, not absent. */
-  assetsBuilding(): Promise<boolean>;
+  /** The background build of the app's assets (`mise run wb`), by group (`createAssetStatus` is its owner). */
+  assetStatus(): Promise<AssetGroups>;
 }
 
 /** The emulator app shell: the firmware file, the launch, the build. The RPC to the running emulator is `rpc`. */
