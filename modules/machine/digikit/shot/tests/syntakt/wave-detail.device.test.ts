@@ -40,14 +40,13 @@ const ZOOM_DETENTS = 4;
 /** The plot's columns: right of its axis (column 17, lit, the left bound of a silent run) and left of the END marker's line; the TRK box and labels around it are no part of the wave. */
 const PLOT = { from: 18, to: 110 } as const;
 
-/** Which plot columns have lit pixels well above the centre line (the row with most lit pixels). */
-const loudColumns = (screen: boolean[][]) => {
-  const lit = (y: number) => screen[y]!.filter(Boolean).length;
-  let centre = 0;
-  // the centre line is the fullest row of the plot area (the title bar above it is fuller still)
-  for (let y = 20; y < 44; y++) if (lit(y) > lit(centre) || centre === 0) centre = y;
-  return screen[0]!.map((_, x) => x >= PLOT.from - 1 && x < PLOT.to && screen.slice(Math.max(0, centre - 14), centre - 3).some((row) => row[x]));
-};
+/** Rows of the plot's lower half: below the centre line (row 32) and above the END marker's flag. The START marker's flag covers the first columns of the upper half,
+ * which is where the silence is. */
+const LOWER = { from: 34, to: 41 } as const;
+
+/** Which plot columns are loud: lit in the lower half. The first column is the plot's axis. */
+const loudColumns = (screen: boolean[][]) =>
+  screen[0]!.map((_, x) => x >= PLOT.from - 1 && x < PLOT.to && screen.slice(LOWER.from, LOWER.to).some((row) => row[x]));
 
 /** The longest run of flat columns with loud columns on both sides, and whether every column after it is loud. */
 const flatRun = (loud: boolean[]) => {
