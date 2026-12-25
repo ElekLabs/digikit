@@ -214,7 +214,7 @@ export function mergeView(
       needs: m.needs ?? undefined,
       on_card: !have
         ? 'no'
-        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+        : m.group === null || m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
           ? 'yes'
           : 'other version',
       loaded: loaded.includes(m.name),

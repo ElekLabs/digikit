@@ -23,9 +23,9 @@ export type CardMatch<M> =
 
 /**
  * The match of each card file, by its path. Of several files with one id, the file at the module's `path` is the module, else the first one;
- * the others are second copies.
+ * the others are second copies. A module with no `path` (unknown type) has no right path.
  */
-export function matchCard<M extends { id: string; path: string }>(
+export function matchCard<M extends { id: string; path?: string }>(
   files: readonly CardFile[],
   library: readonly M[],
 ): Map<string, CardMatch<M>> {

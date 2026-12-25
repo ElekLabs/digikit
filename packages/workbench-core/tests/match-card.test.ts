@@ -25,6 +25,14 @@ test('an unread file, an unreadable one and one without an id claim nothing', ()
   );
 });
 
+test('a module with no path matches by id and takes the first file', () => {
+  const files = [file('modules/tool/x.dkm', 'a/old'), file('modules/fx/y.dkm', 'a/old')];
+  assert.deepEqual(
+    [...matchCard(files, [{ id: 'a/old' }])].map(([, m]) => m.kind),
+    ['module', 'secondCopy'],
+  );
+});
+
 test('of two files with one id, the one at the right path is the module, else the first', () => {
   assert.deepEqual(kinds([file('modules/tool/x.dkm', 'a/pluck'), file(pluck.path, 'a/pluck')]), [
     ['modules/tool/x.dkm', 'secondCopy'],

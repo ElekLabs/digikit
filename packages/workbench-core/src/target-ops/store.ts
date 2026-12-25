@@ -3,6 +3,7 @@
 import { HEADER_BYTES, fmtVersion, isFolderEntry, readRuntimeWord, type DkEntry } from '@digi/dk-session';
 import { PORT_EXT, SERVICE_EXT } from '../modules/card-store.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
+import type { Group } from '../modules/module-path.ts';
 import { headerInfo } from '../modules/library-module.ts';
 import { cardHeader, matchCard } from '../modules/match-card.ts';
 
@@ -128,9 +129,12 @@ export function buildTree(entries: DkEntry[]): TreeNode {
 /** How a module, service or port file on the store compares with the library. */
 export type LibraryMark = 'other version' | 'not in library' | 'second copy';
 
+/** A module or service of the library; a module of unknown type (`group` null) has no store path. */
+type MarkModule = { id: string; hash: string } & ({ group?: Group; path: string } | { group: null; path?: never });
+
 /** The library side of the marks: its modules, services and port files. */
 export interface MarkLibrary {
-  modules: readonly { id: string; path: string; hash: string }[];
+  modules: readonly MarkModule[];
   deps?: {
     services: readonly { path: string; hash: string; bytes: Uint8Array }[];
     ports: readonly { path: string; hash: string }[];
@@ -148,7 +152,7 @@ export function libraryMarks(
   library: MarkLibrary,
 ): Map<string, LibraryMark> {
   const marks = new Map<string, LibraryMark>();
-  const byHeader = (ext: string, known: readonly { id: string; path: string; hash: string }[]) => {
+  const byHeader = (ext: string, known: readonly MarkModule[]) => {
     const files = card.filter((c) => c.path.endsWith(ext));
     const matches = matchCard(
       files.map((c) => ({ path: c.path, header: cardHeader(reader, headers[c.path]) })),
@@ -159,7 +163,12 @@ export function libraryMarks(
       if (match.kind === 'notInLibrary') marks.set(c.path, 'not in library');
       else if (match.kind === 'secondCopy') marks.set(c.path, 'second copy');
       // a source module that is not compiled has no hash to differ from
-      else if (match.kind === 'module' && match.module.hash && match.module.hash !== c.hash)
+      else if (
+        match.kind === 'module' &&
+        match.module.group !== null &&
+        match.module.hash &&
+        match.module.hash !== c.hash
+      )
         marks.set(c.path, 'other version');
     }
   };
