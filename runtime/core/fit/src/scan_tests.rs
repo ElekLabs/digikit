@@ -72,12 +72,16 @@ fn a_ticked_set_is_taken_first_and_the_rest_is_judged_against_it() {
         entry(SCAN_NEEDS, 0, 0),
     ];
     let mut o = out();
-    fit_set(&mut caps(), &e, &[0, 0, 0, 0], &mut o);
+    assert_eq!(
+        fit_set(&mut caps(), &e, &[0, 0, 0, 0], &mut o),
+        [None, None]
+    );
     assert_eq!(o.count, 4);
     assert_eq!((o.rows[0].wont, o.rows[1].wont), (0, 0));
     assert_eq!(text(&o.line), "");
     assert_eq!(text(&o.rows[0].mem), "587K");
-    fit_set(&mut caps(), &e, &[1, 0, 0, 0], &mut o);
+    let load = fit_set(&mut caps(), &e, &[1, 0, 0, 0], &mut o);
+    assert_eq!(load, [Some(60), Some(1)]);
     assert_eq!((o.rows[0].wont, o.rows[1].wont), (0, 1));
     assert_eq!(text(&o.rows[1].reason), "DSP 586K > 390K FREE");
     assert_eq!(text(&o.rows[1].brief), "DSP 586K>390K");

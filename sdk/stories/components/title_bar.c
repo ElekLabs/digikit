@@ -41,7 +41,8 @@ static const dk_story title_bar_stories[] = {
      "the stock style: a lit bar with rounded corners and the title in the centre", DK_STORY_PAGE},
     {"title-bar-empty", title_bar_empty, 0, "an empty title shows the bar only", DK_STORY_PAGE},
     {"title-bar-long", title_bar_long, 0,
-     "a title wider than 120 pixels becomes \"..\" and the end of the title", DK_STORY_PAGE},
+     "a title wider than 120 pixels becomes \"..\" and the end of the title",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"title-bar-style", title_bar_style, 0,
      "a changed style: text at the left, and a bar with more rows", DK_STORY_PAGE},
 };

@@ -37,10 +37,6 @@ Step format (TOML `[[segment.step]]` / `[[step]]`, exactly one action key each; 
     expect_mem = {addr = 0x4265338c, mask = 0xff00, eq = 0x0700}   a ColdFire word (mem.cf.peek) under a mask;
                                    `symbol = "NAME", module = "MODULE-ID"` instead of `addr`: a symbol of the
                                    image's plan (the module's static; `module` is optional)
-    expect_text = {rows = "MENU_ABOUT", count = "MENU_ABOUT_N", stride = 24, has = ["RUNTIME {runtime}"]}
-                                   the text rows a module or the system package keeps in RAM (ROWS and COUNT: a patch-plan symbol or a host-directory id,
-                                   NUL-terminated, STRIDE bytes each, COUNT rows) must
-                                   have every `has` string as a row; `{runtime}` is the runtime version of sdk/sdk.toml
     expect_dsp = {addr = 0x255970, hex = "07"}                     DSP memory bytes (dsp.peek) from addr
     stress = {seed = 1, actions = 40}       seeded random inputs, health after each
 

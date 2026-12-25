@@ -78,7 +78,7 @@ static const dk_story search_bar_stories[] = {
     {"search-bar-filter", search_bar_filter, 0,
      "the filter style: FILTER and the value, with no text at the right", DK_STORY_SCREEN},
     {"search-bar-long", search_bar_long, 0, "a search text of more than 12 characters is cut at 12",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"search-bar-empty", search_bar_empty, 0, "an empty search: the quotes only", DK_STORY_SCREEN},
     {"search-bar-scrolling", search_bar_scrolling, 0,
      "a filter value that is too long scrolls: at the start, and 18 steps later", DK_STORY_SCREEN},

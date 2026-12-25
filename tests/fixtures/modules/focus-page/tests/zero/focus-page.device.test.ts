@@ -12,15 +12,14 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
  * (`runtime/core/focus`) and the cells (`packages/dkcontrols`). Here:
  * - a turn of an encoder changes the cell it belongs to, by its feel, and the module writes the value it is told;
  * - the cell turned last shows its value (the peek), and the peek ends by the block clock alone, with no event (the fixture reads it in `draw`);
- * - LEFT and RIGHT change the pages (encoder A then turns the fifth cell);
- * - PAGE, YES and NO are not taken by the page: the module sees them and the pool's defaults run (NO closes the view).
+ * - RIGHT changes the page (the cells of the second page, LEFT and a switch cell are `page.integration.test.ts` of mantra and `runtime/core/focus/tests`);
+ * - PAGE and NO are not taken by the page: the module sees them and the pool's defaults run (NO closes the view).
  * Each wait is on the module's own report (values it wrote, the page and the peek its last frame showed).
  */
 const REPORT = 0x0f;
 /** `DK_KEY_*` of sdk/include/dk/shared/keys.h. */
-const KEY = { yes: 10, no: 12, page: 22 } as const;
+const KEY = { no: 12, page: 22 } as const;
 /** `DK_FOCUS_CELLS_*` of sdk/include/dk/ui/controls/focus.h. */
-const ACTION = { changed: 1, pageChanged: 2, consumed: 4 } as const;
 const NONE = -1;
 
 type Report = {
@@ -84,11 +83,12 @@ runtimeTests(
     expect(opened.component, 'dk_focus_add_cells accepted the six cells').toBe(0);
     expect(opened.peek, 'nothing is peeked before a turn').toBe(NONE);
 
-    const turn = (enc: string, detents: number, done: (r: Report) => boolean, what: string) =>
-      rt.ui.turn(enc, detents, { until: { state: report, done, what } });
+    // the cells have the stock feel: a resting knob swallows its first counts (finding 201), so each turn goes on until the module reports the value moved. How many counts make a step is a unit test of dkcontrols.
+    const value = (cell: number) => async () => (await report()).values[cell]!;
 
-    // a turn of B belongs to the second cell (DENS, a small number: one value a detent); the module writes it, and the cell shows its value
-    await turn('ENC B', 2, (r) => r.action === ACTION.changed && r.values[1] === 10, 'DENS written by the module');
+    // a turn of B belongs to the second cell (DENS, a small number): one unit up; the module writes it, and the cell shows its value
+    const dens = await value(1)();
+    expect((await turns.turnUntilMoved('ENC B', value(1))).value, 'a turn right raises DENS by one').toBe(dens + 1);
     const peeked = await pollEmulated(session, report, (r) => r.peek === 1, { emulatedMs: 5_000, message: 'the turned cell shows its value' });
     expect(peeked.arg0, 'the change names cell 1').toBe(1);
     // the peek ends after the knob has settled, with no event: the next frames show no peeked cell
@@ -101,19 +101,13 @@ runtimeTests(
     expect(after, 'a turn right raises VOL').toBeGreaterThan(vol);
     expect(after % 256, 'by whole stock units').toBe(0);
 
-    // the switch cell (D): one detent right is on
-    await turn('ENC D', 1, (r) => r.values[3] === 1, 'SYNC on after one detent');
-
-    // RIGHT moves to the second page, where encoder A is the fifth cell; LEFT moves back
+    // RIGHT moves to the second page
     await rt.ui.tap('RIGHT', { until: { state: report, done: (r: Report) => r.page === 1, what: 'the second page shown' } });
-    await turn('ENC A', 1, (r) => r.values[4] === 1, 'the fifth cell written by encoder A on the second page');
-    await rt.ui.tap('LEFT', { until: { state: report, done: (r: Report) => r.page === 0, what: 'the first page shown' } });
 
-    // PAGE and YES are the module's: the page reports no action for them, the module saw the press and the pool's defaults ran (the view is still open: PAGE goes on to the stock views, YES is stopped)
+    // PAGE is the module's: the page reports no action for it, the module saw the press and the pool's defaults ran (the view is still open: PAGE goes on to the stock views)
     const before = await report();
-    await rt.ui.tap('YES', { until: { state: report, done: (r: Report) => r.left > before.left && r.lastKey === KEY.yes, what: 'YES left to the module' } });
     await rt.ui.tap('PAGE', { until: { state: report, done: (r: Report) => r.lastKey === KEY.page, what: 'PAGE left to the module' } });
-    expect((await report()).action, 'the page took none of them').toBe(before.action);
+    expect((await report()).action, 'the page did not take it').toBe(before.action);
 
     // NO is the module's too, and the pool's default for it closes the view
     await rt.ui.tap('NO', { until: { state: report, done: (r: Report) => r.open === 0, what: 'NO closing the view' } });

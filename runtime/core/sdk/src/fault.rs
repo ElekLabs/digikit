@@ -57,6 +57,8 @@ pub const ROW: usize = 18;
 pub const ROWS: usize = 4;
 /// Bytes of a row in `DkrtDiag.fault_text`: the text and a NUL.
 pub const ROW_BYTES: usize = 24;
+/// Bytes of the module name that the fault record keeps. The name is NUL padded, so a name of this length has no NUL. ABOUT shows fewer characters: what follows `IN ` in a row of [`ROW`].
+pub const NAME_BYTES: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Fault {
@@ -68,7 +70,7 @@ pub struct Fault {
     /// The PC of a CPU crash; the raw `last` word of the site for a DSP stop.
     pub at: u32,
     pub runtime: u32,
-    pub name: [u8; 16],
+    pub name: [u8; NAME_BYTES],
 }
 
 impl Fault {
@@ -81,7 +83,7 @@ impl Fault {
             step: 0,
             at: 0,
             runtime: 0,
-            name: [0; 16],
+            name: [0; NAME_BYTES],
         }
     }
 
@@ -100,7 +102,7 @@ impl Fault {
             b[4 * i..4 * i + 4].copy_from_slice(&w[i].to_be_bytes());
             i += 1;
         }
-        b[24..40].copy_from_slice(&self.name);
+        b[24..24 + NAME_BYTES].copy_from_slice(&self.name);
         b
     }
 
@@ -117,8 +119,8 @@ impl Fault {
         if kind != KIND_CPU && kind != KIND_DSP && kind != KIND_PANIC {
             return None;
         }
-        let mut name = [0u8; 16];
-        name.copy_from_slice(&b[24..40]);
+        let mut name = [0u8; NAME_BYTES];
+        name.copy_from_slice(&b[24..24 + NAME_BYTES]);
         Some(Fault {
             kind,
             site: (k >> 8) & 0xff,
@@ -133,9 +135,9 @@ impl Fault {
 }
 
 /// The module name as shown: after the last `/`, upper case, at most `max` characters.
-fn name_text(name: &[u8; 16], out: &mut Row, max: usize) {
+fn name_text(name: &[u8; NAME_BYTES], out: &mut Row, max: usize) {
     let mut n = 0;
-    while n < 16 && name[n] != 0 {
+    while n < NAME_BYTES && name[n] != 0 {
         n += 1;
     }
     let mut start = 0;
