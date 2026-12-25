@@ -40,6 +40,7 @@ mod platform_tables;
 mod processor;
 mod provider_sites;
 mod relay;
+mod sample_clients;
 mod settings_page;
 mod workbench;
 
@@ -4633,6 +4634,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
                 "voice_rows",
                 "voice_cost",
             ],
+            "samples" => &["clients"],
             _ => &[],
         }
     };
