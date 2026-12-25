@@ -873,12 +873,14 @@ mod tests {
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }];
         symbols.extend(undefined.iter().map(|n| DkoSymbol {
             name: (*n).into(),
             section: None,
             value: 0,
             global: true,
+            size: 0,
         }));
         Dko {
             format: FORMAT,
