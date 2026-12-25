@@ -17,6 +17,7 @@
       {
         "files": [
           "peer-load-rate.device.test.ts",
+          "overlay.device.test.ts",
           "second-page.device.test.ts",
           "peer-store-sample.device.test.ts",
           "note-start.device.test.ts",
