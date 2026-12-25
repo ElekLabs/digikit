@@ -129,10 +129,10 @@ impl<'a> Owner<'a> {
     }
 
     pub fn allows(&self, scope: Scope) -> bool {
-        match (self.kind(), scope) {
-            (None, _) | (Some(Kind::Service(_)), Scope::Project) => false,
-            _ => true,
-        }
+        !matches!(
+            (self.kind(), scope),
+            (None, _) | (Some(Kind::Service(_)), Scope::Project)
+        )
     }
 
     /// The id the project layer files the setting under (`<id>/<key>`). A service has none.
