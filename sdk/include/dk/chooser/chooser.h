@@ -8,7 +8,8 @@
  * For a sample pool, use <dk/sample/picker.h>.
  *
  * In the list, every slot is a row. YES on a slot selects it, or opens the file browser for it. RIGHT opens the side panel, and NO closes the list.
- * In the browser, YES on a file loads it and closes the chooser. NO goes up one folder, then back to the list. FUNC moves one page, FUNC with LEFT or RIGHT walks the folders.
+ * In the browser, YES on a file loads it and closes the chooser. NO goes up one folder, then back to the list.
+ * FUNC with UP or DOWN moves one page, and FUNC with LEFT or RIGHT walks the folders. RIGHT on a file opens a panel with SELECT and INFO.
  * The browser starts at the file of the slot. When that folder is gone, it starts at the nearest folder above it that exists.
  *
  * The chooser is source code in the SDK: the module build links it into your module.

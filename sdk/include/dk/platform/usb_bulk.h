@@ -61,7 +61,7 @@
 #define DK_USB_BULK_RING_HAVE(r) (((r) >> 1) & 1) /**< 0: there is no ring */
 #define DK_USB_BULK_RING_WINDOW(r)                                                                 \
     (((r) >> 8) &                                                                                  \
-     0xff) /**< the number of 64 KiB blocks that the buffers can receive now. 0: no buffers, or the old window, so keep at most 2 blocks in flight. */
+     0xff) /**< the number of 64 KiB blocks that the buffers can receive now. 0: there are no buffers, or they hold less than 2 blocks; then keep at most 2 blocks in flight. */
 
 #define DK_USB_BULK_RX_BYTES 16384u /**< the largest buffer that `dk_usb_bulk_take` gives */
 #define DK_USB_BULK_TX_BYTES 16384u /**< the largest length of one `dk_usb_bulk_send` */
