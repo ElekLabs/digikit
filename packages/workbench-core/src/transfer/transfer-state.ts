@@ -37,10 +37,13 @@ export function createTransferState({
   env,
   storage,
   jobs,
+  knownDevice,
 }: {
   env: Pick<TransferEnv, 'extras' | 'libraryDevices' | 'log'>;
   storage: KeyValue;
   jobs: JobsApp;
+  /** The id of the target's device when the connection knows it. */
+  knownDevice: () => string | undefined;
 }) {
   /** The two sides of the list and the header reader; `lastView` is made from them (`combineView`) each time one of them changes. The library listing
    * is kept across disconnects, including when Transfer is unmounted. */
@@ -87,7 +90,7 @@ export function createTransferState({
     compose();
   };
   /** The device whose library goes with the list: the connected one, else the one chosen to browse. */
-  const libraryDevice = (): string => deviceListing?.info.port ?? browseDevice();
+  const libraryDevice = (): string => deviceListing?.info.port ?? knownDevice() ?? browseDevice();
   /** The store usage read in the Samples mode (the Modules mode has it in its view). */
   const [sampleUsage, setSampleUsage] = createSignal<StoreUsage | undefined>();
   const forgetDevice = () => {
@@ -157,11 +160,6 @@ export function createTransferState({
   const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
   /** The error of the last library action (shown in the Library pane); every job's lines go to the Log. */
   const [libraryError, setLibraryError] = createSignal<string>();
-  /** Why the latest library read failed; a read that succeeds clears it. */
-  const [libraryReadError, setLibraryReadError] = createSignal<string>();
-  let libraryReadSeq = 0;
-  const nextLibraryRead = (): number => ++libraryReadSeq;
-  const isLatestLibraryRead = (id: number): boolean => id === libraryReadSeq;
   /** Jobs asked for while their group is busy: they wait here (shown as lines) and start when the group is free. */
   const [waitingList, setWaitingList] = createSignal<WaitingJob[]>([]);
   const waiting = (): string[] => waitingList().map(waitingText);
@@ -273,10 +271,6 @@ export function createTransferState({
     libraryBusy,
     libraryError,
     setLibraryError,
-    libraryReadError,
-    setLibraryReadError,
-    nextLibraryRead,
-    isLatestLibraryRead,
     waiting,
     queueJob,
     takeWaiting,

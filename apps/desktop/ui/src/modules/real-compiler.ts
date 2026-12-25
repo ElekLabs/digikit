@@ -11,11 +11,9 @@ export function realCompiler(
   assets: AssetStatus,
   wasm: WasmSource,
   workers: WorkerFactory<'compile'>,
-): (note: (text: string | undefined) => void) => CompilerProvider {
-  return (note) =>
-    waitingCompiler({
-      resolve: () => wasmModuleCompilerIfAvailable({ workers, wasm }),
-      assets,
-      note,
-    });
+): CompilerProvider {
+  return waitingCompiler({
+    resolve: () => wasmModuleCompilerIfAvailable({ workers, wasm }),
+    assets,
+  });
 }

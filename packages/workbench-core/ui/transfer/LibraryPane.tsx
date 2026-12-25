@@ -5,7 +5,6 @@ import Segmented, { type SegmentedOption } from '../components/Segmented.tsx';
 import { formatBytes } from '../../src/modules/backend.ts';
 import { ListRow, LocalPane, SelectAll, writing } from './TransferParts.tsx';
 import { bootSelectionText } from '../../src/transfer/boot-selection.ts';
-import { readLibrary } from '../../src/transfer/read-library.ts';
 import { runLibrary } from '../../src/transfer/run-library.ts';
 import { useTransferApp } from '../../src/transfer/app-context.ts';
 import { createPaneSelect } from '../../src/transfer/pane-select.ts';
@@ -46,7 +45,6 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     browsing,
     lastView,
     libraryError,
-    libraryReadError,
     setBrowseDevice,
     setLog,
     setProgress,
@@ -56,6 +54,22 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     showTests,
     ticks,
   } = app.state;
+  // while the app's files are being built the library read says nothing; the library is read again when they are there
+  const libraryRead = () => (app.env.assets.groups().app.state === 'building' ? undefined : app.libraryReader.state());
+  const reading = () => libraryRead()?.state === 'reading';
+  const readError = () => {
+    const read = libraryRead();
+    return read?.state === 'failed' ? read.error : undefined;
+  };
+  /** What the running job started here says it is doing (Adding x, waiting for the compiler). */
+  const jobNote = (): string | undefined => {
+    const { list } = app.jobs.jobs();
+    const library = list.find((j) => j.group === 'library')?.detail;
+    if (library || busy() !== 'Installing') return library;
+    // the install's own steps are on the bar along the bottom
+    const detail = list.find((j) => j.group === 'target')?.detail;
+    return detail === app.state.progress()?.message ? undefined : detail;
+  };
   let input: HTMLInputElement | undefined;
   const [loadAtBoot, setLoadAtBoot] = createSignal(false);
   const install = () => {
@@ -78,7 +92,10 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       let done = DONE_ON_CARD;
       await job(
         async () => {
-          const res = await transferBackend.install(modules, onEvent);
+          const res = await transferBackend.install(modules, onEvent, (text) => {
+            app.jobs.noteTo('target', text);
+            app.state.jobProgress(undefined, text);
+          });
           const out = installOutcome(res, DONE_ON_CARD);
           if ('nothing' in out) throw new NothingInstalledError(out.nothing);
           done = out.message;
@@ -109,10 +126,10 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       Promise.all(list.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
     const refusal = add ? 'Only .dkm and .dkmod files can be added.' : 'Only .dkm files can be added.';
     if (add)
-      return runLibrary(app, 'Adding', async () => {
+      return runLibrary(app, 'Adding', async (note) => {
         const list = picked(files);
         if (!list.length) throw new Error(refusal);
-        return add(await read(list));
+        return add(await read(list), note);
       });
     return run('Uploading', async () => {
       const list = picked(files);
@@ -197,7 +214,7 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
               value={browseDevice()}
               onChange={(d) => {
                 setBrowseDevice(d);
-                void readLibrary(app);
+                void app.libraryReader.read(d);
               }}
             />
           </Show>
@@ -281,14 +298,19 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       <Show when={app.env.assets.groups().app.state === 'building'}>
         <p class="empty">Preparing assets…</p>
       </Show>
-      <For
-        each={[
-          libraryError(),
-          // while the app's files are being built a failed read says nothing; the library is read again when they are there
-          app.env.assets.groups().app.state === 'building' ? undefined : libraryReadError(),
-          assetFailure(),
-        ].filter((t): t is string => !!t)}
-      >
+      <Show when={jobNote()}>
+        {(text) => (
+          <p class="wait" role="status">
+            <span>{text()}</span>
+          </p>
+        )}
+      </Show>
+      <Show when={reading()}>
+        <p class="empty" role="status">
+          Reading the library…
+        </p>
+      </Show>
+      <For each={[libraryError(), readError(), assetFailure()].filter((t): t is string => !!t)}>
         {(text) => (
           <p class="err" role="alert">
             <span class="msg">{text}</span>
@@ -298,7 +320,11 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       </For>
       <Show
         when={lastView()?.library_unknown ? undefined : lastView()}
-        fallback={<p class="empty">{busy() ? `${busy()}…` : 'No module list yet.'}</p>}
+        fallback={
+          <Show when={!reading()}>
+            <p class="empty">{busy() ? `${busy()}…` : 'No module list yet.'}</p>
+          </Show>
+        }
       >
         {(v) => (
           <>

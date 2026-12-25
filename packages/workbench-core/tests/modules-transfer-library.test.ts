@@ -9,6 +9,8 @@ import { importedSource } from '../src/library/imported-source.ts';
 import type { ModuleManifest } from '../src/library/manifest.ts';
 import { CompileError } from '../src/library/module-compiler.ts';
 import { modulesTransferLibrary, type ModulesTransferDeps } from '../src/library/modules-transfer-library.ts';
+import { libraryModule } from '../src/modules/library-module.ts';
+import { modulePath } from '../src/modules/module-path.ts';
 import type { TransferLibrary } from '../src/transfer/env.ts';
 import { A, B, compiler as fakeCompiler, dkm, headers, manifest, pagedPkg, pkg, reader } from './library-fixtures.ts';
 
@@ -236,21 +238,14 @@ test('without a compiler a .dkmod is refused with the reason and a .dkm is still
 
 test('Add tells what it does while it runs and ends silent, also when it fails', async () => {
   const { library } = setup({ repoModules: [manifest('em/builtin')] });
-  const notes: (string | undefined)[] = [];
-  library.onNote!((t) => notes.push(t));
-  await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }]);
-  const said = notes.filter((n): n is string => n !== undefined);
+  const said: string[] = [];
+  await library.addFiles!([{ name: 'mine.dkmod', data: pkg('em/mine') }], (t) => said.push(t));
   assert.ok(said.includes('Adding mine.dkmod…'), said.join(' | '));
   assert.ok(!said.some((s) => s.startsWith('Compiling')), 'an import compiles nothing');
-  assert.ok(!said.includes('Reading the library…'), 'an import does not read the repository library');
-  assert.equal(notes.at(-1), undefined);
 
   const broken = setup({ compiler: null });
-  const seen: (string | undefined)[] = [];
-  broken.library.onNote!((t) => seen.push(t));
   const bad = new Uint8Array([1, 2, 3]);
   await assert.rejects(broken.library.addFiles!([{ name: 'bad.dkm', data: bad }]), /not a .dkm module file/);
-  assert.equal(seen.at(-1), undefined);
 });
 
 test('a compiler that throws ends the read with its error instead of silence', async () => {
@@ -333,11 +328,26 @@ test('the page of an imported module is loaded for its id; a module without a pa
   assert.equal(setup({ imported: { 'paged.dkmod': pagedPkg('em/paged') } }).library.importedPage, undefined);
 });
 
-test('a source module is listed in the group its compiled file has (the card path of the install), not the one of its manifest type', async () => {
-  const lfo = new FakeCompiler({ build: (b) => dkm(reader.read(b).id, { recordKind: 'LFO_SHAPE' }) });
-  const { library } = setup({ repoModules: [manifest('em/shape', [], [], 'raw')], compiler: lfo });
-  const group = async () => (await library.scan(A)).find((f) => f.path.includes('shape'))!.uncompiled!.group;
-  assert.equal(await group(), 'Tools', 'before a compile only the manifest says');
-  await library.read(A, (await library.scan(A)).find((f) => f.path.includes('shape'))!.path);
-  assert.equal(await group(), 'LFO shapes');
-});
+test.each([
+  ['lfo-shape', 'LFO shapes'],
+  ['raw', 'Tools'],
+] as const)(
+  'a source module of type %s has the same group and card path before and after its compile',
+  async (type, group) => {
+    // as the packer: the compiled header's IDENTITY is the manifest's type
+    const typed = new FakeCompiler({
+      build: (b) => {
+        const file = dkm(reader.read(b).id);
+        headers.add(file, { version: 0x000102, group, table: {} });
+        return file;
+      },
+    });
+    const { library } = setup({ repoModules: [manifest('em/shape', [], [], type)], compiler: typed });
+    const row = async () => (await library.scan(A)).find((f) => f.path.includes('shape'))!;
+    const before = await row();
+    assert.equal(before.uncompiled!.group, group);
+    const compiled = await libraryModule(headers, await library.read(A, before.path));
+    assert.equal(compiled!.path, modulePath('em/shape', before.uncompiled!.group));
+    assert.equal((await row()).uncompiled!.group, group);
+  },
+);

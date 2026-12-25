@@ -12,6 +12,7 @@ import type { WasmSource } from '../wasm-source.ts';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
 import type { Group } from '../modules/module-path.ts';
 import type { ManifestNeed } from '../library/manifest.ts';
+import type { Note } from '../library/module-compiler.ts';
 import type { Target } from './target.ts';
 import type { ImportedPage } from '../module-ui/imported-page-loader.ts';
 import type { BarInfo } from './transfer-core.ts';
@@ -36,13 +37,13 @@ export interface TransferLibrary {
    * read again at each call (a rebuild shows up at the next read).
    */
   scan(device: string): Promise<LibraryFile[]>;
-  /** The bytes of one file of `scan`. */
-  read(device: string, path: string): Promise<Uint8Array>;
+  /** The bytes of one file of `scan`; `note` is the line of the job that reads, told when a compile has to wait. */
+  read(device: string, path: string, note?: Note): Promise<Uint8Array>;
   /**
    * Files the user adds (the "Add .dkm" button, a drop): the site keeps them in the library list, to install from there. The desktop leaves it out;
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.
    */
-  addFiles?(files: { name: string; data: Uint8Array }[]): Promise<string[]>;
+  addFiles?(files: { name: string; data: Uint8Array }[], note?: Note): Promise<string[]>;
   /** Whether the file at `path` (of `scan`) is one the user imported and can remove (`removeFiles`). */
   removable?(path: string): boolean;
   /**
@@ -55,11 +56,6 @@ export interface TransferLibrary {
    * imported package of that id carries a page. Absent where the app runs no imported pages (the site). Throws a readable error for a page that is refused.
    */
   importedPage?(id: string): Promise<ImportedPage | undefined>;
-  /**
-   * What the library is doing that takes a while (reading or building its modules, compiling an added package), as a short line for the page, and
-   * undefined when it is idle. Calls the listener at once with the current line; returns the unsubscribe.
-   */
-  onNote?(listener: (text: string | undefined) => void): () => void;
 }
 
 /** The read-only sources of the library's modules (the site ships them; the desktop's library has none). */

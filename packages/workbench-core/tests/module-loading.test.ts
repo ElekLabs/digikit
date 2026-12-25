@@ -81,7 +81,9 @@ test('rows appear before the header reads finish', async () => {
 test('a reader that fails leaves the device rows in the neutral group, with the error on the library side', async () => {
   const { app } = setup(refused);
   await readTransfer(app);
-  await vi.waitFor(() => expect(app.state.libraryReadError()).toBe('patchkit.wasm refused'));
+  await vi.waitFor(() =>
+    expect(app.libraryReader.state()).toMatchObject({ state: 'failed', error: 'patchkit.wasm refused' }),
+  );
   expect(app.state.error()).toBe('');
   expect(deviceGroups(app.state.lastView()!, undefined).map((g) => [g.group, g.rows.map((r) => r.name)])).toEqual([
     ['On device', ['test-card']],

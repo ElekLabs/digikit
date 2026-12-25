@@ -4,7 +4,6 @@ import type { DeviceListing } from '../modules/device-listing.ts';
 import type { TransferApp } from './app.ts';
 import { reconcileLiveResults } from './live-ops.ts';
 import { applyPendingAdd } from './pending-add.ts';
-import { readLibrary } from './read-library.ts';
 import { storageLine, type TransferView } from './transfer-core.ts';
 
 /** Read what the mode shows, both sides: the device and the computer (the library, or the chosen samples folder). */
@@ -19,14 +18,14 @@ export async function readTransfer(app: TransferApp): Promise<void> {
     target() === readingTarget && activeMode() === 'modules' && app.target.libraryOnly() === offline;
   if (offline) {
     app.state.dropDevice();
-    await readLibrary(app, browseDevice());
+    await app.libraryReader.read(browseDevice());
     return;
   }
   // A failure to load the reader is told by the library read; until it is there the device shows names and sizes.
-  void app.backend.headers().then(app.state.setHeaderReader, () => {});
+  void app.headers().catch(() => {});
   // the library is not waited for: it loads and fails on its own
-  let libraryFor = browseDevice();
-  void readLibrary(app, libraryFor);
+  let libraryFor = app.state.libraryDevice();
+  void app.libraryReader.read(libraryFor);
   // Keep the previous device rows during a refresh; only a first read shows the listing as it grows.
   const first = !lastView() || browsing();
   const show = (listing: DeviceListing) => {
@@ -36,7 +35,7 @@ export async function readTransfer(app: TransferApp): Promise<void> {
       setBrowseDevice(isDeviceId(port) ? port : ((env.libraryDevices ?? runtimeDeviceIds)[0] ?? ''));
       if (port !== libraryFor) {
         libraryFor = port;
-        void readLibrary(app, port);
+        void app.libraryReader.read(port);
       }
     });
   };
