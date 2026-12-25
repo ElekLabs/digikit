@@ -195,7 +195,7 @@ export function createTransferBackend({
     const modules = await loadLibrary(device, files);
     const { services, ports } = await loadProviders(device, files);
     return [
-      ...modules.map((m) => ({ path: m.path, hash: m.hash })),
+      ...modules.flatMap((m) => (m.group === null ? [] : [{ path: m.path, hash: m.hash }])),
       ...services.map((f) => ({ path: f.path, hash: f.hash })),
       ...ports.map((f) => ({ path: f.path, hash: f.hash })),
     ];

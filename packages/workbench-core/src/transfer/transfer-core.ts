@@ -62,7 +62,7 @@ export function available(view: TransferView, showTests: boolean): RowGroup[] {
  * nothing is "Not in library", and a file of unknown kind is in the neutral "On device" group. */
 export function deviceGroups(view: TransferView, p: Progress | undefined, installing = false): RowGroup[] {
   const rows = onDeviceWithPending(view, p, installing);
-  const unknown = view.library_unknown ? rows.filter((r) => r.unread) : [];
+  const unknown = view.library_unknown ? rows.filter((r) => r.group === null) : [];
   return [
     ...groupRows(
       rows.filter((r) => !unknown.includes(r)),

@@ -88,7 +88,7 @@ export function dkm(
     version,
     size,
     group: !current
-      ? 'Tools'
+      ? null
       : role === 1
         ? 'Services'
         : machine

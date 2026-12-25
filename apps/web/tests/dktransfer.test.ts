@@ -51,6 +51,7 @@ import {
 } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { portLine, unusedServices } from '@digi/workbench-core/transfer/pane-groups.ts';
 import { parseSoftwareVersion } from '@digi/workbench-core/transfer/connection-core.ts';
+import { ownerCard, ownerCardPath } from '@digi/test-support/card/owner-card';
 import { FakeDevice } from '@digi/test-support/fakedevice';
 import {
   FW,
@@ -854,11 +855,48 @@ test('install moves the copy of a module whose kind changed instead of leaving t
   assert.deepEqual(dev.selection, ['modules/machine/someone-pluck.dkm']);
 });
 
+/** A device with `ownerCard()`; `headers` decodes its files as the real decoder does, with no readable table. */
+function ownerDevice(): FakeDevice {
+  const dev = deviceOn();
+  const card = ownerCard();
+  for (const [path, bytes] of card.files) {
+    if (path.endsWith('.dkm')) headers.add(bytes, { table: null });
+    dev.files.set(path, bytes);
+  }
+  for (const dir of card.dirs) dev.dirs.add(dir);
+  return dev;
+}
+
+test('install on a card of old builds moves only the installed module to its folder', async () => {
+  const dev = ownerDevice();
+  const before = [...dev.files.keys()];
+  const shot = (await libraryModule(headers, dkm('digikit/shot', { machine: 1, size: 900, salt: 9 }), needsOf))!;
+  await install(session(dev), headers, ['digikit/shot'], [shot]);
+  assert.deepEqual(
+    [...dev.files.keys()].toSorted(),
+    [...before.filter((p) => p !== ownerCardPath('digikit/shot')), 'modules/machine/digikit-shot.dkm'].toSorted(),
+  );
+  assert.deepEqual(dev.files.get('modules/machine/digikit-shot.dkm'), shot.bytes);
+});
+
+test('a refused install leaves the card as it is', async () => {
+  const dev = ownerDevice();
+  const before = [...dev.files];
+  const shot = (await libraryModule(headers, needing('digikit/shot', ['ghost']), needsOf))!;
+  const out = await install(session(dev), headers, ['digikit/shot'], [shot], () => {}, depsOf([]));
+  assert.equal(out.refused?.length, 1);
+  assert.deepEqual([...dev.files], before);
+  assert.deepEqual(
+    dev.seen.filter((c) => ['RENAME', 'DELETE', 'SELECT'].includes(c)),
+    [],
+  );
+});
+
 test('install refuses a module id or path the selection cannot hold', async () => {
   const long = (await libraryModule(headers, dkm('someone/' + 'x'.repeat(30), { machine: 1, size: 900 }), needsOf))!;
   assert.match(long.path_error ?? '', /at most 31/);
   await assert.rejects(install(session(deviceOn()), headers, [long.id], [long]), /at most 31/);
-  assert.throws(() => modulePath('a'.repeat(32)), /at most 31/);
+  assert.throws(() => modulePath('a'.repeat(32), 'Tools'), /at most 31/);
   assert.equal(modulePath('someone/blur', 'Filters'), 'modules/filter/someone-blur.dkm');
 });
 

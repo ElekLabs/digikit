@@ -11,7 +11,9 @@ export const NOT_IN_LIBRARY = 'Not in library';
 export const NOT_IN_LIBRARY_NOTE = 'digikit has no copy of these. You can remove them, but not reinstall them.';
 /** The device pane's group for files whose kind is not known. */
 export const ON_DEVICE = 'On device';
-export type PaneGroup = Group | typeof NOT_IN_LIBRARY | typeof ON_DEVICE;
+/** The group of rows whose type is unknown (a file with no readable header table) in the library pane. */
+export const UNKNOWN_TYPE = 'Unknown type';
+export type PaneGroup = Group | typeof NOT_IN_LIBRARY | typeof ON_DEVICE | typeof UNKNOWN_TYPE;
 
 export interface RowGroup<R extends TransferRow = TransferRow> {
   group: PaneGroup;
@@ -26,6 +28,8 @@ export function groupRows<R extends TransferRow>(rows: R[], opts: { notInLibrary
     group,
     rows: rows.filter((r) => r.group === group && !lost.includes(r)),
   }));
+  const unknown = rows.filter((r) => r.group === null && !lost.includes(r));
+  if (unknown.length) out.push({ group: UNKNOWN_TYPE, rows: unknown });
   if (lost.length) out.push({ group: NOT_IN_LIBRARY, rows: lost });
   return out;
 }

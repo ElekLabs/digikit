@@ -23,7 +23,7 @@ const unreadRows = (device: DeviceListing): TransferRow[] =>
     id: null,
     path: c.path,
     name: leafName(c.path),
-    group: 'Tools',
+    group: null,
     test: false,
     version: null,
     file_size: c.size,

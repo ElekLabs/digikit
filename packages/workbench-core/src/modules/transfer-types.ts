@@ -21,7 +21,8 @@ export interface TransferRow {
   entry?: string;
   name: string;
   label?: string;
-  group: Group;
+  /** Null: the type is unknown (the header table cannot be read). */
+  group: Group | null;
   test: boolean;
   version: string | null;
   /** The size of the library file; 0 for a source module with no build yet (shown as a dash). */
@@ -119,23 +120,36 @@ export type Emit = (e: TransferEvent) => void;
 export interface HeaderInfo {
   name: string;
   version: string;
-  group: Group;
+  group: Group | null;
   size: number;
 }
 
+/** A module of the library that can be installed: its type is known. */
+export interface InstallableModule extends LibraryModuleFields {
+  group: Group;
+  /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
+  path_error?: string;
+}
+
+/** A built file whose header table cannot be read: listed (refused as built for an older runtime) and removable, never installed. It has no card path. */
+export interface UnreadableModule extends LibraryModuleFields {
+  group: null;
+  path_error?: never;
+}
+
+export type LibraryModule = InstallableModule | UnreadableModule;
+
 /** A built module of the library folder: its header fields, its needs (none when the loader would refuse the file), its hash and its bytes. */
-export interface LibraryModule extends HeaderInfo {
+interface LibraryModuleFields extends Omit<HeaderInfo, 'group'> {
   needs: Needs | null;
   /** The module id (the header's name: `<author/name>`). */
   id: string;
   label: string;
   test: boolean;
-  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). */
+  /** The store path the file is uploaded to: `modules/<kind>/<author>-<name>.dkm` (`modulePath`). Of an `UnreadableModule` only the file name, which is no card path. */
   path: string;
   /** The library file this module was read from (its scan path), when that is not `path`. */
   entry?: string;
-  /** Set when `modulePath` refused the id (too long): the module is listed with this text and not installed. */
-  path_error?: string;
   /** `fileHashHex` of the file: what the store's LIST and VERIFY say of it. */
   hash: string;
   file_size: number;

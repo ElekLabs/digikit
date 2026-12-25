@@ -27,6 +27,9 @@ import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card
 
 export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shapes', 'Tools', 'Services'];
 
+/** The place of a group in the list; an unknown type comes last. */
+const groupRank = (group: Group | null): number => (group === null ? GROUP_ORDER.length : GROUP_ORDER.indexOf(group));
+
 /**
  * What would not fit on the target (CAPACITY): `[]` when it fits next to what is loaded now (the fit rule, fit.ts), else one line that says what is
  * short and whether the module fits the device when the loaded ones are left out (the next boot loads the selection into an empty runtime).
@@ -183,8 +186,9 @@ export function mergeView(
   };
   const seen = new Set<string>();
   const modules: TransferRow[] = library.map((m) => {
-    const have = onCard.get(m.path);
-    seen.add(m.path);
+    // a module of unknown type has no card path: nothing on the card is it
+    const have = m.group === null ? undefined : onCard.get(m.path);
+    if (m.group !== null) seen.add(m.path);
     const row: TransferRow = {
       id: m.id,
       path: m.path,
@@ -205,7 +209,7 @@ export function mergeView(
           ? 'yes'
           : 'other version',
       loaded: loaded.includes(m.name),
-      ...whyNot(m.path, loaded.includes(m.name)),
+      ...(m.group === null ? {} : whyNot(m.path, loaded.includes(m.name))),
       ...cardServices(m.path),
       ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
@@ -221,7 +225,7 @@ export function mergeView(
   });
   modules.sort(
     (a, b) =>
-      GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
+      groupRank(a.group) - groupRank(b.group) ||
       Number(a.test) - Number(b.test) ||
       (a.id ?? '').localeCompare(b.id ?? ''),
   );
@@ -233,7 +237,7 @@ export function mergeView(
       id: null,
       path: c.path,
       name: h?.name || (headers[c.path] ? (c.path.split('/').pop() ?? c.path) : leafName(c.path)),
-      group: h?.group ?? 'Tools',
+      group: h?.group ?? null,
       known: h !== null,
       version: h?.version ?? null,
       file_size: c.size,

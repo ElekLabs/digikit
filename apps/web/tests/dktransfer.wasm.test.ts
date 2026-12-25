@@ -108,7 +108,7 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],
     ['Effects', true, 'someone/effect'],
   );
-  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, 'Tools']);
+  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, null]);
   assert.equal(mergeView(reader, library, [], [], null, {}).modules[0].fits, null); // no CAPACITY: no verdict
 });
 
@@ -123,6 +123,6 @@ test('header table: only TABLE_VERSION is read, a service is grouped as Services
   for (const tableVersion of [0, 1, 2, 3, TABLE_VERSION + 1]) {
     const f = dkm('x/o', { machine: 1, role: 1, tableVersion });
     assert.equal(checkCardFile(reader, f).kind, 'refused', `version ${tableVersion}`);
-    assert.equal(headerInfo(reader, f)?.group, 'Tools', `version ${tableVersion}`);
+    assert.equal(headerInfo(reader, f)?.group, null, `version ${tableVersion}`);
   }
 });

@@ -11,8 +11,7 @@ import {
 } from '../module-ui/imported-page-loader.ts';
 import { PORT_EXT, SERVICE_EXT } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
-import type { Group } from '../modules/module-path.ts';
-import type { ModuleManifest } from './manifest.ts';
+import { groupOfType, type ModuleManifest } from './manifest.ts';
 import type { LibraryFile, TransferLibrary } from '../transfer/env.ts';
 import type { DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
@@ -192,15 +191,17 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
           bytes.set(`${device}:${e.path}`, e.module.bytes);
           files.push({ path: e.path, size: e.module.file_size });
         } else if (e.manifest) {
+          // the packer writes the manifest's type into the header, so it gives the card path; an undeclared one is not listed
+          const group = groupOfType(e.manifest.type);
+          if (!group) continue;
           uncompiled.set(`${device}:${e.path}`, e);
           files.push({
             path: e.path,
             size: (await library.compiledSize(device, e.id)) ?? 0,
-            // the group a compile gave (the records of the file: the card path's rule), else the manifest's type
             uncompiled: {
               id: e.id,
               version: e.version,
-              group: (await library.compiledGroup(device, e.id)) ?? groupOfType(e.manifest.type),
+              group,
               needs: e.manifest.needs,
               requires: e.manifest.requires,
             },
@@ -270,17 +271,4 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       return lines;
     },
   };
-}
-
-const GROUPS: Record<string, Group> = {
-  machine: 'Machines',
-  fx: 'Effects',
-  effect: 'Effects',
-  filter: 'Filters',
-  lfo: 'LFO shapes',
-};
-
-/** The Transfer group of a package by its manifest type (anything else is a tool). */
-function groupOfType(type: string | undefined): Group {
-  return GROUPS[(type ?? '').toLowerCase()] ?? 'Tools';
 }

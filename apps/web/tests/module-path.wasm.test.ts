@@ -15,9 +15,13 @@ const CASES: [string, Uint8Array, string][] = [
   ['effect before lfo shape', dkm('e', { fx: 1, lfo: 1 }), 'fx'],
   ['no keys', dkm('f'), 'tool'],
   ['service role', dkm('g', { role: 1, machine: 1 }), 'tool'],
-  ['older table', dkm('h', { machine: 1, tableVersion: 3 }), 'tool'],
-  ['newer table', dkm('i', { machine: 1, tableVersion: 5 }), 'tool'],
-  ['not a file of the format', new Uint8Array(10), 'tool'],
+  ['short stand-in', new Uint8Array(10), 'tool'],
+];
+
+/** No readable table, so no type and no store path. */
+const UNKNOWN: [string, Uint8Array][] = [
+  ['older table', dkm('h', { machine: 1, tableVersion: 3 })],
+  ['newer table', dkm('i', { machine: 1, tableVersion: 5 })],
 ];
 
 test.skipIf(!existsSync(wasmPath))('the store path folder follows the group of the decoded header', () => {
@@ -26,4 +30,6 @@ test.skipIf(!existsSync(wasmPath))('the store path folder follows the group of t
     assert.equal(path, `modules/${folder}/digikit-x.dkm`, name);
     assert.equal(moduleStorePathOf('digikit/x', bytes, 'custom'), path.replace(/[^/]*$/, 'custom.dkm'), name);
   }
+  for (const [name, bytes] of UNKNOWN)
+    assert.throws(() => moduleStorePathOf('digikit/x', bytes), /no store path/, name);
 });
