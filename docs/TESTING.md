@@ -1157,7 +1157,8 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   made but the baseline not refreshed it says "baseline stale": run `node tools/nx/service-versions.mjs --write`. The plan is
   [SDK versioning by service](plans/sdk-versioning-by-service.md).
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
-  `packages/emulator/control/contract-pins.json` holds two hashes, each with the version constant it belongs to. A pin follows behaviour, not code locations: functions
+  `packages/emulator/control/contract-pins.json` holds three hashes, each with the version constant it belongs to (the third: the types of
+  the stored object and its `.prov.json` and `.names.json` sidecars, `packages/dksharc/src/dko.rs` and `dko_names.rs`, pinned to `GENERATION`). A pin follows behaviour, not code locations: functions
   are found by name in their crate and comments, doc comments and whitespace never move a hash, so moving code or reformatting it passes. The RPC surface (the sorted
   method names `Controller::rpc` matches on, and the types of `proto.rs`: names, fields, field types, variants) is pinned to `SCHEMA_VERSION`: a change fails with "RPC
   surface changed: bump SCHEMA_VERSION when a call changes meaning (a new call needs no bump), or update the pin". A new call needs no bump, only `--write`. The snapshot
@@ -1172,7 +1173,8 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
   at ready and a second later), checkpoint resume (with the PCM of the continuation), input injection at instruction counts, the pushed events and the boot log, and the card
   mirror with `card.sync`. A change to the control, coupled, boot, live or dynlib crates selects it by ownership; DT2 device runs run in the full tier.
 - The controller's contract is pinned by `node tools/nx/contract-pins.mjs` (the `workspace:contract-pins` gate command, a dependency of `lint`; `--write` re-pins).
-  `packages/emulator/control/contract-pins.json` holds two hashes, each with the version constant it belongs to. A pin follows behaviour, not code locations: functions
+  `packages/emulator/control/contract-pins.json` holds three hashes, each with the version constant it belongs to (the third: the types of
+  the stored object and its `.prov.json` and `.names.json` sidecars, `packages/dksharc/src/dko.rs` and `dko_names.rs`, pinned to `GENERATION`). A pin follows behaviour, not code locations: functions
   are found by name in their crate and comments, doc comments and whitespace never move a hash, so moving code or reformatting it passes. The RPC surface (the sorted
   method names `Controller::rpc` matches on, and the types of `proto.rs`: names, fields, field types, variants) is pinned to `SCHEMA_VERSION`: a change fails with "RPC
   surface changed: bump SCHEMA_VERSION when a call changes meaning (a new call needs no bump), or update the pin". A new call needs no bump, only `--write`. The snapshot
