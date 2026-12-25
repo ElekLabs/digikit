@@ -138,6 +138,15 @@ FEW = ",".join(f"test-device--t{i}--dn2" for i in range(3))
         "DIGI_GUARD=off node tools/nx/gate.mjs --level all --wide",
         "cd lane && nice node tools/nx/gate.mjs --tier merge --wide > run.log 2>&1",
         f"node tools/nx/nx.mjs run-many -t {MANY} -p core/a",
+        "DIGI_GUARD=off mise run test:full",
+        "DIGI_GUARD=off mise run test:all -- --all-affected",
+        "DIGI_GUARD=off pnpm nx:pilot run-many -t test-device",
+        "bash -c 'node tools/nx/gate.mjs --level all --wide'",
+        "node tools/nx/gate.mjs --level all \\\n  --wide",
+        "(cd lane; node tools/nx/gate.mjs --level all --wide)",
+        "node tools/nx/test-subset.mjs --run --wide --why",
+        "pnpm nx:pilot run-many -t 'test-device*' -p "
+        + ",".join(f"p{i}" for i in range(30)),
     ],
 )
 def test_a_device_run_past_the_limit_asks_em(monkeypatch, capsys, command):
@@ -153,6 +162,8 @@ def test_a_device_run_past_the_limit_asks_em(monkeypatch, capsys, command):
         "node tools/nx/gate.mjs --level all --wide --explain",
         "git commit -m 'gate.mjs --wide needs a click'",
         "grep -n -- --wide tools/nx/gate.mjs",
+        "pnpm nx:pilot run-many -t test-device -p core/a,core/b",
+        "echo 'open quote",
         f"node tools/nx/nx.mjs run-many -t {FEW} -p core/a",
     ],
 )
