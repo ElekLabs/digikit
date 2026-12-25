@@ -1,6 +1,6 @@
 // The modules of a card that the runtime refused because they were built for another runtime or ABI, and what the workbench can do about each.
 // The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
-import { E_CONTRACT, E_SVC_ABI, type ModuleState } from '@digi/dk-session';
+import { E_CONTRACT, E_SVC_ABI, moduleReason, stateModule, type ModuleState } from '@digi/dk-session';
 import type { TransferRow } from './transfer-types.ts';
 
 /** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
@@ -25,10 +25,35 @@ const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 /** The card row whose file the LOADS `name` names (a name cut at 27 characters matches by its start). */
 const rowOf = (name: string, rows: readonly TransferRow[]) =>
   rows.find((r) => {
-    if (r.on_card === 'no') return false;
-    const base = baseName(r.path);
+    if (!r.card_path) return false;
+    const base = baseName(r.card_path);
     return base === name || (name.length >= NAME_MAX && base.startsWith(name));
   });
+
+/** A module the boot did not load. */
+export interface BootFailure {
+  label: string;
+  reason: string;
+  /** Refused as built for another runtime or ABI. */
+  stale: boolean;
+  /** The runtime word its file was built for, where the card's header gave it. */
+  built?: number;
+}
+
+/** The failed modules of `loadStates`, each with its reason. */
+export function bootFailures(loadStates: readonly ModuleState[], cardRows: readonly TransferRow[]): BootFailure[] {
+  return loadStates
+    .filter((state) => state.result < 0)
+    .map((state) => {
+      const built = rowOf(state.name, cardRows)?.built_runtime;
+      return {
+        label: stateModule(state),
+        reason: moduleReason(state) ?? `error ${state.result}`,
+        stale: isStale(state),
+        ...(built === undefined ? {} : { built }),
+      };
+    });
+}
 
 /**
  * The refused-as-stale modules of `loadStates`, sorted by what can be done: a card file that a library module built (`id`) is to be rebuilt and installed; a file with
@@ -39,10 +64,12 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
   const noSource: string[] = [];
   for (const state of loadStates.filter(isStale)) {
     const row = rowOf(state.name, cardRows);
-    if (row?.id) {
-      if (!update.includes(row.id)) update.push(row.id);
+    // by the header id, also when the refused file is a second copy
+    const id = row?.id ?? row?.second_copy;
+    if (id) {
+      if (!update.includes(id)) update.push(id);
     } else {
-      const path = row?.path ?? `modules/${state.name}`;
+      const path = row?.card_path ?? `modules/${state.name}`;
       if (!noSource.includes(path)) noSource.push(path);
     }
   }

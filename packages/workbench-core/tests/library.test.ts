@@ -1,7 +1,9 @@
 // The library model (src/library): entries of built files and imported packages, their compatibility with a target, the build cache and import.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { MODULE_TYPES } from '@digi/dk-session/gen_module_words';
 import { memoryBlobStore } from '../src/blob-store.ts';
+import { groupOfType } from '../src/library/manifest.ts';
 import { FakeCompiler } from '../src/library/fake-compiler.ts';
 import { CompileError } from '../src/library/module-compiler.ts';
 import { A, B, compiler, dkm, folders, headers, manifest, memory, pkg, reader } from './library-fixtures.ts';
@@ -75,6 +77,24 @@ test('a file without the header table of this runtime is refused as built for an
     blobs: memoryBlobStore(),
   });
   assert.deepEqual(whys(await verdict(lib, 'em/x')), ['older-runtime']);
+});
+
+test('every declared module type has a group', () => {
+  for (const { name } of MODULE_TYPES) assert.ok(groupOfType(name), name);
+});
+
+test('a package of an undeclared type is not imported, and the reason names the declared types', async () => {
+  const info = { ...reader.read(pkg('em/y')), type: 'effect', manifest: manifest('em/y', [], [], 'effect') };
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a')],
+    blobs: memoryBlobStore(),
+    dkmod: reader,
+  });
+  await assert.rejects(
+    lib.importFile(new TextEncoder().encode(JSON.stringify(info)), 'y.dkmod'),
+    /"effect" is not a module type; the types are: machine, fx, lfo-shape, tool, raw/,
+  );
 });
 
 test('a package for other devices is refused for this one, and is not compiled', async () => {
