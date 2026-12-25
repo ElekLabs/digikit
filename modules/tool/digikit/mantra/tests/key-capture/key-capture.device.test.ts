@@ -10,7 +10,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
-import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { lengthPerTrack, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { Mantra } from '../../workbench/gen/mantra_pb.js';
 
 /**
@@ -109,12 +109,9 @@ cardRigs('key capture: a key held under a module page is released to the stock v
     const facts = viewStackFacts(h.device);
     if (!facts) throw new Error(`${h.device} has no [ui] facts`);
     const decl = (name: string) => portAnchorAddress(h.device, FIRMWARE[h.device], name);
-    const byte = async (at: number) => ((await guestWord(rt.session, at - (at % 4))) >>> ((3 - (at % 4)) * 8)) & 0xff;
-    const pattern = await guestWord(rt.session, decl('cf.sequencer.value.pattern_ptr'));
-    const mode = await byte(pattern + decl('cf.sequencer.value.pattern_mode_offset'));
-    // with the pattern's mode on (Syntakt) a track has its own length word and the selected track (12) is short: the test selects track 2 (TRK + TRIG 2), which has several pages, and leaves the lengths as they are
-    const own = mode !== 0;
-    if (!own) await rpc(rt.session, 'mem.cf.write', { addr: pattern + decl('cf.sequencer.value.pattern_length_offset'), hex: LENGTH.toString(16).padStart(4, '0') });
+    // with the pattern's mode on (Syntakt) a track has its own length word and the track it starts on may be short: the test selects track 2 (TRK + TRIG 2), which has several pages, and leaves the lengths as they are
+    const own = await lengthPerTrack(rt, h.device);
+    if (!own) await setPatternLength(rt, h.device, LENGTH);
     if (own) {
       await rt.ui.hold('TRK', true, DRAINED);
       await rt.ui.tap('TRIG 2', { until: DRAINED });

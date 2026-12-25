@@ -7,7 +7,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { hasTrig, isMuted, patternFlags } from '@digi/regression/runtime/pattern-flags.ts';
+import { hasTrig, isMuted, patternFlags, selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
 import { setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 import { topChanged } from '@digi/regression/runtime/ui.ts';
 import { answer, asking, driveTrack, gravityVariant, pageOf, untilReleased } from './mantra-device.ts';
@@ -15,17 +15,15 @@ import { generatorSteps } from './generator-mask.ts';
 
 /**
  * What only the firmware shows of mantra's Freeze (docs/plans/sequencer-change.md 12.10): the page's input callback, which runs as mantra, may call the sequencer service's `dk_sequencer_freeze_rests`, whose firmware setters
- * then mute the trigs that the track's mask rests in the pattern the tick reads, and the page turns the track off first. The selected track gets trigs on its first 8 steps by the panel (the Syntakt's default pattern holds some of its own); gravity at density 4 plays steps 0, 4, 8 and 12 of 16 (the generator's own
+ * then mute the trigs that the track's mask rests in the pattern the tick reads, and the page turns the track off first. The test selects a sound track that is free on those steps (the Syntakt's default pattern holds trigs of its own on track 1) and gives it trigs on its first 11 steps by the panel; gravity at density 4 plays steps 0, 4, 8 and 12 of 16 (the generator's own
  * mask, `generatorSteps`, as the rested-steps test reads it). The transport is stopped, so the mask the Freeze goes by is the one published for pass 0, which the next start plays. The page is opened with TRK + PAGE,
  * FUNC is held and encoder A turned left. Read back from the guest: the flag words of the 16 steps (a muted trig is the firmware's own, `isMuted`), the settings (`GetTracks`: mantra is off) and the sequencer's
  * owner (`GetState` lists no driven track: the track was released). Waits end on the flag words themselves and on the settings.
  */
 const MANTRA = 'digikit/mantra';
 const STEPS = 16;
-/** The steps given a trig by the panel: the first eleven keys, so that steps past 8 are checked against the mask (the Syntakt's first press of TRIG 12 places none: docs/findings/213 section 8 [O]; its default pattern holds trigs of its own, which stay). */
+/** The steps given a trig by the panel: the first eleven keys, so that steps past 8 are checked against the mask. TRIG 12 is not pressed: eleven steps are enough for the mask, a choice of the test. */
 const PLACED = 11;
-/** The tracks searched for the one the panel's trig lands in. */
-const TRACKS = 12;
 const DENSITY = 4;
 const WITHIN = { withinMs: 60_000, intervalMs: 20 } as const;
 const OFF = 0x01;
@@ -39,25 +37,18 @@ cardRigs('mantra: Freeze', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE
     expect(plays.length, 'the mask of pass 0 rests steps and plays some (else the Freeze proves nothing)').toBeGreaterThan(0);
     expect(plays.length).toBeLessThan(STEPS);
 
-    // the grid: a trig on each of the 16 steps of track 1, in a pattern 16 steps long; each tap ends when the key's LED shows it
+    // the grid: trigs on the first steps of a free sound track, in a pattern 16 steps long; each tap ends when the key's LED shows it
     const ledValue = async (name: string): Promise<number> => parseInt((await rt.session.leds()).leds.slice(2 * panelLedIndex(h.device, name), 2 * panelLedIndex(h.device, name) + 2), 16);
     const lit = (name: string, on: boolean) => ({ state: () => ledValue(name), done: (v: number) => (v !== OFF) === on, what: `${name} ${on ? 'lit' : 'dark'}` });
-    await setPatternLength(rt, h.device, STEPS);
+    // the track is a sound track free at the steps the test places (the Syntakt's default pattern holds trigs of its own on track 1), selected with TRK + its trig key
+    const track = await selectTrackFreeAt(rt, h.device, Array.from({ length: PLACED }, (_, s) => s));
     await rt.ui.tap('RECORD', { until: lit('RECORD', true) });
-    // the panel's trig lands in the selected track, which is not track 1 on every device (the Syntakt's is another): the track is the one whose step 0 changed
-    const first = async (): Promise<boolean[]> => {
-      const all: boolean[] = [];
-      for (let t = 0; t < TRACKS; t++) all.push(hasTrig((await patternFlags(rt, h.device, t, undefined, 1))[0]!));
-      return all;
-    };
-    const before = await first();
-    let track = -1;
-    await rt.ui.tap('TRIG 1', { until: { state: async () => (await first()).findIndex((on, t) => on !== before[t]), done: (t) => (track = t) >= 0, what: 'a trig toggled by the panel on one track', ...WITHIN } });
+    // the track plays 16 steps (a mode where each track has its own length, the Syntakt's, takes the word of that track: its default is 64)
+    await setPatternLength(rt, h.device, STEPS, track);
     const flags = () => patternFlags(rt, h.device, track, undefined, STEPS);
-    // a device's default pattern can hold trigs of its own (the Syntakt's), and a key press on one clears it: only the steps without a trig are pressed, each waiting on its flag word
-    for (let s = 1; s <= PLACED; s++) {
-      if (!hasTrig((await flags())[s - 1]!)) await rt.ui.tap(`TRIG ${s}`, { until: { state: async () => (await flags())[s - 1]!, done: hasTrig, what: `step ${s - 1} holds a trig`, ...WITHIN } });
-    }
+    // the track was free at these steps, and a trig key toggles: each press waits on its flag word
+    for (let s = 1; s <= PLACED; s++)
+      await rt.ui.tap(`TRIG ${s}`, { until: { state: async () => (await flags())[s - 1]!, done: hasTrig, what: `step ${s - 1} holds a trig`, ...WITHIN } });
     await rt.ui.tap('RECORD', { until: lit('RECORD', false) });
     const placed = await flags();
     const rested = (s: number) => hasTrig(placed[s]!) && !plays.includes(s);
