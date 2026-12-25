@@ -12,6 +12,7 @@ use crate::package::bindings::reason::{Reason, Refusal, Table};
 use core::ptr::NonNull;
 use dkheader::name_hash;
 use dkrt_abi::binding::ModuleId;
+use dkrt_abi::image::{BaseRelocations, Head};
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_BYTES_V1, BINDING_DEF_BYTES, MODULE_ACTIONS, MODULE_BINDINGS,
 };
@@ -81,9 +82,38 @@ impl ModuleBindings {
         len: u32,
         exports: &[u8],
     ) -> Result<ModuleBindings, Refusal> {
+        ModuleBindings::read(module, ModuleMemory::of(image, base, len), exports)
+    }
+
+    /// `parse` of a module file that is not placed yet (`ModuleMemory::staged`), for a reload's check before the old module goes. The view reads the staged file: it is
+    /// for judging only and is never published.
+    ///
+    /// # Safety
+    /// `head` and `sections` of `dkrt_abi::image` accepted the file at `file`, which stays readable for as long as the value, or a copy of it, is used.
+    pub(crate) unsafe fn parse_staged(
+        module: ModuleId,
+        file: *const u8,
+        head: &Head,
+        exports: &[u8],
+    ) -> Result<ModuleBindings, Refusal> {
+        let image = NonNull::new_unchecked(file.add(head.image_off as usize) as *mut u8);
+        let memory = ModuleMemory::staged(
+            image,
+            head.image_size,
+            head.image_size + head.bss,
+            BaseRelocations::of(file, head),
+        );
+        ModuleBindings::read(module, memory, exports)
+    }
+
+    fn read(
+        module: ModuleId,
+        memory: ModuleMemory,
+        exports: &[u8],
+    ) -> Result<ModuleBindings, Refusal> {
         let mut view = ModuleBindings {
             module,
-            memory: ModuleMemory::of(image, base, len),
+            memory,
             actions: TableAt::NONE,
             bindings: TableAt::NONE,
         };

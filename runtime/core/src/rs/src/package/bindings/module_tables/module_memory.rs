@@ -5,8 +5,12 @@
 //! The bytes are the module's own image in the arena block the loader placed it in (big-endian, as the ColdFire holds them), read in place through the loader's pointer to the block: on the
 //! device that pointer is the address `base`, on the host it is the buffer behind the block, so the same code reads both. The block holds the image from the placement until the loader
 //! frees it.
+//!
+//! A module file that is not placed yet is read the same way (`ModuleMemory::staged`): its image is in the file, its bss reads as 0 and a pointer has the base added as the
+//! loader's relocation will add it, so the same parse judges it as judges the placed image. An import is not resolved: a pointer to one stays outside the image, as after a load.
 
 use core::ptr::NonNull;
+use dkrt_abi::image::BaseRelocations;
 
 /// Bytes of one `EXPORTS` item: u32 name hash, u32 image offset, big-endian.
 const EXPORT_BYTES: usize = 8;
@@ -16,7 +20,14 @@ pub(in crate::package::bindings) struct ModuleMemory {
     image: NonNull<u8>,
     base: u32,
     len: u32,
+    /// The bytes at `image`: `len` once placed; the image without its bss in a staged file.
+    held: u32,
+    /// The relocations still to be applied to a pointer: `None` once placed.
+    unplaced: Option<BaseRelocations>,
 }
+
+/// The base a staged image is read at. Any base gives the same answers; a high one keeps a word that is not relocated outside the image.
+const STAGED_BASE: u32 = 0x8000_0000;
 
 impl ModuleMemory {
     /// The `len` bytes at `image` (code, data and bss) of a module placed at the device address `base`.
@@ -28,13 +39,39 @@ impl ModuleMemory {
         base: u32,
         len: u32,
     ) -> ModuleMemory {
-        ModuleMemory { image, base, len }
+        ModuleMemory {
+            image,
+            base,
+            len,
+            held: len,
+            unplaced: None,
+        }
     }
 
-    /// The image, borrowed for one read.
-    fn bytes(&self) -> &[u8] {
-        // SAFETY: `of` was given `len` bytes that are readable while this value is read.
-        unsafe { core::slice::from_raw_parts(self.image.as_ptr(), self.len as usize) }
+    /// The unplaced image of a staged file: `held` bytes at `image`, `len` bytes with its bss, and the file's `relocations`.
+    ///
+    /// # Safety
+    /// The `held` bytes and the relocation table are readable for as long as the value, or a copy of it, is read.
+    pub(in crate::package::bindings) unsafe fn staged(
+        image: NonNull<u8>,
+        held: u32,
+        len: u32,
+        relocations: BaseRelocations,
+    ) -> ModuleMemory {
+        ModuleMemory {
+            image,
+            base: STAGED_BASE,
+            len,
+            held,
+            unplaced: Some(relocations),
+        }
+    }
+
+    /// The `N` bytes at offset `o`, which `offset` checked: a byte past what is held is bss.
+    fn read<const N: usize>(&self, o: usize) -> [u8; N] {
+        // SAFETY: `of` and `staged` were given `held` bytes that are readable while this value is read.
+        let held = unsafe { core::slice::from_raw_parts(self.image.as_ptr(), self.held as usize) };
+        core::array::from_fn(|i| held.get(o + i).copied().unwrap_or(0))
     }
 
     /// The `len` bytes at the device address `at` (at least 1) all lie inside the image: their offset in it. No sum can wrap, so none passes the check by wrapping.
@@ -55,12 +92,16 @@ impl ModuleMemory {
             return None;
         }
         let o = self.offset(at, 4)?;
-        Some(u32::from_be_bytes(self.bytes()[o..o + 4].try_into().ok()?))
+        Some(u32::from_be_bytes(self.read(o)))
     }
 
     /// The address held at the even address `at`: not yet checked, so a read through it checks it.
     pub(in crate::package::bindings) fn pointer(&self, at: u32) -> Option<u32> {
-        self.word(at)
+        let held = self.word(at)?;
+        let bases = self
+            .unplaced
+            .map_or(0, |r| r.bases_at(at.wrapping_sub(self.base)));
+        Some(held.wrapping_add(self.base.wrapping_mul(bases)))
     }
 
     /// The halfword at the even address `at`.
@@ -69,12 +110,12 @@ impl ModuleMemory {
             return None;
         }
         let o = self.offset(at, 2)?;
-        Some(u16::from_be_bytes(self.bytes()[o..o + 2].try_into().ok()?))
+        Some(u16::from_be_bytes(self.read(o)))
     }
 
     /// The byte at `at`.
     fn byte(&self, at: u32) -> Option<u8> {
-        self.offset(at, 1).map(|o| self.bytes()[o])
+        self.offset(at, 1).map(|o| self.read::<1>(o)[0])
     }
 
     /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the image; a text with no end

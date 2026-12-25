@@ -5,7 +5,6 @@
 
 mod entries;
 mod parse;
-mod staged;
 
 use super::module_tables::{ModuleMemory, TableAt};
 use super::source::Source;

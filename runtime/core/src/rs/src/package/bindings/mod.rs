@@ -32,6 +32,7 @@ use core::cell::RefCell;
 use core::ptr::NonNull;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, ModuleId, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::image::Head;
 use dkrt_abi::provider::Status;
 use dkrt_abi::ui_task::UiTask;
 use dkrt_sdk::E_CONTEXT;
@@ -72,21 +73,23 @@ pub(crate) unsafe fn admit<C: CoreApi>(
     logged(core, rec, held)
 }
 
-/// Would the tables of a file about to replace the module in record `rec` fit the limits (`Directory::fits`)? Asked before anything is taken down, over the file's
-/// unrelocated image of `len` bytes at `image` and the `EXPORTS` items of its header table. Nothing is held or changed; a refusal is logged as a load's is.
+/// Would `admit` take the tables of a file about to replace the module in record `rec`? Asked before anything is taken down, over the file's unplaced image
+/// (`ModuleBindings::parse_staged`, `Directory::admits`). Nothing is held or changed; a refusal is logged as a load's is.
 ///
 /// # Safety
-/// The `len` bytes at `image` are readable.
-pub(crate) unsafe fn room_for<C: CoreApi>(
+/// As `ModuleBindings::parse_staged`: the staged file at `file` with the header `head`.
+pub(crate) unsafe fn would_admit<C: CoreApi>(
     core: &C,
     rec: usize,
-    image: NonNull<u8>,
-    len: u32,
+    name: &[u8],
+    file: *const u8,
+    head: &Head,
     exports: &[u8],
 ) -> Result<(), Refusal> {
-    let totals = ModuleBindings::staged_totals(image, len, exports);
-    let room = with(|directory| directory.fits(rec, totals));
-    logged(core, rec, room)
+    let module = ModuleId(dkheader::name_hash_bytes(name));
+    let judged = ModuleBindings::parse_staged(module, file, head, exports)
+        .and_then(|b| with(|directory| directory.admits(rec, &b)));
+    logged(core, rec, judged)
 }
 
 /// `result`, with its refusal logged for the module in record `rec`.

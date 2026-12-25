@@ -49,21 +49,26 @@ impl Directory {
     /// of a target is made from it), or the modules of the other records and this one declare more actions or key bindings than the shortcuts hold (`[limits.max]` of
     /// sdk/decl; a binding counts whether or not it will work). Holding the same record again replaces what it held, which is live no longer.
     pub(crate) fn hold(&mut self, rec: usize, bindings: ModuleBindings) -> Result<(), Refusal> {
+        self.admits(rec, &bindings)?;
+        self.withdraw(rec);
+        self.held[rec] = Some(bindings);
+        Ok(())
+    }
+
+    /// Would `hold` take `bindings` in record `rec`? Asked by `hold` and by a reload's check before anything is taken down. What `rec` holds now is not counted against
+    /// them, as they replace it.
+    pub(crate) fn admits(&self, rec: usize, bindings: &ModuleBindings) -> Result<(), Refusal> {
         let clash = self.held.iter().enumerate().any(|(other, held)| {
             other != rec && held.is_some_and(|h| h.module() == bindings.module())
         });
         if clash {
             return Err(Refusal::of(Table::Module, None, Reason::IdClash));
         }
-        self.fits(rec, bindings.totals())?;
-        self.withdraw(rec);
-        self.held[rec] = Some(bindings);
-        Ok(())
+        self.fits(rec, bindings.totals())
     }
 
-    /// Room for a module with the totals `new` in record `rec`, beside what the other records hold: what `rec` holds now is not counted, as `new` replaces it. The one rule
-    /// of the limits, for the load (`hold`) and for a reload's check before anything is taken down.
-    pub(crate) fn fits(&self, rec: usize, new: Totals) -> Result<(), Refusal> {
+    /// Room for a module with the totals `new` in record `rec`, beside what the other records hold.
+    fn fits(&self, rec: usize, new: Totals) -> Result<(), Refusal> {
         let others = || {
             let held = self.held.iter().enumerate();
             held.filter_map(move |(other, h)| h.as_ref().filter(|_| other != rec))

@@ -366,18 +366,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             Err(_) => return E_NOT_FOUND,
         }
-        // the limits the shortcuts hold, judged now: the load would refuse a file past them when the old module is gone already
+        // the shortcut tables, judged now: the load would refuse damaged ones, or a file past the limits, when the old module is gone already
         let exports = new
             .items(dkheader::tag::EXPORTS)
             .map_or(&[][..], |(_, items)| items);
-        let room = crate::package::bindings::room_for(
+        let name = core::slice::from_raw_parts(c.f.add(H_NAME), cstr_len(c.f.add(H_NAME), 31));
+        let tables = crate::package::bindings::would_admit(
             &crate::package::core_api::REAL_CORE,
             rec,
-            core::ptr::NonNull::new_unchecked(c.f.add(c.head.image_off as usize) as *mut u8),
-            c.head.image_size,
+            name,
+            c.f,
+            &c.head,
             exports,
         );
-        if let Err(refusal) = room {
+        if let Err(refusal) = tables {
             self.refusal.set(RefusalDetail::new(
                 RULE_FILE,
                 k as u8,

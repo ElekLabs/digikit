@@ -1,7 +1,8 @@
-//! A reload's check and the limits the shortcuts hold for all modules together: a file past them is refused while the old module is still whole.
+//! A reload's check of the shortcut tables: a file whose tables are damaged, or that is past the limits the shortcuts hold for all modules together, is refused while the old
+//! module is still whole.
 use super::*;
 use crate::package::bindings;
-use crate::package::bindings::fixture::{action, key, lay_out, Act, Bind, BINDINGS, SIZE};
+use crate::package::bindings::fixture::{action, key, lay_out, Act, Bind, ACTIONS, BINDINGS, SIZE};
 use dkheader::{Pair, Table};
 use dkrt_abi::binding::{BindingRow, SourceKind};
 
@@ -16,7 +17,11 @@ fn tables(keys: u16) -> crate::package::bindings::fixture::Image {
 
 /// A module file named `a` with `tables(keys)` as its image: every pointer of the tables is relocated, as the packer records it.
 fn tabled_file(keys: u16) -> Vec<u8> {
-    let image = tables(keys);
+    file_of(tables(keys), keys, 0)
+}
+
+/// `tabled_file` of `image` (`tables(keys)`, damaged or not) with `bss` bytes after it.
+fn file_of(image: crate::package::bindings::fixture::Image, keys: u16, bss: u32) -> Vec<u8> {
     let mut pointers = vec![];
     let action = 0x100;
     for field in [4, 8, 24, 28] {
@@ -48,6 +53,7 @@ fn tabled_file(keys: u16) -> Vec<u8> {
     }
     dkheader::write_table(&table, &mut v[keys_off..]).unwrap();
     put(&mut v, dkheader::H_IMAGE_SIZE, SIZE);
+    put(&mut v, dkheader::H_BSS, bss);
     put(&mut v, dkheader::H_RELOC_OFF, reloc_off as u32);
     put(&mut v, dkheader::H_RELOC_N, pointers.len() as u32);
     put(&mut v, dkheader::H_IMPORT_OFF, keys_off as u32);
@@ -123,6 +129,53 @@ fn a_reload_past_the_shortcut_limits_is_refused_while_the_old_module_still_works
         );
         // the module's own 4 are not counted against the file that replaces them
         assert_eq!(check(&mut l, 4), OK);
+        bindings::reset();
+    }
+}
+
+#[test]
+fn a_reload_with_damaged_shortcut_tables_is_refused_while_the_old_module_still_works() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        bindings::reset();
+        let mut l = loader_of(Init::Ok, tabled_file(4));
+        l.reset_plan();
+        booted(&mut l, 0, PATH);
+        l.phase = Phase::Closed;
+        let before = (
+            keys(),
+            bindings::revision(),
+            records::module(0).base,
+            l.m.held(),
+        );
+        let check = |l: &mut Fake, at: u32, word: u32, bss| {
+            let mut image = tables(4);
+            image.put32(at, word);
+            l.m.files
+                .insert(PATH[..PATH.len() - 1].to_vec(), file_of(image, 4, bss));
+            l.reload_check(0, PATH.as_ptr())
+        };
+        // an action of another kind, a binding of an unknown source, a callback past the image
+        for (at, word) in [
+            (ACTIONS + 12, 2),
+            (BINDINGS + 8, 0x0900_0000),
+            (ACTIONS + 24, SIZE),
+        ] {
+            assert_eq!(check(&mut l, at, word, 0), E_FORMAT);
+        }
+        assert!(!l.m.log.iter().any(|e| matches!(e, Ev::Fini(..))));
+        assert_eq!(
+            (
+                keys(),
+                bindings::revision(),
+                records::module(0).base,
+                l.m.held()
+            ),
+            before
+        );
+        // what the placed image has and the file does not: a callback at its first byte, and a string in its bss
+        assert_eq!(check(&mut l, ACTIONS + 24, 0, 0), OK);
+        assert_eq!(check(&mut l, ACTIONS + 8, SIZE, 4), OK);
         bindings::reset();
     }
 }
