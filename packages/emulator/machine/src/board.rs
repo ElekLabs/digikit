@@ -596,7 +596,8 @@ impl Board {
         }
     }
 
-    /// One frame of the link model against the window, when there is one. A request the model cannot answer is the error.
+    /// One frame of the link model against the window, when there is one and its boot handshake is over (`MailboxPeer::take_wire`). A
+    /// request the model cannot answer is the error.
     pub fn run_peer_wire_model(&mut self) -> Result<(), String> {
         let Some((mut model, base)) = self.peer.as_mut().and_then(MailboxPeer::take_wire) else {
             return Ok(());
@@ -2725,6 +2726,7 @@ mod tests {
         assert!(!plain.peer().unwrap().frame_clock());
     }
 
+    /// A board in link mode, after the boot handshake (the model runs from there on).
     fn link_board() -> Board {
         use periph::peer_wire::{Geometry, PeerWireModel};
         let mut b = board(CompletionPolicy::Oracle);
@@ -2738,6 +2740,7 @@ mod tests {
             heap_bytes: 64_931_840,
         };
         b.use_peer_wire_model(PeerWireModel::new(geometry), 0x600);
+        b.peer_mut().unwrap().irq4_delivered = periph::peer::BOOT_IRQ4;
         b
     }
 
