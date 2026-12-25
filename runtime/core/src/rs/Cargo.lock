@@ -336,6 +336,7 @@ dependencies = [
 name = "dkrt-svc-samples-dks"
 version = "0.1.0"
 dependencies = [
+ "dkfw",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-svc-rt",

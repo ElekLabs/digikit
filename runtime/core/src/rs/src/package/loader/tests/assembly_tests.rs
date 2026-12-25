@@ -2333,7 +2333,8 @@ fn a_sample_pool_user_is_refused_when_the_image_has_no_sample_pool_adapter() {
         unsafe {
             let (mut l, plan) = planned(*dev, &image, &[&TRACK_SELECT], &SERVICES);
             // the search finds the file and cannot tell what the image lacks: the file fills a slot of the sample-pool adapter, the image has no such slot, so the file is refused at its activation (`E_FORMAT`) and the module then misses its service; the stand-in address of its optional imports plays no part
-            assert_eq!(plan.np, 1);
+            // samples.dks and the port file: the service calls the firmware (it marks the top view to be drawn again), so it is linked through the port
+            assert_eq!(plan.np, 2);
             let run = boot_run(&mut l, &plan, &[&TRACK_SELECT], false);
             assert_eq!(
                 records::module(PROVIDER_BASE).used,
