@@ -38,6 +38,11 @@ export default function LogPanel(props: LogPanelProps) {
   onCleanup(() => timers.forEach((t) => window.clearTimeout(t)));
 
   const visibleLog = createMemo(() => filterEntries(entries(), { source: logSource(), level: show() }));
+  const hidden = () => entries().length - visibleLog().length;
+  const showAll = () => {
+    setShow('debug');
+    setLogSource('all');
+  };
   const live = (origin: Origin) =>
     origin === 'emulator'
       ? followable(props.emulatorRunning(), props.follow.status().emulator)
@@ -113,9 +118,11 @@ export default function LogPanel(props: LogPanelProps) {
   const debugTitle = () => {
     const origin = levelTarget();
     const on = debugState();
-    if (!origin) return 'Choose Emulator or Device as Source to see the debug state.';
-    if (on === undefined) return `The ${origin} has not reported its debug state.`;
-    return on ? `Debug is on. The ${origin} keeps the log.` : `Debug is off. The ${origin} gives crash reports only.`;
+    if (!origin) return 'Choose Emulator or Device as Source to see the debug module state.';
+    if (on === undefined) return `The ${origin} has not reported its debug module state.`;
+    return on
+      ? `The debug module is on. The ${origin} keeps the log.`
+      : `The debug module is off. The ${origin} gives crash reports only.`;
   };
   // an origin that answers but has no debug module: the list says so
   const noDebugOrigin = () => {
@@ -196,7 +203,7 @@ export default function LogPanel(props: LogPanelProps) {
         </select>
         <label
           class="show-filter"
-          title="The least serious level of the app's entries to list. The card log has its own Level menu."
+          title="The least serious level of the app's entries to list. The card log has its own Record level menu."
         >
           Show:{' '}
           <select
@@ -235,10 +242,10 @@ export default function LogPanel(props: LogPanelProps) {
             'dbg-unknown': debugState() === undefined,
           }}
           role="status"
-          aria-label={`Debug ${debugState() === undefined ? 'unknown' : debugState() ? 'on' : 'off'}`}
+          aria-label={`Debug module ${debugState() === undefined ? 'unknown' : debugState() ? 'on' : 'off'}`}
           title={debugTitle()}
         >
-          {debugState() === false ? 'Debug off' : debugState() ? 'Debug on' : 'Debug'}{' '}
+          {debugState() === false ? 'Debug module off' : debugState() ? 'Debug module on' : 'Debug module'}{' '}
           <i class="debug-dot" aria-hidden="true" />
         </span>
         <button
@@ -286,6 +293,14 @@ export default function LogPanel(props: LogPanelProps) {
           Clear
         </button>
       </header>
+      <Show when={hidden() > 0}>
+        <p class="log-hidden">
+          {hidden()} {hidden() === 1 ? 'entry' : 'entries'} hidden by the filter
+          <button type="button" class="tb small" onClick={showAll}>
+            Show all
+          </button>
+        </p>
+      </Show>
       <ol
         class="log-list"
         ref={logList}
@@ -295,13 +310,13 @@ export default function LogPanel(props: LogPanelProps) {
         }}
       >
         <Show when={noDebugOrigin()}>
-          <li class="empty notice">Debug is off. Only crash reports show.</li>
+          <li class="empty notice">The debug module is off. Only crash reports show.</li>
         </Show>
         <For
           each={visibleLog()}
           fallback={
-            <Show when={!noDebugOrigin()}>
-              <li class="empty">{entries().length ? 'No entry matches the filter.' : 'Nothing logged yet.'}</li>
+            <Show when={!noDebugOrigin() && !entries().length}>
+              <li class="empty">Nothing logged yet.</li>
             </Show>
           }
         >

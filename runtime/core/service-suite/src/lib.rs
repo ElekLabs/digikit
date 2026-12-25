@@ -29,7 +29,9 @@ pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
 pub use service_cases::{case, cases, Case};
 pub use service_contract::{manifest_of, run_case, Applied};
-pub use service_fixture::{AbsentRows, Changed, Modules, OwnerGuard, ServiceFixture, Wiring};
+pub use service_fixture::{
+    AbsentRows, Changed, HeldPool, Modules, OwnerGuard, ServiceFixture, Wiring,
+};
 pub use service_hooks::Hooks;
 pub use service_manifest::{device_name, Limit, Pool, Record, ServiceManifest};
 pub use service_run::{row_kinds, ServiceRun};

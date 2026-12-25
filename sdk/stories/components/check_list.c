@@ -56,16 +56,16 @@ static void check_list_long(const dk_canvas *c)
 
 static const dk_story check_list_stories[] = {
     {"check-list-showcase", check_list_showcase, 0,
-     "the stock compact check list (the default): checked rows draw the mark, unchecked ones keep its indent",
+     "the popup check list: checked rows show the mark, and unchecked rows keep its indent",
      DK_STORY_PAGE},
     {"check-list-settings", check_list_settings, 0,
-     "digikit's choice, not the stock list: the check list in the settings bar style (82 columns, rounded), the second row selected (finding 207 section 2)",
-     DK_STORY_PAGE},
+     "a check list in the style of the settings list, the second row selected", DK_STORY_PAGE},
     {"check-list-all", check_list_all, 0,
-     "every row checked, the first selected: a dark mark on the lit bar", DK_STORY_PAGE},
-    {"check-list-none", check_list_none, 0, "no row checked: the indent only", DK_STORY_PAGE},
-    {"check-list-long", check_list_long, 0, "a text too long for the row is cut at the box's edge",
+     "all rows checked and the first selected: its mark is dark on the highlight", DK_STORY_PAGE},
+    {"check-list-none", check_list_none, 0, "no row is checked: each row keeps the indent",
      DK_STORY_PAGE},
+    {"check-list-long", check_list_long, 0,
+     "a text that is too long for the row is cut at the edge of the box", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_check_list(unsigned *count)

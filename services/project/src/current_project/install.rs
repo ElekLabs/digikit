@@ -1,7 +1,7 @@
 //! Installing an image: which modules' settings it changes, and the stock save's module list.
 use crate::bytes_equal::bytes_equal;
 use crate::current_project::*;
-use crate::dkp::{self, Image};
+use crate::dkp::{self, Image, Room};
 use crate::env::Env;
 
 /// Does the entry (`owner`, `key`, `value`) of one image read another value than with the image `other` current? A module reads the image's value, else the settings record's,
@@ -73,18 +73,6 @@ pub(super) fn differed_before<E: Env + ?Sized>(
 impl CurrentProject {
     // ---- bind and unbind (the tick) --------------------------------------------------------------------------------------------------
 
-    /// Is the live project still the one the image belongs to? True also when the firmware's live stamp cannot be read.
-    pub fn image_matches_live<E: Env + ?Sized>(&self, env: &E) -> bool {
-        match (self.live_stamp, env.slot_record(LIVE_MIRROR)) {
-            (Some(stamp), Some(mirror)) => stamp == mirror.stamp,
-            _ => true,
-        }
-    }
-
-    pub(super) fn remember_live_stamp<E: Env + ?Sized>(&mut self, env: &E) {
-        self.live_stamp = env.slot_record(LIVE_MIRROR).map(|mirror| mirror.stamp);
-    }
-
     /// The new project's image is in `frozen`: tell the runtime which modules' settings it changes, then it becomes the live image. A module sees the effective value of a key:
     /// the project's, else the settings record's. So a key differs between two images when both hold it with other values, or one holds it with a value other than the record's
     /// and the other does not hold it. (No current project before: the old image counts as empty.)
@@ -144,15 +132,15 @@ impl CurrentProject {
     }
 
     /// A stock save is about to write the image: its module list becomes the content modules that are loaded now (a list that differs counts as a change). An image that is too
-    /// full for the list keeps the list it has.
-    pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E) {
+    /// full for the list (within `room`) keeps the list it has.
+    pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E, room: Room) {
         let loaded = ModuleSet::of_loaded(env);
         if loaded.same_as_image(&self.live.0) {
             return;
         }
         let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
         let count = loaded.list(&mut list);
-        if dkp::set_modules(&mut self.live.0, &list[..count]).is_ok() {
+        if dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok() {
             self.note_change();
         }
     }

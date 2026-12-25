@@ -12,7 +12,7 @@ pub(crate) fn file_owned(
     let mut i = Box::new(Image::new());
     dkp::reset(&mut i.0, DEV, slot, &n16(name), stamp);
     for (o, k, v) in data {
-        dkp::put(&mut i.0, o, k, v).unwrap();
+        dkp::put(&mut i.0, dkp::Room::whole(), o, k, v).unwrap();
     }
     dkp::seal(&mut i.0, 1);
     let used = dkp::head_of(&i.0).used as usize;
@@ -117,8 +117,8 @@ fn a_key_only_one_project_holds_and_a_cleared_or_unloaded_project_count_too() {
     // no current project: every key reads the record again
     r.load(0x80);
     assert_eq!(changed(&mut r), ["test/c"]);
-    // clearing the current project empties its image the same way
-    r.load(6);
+    // clearing the current project empties its image the same way (a load gives the project a new live stamp)
+    r.load_as(6, b"TWO", 0x66);
     changed(&mut r);
     r.rec(6, b"NEW PROJECT", 2);
     r.hook_clear(6);

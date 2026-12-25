@@ -1,5 +1,6 @@
 import type { Node } from 'web-tree-sitter';
 import type { Callable, Param } from './callable.ts';
+import type { SignatureParts } from './format-signature.ts';
 
 const nameTypes = new Set(['identifier', 'field_identifier', 'type_identifier', 'primitive_type']);
 
@@ -67,4 +68,16 @@ export function callableOf(typeNode: Node | null, declarator: Node | null): Call
   const list =
     params.length === 1 && only !== undefined && only.name === undefined && only.type === 'void' ? [] : params;
   return { returnType: squash(`${typeNode?.text ?? 'int'}${' *'.repeat(stars)}`), params: list };
+}
+
+/** The parts of the declaration `node`, up to the offset `end` of its text, around the parameter list of `declarator`; none without a list. */
+export function signatureParts(node: Node, declarator: Node | null, end: number): SignatureParts | undefined {
+  const list = functionDeclarator(declarator)?.childForFieldName('parameters');
+  if (!list) return undefined;
+  const part = (from: number, to: number) => squash(node.text.slice(from, to));
+  return {
+    head: part(0, list.startIndex - node.startIndex),
+    params: list.namedChildren.filter((c) => c.type !== 'comment').map((c) => squash(c.text)),
+    tail: part(list.endIndex - node.startIndex, end).replace(/;$/, ''),
+  };
 }

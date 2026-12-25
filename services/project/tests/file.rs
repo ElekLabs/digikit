@@ -171,3 +171,71 @@ fn the_status_export_answers_from_the_published_copy_while_the_owner_is_inside_a
     // SAFETY: as above
     assert_eq!(unsafe { glue::dk_project_status() }, 0, "no service");
 }
+
+unsafe extern "C" fn part_nothing(_: *mut u8, _: u32) {}
+
+#[test]
+fn the_part_exports_take_the_calling_module_as_the_parts_owner_and_refuse_what_cannot_be_served() {
+    use dkrt_sdk::{E_BUSY, E_CONTEXT, E_FORMAT, E_NOT_FOUND, E_RANGE};
+    use std::sync::atomic::Ordering::SeqCst;
+    let _t = dkrt_test_support::contract::locked();
+    let map = dkrt_test_support::address_map::AddressMap::new();
+    let _space = map.install();
+    let mut out = core::ptr::null_mut::<u8>();
+    // SAFETY: the exports take the pointers this test gives
+    unsafe {
+        // no owner: the service is not running, so the part may call again
+        stubs::RUNNING.store(2, SeqCst);
+        assert_eq!(
+            glue::dk_project_part_register(3, Some(part_nothing), core::ptr::null_mut()),
+            E_BUSY
+        );
+        dk_svc_start().expect("start");
+        assert_eq!(
+            glue::dk_project_part_register(3, None, core::ptr::null_mut()),
+            E_FORMAT
+        );
+        assert_eq!(
+            glue::dk_project_part_register(2, Some(part_nothing), core::ptr::null_mut()),
+            dkrt_sdk::E_RANGE
+        );
+        assert_eq!(
+            glue::dk_project_part_register(300, Some(part_nothing), core::ptr::null_mut()),
+            E_RANGE
+        );
+        // outside module code nobody owns the callback
+        stubs::RUNNING.store(0, SeqCst);
+        assert_eq!(
+            glue::dk_project_part_register(3, Some(part_nothing), core::ptr::null_mut()),
+            E_CONTEXT
+        );
+        stubs::RUNNING.store(2, SeqCst);
+        assert_eq!(
+            glue::dk_project_part_register(3, Some(part_nothing), core::ptr::null_mut()),
+            0
+        );
+        assert_eq!(
+            glue::dk_project_part_register(4, Some(part_nothing), core::ptr::null_mut()),
+            E_BUSY
+        );
+        // a project is not current on the host: the window is off, and a null out is a range error
+        assert_eq!(
+            glue::dk_project_part_splice(3, 0, 0, 4, &mut out),
+            dkrt_sdk::proto::E_SET_OFF
+        );
+        assert_eq!(
+            glue::dk_project_part_splice(3, 0, 0, 4, core::ptr::null_mut()),
+            E_RANGE
+        );
+        let mut bytes = core::ptr::null::<u8>();
+        assert_eq!(
+            glue::dk_project_part_bytes(3, &mut bytes),
+            dkrt_sdk::proto::E_SET_OFF
+        );
+        assert_eq!(glue::dk_project_part_bytes(4, &mut bytes), E_NOT_FOUND);
+        // the tick fires nothing that is not due (the stub of the core does not run a callback)
+        glue::tick(core::ptr::null_mut());
+    }
+    stubs::RUNNING.store(0, SeqCst);
+    dk_svc_stop();
+}

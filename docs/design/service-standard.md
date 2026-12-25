@@ -97,7 +97,7 @@ A service that does not follow yet is listed with what is missing. **The list ca
 
 ## 6. The template
 
-`mise run module:new -- service NAME` gives a service that passes the checker and the suite as it is: the layout above, an owner with one part, a fixture with four small modules, and a README to fill in. The `digikit-service` skill describes the same thing.
+`mise run module:new -- service NAME` gives a service that passes the checker and the suite as it is: the layout above, an owner with its records and query parts, a fixture with two small modules and one that is refused, and a README to fill in ([service template](service-template.md)). The `digikit-service` skill describes the same thing.
 
 ## 7. Steps
 

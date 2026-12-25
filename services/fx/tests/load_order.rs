@@ -64,7 +64,7 @@ fn one_send(sel: u32, keys: fn() -> KeysCopy) -> Module {
 
 /// The order of the writes of a load, an unload and a refused load (`Fx::load_effect`, `Fx::unload_module`, `forget_row`). What a hook, the DSP or the firmware's lists read goes in the
 /// order of the code before the parts were split. A load publishes the kit hooks' defaults and ID, the page row and the list. An unload takes the pages out of the list first, then
-/// for each row: the page row, the kit hooks' ID and defaults (the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the link's live values of the row (the first `forget` is the loader's clear of the
+/// for each row: the page row (the kit hooks keep the parked row's ID and defaults; the parameter rows stay: the loader frees them at vacate, `PlatformTable::vacate_consumer`), the link's live values of the row (the first `forget` is the loader's clear of the
 /// DSP row, which runs before `detach`), then the send cell (its row, then the count of the send page). A refusal of the knob rows or of the send cell only gives the knob rows back.
 #[test]
 fn a_load_an_unload_and_a_refusal_write_in_one_order() {
@@ -78,7 +78,7 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     assert_eq!(trace(&l.core, n), ["defs", "ids", "page", "list"]);
     let n = at();
     l.unload(0);
-    let undo = ["list", "page", "ids", "defs", "forget"];
+    let undo = ["list", "page", "forget"];
     assert_eq!(trace(&l.core, n), [&["forget"], &undo[..]].concat());
     // a send effect adds the send cell between the rows and the link
     let n = at();
@@ -89,7 +89,7 @@ fn a_load_an_unload_and_a_refusal_write_in_one_order() {
     l.unload(0);
     assert_eq!(
         trace(&l.core, n),
-        ["forget", "list", "page", "ids", "defs", "forget", "send", "row", "list"]
+        ["forget", "list", "page", "forget", "send", "row", "list"]
     );
     // a knob row refused: the rows that were written go back, nothing else was taken
     let table = |first: u32| {

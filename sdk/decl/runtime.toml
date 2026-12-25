@@ -96,7 +96,7 @@ consts = [
 ]
 
 [load.status]       # result codes of `dkrt_load` and the boot-time selection (also the status of SELECT); never renumber
-E_NOT_FOUND = { code = -1, text = "no store, or no such file or module" }
+E_NOT_FOUND = { code = -1, text = "no store, file, module or other item with this name or number; or a call that works only in init came too late" }
 E_BAD_STORE = { code = -2, text = "store header or table check failed" }
 E_READ = { code = -3, text = "the firmware's block read failed" }
 E_SHA = { code = -4, text = "store file hash or .dkm sha256 does not match" }
@@ -107,9 +107,9 @@ E_NOMEM = { code = -8, text = "arena full" }
 E_INIT = { code = -9, text = "init returned non-zero" }
 E_LOADED = { code = -10, text = "a module of that name is loaded" }
 E_BUSY = { code = -12, text = "a task is still inside the module, or the store is in use, or a table row is not free (try again)" }
-E_TOO_BIG = { code = -13, text = "larger than the staging buffer" }
+E_TOO_BIG = { code = -13, text = "larger than the staging buffer, the given buffer or the path limit" }
 E_TABLE_FULL = { code = -14, text = "no free module record, or no free row in a platform table" }
-E_LOST = { code = -15, text = "the sample backing was lost and the reload failed" }
+E_LOST = { code = -15, text = "the sample backing was lost and the reload failed; or a file listing ended after 10 seconds without a poll" }
 E_POOL = { code = -16, text = "the sample pool is full" }
 E_CHANGED = { code = -17, text = "the data changed since it was read" }
 E_EXISTS = { code = -18, text = "the file exists already (dk_files_create does not overwrite), or the key has a row in the platform table" }
@@ -145,14 +145,14 @@ E_SEL_WRITE = { code = -42, text = "the firmware's block write failed" }
 E_CARD_BUSY = { code = -43, text = "a card transfer is in flight" }
 E_SAFE_MODE = { code = -44, text = "this boot is in safe mode: no module was loaded" }
 E_BOOT_ONLY = { code = -45, text = "the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load)" }
-E_RANGE = { code = -46, text = "a card write outside the store range" }
+E_RANGE = { code = -46, text = "a value is out of range, for example a card write outside the store, a track or a sink channel" }
 E_CARD_RO = { code = -47, text = "the card's store area is not ours and not blank" }
-E_CONTRACT = { code = -48, text = "the module needs another runtime version than this one (another major or minor, or a higher patch)" }
+E_CONTRACT = { code = -48, text = "an argument is wrong, or the module needs another runtime version than this one" }
 E_TABLE = { code = -49, text = "the runtime's tables failed their check" }
 E_MISSING = { code = -73, text = "the service is not in the image (the module that provides it is not loaded)" }
 E_SVC_ABI = { code = -81, text = "a service file was built for another runtime ABI (its header word H_SVC_ABI differs from the runtime's fingerprint)" }
 E_RELOAD_PLAYING = { code = -83, text = "reload refused: the sequencer plays or is paused (or the firmware's transport state cannot be read)" }
-E_RELOAD_MENUS = { code = -84, text = "reload refused: the module built menus of its own" }
+E_RELOAD_MENUS = { code = -84, text = "reload refused: the SETTINGS page of the module is open" }
 E_RELOAD_ROUTED = { code = -85, text = "reload refused: a service cannot give back the module's state now" }
 E_RELOAD_RETAINED = { code = -87, text = "reload refused: the DSP loader holds a module it could not release; restart the device" }
 E_MEMORY_DAMAGED = { code = -92, text = "the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts" }

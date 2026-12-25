@@ -1,52 +1,67 @@
-/* <dk/platform/bindings.h>: the default bindings of a module's actions, as const data. Hand-written. A binding says that a source controls a target.
-
-       const dk_binding_def dk_module_bindings[] = {
-           { .size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
-             .code.key = { .hold = DK_KEY_TRK, .press = DK_KEY_PAGE } },
-           { .size = sizeof(dk_binding_def), .target = "density", .source = DK_SOURCE_CC,
-             .code.midi = { .number = 20 } },
-       };
-       const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
-
-   `target` is the `id` of an action of the same module (<dk/platform/actions.h>); `patchkit pack` refuses a binding that names none. `source` is the kind of the controller and `code`
-   says which one:
-     DK_SOURCE_KEY   `code.key`: while `hold` is down, a press of `press` fires the target. `hold` is a logical key, or 0 for no hold; `press` is a logical key (<dk/shared/keys.h>) or a
-                     key group (`DK_KEYGROUP_TRACK`, the same header), whose keys the device decides.
-     DK_SOURCE_CC, DK_SOURCE_NRPN, DK_SOURCE_NOTE   `code.midi.number`: the control change (0 to 127), NRPN (0 to 16383) or note (0 to 127) number.
-   The table is device-neutral. A key source gives the module a hard need on the shortcuts service (patchkit writes it): the file loads the service for the module. A MIDI source gives no
-   need: it waits until a service that reads it is loaded. These are default bindings only: the user's changes replace the source, never the target. At most DK_MODULE_BINDINGS bindings. Write the count with `sizeof` as shown, as for the actions; `patchkit pack` refuses another number.
-   `size` is as for `dk_action_def`. It replaces `dk_module_key_bindings`, which `patchkit pack` refuses. */
+/**
+ * @file dk/platform/bindings.h
+ *
+ * A binding says which source controls an action of your module, such as a key combination.
+ *
+ * Declare your bindings in one constant table with the names `dk_module_bindings` and `dk_module_bindings_count`:
+ *
+ *   const dk_binding_def dk_module_bindings[] = {
+ *       { .size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
+ *         .code.key = { .hold = DK_KEY_TRK, .press = DK_KEY_PAGE } },
+ *       { .size = sizeof(dk_binding_def), .target = "density", .source = DK_SOURCE_CC,
+ *         .code.midi = { .number = 20 } },
+ *   };
+ *   const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
+ *
+ * Write the count with `sizeof`, as shown. The module packer refuses a count that does not agree with the table.
+ *
+ * These are default bindings. The user can change the source, but not the action (<dk/platform/actions.h>).
+ * A module with a key binding needs the shortcuts service. The device loads the service with your module.
+ * A MIDI binding needs no service. It does nothing until a service that reads MIDI is loaded.
+ *
+ * Limits: a module has at most DK_MODULE_BINDINGS bindings. */
 #ifndef DK_PLATFORM_BINDINGS_H
 #define DK_PLATFORM_BINDINGS_H
+/* For maintainers: `patchkit pack` refuses a binding that names no action, writes the hard need on the shortcuts service for a key source, and refuses `dk_module_key_bindings`, which this table replaced.
+   The layout is [limits.module_shortcuts] of sdk/decl. */
 #include <stddef.h>
 #include <stdint.h>
 #include <dk/shared/keys.h>
 #include <dk/shared/limits.h>
 
-enum { DK_SOURCE_KEY = 1, DK_SOURCE_CC = 2, DK_SOURCE_NRPN = 3, DK_SOURCE_NOTE = 4 };
+/** The kinds of source. */
+enum {
+    DK_SOURCE_KEY = 1,  /**< a key combination: `code.key` */
+    DK_SOURCE_CC = 2,   /**< a MIDI control change, 0 to 127: `code.midi` */
+    DK_SOURCE_NRPN = 3, /**< a MIDI NRPN, 0 to 16383: `code.midi` */
+    DK_SOURCE_NOTE = 4  /**< a MIDI note, 0 to 127: `code.midi` */
+};
 _Static_assert(DK_SOURCE_KEY == DK_BINDING_SOURCE_KEY, "binding source key");
 _Static_assert(DK_SOURCE_CC == DK_BINDING_SOURCE_CC, "binding source cc");
 _Static_assert(DK_SOURCE_NRPN == DK_BINDING_SOURCE_NRPN, "binding source nrpn");
 _Static_assert(DK_SOURCE_NOTE == DK_BINDING_SOURCE_NOTE, "binding source note");
 
+/** One default binding of an action. */
 typedef struct dk_binding_def {
-    uint32_t size;      /* sizeof(dk_binding_def) */
-    const char *target; /* the id of the action the source controls */
-    uint8_t source;     /* DK_SOURCE_* */
-    uint8_t reserved[3];
+    uint32_t size;       /**< `sizeof(dk_binding_def)` */
+    const char *target;  /**< the `id` of an action of the same module */
+    uint8_t source;      /**< a `DK_SOURCE_*` value */
+    uint8_t reserved[3]; /**< 0 */
     union {
         struct {
-            uint16_t hold;  /* the logical key to hold, 0 for none */
-            uint16_t press; /* a logical key or a key group */
-        } key;
+            uint16_t
+                hold; /**< the key to hold, a `DK_KEY_*` value of <dk/shared/keys.h>, or 0 for no key */
+            uint16_t
+                press; /**< the key to press, or a key group such as DK_KEYGROUP_TRACK; the device says which keys are in a group */
+        } key;         /**< a key source */
         struct {
-            uint16_t number; /* the CC, NRPN or note number */
-            uint16_t unused;
-        } midi;
-    } code;
+            uint16_t number; /**< the CC, NRPN or note number */
+            uint16_t unused; /**< 0 */
+        } midi;              /**< a MIDI source */
+    } code;                  /**< the source code, as `source` says */
 } dk_binding_def;
 
-/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`); see <dk/platform/actions.h>. */
+/* The layout of the struct is fixed: the module packer reads the table. The check runs only on the device build. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_binding_def) == DK_BINDING_DEF_BYTES, "dk_binding_def size");
 _Static_assert(offsetof(dk_binding_def, size) == 0, "dk_binding_def.size");
@@ -60,7 +75,7 @@ _Static_assert(offsetof(dk_binding_def, code.midi.number) == DK_BINDING_DEF_NUMB
                "dk_binding_def.code.midi.number");
 #endif
 
-/* The standard exported names of a module that has bindings. */
+/** The names that a module with bindings defines. */
 extern const dk_binding_def dk_module_bindings[];
 extern const uint32_t dk_module_bindings_count;
 #endif

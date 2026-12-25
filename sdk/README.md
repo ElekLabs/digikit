@@ -21,7 +21,7 @@ and the device profiles (`devices/*.toml`).
 | `include/dk/runtime/` | The runtime surface: `query.h` (the query table of a workbench page) and `wire.h` (protobuf wire helpers of its codecs), with the generated imports of the runtime in `gen/`. | yes |
 | `src/` | Compiled SDK sources, in the folders of `include/dk/`: `chooser/chooser.c`, `sample/picker.c`, `settings/field.c`, `settings/page.c`. The packer builds them into one SDK library and links the functions a module calls (`--gc-sections` drops the rest); a module does not list them in its `module.toml`. | yes |
 | `dsp/` | SHARC+ code by concept (`osc/`, `filter/`, `dynamics/`, `delay/`, `util/`, `sample/`). See [dsp/README.md](dsp/README.md). `dsp/contract/` is on the SHARC+ include path and holds the call convention (`call.inc`), the includes generated from `sdk/decl` (`dk_fx.inc`, `dk_machine.inc`, `dk_sample_pool.inc`) and the hand-written `dk_trace.inc` (see Tracing). | yes |
-| `templates/` | Module templates for `mise run module:new`: `machine/`, `fx/`, `tool/`. | yes |
+| `templates/` | Module templates for `mise run module:new`: `machine/`, `fx/`, `tool/`, `lfo-shape/`, `service/`. | yes |
 | `tests/` | Host C tests, in the folders of `include/dk/` (`sdk:test-host`). | yes |
 | `../runtime/core/vectors/` | Fit and settings expected results shared by the Rust, Python and web tests. They belong to the runtime, not to the SDK. | no |
 

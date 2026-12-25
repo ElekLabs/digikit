@@ -40,6 +40,6 @@ export const addEntry = (state: LogState, input: LogInput, at: number): LogState
 
 export const clearEntries = (state: LogState): LogState => ({ entries: [], nextId: state.nextId });
 
-/** Errors logged after the entry `seenId` (the last one on screen when the drawer was open): the badge of the Log button. */
+/** Errors logged after the entry `seenId` (the last one on screen when the drawer was open): the error count of the status bar. */
 export const unseenErrors = (entries: LogEntry[], seenId: number): number =>
   entries.filter((e) => e.level === 'error' && e.id > seenId).length;

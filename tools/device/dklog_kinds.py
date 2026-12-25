@@ -73,7 +73,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
         ("sector", "sectors", "class_kind", "refused_writes", "refused_erases"),
     ),
     59: ("PROJECT_LOADED", ("slot", "bytes", "modules", "counter", "-")),
-    60: ("PROJECT_SAVED", ("slot", "bytes", "counter", "result", "-")),
+    60: ("PROJECT_SAVED", ("slot", "bytes", "counter", "result", "ms")),
     61: ("PROJECT_IGNORED", ("slot", "reason", "status", "-", "-")),
     62: ("PROJECT_DEFERRED", ("slot", "status", "seconds", "-", "-")),
     63: ("PROJECT_MODULE", ("slot", "what", "status", "index", "id_hash")),
@@ -97,7 +97,8 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     81: ("JOB_NO_EXECUTOR", ("executor", "-", "-", "-", "-")),
     82: ("RESTART_SETTLED", ("outcome", "reason", "seq", "version", "rsr")),
     83: ("VIEWPORT_REFUSED", ("cause", "call", "-", "-", "-")),
-    84: ("BINDINGS_REFUSED", ("module", "table", "entry", "reason", "limit")),
+    84: ("FX_PART", ("reason", "detail", "-", "-", "-")),
+    85: ("BINDINGS_REFUSED", ("module", "table", "entry", "reason", "limit")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

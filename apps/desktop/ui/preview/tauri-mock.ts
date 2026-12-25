@@ -89,6 +89,11 @@ export async function invoke<T>(
     case 'app_set_icon':
     case 'app_log_ready':
       return undefined as T;
+    case 'dsp_quality_modules':
+      return [{ id: 'acme/send-effect', name: 'Send Effect' }] as T;
+    case 'dsp_quality_reports':
+    case 'dsp_target_scenarios':
+      return [] as T;
     case 'remote_audio_inputs':
       return [{ id: 'audio-input', name: remotePort }] as T;
     case 'remote_audio_start':
@@ -122,8 +127,8 @@ export async function invoke<T>(
     case 'workbench_menu_set':
       // the native menu: a browser has none, so the spec is accepted and nothing is drawn
       return undefined as T;
-    case 'assets_building':
-      return false as T;
+    case 'asset_status':
+      return { app: { state: 'ready' }, compiler: { state: 'ready' } } as T;
     case 'app_edition':
       return { listsRepoModules: true } as T;
     case 'dkprof_wasm':

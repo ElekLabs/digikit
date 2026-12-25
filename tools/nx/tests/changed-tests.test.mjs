@@ -47,6 +47,18 @@ describe('test:changed device plan', () => {
     );
   });
 
+  it('prints no command from 10 device runs up, across the joined launches too', () => {
+    const planOf = (count) => {
+      const targets = Array.from({ length: count }, (_, i) => `test-device--t${i}--dn2`);
+      const nodes = [{ name: 'p', config: {}, targets }];
+      return planLines(devicePlan({ pairs: targets.map(pair), primary: 'dn2', projects: nodes, facts }));
+    };
+    expect(planOf(9).join('\n')).toContain('pnpm nx:pilot run-many');
+    const many = planOf(10).join('\n');
+    expect(many).not.toContain('nx:pilot');
+    expect(many).toContain('10 device runs: they run once at the end with `mise run test:all`');
+  });
+
   it('prints no merge line when the gate adds nothing', () => {
     const lines = planLines(devicePlan({ pairs: [x], primary: 'dn2', projects: projects(), facts }));
     expect(lines.join('\n')).not.toMatch(/at merge/);

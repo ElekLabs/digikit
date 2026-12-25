@@ -42,6 +42,7 @@
         "{projectRoot}/cli/**/*",
         "{workspaceRoot}/sdk/stories/**/*",
         "{workspaceRoot}/sdk/include/dk/ui/**/*",
+        "{workspaceRoot}/services/machines/src/native_page/canvas.rs",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*"
       ],

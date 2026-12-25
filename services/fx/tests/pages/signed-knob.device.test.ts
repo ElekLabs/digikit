@@ -41,7 +41,7 @@ for (const device of DEVICES) {
       requireAudible: false,
     });
 
-    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a kit round trip restores both', async () => {
+    test('a turn of the signed knob reaches the row, MIX ends at its limits, and a loaded kit gets the defaults', async () => {
       const { fixture, plan, profile, artifacts, slots } = context;
       let runtime = fixture.runtime;
       const row = async () => (await rows(runtime.session, plan, slots))[0]!;
@@ -135,9 +135,11 @@ for (const device of DEVICES) {
       const upRaw = await kit.raw(0);
       const loaded = await ui.loadKit(2, 'gbp');
       record(artifacts, 'gbp-load-observations', loaded);
-      expect([await kit.raw(0), await kit.raw(7)]).toEqual(saved);
+      // a kit file holds no module values and the project was not saved: the loaded kit gets the defaults, not the values it was saved with
+      expect([await kit.raw(0), await kit.raw(7)]).toEqual([0x4000, 0x7f00]);
+      expect(saved[0]).not.toBe(0x4000);
       expect(upRaw).not.toBe(saved[0]);
-      expect(await words()).toEqual([bits(bias.down!), bits(1)]);
+      expect(await words()).toEqual([0, bits(1)]);
       await ui.fxPage(3);
       await runtime.ui.wait({ ms: 300, why: NO_PAGE_STATE });
       await shot(runtime.session, artifacts, 'gbp-page-loaded');

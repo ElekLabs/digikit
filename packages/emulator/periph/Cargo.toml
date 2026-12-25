@@ -7,8 +7,8 @@ edition = "2024"
 publish = false
 description = "MCF5441x timer/INTC peripheral models (PIT, DTIM, INTC), plus a DT2MMIO trace reader and replay harness for checking them against the Python emulator, which was removed (see tag unicorn-reference-final)."
 
-# The models themselves (this file's default target) are std-only, no
-# dependencies, so they build for wasm32. The trace reader/replay binary
+# The models themselves (this file's default target) are std-only and take only
+# `dkheader` (the packed voice's header, no_std), so they build for wasm32. The trace reader/replay binary
 # needs zlib (the trace body) and JSON (the header and STATE/MARK blobs);
 # both are gated behind the `trace` feature so a wasm32 build of the models
 # never pulls them in: `cargo build --target wasm32-unknown-unknown
@@ -18,6 +18,7 @@ default = ["trace"]
 trace = ["dep:flate2", "dep:serde", "dep:serde_json"]
 
 [dependencies]
+dkheader = { path = "../../dkheader" }
 flate2 = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }

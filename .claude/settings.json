@@ -1,4 +1,12 @@
 {
+  "permissions": {
+    "ask": [
+      "Bash(*gate.mjs*--wide*)",
+      "Bash(*test:all*--wide*)",
+      "Bash(*test-subset*--wide*)",
+      "Bash(*test:subset*--wide*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

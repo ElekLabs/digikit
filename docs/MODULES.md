@@ -109,7 +109,7 @@ Today the `runtime`, `samples`, `machines` and `fx` imports resolve to code in t
 
 ### Registry: built (R7 to R11, R12-1) and planned (R12)
 
-R7 is built: one generated table of record kinds, resources and services (crates in `services`); `dk_record_add` for generic kinds; the header table with the R12 entries; a boot planner that returns one verdict for each module of the selection before anything loads; declare-check-commit for services ([runtime-and-services.md](plans/runtime-and-services.md) 4.1). What is planned: R12 packages the service crates as `.dks` files. The layers, the three interfaces and the rule that services do not call each other are in [ARCHITECTURE.md](ARCHITECTURE.md). The design:
+R7 is built: one generated table of record kinds, resources and services (crates in `services`); `dk_record_add` for generic kinds; the header table with the R12 entries; a boot planner that returns one verdict for each module of the selection before anything loads; declare-check-commit for services ([runtime-and-services.md](plans/runtime-and-services.md) 4.1). What is planned: R12 packages the service crates as `.dks` files. The layers, the three interfaces and the rule for a service that uses another (only through its declared, versioned calls and as a hard need, never its state, hooks or statics; the first case is `fx` using the record part of the `project` service) are in [ARCHITECTURE.md](ARCHITECTURE.md) and [the extensibility plan](plans/extensible-architecture.md) section 4.6. The design:
 
 - A service declares its name, record kinds, resources, exports and hook table. The runtime fills a registry during boot planning, before any module code runs. There is no run-time registration call.
 - A service loads only when a selected module needs it. Load order follows dependencies.
@@ -325,12 +325,12 @@ Who owns what: the SDK has no device code. Adapters and device profiles carry th
 
 ## Install with services from the command line
 
-`wb transfer` (`mise run transfer`) runs the Transfer pane's install and delete through the same TypeScript (`packages/workbench-core/src/modules/dktransfer.ts`), over the NodeHost. It needs `apps/web/public/patchkit.wasm` (`mise run wasm:patchkit`), the packed modules in `out/modules/<device>/` (or `--library DIR`, for example `dist/modules` after `nx run <id>:pack`) and the unbound services in `dist/modules/<device>/` (the task packs them first). For a device it needs the `dkmidi` bridge (`mise run dkmidi:build`); `--emu` drives the running emulator of `--run-dir DIR` (default `out/native/run`, `mise run emu:serve`) instead.
+`wb transfer` (`mise run transfer`) runs the Transfer pane's install and delete through the same TypeScript (`packages/workbench-core/src/modules/dktransfer.ts`), over the NodeHost. It needs `apps/web/public/patchkit.wasm` (`mise run wasm:patchkit`), the packed modules in `out/modules/<device>/` (or `--library DIR`, for example `dist/modules` after `nx run <id>:pack`) and the unbound services in `dist/modules/<device>/` (the task packs them first). For a device it needs the `dkmidi` bridge (`mise run dkmidi:build`); `--emu` drives the running emulator of `--run-dir DIR` (default `out/native/run`, `mise run emu:serve -- --free`) instead. Every command needs one of `--port` and `--emu`: it can delete files and restart, so it never takes a default port.
 
 ```text
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] install ID... [--stock STOCK.syx] [--restart] [--library DIR] [--format text]
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] restart
-mise run transfer -- [--port SUB | --emu [--run-dir DIR]] delete PATH...
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) install ID... [--stock STOCK.syx] [--restart] [--library DIR] [--format text]
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) restart
+mise run transfer -- (--port SUB | --emu [--run-dir DIR]) delete PATH...
 ```
 
 `install` resolves the services each module needs (transitively), uploads the port file of the device's firmware (the one whose FW item equals the device's `fw_id`) and the services as built, in dependency order, and then the modules, and skips files whose hash is on the card. The stock firmware is `--stock`, by default the one the tests use for the device (`stockImage` in `packages/test-support/src/firmware-inputs.ts`: DT2 1.17, DN2 1.12 in `$DIGI_FIRMWARE_DIR` or `firmware/`). A module whose service or port file cannot be found is named and skipped; the others install. `--restart` then selects exactly the installed modules, restarts the device, waits for the boot and exits 1 when MODULES does not list one of them (the last event is `{"event":"loaded","loaded":[...],"missing":[...]}`). `delete` takes the services that no remaining module needs along with the deleted modules, and keeps the others. Output: one JSON event per line, or the pane's text with `--format text`.

@@ -1,31 +1,34 @@
-/* <dk/platform/actions.h>: what a module offers to input, as const data. Hand-written.
-
-   A module declares its actions in one const table under a standard name, the way it exports `dk_module`:
-
-       static void open_page(void *arg, uint32_t index);
-
-       const dk_action_def dk_module_actions[] = {
-           { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
-             .kind = DK_ACTION_TRIGGER, .on = open_page },
-       };
-       const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
-
-   Write the count in this form, so it cannot differ from the table: `patchkit pack` checks the count times the stride against the size of the table symbol and refuses a module whose count is another number.
-
-   `patchkit pack` reads the table from the built module (no code runs) and lists the table and its count as exports of the module (not header data); an input service, such as the shortcuts service, reads the table and the
-   callbacks from the loaded module. An action creates no service need: a module with actions and no key bindings needs no input service. How a key triggers an action is
-   <dk/platform/bindings.h>.
-
-   `id` is lower-case letters, digits, `-` and `_`, unique in the module (at most DK_MODULE_ACTIONS actions); `label` is 1 to 23 printable characters. Every action is a trigger: it has `on` and may have `off`. An action has no value: a value is a parameter (docs/plans/extensible-architecture.md 4.4). The three `reserved` fields are 0 or NULL; `patchkit pack` and the loader refuse another value. The callbacks run in the UI task, short, no waiting. `index` is 0 for a single key and 0 to n-1 for a key group. `arg` is passed to every callback.
-   `size` is the byte size of the entry and the stride of the array; a later version appends fields and a reader uses what `size` covers: an entry built before `scope` (40 bytes) has none and is global.
-
-   A scoped action: `.scope = page_id` names a page of this module by its view `id`. Declare the id once, as a constant, and use it in both places, so a typo cannot make a shortcut that never fires:
-   `static const char page_id[] = "mantra-page";` then `.id = page_id` in the `dk_ui_view_desc` and `.scope = page_id` in the action. Its key bindings fire only for a chord that started while that page was open and on top
-   (no stock screen, dialog or overlay over it) and whose focused control has no chord for the press (`dk_ui_view_set_chords` of <dk/platform/ui.h>); a page's binding may take the keys of a global one and wins
-   while its page is on top. A modal page lets no page or global binding fire. The scope is decided when the chord starts, at its first key (the hold key): a stock view that the held key itself pushes (TRK, FUNC)
-   does not cover the page for the chord, and a page that opens while the key is held does not take it over. Nothing is activated or dropped when the page opens or closes. The page must have an `input` callback. */
+/**
+ * @file dk/platform/actions.h
+ *
+ * An action is something that a key can trigger in your module, such as to open a page.
+ *
+ * Declare your actions in one constant table with the names `dk_module_actions` and `dk_module_actions_count`:
+ *
+ *   static void open_page(void *arg, uint32_t index);
+ *
+ *   const dk_action_def dk_module_actions[] = {
+ *       { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
+ *         .kind = DK_ACTION_TRIGGER, .on = open_page },
+ *   };
+ *   const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
+ *
+ * Write the count with `sizeof`, as shown. The module packer refuses a count that does not agree with the table.
+ *
+ * The keys of an action are in <dk/platform/bindings.h>. A module with actions but no key bindings needs no other module.
+ * Each action is a trigger. A value is a parameter, not an action.
+ * The callbacks run in the UI task. They must be short and must not wait.
+ *
+ * A page action: set `scope` to the `id` of a view of your module (`dk_ui_view_desc.id`). Use one constant for both, so that the names always agree.
+ * Its key bindings work only when that page is open and on top at the first key of the combination. A page binding can use the same keys as a global one, and it wins on its page.
+ * They do not work when the focused control of the page uses the key (`dk_ui_view_set_chords`, <dk/platform/ui.h>), or when a window is over the page. The page must have an `input` function.
+ *
+ * Limits: a module has at most DK_MODULE_ACTIONS actions. */
 #ifndef DK_PLATFORM_ACTIONS_H
 #define DK_PLATFORM_ACTIONS_H
+/* For maintainers: `patchkit pack` reads the table from the built module (no code runs) and lists the table and its count as exports, not header data; an input service (shortcuts) reads them from the loaded module.
+   The scope is decided at the chord's first key (the hold key): a stock view that the held key pushes (TRK, FUNC) does not cover the page for the chord, and a page opened while the key is held does not take it over.
+   A modal page lets no page or global binding fire. An entry without `scope` is 40 bytes (V1) and global. */
 #include <stddef.h>
 #include <stdint.h>
 #include <dk/shared/limits.h>
@@ -33,25 +36,29 @@
 enum { DK_ACTION_TRIGGER = 1 };
 _Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger");
 
+/** Runs a trigger action, at the press or at the release.
+    @param arg the `arg` of the action
+    @param index 0 for one key, or the position of the key in its key group, from 0 */
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
 
+/** One action of a module. */
 typedef struct dk_action_def {
-    uint32_t size;             /* sizeof(dk_action_def) */
-    const char *id;            /* the action's name */
-    const char *label;         /* the text a list shows */
-    uint32_t kind;             /* DK_ACTION_TRIGGER */
-    uint32_t reserved_a;       /* 0 */
-    uint32_t reserved_b;       /* 0 */
-    dk_action_trigger_fn *on;  /* runs on the press */
-    dk_action_trigger_fn *off; /* runs on the release (NULL: none) */
-    void *reserved_c;          /* NULL */
-    void *arg;                 /* given to every callback (NULL: none) */
+    uint32_t size; /**< `sizeof(dk_action_def)` */
     const char *
-        scope; /* NULL: a global action; else the `id` of a page this module opens (`dk_ui_view_desc.id`): the action's key bindings fire only while that page is on top. Since runtime 0.20.1 */
+        id; /**< the name: lower-case letters, digits, "-" and "_", different for each action of the module */
+    const char *label;         /**< the text that a list shows, 1 to 23 printable characters */
+    uint32_t kind;             /**< DK_ACTION_TRIGGER */
+    uint32_t reserved_a;       /**< 0 */
+    uint32_t reserved_b;       /**< 0 */
+    dk_action_trigger_fn *on;  /**< runs at the press */
+    dk_action_trigger_fn *off; /**< runs at the release, or NULL */
+    void *reserved_c;          /**< NULL */
+    void *arg;                 /**< given to each callback, or NULL */
+    const char *
+        scope; /**< NULL for a global action, or the `id` of a page of your module. Since runtime 0.20.1 */
 } dk_action_def;
 
-/* The layout patchkit reads the table by (`[limits.module_shortcuts]` of sdk/decl: the same numbers, generated into <dk/shared/limits.h> and into `dkrt_sdk::shortcuts`). The ColdFire has 4-byte pointers; a
-   host build with wider ones does not check. */
+/* The layout of the struct is fixed: the module packer reads the table. The check runs only on the device build. */
 #if UINTPTR_MAX == 0xffffffffu
 _Static_assert(sizeof(dk_action_def) == DK_ACTION_DEF_BYTES, "dk_action_def size");
 _Static_assert(offsetof(dk_action_def, size) == 0, "dk_action_def.size");
@@ -70,7 +77,7 @@ _Static_assert(offsetof(dk_action_def, arg) == DK_ACTION_DEF_ARG, "dk_action_def
 _Static_assert(offsetof(dk_action_def, scope) == DK_ACTION_DEF_SCOPE, "dk_action_def.scope");
 #endif
 
-/* The standard exported names of a module that has actions. */
+/** The names that a module with actions defines. */
 extern const dk_action_def dk_module_actions[];
 extern const uint32_t dk_module_actions_count;
 #endif

@@ -8,7 +8,7 @@
 //!
 //! Nothing here names a buffer, a state machine or a helper of the current layout, so the tests hold when store, writer and routes move into other files.
 //! The route table `dkrt_test_support::routes` is the one answer to "who serves this root"; `the_writer_routes_agree_with_the_route_table` here, the
-//! adapter's check in `storage_adapter.rs` and the samples service's check in `services/samples/src/tracks.rs` each hold one decider to it.
+//! adapter's check in `storage_adapter.rs` and the samples service's check in `services/samples/src/pool/tracks.rs` each hold one decider to it.
 //!
 //! Not covered: the DT2 firmware file system's directory listing and the +Drive adapter's own behaviour (the device tests and the adapter's tests have them).
 use crate::fake_platform::FakePlatform;

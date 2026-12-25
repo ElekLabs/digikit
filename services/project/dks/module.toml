@@ -1,7 +1,7 @@
 [module]
 id = "core/services/project"
 # the version the file provides (PROVIDES), on the scale of the imports' `since`: dk_project_current and dk_project_status are since 0.11.0 of sdk/sdk.toml, dk_project_list and dk_project_get since 0.13.5, dk_project_settings and dk_project_read since 0.13.6
-version = "0.13.7"
+version = "0.13.8"
 name = "project service"
 category = "core"
 role = "service"
@@ -30,6 +30,10 @@ name = "cf.project.hook.slot_set"
 entry = "project_hook_slot"
 
 [[hook]]
+name = "cf.project.hook.save_entry"
+entry = "project_hook_start"
+
+[[hook]]
 name = "cf.project.hook.save_exit"
 entry = "project_hook_save"
 
@@ -55,10 +59,13 @@ place = "cf.expansion"
 [object.externs]
 project_t_slot = "hook.cf.project.hook.slot_set.tail"
 project_t_save = "hook.cf.project.hook.save_exit.tail"
+project_t_start = "hook.cf.project.hook.save_entry.tail"
 project_t_clear_one = "hook.cf.project.hook.clear_one_exit.tail"
 project_t_clear_many = "hook.cf.project.hook.clear_many_exit.tail"
 project_t_paste = "hook.cf.project.hook.paste_exit.tail"
 # The firmware's slot byte (ports/fw/project.toml `cf.project.value.slot_byte`), read once at the start by `firmware_slot` of `src/glue.rs`.
 project_slot_byte = "cf.project.value.slot_byte"
+# The variable that holds the Project singleton (ports/fw/project.toml `cf.project.value.project_ptr`): the setter and the save hooks read the live stamp and name through it (`project_data` of `src/hooks.s`).
+project_project_ptr = "cf.project.value.project_ptr"
 # The offset of the first slot record in the firmware's MmcFs (ports/fw/project.toml `cf.project.value.rec_base`: a number, not an address), read by `firmware_listing` of `src/glue/firmware_project.rs`.
 project_rec_base = "cf.project.value.rec_base"

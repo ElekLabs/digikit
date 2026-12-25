@@ -35,10 +35,10 @@ static void choice_icon_clamp(const dk_canvas *c)
 
 static const dk_story choice_icon_stories[] = {
     {"choice-icon-showcase", choice_icon_showcase, 0,
-     "a discrete parameter shows the icon of its selected option: LFO shapes above, wave shapes below",
+     "the icon of the selected option: LFO shapes at the top, wave shapes at the bottom",
      DK_STORY_PAGE},
     {"choice-icon-clamp", choice_icon_clamp, 0,
-     "an index past the last option clamps to it; no options draw nothing", DK_STORY_PAGE},
+     "a number past the last option shows the last option; no options draw nothing", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_choice_icon(unsigned *count)

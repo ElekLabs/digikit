@@ -36,12 +36,6 @@ impl<'a> CarryOut<'a> {
         self.bytes(&v.to_be_bytes());
     }
 
-    /// A flag, then the value when there is one.
-    pub(crate) fn opt_u32(&mut self, v: Option<u32>) {
-        self.u8(v.is_some() as u8);
-        self.u32(v.unwrap_or(0));
-    }
-
     /// A deadline of a clock that restarts in the new copy: the ms left from `now` (0 when due, at most `DEADLINE_MAX_MS`), see `CarryIn::deadline`.
     pub(crate) fn deadline(&mut self, now: u32, at: u32) {
         let left = at.wrapping_sub(now) as i32;

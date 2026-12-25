@@ -469,8 +469,8 @@ fn the_restore_starts_three_passes_after_the_pass_that_installed_the_data() {
     }
     let installed = installed.expect("the data was installed");
     assert_eq!(
-        installed, 2,
-        "the hook is taken and the listing starts in pass 0"
+        installed, 1,
+        "the hook is taken and the listing starts in pass 0; the data is read and installed in pass 1"
     );
     assert_eq!(started, Some(installed + 3));
 }

@@ -97,6 +97,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
   const { state } = app;
   const behind = state.busy();
   if (behind) {
+    app.backend.stopRead();
     state.queueJob({ group: 'target', what, behind, start: () => void runTransfer(app, what, f) });
     return;
   }
