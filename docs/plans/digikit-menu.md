@@ -239,7 +239,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 
 ## 5. A/B and wrapper retirement
 
-The A/B is over: the stock list is gone (#1531), so `menu-ab.mjs` no longer has two sides to compare.
+The A/B is over: the stock list is gone (#1531), and the tool that compared the two lists is removed.
 
 Same content and the same key script on the emulator, stock MODULES list against ours, both shown in `ui-demo`. LOOK: pixel diff plus geometry (row y, text x, panel edges); the expected differences are deliberate (tall block, filter bar, scrolling names). BEHAVIOUR: action and selection traces for YES toggle, RIGHT panel, NO with pending, refusals.
 
