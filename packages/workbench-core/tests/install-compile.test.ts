@@ -56,6 +56,15 @@ test('during the compile the device is read, and the card is written only after 
   expect(session.put).toHaveBeenCalledOnce();
 });
 
+test('the events say compile, then connecting, then upload', async () => {
+  const { app, compiled } = setup();
+  const events: string[] = [];
+  const install = app.backend.install(['a/x'], (e) => events.push(e.event));
+  compiled();
+  await install;
+  expect(events.filter((e) => ['build', 'compiled', 'upload'].includes(e))).toEqual(['build', 'compiled', 'upload']);
+});
+
 test('a target that changes during the compile gets nothing written', async () => {
   const { app, session, read, compiled } = setup();
   const install = app.backend.install(['a/x'], () => {});

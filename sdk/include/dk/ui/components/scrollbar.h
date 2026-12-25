@@ -1,30 +1,31 @@
-/* <dk/ui/components/scrollbar.h>: a vertical scroll bar of the lists, as the stock firmware draws it (finding 203 section 5 [V]). It fills the height of the box it is given, `style->width`
-   (stock 5) columns wide from its left edge: the strip is cleared, the inner columns are a dithered track (a checkerboard, the first inner column lit on the rows an even number above the
-   bottom), and the thumb is a rectangle of the full width, cleared and outlined. `offset` is the first visible row, `visible` the rows that fit and `count` the rows in all. Nothing is
-   drawn when `count` is not above `visible` (nothing to scroll), or the box is lower than `style->min_height` (stock 3). With `style->when_fits` a list that fits is drawn as the preset browser draws it (finding 210):
-   the thumb is the whole strip, outlined, when `count` equals `visible`; with fewer rows it runs off the bottom, so it has no bottom edge. The thumb is `visible / count` of the strip and sits at `offset /
-   count`, both rounded half up, with no minimum: a thumb that rounds to 0 rows draws 2, one of 1 row draws 1; an `offset` past the last page uses the last one. The box is the bar strip of
-   `dk_layout_list_area` (<dk/ui/layout/list_area.h>). */
+/**
+ * @file dk/ui/components/scrollbar.h
+ * A scroll bar is the vertical bar beside a list that shows which part of the list you see.
+ *
+ * Use it when a list has more rows than the screen shows. Give `dk_scrollbar_draw` its box, the first visible row, the number of visible rows and the number of rows. The box is usually the bar strip of `dk_layout_list_area`.
+ */
 #ifndef DK_UI_COMPONENTS_SCROLLBAR_H
 #define DK_UI_COMPONENTS_SCROLLBAR_H
+/* For maintainers: the stock scroll bar is finding 203 section 5 and finding 210. The drawing is in runtime/apps/ui-components/src/scrollbar.c, in the system package. */
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/scrollbar.h>
 
-/** The size of the first version of `dk_scrollbar_style`: the least `size` a style may have. Never changes. */
+/** The smallest `size` that a `dk_scrollbar_style` can have. It never changes. */
 enum { DK_SCROLLBAR_STYLE_SIZE_V1 = 16 };
 
-/** The measurements inside a scroll bar. Plain data: copy the stock value, change a field, pass it. It crosses into the system package, so `size` comes first (the growth rule is on `dk_param_row_style`). */
+/** The measurements of a scroll bar. Get the stock values with `dk_scrollbar_style_stock`, change the fields that you need, and give the struct to `dk_scrollbar_draw`. */
 typedef struct dk_scrollbar_style {
-    uint32_t size;      /**< bytes of this struct, written by `dk_scrollbar_style_stock` */
-    int32_t width;      /**< columns of the bar, from the left of the box */
-    int32_t min_height; /**< a box lower than this draws nothing */
+    uint32_t
+        size; /**< the size of this struct in bytes; `dk_scrollbar_style_stock` sets it; do not change it */
+    int32_t width;      /**< the width of the bar, from the left of the box */
+    int32_t min_height; /**< a box with fewer rows than this draws nothing */
     int32_t
-        when_fits; /**< nonzero: a list that fits still draws its bar, the thumb as tall as the strip (the preset browser); 0 draws nothing then (the menus) */
+        when_fits; /**< not 0: a list that fits also shows a bar, with a thumb as tall as the bar; 0: it shows none */
 } dk_scrollbar_style;
 
 /**
- * The stock style, from <dk/ui/metrics/scrollbar.h>.
- * @return the stock measurements
+ * Returns the style of the stock menu scroll bar, 5 columns wide.
+ * @return the style
  */
 static inline dk_scrollbar_style dk_scrollbar_style_stock(void)
 {
@@ -34,8 +35,8 @@ static inline dk_scrollbar_style dk_scrollbar_style_stock(void)
 }
 
 /**
- * The stock style of the sample, machine and mod destination lists: a strip of 4 columns (two of dithered track), from <dk/ui/metrics/scrollbar.h>.
- * @return the stock measurements
+ * Returns the style of the narrow stock scroll bar, 4 columns wide, of the sample, machine and mod destination lists.
+ * @return the style
  */
 static inline dk_scrollbar_style dk_scrollbar_style_stock_narrow(void)
 {
@@ -45,12 +46,13 @@ static inline dk_scrollbar_style dk_scrollbar_style_stock_narrow(void)
 }
 
 /**
- * Draws the scroll bar in `c`, which is its box. An import of the system package.
- * @param c the box; NULL or a canvas without the calls draws nothing
- * @param offset the first visible row; past the last page it uses the last one
- * @param visible the rows that fit
- * @param count the rows in all
- * @param style the measurements, made by `dk_scrollbar_style_stock`; NULL for the stock style
+ * Draws the scroll bar in the box `c`, over the full height. When the list fits (`count` is not above `visible`), it draws nothing, unless `style->when_fits` is set.
+ * @param c the box; the call draws nothing when `c` is NULL or has no `fill_rect` or `frame_rect` call
+ * @param offset the first visible row; a value after the last page counts as the last page
+ * @param visible the number of rows that fit on the screen
+ * @param count the number of rows of the list
+ * @param style the measurements; NULL for the stock style. When `style->size` is too small, the call logs a warning and draws nothing
+ * @since runtime 0.20.4
  */
 void dk_scrollbar_draw(const dk_canvas *c, uint32_t offset, uint32_t visible, uint32_t count,
                        const dk_scrollbar_style *style);

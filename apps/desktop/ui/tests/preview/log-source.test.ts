@@ -12,14 +12,13 @@ afterAll(() => preview?.stop());
 // the Source value of a module the emulator has loaded (originKey in src/log/log-core.ts); which modules the fake host's card loads varies
 const EMULATOR_MODULE_PREFIX = 'emulator:mod:';
 const SOURCE = byRole('combobox', 'Source', { within: byTestId('log-drawer') });
-const LOG_BUTTON = byRole('button', 'Log', { within: byTestId('status-bar') });
+const DOCK_BUTTON = byRole('button', 'Instruments');
 
 test('the Source menu keeps its options and goes from transfer back to All', async () => {
   const p = await preview.newPage();
   await p.openClean('page=emulator');
   await p.workspaceOpen();
-  await p.click(LOG_BUTTON);
-  await p.click(LOG_BUTTON);
+  await p.click(DOCK_BUTTON);
   await p.until(`${SOURCE}`);
   const header = () => p.eval<string>(`${byTestId('log-count')}.textContent`);
   const value = () => p.eval<string>(`${SOURCE}.value`);

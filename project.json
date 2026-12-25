@@ -101,8 +101,10 @@
       "cache": true,
       "inputs": [
         "{workspaceRoot}/tools/lint/arch-rules.mjs",
+        "{workspaceRoot}/tools/lint/new-python.mjs",
         "{workspaceRoot}/tools/lint/ratchet.mjs",
         "{workspaceRoot}/tools/lint/arch/**/*",
+        "{workspaceRoot}/tools/**/*.py",
         "{workspaceRoot}/config/arch-rules-baseline.json",
         "{workspaceRoot}/Cargo.toml",
         "{workspaceRoot}/**/Cargo.toml",

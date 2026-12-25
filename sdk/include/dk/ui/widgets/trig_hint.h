@@ -1,23 +1,27 @@
-/* <dk/ui/widgets/trig_hint.h>: the footer hint of the screens that take the TRIG keys, as the stock draws it (finding 211 [D]; nine stock views use the same text): the text "TRG 1-16" (the last key is the caller's: a Syntakt screen for 12 tracks says "TRG 1-12") and,
-   to its right, a small picture of the trig pad, a 4 x 2 grid of 2 x 2 pixel squares at a pitch of 3 (the pad's two rows of keys). It sits at fixed columns of the box it is given
-   (<dk/ui/metrics/track_grid.h>), the box being the screen, so the stock footer is not centred. Display only. */
+/**
+ * @file dk/ui/widgets/trig_hint.h
+ * The TRIG hint is the line at the bottom of a screen that says which TRIG keys you can use. It shows "TRG 1-16" and a small picture of the keys.
+ *
+ * Use it on a screen where the TRIG keys do something. Give `dk_trig_hint_draw` the box of the whole screen and the last key. It stands at a fixed place, not in the centre.
+ */
 #ifndef DK_UI_WIDGETS_TRIG_HINT_H
 #define DK_UI_WIDGETS_TRIG_HINT_H
+/* For maintainers: the stock hint is finding 211; nine stock views use the same text. The numbers are in <dk/ui/metrics/track_grid.h>. */
 #include <dk/platform/canvas.h>
 #include <stdint.h>
 #include <dk/ui/metrics/track_grid.h>
 
-/** The measurements of the hint. Plain data: copy the stock value, change a field, pass it. */
+/** The measurements of the TRIG hint. Get the stock values with `dk_trig_hint_style_stock`, change the fields that you need, and give the struct to `dk_trig_hint_draw`. */
 typedef struct dk_trig_hint_style {
-    int32_t text_x; /**< the text's left column */
-    int32_t text_y; /**< the text's top row */
-    int32_t pad_x;  /**< the pad's left column */
-    int32_t pad_y;  /**< the pad's top row */
+    int32_t text_x; /**< the left column of the text */
+    int32_t text_y; /**< the top row of the text */
+    int32_t pad_x;  /**< the left column of the picture of the keys */
+    int32_t pad_y;  /**< the top row of the picture of the keys */
 } dk_trig_hint_style;
 
 /**
- * The stock style, from <dk/ui/metrics/track_grid.h>.
- * @return the stock measurements
+ * Returns the style of the stock hint.
+ * @return the style
  */
 static inline dk_trig_hint_style dk_trig_hint_style_stock(void)
 {
@@ -26,9 +30,9 @@ static inline dk_trig_hint_style dk_trig_hint_style_stock(void)
 }
 
 /**
- * Draws the hint in `c`.
- * @param c the box the style's columns and rows are in; NULL or a canvas without `fill_rect` and `text` draws nothing
- * @param keys the last TRIG key the text names, 1 to 16; any other value is 16
+ * Draws the hint in the box `c`.
+ * @param c the box of the screen; the call draws nothing when `c` is NULL or has no `fill_rect` or `text` call
+ * @param keys the last TRIG key that the text names, 1 to 16; another value counts as 16
  * @param style the measurements; NULL for the stock style
  */
 static inline void dk_trig_hint_draw(const dk_canvas *c, uint32_t keys,

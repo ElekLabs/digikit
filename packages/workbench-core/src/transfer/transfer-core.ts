@@ -237,6 +237,8 @@ export function eventText(e: TransferEvent): string {
       return `Installing ${s(e.modules)} on ${e.device}`;
     case 'build':
       return `Compiling ${e.id}`;
+    case 'compiled':
+      return 'Compiled, connecting to the device…';
     case 'compile-failed':
       return `${e.id} did not compile and was not installed:\n${String(e.log)}`;
     case 'upload':

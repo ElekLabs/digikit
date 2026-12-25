@@ -1,20 +1,48 @@
-/* Per-module stereo sample pool (16 entries; docs/design/sample-api-1.5.md). A pool entry holds one PCM16 sample, mono or stereo, in
-   planar form; the runtime owns the memory and the module never sees a device
-   address, a slot or a pool. */
+/**
+ * @file dk/sample/pool.h
+ *
+ * The sample pool holds up to 16 samples of one module, mono or stereo 16-bit, that the voices of a machine play.
+ *
+ * Use it for a sampler machine. Call `dk_sample_pool_open` in `init` to get the pool handle. Then load a file into an index with `dk_sample_pool_add` or `dk_sample_pool_set`.
+ * Call these functions in `init` or in the UI task. The index is also the record number that the DSP reads, so your machine selects a sample with a parameter.
+ * The runtime owns the sample memory. A host that plays mono (Syntakt) mixes a stereo file to mono, and `channels` is then 1.
+ *
+ * The status of an index is `DK_SAMPLE_UNUSED`, `QUEUED`, `LOADING`, `READY`, `UNAVAILABLE`, or a negative `DK_SAMPLE_E_*` error. An error stays until you add the file again or clear the index.
+ * `UNAVAILABLE` means that the device has fewer entries than this index. An index that is not `READY` makes no sound.
+ *
+ * An index never moves: `dk_sample_pool_clear` leaves a hole, so a value in a saved sound or a parameter lock keeps its meaning.
+ * `dk_sample_pool_add` uses the first unused index, and `DK_SAMPLE_E_POOL` means that the pool is full. A file that is in the pool already keeps its index.
+ * `dk_sample_pool_set` replaces the sample at an index, and returns `DK_SAMPLE_E_CONTRACT` for an index of 16 or more.
+ *
+ * A path is relative to the sample root, as the file list of <dk/platform/files.h> gives it (for example "KICKS/K1").
+ * `dk_sample_pool_path` returns it for each index that is not unused. When the buffer is too small, it returns `DK_SAMPLE_E_SEL_PATH` and does not write.
+ *
+ * `dk_sample_pool_free` returns the largest free block in mono frames. A stereo sample needs two times its length in one block, so the total free space can be larger.
+ * It returns `DK_SAMPLE_E_BUSY` when the answer is not there yet: call it again in a later tick.
+ *
+ * The pool is not saved. Save your paths in your settings, or use <dk/sample/picker.h>, which does this.
+ *
+ * Limits: a runtime without sample memory refuses `dk_sample_pool_add` and `dk_sample_pool_set` with `DK_SAMPLE_E_CONTRACT`.
+ * On the Digitakt II and Digitone II, at most 2 loaded modules can have a sample pool. A third one does not load.
+ */
 #ifndef DK_SAMPLE_POOL_H
 #define DK_SAMPLE_POOL_H
+/* For maintainers: design in docs/design/sample-api-1.5.md. The pool has no project code: the settings overlay and the module reload give each project its own list.
+   `dk_sample_pool_add` also accepts a Digitakt II path that starts with '/' (an older form). The word offsets DK_SAMPLE_POOL_W_* and DK_SAMPLE_POOL_ENTRY_WORDS come from sdk.toml [sample]
+   (<dk/sample/gen/sample.h>); sdk/dsp/contract/dk_sample_pool.inc has the same numbers. The per-entry control set that the runtime and sdk/dsp/sample/bank.inc share is DK_SAMPLE_POOL_CTL_WORDS words.
+   Base addresses of DDR PCM use the NW32 alias (finding 99); PCM format: finding 87. */
 #include <dk/core/status.h>
 #include <dk/sample/gen/sample.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/* The states of an entry. */
+/** The states of an entry. */
 #define DK_SAMPLE_UNUSED 0
 #define DK_SAMPLE_QUEUED 1
 #define DK_SAMPLE_LOADING 2
 #define DK_SAMPLE_READY 3
-#define DK_SAMPLE_UNAVAILABLE 4 /* the active backing has fewer entries */
-/* The sample errors are the runtime status codes of <dk/core/status.h>. */
+#define DK_SAMPLE_UNAVAILABLE 4 /**< the device has fewer entries than this index */
+/** The sample errors are the runtime status codes of <dk/core/status.h>. */
 #define DK_SAMPLE_E_NOT_FOUND DK_E_NOT_FOUND
 #define DK_SAMPLE_E_READ DK_E_READ
 #define DK_SAMPLE_E_SHA DK_E_SHA
@@ -22,39 +50,36 @@
 #define DK_SAMPLE_E_NOMEM DK_E_NOMEM
 #define DK_SAMPLE_E_LOADED DK_E_LOADED
 #define DK_SAMPLE_E_BUSY DK_E_BUSY
-#define DK_SAMPLE_E_TOO_BIG DK_E_TOO_BIG
+#define DK_SAMPLE_E_TOO_BIG DK_E_TOO_BIG /**< the sample does not fit the live pool */
 #define DK_SAMPLE_E_NO_DSP DK_E_NO_DSP
 #define DK_SAMPLE_E_DSP_XFER DK_E_DSP_XFER
-#define DK_SAMPLE_E_SEL_PATH DK_E_SEL_PATH
+#define DK_SAMPLE_E_SEL_PATH                                                                       \
+    DK_E_SEL_PATH /**< a bad path, or `dk_sample_pool_path`: the buffer is too small */
 #define DK_SAMPLE_E_CONTRACT DK_E_CONTRACT
 
-/* States are DK_SAMPLE_UNUSED/QUEUED/LOADING/READY/UNAVAILABLE (0..4); errors are negative.
-   Reused errors: NOT_FOUND -1, READ -3, FORMAT -5, TOO_BIG -13, CONTRACT -48.
-   In this family TOO_BIG means "does not fit the live pool". */
-#define DK_SAMPLE_E_LOST                                                                           \
-    DK_E_LOST /* the backing was lost (DT2 stock reset) and the reload failed */
-#define DK_SAMPLE_E_POOL DK_E_POOL       /* the pool is full */
-#define DK_SAMPLE_E_CHANGED DK_E_CHANGED /* the file differs from the selection snapshot */
-/* DK_SAMPLE_E_SEL_PATH also means: sample_pool_path: buf too small. */
+#define DK_SAMPLE_E_LOST DK_E_LOST       /**< the sample memory was reset and the reload failed */
+#define DK_SAMPLE_E_POOL DK_E_POOL       /**< the pool is full */
+#define DK_SAMPLE_E_CHANGED DK_E_CHANGED /**< the file differs from the selection snapshot */
 
-/* One record per pool entry in the module's DSP data, eight normal words, the runtime
-   writes and the module reads. `ready` is published last. `token` is nonzero,
-   changes on every load and never wraps or repeats.
-
-   The read rule (a peer voice host, <dk/host/sample_store.h>): A voice that reads sample PCM from its pool table reads `ready` and `token` of its record again before every read of the PCM (once per block at least) and never reads from a base it latched in an earlier block without that check; a record that is not ready, or whose token is not the one the voice started with, ends the voice without a read. The host relies on it: it hides a cleared or replaced entry at once (ready 0, the next epoch's token) and releases or reuses the space without waiting for any voice. (shot.s on SHARC reads the record at every block.) */
+/**
+ * The record of one pool index in the DSP data of your module. The runtime writes it, and your DSP code reads it.
+ *
+ * A voice must read `ready` and `token` again before each read of the sample data, at least one time in each block.
+ * When `ready` is not 1, or `token` is not the value at the start of the voice, stop the voice without a read.
+ * The runtime uses the memory of a cleared or replaced sample again at once.
+ */
 typedef struct dk_sample_pool_entry {
-    uint32_t ready;    /* 0 or 1 */
-    uint32_t token;    /* the identity of the loaded sample */
-    uint32_t frames;   /* the length in frames */
-    uint32_t rate;     /* Hz */
-    uint32_t channels; /* 1 or 2 */
-    uint32_t fmt;      /* DK_SAMPLE_POOL_FMT_PCM16 */
+    uint32_t ready;    /**< 1 when the sample can be read, else 0; the runtime writes it last */
+    uint32_t token;    /**< the identity of the loaded sample: not 0, and new on each load */
+    uint32_t frames;   /**< the length in frames */
+    uint32_t rate;     /**< Hz */
+    uint32_t channels; /**< 1 or 2 */
+    uint32_t fmt;      /**< DK_SAMPLE_POOL_FMT_PCM16 */
     uint32_t
-        base_l; /* DSP normal-word address of plane L; DDR PCM uses the NW32 alias 0x10000000 + (phys - 0x80000000) / 4 (finding 99) */
-    uint32_t base_r; /* plane R, same form; == base_l when channels == 1 */
+        base_l; /**< the address of the left channel: a DSP normal-word address on a SHARC+ device, a byte address in a peer voice */
+    uint32_t
+        base_r; /**< the address of the right channel, as `base_l`; equal to `base_l` for a mono sample */
 } dk_sample_pool_entry;
-/* The word offsets DK_SAMPLE_POOL_W_* and DK_SAMPLE_POOL_ENTRY_WORDS come from sdk.toml [sample] (<dk/sample/gen/sample.h>); the assembly
-   include dsp/contract/dk_sample_pool.inc has the same numbers. These checks tie the struct to them. */
 _Static_assert(sizeof(dk_sample_pool_entry) == DK_SAMPLE_POOL_ENTRY_WORDS * 4u,
                "dk_sample_pool_entry layout");
 _Static_assert(offsetof(dk_sample_pool_entry, ready) == DK_SAMPLE_POOL_W_READY * 4u,
@@ -73,67 +98,34 @@ _Static_assert(offsetof(dk_sample_pool_entry, base_l) == DK_SAMPLE_POOL_W_BASE_L
                "dk_sample_pool_entry.base_l");
 _Static_assert(offsetof(dk_sample_pool_entry, base_r) == DK_SAMPLE_POOL_W_BASE_R * 4u,
                "dk_sample_pool_entry.base_r");
-#define DK_SAMPLE_POOL_FMT_PCM16 1u /* packed PCM16 (finding 87); float is not offered */
+#define DK_SAMPLE_POOL_FMT_PCM16 1u /**< 16-bit PCM; the only format */
 
-/* The per-entry control set the runtime and the bank macros of sdk/dsp/sample/bank.inc
-   share: DK_SAMPLE_POOL_CTL_WORDS words per entry (sdk.toml [sample], <dk/sample/gen/sample.h>). Offsets in words. */
-
-/* Result of dk_sample_pool_info, 16 bytes, READY entries only. */
+/** What `dk_sample_pool_info` writes (16 bytes). It works for a `READY` index only. */
 typedef struct dk_sample_info {
-    uint32_t frames;   /* the length in frames */
-    uint32_t rate;     /* Hz */
-    uint32_t channels; /* 1 or 2 */
-    uint32_t token;    /* the token of the entry */
+    uint32_t frames, /**< the length in frames */
+        rate,        /**< Hz */
+        channels,    /**< 1 or 2 */
+        token;       /**< the token of the sample; give it to the peak functions */
 } dk_sample_info;
 _Static_assert(sizeof(dk_sample_info) == 16, "dk_sample_info layout");
 
-/* Peaks: immutable READY-token overview, built during loading. The caller
-   supplies DK_SAMPLE_PEAK_BINS native-endian int16 min/max pairs (2048 bytes);
-   success returns 1..DK_SAMPLE_PEAK_BINS bins,
-   each covering ceil(info.frames/512) frames. Both channels contribute, extrema
-   include zero. dk_sample_pool_peaks(p,index,info.token,out,sizeof out) rejects a
-   stale token or non-READY entry without touching out. Peaks may be unavailable
-   even while the sample stays READY/playable. No PCM scan or IO occurs.
-   UI task only. */
+/**
+ * One minimum and maximum pair of the sample overview.
+ *
+ * `dk_sample_pool_peaks` writes up to `DK_SAMPLE_PEAK_BINS` pairs: give it a buffer of 2048 bytes and the token of the sample. It returns the number of pairs.
+ * Each pair covers `frames / 512` frames, rounded up, of both channels, and includes zero.
+ * It returns an error and does not write when the token is old or the index is not ready. `DK_SAMPLE_E_CHANGED` can also mean that the overview is not ready yet: call again.
+ * A ready sample can have no overview.
+ *
+ * `dk_sample_pool_peaks_window` writes `columns` pairs for the frames `first` to `first + frames - 1`. The runtime computes them in the background.
+ * It returns `columns` when the buffer has them, 0 while it works, or a negative error. After 0, call again from your draw function with the same arguments.
+ * `columns` is 1 to `DK_SAMPLE_WINDOW_MAX`, the buffer holds `columns * 4` bytes on a 2-byte boundary, and `frames` is at least 1.
+ * All modules share one window: a call with other arguments, also from another module, replaces it. The frames must be inside the sample, else `DK_E_RANGE`.
+ * Call both functions from the UI task.
+ */
 typedef struct dk_sample_peak {
-    int16_t min; /* the lowest sample of the bin or column */
-    int16_t max; /* the highest sample of the bin or column */
+    int16_t min, /**< the lowest sample of the bin or column */
+        max;     /**< the highest sample of the bin or column */
 } dk_sample_peak;
 
-/* Peak window: dk_sample_pool_peaks_window(p, index, token, first, frames, columns, out, capacity) gives min/max pairs (dk_sample_peak) of
-   `columns` equal parts of the frames [first, first + frames) of a READY entry. The runtime reads the PCM in the background. It returns
-   `columns` when out is filled, 0 while the window is computed (call again from the draw callback with the same arguments), or a
-   negative error. A call with other arguments replaces a pending window; one window is kept per module. columns is 1..DK_SAMPLE_WINDOW_MAX
-   and capacity is at least columns * 4 bytes. UI task only. */
-
-/* The imports (<dk/platform/samples.h>, <dk/shared/imports.h>): `dk_sample_pool_open(ctx, &pool)` in `init` gives the handle `p` of the module's one pool of
-   up to DK_SAMPLE_POOL_ENTRIES (16) entries; the entry index is the record index the DSP reads (a machine picks it with a parameter, for example SHOT's SMP):
-     int32_t dk_sample_pool_add(p, const char *path);            the pool index 0..15, or a negative error
-     int32_t dk_sample_pool_set(p, index, const char *path);     0 or error: load into that index, replacing what was there
-     int32_t dk_sample_pool_clear(p, index);                     0 or error; index >= 16: E_CONTRACT
-     int32_t dk_sample_pool_status(p, index);                    sticky errors until the entry is added again or cleared
-     int32_t dk_sample_pool_info(p, index, void *out);           out is a dk_sample_info
-     int32_t dk_sample_pool_path(p, index, char *buf, uint32_t cap);   length, or error
-     int32_t dk_sample_pool_free(p);                             the largest run a load could be given now, in mono frames, or DK_SAMPLE_E_BUSY (ask again), or an error
-     int32_t dk_sample_pool_peaks(p, index, token, void *out, uint32_t capacity);   bins, or error
-   free (since samples 0.8.4) is the largest contiguous run of pool memory, in mono frames; a stereo sample needs twice its frames in one run, and the placement is first fit, so
-   the free space in total can be larger than the run. It claims nothing and changes no state. On the card backing it answers at once; on a backing in a peer CPU the host
-   answers within a frame or two and the call returns DK_SAMPLE_E_BUSY until then. UI task only.
-   set loads the file into the given index (a filled entry is replaced in place, the old file is released; a file another entry holds is
-   shared); index >= 16: E_CONTRACT. add returns the first UNUSED index. A file that is already in the pool (the same path) returns its index and loads nothing; if that
-   entry has a sticky error, the add selects it again. Indexes are stable: clear leaves a hole and never moves another entry, so a value
-   saved in a sound or a p-lock keeps its meaning. A full pool returns DK_SAMPLE_E_POOL. An entry that is not READY (UNUSED, QUEUED,
-   LOADING, an error) is silent in the DSP: note_on is denied and the voice ends. The pool has no project code: a module that
-   keeps its list in its settings (the sample picker, <dk/sample/picker.h>) gets the list of the current project through the settings overlay, and a project
-   change reloads the module, whose init sets the list again. Calls are legal from init and service/UI callbacks. A runtime image without a sample backing returns
-   DK_SAMPLE_E_CONTRACT from dk_sample_pool_add.
-
-   Paths. dk_sample_pool_add takes the root-relative path of a DK_FILES_SAMPLES listing
-   row, as <dk/platform/files.h> gives it ("KICKS/K1", no leading slash); the runtime adds the device's
-   root. A DT2 path that already starts with '/' (an older form) is accepted as it is.
-   dk_sample_pool_path returns the path of an entry in the root-relative form, in
-   every state but UNUSED (E_NOT_FOUND): it is what a UI shows after the module
-   loaded its list again (after a project change reloaded it). It copies the NUL-terminated path into buf and returns its length
-   without the NUL; if length + 1 > cap it returns DK_SAMPLE_E_SEL_PATH and leaves buf alone.
-   */
 #endif

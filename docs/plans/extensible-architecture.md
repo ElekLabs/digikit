@@ -683,11 +683,12 @@ A change to one idea should touch one place, plus what is generated from it. The
 ### Where it stands (2026-12-25)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
-- **Ready or nearly:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half: built, the inside of the pool follows #1347).
-- **Being built:** 3b `machines`: steps 1 to 4 of 6 built (the machine contract of step 4 moved to the parameter table), then a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
+- **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
+- **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
-- **Not started:** 3c, 3e, the nine general tests of T3, S8, Phases 4 to 7.
+- **Agreed:** 3c (module limits), S8 (service template) and the owners of `machines` (machines owners). Their design files are not on main yet.
+- **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
 
@@ -811,11 +812,11 @@ Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md
 
 *Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
 
-**PR 3c, every limit in the ledger**
+**PR 3c, shared limits in the ledger**
 
-After mantra-freeze and page-scopes merge, which hold `sequencer` and `shortcuts`.
+Design agreed with Em on 2026-12-25: module limits (`docs/design/module-limits.md`, not on main yet). The ledger takes a limit that all modules share, that is a plain count and that the module's file states. Track claims in `sequencer` and the 16 sample entries of each module stay with their owners.
 
-1. Declare pools for track claims in `sequencer`, binding slots in `shortcuts` and pool entries in `samples`, and claim from them.
+1. Declare pools for sample clients in `samples`, then for key bindings and actions in `shortcuts` (after that service's open PRs). The packer states what a module takes.
 2. Add the checks in 4.13 for pools and for a load that fails at each step. Fix what that test finds.
 3. Take over the open capacity work in [extensibility](extensibility.md) Phase 3: what the menu and the workbench show.
 
@@ -888,7 +889,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 ### Features: after Phase 3
 
-**The goal of this plan is the architecture, not the features** (Em, 2026-12-25). Phase 3 is finished first: `machines` and `samples`, the parameter table, one way to read and set any parameter (3e), every limit in the ledger (3c), and the service template (S8). Nothing of Phases 4 to 6 is pulled forward, even where it could be built without them.
+**The goal of this plan is the architecture, not the features** (Em, 2026-12-25). Phase 3 is finished first: `machines` and `samples`, the parameter table, one way to read and set any parameter (3e), every shared limit in the ledger (3c), and the service template (S8). Nothing of Phases 4 to 6 is pulled forward, even where it could be built without them.
 
 Each feature after that is a test of the architecture. It is chosen for what it proves, not for what it adds, and in this order (the phase numbers are kept, because other documents use them):
 
