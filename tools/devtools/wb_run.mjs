@@ -167,8 +167,8 @@ export async function runModule(
       if (notInstalled(result).length) {
         const { refused, conflicts } = result;
         stage = 'notInstalled';
-        const why = refused?.length ? refusedText(refused[0]) : 'could not be installed';
-        return stop('refused', conflicts?.length ? conflictText(conflicts) : `${id} ${why}`);
+        const reason = refused?.length ? refusedText(refused[0]) : 'could not be installed';
+        return stop('refused', conflicts?.length ? conflictText(conflicts) : `${id} ${reason}`);
       }
     }
     await session.select(state.selection);
