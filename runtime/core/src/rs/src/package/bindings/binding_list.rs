@@ -4,7 +4,7 @@
 //! defaults, so a reader that lets the first of clashing keys win gives them to the user. Both halves are in load order.
 
 use super::saved_bindings::Unreadable;
-use super::user_bindings::{Sources, UserBindings};
+use super::user_bindings::{ModuleChanges, Sources, UserBindings};
 use crate::package::settings::{DeviceRecord, ProjectLayer};
 use dkrt_abi::binding::{layer, BindingRow, SourceKind, TargetId};
 use dkrt_abi::settings_scope::Scope;
@@ -31,43 +31,60 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
     }
 
     /// Copy the bindings whose source is of `kind` into `out`, starting at the `from`th of that kind: how many were copied (fewer than `out.len()` at the end). Each row says the module
-    /// that owns it and the layer that decided it.
+    /// that owns it and the layer that decided it. Read from the start, every value of a loaded module that is not the form of any version (it reads as unchanged) is given to
+    /// `damaged`, with its scope and version byte.
     pub(crate) unsafe fn rows(
         &self,
         kind: SourceKind,
         from: usize,
         out: &mut [BindingRow],
+        damaged: &mut dyn FnMut(ModuleOwner, Scope, u8),
     ) -> usize {
         let (mut skip, mut copied) = (from, 0);
-        if out.is_empty() {
-            return 0;
-        }
-        self.each(kind, None, &mut |row| {
-            if skip > 0 {
-                skip -= 1;
-                return true;
-            }
-            out[copied] = row;
-            copied += 1;
-            copied < out.len()
-        });
+        self.each(
+            kind,
+            None,
+            &mut |owner, changes| {
+                for (scope, saved) in [
+                    (Scope::Project, &changes.project),
+                    (Scope::Device, &changes.device),
+                ] {
+                    if from == 0 && saved.unreadable() == Some(Unreadable::Damaged) {
+                        damaged(owner, scope, saved.version());
+                    }
+                }
+            },
+            &mut |row| {
+                if skip > 0 {
+                    skip -= 1;
+                } else if let Some(slot) = out.get_mut(copied) {
+                    *slot = row;
+                    copied += 1;
+                }
+            },
+        );
         copied
     }
 
-    /// Give `row` every binding of `kind`, in order, until it answers `false`. With `pending`, the list as it would be after that change (its new rows have no source yet).
+    /// Give `row` every binding of `kind`, in order, and `module` the changes of every module once. With `pending`, the list as it would be after that change (its new rows have no
+    /// source yet).
     pub(crate) unsafe fn each(
         &self,
         kind: SourceKind,
         pending: Option<Pending>,
-        row: &mut dyn FnMut(BindingRow) -> bool,
+        module_changes: &mut dyn FnMut(ModuleOwner, &ModuleChanges),
+        row: &mut dyn FnMut(BindingRow),
     ) {
         let pending_of = |target: TargetId| pending.filter(|p| p.target == target).map(|p| p.keys);
+        let mut changes = ModuleChanges::new();
         // the user's bindings of all modules, then the defaults
         for defaults in [false, true] {
             for (owner, module) in self.from.directory.live() {
-                let changes = self
-                    .user
-                    .of_module(self.from.settings, (self.from.name)(owner));
+                self.user
+                    .of_module(self.from.settings, (self.from.name)(owner), &mut changes);
+                if !defaults {
+                    module_changes(owner, &changes);
+                }
                 let id = module.module();
                 let mut give = |item, source, layer| {
                     row(BindingRow {
@@ -84,11 +101,8 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                             Some(keys) => keys != 0,
                             None => changes.own(item, kind).is_some(),
                         };
-                        if source.kind() == kind
-                            && !users
-                            && !give(item, source.code(), layer::MODULE_DEFAULT)
-                        {
-                            return;
+                        if source.kind() == kind && !users {
+                            give(item, source.code(), layer::MODULE_DEFAULT);
                         }
                     }
                     continue;
@@ -97,34 +111,14 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                     let item = action.item;
                     if let Some(keys) = pending_of(TargetId { module: id, item }) {
                         for _ in 0..keys {
-                            if !give(item, [0; 4], layer::PROJECT) {
-                                return;
-                            }
+                            give(item, [0; 4], layer::PROJECT);
                         }
                     } else if let Some((decided, saved)) = changes.own(item, kind) {
-                        for source in saved.sources(item, kind) {
-                            if !give(item, source.code(), decided) {
-                                return;
-                            }
+                        let mut at = 1;
+                        while let Some(source) = saved.next_source(&mut at, item, kind) {
+                            give(item, source.code(), decided);
                         }
                     }
-                }
-            }
-        }
-    }
-
-    /// Give `damaged` every value of a loaded module that is not the form of any version: it reads as unchanged.
-    pub(crate) unsafe fn damaged(&self, mut damaged: impl FnMut(ModuleOwner, Scope, u8)) {
-        for (owner, _) in self.from.directory.live() {
-            let changes = self
-                .user
-                .of_module(self.from.settings, (self.from.name)(owner));
-            for (scope, saved) in [
-                (Scope::Project, &changes.project),
-                (Scope::Device, &changes.device),
-            ] {
-                if saved.unreadable() == Some(Unreadable::Damaged) {
-                    damaged(owner, scope, saved.version());
                 }
             }
         }

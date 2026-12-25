@@ -9,7 +9,7 @@ fn chord(hold: u32, press: u32) -> KeyPair {
 
 #[test]
 fn a_combination_is_taken_by_its_hold_key_and_a_shared_press_key() {
-    let combo = StockCombo::new(KeyRange::new(2, 3), KeyRange::new(10, 2), "NAME");
+    let combo = StockCombo::new(KeyRange::new(2, 3), KeyRange::new(10, 2), 0, 1, 1);
     assert!(combo.taken_by(&chord(3, 11)));
     assert!(combo.taken_by(&KeyPair::new(4, KeyRange::new(11, 4))));
     assert!(!combo.taken_by(&chord(5, 11)), "another key held");

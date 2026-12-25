@@ -11,7 +11,9 @@ fn rows(f: &FakeSettings, kind: SourceKind, from: usize, out: &mut [BindingRow])
     let settings = f.settings();
     let sources = f.sources(&settings);
     // SAFETY: fake ports.
-    unsafe { BindingList::over(&sources, &UserBindings::new()).rows(kind, from, out) }
+    unsafe {
+        BindingList::over(&sources, &UserBindings::new()).rows(kind, from, out, &mut |_, _, _| {})
+    }
 }
 
 #[test]
@@ -90,8 +92,12 @@ fn a_damaged_value_is_told_with_its_module_and_scope() {
     let mut told = Vec::new();
     // SAFETY: fake ports.
     unsafe {
-        BindingList::over(&sources, &UserBindings::new())
-            .damaged(|owner: ModuleOwner, scope, version| told.push((owner.id(), scope, version)));
+        let user = UserBindings::new();
+        let list = BindingList::over(&sources, &user);
+        let mut tell = |owner: ModuleOwner, scope, version| told.push((owner.id(), scope, version));
+        // told once, when the list is read from its start, however few rows are asked for
+        list.rows(SourceKind::KEY, 0, &mut [], &mut tell);
+        list.rows(SourceKind::KEY, 1, &mut [NONE; 1], &mut tell);
     }
     assert_eq!(told, [(1, Scope::Device, 1)]);
 }

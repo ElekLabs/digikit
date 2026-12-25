@@ -181,8 +181,11 @@ pub(crate) fn rows(kind: u8, from: u32, out: &mut [BindingRow]) -> Result<usize,
         let list = BindingList::over(sources, USER.get());
         // SAFETY: the UI task, where the settings are read.
         unsafe {
-            if from == 0 {
-                list.damaged(|owner, scope, version| {
+            list.rows(
+                SourceKind(kind),
+                from as usize,
+                out,
+                &mut |owner, scope, version| {
                     REAL_CORE.log(
                         dkrt_sdk::logk::BINDINGS_DAMAGED,
                         dkrt_sdk::logk::F_ERROR,
@@ -194,9 +197,8 @@ pub(crate) fn rows(kind: u8, from: u32, out: &mut [BindingRow]) -> Result<usize,
                             0,
                         ],
                     )
-                });
-            }
-            list.rows(SourceKind(kind), from as usize, out)
+                },
+            )
         }
     }))
 }

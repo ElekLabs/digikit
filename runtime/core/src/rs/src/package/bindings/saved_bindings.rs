@@ -77,12 +77,16 @@ impl SavedBindings {
         Ok(())
     }
 
+    /// No change of the user's again.
+    pub(super) fn clear(&mut self) {
+        self.bytes[0] = VERSION;
+        (self.len, self.unreadable) = (1, None);
+    }
+
     /// A value too long for any version this runtime reads, whose bytes it therefore does not hold.
-    pub(super) fn too_long() -> SavedBindings {
-        SavedBindings {
-            unreadable: Some(Unreadable::Newer),
-            ..SavedBindings::new()
-        }
+    pub(super) fn too_long(&mut self) {
+        self.clear();
+        self.unreadable = Some(Unreadable::Newer);
     }
 
     pub(crate) fn unreadable(&self) -> Option<Unreadable> {
@@ -103,53 +107,52 @@ impl SavedBindings {
         self.len <= 1
     }
 
-    /// The entries as they are stored, each with its length byte.
-    fn stored(&self) -> impl Iterator<Item = &[u8]> {
-        let mut rest = match self.unreadable {
-            None => self.bytes().get(1..).unwrap_or(&[]),
-            Some(_) => &[],
-        };
-        core::iter::from_fn(move || {
-            let n = 1 + usize::from(*rest.first()?);
-            let entry = rest.get(..n)?;
-            rest = rest.get(n..)?;
-            Some(entry)
-        })
-    }
-
-    /// The entries this runtime reads, each with the action it is for.
-    fn entries(&self) -> impl Iterator<Item = (ItemId, Choice)> + '_ {
-        self.stored().filter_map(parse)
+    /// The next choice for `action` by a source of `kind`, from the byte `at` on (start at 1), which moves past it. One walk of the entries, for every reader.
+    #[inline(never)]
+    pub(crate) fn next_of(
+        &self,
+        at: &mut usize,
+        action: ItemId,
+        kind: SourceKind,
+    ) -> Option<Choice> {
+        while self.unreadable.is_none() && *at < usize::from(self.len) {
+            let end = *at + 1 + usize::from(*self.bytes.get(*at)?);
+            let entry = self.bytes.get(*at..end).and_then(parse);
+            *at = end;
+            if let Some((a, choice)) = entry {
+                if a == action && choice.kind() == kind {
+                    return Some(choice);
+                }
+            }
+        }
+        None
     }
 
     /// Is there a choice for `action` by a source of `kind`?
     pub(crate) fn decides(&self, action: ItemId, kind: SourceKind) -> bool {
-        self.of(action, kind).next().is_some()
+        self.next_of(&mut 1, action, kind).is_some()
     }
 
-    /// The choices for `action` by sources of `kind`.
-    pub(crate) fn of(&self, action: ItemId, kind: SourceKind) -> impl Iterator<Item = Choice> + '_ {
-        self.entries()
-            .filter(move |(a, choice)| *a == action && choice.kind() == kind)
-            .map(|(_, choice)| choice)
-    }
-
-    /// The sources of `kind` the user gave `action`.
-    pub(crate) fn sources(
+    /// The first source of `kind` the user gave `action`, from `at` on (as `next_of`).
+    pub(crate) fn next_source(
         &self,
+        at: &mut usize,
         action: ItemId,
         kind: SourceKind,
-    ) -> impl Iterator<Item = Source> + '_ {
-        self.of(action, kind).filter_map(|choice| match choice {
-            Choice::Keys(source) => Some(source),
-            Choice::Default(_) => None,
-        })
+    ) -> Option<Source> {
+        while let Some(choice) = self.next_of(at, action, kind) {
+            if let Choice::Keys(source) = choice {
+                return Some(source);
+            }
+        }
+        None
     }
 
     /// Is `choice` the one entry there is for `action` by sources of its kind?
     pub(super) fn holds(&self, action: ItemId, choice: Choice) -> bool {
-        let mut of = self.of(action, choice.kind());
-        of.next() == Some(choice) && of.next().is_none()
+        let mut at = 1;
+        self.next_of(&mut at, action, choice.kind()) == Some(choice)
+            && self.next_of(&mut at, action, choice.kind()).is_none()
     }
 
     /// Take out the choices for `action` by sources of `kind`. A damaged value has none to keep; a newer one is not to be written, so callers refuse it first.
@@ -199,7 +202,7 @@ impl SavedBindings {
     /// Close the gaps over the entries `out` names, in place. An entry this runtime does not read stays.
     fn cut(&mut self, mut out: impl FnMut(ItemId, SourceKind) -> bool) {
         if self.unreadable.is_some() {
-            *self = SavedBindings::new();
+            self.clear();
             return;
         }
         let (mut from, mut to) = (1, 1);

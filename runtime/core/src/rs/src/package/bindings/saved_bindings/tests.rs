@@ -30,7 +30,8 @@ fn keys(code: [u8; 4]) -> Choice {
 }
 
 fn choices(saved: &SavedBindings, action: ItemId) -> Vec<Choice> {
-    saved.of(action, SourceKind::KEY).collect()
+    let mut at = 1;
+    core::iter::from_fn(|| saved.next_of(&mut at, action, SourceKind::KEY)).collect()
 }
 
 #[test]
@@ -49,7 +50,7 @@ fn a_choice_is_written_as_one_entry_and_read_back() {
     assert_eq!(read.unreadable(), None);
     assert_eq!(choices(&read, A), [keys([0, 16, 0, 22])]);
     assert_eq!(choices(&read, B), [Choice::Default(SourceKind::KEY)]);
-    assert!(read.sources(B, SourceKind::KEY).next().is_none());
+    assert!(read.next_source(&mut 1, B, SourceKind::KEY).is_none());
     assert!(!read.decides(A, SourceKind::CC));
 }
 
@@ -109,10 +110,10 @@ fn a_value_of_another_version_is_newer_and_a_broken_one_damaged() {
         assert!(choices(&saved, A).is_empty(), "{value:?}");
         assert_eq!(saved.bytes(), value);
     }
-    assert_eq!(
-        SavedBindings::too_long().unreadable(),
-        Some(Unreadable::Newer)
-    );
+    let mut long = full();
+    long.too_long();
+    assert_eq!(long.unreadable(), Some(Unreadable::Newer));
+    assert!(choices(&long, ItemId(0)).is_empty());
 }
 
 #[test]

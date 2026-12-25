@@ -41,6 +41,13 @@ pub(crate) struct ModuleChanges {
 }
 
 impl ModuleChanges {
+    pub(crate) const fn new() -> ModuleChanges {
+        ModuleChanges {
+            project: SavedBindings::new(),
+            device: SavedBindings::new(),
+        }
+    }
+
     /// The value that decides `action` for sources of `kind`, with its layer: this project's entry, else every project's. `None`: the module's defaults.
     pub(crate) fn deciding(
         &self,
@@ -59,7 +66,7 @@ impl ModuleChanges {
     /// As `deciding`, only when the deciding entry gives sources of the user's: one that says "default" leaves the module's.
     pub(crate) fn own(&self, action: ItemId, kind: SourceKind) -> Option<(u8, &SavedBindings)> {
         self.deciding(action, kind)
-            .filter(|(_, saved)| saved.sources(action, kind).next().is_some())
+            .filter(|(_, saved)| saved.next_source(&mut 1, action, kind).is_some())
     }
 }
 
@@ -84,26 +91,22 @@ impl UserBindings {
         self.changes.set(self.changes.get().wrapping_add(1));
     }
 
-    /// The changes to the module `name`. A value that cannot be read holds none.
+    /// The changes to the module `name`, into `changes`: in place, as they are two whole values. A value that cannot be read holds none.
     #[inline(never)]
     pub(crate) unsafe fn of_module<P: ProjectLayer, D: DeviceRecord>(
         &self,
         settings: &Settings<P, D>,
         name: &[u8],
-    ) -> ModuleChanges {
-        let mut changes = ModuleChanges {
-            project: SavedBindings::new(),
-            device: SavedBindings::new(),
-        };
+        changes: &mut ModuleChanges,
+    ) {
         for (scope, saved) in [
             (Scope::Project, &mut changes.project),
             (Scope::Device, &mut changes.device),
         ] {
             if read(settings, scope, name, saved).is_err() {
-                *saved = SavedBindings::new();
+                saved.clear();
             }
         }
-        changes
     }
 
     /// Give `target` the keys `keys`, in this project or in every project.
@@ -204,15 +207,14 @@ impl UserBindings {
         let forgot = saved
             .set(target.item, choice, live)
             .map_err(|_| SaveRefusal::NoRoom)?;
-        put(from.settings, scope, name, saved)?;
+        self.write(from.settings, scope, name, saved)?;
         if let Some(item) = forgot {
             (from.forgot)(owner, item);
         }
-        self.project_changed();
         Ok(())
     }
 
-    /// Write `saved`, the value of `scope`, without the entry of `item`. An empty value of a project goes with its key; the device record has no remove.
+    /// Write `saved`, the value of `scope`, without the entry of `item`.
     unsafe fn take<P: ProjectLayer, D: DeviceRecord>(
         &self,
         from: &Sources<'_, P, D>,
@@ -222,13 +224,24 @@ impl UserBindings {
         item: ItemId,
     ) -> Result<(), SaveRefusal> {
         saved.take_out(item, SourceKind::KEY);
-        if saved.is_empty() && scope == Scope::Project {
-            from.settings
-                .remove(scope, Owner::BINDINGS, name)
-                .map_err(refusal)?;
+        self.write(from.settings, scope, name, saved)
+    }
+
+    /// Write `saved` as the value of `scope` and count the change. An empty value of a project goes with its key; the device record has no remove.
+    #[inline(never)]
+    unsafe fn write<P: ProjectLayer, D: DeviceRecord>(
+        &self,
+        settings: &Settings<P, D>,
+        scope: Scope,
+        name: &[u8],
+        saved: &SavedBindings,
+    ) -> Result<(), SaveRefusal> {
+        let written = if saved.is_empty() && scope == Scope::Project {
+            settings.remove(scope, Owner::BINDINGS, name)
         } else {
-            put(from.settings, scope, name, saved)?;
-        }
+            settings.put(scope, Owner::BINDINGS, name, saved.bytes())
+        };
+        written.map_err(refusal)?;
         self.project_changed();
         Ok(())
     }
@@ -257,12 +270,11 @@ impl UserBindings {
         pending: Option<Pending>,
     ) -> (usize, usize) {
         let (mut at, mut others, mut past) = (0, 0, 0);
-        BindingList::over(from, self).each(SourceKind::KEY, pending, &mut |row| {
+        BindingList::over(from, self).each(SourceKind::KEY, pending, &mut |_, _| {}, &mut |row| {
             let held = at < limits::SHORTCUT_BINDINGS;
             at += 1;
             others += usize::from(held && row.target != target);
             past += usize::from(!held && row.target == target);
-            true
         });
         (others, past)
     }
@@ -289,12 +301,12 @@ unsafe fn read<P: ProjectLayer, D: DeviceRecord>(
             .get_from(scope, Owner::BINDINGS, name, buf)
             .map(|n| n as usize)
     });
-    *saved = match read {
-        Ok(()) => return Ok(()),
-        Err(Refusal::Store(E_SET_NOKEY)) => SavedBindings::new(),
-        Err(Refusal::Store(E_SET_VALUE)) => SavedBindings::too_long(),
+    match read {
+        Ok(()) => {}
+        Err(Refusal::Store(E_SET_NOKEY)) => saved.clear(),
+        Err(Refusal::Store(E_SET_VALUE)) => saved.too_long(),
         Err(other) => return Err(refusal(other)),
-    };
+    }
     Ok(())
 }
 
@@ -310,17 +322,6 @@ unsafe fn writable<P: ProjectLayer, D: DeviceRecord>(
         return Err(SaveRefusal::Newer);
     }
     Ok(())
-}
-
-unsafe fn put<P: ProjectLayer, D: DeviceRecord>(
-    settings: &Settings<P, D>,
-    scope: Scope,
-    name: &[u8],
-    value: &SavedBindings,
-) -> Result<(), SaveRefusal> {
-    settings
-        .put(scope, Owner::BINDINGS, name, value.bytes())
-        .map_err(refusal)
 }
 
 fn refusal(why: Refusal) -> SaveRefusal {

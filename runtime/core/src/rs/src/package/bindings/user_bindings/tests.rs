@@ -10,7 +10,9 @@ fn rows(f: &FakeSettings, user: &UserBindings) -> Vec<(TargetId, u8, u8, u8)> {
     let from = f.sources(&settings);
     let mut out = [BindingRow::EMPTY; 32];
     // SAFETY: fake ports.
-    let n = unsafe { BindingList::over(&from, user).rows(SourceKind::KEY, 0, &mut out) };
+    let n = unsafe {
+        BindingList::over(&from, user).rows(SourceKind::KEY, 0, &mut out, &mut |_, _, _| {})
+    };
     out[..n]
         .iter()
         .map(|r| (r.target, r.source[1], r.source[3], r.layer))
