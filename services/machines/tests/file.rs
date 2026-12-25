@@ -25,8 +25,8 @@ use file::fw::{
 pub use file::{builder, clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
-#[path = "../../../runtime/core/test-support/stubs/core_imports.rs"]
-mod stubs;
+// the suite defines the `dkc_*` imports: a second copy of the stubs here is a duplicate symbol at the link
+use dkrt_service_suite::core_imports as stubs;
 
 use dkrt_test_support::address_map::AddressMap;
 
