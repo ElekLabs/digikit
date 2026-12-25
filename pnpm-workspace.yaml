@@ -24,3 +24,6 @@ overrides:
   # wasm binding, @astrojs/check then fails to load, and `astro check` waits on an install prompt.
   '@emnapi/core': ^1.11.3
   '@emnapi/runtime': ^1.11.3
+  # Not a security fix: @astrojs/mdx 8.2 needs astro 7.5 and markdown-satteri 0.5, and Starlight takes it through its ^8.0.3 range.
+  # Drop it when astro is 7.5 or newer.
+  '@astrojs/starlight>@astrojs/mdx': 8.1.1
