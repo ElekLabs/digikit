@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 import { slotsFor } from '@digi/regression/runtime/device-data.ts';
 import { SETTLE } from '@digi/regression/runtime/panel-waits.ts';
-import { effectPage, FX_COUNTS, mainPage } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { masterEffectPage, FX_COUNTS, mainPage } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
@@ -45,7 +45,7 @@ dn2Tests(
       const before = await gain();
       expect(before, 'the gain effect row holds the default GAIN').toBe(GAIN_DEFAULT);
       const sentBefore = await word(session, counts + FX_COUNTS.sent);
-      await effectPage(runtime);
+      await masterEffectPage(runtime);
       // the load starts the track table writes; the turns go to the effect page meanwhile
       expect(await api.select(file('a'), 0), 'select queues').toBe(0);
       await burst(8, 20);

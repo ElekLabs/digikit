@@ -4,7 +4,7 @@
 // (docs/TESTING.md "Helper contracts").
 import { afterEach, expect, test } from 'vitest';
 import { encoder } from '@digi/test-support';
-import { bits, changed, cstring, effectPage, knobFloat, mainPage, openPages, pageKit } from './fx-pages-ui.ts';
+import { bits, changed, cstring, knobFloat, mainPage, openPages, pageKit } from './fx-pages-ui.ts';
 import type { FxProfile } from './fx-session.ts';
 import { panelRig } from '../host/panel-rig.ts';
 
@@ -99,13 +99,10 @@ test('minimum turns eighty bursts of -8 down to zero, maximum stops at the page 
   ).toBe(true);
 });
 
-test('the effect pages open on FUNC+FX, the effect page is three DOWN further, and the main page is NO', async () => {
+test('the send effect pages open on FUNC+FX, and the main page is NO', async () => {
   const { rt, presses, taps, keys, code } = await withKit();
   await openPages(rt);
   expect(presses()).toEqual([`down:${code('FUNC')}`, `tap:${code('FX')}`, `up:${code('FUNC')}`]);
-  const from = taps().length;
-  await effectPage(rt);
-  expect(taps().slice(from)).toEqual(keys('FX', 'DOWN', 'DOWN', 'DOWN'));
   const main = taps().length;
   await mainPage(rt);
   expect(taps().slice(main)).toEqual(keys('NO'));

@@ -83,7 +83,7 @@ impl Arena {
         };
         // SAFETY: the lock is held
         unsafe {
-            assert_eq!(image::PageTable.bind_facts(&core, &facts, [0, 0]), OK);
+            assert_eq!(image::PageTable.bind_facts(&core, &facts), OK);
         }
         Arena {
             _lock: lock,

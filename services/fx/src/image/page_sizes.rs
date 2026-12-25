@@ -15,6 +15,5 @@ pub(crate) const RAW_F: f32 = 32512.0; // 0x7f00
 pub(crate) const IMAGE_WORDS: usize = 64;
 pub(crate) const TAB_WORDS: usize = 72;
 pub(crate) const ROW_BYTES: usize = 0x2c;
-pub(crate) const LIST_WORDS: usize = 8;
 pub(crate) const IDS_MAX: usize = 8;
 pub(crate) const DEFS_MAX: usize = 64;
