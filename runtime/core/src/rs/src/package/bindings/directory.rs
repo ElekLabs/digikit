@@ -14,7 +14,6 @@
 use super::load_order::LoadOrder;
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
-use super::totals::Totals;
 use core::cell::RefCell;
 use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
@@ -24,7 +23,7 @@ use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::{limits, E_FORMAT, E_NOT_FOUND, OK};
 
 pub(crate) struct Directory {
-    /// The view of the module in each record, from `hold` to `withdraw`. All zero is empty, so the static is `.bss`.
+    /// The view of the module in each record, from `hold` to `withdraw`. An empty slot is all zero, so the static is `.bss`.
     held: [Option<ModuleBindings>; PROVIDER_BASE],
     /// The records that are live, in the order their modules were published.
     order: LoadOrder,
@@ -34,7 +33,7 @@ pub(crate) struct Directory {
 impl Directory {
     pub(crate) const fn new() -> Directory {
         Directory {
-            held: [None; PROVIDER_BASE],
+            held: [const { None }; PROVIDER_BASE],
             order: LoadOrder::new(),
             revision: 0,
         }
@@ -51,111 +50,123 @@ impl Directory {
     pub(crate) fn hold(&mut self, rec: usize, bindings: ModuleBindings) -> Result<(), Refusal> {
         self.admits(rec, &bindings)?;
         self.withdraw(rec);
-        self.held[rec] = Some(bindings);
+        if let Some(slot) = self.held.get_mut(rec) {
+            *slot = Some(bindings);
+        }
         Ok(())
     }
 
     /// Would `hold` take `bindings` in record `rec`? Asked by `hold` and by a reload's check before anything is taken down. What `rec` holds now is not counted against
     /// them, as they replace it.
     pub(crate) fn admits(&self, rec: usize, bindings: &ModuleBindings) -> Result<(), Refusal> {
-        let clash = self.held.iter().enumerate().any(|(other, held)| {
-            other != rec && held.is_some_and(|h| h.module() == bindings.module())
-        });
-        if clash {
-            return Err(Refusal::of(Table::Module, None, Reason::IdClash));
+        let mut totals = bindings.totals();
+        for (other, slot) in self.held.iter().enumerate() {
+            let Some(held) = slot.as_ref().filter(|_| other != rec) else {
+                continue;
+            };
+            if held.module() == bindings.module() {
+                return Err(Refusal::of(Table::Module, None, Reason::IdClash));
+            }
+            totals.actions += held.totals().actions;
+            totals.keys += held.totals().keys;
         }
-        self.fits(rec, bindings.totals())
-    }
-
-    /// Room for a module with the totals `new` in record `rec`, beside what the other records hold.
-    fn fits(&self, rec: usize, new: Totals) -> Result<(), Refusal> {
-        let others = || {
-            let held = self.held.iter().enumerate();
-            held.filter_map(move |(other, h)| h.as_ref().filter(|_| other != rec))
-        };
-        let actions: usize = others().map(|h| h.totals().actions).sum();
-        if actions + new.actions > limits::SHORTCUT_ACTIONS {
+        if totals.actions > limits::SHORTCUT_ACTIONS {
             return Err(Refusal::of(Table::Actions, None, Reason::Full));
         }
-        let keys: usize = others().map(|h| h.totals().keys).sum();
-        if keys + new.keys > limits::SHORTCUT_BINDINGS {
+        if totals.keys > limits::SHORTCUT_BINDINGS {
             return Err(Refusal::of(Table::Bindings, None, Reason::Full));
         }
         Ok(())
     }
 
+    fn held(&self, rec: usize) -> Option<&ModuleBindings> {
+        self.held.get(rec)?.as_ref()
+    }
+
     /// The module in record `rec` is live: what it holds is read from now on. Nothing is done for a record that holds nothing or is live already.
     pub(crate) fn publish(&mut self, rec: usize) {
-        if let Some(held) = self.held[rec] {
-            if self.order.append(rec) {
-                self.moved_by(&held);
-            }
+        let Some(empty) = self.held(rec).map(ModuleBindings::is_empty) else {
+            return;
+        };
+        if self.order.append(rec) && !empty {
+            self.moved();
         }
     }
 
     /// The module in record `rec` is gone, or its load failed: what it held is dropped. The revision moves when it was live.
     pub(crate) fn withdraw(&mut self, rec: usize) {
         let was_live = self.order.remove(rec);
-        if let Some(held) = self.held[rec].take().filter(|_| was_live) {
-            self.moved_by(&held);
+        let shown = was_live && self.held(rec).is_some_and(|h| !h.is_empty());
+        if let Some(slot) = self.held.get_mut(rec) {
+            *slot = None;
+        }
+        if shown {
+            self.moved();
         }
     }
 
-    /// What readers see changed by `held` coming or going.
-    fn moved_by(&mut self, held: &ModuleBindings) {
-        if !held.is_empty() {
-            self.revision = self.revision.wrapping_add(1);
-        }
+    /// What readers see changed.
+    fn moved(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
     }
 
     /// The live records with their views, in load order.
     pub(super) fn live(&self) -> impl Iterator<Item = (ModuleOwner, &ModuleBindings)> {
-        self.order
-            .records()
-            .filter_map(|rec| Some((ModuleOwner::of_record(rec)?, self.held[rec].as_ref()?)))
+        self.order.records().iter().filter_map(|&rec| {
+            let rec = usize::from(rec);
+            Some((ModuleOwner::of_record(rec)?, self.held(rec)?))
+        })
     }
 
     /// Copy the actions of the live modules into `out`, starting at the `from`th, in load order and table order: how many were copied (fewer than `out.len()` at the end). The work:
     /// each action up to the last one copied is read, at most one per module record times `MODULE_ACTIONS`.
     pub(crate) fn actions(&self, from: usize, out: &mut [ActionRow]) -> usize {
-        let all = self.live().flat_map(|(owner, held)| {
-            let module = held.module();
-            held.actions().map(move |a| ActionRow {
-                target: TargetId {
-                    module,
-                    item: a.item,
-                },
-                owner,
-                scope: a.scope,
-                label: a.label,
-            })
-        });
-        let mut copied = 0;
-        for (slot, row) in out.iter_mut().zip(all.skip(from)) {
-            *slot = row;
-            copied += 1;
+        let (mut skip, mut copied) = (from, 0);
+        let mut a = Action::EMPTY;
+        for (owner, held) in self.live() {
+            for i in 0..held.action_count() {
+                let Some(row) = out.get_mut(copied) else {
+                    return copied;
+                };
+                if held.action_at(i, &mut a).is_err() {
+                    continue;
+                }
+                if skip > 0 {
+                    skip -= 1;
+                    continue;
+                }
+                *row = ActionRow {
+                    target: TargetId {
+                        module: held.module(),
+                        item: a.item,
+                    },
+                    owner,
+                    scope: a.scope,
+                    label: a.label,
+                };
+                copied += 1;
+            }
         }
         copied
     }
 
-    /// The live action `target` names, read from its module's image, with the record the module is loaded in.
-    fn find(&self, target: TargetId) -> Option<(ModuleOwner, Action)> {
+    /// Read the live action `target` names from its module's image into `out`: the record the module is loaded in.
+    fn find(&self, target: TargetId, out: &mut Action) -> Option<ModuleOwner> {
         let (owner, held) = self.live().find(|(_, h)| h.module() == target.module)?;
-        Some((owner, held.action(target.item)?))
+        held.action(target.item, out).then_some(owner)
     }
 
     /// Copy out what `CoreApi::action` tells of `target`. `E_NOT_FOUND` for a module that is not live or an action it does not declare.
     pub(crate) fn action(&self, target: TargetId, out: &mut ActionInfo) -> i32 {
-        match self.find(target) {
-            Some((_, a)) => {
-                *out = ActionInfo {
-                    scope: a.scope,
-                    label: a.label,
-                };
-                OK
-            }
-            None => E_NOT_FOUND,
+        let mut a = Action::EMPTY;
+        if self.find(target, &mut a).is_none() {
+            return E_NOT_FOUND;
         }
+        *out = ActionInfo {
+            scope: a.scope,
+            label: a.label,
+        };
+        OK
     }
 
     /// The callback a press (`down`) or a release of `target` runs, holding the load generation its module has now, so that another file in the record never runs it.
@@ -166,7 +177,8 @@ impl Directory {
         target: TargetId,
         down: bool,
     ) -> Result<Option<ModuleCallback>, i32> {
-        let (owner, a) = self.find(target).ok_or(E_NOT_FOUND)?;
+        let mut a = Action::EMPTY;
+        let owner = self.find(target, &mut a).ok_or(E_NOT_FOUND)?;
         let function = if down { a.on } else { a.off };
         if function == 0 {
             return Ok(None);

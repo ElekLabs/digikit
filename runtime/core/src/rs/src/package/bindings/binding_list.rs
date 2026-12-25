@@ -17,12 +17,15 @@ impl<'a> BindingList<'a> {
     /// that owns it and the layer that decided it. The work: each default binding up to the last one copied is read (at most one per module record times `MODULE_BINDINGS`), and only the
     /// names of the rows copied are hashed.
     pub(crate) fn rows(&self, kind: SourceKind, from: usize, out: &mut [BindingRow]) -> usize {
-        if out.is_empty() {
-            return 0;
-        }
         let (mut skip, mut copied) = (from, 0);
         for (owner, module) in self.directory.live() {
-            for entry in module.defaults() {
+            for i in 0..module.binding_count() {
+                let Some(row) = out.get_mut(copied) else {
+                    return copied;
+                };
+                let Some(entry) = module.binding(i) else {
+                    continue;
+                };
                 let source = entry.source();
                 if source.kind() != kind {
                     continue;
@@ -31,7 +34,7 @@ impl<'a> BindingList<'a> {
                     skip -= 1;
                     continue;
                 }
-                out[copied] = BindingRow {
+                *row = BindingRow {
                     source: source.code(),
                     target: TargetId {
                         module: module.module(),
@@ -41,9 +44,6 @@ impl<'a> BindingList<'a> {
                     layer: layer::MODULE_DEFAULT,
                 };
                 copied += 1;
-                if copied == out.len() {
-                    return copied;
-                }
             }
         }
         copied

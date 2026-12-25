@@ -17,13 +17,13 @@ const EXPORT_BYTES: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::package::bindings) struct ModuleMemory {
-    image: NonNull<u8>,
+    image: *const u8,
     base: u32,
     len: u32,
     /// The bytes at `image`: `len` once placed; the image without its bss in a staged file.
     held: u32,
-    /// The relocations still to be applied to a pointer: `None` once placed.
-    unplaced: Option<BaseRelocations>,
+    /// The relocations still to be applied to a pointer: none once placed.
+    unplaced: BaseRelocations,
 }
 
 /// The base a staged image is read at. Any base gives the same answers; a high one keeps a word that is not relocated outside the image.
@@ -40,11 +40,11 @@ impl ModuleMemory {
         len: u32,
     ) -> ModuleMemory {
         ModuleMemory {
-            image,
+            image: image.as_ptr(),
             base,
             len,
             held: len,
-            unplaced: None,
+            unplaced: BaseRelocations::NONE,
         }
     }
 
@@ -59,19 +59,18 @@ impl ModuleMemory {
         relocations: BaseRelocations,
     ) -> ModuleMemory {
         ModuleMemory {
-            image,
+            image: image.as_ptr(),
             base: STAGED_BASE,
             len,
             held,
-            unplaced: Some(relocations),
+            unplaced: relocations,
         }
     }
 
-    /// The `N` bytes at offset `o`, which `offset` checked: a byte past what is held is bss.
-    fn read<const N: usize>(&self, o: usize) -> [u8; N] {
+    /// The bytes held at `image`. A byte of the image past them is bss.
+    fn held(&self) -> &[u8] {
         // SAFETY: `of` and `staged` were given `held` bytes that are readable while this value is read.
-        let held = unsafe { core::slice::from_raw_parts(self.image.as_ptr(), self.held as usize) };
-        core::array::from_fn(|i| held.get(o + i).copied().unwrap_or(0))
+        unsafe { core::slice::from_raw_parts(self.image, self.held as usize) }
     }
 
     /// The `len` bytes at the device address `at` (at least 1) all lie inside the image: their offset in it. No sum can wrap, so none passes the check by wrapping.
@@ -92,47 +91,32 @@ impl ModuleMemory {
             return None;
         }
         let o = self.offset(at, 4)?;
-        Some(u32::from_be_bytes(self.read(o)))
+        let held = self.held();
+        Some((o..o + 4).fold(0, |word, i| {
+            word << 8 | u32::from(held.get(i).copied().unwrap_or(0))
+        }))
     }
 
     /// The address held at the even address `at`: not yet checked, so a read through it checks it.
     pub(in crate::package::bindings) fn pointer(&self, at: u32) -> Option<u32> {
-        let held = self.word(at)?;
-        let bases = self
-            .unplaced
-            .map_or(0, |r| r.bases_at(at.wrapping_sub(self.base)));
-        Some(held.wrapping_add(self.base.wrapping_mul(bases)))
+        let word = self.word(at)?;
+        let bases = self.unplaced.bases_at(at.wrapping_sub(self.base));
+        Some(word.wrapping_add(self.base.wrapping_mul(bases)))
     }
 
-    /// The halfword at the even address `at`.
-    pub(in crate::package::bindings) fn half(&self, at: u32) -> Option<u16> {
-        if at & 1 != 0 {
-            return None;
-        }
-        let o = self.offset(at, 2)?;
-        Some(u16::from_be_bytes(self.read(o)))
-    }
-
-    /// The byte at `at`.
-    fn byte(&self, at: u32) -> Option<u8> {
-        self.offset(at, 1).map(|o| self.read::<1>(o)[0])
-    }
-
-    /// The NUL terminated text at `at`, at most `out.len()` characters, copied to `out`: its length. Every byte read, the terminator included, lies inside the image; a text with no end
-    /// within `out.len()` characters, or that reaches the end of the image without one, is `None`.
-    pub(in crate::package::bindings) fn text(&self, at: u32, out: &mut [u8]) -> Option<usize> {
-        let mut n = 0;
-        loop {
-            let b = self.byte(at.checked_add(n as u32)?)?;
-            if b == 0 {
-                return Some(n);
-            }
-            if n == out.len() {
-                return None;
-            }
-            out[n] = b;
-            n += 1;
-        }
+    /// The NUL terminated text at `at`, at most `max` characters, read in place (a text that starts in the bss of a staged file is empty, and one that runs into it ends
+    /// there). Every byte of it, the terminator included, lies inside the image; a text with no end within `max` characters, or that reaches the end of the image
+    /// without one, is `None`.
+    pub(in crate::package::bindings) fn text(&self, at: u32, max: usize) -> Option<&[u8]> {
+        let o = self.offset(at, 1)?;
+        let rest = self.held().get(o..).unwrap_or(&[]);
+        let n = match rest.iter().position(|&b| b == 0) {
+            Some(n) => n,
+            // the terminator is the first byte of bss
+            None if o + rest.len() < self.len as usize => rest.len(),
+            None => return None,
+        };
+        rest.get(..n).filter(|_| n <= max)
     }
 
     /// The address in the loaded image of the export named by `name` (its hash) among the `EXPORTS` items of the header table: an offset from the image, no flag bits.
@@ -145,3 +129,6 @@ impl ModuleMemory {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

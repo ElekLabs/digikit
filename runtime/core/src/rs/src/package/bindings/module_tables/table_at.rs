@@ -1,6 +1,6 @@
 //! `TableAt`: where a table is in a module's image. `ModuleMemory::table` is the one way to find one, so every entry of a `TableAt` lies inside the image.
 
-use super::{ModuleMemory, TableEntry, TableReason, TableRefusal};
+use super::{ModuleMemory, TableEntry, TableReason};
 
 /// The address of the first entry, the stride (the `size` of the first entry) and the count. A count of 0 is no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,9 +21,9 @@ impl TableAt {
         self.count
     }
 
-    /// Entry `i` (under `count`) of the table whose export is named `name`.
-    pub(in crate::package::bindings) fn entry(&self, name: u32, i: u32) -> TableEntry {
-        TableEntry::new(name, i, self.first + i * self.stride, self.stride)
+    /// Entry `i` (under `count`).
+    pub(in crate::package::bindings) fn entry(&self, i: u32) -> TableEntry {
+        TableEntry::new(self.first + i * self.stride, self.stride)
     }
 }
 
@@ -36,9 +36,8 @@ impl ModuleMemory {
         (table, count): (u32, u32),
         limit: u32,
         least: u32,
-    ) -> Result<TableAt, TableRefusal> {
-        let refused = |reason| TableRefusal::of(table, None, reason);
-        let whole = refused(TableReason::NotWhole);
+    ) -> Result<TableAt, TableReason> {
+        let whole = TableReason::NotWhole;
         let Some(first) = self.export(exports, table) else {
             return Ok(TableAt::NONE);
         };
@@ -46,14 +45,14 @@ impl ModuleMemory {
             .word(self.export(exports, count).ok_or(whole)?)
             .ok_or(whole)?;
         if count > limit {
-            return Err(refused(TableReason::OverLimit));
+            return Err(TableReason::OverLimit);
         }
         if count == 0 {
             return Ok(TableAt::NONE);
         }
         let stride = self.word(first).ok_or(whole)?;
         if stride < least {
-            return Err(refused(TableReason::BadStride));
+            return Err(TableReason::BadStride);
         }
         // every entry lies inside the image before any is read
         self.inside(first, count.checked_mul(stride).ok_or(whole)?)

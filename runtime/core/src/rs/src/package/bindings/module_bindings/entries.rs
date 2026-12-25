@@ -1,10 +1,9 @@
 //! The checked read of one entry of a module's tables: `parse` reads every entry with it, and the accessors of `ModuleBindings` read the same way again. An entry that does not pass is
 //! a `Refusal` to the parse and no entry to an accessor.
 
-use super::parse::{ACTIONS, BINDINGS};
 use super::{Action, BindingEntry, ModuleBindings};
 use crate::package::bindings::module_tables::TableEntry;
-use crate::package::bindings::reason::{Reason, Refusal, Table};
+use crate::package::bindings::reason::Reason;
 use crate::package::bindings::source::Source;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, SourceKind};
@@ -16,119 +15,105 @@ use dkrt_sdk::shortcuts::{
 };
 
 /// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
-pub(super) const NAME_MAX: usize = 64;
+const NAME_MAX: usize = 64;
+
+// a key's two halves, and the number of the other sources, are one word of the entry
+const _: () = assert!(
+    BINDING_DEF_KEY_PRESS == BINDING_DEF_KEY_HOLD + 2 && BINDING_DEF_NUMBER == BINDING_DEF_KEY_HOLD
+);
 
 impl ModuleBindings {
     /// The id of action `i`: the hash of its name.
     pub(super) fn action_id(&self, i: u32) -> Option<ItemId> {
-        let bad = Refusal::of(Table::Actions, Some(i), Reason::OutsideImage);
-        let entry = self.actions.entry(ACTIONS, i);
-        self.name(&entry, ACTION_DEF_ID, bad).ok().map(ItemId)
+        let name = self.string(&self.actions.entry(i), ACTION_DEF_ID)?;
+        Some(ItemId(name_hash_bytes(name)))
     }
 
-    pub(super) fn action_at(&self, i: u32) -> Result<Action, Refusal> {
-        let entry = self.actions.entry(ACTIONS, i);
-        let bad = |reason| Refusal::of(Table::Actions, Some(i), reason);
-        let outside = bad(Reason::OutsideImage);
-        let item = ItemId(self.name(&entry, ACTION_DEF_ID, outside)?);
-        let mut label = [0u8; ACTION_LABEL_BYTES];
-        let ptr = entry.pointer(&self.memory, ACTION_DEF_LABEL)?;
-        self.memory
-            .text(ptr, &mut label[..ACTION_LABEL_BYTES - 1])
-            .ok_or(outside)?;
-        if entry.word(&self.memory, ACTION_DEF_KIND)? != u32::from(action_kind::TRIGGER) {
-            return Err(bad(Reason::NotTrigger));
+    /// Read action `i` into `out`: why that entry is refused, if it is. What `out` holds then is not an action.
+    pub(in crate::package::bindings) fn action_at(
+        &self,
+        i: u32,
+        out: &mut Action,
+    ) -> Result<(), Reason> {
+        let entry = self.actions.entry(i);
+        let outside = Reason::OutsideImage;
+        let word = |field| entry.word(&self.memory, field).ok_or(outside);
+        out.item = self.action_id(i).ok_or(outside)?;
+        let label = self.string_of(&entry, ACTION_DEF_LABEL, ACTION_LABEL_BYTES - 1);
+        let label = label.ok_or(outside)?;
+        // NUL padded: the label is shorter than the buffer
+        for (n, to) in out.label.iter_mut().enumerate() {
+            *to = label.get(n).copied().unwrap_or(0);
+        }
+        if word(ACTION_DEF_KIND)? != u32::from(action_kind::TRIGGER) {
+            return Err(Reason::NotTrigger);
         }
         for reserved in [
             ACTION_DEF_RESERVED_A,
             ACTION_DEF_RESERVED_B,
             ACTION_DEF_RESERVED_C,
         ] {
-            if entry.word(&self.memory, reserved)? != 0 {
-                return Err(bad(Reason::ReservedSet));
+            if word(reserved)? != 0 {
+                return Err(Reason::ReservedSet);
             }
         }
-        let scope = match entry.pointer(&self.memory, ACTION_DEF_SCOPE)? {
+        out.scope = match entry
+            .pointer(&self.memory, ACTION_DEF_SCOPE)
+            .ok_or(outside)?
+        {
             0 => 0,
-            _ => match self.string(&entry, ACTION_DEF_SCOPE, outside)? {
+            page => match self.memory.text(page, NAME_MAX).ok_or(outside)? {
                 // an empty page id names nothing
-                (_, 0) => return Err(bad(Reason::EmptyPage)),
-                (name, n) => name_hash_bytes(&name[..n]),
+                [] => return Err(Reason::EmptyPage),
+                name => name_hash_bytes(name),
             },
         };
-        let on = self.callback(&entry, ACTION_DEF_ON, outside)?;
-        let off = self.callback(&entry, ACTION_DEF_OFF, outside)?;
+        out.on = self.callback(&entry, ACTION_DEF_ON).ok_or(outside)?;
+        out.off = self.callback(&entry, ACTION_DEF_OFF).ok_or(outside)?;
         // the argument is the module's own address: it is handed back to the module, never read here
-        let arg = entry.pointer(&self.memory, ACTION_DEF_ARG)?;
-        if on == 0 {
-            return Err(bad(Reason::BadId));
+        out.arg = entry.pointer(&self.memory, ACTION_DEF_ARG).ok_or(outside)?;
+        if out.on == 0 {
+            return Err(Reason::BadId);
         }
-        Ok(Action {
-            item,
-            scope,
-            label,
-            on,
-            off,
-            arg,
-        })
+        Ok(())
     }
 
-    pub(super) fn binding_at(&self, i: u32) -> Result<BindingEntry, Refusal> {
-        let entry = self.bindings.entry(BINDINGS, i);
-        let bad = |reason| Refusal::of(Table::Bindings, Some(i), reason);
-        let outside = bad(Reason::OutsideImage);
-        let (name, len) = self.string(&entry, BINDING_DEF_TARGET, outside)?;
-        // the kind is the first byte of its word, and the four bytes of the code follow it at the key's offsets
-        let kind = (entry.word(&self.memory, BINDING_DEF_SOURCE)? >> 24) as u8;
-        let half = |field: u32| self.memory.half(entry.at() + field).ok_or(outside);
+    pub(super) fn binding_at(&self, i: u32) -> Result<BindingEntry<'_>, Reason> {
+        let entry = self.bindings.entry(i);
+        let outside = Reason::OutsideImage;
+        let name = self.string(&entry, BINDING_DEF_TARGET).ok_or(outside)?;
+        let word = |field| entry.word(&self.memory, field).ok_or(outside);
+        // the kind is the first byte of its word
+        let kind = (word(BINDING_DEF_SOURCE)? >> 24) as u8;
         let code = match kind {
-            binding_source::KEY => {
-                let (hold, press) = (half(BINDING_DEF_KEY_HOLD)?, half(BINDING_DEF_KEY_PRESS)?);
-                [
-                    (hold >> 8) as u8,
-                    hold as u8,
-                    (press >> 8) as u8,
-                    press as u8,
-                ]
-            }
+            binding_source::KEY => word(BINDING_DEF_KEY_HOLD)?,
             binding_source::CC | binding_source::NRPN | binding_source::NOTE => {
-                let number = half(BINDING_DEF_NUMBER)?;
-                [(number >> 8) as u8, number as u8, 0, 0]
+                word(BINDING_DEF_NUMBER)? & 0xffff_0000
             }
-            _ => return Err(bad(Reason::UnknownSource)),
+            _ => return Err(Reason::UnknownSource),
         };
         Ok(BindingEntry {
             name,
-            len,
-            source: Source::new(SourceKind(kind), code),
+            source: Source::new(SourceKind(kind), code.to_be_bytes()),
         })
     }
 
-    /// The NUL terminated name that the pointer at `field` points to, and its length; a null pointer, an unended or outside string are refused.
-    fn string(
-        &self,
-        entry: &TableEntry,
-        field: u32,
-        bad: Refusal,
-    ) -> Result<([u8; NAME_MAX], usize), Refusal> {
-        let ptr = entry.pointer(&self.memory, field)?;
-        let mut name = [0u8; NAME_MAX];
-        let n = self.memory.text(ptr, &mut name).ok_or(bad)?;
-        Ok((name, n))
+    /// The NUL terminated name that the pointer at `field` points to; a null pointer, an unended or outside string are `None`.
+    fn string(&self, entry: &TableEntry, field: u32) -> Option<&[u8]> {
+        self.string_of(entry, field, NAME_MAX)
     }
 
-    /// The hash of that name.
-    fn name(&self, entry: &TableEntry, field: u32, bad: Refusal) -> Result<u32, Refusal> {
-        let (name, n) = self.string(entry, field, bad)?;
-        Ok(name_hash_bytes(&name[..n]))
+    /// `string` of at most `max` characters.
+    fn string_of(&self, entry: &TableEntry, field: u32, max: usize) -> Option<&[u8]> {
+        self.memory.text(entry.pointer(&self.memory, field)?, max)
     }
 
     /// A callback word of a trigger: 0, or an even address inside the module's image.
-    fn callback(&self, entry: &TableEntry, field: u32, bad: Refusal) -> Result<u32, Refusal> {
+    fn callback(&self, entry: &TableEntry, field: u32) -> Option<u32> {
         let f = entry.pointer(&self.memory, field)?;
         if f != 0 && (f & 1 != 0 || self.memory.inside(f, 1).is_none()) {
-            return Err(bad);
+            return None;
         }
-        Ok(f)
+        Some(f)
     }
 }
