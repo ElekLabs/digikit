@@ -24,5 +24,8 @@ export function headingTexts(header: HeaderDoc): { text: string; symbol: DocSymb
 
 /** The page title heading text. */
 export function titleOf(header: HeaderDoc): string {
-  return headerName(header.path);
+  return headerName(
+    header.path,
+    header.symbols.filter((s) => s.kind === 'function').map((s) => s.name),
+  );
 }

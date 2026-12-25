@@ -8,12 +8,18 @@ const headerNames: Record<string, string> = {
   'dk/design/glyph.h': 'Glyph type',
   'dk/ui/ui.h': 'Design system include',
 };
-/** A header's page title. A generated `gen/imports.h` is named after its folder: its own name says nothing to a reader. */
-export function headerName(path: string): string {
+/**
+ * A header's page title. A generated `gen/imports.h` is named after its folder: its own name says nothing to a reader. A header whose
+ * functions all start with its folder and its own name (`dk_sample_picker_init`) is named with both: "Sample picker".
+ */
+export function headerName(path: string, functions: readonly string[] = []): string {
   const parts = path.split('/');
   const file = (parts.at(-1) ?? path).replace(/\.h$/, '');
   if (file === 'imports' && parts.at(-2) === 'gen') return `${folderName(parts.slice(0, -2).join('/'))} functions`;
-  return headerNames[path] ?? readableName(file);
+  if (headerNames[path]) return headerNames[path];
+  const full = `${parts.at(-2)}_${file}`;
+  const named = functions.length > 0 && functions.every((f) => `${f}_`.startsWith(`dk_${full}_`));
+  return readableName(named ? full : file);
 }
 
 /** Folders whose name is the plural of what their pages document. */

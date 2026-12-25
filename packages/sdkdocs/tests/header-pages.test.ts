@@ -231,6 +231,8 @@ describe('names and signatures', () => {
       'Machines functions',
       'Design system functions',
     ]);
+    expect(headerName('dk/sample/picker.h', ['dk_sample_picker_init', 'dk_sample_picker_fini'])).toBe('Sample picker');
+    expect(headerName('dk/sample/pool.h', ['dk_sample_pool_open', 'dk_sample_info'])).toBe('Pool');
   });
 
   it('gives a first word a capital and leaves an identifier', () => {
