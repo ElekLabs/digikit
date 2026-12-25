@@ -3,7 +3,7 @@ export * from './dkupload-core.ts';
 export * from './dk-error.ts';
 export * from './fmt-version.ts';
 export * from './pools.ts';
-export { describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
+export { BOOT_RESULT_LOADING, bootLoading, describeSafeBoot, type DkBootReport, type SafeBoot } from './boot-report.ts';
 export {
   H_ROLE,
   BOOT_ROWS,

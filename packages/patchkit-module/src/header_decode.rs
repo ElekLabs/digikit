@@ -6,17 +6,23 @@ use crate::Result;
 use crate::dkm::{H_NAME, H_ROLE, H_RUNTIME, H_SIZE, H_SVC_ABI, H_VERSION, ROLE_SERVICE};
 use dkheader::{
     H_REG_OFF, H_REG_SIZE, HEADER, KIND_EFFECT, KIND_LFO_SHAPE, KIND_MACHINE, MAGIC, NAME_LEN,
-    PackageHeader, SERVICE_EFFECT, SERVICE_LFO_SHAPE, SERVICE_MACHINE,
+    PackageHeader, SERVICE_EFFECT, SERVICE_LFO_SHAPE, SERVICE_MACHINE, module_type,
 };
 use serde_json::{Value, json};
 
-/// The group a module is shown in: services by their role, otherwise by the first kind of record it provides keys for.
-pub(crate) fn group_of(role: u32, table: Option<&PackageHeader>) -> &'static str {
-    let Some(table) = table else {
-        return "Tools";
-    };
-    if role == ROLE_SERVICE {
+/// The group a module is shown in: services by their role, otherwise by the type of its `IDENTITY` entry, else by the first kind of record it provides keys for.
+/// `None` (unknown) when the table cannot be read.
+pub(crate) fn group_of(role: u32, table: Option<&PackageHeader>) -> Option<&'static str> {
+    let table = table?;
+    Some(if role == ROLE_SERVICE {
         "Services"
+    } else if let Some(identity) = table.identity() {
+        match identity.kind() {
+            module_type::MACHINE => "Machines",
+            module_type::FX => "Effects",
+            module_type::LFO_SHAPE => "LFO shapes",
+            _ => "Tools",
+        }
     } else if table
         .keys_of_service(SERVICE_MACHINE, KIND_MACHINE)
         .next()
@@ -37,7 +43,7 @@ pub(crate) fn group_of(role: u32, table: Option<&PackageHeader>) -> &'static str
         "LFO shapes"
     } else {
         "Tools"
-    }
+    })
 }
 
 fn word(f: &[u8], at: usize) -> Option<u32> {

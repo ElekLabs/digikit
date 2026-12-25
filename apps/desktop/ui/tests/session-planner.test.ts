@@ -52,19 +52,45 @@ describe('the app starts', () => {
   });
 
   test.each([
-    ['no last workspace opens the unsaved one, empty, and boots nothing', null, true, ['openSlot', 'setDocument']],
+    [
+      'no last workspace opens the unsaved one, empty, and boots nothing',
+      null,
+      true,
+      ['openSlot', 'setDocument'],
+      'Opening workspace',
+    ],
     [
       'a saved workspace opens and starts',
       workspace(savedDoc()),
       true,
       ['setDocument', 'mount', 'selectTarget', 'boot'],
+      'Starting emulator',
     ],
-    ['Auto-load off opens it and selects its target', workspace(savedDoc()), false, ['setDocument', 'selectTarget']],
-    ['a device workspace only selects its device', workspace(hardwareDoc()), true, ['setDocument', 'selectTarget']],
-    ['an empty last workspace opens without a start', workspace(emptyDoc()), true, ['setDocument']],
-  ] as const)('%s', (_name, last, loadOnStart, kinds) => {
+    [
+      'Auto-load off opens it and selects its target',
+      workspace(savedDoc()),
+      false,
+      ['setDocument', 'selectTarget'],
+      'Opening workspace',
+    ],
+    [
+      'a device workspace only selects its device',
+      workspace(hardwareDoc()),
+      true,
+      ['setDocument', 'selectTarget'],
+      'Opening workspace',
+    ],
+    [
+      'an empty last workspace opens without a start',
+      workspace(emptyDoc()),
+      true,
+      ['setDocument'],
+      'Opening workspace',
+    ],
+  ] as const)('%s', (_name, last, loadOnStart, kinds, label) => {
     const outcome = plan(s.starting(), startup(loadOnStart), { last });
     expect(kindsOf(outcome)).toEqual(kinds);
+    expect(outcome).toMatchObject({ label });
   });
 
   test('a device workspace selects the port of its hardware section', () => {

@@ -50,6 +50,8 @@ test('header, library module, the merged list (the real fit rule)', async () => 
     { path: 'modules/junk.dkm', size: 9, hash: 'bb' },
   ];
   const headers: Record<string, Uint8Array | null> = {
+    'modules/machine/someone-machine.dkm': mach,
+    'modules/tool/someone-tool.dkm': tool,
     'modules/other.dkm': dkm('someone/effect', { fx: 1, size: 700 }),
     'modules/junk.dkm': null,
   };
@@ -103,12 +105,12 @@ test('header, library module, the merged list (the real fit rule)', async () => 
   );
   // a capacity without a pool (an older runtime) does not judge it
   assert.equal(mergeView(reader, library, [], [], [cap[0]], {}).modules[1].fits, true);
-  const extra = Object.fromEntries(v.card_only.map((r) => [r.path, r]));
+  const extra = Object.fromEntries(v.card_only.map((r) => [r.card_path!, r]));
   assert.deepEqual(
     [extra['modules/other.dkm'].group, extra['modules/other.dkm'].loaded, extra['modules/other.dkm'].name],
     ['Effects', true, 'someone/effect'],
   );
-  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, 'Tools']);
+  assert.deepEqual([extra['modules/junk.dkm'].known, extra['modules/junk.dkm'].group], [false, null]);
   assert.equal(mergeView(reader, library, [], [], null, {}).modules[0].fits, null); // no CAPACITY: no verdict
 });
 
@@ -123,6 +125,6 @@ test('header table: only TABLE_VERSION is read, a service is grouped as Services
   for (const tableVersion of [0, 1, 2, 3, TABLE_VERSION + 1]) {
     const f = dkm('x/o', { machine: 1, role: 1, tableVersion });
     assert.equal(checkCardFile(reader, f).kind, 'refused', `version ${tableVersion}`);
-    assert.equal(headerInfo(reader, f)?.group, 'Tools', `version ${tableVersion}`);
+    assert.equal(headerInfo(reader, f)?.group, null, `version ${tableVersion}`);
   }
 });

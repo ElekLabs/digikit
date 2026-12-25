@@ -11,8 +11,7 @@ import {
 } from '../module-ui/imported-page-loader.ts';
 import { PORT_EXT, SERVICE_EXT } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
-import type { Group } from '../modules/module-path.ts';
-import type { ModuleManifest } from './manifest.ts';
+import { groupOfType, type ModuleManifest } from './manifest.ts';
 import type { LibraryFile, TransferLibrary } from '../transfer/env.ts';
 import type { DkmodReader } from './dkmod-reader.ts';
 import type { LibraryEntry } from './library-entry.ts';
@@ -20,7 +19,6 @@ import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts
 import type { LibrarySource } from './library-source.ts';
 import type { CompilerProvider } from './module-compiler.ts';
 import { transferLibrarySource } from './transfer-source.ts';
-import { errorText } from '@digi/error-text';
 
 export interface ModulesTransferDeps {
   /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
@@ -37,8 +35,8 @@ export interface ModulesTransferDeps {
   imported: LibrarySource;
   /** Where the build cache lives. */
   blobs: BlobStore;
-  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use; `note` shows a line in the list's progress text (the compiler waiting for the toolchain build). */
-  load: (note: (text: string | undefined) => void) => Promise<{
+  /** The `.dkmod` reader, the needs reader and the compiler; no compiler where the toolchain is not available. Asked once, at the first use. */
+  load: () => Promise<{
     dkmod: DkmodReader & { page?(bytes: Uint8Array): Uint8Array };
     /** The header decoder (`DkNeeds`). */
     headers: HeaderReader;
@@ -53,8 +51,6 @@ export interface ModulesTransferDeps {
   devices: string[];
   /** Where the address map of a compiled module is kept (`LibraryDeps.keepMap`). */
   keepMap?: (device: string, id: string, addrmap: string) => Promise<void>;
-  /** What the page says while the repository's services and port files of a device are read; default "Reading the library…". */
-  baseNote?: (device: string) => string;
 }
 
 const isProvider = (path: string) => path.endsWith(SERVICE_EXT) || path.endsWith(PORT_EXT);
@@ -69,22 +65,6 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   /** The source modules of the last list, by device and path: what `read` compiles. */
   const uncompiled = new Map<string, LibraryEntry>();
   let base: TransferLibrary | undefined;
-  let note: string | undefined;
-  const listeners = new Set<(text: string | undefined) => void>();
-  const say = (text: string | undefined) => {
-    note = text;
-    for (const l of listeners) l(text);
-  };
-  /** `work` with `text` shown while it runs. */
-  const noting = async <T>(text: string, work: () => Promise<T>): Promise<T> => {
-    const before = note;
-    say(text);
-    try {
-      return await work();
-    } finally {
-      say(before);
-    }
-  };
   let ready:
     | Promise<{
         library: Library;
@@ -96,7 +76,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   const start = () => {
     ready ??= (async () => {
       base = await deps.base();
-      const { dkmod, headers, needsOf, compiler } = await deps.load(say);
+      const { dkmod, headers, needsOf, compiler } = await deps.load();
       const sources: LibrarySource[] = [];
       if (base) {
         const repo = transferLibrarySource('repo', base);
@@ -106,9 +86,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
             : {
                 ...repo,
                 scan: async (device) => {
-                  const files = await noting(deps.baseNote?.(device) ?? 'Reading the library…', () =>
-                    repo.scan(device),
-                  );
+                  const files = await repo.scan(device);
                   repoScans.set(device, files);
                   return files;
                 },
@@ -137,7 +115,8 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
   /** The entries for the device (from the manifests: nothing is compiled). */
   async function entries(device: string, only?: { sources: string[] }): Promise<LibraryEntry[]> {
     const { library } = await start();
-    return library.list({ device, ...(await deps.versions(device)) }, only);
+    // the build versions are not asked here: a listing must not need the toolchain
+    return library.list({ device }, only);
   }
 
   /** The loaded pages by module id and package hash: a page is checked and imported once. */
@@ -180,11 +159,7 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       for (const e of list) if (e.source === deps.imported.id) importedEntries.set(e.path, e);
       const { library } = await start();
       // the repository's services and port files (its modules are entries of the list: manifests, or built files of its scan)
-      const scanned = !base
-        ? []
-        : deps.repoModules
-          ? await noting(deps.baseNote?.(device) ?? 'Reading the library…', () => base!.scan(device))
-          : (repoScans.get(device) ?? []);
+      const scanned = !base ? [] : deps.repoModules ? await base.scan(device) : (repoScans.get(device) ?? []);
       const files = scanned.filter((f) => isProvider(f.path));
       for (const e of list) {
         if (e.compatibility.kind === 'refused' && e.compatibility.reasons.some((r) => r.why === 'device')) continue; // for another device: not listed
@@ -192,15 +167,17 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
           bytes.set(`${device}:${e.path}`, e.module.bytes);
           files.push({ path: e.path, size: e.module.file_size });
         } else if (e.manifest) {
+          // the packer writes the manifest's type into the header, so it gives the card path; an undeclared one is not listed
+          const group = groupOfType(e.manifest.type);
+          if (!group) continue;
           uncompiled.set(`${device}:${e.path}`, e);
           files.push({
             path: e.path,
             size: (await library.compiledSize(device, e.id)) ?? 0,
-            // the group a compile gave (the records of the file: the card path's rule), else the manifest's type
             uncompiled: {
               id: e.id,
               version: e.version,
-              group: (await library.compiledGroup(device, e.id)) ?? groupOfType(e.manifest.type),
+              group,
               needs: e.manifest.needs,
               requires: e.manifest.requires,
             },
@@ -209,20 +186,19 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       }
       return files;
     },
-    async read(device, path) {
-      const { library } = await start();
+    async read(device, path, note) {
+      const { library, compiler } = await start();
       const entry = uncompiled.get(`${device}:${path}`);
       // the install asks for the ticked modules: compiled for the device here (the build cache answers a module built before)
-      if (entry) return (await library.compile(entry, { device, ...(await deps.versions(device)) })).bytes;
+      if (entry) {
+        // the compiler first: it waits for a toolchain that is still building, and the versions are read from it
+        await compiler?.(note);
+        return (await library.compile(entry, { device, ...(await deps.versions(device)) }, note)).bytes;
+      }
       const have = bytes.get(`${device}:${path}`);
       if (have) return have;
       if (!base) throw new Error(`${path} is not in the library any more`);
       return base.read(device, path);
-    },
-    onNote(listener) {
-      listeners.add(listener);
-      listener(note);
-      return () => void listeners.delete(listener);
     },
     removable: (path) => importedEntries.has(path),
     async removeFiles(paths) {
@@ -237,54 +213,30 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       }
       return lines;
     },
-    async addFiles(files) {
-      const { library, compiler } = await noting('Preparing the module library…', start);
+    async addFiles(files, note) {
+      note?.('Preparing the module library…');
+      const { library, compiler } = await start();
       const lines: string[] = [];
-      try {
-        for (const f of files) {
-          if (f.name.endsWith('.dkmod')) {
-            const reason = await noting('Checking the module compiler…', async () => {
-              try {
-                return (await compiler?.()) ? undefined : 'the module compiler is not available in this app';
-              } catch (e) {
-                return errorText(e);
-              }
-            });
-            if (reason) {
-              lines.push(`${f.name} was not added: ${reason}`);
-              continue;
-            }
-          }
-          try {
-            say(`Adding ${f.name}…`);
-            const added = await library.importFile(f.data, f.name);
-            lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
-            if (added.pageAuthor !== undefined)
-              lines.push(
-                `${f.name} includes a Workbench page from ${added.pageAuthor}. It runs with Workbench's access.`,
-              );
-          } catch (e) {
-            if (!(e instanceof AlreadyInLibraryError)) throw e;
-            lines.push(e.message);
-          }
+      for (const f of files) {
+        // adding compiles nothing: only an app with no compiler at all refuses a package (it could never be installed)
+        if (f.name.endsWith('.dkmod') && !compiler) {
+          lines.push(`${f.name} was not added: the module compiler is not available in this app`);
+          continue;
         }
-      } finally {
-        say(undefined);
+        try {
+          note?.(`Adding ${f.name}…`);
+          const added = await library.importFile(f.data, f.name);
+          lines.push(`Added ${f.name} (${added.id} ${added.version}) to the list`);
+          if (added.pageAuthor !== undefined)
+            lines.push(
+              `${f.name} includes a Workbench page from ${added.pageAuthor}. It runs with Workbench's access.`,
+            );
+        } catch (e) {
+          if (!(e instanceof AlreadyInLibraryError)) throw e;
+          lines.push(e.message);
+        }
       }
       return lines;
     },
   };
-}
-
-const GROUPS: Record<string, Group> = {
-  machine: 'Machines',
-  fx: 'Effects',
-  effect: 'Effects',
-  filter: 'Filters',
-  lfo: 'LFO shapes',
-};
-
-/** The Transfer group of a package by its manifest type (anything else is a tool). */
-function groupOfType(type: string | undefined): Group {
-  return GROUPS[(type ?? '').toLowerCase()] ?? 'Tools';
 }

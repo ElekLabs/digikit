@@ -12,6 +12,7 @@ export * from './migration.ts';
 export * from './module-files.ts';
 export * from './card-facts.ts';
 export * from './build-view.ts';
+export * from './device-listing.ts';
 export * from './install.ts';
 export * from './delete-files.ts';
 export * from './live-modules.ts';
