@@ -30,6 +30,21 @@ describe('an area with conformanceOnBreaking', () => {
   });
 });
 
+describe('an area entry `project:*`', () => {
+  it('includes the test projects in folders below the project', () => {
+    const areas = {
+      scope: [],
+      exclude: [],
+      testSources: [],
+      hostProven: [],
+      areas: { a: { globs: ['p/**'], tests: ['p:*'] } },
+    };
+    const projects = [proj('p', 'r/p'), proj('below', 'r/p/tests/x'), proj('beside', 'r/px')];
+    const got = areaSelection(projects, ['p/x.c'], areas).tests.map((t) => t.project);
+    expect(got.toSorted()).toEqual(['below', 'p']);
+  });
+});
+
 describe('an edit of a service', () => {
   const projects = [
     proj('svc-crate', 'services/m'),
