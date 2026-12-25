@@ -2,9 +2,16 @@
 // when the link is up and read on when it is closed. What the log said during the command and since the last command of this target (a device port, or an
 // emulator's run directory) is printed one line each on stderr, the events are saved beside the other output of wb (out/runs/device-log/<port>/), and the exit
 // code is 1 when the log has an error the command did not expect (`--expect-log KIND`). With `--format json` the report is also one JSON line on stdout
-// (`{"event":"log", ...}`). Added time: INFO and about three log pages at the start, the same at the end.
+// (`{"event":"log", ...}`). A command that restarts the runtime (`wb run`) says so through `link.logCheck`. Added time: INFO and about three log pages at the start, the same at the end.
 import path from 'node:path';
-import { LogCheck, failed, parseExpect, reportLines, wallClock } from '../../packages/dk-session/src/index.ts';
+import {
+  LogCheck,
+  failed,
+  mergeReports,
+  parseExpect,
+  reportLines,
+  wallClock,
+} from '../../packages/dk-session/src/index.ts';
 import { fileLogMemory, saveFullLog } from '../../packages/workbench-core/src/node/log-check-files.ts';
 import { errorText } from '../../packages/error-text/src/index.ts';
 
@@ -45,19 +52,46 @@ export async function checkLog({ link, root, opts, words, setStatus }) {
     process.exit(2);
   }
   const { dir, memory } = logPlace(root, opts);
-  const check = new LogCheck({
-    source: link.session,
-    memory,
-    clock: opts.emu ? link.session.clock : wallClock,
-    expect,
-  });
+  const newCheck = (more) =>
+    new LogCheck({
+      source: link.session,
+      memory,
+      clock: opts.emu ? link.session.clock : wallClock,
+      expect,
+      ...more,
+    });
+  let check = newCheck();
   await check.begin();
+  // a command that restarts the runtime has one report per boot
+  const earlier = [];
+  const printed = new Set();
+  link.logCheck = {
+    /** The command is about to restart: what the old boot logged is read while it is there. */
+    async restarting() {
+      const report = await check.end();
+      // the safe mode of the old boot is not an error of this command, whose restart ends it
+      const own = (f) => !(f.kind === 'SAFE' && f.seq === null);
+      const during = { ...report.during, findings: report.during.findings.filter(own) };
+      earlier.push({ ...report, during, failing: report.failing.filter(own) });
+      check = newCheck();
+      await check.begin();
+    },
+    /** The new boot is up: all it logged belongs to the command, and the debug module the command selected has to be there. */
+    async restarted() {
+      check = newCheck({ required: true });
+      await check.begin({ fromBoot: true });
+    },
+    /** The command printed the event `seq` of the newest boot itself: the report does not print it again (it still counts). */
+    printed: (seq) => printed.add(seq),
+  };
   const close = link.close.bind(link);
   link.close = async () => {
     link.close = close;
     try {
-      const report = await check.end();
-      const file = saveFullLog(report, path.join(dir, `${stamp()}-${words.slice(0, 2).join('-')}.log`));
+      const last = await check.end();
+      const findings = last.during.findings.filter((f) => f.seq === null || !printed.has(f.seq));
+      const report = [...earlier, { ...last, during: { ...last.during, findings } }].reduce(mergeReports);
+      const file = saveFullLog(report, path.join(dir, `${stamp()}-${slug(words.slice(0, 2).join('-'))}.log`));
       const lines = reportLines(report);
       for (const line of lines) console.error(line);
       if (lines.length && file) console.error(`log ${file}`);

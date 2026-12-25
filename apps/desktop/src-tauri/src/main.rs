@@ -915,7 +915,7 @@ fn main() {
             library::lib_store_module,
             library::sample_wasm,
             toolchain::toolchain_file,
-            toolchain::assets_building,
+            toolchain::asset_status,
             library::patchkit_wasm,
             library::dkprof_wasm,
             local::local_pick_folder,

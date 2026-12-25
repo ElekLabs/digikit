@@ -1,6 +1,7 @@
 // Serve the generated preview module packs through the same library interface as the desktop.
 import indexText from '../../../../dist/workbench-preview/index.json?raw';
 import type { LibraryHost } from '@digi/workbench-core/host/host.ts';
+import { parse } from 'smol-toml';
 
 import { previewModule, type ModuleFixture } from './module-fixture';
 
@@ -21,6 +22,20 @@ const packUrls = import.meta.glob<string>('../../../../dist/workbench-preview/*/
   import: 'default',
   query: '?url',
 });
+
+/** The manifest type of each module of the repository, by id: the pack index has only the category. */
+const types = new Map(
+  Object.values(
+    import.meta.glob<string>('../../../../modules/*/*/*/module.toml', {
+      eager: true,
+      import: 'default',
+      query: '?raw',
+    }),
+  ).map((text) => {
+    const { module } = parse(text) as { module: { id: string; type: string } };
+    return [module.id, module.type] as const;
+  }),
+);
 
 export function createPreviewLibrary() {
   const index: SiteIndex = JSON.parse(indexText);
@@ -44,7 +59,7 @@ export function createPreviewLibrary() {
       return index.modules.map((m) => ({
         id: m.id,
         version: m.version,
-        type: m.kind === 'machines' ? 'machine' : m.kind === 'fx' ? 'fx' : 'raw',
+        type: types.get(m.id)!,
         ports: Object.keys(m.devices).map((d) => `${d}-preview`),
         needs: [],
         requires: [],

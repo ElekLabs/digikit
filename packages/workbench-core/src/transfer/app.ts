@@ -3,10 +3,12 @@
 // an app over fakes (`memoryKeyValue`, a SessionHub that makes fake sessions, a TransferEnv of stubs); the desktop (main.tsx) and the site
 // (web-env.ts, `createWebTransferApp`) each build one at startup.
 import { createJobs, type JobsApp } from '../jobs/jobs.ts';
+import { createLibraryReader, type LibraryReader } from '../library/library-reader.ts';
 import type { KeyValue } from '../storage.ts';
 import { createConnection, type ConnectionApp } from './connection-state.ts';
 import type { TransferEnv } from './env.ts';
 import { createModuleInventory } from './module-inventory.ts';
+import { applyPendingAdd } from './pending-add.ts';
 import type { SessionHub } from './session-core.ts';
 import { createTarget, type TargetApp } from './target.ts';
 import { createTransferBackend, type BackendDeps, type TransferBackendApp } from './transfer-backend.ts';
@@ -23,17 +25,17 @@ export interface TransferApp {
   target: TargetApp;
   /** The Transfer page's state. */
   state: TransferState;
+  /** The library read of the Transfer page. */
+  libraryReader: LibraryReader;
   /** The Transfer logic over the selected target (`transferBackend`) and the built modules (`loadLibrary`). */
   backend: TransferBackendApp['transferBackend'];
   loadLibrary: TransferBackendApp['loadLibrary'];
-  /** The built modules, services and port files of the library by store path and hash (`loadLibraryFiles`): what the Files page compares the card with. */
-  loadLibraryFiles: TransferBackendApp['loadLibraryFiles'];
   /** The library with the given modules compiled for the device (`transferBackend.install`'s own step). */
   loadCompiled: TransferBackendApp['loadCompiled'];
   /** The service-aware install inputs for a device, or none when the library has no service (`transferBackend.installDeps`). */
   installDeps: TransferBackendApp['installDeps'];
   /** The decoder of the header of a `.dkm`, `.dks` or port file (patchkit.wasm, loaded at the first use). */
-  headers: TransferBackendApp['headers'];
+  headers: TransferBackendApp['transferBackend']['headers'];
 }
 
 export function createTransferApp(
@@ -49,11 +51,22 @@ export function createTransferApp(
   const { storage, sessions } = deps;
   const inventory = createModuleInventory();
   const jobs = createJobs((line) => env.logJob(line));
-  const state = createTransferState({ env, storage, jobs });
+  const state = createTransferState({
+    env,
+    storage,
+    jobs,
+    knownDevice: () => {
+      const c = connection.connection();
+      return c.state === 'connected' ? c.device.id : undefined;
+    },
+  });
   let rereading = false;
+  // set once the backend is made
+  let dropRead: () => void = () => {};
   const connection = createConnection(
     env,
     () => {
+      dropRead();
       inventory.clear();
       state.forgetDevice();
     },
@@ -77,7 +90,7 @@ export function createTransferApp(
     },
   );
   const target = createTarget({ env, storage, sessions, connection });
-  const { transferBackend, loadLibrary, loadLibraryFiles, loadCompiled, installDeps, headers } = createTransferBackend({
+  const { transferBackend, loadLibrary, loadCompiled, installDeps } = createTransferBackend({
     env,
     target,
     inventory,
@@ -86,7 +99,27 @@ export function createTransferApp(
     runtimeIdentity: deps.runtimeIdentity,
     runtimeServices: deps.runtimeServices,
   });
-  return {
+  dropRead = transferBackend.dropRead;
+  /** The header decoder, given to the page's state: the one place that sets it. */
+  const headers = async () => {
+    const reader = await transferBackend.headers();
+    state.setHeaderReader(reader);
+    return reader;
+  };
+  const libraryReader = createLibraryReader({
+    enabled: () => state.activeMode() === 'modules',
+    scan: async (device) => {
+      const listing = await transferBackend.listLibrary(device);
+      await headers();
+      return listing;
+    },
+    publish: (listing) => {
+      state.setLibraryListing(listing);
+      const view = state.lastView();
+      if (view && state.activeMode() === 'modules') applyPendingAdd(app, view);
+    },
+  });
+  const app: TransferApp = {
     env,
     storage,
     inventory,
@@ -94,11 +127,14 @@ export function createTransferApp(
     jobs,
     target,
     state,
+    libraryReader,
     backend: transferBackend,
     loadLibrary,
-    loadLibraryFiles,
     loadCompiled,
     installDeps,
     headers,
   };
+  // the library could not be read while its files were being built; the device is not asked again
+  env.assets.onReady('app', () => void libraryReader.invalidate());
+  return app;
 }
