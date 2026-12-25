@@ -4,9 +4,8 @@ import { SEND } from '@digi/regression/runtime/fixtures.ts';
 import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot, withPausedFxProtocol } from '@digi/regression/runtime/fx-session.ts';
 import { routingUi, SEND_ROUTE } from '@digi/regression/runtime/fx-routing-ui.ts';
-import { mainPage, masterEffectPage, openPages, pageKit, viewPages } from '@digi/regression/runtime/fx-pages-ui.ts';
+import { mainPage, masterEffectPage, openPages, pageDown, pageKit, viewPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 
 // The page lists of the firmware's live views: an effect's page comes, moves with its route and goes with no restart. The plan and the swap of a list are host-tested (services/fx/src/view_pages/tests.rs).
@@ -76,7 +75,7 @@ for (const device of DEVICES) {
         master: stock.master,
       });
       await openPages(runtime);
-      for (let i = 0; i < 3; i++) await runtime.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
+      await pageDown(runtime, 'send', 3);
       await ui.png('send-page');
       await mainPage(runtime);
 

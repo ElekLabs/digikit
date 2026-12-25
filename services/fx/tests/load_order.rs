@@ -7,7 +7,7 @@ use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self};
-use dkrt_svc_fx::view_pages::ViewAnchors;
+use dkrt_svc_fx::view_pages::ViewFacts;
 use dkrt_test_support::contract::{locked, Dsp, Lifecycle, Module};
 use dkrt_test_support::{subject, FakeCore, Provided};
 #[allow(unused_imports)]
@@ -47,9 +47,14 @@ fn views(core: &FakeCore) {
         }
     }
     subject::<Fx, _>(|fx| {
-        fx.use_views(ViewAnchors {
+        fx.use_views(ViewFacts {
             main: MAIN,
             vptr: [VPTR; 3],
+            view_at: [0x124, 0x13c, 0x144],
+            begin_at: 0x7c,
+            end_at: 0x80,
+            cap_at: 0x84,
+            index_at: 0x90,
         })
     });
 }

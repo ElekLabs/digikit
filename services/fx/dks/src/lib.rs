@@ -17,6 +17,8 @@ pub mod glyph;
 mod gen_hooks;
 mod hooks;
 pub mod ui;
+#[cfg(target_arch = "m68k")]
+mod views;
 
 dkrt_svc_rt::service!(
     Fx,

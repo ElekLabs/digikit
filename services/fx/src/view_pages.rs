@@ -12,13 +12,10 @@
 //!
 //! Every open of a view sets page 0, so keeping the shown page matters only while the view is open.
 use crate::page_plan::{pages, EffectView, PageList, Placed, MAX_PAGES, VIEWS};
-use core::mem::offset_of;
-use dkfw::view::{MainScreenViewPages, ParameterPageView};
 use dkrt_abi::core_api::CoreApi;
-#[cfg(target_arch = "m68k")]
+mod facts;
 mod firmware;
-pub use port::ViewAnchors;
-mod port;
+pub use facts::ViewFacts;
 
 /// The firmware calls a change of a view takes.
 pub trait ViewCalls {
@@ -29,38 +26,24 @@ pub trait ViewCalls {
     fn invalidate(&mut self, view: u32);
 }
 
-/// The calls of this build: the firmware's on the ColdFire, none on a host (which has no views).
+/// The calls of this build: into the service file on the ColdFire, none on a host (which has no views).
 pub struct Firmware;
-
-#[cfg(not(target_arch = "m68k"))]
-impl ViewCalls for Firmware {
-    fn alloc(&mut self, _bytes: u32) -> u32 {
-        0
-    }
-    fn set_page(&mut self, _kind: EffectView, _view: u32, _index: u32) {}
-    fn invalidate(&mut self, _view: u32) {}
-}
-
-const BEGIN: u32 = offset_of!(ParameterPageView, pages_begin) as u32;
-const END: u32 = offset_of!(ParameterPageView, pages_end) as u32;
-const CAP: u32 = offset_of!(ParameterPageView, pages_cap) as u32;
-const INDEX: u32 = offset_of!(ParameterPageView, page_index) as u32;
 
 /// The owner of the page lists of the effect views. It holds where the firmware keeps them and nothing of what is in them.
 pub struct ViewPages {
-    anchors: ViewAnchors,
+    facts: ViewFacts,
 }
 
 impl ViewPages {
-    pub fn new(anchors: ViewAnchors) -> ViewPages {
-        ViewPages { anchors }
+    pub fn new(facts: ViewFacts) -> ViewPages {
+        ViewPages { facts }
     }
 
     /// Make every live view show what `placed` gives it. Nothing happens while the main screen is not built or a view is not the class it is taken for; a view
     /// that shows its list already is not touched, and one that finds no memory keeps its stock list until a later call. Safe to repeat.
     ///
     /// # Safety
-    /// The UI task runs it; the anchors are the port's.
+    /// The UI task runs it; the facts are the port's.
     pub unsafe fn apply<C: CoreApi, F: ViewCalls>(
         &self,
         core: &C,
@@ -71,42 +54,109 @@ impl ViewPages {
             return;
         };
         for (kind, view) in VIEWS.into_iter().zip(views) {
-            apply_one(core, firmware, kind, view, placed);
+            self.apply_one(core, firmware, kind, view, placed);
         }
     }
 
     unsafe fn views<C: CoreApi>(&self, core: &C) -> Option<[u32; 3]> {
-        if self.anchors.main == 0 {
+        if self.facts.main == 0 {
             return None;
         }
-        let main = core.rd(self.anchors.main);
+        let main = core.rd(self.facts.main);
         if main == 0 {
             return None;
         }
-        let views = [
-            offset_of!(MainScreenViewPages, key_view),
-            offset_of!(MainScreenViewPages, fx_view),
-            offset_of!(MainScreenViewPages, master_view),
-        ]
-        .map(|off| core.rd(main + off as u32));
-        for (view, vptr) in views.iter().zip(self.anchors.vptr) {
+        let views = self.facts.view_at.map(|at| core.rd(main + at));
+        for (view, vptr) in views.iter().zip(self.facts.vptr) {
             if *view == 0 || core.rd(*view) != vptr {
                 return None;
             }
         }
         Some(views)
     }
+
+    unsafe fn apply_one<C: CoreApi, F: ViewCalls>(
+        &self,
+        core: &C,
+        firmware: &mut F,
+        kind: EffectView,
+        view: u32,
+        placed: &Placed,
+    ) {
+        let at = self.facts;
+        if change(&self.facts, core, kind, view, placed).is_none() {
+            return;
+        }
+        // the allocation may wait for the heap, so it comes before the view is read for good
+        let room = core
+            .rd(view + at.cap_at)
+            .wrapping_sub(core.rd(view + at.begin_at))
+            / 4;
+        let buffer = if room < MAX_PAGES as u32 {
+            match firmware.alloc(4 * MAX_PAGES as u32) {
+                0 => return,
+                b => b,
+            }
+        } else {
+            0
+        };
+        let mask = core.irq_mask();
+        let moved = self.store(core, kind, view, placed, buffer);
+        core.irq_restore(mask);
+        if moved {
+            firmware.set_page(kind, view, core.rd(view + at.index_at));
+        }
+        firmware.invalidate(view);
+    }
+
+    /// Write the new list into `buffer` (0: the view's own) and keep the shown page by number, else the one before it. True when the view shows another page now.
+    unsafe fn store<C: CoreApi>(
+        &self,
+        core: &C,
+        kind: EffectView,
+        view: u32,
+        placed: &Placed,
+        buffer: u32,
+    ) -> bool {
+        let at = self.facts;
+        let Some((now, want)) = change(&self.facts, core, kind, view, placed) else {
+            return false;
+        };
+        let (now, want) = (now.as_slice(), want.as_slice());
+        let index = (core.rd(view + at.index_at) as usize).min(now.len() - 1);
+        let shown = now[index];
+        let begin = if buffer != 0 {
+            buffer
+        } else {
+            core.rd(view + at.begin_at)
+        };
+        // the words past the end repeat the last page: a reader with an index from before this step still reads a page
+        for i in 0..MAX_PAGES {
+            core.wr(begin + 4 * i as u32, want[i.min(want.len() - 1)]);
+        }
+        core.wr(view + at.begin_at, begin);
+        core.wr(view + at.end_at, begin + 4 * want.len() as u32);
+        core.wr(view + at.cap_at, begin + 4 * MAX_PAGES as u32);
+        let shows = now[..=index]
+            .iter()
+            .rev()
+            .find_map(|p| want.iter().position(|w| w == p))
+            .unwrap_or(0);
+        core.wr(view + at.index_at, shows as u32);
+        want[shows] != shown
+    }
 }
 
 /// The view's list now, and what it should be (`None`: they are the same, or the view holds no list this can read).
 unsafe fn change<C: CoreApi>(
+    facts: &ViewFacts,
     core: &C,
     kind: EffectView,
     view: u32,
     placed: &Placed,
 ) -> Option<(PageList, PageList)> {
-    let begin = core.rd(view + BEGIN);
-    let count = (core.rd(view + END).wrapping_sub(begin) / 4) as usize;
+    let begin = core.rd(view + facts.begin_at);
+    let count = (core.rd(view + facts.end_at).wrapping_sub(begin) / 4) as usize;
     if count == 0 || count > MAX_PAGES {
         return None;
     }
@@ -120,70 +170,6 @@ unsafe fn change<C: CoreApi>(
     }
     let want = pages(kind, &stock, placed);
     (want != now && !want.as_slice().is_empty()).then_some((now, want))
-}
-
-unsafe fn apply_one<C: CoreApi, F: ViewCalls>(
-    core: &C,
-    firmware: &mut F,
-    kind: EffectView,
-    view: u32,
-    placed: &Placed,
-) {
-    if change(core, kind, view, placed).is_none() {
-        return;
-    }
-    // the allocation may wait for the heap, so it comes before the view is read for good
-    let room = core.rd(view + CAP).wrapping_sub(core.rd(view + BEGIN)) / 4;
-    let buffer = if room < MAX_PAGES as u32 {
-        match firmware.alloc(4 * MAX_PAGES as u32) {
-            0 => return,
-            b => b,
-        }
-    } else {
-        0
-    };
-    let mask = core.irq_mask();
-    let moved = store(core, kind, view, placed, buffer);
-    core.irq_restore(mask);
-    if moved {
-        firmware.set_page(kind, view, core.rd(view + INDEX));
-    }
-    firmware.invalidate(view);
-}
-
-/// Write the new list into `buffer` (0: the view's own) and keep the shown page by number, else the one before it. True when the view shows another page now.
-unsafe fn store<C: CoreApi>(
-    core: &C,
-    kind: EffectView,
-    view: u32,
-    placed: &Placed,
-    buffer: u32,
-) -> bool {
-    let Some((now, want)) = change(core, kind, view, placed) else {
-        return false;
-    };
-    let (now, want) = (now.as_slice(), want.as_slice());
-    let index = (core.rd(view + INDEX) as usize).min(now.len() - 1);
-    let shown = now[index];
-    let begin = if buffer != 0 {
-        buffer
-    } else {
-        core.rd(view + BEGIN)
-    };
-    // the words past the end repeat the last page: a reader with an index from before this step still reads a page
-    for i in 0..MAX_PAGES {
-        core.wr(begin + 4 * i as u32, want[i.min(want.len() - 1)]);
-    }
-    core.wr(view + BEGIN, begin);
-    core.wr(view + END, begin + 4 * want.len() as u32);
-    core.wr(view + CAP, begin + 4 * MAX_PAGES as u32);
-    let at = now[..=index]
-        .iter()
-        .rev()
-        .find_map(|p| want.iter().position(|w| w == p))
-        .unwrap_or(0);
-    core.wr(view + INDEX, at as u32);
-    want[at] != shown
 }
 
 #[cfg(test)]

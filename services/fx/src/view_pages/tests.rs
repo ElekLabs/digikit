@@ -14,6 +14,10 @@ const HEAP: u32 = 0x9000;
 const STOCK: [&[u32]; 3] = [&[12], &[13, 14, 15], &[16, 17, 18, 19, 20]];
 const OFFSETS: [u32; 3] = [0x124, 0x13c, 0x144];
 const MASTER: usize = 2;
+const BEGIN: u32 = 0x7c;
+const END: u32 = 0x80;
+const CAP: u32 = 0x84;
+const INDEX: u32 = 0x90;
 
 fn view(i: usize) -> u32 {
     0x4000 + 0x100 * i as u32
@@ -44,9 +48,14 @@ fn core() -> FakeCore {
 }
 
 fn views() -> ViewPages {
-    ViewPages::new(ViewAnchors {
+    ViewPages::new(ViewFacts {
         main: MAIN,
         vptr: [VPTR; 3],
+        view_at: OFFSETS,
+        begin_at: BEGIN,
+        end_at: END,
+        cap_at: CAP,
+        index_at: INDEX,
     })
 }
 

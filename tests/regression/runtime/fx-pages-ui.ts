@@ -5,6 +5,7 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
+import { stackChanged } from './ui.ts';
 import { portAnchorAddress } from './device-data.ts';
 import { FIRMWARE } from './devices.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
@@ -80,27 +81,48 @@ export async function mainPage(rt: Rt) {
 }
 
 export async function openMasterPages(rt: Rt) {
-  await rt.ui.tap('MOD', { until: { ms: 400, why: REDRAW }, held: 'FUNC' });
+  await rt.ui.tap('MOD', { until: { stack: stackChanged, what: 'the master view opens' }, held: 'FUNC' });
+}
+
+const VIEW_FIELDS = { key: 0x124, send: 0x13c, master: 0x144 } as const;
+export type EffectView = keyof typeof VIEW_FIELDS;
+
+async function viewAt(rt: Pick<TestRuntime, 'session'>, view: EffectView) {
+  const device = rt.session.options.device;
+  const main = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], 'cf.view.value.main_screen'));
+  return word(rt.session, main + VIEW_FIELDS[view]);
+}
+
+/** DOWN until the open `view` shows its page at `index` (the view's own index word). */
+export async function pageDown(rt: Rt, view: EffectView, index: number) {
+  const at = (await viewAt(rt, view)) + 0x90;
+  for (let next = 1; next <= index; next++)
+    await rt.ui.tap('DOWN', {
+      until: {
+        state: () => word(rt.session, at),
+        done: (shown: number) => shown === next,
+        withinMs: 5000,
+        what: `the ${view} view shows page ${next}`,
+      },
+    });
 }
 
 /** The knob page of the k-th master effect: after the five stock pages of FUNC+MOD. */
 export async function masterEffectPage(rt: Rt, k = 0) {
   await openMasterPages(rt);
-  for (let i = 0; i < 5 + k; i++) await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
+  await pageDown(rt, 'master', 5 + k);
 }
 
 /** The page numbers the three effect views of the main screen list now (the firmware's `ParameterPageView` vectors). */
 export async function viewPages(rt: Pick<TestRuntime, 'session'>) {
   const { session } = rt;
-  const device = session.options.device;
-  const main = await word(session, portAnchorAddress(device, FIRMWARE[device], 'cf.view.value.main_screen'));
-  const list = async (field: number) => {
-    const view = await word(session, main + field);
+  const list = async (name: EffectView) => {
+    const view = await viewAt(rt, name);
     const begin = await word(session, view + 0x7c);
     const end = await word(session, view + 0x80);
     return Promise.all(Array.from({ length: (end - begin) / 4 }, (_, i) => word(session, begin + 4 * i)));
   };
-  return { key: await list(0x124), send: await list(0x13c), master: await list(0x144) };
+  return { key: await list('key'), send: await list('send'), master: await list('master') };
 }
 
 export async function stockPages(rt: Rt, artifacts: string, tag: string) {

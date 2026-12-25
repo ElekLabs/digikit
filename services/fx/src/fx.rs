@@ -16,7 +16,7 @@ use crate::route::Route;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
 use crate::sends::Sends;
-use crate::view_pages::{Firmware, ViewAnchors, ViewPages};
+use crate::view_pages::{Firmware, ViewFacts, ViewPages};
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::CoreApi;
@@ -52,7 +52,7 @@ impl Fx {
             Builder::make_in(addr_of_mut!((*at).builder));
             addr_of_mut!((*at).route_view).write(RouteView::new());
             (*at).route_view.clear();
-            addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewAnchors::of_port()));
+            addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
             addr_of_mut!((*at).ui).write(ui);
@@ -129,9 +129,9 @@ impl Fx {
         self.sends.tick(core, &self.effects, live);
     }
 
-    /// Use `anchors` for the effect views: the file takes its port's, a host test those of a fake main screen.
-    pub fn use_views(&mut self, anchors: ViewAnchors) {
-        self.view_pages = ViewPages::new(anchors);
+    /// Use `facts` for the effect views: the file takes its port's, a host test those of a fake main screen.
+    pub fn use_views(&mut self, facts: ViewFacts) {
+        self.view_pages = ViewPages::new(facts);
     }
 
     /// Make the page lists of the effect views show the placed effects (`ViewPages::apply`).

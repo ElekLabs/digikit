@@ -116,10 +116,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkfw"
-version = "0.1.0"
-
-[[package]]
 name = "dkheader"
 version = "0.1.0"
 
@@ -236,7 +232,6 @@ name = "dkrt-svc-fx"
 version = "0.1.0"
 dependencies = [
  "dkchain",
- "dkfw",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",

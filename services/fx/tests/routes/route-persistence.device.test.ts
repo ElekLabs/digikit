@@ -1,3 +1,4 @@
+import { viewPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
@@ -67,7 +68,7 @@ for (const device of DEVICES) {
       const expectRoute = async (runtime: TestRuntime, send: boolean) => {
         const ui = routingUi(runtime, plan, artifacts, slots);
         expect(await ui.routes(1)).toEqual([send ? 1 : 0]);
-        expect(await ui.keyPages()).toBe(send ? 2 : 1);
+        expect((await viewPages(runtime)).key.length).toBe(send ? 2 : 1);
         expect((await ui.sendUsed())!.used).toBe(send ? 1 : 0);
       };
       const pages = async (runtime: TestRuntime, tag: string, send: boolean) => {
