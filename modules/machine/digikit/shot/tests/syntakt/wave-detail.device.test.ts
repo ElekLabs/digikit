@@ -97,7 +97,9 @@ describeOn('st', 'SHOT wave page detail on the Syntakt', () => {
         const before = readout(await screen());
         await turns.turnUntil(enc(WAVE_ENCODER.zoom), screen, (s) => readout(s) !== before, ZOOM_DETENTS);
       }
-      // the window of a zoom comes from a card read in the worker task; the page is drawn again when it is there, with no further input
+      // The window of a zoom comes from a card read in the worker task. Only a frame drawn from it shows the silence (the overview above does not), so this waits for that picture and
+      // judges no stillness. It does not judge how soon the frame comes: the page is also redrawn about once a second, and no event marks the end of a job that worked. That the draw is
+      // asked for at once is the samples service's host test (services/samples/tests/window.rs).
       await settled(
         rt,
         (s) => {
