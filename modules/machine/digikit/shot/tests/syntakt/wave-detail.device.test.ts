@@ -1,6 +1,7 @@
 import { describeOn } from '@digi/regression/runtime/devices.ts';
 import fs from 'node:fs';
 import path from 'node:path';
+import { area, grid } from '@digi/regression/runtime/glyph-screen.ts';
 import { oledPng, repoRoot, scheduledTurns } from '@digi/test-support';
 import { expect, test } from 'vitest';
 import { WAVE_ENCODER, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView, SHOT_TRACK } from './second-page-rig.ts';
@@ -31,6 +32,10 @@ function gapWav(): Uint8Array {
   h.writeUInt32LE(pcm.length, 40);
   return Uint8Array.from(Buffer.concat([h, pcm]));
 }
+
+/** Turns of ZOOM, each shown by the readout, and the counts of each: 48 steps of an eighth of a doubling are x64, about 7 silent columns of the 150 frames. */
+const ZOOM_TURNS = 12;
+const ZOOM_DETENTS = 4;
 
 /** The plot's columns: right of its axis (column 17, lit, the left bound of a silent run) and left of the END marker's line; the TRK box and labels around it are no part of the wave. */
 const PLOT = { from: 18, to: 110 } as const;
@@ -85,29 +90,22 @@ describeOn('st', 'SHOT wave page detail on the Syntakt', () => {
       // the START marker and the first bin leave at most a column or two flat; the 150 silent frames are far less than one bin
       expect(flatRun(loudColumns(whole)).length, 'the overview shows no silent run: every bin holds loud frames').toBeLessThan(3);
       const turns = scheduledTurns(rt.session, rt.clock);
-      // the window of a zoom comes from a card read, so a frame is judged when it has held still for a second of emulated time: a frame that is still being drawn can show half a window
-      const held = () => {
-        let before: boolean[][] | undefined;
-        let still = 0;
-        return settled(
-          rt,
-          (s) => {
-            const same = before !== undefined && s.every((row, y) => row.every((v, x) => v === before![y]![x]));
-            before = s;
-            still = same ? still + 1 : 0;
-            return still >= 4;
-          },
-          'the frame holds still after a zoom',
-        );
-      };
-      let seen = { start: -1, length: 0, solidAfter: false };
-      for (let i = 0; i < 40 && seen.length < 3; i++) {
-        await turns.burst(enc(WAVE_ENCODER.zoom), 1, 4);
-        seen = flatRun(loudColumns(await held()));
+      // the zoom readout: under the plot at the right, the rows below the plot's bottom rail
+      const readout = (s: boolean[][]) => area(s, 64, 49, 64, 15);
+      const screen = () => grid(rt.session);
+      for (let turn = 0; turn < ZOOM_TURNS; turn++) {
+        const before = readout(await screen());
+        await turns.turnUntil(enc(WAVE_ENCODER.zoom), screen, (s) => readout(s) !== before, ZOOM_DETENTS);
       }
-      fs.writeFileSync(path.join(frames, 'zoomed.png'), oledPng(await rt.session.frameBytes()));
-      expect(seen.length, 'the zoomed plot shows a flat run at the START marker').toBeGreaterThanOrEqual(3);
-      expect(seen.solidAfter, 'every column after the silence is the loud square wave').toBe(true);
+      // the window of a zoom comes from a card read in the worker task; the page is drawn again when it is there, with no further input
+      await settled(
+        rt,
+        (s) => {
+          const run = flatRun(loudColumns(s));
+          return run.length >= 3 && run.solidAfter;
+        },
+        'the zoomed plot shows a silent run at the START marker and the loud square wave in every column after it',
+      ).finally(async () => fs.writeFileSync(path.join(frames, 'zoomed.png'), oledPng(await rt.session.frameBytes())));
       await pageTo(rt, view, 0); // the tests share one session
     });
   });
