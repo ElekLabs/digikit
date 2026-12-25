@@ -3,7 +3,7 @@ import { deviceKeys, Input, type Clock, type Device } from '@digi/test-support';
 import { describe, expect, test } from 'vitest';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
-import { openAbout, openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openAbout, openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
@@ -91,7 +91,7 @@ async function expectInputAdapter(device: Device): Promise<void> {
               expect(status, `probe TURN ${delta} accepted by input_turn`).toBe(0);
             }
           }
-          await openDigikitMenu(flowRt, { ...keyOpts, checkpoint: async (name) => {
+          await openDigikitRow(flowRt, 'ABOUT', { ...keyOpts, checkpoint: async (name) => {
             const frame = await session.client.framebufferGet({ hash: true, data: true });
             expect(frame.sha256).toMatch(/^[a-f0-9]{64}$/);
             frames[name] = frame.sha256!;

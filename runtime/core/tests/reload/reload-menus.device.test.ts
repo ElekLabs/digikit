@@ -9,7 +9,7 @@ import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime
 import { word, pollUntil } from '@digi/test-support';
 import { withHeapMonitor } from '@digi/dk-session';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
-import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { stackChanged } from '@digi/regression/runtime/ui.ts';
 
 /**
@@ -28,7 +28,7 @@ import { stackChanged } from '@digi/regression/runtime/ui.ts';
  * back and the reload goes through. The logic, also for a page that only adds rows, is unit tested (`menu.rs` `an_open_settings_page_holds_its_module_and_leaving_it_gives_the_hold_back`,
  * `spans_tests.rs` `an_open_page_holds_the_module_and_the_release_lets_it_go`); the device step shows the real DIGIKIT menu taking and giving back the hold.
  *
- * Key path (dk:dev screenshots): `openDigikitMenu` (SETTINGS, eight rows down is DIGIKIT), three rows down is MODULES; the MODULES view lists DEBUG then ENTRY-DEMO; RIGHT opens the row's side
+ * Key path (dk:dev screenshots): `openDigikitRow` (SETTINGS > DIGIKIT, the cursor on MODULES); the MODULES view lists DEBUG then ENTRY-DEMO; RIGHT opens the row's side
  * panel (UNLOAD or LOAD, SETTINGS..., INFO); one row down is SETTINGS...
  */
 const MENU_ID = 'test/entry-demo';
@@ -50,8 +50,7 @@ const tapUntilCount = (rt: TestRuntime, key: string, c: MenuCount) =>
 /** Open the settings page of the module on MODULES row `row` in the DIGIKIT menu; the page stays open. Returns the view under it: the MODULES view. */
 async function openModuleSettings(rt: TestRuntime, row: number, built: MenuCount): Promise<number | undefined> {
   const tap = tapOf(rt);
-  await openDigikitMenu(rt);
-  for (let i = 0; i < 3; i++) await tap('DOWN'); // ABOUT, HEALTH, MEMORY, MODULES
+  await openDigikitRow(rt, 'MODULES');
   await rt.ui.tap('YES', { until: { stack: stackChanged, what: 'the MODULES view' } });
   for (let i = 0; i < row; i++) await tap('DOWN');
   await tap('RIGHT'); // the side panel of the row

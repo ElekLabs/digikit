@@ -6,7 +6,7 @@ import { type Session } from '@digi/test-support/device';
 import { parse } from 'smol-toml';
 import { freeRegions } from '../free-region-guard.ts';
 import { type TestRuntime } from '@digi/test-support/device/test-runtime';
-import { openDigikitMenu } from './flows/menu.ts';
+import { openDigikitRow } from './flows/menu.ts';
 import { REDRAW, SETTLE } from './panel-waits.ts';
 import {
   buildPanelProject,
@@ -199,8 +199,7 @@ export function loadWatchEnv(guard: GuardPlan, holes: [number, number][]): Recor
  * `health: false` when a guard hit is expected (the session counts it as a fault). */
 export async function driveAuditUi(rt: TestRuntime, machines: PanelMachine[], sweep = 0, health = true): Promise<void> {
   const press = (key: string, ms = 300) => rt.ui.tap(key, { until: { ms, why: REDRAW } });
-  await openDigikitMenu(rt); // SETTINGS > DIGIKIT (the ninth row)
-  for (let i = 0; i < 3; i++) await press('DOWN', 200);
+  await openDigikitRow(rt, 'MODULES');
   await press('YES', 900); // MODULES
   for (const key of ['DOWN', 'DOWN', 'UP', 'NO', 'NO', 'NO']) await press(key, 300);
   await savePanelProject(rt);

@@ -39,6 +39,35 @@ export async function openDigikitMenu(
   await checkpoint?.('digikit-main');
 }
 
+/**
+ * The rows of the DIGIKIT root, in order (`runtime/core/menu-list/src/root.rs`; safe mode puts a SAFE row above them, which no walk here meets). The root is a view of our
+ * own, not a stock menu: no state that a test can read names its rows or its cursor.
+ */
+const ROOT_ROWS = ['ABOUT', 'HEALTH', 'MEMORY', 'MODULES', 'SHORTCUTS'] as const;
+
+/**
+ * SETTINGS > DIGIKIT with the cursor on `row`, from a state with the DIGIKIT menu closed (a new view has its cursor on the first row). Every walk to a row of the menu goes
+ * through here. Each DOWN ends when the picture changes.
+ */
+export async function openDigikitRow(
+  rt: Rt,
+  row: (typeof ROOT_ROWS)[number],
+  o: Parameters<typeof openDigikitMenu>[1] = {},
+): Promise<void> {
+  await openDigikitMenu(rt, o);
+  for (let i = 0; i < ROOT_ROWS.indexOf(row); i++) {
+    const before = await rt.session.frameHash();
+    await rt.ui.tap('DOWN', {
+      until: {
+        state: () => rt.session.frameHash(),
+        done: (now: string) => now !== before,
+        what: `the cursor moved towards ${row}`,
+      },
+      holdMs: o.holdMs,
+    });
+  }
+}
+
 /** YES on the first row of the DIGIKIT root, ending on the ABOUT view. Its texts are host-tested (`runtime/core/menu-list` `about`); the device shows that it opens. */
 export async function openAbout(rt: Rt, o: MenuOpts = {}): Promise<void> {
   await viewKey(rt, 'YES', 'ABOUT page', o);

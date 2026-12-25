@@ -55,7 +55,7 @@ renderer, the design root or the machines canvas changes.
 ## Manifest
 
 `mise run stories` and the checks read the renderer's own list; the SDK docs read the stories' facts as data: `node packages/dkstories/cli/stories.mjs manifest` (the `manifest` Nx target) writes `dist/stories/manifest.json` (`STORIES_MANIFEST` in
-`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices, and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
+`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices (id, screen size and `page`, the box of the screen that a page story draws in, read from the machines canvas), and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
 
 ## Reference canvas
 

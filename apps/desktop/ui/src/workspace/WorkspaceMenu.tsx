@@ -19,10 +19,6 @@ export default function WorkspaceMenu(props: {
   /** Every command of the table runs, and says its state, through it. */
   router: CommandRouter;
   platform: Platform;
-  watching(): boolean;
-  firmwarePath(): string | undefined;
-  toggleWatching(): void;
-  canLoadSampleFolder(): boolean;
   api?: (api: WorkspaceMenuApi) => void;
 }) {
   const s = untrack(() => props.workspace);
@@ -50,13 +46,10 @@ export default function WorkspaceMenu(props: {
       saved: doc && {
         device: doc.device,
         target: doc.target === 'hardware' ? 'device' : 'emulator',
-        firmwarePath: doc.emulator?.firmware.path || props.firmwarePath() || '',
         checkpointMs: doc.emulator?.resume?.savedMs,
         hasCheckpoint: !!doc.emulator?.card.checkpoint,
       },
-      canLoadSampleFolder: props.canLoadSampleFolder(),
       edited: s.edited(),
-      watching: props.watching(),
       recent: s.recent(),
     };
   };
@@ -65,13 +58,6 @@ export default function WorkspaceMenu(props: {
     workspaceMenuItems(state(), {
       run: props.router.run,
       revert: () => void s.submit({ kind: 'revert' }),
-      start: () => void s.submit({ kind: 'start' }),
-      toggleWatching: props.toggleWatching,
-      changeFirmware: () => void s.submit({ kind: 'changeFirmware' }),
-      revealFirmware: () => void s.submit({ kind: 'revealFirmware' }),
-      replaceCard: (kind) => void s.submit({ kind: 'replaceCard', source: kind }),
-      exportCard: () => void s.submit({ kind: 'exportCard' }),
-      revealCard: () => void s.submit({ kind: 'revealCard' }),
     });
   const header = () => workspaceMenuHeader(state());
   const commitName = () => {

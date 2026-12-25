@@ -1,7 +1,7 @@
 # On-device sample picker: the SMP pool list
 
 Status: slice 2 accepted by Em on 2026-11-01; reshaped on 2026-11-02 for the sample pool (the machine owns 16 entries, the parameter SMP names the entry of a note, a click on SMP opens this list) and for the UI rules of 2026-11-02 (docs/design/ui-rules.md): the list is the chooser's slot-list mode filled with the pool: YES on a slot opens the browser for that slot, YES on a file loads it into that slot, sets SMP and closes the whole flow, errors show on the page. Built statically, not run in the emulator yet.
-Sources: sdk/include/dk/{ui,files,sample_track,sample_picker,chooser,params}.h, docs/design/sample-api-1.5.md, docs/MODULE-AUTHORING.md, services/samples/src/tracks.rs, finding 71.
+Sources: sdk/include/dk/{ui,files,sample_track,sample_picker,chooser,params}.h, docs/design/sample-api-1.5.md, docs/MODULE-AUTHORING.md, services/samples/src/pool/tracks.rs, finding 71.
 
 ## 0. Facts that shape the design
 
@@ -148,7 +148,7 @@ Files:
 Limits: statics about 8 KB (128 rows x 56 bytes, path buffers 256 bytes x 2). Menus are never freed: each is built once (pool list, browser, INFO page) and kept. All ctx and descriptors in module memory. Rows 23 characters. One browser instance (not re-entrant): a second open reuses it.
 
 Tests:
-1. Host tests, `runtime/platform/ui/host/tests/picker.rs` (`cargo test -p dkui-host`): the chooser and picker sources compiled against a fake `dk_api` (a listing provider and a 16-slot pool whose `sample_pool_set` replaces a slot) and the fake core/ui: list rows per state, the marker and the cursor on the current slot, YES on an empty or filled slot opens the browser, a file to fill and done in one press, NO one level, an error that closes the flow and shows its text, CLEAR and the hole, INFO, sort order, the 128-row cap, long names, paths at the 255-byte limit, the timer; a toy chooser tests the component without the pool. The runtime side of `param_get` and `param_set` is in `services/machines/src/slots/tests.rs`.
+1. Host tests, `runtime/platform/ui/host/tests/picker.rs` (`cargo test -p dkui-host`): the chooser and picker sources compiled against a fake `dk_api` (a listing provider and a 16-slot pool whose `sample_pool_set` replaces a slot) and the fake core/ui: list rows per state, the marker and the cursor on the current slot, YES on an empty or filled slot opens the browser, a file to fill and done in one press, NO one level, an error that closes the flow and shows its text, CLEAR and the hole, INFO, sort order, the 128-row cap, long names, paths at the 255-byte limit, the timer; a toy chooser tests the component without the pool. The runtime side of `param_get` and `param_set` is in `services/machines/src/controls/click_queue/tests.rs`.
 2. `dk:dev` screenshot sheet on DN2 (not run yet): `mise run dk:dev -- digikit/shot --device dn2 --store 'digikit/shot*' --keys '...,shot:pool,...'`. Look at every PNG before handoff.
 3. One device test of the click path (SMP click, YES on a slot, a file loads into that slot and sets SMP, the note plays it) comes with the emulator proof; shot-user-samples and shot-stereo-audio cover the pool API and the SMP value on the device without the click.
 4. Gate: `mise run module:check digikit/shot`, `mise run test:host`.

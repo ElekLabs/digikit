@@ -166,12 +166,12 @@ fn check_with(f: &[u8], device: u32, fx: bool, machines: bool) -> (i32, Job) {
     let n = machine_keys_of_file(f, &mut keys);
     unsafe {
         let _info = ct::VoiceInfoGuard::set(info.as_ptr());
-        crate::package::handlers::test_seams::seed_for_test(
-            &keys[..n],
-            dkrt_abi::core_api::CoreApi::boot_index(&crate::package::core_api::REAL_CORE),
-        );
-        let r = dsp::check(f.as_ptr(), off, size, f.len() as u32, &mut job);
-        crate::package::handlers::test_seams::seed_for_test(&[], 0);
+        // the module being loaded is the first of the selection
+        crate::package::handlers::test_seams::plan_machine_types(&keys[..n], 0);
+        let r = crate::package::boot_idx::with(0, || {
+            dsp::check(f.as_ptr(), off, size, f.len() as u32, &mut job)
+        });
+        crate::package::handlers::test_seams::plan_machine_types(&[], 0);
         (r, job)
     }
 }

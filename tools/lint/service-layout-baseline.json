@@ -4,18 +4,14 @@
     "README.md: offers",
     "README.md: limits",
     "README.md: firmware",
-    "README.md: needs",
-    "tests/contract.rs: only the suite",
-    "tests/fixture/mod.rs"
+    "README.md: needs"
   ],
   "samples": [
     "README.md: owns",
     "README.md: offers",
     "README.md: limits",
     "README.md: firmware",
-    "README.md: needs",
-    "tests/contract.rs: only the suite",
-    "tests/fixture/mod.rs"
+    "README.md: needs"
   ],
   "shortcuts": [
     "README.md: owns",

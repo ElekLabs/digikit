@@ -24,7 +24,7 @@ RC3 is behaviour-neutral. The proof is: the boot-effects snapshots do not change
   - lfo: validate, declare, settle, check, apply_record, remove (`services/lfo/src/records.rs:427-594`).
   - project: nothing; its work is in `dks/src/glue.rs` behind `setup`, five hooks and the module-record `tick` (`services/project/src/lib.rs:22-25`, `dks/src/lib.rs:13-29`).
   - fx: 16 callbacks (`services/fx/src/records.rs:25-159`) and `query = rt::dk_service_query_v1` (`dks/src/lib.rs:34`).
-  - machines: validate, declare, settle, check (7 steps), apply, apply_record, live_done, remove, module_begin, module_commit, tick, cap and the DSP set (`services/machines/src/records.rs:134-273` and on).
+  - machines: validate, declare, settle, check (7 steps), apply, apply_record, live_done, remove, module_begin, module_commit, tick, cap and the DSP set (`services/machines/src/module_records/records.rs:134-273` and on).
   - All six use `accepts_teardown!` (shortcuts `records.rs:82`, samples `:14`, fx `:33`, lfo `:432`, machines `:139`, project `lib.rs:24`).
 - Record order across services matters: the host runs every row's `apply`, then each record in file order to the row that owns its kind (`runtime/core/lifecycle/src/package/code.rs`, `package/registry.rs:45-60`).
 - The runtime gets a row through `dk_service_declare_row` (`abi/src/core_imports.rs:80`), `Registry::add` (`package/loader/registry.rs`) and `svc_rows::add`; the table is sorted by callback order (`package/svc_rows.rs:51-85`). `gen_services::STATIC = 0`: there is no in-crate service (`package/gen_services.rs:11`).
@@ -37,7 +37,7 @@ RC3 is behaviour-neutral. The proof is: the boot-effects snapshots do not change
 - `test/svc-test` and `test/svc-echo` are C service files with no row. A service file without a row stays valid (`loader/registry.rs`).
 - Correction of the draft: `DKRT_PROVIDERS` holds the module records of the provider files, not service rows (`package/loader/records.rs:2`, `package/host_dir.rs:17-18`). RC3 does not change its layout and adds no host-directory id.
 - Correction of the draft: `services/shortcuts/README.md` and `src/shortcuts.rs` (the `Shortcuts` state object) exist already.
-- ColdFire rule seen in the code: use an if chain, not a `match` on dense integers; a jump table is not valid ColdFire code here (`services/machines/src/records.rs:262`, `package/host_dir.rs:14`).
+- ColdFire rule seen in the code: use an if chain, not a `match` on dense integers; a jump table is not valid ColdFire code here (`services/machines/src/module_records/records.rs:262`, `package/host_dir.rs:14`).
 - [D] 85 `static mut` in `services/*/src` and `dks/src`. [D] Sizes: shortcuts 2.3k lines, samples 2.3k, lfo 2.9k, fx 5.6k, project 8.3k, machines 12.4k. [D] Oversized files: fx `fxpage.rs` 1030, `fxsend.rs` 676; machines `build.rs` 1007, `records.rs` 1629, `slots.rs` 539; project `dks/src/glue.rs` 621.
 
 ## 3. Design decisions for the branch

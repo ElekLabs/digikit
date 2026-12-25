@@ -21,7 +21,7 @@ Values are the knob's raw words (unit times 256), signed halfwords.
 
 ## Use
 
-The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`Steps::set`): the parameter's role (`DK_ROW_*`, the tune slot is `DK_ROW_TUNE`) gives the class, the count factors and the word scale from the device files (`[modules.feel.roles]`, written to `packages/dkcontrols/src/feel/tables.rs` by `patchkit gen`). `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's raw counts and coarse byte, and the block clock reading (`dk_time_blocks`), from which the motion settles itself once per 100 ms (`SETTLE_BLOCKS` = 150 blocks): nothing ticks it.
+The machines service (`services/machines`) keeps one `TurnCurve` and one `KnobMotion` per module parameter row. The curve is resolved once when a module's rows are applied (`KnobTurns::set`): the parameter's role (`DK_ROW_*`, the tune slot is `DK_ROW_TUNE`) gives the class, the count factors and the word scale from the device files (`[modules.feel.roles]`, written to `packages/dkcontrols/src/feel/tables.rs` by `patchkit gen`). `row_turn` in `services/machines/dks/src/fw.rs` calls `KnobMotion::turn` with the firmware event's raw counts and coarse byte, and the block clock reading (`dk_time_blocks`), from which the motion settles itself once per 100 ms (`SETTLE_BLOCKS` = 150 blocks): nothing ticks it.
 
 The turning-ended countdown (40 periods after a turn) is read with `turning(now)`.
 

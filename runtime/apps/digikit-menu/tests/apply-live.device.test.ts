@@ -5,7 +5,7 @@ import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import { moduleStorePathOf } from '@digi/test-support';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
-import { openDigikitMenu } from '@digi/regression/runtime/flows/menu.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { logEvents, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
@@ -73,10 +73,9 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
 
     /** A key that opens a view over the one on top. */
     const openView = (key: string, what: string) => ui.tap(key, { until: { stack: stackChanged, what } });
-    /** SETTINGS > DIGIKIT > MODULES (the fourth row): the browser view, the cursor on the first row. */
+    /** SETTINGS > DIGIKIT > MODULES: the browser view, the cursor on the first row. */
     const openModules = async () => {
-      await openDigikitMenu(rt);
-      for (let i = 0; i < 3; i++) await press('DOWN');
+      await openDigikitRow(rt, 'MODULES');
       await openView('YES', 'the MODULES view');
     };
     /** A key that changes the picture: ends when the frame is another one. */
