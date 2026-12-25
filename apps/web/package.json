@@ -14,7 +14,7 @@
     "docs": "astro dev"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.4.7",
+    "@astrojs/markdown-satteri": "0.5.1",
     "@astrojs/solid-js": "7.1.2",
     "@astrojs/starlight": "0.43.4",
     "@digi/devices": "workspace:*",
@@ -28,7 +28,7 @@
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/silkscreen": "5.3.0",
     "@tauri-apps/api": "2.12.1",
-    "astro": "7.4.7",
+    "astro": "7.5.3",
     "smol-toml": "1.9.0",
     "solid-js": "1.9.15"
   },
