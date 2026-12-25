@@ -367,7 +367,7 @@ The command copies the template, replaces the names and builds it. You start fro
 | tool | `modules/tool/AUTHOR/NAME` | `module.toml`, `README.md`, `src/c/NAME.c` (`init` logs a line, `fini` is empty) |
 
 The command ends with the next commands: `module:check`, `module:pack` and `dk:run -- AUTHOR/NAME --emu --seconds 10` (section 8).
-`dk:run --emu` needs a running emulator: start `mise run workbench` in another shell first. To change a module and see it on the screen in a few
+`dk:run --emu` needs a running emulator that is not paused: start `mise run workbench` (or `mise run emu:serve -- --free`) in another shell first. To change a module and see it on the screen in a few
 seconds, use `mise run dk:dev` (section 8).
 
 For a folder outside the repository, list the parent folder in `PATCHKIT_MODULES` (several folders: separated by `:`). The module tasks find
@@ -1219,7 +1219,7 @@ retain their usual declarations and inference.
 | Pack | `mise run module:pack -- ID --device dt2\|dn2 [-o FILE]` | Builds the objects that are stale and makes the `.dkm` from them in one command (no separate build step). Default: `out/patch/NAME-DEVICE.dkm`. It refuses a module that cannot be packed, for example one with no `dk_module`. |
 | Pack all | the workbench app | Builds and packs the run-time modules of a device in-process when its library is read (the Transfer page, the memory panel, the default modules), into `out/modules/<device>/<id>.dkm`. |
 | Emulator | `mise run workbench` | Starts the emulator. Run it in another shell. |
-| Run | `mise run dk:run -- ID --emu` | Builds, packs, uploads, selects, restarts and follows the log. |
+| Run | `mise run dk:run -- ID --emu` | Builds, installs the module with its services, adds it to the boot selection, restarts, checks that it loaded and shows the log ([DEVELOPMENT.md](DEVELOPMENT.md#run-a-module-wb-run)). |
 | Run on a device | `mise run dk:run -- ID --port Digitakt` | The same on a device that has the digikit runtime. The port is a part of the MIDI port name. |
 | Iterate | `mise run dk:dev -- ID --device dn2 --keys 'tap:...,shot:NAME'` | Builds, reloads a kept emulator daemon and writes `out/runs/devreload/<dev>/NAME.png` for each `shot:NAME` (`--json` for a text report, `--watch` to rebuild on each save). A changed content module is reloaded by the runtime without a boot; a UI-only change of the runtime swaps in about 4 s; any other change boots (DN2 5 s, DT2 10 s). Iterate on DN2 and check DT2 at the end. It is no proof: finish with `module:check`. See [TESTING.md](TESTING.md). |
 | Log | `mise run dk:log -- --emu follow` | The runtime log. See section 12. |

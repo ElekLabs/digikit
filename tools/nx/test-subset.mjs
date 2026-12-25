@@ -34,7 +34,7 @@ import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
 import { manifestSettingsMoved, registryMoved } from './lock-registry.mjs';
-import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
+import { gainedEdge, resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
 import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -569,12 +569,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const runtimeAreas = loadAreas();
   // Cargo's resolution of a workspace at the base and at the head, computed once per run (cargo-resolution.mjs).
   const resolutions = new Map();
-  const resolutionMovedIn = (manifest) => {
+  const resolutionsOf = (manifest) => {
     if (!resolutions.has(manifest))
-      resolutions.set(
-        manifest,
-        resolutionMoved(resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)),
-      );
+      resolutions.set(manifest, [resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)]);
     return resolutions.get(manifest);
   };
   const workspaceRoot = (file) => {
@@ -607,7 +604,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       )
         return false;
       const manifest = workspaceRoot(f);
-      return manifest !== null && !resolutionMovedIn(manifest);
+      if (manifest === null) return false;
+      const [was, now] = resolutionsOf(manifest);
+      return !resolutionMoved(was, now) && !(name === 'Cargo.toml' && gainedEdge(was, now, f));
     }),
   );
   for (const file of addsOnly) {

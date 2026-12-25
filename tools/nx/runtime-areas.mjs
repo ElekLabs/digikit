@@ -58,19 +58,29 @@ export const stanceOf = (area, file, areas, abi) => {
 // An entry file is `*` (all), a record file name, or a glob over the record file (`tests/shot-*-pool.device.test.ts`).
 const matches = (f, file) => file === '*' || file === f || (/[*?]/.test(file) && matchesGlob(f, file));
 
-/** The test records of a 'project:file' / 'project:*' entry: [{ project, file, dsp, targets }]; [] when it names none. */
+/** The test records of a 'project:file' / 'project:*' entry: [{ project, file, dsp, targets }]; [] when it names none. `*` includes the test
+ * projects in folders below the named project: a test beside its code runs with it. */
 const recordsOf = (entry, projects) => {
   const at = entry.indexOf(':');
   const [name, file] = [entry.slice(0, at), entry.slice(at + 1)];
-  const project = projects.find((p) => p.name === name);
+  const named = projects.find((p) => p.name === name);
+  if (!named) return [];
+  const nested = file === '*' && named.root ? projects.filter((p) => p.root?.startsWith(`${named.root}/`)) : [];
   const out = [];
-  for (const rec of project?.metadata?.runtimeAcceptance ?? [])
-    for (const f of rec.files ?? []) {
-      if (!matches(f, file)) continue;
-      const targets = leavesOf(f, project.targets);
-      if (targets.length)
-        out.push({ project: name, file: f, dsp: rec.dsp ?? 'zero', targets, everyDevice: rec.everyDevice === true });
-    }
+  for (const project of [named, ...nested])
+    for (const rec of project.metadata?.runtimeAcceptance ?? [])
+      for (const f of rec.files ?? []) {
+        if (!matches(f, file)) continue;
+        const targets = leavesOf(f, project.targets);
+        if (targets.length)
+          out.push({
+            project: project.name,
+            file: f,
+            dsp: rec.dsp ?? 'zero',
+            targets,
+            everyDevice: rec.everyDevice === true,
+          });
+      }
   return out;
 };
 
