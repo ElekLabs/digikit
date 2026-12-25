@@ -361,16 +361,16 @@ The core objects and their sidecars are not committed: the sidecar `x.dko.prov.j
 
 #### The runtime-abi class
 
-The gate reads the class of the change from `packages/runtime-abi` (`checkAbi`, the one classifier; `tools/nx/abi-class.mjs` hands it the merge base and the head, or the working tree when iterating) once per run, and only when a rule asks. It narrows the `services` and `dsp` areas and a service's own edit; the rest of the runtime (`live-reload`, `store`, boot and the other areas) keeps today's selection, until the runtime's contract tests cover module calls and boot effects.
+The gate reads the class of the change from `packages/runtime-abi` (`checkAbi`, the one classifier; `tools/nx/abi-class.mjs` hands it the merge base and the head, or the working tree when iterating) once per run, and only when a rule asks.
 
-| Class | Area `services` / `dsp` (runtime source) | An edit of `services/<name>/` |
+The areas `services` and `dsp` (shared service, loader and DSP code of the system package) run the fixture contract tests only, whatever the class: the provider, service and lifecycle device tests (`dsp` adds `reload-fx`, which hears an effect kernel), beside the host service suite, `core/runtime:test-assembly` and the basic device check. A service's own device tests run when that service changes.
+
+| Class | Areas `services` / `dsp` (runtime source) | An edit of `services/<name>/` |
 | --- | --- | --- |
-| none, additive | the area's `tests` (the runtime's own tests and the contract suites) | the records of that service's own projects (its tests and contract suite) |
-| breaking | `tests` and `dependents` (the behaviour tests of the services and modules), plus every conformance cell Nx reaches, on the primary device | its own projects and every project that names it, plus the conformance cells |
-| the service ABI table (`gen_svc_abi.rs`, listed in the area's `contractOnly`) | the `tests` path whatever the class: `runtime-abi` does not read the table, so "breaking" never fires for it | n/a |
-| the classifier fails or the service is unknown | `tests` and `dependents` (fail closed), with the reason printed | its own projects and every project that names it |
+| none, additive | the area's `tests` | the records of that service's own projects (its tests and contract suite) |
+| breaking, or the classifier fails | the area's `tests`, plus every conformance cell Nx reaches, on the primary device (`conformanceOnBreaking`) | its own projects and every project that names it, plus the conformance cells |
 
-The gate prints one line per area (`area services: runtime additive: its tests only, its dependents are left to the full tier`) and per service (`service fx none: its own tests only`). The dependents a narrowed gate leaves out run in the full tier on main, whose keys changed and are not cached. A runtime change outside the contract (timing, memory layout) that keeps the class passes the gate this way; the full tier is its backstop.
+The gate prints why the cells join (`area services: runtime breaking: the conformance cells run`) and one line per service (`service fx none: its own tests only`).
 
 #### Object-gated selection
 

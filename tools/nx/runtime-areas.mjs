@@ -28,27 +28,14 @@ export const classify = (file, areas) => {
   return governed ? { kind: 'unclassified' } : undefined;
 };
 
-/** The entries an area runs. `wide`: the area's `dependents` run too. */
-export const entriesOf = (area, areas, wide = true) => [
-  ...areas.areas[area].tests,
-  ...(wide ? (areas.areas[area].dependents ?? []) : []),
-];
+/** The entries an area runs. */
+export const entriesOf = (area, areas) => areas.areas[area].tests;
 
-/** How an area treats `file`: { wide, why }. An area with `dependents` narrows to its `tests` when the runtime-abi class (`abi()`, see
- * abi-class.mjs) is none or additive, or the file is in its `contractOnly` set; breaking and no classifier stay wide, and a classifier error is breaking (wide, and the conformance cells run). */
-export const stanceOf = (area, file, areas, abi) => {
-  const a = areas.areas[area];
-  if (!a.dependents?.length) return { wide: true };
-  if (any(file, a.contractOnly)) return { wide: false, why: 'service ABI table: the contract path' };
+/** Why the runtime-abi class (`abi()`, see abi-class.mjs) asks for the conformance cells: the note text, or null. A classifier error is breaking. */
+const breakingClass = (abi) => {
   const got = abi?.();
-  if (!got) return { wide: true, why: 'no runtime-abi class: wide' };
-  if (got.error)
-    return {
-      wide: true,
-      why: `runtime-abi failed (${got.error}): treated as breaking (wide, with the conformance cells)`,
-      breaking: true,
-    };
-  return { wide: got.runtime === 'breaking', why: `runtime ${got.runtime}`, breaking: got.runtime === 'breaking' };
+  if (got?.error) return `runtime-abi failed (${got.error}): treated as breaking`;
+  return got?.runtime === 'breaking' ? 'runtime breaking' : null;
 };
 
 // An entry file is `*` (all), a record file name, or a glob over the record file (`tests/shot-*-pool.device.test.ts`).
@@ -78,7 +65,7 @@ export const danglingEntries = (areas, projects) =>
       .map((entry) => ({ area, entry })),
   );
 
-/** Changed files -> { tests, governed: Set of files the areas decided, notes: lines the gate prints, breaking: a runtime-abi class of breaking widened an area }.
+/** Changed files -> { tests, governed: Set of files the areas decided, notes: lines the gate prints, breaking: the runtime-abi class asks for the conformance cells }.
  * `tests` are { project, file, named: [], changed: [files], dsp, targets } as namedSelection returns. */
 export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
   const byKey = new Map();
@@ -93,8 +80,6 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
   const governed = new Set();
   const notes = [];
   const hit = new Map(); // area -> files
-  const stances = new Map(); // area -> the stance of its first changed file with `dependents` (one note per area)
-  let breaking = false;
   const unclassified = [];
   const reasons = [];
   for (const file of changed) {
@@ -105,22 +90,18 @@ export const areaSelection = (projects, changed, areas = loadAreas(), abi) => {
       reasons.push(`${file} -> area ${c.areas.join(', ')}`);
       for (const area of c.areas) {
         hit.set(area, [...(hit.get(area) ?? []), file]);
-        const stance = stanceOf(area, file, areas, abi);
-        if (stance.why && !stances.has(area)) stances.set(area, stance);
-        breaking ||= stance.breaking === true;
-        for (const entry of entriesOf(area, areas, stance.wide))
+        for (const entry of entriesOf(area, areas))
           for (const rec of recordsOf(entry, projects)) add(rec, file, `area ${area}`);
       }
     } else if (c.kind === 'unclassified') unclassified.push(file);
     else reasons.push(`${file} -> host-proven (no device test)`);
   }
   for (const [area, files] of hit) notes.push(`area ${area}: ${files.length} file(s), e.g. ${files[0]}`);
-  for (const [area, { wide, why }] of stances)
-    notes.push(
-      `area ${area}: ${why}: ${wide ? 'its tests and dependents run' : 'its tests only, its dependents are left to the full tier'}`,
-    );
+  const asking = [...hit.keys()].filter((area) => areas.areas[area].conformanceOnBreaking);
+  const why = asking.length ? breakingClass(abi) : null;
+  if (why) notes.push(`area ${asking.join(', ')}: ${why}: the conformance cells run`);
   notes.push(...reasons);
-  return { tests: [...byKey.values()], governed, notes, unclassified, breaking };
+  return { tests: [...byKey.values()], governed, notes, unclassified, breaking: why !== null };
 };
 
 /** The tests of the platform areas that declare the changed port bindings: `mapped` is the `{ file, project }` list of ownershipSelection;
