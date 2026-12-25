@@ -30,6 +30,6 @@ pub enum Note<'a> {
     Capturing { label: &'a str },
     /// A capture could not start: nothing changed. Until the next key.
     NothingChanged,
-    /// A change was not saved: nothing changed. Until the next key.
+    /// A change was not saved: nothing changed, or for `NotHere` not in this project. Until the next key.
     NotSaved(SaveRefusal),
 }

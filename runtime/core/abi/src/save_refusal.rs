@@ -1,4 +1,4 @@
-//! `SaveRefusal`: why a change of the user's bindings was not saved. A refused change leaves everything as it was. The page shows each reason in words.
+//! `SaveRefusal`: why a change of the user's bindings was not saved. A refused change leaves everything as it was, but for `NotHere`. The page shows each reason in words.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveRefusal {
@@ -14,4 +14,6 @@ pub enum SaveRefusal {
     ShortcutsFull,
     /// The settings store did not take it (no card, or a failed store).
     Store,
+    /// The one change that is half made: every project has the new keys, and this one keeps its own.
+    NotHere,
 }

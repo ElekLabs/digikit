@@ -69,6 +69,16 @@ fn with_sources<R>(f: impl FnOnce(&Sources<'_, ProjectOverlay, ResidentRecord>) 
         directory: &directory,
         settings: &settings,
         name: module_name,
+        forgot: |owner, item| {
+            // SAFETY: a log record of plain words.
+            unsafe {
+                REAL_CORE.log(
+                    dkrt_sdk::logk::BINDINGS_FORGOTTEN,
+                    dkrt_sdk::logk::F_ERROR,
+                    [u32::from(owner.id()), item.0, 0, 0, 0],
+                )
+            };
+        },
     })
 }
 

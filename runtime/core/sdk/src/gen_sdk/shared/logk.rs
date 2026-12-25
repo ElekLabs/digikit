@@ -85,6 +85,7 @@ pub const FX_PART: u16 = 84;
 pub const BINDINGS_REFUSED: u16 = 85;
 pub const SHORTCUT_NO_ROOM: u16 = 86;
 pub const BINDINGS_DAMAGED: u16 = 87;
+pub const BINDINGS_FORGOTTEN: u16 = 88;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

@@ -101,6 +101,7 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     85: ("BINDINGS_REFUSED", ("module", "table", "entry", "reason", "limit")),
     86: ("SHORTCUT_NO_ROOM", ("module", "key0", "key1", "-", "-")),
     87: ("BINDINGS_DAMAGED", ("module", "scope", "version", "-", "-")),
+    88: ("BINDINGS_FORGOTTEN", ("module", "action", "-", "-", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

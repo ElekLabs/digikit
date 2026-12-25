@@ -58,10 +58,9 @@ fn the_project_wins_over_every_project_which_wins_over_the_module() {
         let f = FakeSettings::new();
         for (scope, choice) in [(Scope::Project, project), (Scope::Device, device)] {
             if let Some(choice) = choice {
-                f.set(
-                    scope,
-                    SavedBindings::new().with(item, choice).unwrap().bytes(),
-                );
+                let mut saved = SavedBindings::new();
+                saved.set(item, choice, |_| true).unwrap();
+                f.set(scope, saved.bytes());
             }
         }
         let mut out = [NONE; 8];

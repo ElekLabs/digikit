@@ -72,7 +72,7 @@ fn the_revision_moves_only_when_bytes_changed() {
 }
 
 #[test]
-fn a_reset_writes_default_in_the_scope_that_decides() {
+fn a_reset_drops_the_entry_of_the_scope_that_decides_and_marks_default_only_over_every_projects() {
     let (f, user) = (FakeSettings::new(), UserBindings::new());
     let module = [(22, layer::MODULE_DEFAULT)];
     // nothing of the user's: nothing is written
@@ -81,24 +81,35 @@ fn a_reset_writes_default_in_the_scope_that_decides() {
         (f.value(Scope::Project), f.value(Scope::Device)),
         (None, None)
     );
+    // of this project alone: the key goes
+    rebind(&f, &user, open(), Scope::Project, 30).unwrap();
+    reset(&f, &user, open()).unwrap();
+    assert_eq!(f.value(Scope::Project), None);
+    assert_eq!(of_open(&f, &user), module);
+    // over every project's: this project says "default", the others keep 31
     rebind(&f, &user, open(), Scope::Device, 31).unwrap();
     let device = f.value(Scope::Device);
     rebind(&f, &user, open(), Scope::Project, 30).unwrap();
     reset(&f, &user, open()).unwrap();
-    assert_eq!(
-        of_open(&f, &user),
-        module,
-        "this project: the module's keys"
-    );
-    assert_eq!(
-        f.value(Scope::Device),
-        device,
-        "every other project keeps 31"
-    );
+    assert_eq!(of_open(&f, &user), module);
+    assert_eq!(f.value(Scope::Device), device);
     f.project_is(Store::Absent);
     assert_eq!(of_open(&f, &user), [(31, layer::ALL_PROJECTS)]);
     reset(&f, &user, open()).unwrap();
     assert_eq!(of_open(&f, &user), module);
+    assert_eq!(f.value(Scope::Device), Some(std::vec![1]));
+}
+
+/// Changes and resets of the same action many times over leave one entry at most: the room of a module's value is never used up by its history.
+#[test]
+fn a_reset_gives_the_entrys_room_back() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    for name in ["open", "solo", "idle"].iter().cycle().take(60) {
+        let action = target(ONE, name);
+        rebind(&f, &user, action, Scope::Device, 30).unwrap();
+        reset(&f, &user, action).unwrap();
+    }
+    assert_eq!(f.value(Scope::Device), Some(std::vec![1]));
 }
 
 #[test]
@@ -167,21 +178,41 @@ fn a_damaged_value_reads_as_unchanged_and_is_written_over() {
     assert_eq!(of_open(&f, &user), [(30, layer::ALL_PROJECTS)]);
 }
 
-/// The second write of "every project" fails: the device value is put back as it was.
+/// The write that can fail for room comes first, so nothing is written back: when it fails the project keeps its entry and the device its value.
 #[test]
-fn a_project_entry_that_cannot_be_dropped_puts_the_device_value_back() {
+fn a_device_write_that_fails_leaves_both_scopes_as_they_were() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    rebind(&f, &user, open(), Scope::Project, 30).unwrap();
+    let before = (f.value(Scope::Project), f.value(Scope::Device));
+    f.refuse_device(E_SET_FULL);
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 32),
+        Err(SaveRefusal::NoRoom)
+    );
+    assert_eq!((f.value(Scope::Project), f.value(Scope::Device)), before);
+}
+
+#[test]
+fn a_project_entry_that_cannot_be_dropped_is_said_to_be_kept_here() {
     let (f, user) = (FakeSettings::new(), UserBindings::new());
     rebind(&f, &user, open(), Scope::Device, 31).unwrap();
     rebind(&f, &user, open(), Scope::Project, 30).unwrap();
-    let before = (f.value(Scope::Project), f.value(Scope::Device));
-    let revision = user.revision();
     f.refuse_project(-1000);
+    // every project has 31 already: nothing changes
+    let revision = user.revision();
     assert_eq!(
-        rebind(&f, &user, open(), Scope::Device, 32),
+        rebind(&f, &user, open(), Scope::Device, 31),
         Err(SaveRefusal::Store)
     );
-    assert_eq!((f.value(Scope::Project), f.value(Scope::Device)), before);
     assert_eq!(user.revision(), revision);
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 32),
+        Err(SaveRefusal::NotHere)
+    );
+    assert_eq!(of_open(&f, &user), [(30, layer::PROJECT)]);
+    assert_ne!(user.revision(), revision);
+    f.project_is(Store::Absent);
+    assert_eq!(of_open(&f, &user), [(32, layer::ALL_PROJECTS)]);
 }
 
 #[test]
@@ -199,12 +230,13 @@ fn a_change_that_adds_a_binding_past_what_the_shortcuts_hold_is_refused() {
 #[test]
 fn a_change_that_would_cost_another_binding_its_place_is_refused_whatever_the_action_was() {
     let (f, user) = (FakeSettings::crowded(), UserBindings::new());
-    let idle = SavedBindings::new()
-        .with(
-            target(ONE, "idle").item,
-            Choice::Keys(Source::new(SourceKind::KEY, [0, 16, 0, 31])),
-        )
-        .unwrap();
+    let mut idle = SavedBindings::new();
+    idle.set(
+        target(ONE, "idle").item,
+        Choice::Keys(Source::new(SourceKind::KEY, [0, 16, 0, 31])),
+        |_| true,
+    )
+    .unwrap();
     f.set(Scope::Device, idle.bytes());
     let device = f.value(Scope::Device);
     assert_eq!(

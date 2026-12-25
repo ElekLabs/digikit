@@ -5,11 +5,24 @@ const A: ItemId = ItemId(0x0102_0304);
 const B: ItemId = ItemId(0x0a0b_0c0d);
 
 fn of(value: &[u8]) -> SavedBindings {
-    SavedBindings::read(|buf| {
-        buf[..value.len()].copy_from_slice(value);
-        Ok::<_, ()>(value.len())
-    })
-    .unwrap()
+    let mut saved = SavedBindings::new();
+    saved
+        .load(|buf| {
+            buf[..value.len()].copy_from_slice(value);
+            Ok::<_, ()>(value.len())
+        })
+        .unwrap();
+    saved
+}
+
+/// `saved` with `choice`, when every action is one the module has.
+fn with(mut saved: SavedBindings, action: ItemId, choice: Choice) -> Option<SavedBindings> {
+    saved.set(action, choice, |_| true).ok().map(|_| saved)
+}
+
+fn without(mut saved: SavedBindings, action: ItemId) -> SavedBindings {
+    saved.take_out(action, SourceKind::KEY);
+    saved
 }
 
 fn keys(code: [u8; 4]) -> Choice {
@@ -22,11 +35,8 @@ fn choices(saved: &SavedBindings, action: ItemId) -> Vec<Choice> {
 
 #[test]
 fn a_choice_is_written_as_one_entry_and_read_back() {
-    let saved = SavedBindings::new()
-        .with(A, keys([0, 16, 0, 22]))
-        .unwrap()
-        .with(B, Choice::Default(SourceKind::KEY))
-        .unwrap();
+    let saved = with(SavedBindings::new(), A, keys([0, 16, 0, 22])).unwrap();
+    let saved = with(saved, B, Choice::Default(SourceKind::KEY)).unwrap();
     assert_eq!(
         saved.bytes(),
         [
@@ -52,9 +62,10 @@ fn an_action_may_have_several_entries_and_a_new_choice_replaces_all_of_them() {
         choices(&two, A),
         [keys([0, 16, 0, 22]), keys([0, 17, 0, 23])]
     );
-    let one = two.with(A, keys([0, 18, 0, 24])).unwrap();
+    let one = with(two, A, keys([0, 18, 0, 24])).unwrap();
     assert_eq!(choices(&one, A), [keys([0, 18, 0, 24])]);
-    assert_eq!(one.without(A, SourceKind::KEY).bytes(), [1]);
+    assert!(one.holds(A, keys([0, 18, 0, 24])) && !two.holds(A, keys([0, 16, 0, 22])));
+    assert_eq!(without(one, A).bytes(), [1]);
 }
 
 /// What this runtime cannot read stays in the value byte for byte: a kind or a state it does not know, a longer entry, and another kind's choice for the same action.
@@ -73,9 +84,9 @@ fn entries_that_are_not_ours_are_kept_on_a_write() {
     let saved = of(&value);
     assert_eq!(saved.unreadable(), None);
     assert!(choices(&saved, A).is_empty());
-    let next = saved.with(A, keys([0, 16, 0, 22])).unwrap();
+    let next = with(saved, A, keys([0, 16, 0, 22])).unwrap();
     assert_eq!(&next.bytes()[..value.len()], &value[..]);
-    assert_eq!(next.without(A, SourceKind::KEY).bytes(), &value[..]);
+    assert_eq!(without(next, A).bytes(), &value[..]);
 }
 
 #[test]
@@ -106,11 +117,37 @@ fn a_value_of_another_version_is_newer_and_a_broken_one_damaged() {
 
 #[test]
 fn a_full_value_refuses_another_action_and_still_takes_a_change_of_one_it_has() {
+    let full = full();
+    assert_eq!(full.bytes().len(), VALUE_MAX);
+    assert!(with(full, A, keys([0, 16, 0, 22])).is_none());
+    assert!(with(full, ItemId(3), keys([0, 17, 0, 23])).is_some());
+}
+
+#[test]
+fn an_entry_of_an_action_that_is_gone_stays_until_its_room_is_needed() {
+    let mut saved = full();
+    let gone = |a: ItemId| a.0 != 2 && a.0 != 5;
+    // room is not needed: both stay
+    assert!(matches!(
+        saved.set(ItemId(3), keys([0, 17, 0, 23]), gone),
+        Ok(None)
+    ));
+    assert!(matches!(
+        saved.set(A, keys([0, 16, 0, 22]), gone),
+        Ok(Some(ItemId(2)))
+    ));
+    assert!(
+        saved.decides(ItemId(5), SourceKind::KEY) && !saved.decides(ItemId(2), SourceKind::KEY)
+    );
+    assert!(saved.decides(A, SourceKind::KEY));
+    assert_eq!(saved.bytes().len(), VALUE_MAX);
+}
+
+/// One entry for each of as many actions as a value holds, the ids 0 up.
+fn full() -> SavedBindings {
     let mut saved = SavedBindings::new();
     for i in 0..limits::SHORTCUT_BINDINGS as u32 {
-        saved = saved.with(ItemId(i), keys([0, 16, 0, 22])).unwrap();
+        saved = with(saved, ItemId(i), keys([0, 16, 0, 22])).unwrap();
     }
-    assert_eq!(saved.bytes().len(), VALUE_MAX);
-    assert!(saved.with(A, keys([0, 16, 0, 22])).is_none());
-    assert!(saved.with(ItemId(3), keys([0, 17, 0, 23])).is_some());
+    saved
 }

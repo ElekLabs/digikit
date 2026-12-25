@@ -1,8 +1,9 @@
 //! `SavedBindings`: the saved form of the user's changes to the bindings of one module, in one scope (docs/plans/shortcuts.md 9.6): the value of the setting `~b/<module id>`.
 //!
-//! The value is a version byte and then entries. An entry is a length byte (the bytes that follow it) and, for length 10: the action id hash (u32 BE), the source kind, the state
-//! (0: the four bytes are the source; 1: the module's default) and the source. An action may have several entries. An entry of another length, or a kind or state this runtime does
-//! not know, is not read and is written back as it was.
+//! The value is a version byte and then entries. An entry is a length byte (the bytes that follow it, 10 or more) and then the action id hash (u32 BE), the source kind, the state
+//! (0: the four bytes are the source; 1: the module's default) and the source. An action may have several entries. A longer entry, or a kind or state this runtime does not know,
+//! is not read and is written back as it was. A shorter length, or one past the end, makes the value damaged. An entry of an action the module no longer has is kept until its
+//! room is needed (`set`).
 
 use super::source::Source;
 use dkrt_abi::binding::{ItemId, SourceKind};
@@ -65,15 +66,15 @@ impl SavedBindings {
         }
     }
 
-    /// The value `read` wrote into its buffer: it answers the value's length. `Err` is the answer of `read`.
-    pub(super) fn read<E>(
+    /// Take the value `read` writes into the buffer: it answers the value's length. `Err` is the answer of `read`; the value is then not to be used.
+    pub(super) fn load<E>(
+        &mut self,
         read: impl FnOnce(&mut [u8]) -> Result<usize, E>,
-    ) -> Result<SavedBindings, E> {
-        let mut saved = SavedBindings::new();
-        let len = read(&mut saved.bytes)?.min(VALUE_MAX);
-        saved.len = len as u8;
-        saved.unreadable = judge(saved.bytes());
-        Ok(saved)
+    ) -> Result<(), E> {
+        let len = read(&mut self.bytes)?.min(VALUE_MAX);
+        self.len = len as u8;
+        self.unreadable = judge(self.bytes());
+        Ok(())
     }
 
     /// A value too long for any version this runtime reads, whose bytes it therefore does not hold.
@@ -145,21 +146,25 @@ impl SavedBindings {
         })
     }
 
-    /// This value without the choices for `action` by sources of `kind`. A damaged value has none to keep; a newer one is not to be written, so callers refuse it first.
-    pub(super) fn without(&self, action: ItemId, kind: SourceKind) -> SavedBindings {
-        let mut next = SavedBindings::new();
-        for entry in self.stored() {
-            let ours = parse(entry).is_some_and(|(a, c)| a == action && c.kind() == kind);
-            if !ours {
-                // what was in the value fits again
-                let _ = next.push(entry);
-            }
-        }
-        next
+    /// Is `choice` the one entry there is for `action` by sources of its kind?
+    pub(super) fn holds(&self, action: ItemId, choice: Choice) -> bool {
+        let mut of = self.of(action, choice.kind());
+        of.next() == Some(choice) && of.next().is_none()
     }
 
-    /// This value with `choice` in place of the choices for `action` by sources of its kind; `None` when it has no room for it.
-    pub(super) fn with(&self, action: ItemId, choice: Choice) -> Option<SavedBindings> {
+    /// Take out the choices for `action` by sources of `kind`. A damaged value has none to keep; a newer one is not to be written, so callers refuse it first.
+    pub(super) fn take_out(&mut self, action: ItemId, kind: SourceKind) {
+        self.cut(|a, k| a == action && k == kind);
+    }
+
+    /// Put `choice` in place of the choices for `action` by sources of its kind. With no room left, an entry of an action `live` does not know gives way: `Ok` names it. `Err`:
+    /// there is no room, and the value is not to be written.
+    pub(super) fn set(
+        &mut self,
+        action: ItemId,
+        choice: Choice,
+        live: impl Fn(ItemId) -> bool,
+    ) -> Result<Option<ItemId>, Full> {
         let mut entry = [0u8; ENTRY_BYTES];
         entry[0] = BODY as u8;
         entry[1..5].copy_from_slice(&action.0.to_be_bytes());
@@ -171,8 +176,46 @@ impl SavedBindings {
             }
             Choice::Default(_) => entry[6] = DEFAULT,
         }
-        let mut next = self.without(action, choice.kind());
-        next.push(&entry).then_some(next)
+        self.take_out(action, choice.kind());
+        if self.push(&entry) {
+            return Ok(None);
+        }
+        // one is enough: no entry is shorter than the new one
+        let mut gone = None;
+        self.cut(|a, _| {
+            let first = gone.is_none() && !live(a);
+            if first {
+                gone = Some(a);
+            }
+            first
+        });
+        if gone.is_some() && self.push(&entry) {
+            Ok(gone)
+        } else {
+            Err(Full)
+        }
+    }
+
+    /// Close the gaps over the entries `out` names, in place. An entry this runtime does not read stays.
+    fn cut(&mut self, mut out: impl FnMut(ItemId, SourceKind) -> bool) {
+        if self.unreadable.is_some() {
+            *self = SavedBindings::new();
+            return;
+        }
+        let (mut from, mut to) = (1, 1);
+        while from < usize::from(self.len) {
+            let end = from + 1 + usize::from(self.bytes[from]);
+            let entry = self.bytes.get(from..end).and_then(parse);
+            if entry.is_some_and(|(a, c)| out(a, c.kind())) {
+                from = end;
+                continue;
+            }
+            while from < end {
+                self.bytes[to] = self.bytes[from];
+                (from, to) = (from + 1, to + 1);
+            }
+        }
+        self.len = to as u8;
     }
 
     fn push(&mut self, entry: &[u8]) -> bool {
@@ -185,6 +228,10 @@ impl SavedBindings {
         true
     }
 }
+
+/// A value with no room for another entry.
+#[derive(Debug)]
+pub(super) struct Full;
 
 /// Whether `value` is of this version and whole.
 fn judge(value: &[u8]) -> Option<Unreadable> {

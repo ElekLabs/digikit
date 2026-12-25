@@ -118,6 +118,7 @@ impl FakeSettings {
             directory: &self.directory,
             settings,
             name,
+            forgot: |_, _| {},
         }
     }
 

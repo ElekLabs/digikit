@@ -141,3 +141,11 @@ message BindingsDamaged {
   uint32 scope = 2;
   uint32 version = 3;
 }
+
+// a saved change of the user's bindings gave way to a new one (error level): it was for an action its module no longer declares, and the module's value had no room for both. The
+// module's record index + 1 and the action's id hash.
+message BindingsForgotten {
+  option (dk.log_id) = 88;
+  uint32 module = 1;
+  uint32 action = 2;
+}
