@@ -7,7 +7,7 @@ use crate::service_fixture::HeldPool;
 use crate::service_run::ServiceRun;
 use dkrt_test_support::contract::Module;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use toy::{claiming, run, run_shaped, Fault, Shape, ToyRecipe, HELD};
+use toy::{claiming, claiming_others, run, run_shaped, Fault, Shape, ToyRecipe, HELD};
 
 const ALL: [fn(&ServiceRun); 7] = [
     loading_what_is_loaded_changes_nothing::<ToyRecipe>,
@@ -333,6 +333,7 @@ fn holds(limit: &'static str, full: fn() -> Module, over: fn() -> Module) -> Ser
     run.held.push(HeldPool {
         pool: "slots",
         full: full(),
+        again: claiming_others::<3>(),
         over: over(),
     });
     run
@@ -361,10 +362,52 @@ fn a_limit_that_the_code_keeps_and_module_toml_does_not_declare_is_seen() {
         smaller.contains("the code keeps a smaller number"),
         "{smaller}"
     );
+    // `over` is one unit more than the limit: with more, a code that keeps a number in between would pass
+    let too_far = fail(holds("3", claiming::<3>, claiming::<5>));
+    assert!(too_far.contains("5 (`over`)"), "{too_far}");
     let larger = fail(holds("2", claiming::<2>, claiming::<3>));
     assert!(
         larger.contains("the code keeps a larger number"),
         "{larger}"
+    );
+}
+
+/// A service that keeps the limit itself and never gives its items back fills the pool: another module, with other keys in another place, is refused.
+#[test]
+fn a_kept_item_that_is_never_given_back_is_seen() {
+    let run = holds("3", claiming::<3>, claiming::<4>);
+    toy::set_fault(Fault::KeptNeverReleased);
+    let e = catch_unwind(AssertUnwindSafe(|| {
+        every_pool_is_empty_after_its_modules_leave::<ToyRecipe>(&run)
+    }))
+    .expect_err("the leak passed");
+    assert_eq!(
+        e.downcast_ref::<String>().expect("a text"),
+        "assertion `left == right` failed: toy (dt2): the pool `slots` holds units after its modules left: `again` is refused\n  left: -16\n right: 0"
+    );
+}
+
+/// A service that claims at run time is not one that keeps the limit itself: the entry would replace the case that judges its claims.
+#[test]
+fn a_held_pool_that_the_service_claims_at_run_time_is_a_failure() {
+    let shape = Shape {
+        keeps: Some(3),
+        ..Shape::COUNTED
+    };
+    let mut run = run_shaped(Fault::None, shape);
+    run.held.push(HeldPool {
+        pool: "slots",
+        full: claiming::<3>(),
+        again: claiming_others::<3>(),
+        over: claiming::<4>(),
+    });
+    let e = catch_unwind(AssertUnwindSafe(|| {
+        a_full_pool_refuses_by_name_and_changes_nothing::<ToyRecipe>(&run)
+    }))
+    .expect_err("the claims passed");
+    assert_eq!(
+        e.downcast_ref::<String>().expect("a text"),
+        "assertion `left == right` failed: toy (dt2): the pool `slots`: the fixture lists it in `pools_held_by_the_service`, and the service claims 3 unit(s) of it at run time (`pool_claim`): remove the entry\n  left: 3\n right: 0"
     );
 }
 

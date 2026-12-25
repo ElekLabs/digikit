@@ -35,6 +35,8 @@ pub enum Fault {
     ClaimAnswersOtherCode,
     /// The service does not give back the units it claimed.
     ClaimNeverReleased,
+    /// The service that keeps a limit itself (`Shape::keeps`) does not give its items back.
+    KeptNeverReleased,
 }
 
 /// Which parts of the toy are there: what its `module.toml` declares and what it does.
@@ -144,7 +146,9 @@ impl<C: CoreApi> Provider<C> for Toy {
         if fault() == Fault::RemoveCountsAgain {
             self.detaches += 1;
         }
-        self.items.retain(|i| i.0 != consumer.get());
+        if fault() != Fault::KeptNeverReleased {
+            self.items.retain(|i| i.0 != consumer.get());
+        }
         HELD.with(|h| h.set(self.items.len()));
         if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
             core_release(core);
@@ -272,22 +276,31 @@ fn module(sel: u32, key: u32, init: fn(&mut Init)) -> Module {
     }
 }
 
-fn init_keys<const N: u32>(i: &mut Init) {
+fn init_keys<const BASE: u32, const N: u32>(i: &mut Init) {
     for key in 0..N {
-        i.record(KIND, &(0x300 + key).to_be_bytes());
+        i.record(KIND, &(BASE + key).to_be_bytes());
+    }
+}
+
+fn claiming_from<const BASE: u32, const N: u32>(sel: u32) -> Module {
+    let keys_of: &'static [u32] = Vec::leak((0..N).map(|k| BASE + k).collect());
+    Module {
+        sel,
+        keys,
+        groups: Box::leak(Box::new([(KIND, keys_of)])),
+        init: init_keys::<BASE, N>,
+        dsp: Dsp::default(),
     }
 }
 
 /// A module that claims `N` items of the pool.
 pub fn claiming<const N: u32>() -> Module {
-    let keys_of: &'static [u32] = Vec::leak((0..N).map(|k| 0x300 + k).collect());
-    Module {
-        sel: 0,
-        keys,
-        groups: Box::leak(Box::new([(KIND, keys_of)])),
-        init: init_keys::<N>,
-        dsp: Dsp::default(),
-    }
+    claiming_from::<0x300, N>(0)
+}
+
+/// Another module that claims `N` items: other keys, another place in the selection.
+pub fn claiming_others<const N: u32>() -> Module {
+    claiming_from::<0x400, N>(1)
 }
 
 pub struct ToyRecipe;
@@ -379,6 +392,11 @@ fn guard() -> OwnerGuard {
         },
         refused: || REFUSED.with(|r| r.get()),
     }
+}
+
+/// Break `fault` in the toy of a run that exists.
+pub fn set_fault(f: Fault) {
+    FAULT.with(|c| c.set(f));
 }
 
 /// The toy with the table pool and the hook, on the first device of its manifest, with `fault`.

@@ -35,11 +35,13 @@ impl ServiceFixture for __CAMEL__Fixture {
         reply[..len].iter().map(|&b| u32::from(b)).collect()
     }
 
-    /// The owner keeps the limit itself (`ITEMS`), so the suite compares it with `module.toml`: one module takes the whole pool, one takes one item more.
+    /// The owner keeps the limit itself (`ITEMS`), so the suite compares it with `module.toml`: one module takes the whole pool, another takes it
+    /// after the first has left, one takes one item more.
     fn pools_held_by_the_service() -> Vec<HeldPool> {
         vec![HeldPool {
             pool: "items",
             full: key_module!(0, ITEM, [0x41, 0x42, 0x43, 0x44]),
+            again: key_module!(1, ITEM, [0x61, 0x62, 0x63, 0x64]),
             over: key_module!(0, ITEM, [0x51, 0x52, 0x53, 0x54, 0x55]),
         }]
     }

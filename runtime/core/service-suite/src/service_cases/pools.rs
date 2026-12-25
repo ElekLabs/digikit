@@ -6,7 +6,8 @@
 //!   judges at load from the numbers of `module.toml` (`dkrt_fit::ledger`) is the tests of that crate's, not the service's: such a pool, and a pool the host cannot judge
 //!   (`draws_from`, `aggregate = "max"`, no limit of its own), is written in the fixture (`ServiceFixture::pools_judged_elsewhere`) with the reason, so that a review sees it.
 //!
-//!   A number that the service's code keeps as well, with no `pool_claim`, is written in `ServiceFixture::pools_held_by_the_service`, and the suite compares the two.
+//!   A number that the service's code keeps as well, with no `pool_claim`, is written in `ServiceFixture::pools_held_by_the_service`: the suite compares the two, and checks that
+//!   the service claims no unit and that another module still gets the whole pool after one has left.
 //!
 //! What the suite does not run and the fixture does not say fails the case, and the message says what to add. A part that `module.toml` does not declare, or a pool that is not on
 //! the device (its profile has no such key, or its limit is 0 here), is said by name with its reason (`ServiceRun::not_applicable`).
@@ -29,7 +30,8 @@ const STRANGER: u8 = 60;
 /// - the fake core the suite runs on: `FakeCore::pool_claim` in `runtime/core/test-support/src/lib.rs`;
 /// - the service that claims at run time and passes the answer to the loader: `services/fx/src/sends/send_cell.rs` (`Sends::lease` answers `E_PLAN_FIT`, "the `send_slots` pool").
 ///
-/// `E_POOL` is not one of them: `services/samples` answers it for the slots of its own track table, which is no `[[service.resource]]` of its manifest.
+/// `E_POOL` is not one of them: it answers for a limit that a service keeps itself with no `pool_claim` (`pools_held_by_the_service`, judged by `the_service_keeps_the_limit`, or a
+/// table of its own that is no `[[service.resource]]`, as the slots of the track table of `services/samples`).
 fn full_codes(pool: &Pool) -> Vec<i32> {
     match &pool.limit {
         Limit::Table(_) => vec![E_TABLE_FULL, E_PARAM_FULL, E_PAGE_FULL],
@@ -346,15 +348,21 @@ fn the_service_keeps_the_limit<R: Recipe>(run: &ServiceRun, pool: &Pool, held: &
         claims_of(run, pool, &held.full),
         claims_of(run, pool, &held.over),
     );
+    // one more than the limit: with a larger `over`, a code that keeps a number in between would pass
     assert!(
-        full == limit && over > limit,
-        "{name}: module.toml declares {limit}, and the fixture's modules claim {full} (`full`) and {over} (`over`): the limit in module.toml, the one in the code and the two modules must agree"
+        full == limit && over == limit + 1,
+        "{name}: module.toml declares {limit}, and the fixture's modules claim {full} (`full`) and {over} (`over`): `full` claims the limit and `over` one unit more, as the limit in module.toml and the one in the code must agree"
     );
     let l = Lifecycle::<Provided<R>>::new(f);
     let taken = l.load(0, &held.full);
     assert_eq!(
         taken, OK,
         "{name}: module.toml declares {limit}, and the service refuses a module that claims {limit} ({taken}): the code keeps a smaller number"
+    );
+    let units = claimed(&l.core, pool, run.manifest.name());
+    assert_eq!(
+        units, 0,
+        "{name}: the fixture lists it in `pools_held_by_the_service`, and the service claims {units} unit(s) of it at run time (`pool_claim`): remove the entry"
     );
     l.unload(0);
     let before = l.snapshot();
@@ -374,6 +382,33 @@ fn the_service_keeps_the_limit<R: Recipe>(run: &ServiceRun, pool: &Pool, held: &
             .without_kept(&before, &|a, v| (f.kept)(&l.core, a, v), &|i, v| {
                 (f.rows.kept)(&l.core, i, v)
             }),
+    );
+}
+
+/// A pool the service keeps itself has no claim to count: it is empty when, after `full` has left, `again` (other keys, another place) gets the whole pool. With the same keys in the
+/// same place, a unit left behind would be accepted as held already.
+fn the_kept_limit_is_free_again<R: Recipe>(run: &ServiceRun, pool: &Pool, held: &HeldPool) {
+    let name = format!("{}: the pool `{}`", at(run), pool.name);
+    let keys = |m: &Module| -> Vec<(u32, u32)> {
+        m.groups
+            .iter()
+            .flat_map(|(kind, keys)| keys.iter().map(|k| (*kind, *k)))
+            .collect()
+    };
+    let first = keys(&held.full);
+    assert!(
+        claims_of(run, pool, &held.again) == claims_of(run, pool, &held.full)
+            && held.again.sel != held.full.sel
+            && keys(&held.again).iter().all(|k| !first.contains(k)),
+        "{name}: `again` of the fixture must claim what `full` claims, with other keys and another `sel`: else units that stay behind are not seen"
+    );
+    let l = Lifecycle::<Provided<R>>::new(&run.f);
+    assert_eq!(l.load(0, &held.full), OK, "{name}: `full` is refused");
+    l.unload(0);
+    assert_eq!(
+        l.load(1, &held.again),
+        OK,
+        "{name} holds units after its modules left: `again` is refused"
     );
 }
 
@@ -432,6 +467,7 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
     let l = Lifecycle::<Provided<R>>::new(f);
     let mut tables = Vec::new();
     let mut counted = Vec::new();
+    let mut kept = Vec::new();
     for pool in pools {
         let what = who(EMPTY, pool);
         match judge(run, pool) {
@@ -444,21 +480,8 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
                 ),
                 Some(start) => tables.push((pool, table, hash, start)),
             },
-            // a pool the service holds itself has no claim to count: it is empty when `full` fits a second time
             Judged::Counted => match held_by_the_service(run, pool) {
-                Some(held) => {
-                    let l = Lifecycle::<Provided<R>>::new(f);
-                    for _ in 0..2 {
-                        assert_eq!(
-                            l.load(0, &held.full),
-                            OK,
-                            "{}: the pool `{}` holds units after its modules left",
-                            at(run),
-                            pool.name
-                        );
-                        l.unload(0);
-                    }
-                }
+                Some(held) => kept.push((pool, held)),
                 None => counted.push(pool),
             },
         }
@@ -507,5 +530,10 @@ pub fn every_pool_is_empty_after_its_modules_leave<R: Recipe>(run: &ServiceRun) 
             run.device(),
             pool.name
         );
+    }
+    // a lifecycle of its own for each, so only after the one above is gone
+    drop(l);
+    for (pool, held) in kept {
+        the_kept_limit_is_free_again::<R>(run, pool, held);
     }
 }
