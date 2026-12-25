@@ -1,9 +1,9 @@
 use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
-use super::Step;
+use super::{callback_status, Step};
 use super::{
-    ProviderRow, Status, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS, PART_PROCESSOR,
-    PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
+    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
+    PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
@@ -29,6 +29,7 @@ pub struct ProviderHandle {
     processor: *const ProcessorV1,
     tick: *const TickV1,
     query: *const QueryV1,
+    command: *const CommandV1,
     describe: *const DescribeV1,
     state: *const StateV1,
     payloads: *const PayloadsV1,
@@ -63,6 +64,7 @@ impl ProviderHandle {
         processor: core::ptr::null(),
         tick: core::ptr::null(),
         query: core::ptr::null(),
+        command: core::ptr::null(),
         describe: core::ptr::null(),
         state: core::ptr::null(),
         payloads: core::ptr::null(),
@@ -121,6 +123,7 @@ impl ProviderHandle {
             processor: table_of(row.part(PART_PROCESSOR, PROCESSOR_NEWEST), &extent)?,
             tick: table_of(row.part(PART_TICK, TICK_NEWEST), &extent)?,
             query: table_of(row.part(PART_QUERY, QUERY_NEWEST), &extent)?,
+            command: table_of(row.part(PART_COMMAND, COMMAND_NEWEST), &extent)?,
             describe: table_of(row.part(PART_DESCRIBE, DESCRIBE_NEWEST), &extent)?,
             state: table_of(row.part(PART_STATE, STATE_NEWEST), &extent)?,
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
@@ -383,6 +386,35 @@ impl ProviderHandle {
                 reply.as_mut_ptr(),
                 reply.len() as u32,
             ),
+            None => dkrt_sdk::E_MISSING,
+        }
+    }
+
+    // ---- the command part
+
+    /// The command part's call: the length of the reply or a negative status; without the part `E_MISSING`, the one answer that is the loader's. A service's own `E_MISSING` is an item that is missing
+    /// (`callback_status`), so `E_MISSING` from here always says the part is absent.
+    ///
+    /// # Safety
+    ///
+    /// The core and the row tables must be live for the call, as for every part call.
+    pub unsafe fn command(
+        &self,
+        core: *const c_void,
+        op: u32,
+        req: &[u8],
+        reply: &mut [u8],
+    ) -> i32 {
+        match self.command.as_ref() {
+            Some(c) => callback_status((c.command)(
+                self.instance,
+                core,
+                op,
+                req.as_ptr(),
+                req.len() as u32,
+                reply.as_mut_ptr(),
+                reply.len() as u32,
+            )),
             None => dkrt_sdk::E_MISSING,
         }
     }

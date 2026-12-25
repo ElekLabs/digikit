@@ -14,6 +14,7 @@ import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind, readSmallRing, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import { packageSymbol, planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 const text = (words: number[]) =>
@@ -268,17 +269,8 @@ async function expectPollOwner(runtime: TestRuntime): Promise<void> {
   const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'debug-poll-owner'), ['DKRT_HOST_DIR']);
   await installWithDebug(runtime);
   expect((await dk.profileAll()).polls.filter(Boolean), 'no poll before the page is open').toEqual([]);
-  // NO leaves any popup, SETTINGS, eight rows down is DIGIKIT, YES opens it, DOWN is HEALTH, YES opens it
   const { ui } = runtime;
-  const drained = { drained: true } as const;
-  await ui.tap('NO', { until: drained });
-  await ui.wait({ ms: 600, why: 'the popup closes; no state row' });
-  await ui.tap('SETTINGS', { until: drained });
-  await ui.wait({ ms: 800, why: 'the SETTINGS page has no state row' });
-  for (let i = 0; i < 8; i++) await ui.tap('DOWN', { until: drained });
-  await ui.tap('YES', { until: drained });
-  await ui.wait({ ms: 800, why: 'the DIGIKIT page has no state row' });
-  await ui.tap('DOWN', { until: drained });
+  await openDigikitRow(runtime, 'HEALTH');
   await ui.tap('YES', {
     until: {
       state: async () => (await dk.profileAll()).polls.filter(Boolean).length,
