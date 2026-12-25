@@ -25,7 +25,7 @@ const named = (name: string) => {
 describe('extractHeader', () => {
   it('reads the file comment and its summary', () => {
     const h = header();
-    expect(h.summary).toBe('a widget that draws a box');
+    expect(h.summary).toBe('A widget that draws a box');
     expect(h.doc?.description).toContain('Call dk_widget_draw');
     expect(h.parseErrors).toBe(0);
   });
@@ -113,7 +113,7 @@ describe('rendering', () => {
   it('renders llms.txt as a title, a summary and a link list', () => {
     const text = renderLlmsTxt([header()], 'Demo SDK', 'Headers of the demo.');
     expect(text).toBe(
-      '# Demo SDK\n\n> Headers of the demo.\n\n## demo\n\n- [dk/demo/widget.h](dk/demo/widget.md): a widget that draws a box\n',
+      '# Demo SDK\n\n> Headers of the demo.\n\n## demo\n\n- [dk/demo/widget.h](dk/demo/widget.md): A widget that draws a box\n',
     );
   });
 });
