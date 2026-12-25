@@ -91,7 +91,7 @@ describe('menus', () => {
     await p.eval(`document.querySelector('${WORKSPACE_BUTTON}').focus()`);
     await p.key('ArrowDown');
     await p.until(`document.activeElement?.classList.contains('menu-row')`);
-    // the arrows go down to the Open Recent submenu (the empty workspace has no Firmware submenu)
+    // the arrows go down to the Open Recent submenu (Open Recent is the menu's only submenu)
     await p.key('ArrowDown');
     await p.key('ArrowDown');
     await p.until(`document.activeElement.getAttribute('aria-haspopup') === 'menu'`);

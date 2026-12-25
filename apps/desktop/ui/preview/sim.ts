@@ -216,6 +216,15 @@ export let deviceRevision = 0;
 
 // ---- control from outside -----------------------------------------------------------------------------------------------------------
 
+let gate: { wait: Promise<void>; open(): void } | undefined;
+
+/** An upload stays pending here while a test holds uploads. */
+export async function uploadGate(): Promise<void> {
+  if (!gate) return;
+  control.counts.heldUploads++;
+  await gate.wait;
+}
+
 /** What `window.__sim` offers a script. */
 export const control = {
   sim,
@@ -255,5 +264,15 @@ export const control = {
     if (i >= 0) top.splice(i, 1);
     added = added.filter((f) => f.name !== name);
   },
-  counts: { localList: 0, localPoll: 0, deviceRead: 0 },
+  /** Hold every upload, so its job stays running until `releaseUploads`. */
+  holdUploads(): void {
+    let open = () => {};
+    const wait = new Promise<void>((resolve) => (open = resolve));
+    gate = { wait, open };
+  },
+  releaseUploads(): void {
+    gate?.open();
+    gate = undefined;
+  },
+  counts: { localList: 0, localPoll: 0, deviceRead: 0, heldUploads: 0 },
 };
