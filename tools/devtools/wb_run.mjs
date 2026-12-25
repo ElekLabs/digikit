@@ -18,7 +18,7 @@ import { fitsNow, setFitReader } from '../../packages/workbench-core/src/modules
 import { hostInstallDeps, loadHostLibrary } from '../../packages/workbench-core/src/modules/host-library.ts';
 import { install } from '../../packages/workbench-core/src/modules/install.ts';
 import { refusedText } from '../../packages/workbench-core/src/modules/install-plan.ts';
-import { applyMigration, conflictText, planMigration } from '../../packages/workbench-core/src/modules/migration.ts';
+import { conflictText, planMigration } from '../../packages/workbench-core/src/modules/migration.ts';
 import { restartDevice } from '../../packages/workbench-core/src/modules/restart-device.ts';
 import { createNodeHost } from '../../packages/workbench-core/src/node/node-host.ts';
 import { currentSelection, mergeSelection } from '../../packages/workbench-core/src/transfer/boot-selection.ts';
@@ -130,17 +130,18 @@ export function deviceState(stage, { target, file, selection, before }) {
       was,
       remove,
     ],
-    notInstalled: [
-      'The device still runs the same modules, and this run added nothing to the boot selection. The refused module was not uploaded.',
+    debugMissing: [
+      `${file} is on the card, but this run added nothing to the boot selection, and the log needs ${DEBUG_MODULE}.`,
       cards,
+      remove,
     ],
   }[stage];
   return text.filter(Boolean).join('\n');
 }
 
 /**
- * One run over `session`. `prepare(device)` builds and packs: it gives `module` and `debug` (library modules), `planMoves(want)` (the moves of module files to
- * their card paths: `conflicts`, and `apply()`, which gives [from, to] pairs) and `install(id)`. `follow(seconds)` shows the log of the new boot. `logCheck` is told of the restart
+ * One run over `session`. `prepare(device)` builds and packs: it gives `module` and `debug` (library modules), `planMoves(want)` (from reads alone, what an
+ * install does to the module files: `conflicts`, `moved` as [from, to] pairs, and the `selection` when it has to be written again) and `install(id)`. `follow(seconds)` shows the log of the new boot. `logCheck` is told of the restart
  * (wb_log.mjs). Returns how the run ended; every end but `loaded` and `selected` has printed why and what is on the device.
  */
 export async function runModule(
@@ -172,9 +173,10 @@ export async function runModule(
       ]),
     );
     if (moves.conflicts.length) return stop('refused', conflictText(moves.conflicts));
-    // read before anything changes: a selection that cannot be read exactly must not be replaced by a part of it
+    // read before anything changes: a selection that cannot be read exactly must not be replaced by a part of it. The plan has it when a
+    // selected file moves, or has moved since the last boot, whose names LOADS gives.
     try {
-      state.before = await currentSelection(session);
+      state.before = moves.selection ?? (await currentSelection(session));
     } catch (e) {
       if (!only)
         return stop(
@@ -188,15 +190,15 @@ export async function runModule(
         'failed',
         `the device is in safe mode and reports only the first ${SAFE_BOOT_NAMES} selected modules: restart it normally first, so that the rest of the selection is not lost (--only selects just ${module.id} and ${DEBUG_MODULE})`,
       );
+    const add = [debug.path, module.path];
+    state.selection = bootSelection({ before: only ? [] : state.before, moved: moves.moved, add });
     stage = 'installing';
-    const moved = await moves.apply();
-    state.selection = bootSelection({ before: only ? [] : state.before, moved, add: [debug.path, module.path] });
-    // the debug module first: a refusal of it leaves the module off the card
-    for (const id of new Set([debug.id, module.id])) {
+    // the install moves the files. The module first: when it is refused, nothing on the card has changed
+    for (const id of new Set([module.id, debug.id])) {
       const result = await installId(id);
       if (notInstalled(result).length) {
         const { refused, conflicts } = result;
-        stage = 'notInstalled';
+        stage = id === module.id ? 'untouched' : 'debugMissing';
         const reason = refused?.length ? refusedText(refused[0]) : 'could not be installed';
         return stop('refused', conflicts?.length ? conflictText(conflicts) : `${id} ${reason}`);
       }
@@ -277,7 +279,7 @@ export function hostPrepare({ root, id, pack, session, emit }) {
         const info = await session.info();
         const plan = await planMigration(session, needs, info, emit, want);
         const conflicts = plan.conflicts.filter((c) => want.has(c.id));
-        return { conflicts, apply: async () => (await applyMigration(session, info, plan, emit)).moved };
+        return { conflicts, moved: plan.moves.map((m) => [m.from, m.to]), selection: plan.selection?.paths };
       },
       install: (one) => install(session, needs, [one], library.modules, emit, deps),
     };

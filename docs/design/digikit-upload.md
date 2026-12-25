@@ -1,6 +1,6 @@
 # digikit module upload over USB SysEx
 
-Status: built (device side, Python tool, exporter; lane r4, finding 43), 2026-10-18; SELECT and RESTART added 2026-10-19 (lane dkrun; runtime 4, protocol version still 1: commands were only added; host `tools/device/dkrun.py`, `dk run MODULE`); LOG and PEEK, the card-safety codes and INFO's log range added
+Status: built (device side, Python tool, exporter; lane r4, finding 43), 2026-10-18; SELECT and RESTART added 2026-10-19 (lane dkrun; runtime 4, protocol version still 1: commands were only added; host then `tools/device/dkrun.py`, now `wb run`); LOG and PEEK, the card-safety codes and INFO's log range added
 2026-10-18 (lane r4, finding 46; runtime 3, protocol version still 1: commands were only added); spec (plan `docs/plans/digikit-runtime.md` Phase 7, decision 11; routes in
 `docs/findings/42-usb-transfer-routes.md`). The device side is `core/runtime`; the hosts are a Python tool (tests, terminal),
 the desktop app and the web app. Every host and the device build against this file; change it first, then the code.

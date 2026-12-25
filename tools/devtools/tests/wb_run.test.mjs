@@ -47,17 +47,16 @@ function fakeDevice({ after = {}, restart, safeNow = false, selected = [OTHER], 
   };
 }
 
-async function run(device, { options = {}, refuse, moved = [], conflicts = [] } = {}) {
+async function run(device, { options = {}, refuse, moved = [], conflicts = [], selection } = {}) {
   const installed = [];
   const lines = [];
   const errors = [];
   const follow = vi.fn();
   const logCheck = { restarting: vi.fn(), restarted: vi.fn() };
-  const apply = vi.fn(async () => moved);
   const prepare = async () => ({
     module: MODULE,
     debug: DEBUG,
-    planMoves: async () => ({ conflicts, apply }),
+    planMoves: async () => ({ conflicts, moved, selection }),
     install: async (id) => {
       installed.push(id);
       return id === refuse ? { refused: [{ module: id, service: 'lfo', kind: 'missing' }] } : {};
@@ -75,7 +74,7 @@ async function run(device, { options = {}, refuse, moved = [], conflicts = [] } 
     },
     { target: '--emu', ...options },
   );
-  return { ...result, apply, installed, lines: lines.join('\n'), errors: errors.join('\n'), follow, logCheck };
+  return { ...result, installed, lines: lines.join('\n'), errors: errors.join('\n'), follow, logCheck };
 }
 
 beforeAll(() => {
@@ -110,13 +109,26 @@ describe('wb run', () => {
     expect((await run(fakeDevice({ selected }))).end).toBe('loaded');
   });
 
+  it('takes the selection from the plan when a file moved since the last boot', async () => {
+    // the last boot named voice.dkm, and a run without a restart has moved it
+    const device = { ...fakeDevice({ selected: ['modules/voice.dkm'] }), list: async () => [{ path: MODULE.path }] };
+    const r = await run(device, { selection: [OTHER, MODULE.path] });
+    expect(r.end).toBe('loaded');
+    expect(device.select).toHaveBeenCalledWith([OTHER, MODULE.path, DEBUG.path]);
+  });
+
+  it('writes nothing when the selection would hold too many modules', async () => {
+    const r = await run(fakeDevice(), { selection: Array.from({ length: 63 }, (_, i) => `modules/fx/m${i}.dkm`) });
+    expect([r.end, r.installed]).toEqual(['failed', []]);
+    expect(r.errors).toContain('Nothing on the device changed.');
+  });
+
   it('writes nothing when the card holds two different files of the module', async () => {
     const conflicts = [{ id: MODULE.id, path: 'modules/tool/test-voice.dkm', to: MODULE.path }];
     const device = fakeDevice();
     const r = await run(device, { conflicts });
     expect([r.end, r.installed]).toEqual(['refused', []]);
     expect(r.errors).toContain(conflicts[0].path);
-    expect(r.apply).not.toHaveBeenCalled();
     expect(device.select).not.toHaveBeenCalled();
   });
 
@@ -159,7 +171,8 @@ describe('wb run', () => {
     const device = fakeDevice();
     const r = await run(device, { refuse: MODULE.id });
     expect(r.end).toBe('refused');
-    expect(r.installed).toEqual([DEBUG.id, MODULE.id]);
+    expect(r.installed).toEqual([MODULE.id]);
+    expect(r.errors).toContain('Nothing on the device changed.');
     expect(device.select).not.toHaveBeenCalled();
     expect(device.restart).not.toHaveBeenCalled();
   });
