@@ -377,7 +377,7 @@ fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_
     let Captured::Chord(chord) = page.source_mut().take_captured() else {
         panic!("the service reports the chord");
     };
-    assert_eq!(chord.press().first() as u32, keys::PLAY);
+    assert_eq!(chord.keys.press().first() as u32, keys::PLAY);
     page.source_mut().cancel_capture();
     assert_eq!(capture_state(&d, &core).phase, 0);
 }
