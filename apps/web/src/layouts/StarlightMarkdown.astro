@@ -1,0 +1,15 @@
+---
+// A hand-written Markdown page of the docs (src/pages/docs) in the Starlight shell.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import type { MarkdownHeading } from 'astro';
+
+interface Props {
+  frontmatter: { title: string };
+  headings: MarkdownHeading[];
+}
+const { frontmatter, headings } = Astro.props;
+---
+
+<StarlightPage frontmatter={{ title: frontmatter.title }} headings={headings}>
+  <slot />
+</StarlightPage>
