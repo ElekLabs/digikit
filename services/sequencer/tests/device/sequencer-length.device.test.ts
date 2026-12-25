@@ -7,7 +7,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
-import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { patternLength, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
 
 /**
  * What only the firmware shows: the track length the sequencer service reports (`dk_sequencer_track_length`) is the length at which the firmware wraps the track, and the service answers it before
@@ -43,14 +43,9 @@ cardRigs('sequencer: the track length of the service is where the firmware wraps
     };
 
     // The firmware's rule for the length of track 1 (index 0): the track's own word when the pattern's mode byte is non-zero, else the pattern's word. Syntakt boots in mode 1 with 64 (measured).
-    const declared = (name: string) => portAnchorAddress(h.device, FIRMWARE[h.device], name);
-    const pattern = await word(rt.session, declared('cf.sequencer.value.pattern_ptr'));
-    const byte = async (at: number) => ((await word(rt.session, at - (at % 4))) >>> ((3 - (at % 4)) * 8)) & 0xff;
-    const mode = await byte(pattern + declared('cf.sequencer.value.pattern_mode_offset'));
-    const lengthAt = pattern + declared(mode !== 0 ? 'cf.sequencer.value.track_length_offset' : 'cf.sequencer.value.pattern_length_offset');
-    const held = ((await byte(lengthAt)) << 8) | (await byte(lengthAt + 1));
+    const held = await patternLength(rt, h.device, 0);
     expect(await answer(), 'before the first play the service answers the length the firmware holds').toEqual({ text: 'length', value: held });
-    await rpc(rt.session, 'mem.cf.write', { addr: lengthAt, hex: LENGTH.toString(16).padStart(4, '0') });
+    await setPatternLength(rt, h.device, LENGTH, 0);
     expect(await answer(), 'the answer follows the length word the firmware reads').toEqual({ text: 'length', value: LENGTH });
 
     const stepAt = portAnchorAddress(h.device, FIRMWARE[h.device], STEP);

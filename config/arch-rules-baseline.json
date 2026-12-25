@@ -175,7 +175,7 @@
   "services/fx/src/declared/builder.rs: no-allow-too-many-arguments": 1,
   "services/fx/src/declared/collection.rs: no-allow-too-many-arguments": 1,
   "services/fx/src/image/counts.rs: no-static-mut": 1,
-  "services/fx/src/image/hook_statics.rs: no-static-mut": 15,
+  "services/fx/src/image/hook_statics.rs: no-static-mut": 11,
   "services/fx/src/knobs/knob_glyphs.rs: no-static-mut": 1,
   "services/fx/src/knobs/project_link.rs: no-static-mut": 1,
   "services/fx/tests/fixture/modules.rs: no-allow-too-many-arguments": 1,

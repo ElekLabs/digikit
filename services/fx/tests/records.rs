@@ -267,7 +267,7 @@ fn the_effects_step_needs_the_pages_and_the_rule_of_each_record() {
     with.device = dkrt_svc_fx::image::all_device_facts()[0].device;
     with.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     with.place_param_blocks(dkrt_svc_rows::param_blocks);
-    assert_eq!(unsafe { image::PageTable.bind(&with, [0, 0]) }, OK);
+    assert_eq!(unsafe { image::PageTable.bind(&with) }, OK);
     assert_eq!(
         run_check(&mut fx, &with, check_step::EFFECTS, &section(1)),
         Err(E_FORMAT)
