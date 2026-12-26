@@ -7,12 +7,13 @@
 /firmware/*
 !/firmware/README.md
 out/
-# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); their provenance sidecars next to them are build output too (the key comes from a build or the objects index; only the fixtures' stay committed).
+# Core module objects: the objects store holds them (docs/LAYOUT.md "The objects store"); their provenance sidecars next to them are build output too (the key comes from a build or the objects index).
 **/build/*.dko.json
 **/build/*.dko.names.json
 **/build/*.dko.origin.json
-runtime/**/build/*.dko.prov.json
-services/**/build/*.dko.prov.json
+**/build/*.dko.prov.json
+# The one committed sidecar: patchkit's objects-store tests fetch this fixture's object by it, with no toolchain.
+!tests/fixtures/modules/storage-fault-proof/build/storage-fault.dko.prov.json
 # the temporary file of an atomic write of any of them (`x.dko.prov.tmp123`, `x.dko.json.tmp-123-0`)
 **/build/*.dko.*.tmp*
 venv/
