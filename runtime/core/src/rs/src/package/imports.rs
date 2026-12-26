@@ -257,6 +257,8 @@ import_table! {
     ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
     ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
     ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
+    ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
+    ("dk_focus_list_top", own super::focus::dk_focus_list_top),
 }
 
 const _: () = assert!(

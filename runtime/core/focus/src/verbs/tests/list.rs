@@ -1,7 +1,7 @@
 //! The list component through the C verbs: rows the module gives on every call, headers the cursor never rests on, one list to a view, and a view that cannot be read.
 use super::*;
 use crate::list::CBrowserView;
-use crate::{add_list, list_select, list_selected, list_shown};
+use crate::{add_list, list_select, list_selected, list_shown, list_top};
 
 /// `dk_browser_item` as the module builds it: rows 0 and 3 are group headers.
 #[repr(C)]
@@ -126,6 +126,27 @@ fn the_rows_the_draw_shows_are_the_page_of_a_func_move() {
         unsafe { list_selected(&rig.host, rig.state(), id, &view) },
         4
     );
+}
+
+/// A view that draws its own rows reads the first one: the window keeps the cursor inside the rows it shows.
+#[test]
+fn the_first_row_keeps_the_cursor_inside_the_rows_the_draw_shows() {
+    let (rig, id) = list_rig();
+    let rows = items(6);
+    let view = view(&rows);
+    unsafe { list_shown(&rig.host, rig.state(), id, 2) };
+    for _ in 0..3 {
+        send_rows(&rig, &view, down());
+        let cursor = unsafe { list_selected(&rig.host, rig.state(), id, &view) };
+        let top = unsafe { list_top(&rig.host, rig.state(), id) };
+        assert!((top..top + 2).contains(&cursor), "row {cursor} from {top}");
+    }
+    // a smaller box brings the window to the cursor
+    unsafe { list_shown(&rig.host, rig.state(), id, 1) };
+    assert_eq!(unsafe { list_top(&rig.host, rig.state(), id) }, unsafe {
+        list_selected(&rig.host, rig.state(), id, &view)
+    });
+    assert_eq!(unsafe { list_top(&rig.host, rig.state(), -1) }, 0);
 }
 
 #[test]
