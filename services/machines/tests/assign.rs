@@ -93,9 +93,9 @@ fn a_boot_without_a_map_gives_the_lowest_numbers_in_load_order_and_saves_the_map
 /// The map is one write of all its words, big endian, under `machines.types` on the device, made by `settle`.
 #[test]
 fn settle_saves_the_whole_map_big_endian_under_machines_types() {
-    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut numbers = owner::numbers();
     let core = dt2_core();
-    settle(&core, &[&[A, B]]);
+    settle(&mut numbers, &core, &[&[A, B]]);
     let got: Vec<(Vec<u8>, Vec<u8>)> = core
         .calls()
         .iter()
