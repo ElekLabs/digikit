@@ -36,7 +36,7 @@ const dk_parameter_def dk_module_parameters[] = {
 **Rules the packer enforces, before anything reaches a device:**
 
 - A table or a callback at an odd address is refused at pack. The loader refuses such a module, so it would pack and not load.
-- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h` (`build/gen/declared_ids.txt`, one id a line in table order); a change that breaks saved projects fails the build. Adding at the end is allowed.
+- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module.toml` (`declared_ids.txt`, one id a line in table order; `mise run module:pack -- ID --device dt2 --write-ids` writes it); a change that breaks saved projects fails the build. Adding at the end is allowed.
 - A field that makes no sense for its kind is refused (a route on a machine, a word range on an effect knob).
 - The rows a module needs (`[uses]`) are counted from the table; today they are measured by running `init` in the emulator.
 

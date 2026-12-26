@@ -61,7 +61,13 @@ impl Engine {
         }
         match self.job_progress() {
             Some(JobProgress::Done(result)) => return Advance::Finished(result),
-            Some(JobProgress::Booted { cache }) => return Advance::Booted { cache },
+            // The snapshot is taken: the press comes before the load is answered, so the host's first input finds it made.
+            Some(JobProgress::Booted { cache }) => {
+                return match self.press_auto_no() {
+                    Ok(()) => Advance::Booted { cache },
+                    Err(error) => Advance::Finished(Err(error)),
+                };
+            }
             #[cfg(feature = "sharc")]
             Some(JobProgress::Checkpoint(state)) => {
                 return Advance::Finished(self.publish_checkpoint(*state));

@@ -1,6 +1,6 @@
 //! [`modules_declaring`] and [`PackedTables`]: the modules of the repository that have a table of one kind, and the tables of a packed one, for the contract cases that every
 //! such module must fulfil (docs/design/parameter-table.md section 5). Found by convention, so a new module gets the cases with no test to write: a folder with a
-//! `module.toml` whose committed id list (`build/gen/declared_ids.txt`, which the packer requires of a module with tables) has a line of the kind.
+//! `module.toml` whose committed id list (`declared_ids.txt`, which the packer requires of a module with tables) has a line of the kind.
 //! `tools/nx/module-manifests.mjs` (`modulesDeclaring`) reads the same convention for the build graph, so the files are packed before the cases run.
 use crate::DeclaredFake;
 use core::ptr::NonNull;
@@ -66,7 +66,7 @@ pub fn modules_declaring(kind: &str) -> Vec<DeclaredModule> {
     }
     folders.sort();
     let module = |folder: &PathBuf| {
-        let list = std::fs::read_to_string(folder.join("build/gen/declared_ids.txt")).ok()?;
+        let list = std::fs::read_to_string(folder.join("declared_ids.txt")).ok()?;
         let ids: Vec<String> = list
             .lines()
             .filter_map(|line| line.strip_prefix(kind)?.strip_prefix(' '))

@@ -48,7 +48,8 @@ function groups(fields: Field[]): { section: string; fields: Field[] }[] {
   return result;
 }
 
-/** The raw bytes of a project's file in hex with byte offsets, coloured by section. All pages are fetched when the view is created; it stops when it is removed. */
+/** The raw bytes of a project's file in hex with byte offsets, coloured by section. All pages are fetched when the view is created; it stops when it is removed. The
+ * file changes only when the project is saved, so whoever shows the view makes a new one when the write counter moves, in place of reading the file again and again. */
 export default function ProjectRaw(props: { client: ModuleClient; slot: number }) {
   // oxlint-disable-next-line solid/reactivity -- the view is made for one project and removed when the selection changes
   const { client, slot } = props;
@@ -58,7 +59,7 @@ export default function ProjectRaw(props: { client: ModuleClient; slot: number }
   onCleanup(() => {
     active = false;
   });
-  void readProjectFile(service, slot, () => active).then((result) => {
+  void client.live.during(() => readProjectFile(service, slot, () => active)).then((result) => {
     if (result) setRead(result);
   });
 

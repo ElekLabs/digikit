@@ -33,12 +33,20 @@ pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem)
         Rule::UnknownUnit => "`unit` names no machine or effect of the module (a page: no machine)".into(),
         Rule::FieldOfNoKind(field) => format!("{field} means nothing for this kind: leave it 0"),
         Rule::BadValue(field) => format!("{field} holds a value it cannot have"),
-        Rule::BadRange => "the range needs min below max with the default inside, and a knob value within -128 to 127 steps".into(),
+        Rule::BadRange => "the range needs min not above max with the default inside, and the values that the knob (`feel`) holds; an effect needs min below max".into(),
+        Rule::Reserved => "a reserved byte is not 0".into(),
+        Rule::NoBinds => "a canvas page binds at least one encoder".into(),
+        Rule::PageTaken => "another page of the machine has this place: a machine has a first and a second canvas page".into(),
+        Rule::TooManyPages => format!(
+            "a module has {} pages at most, counting the knob page of each machine",
+            dkrt_sdk::limits::MACHINE_PAGES
+        ),
         Rule::BadPair => "`above` names an earlier parameter of the same machine that is in no other pair".into(),
         Rule::BadBind => "a bind names no parameter of the page's machine, or has an unknown kind".into(),
         Rule::BadPointer(field) => format!("{field} is missing, odd or outside the image"),
         Rule::TooManyKnobs => format!(
-            "an effect has {} parameters at most",
+            "a machine has {} parameters at most and an effect {}",
+            dkrt_sdk::limits::PAGE_KNOBS,
             dkrt_sdk::declaration::EFFECT_PARAMS
         ),
     };

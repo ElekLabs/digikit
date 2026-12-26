@@ -3,6 +3,7 @@
 use super::{units, words};
 use crate::{Declaration, Memory, ParameterDef, Problem, Rule, TableKind};
 use dkrt_sdk::declaration as layout;
+use dkrt_sdk::{limits, row_range};
 
 /// What a parameter belongs to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,7 +41,12 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
                 return Err(refused(Rule::DuplicateId));
             }
         }
-        if kind == Kind::Effect && knobs > layout::EFFECT_PARAMS {
+        let most = match kind {
+            Kind::Machine => limits::PAGE_KNOBS as u32,
+            Kind::Effect => layout::EFFECT_PARAMS,
+            Kind::Setting => u32::MAX,
+        };
+        if knobs > most {
             return Err(refused(Rule::TooManyKnobs));
         }
         let (label, short) = match kind {
@@ -76,6 +82,9 @@ fn fields(p: &ParameterDef, kind: Kind) -> Result<(), Rule> {
         true => Err(Rule::FieldOfNoKind(name)),
         false => Ok(()),
     };
+    if p.reserved != 0 {
+        return Err(Rule::Reserved);
+    }
     if kind != Kind::Effect {
         unused(p.display != 0, "display")?;
         unused(p.dsp != [0; 3], "dsp_min, dsp_max, dsp_def")?;
@@ -121,13 +130,16 @@ fn fields(p: &ParameterDef, kind: Kind) -> Result<(), Rule> {
 }
 
 fn range(p: &ParameterDef, kind: Kind) -> Result<(), Rule> {
-    let ok = if kind == Kind::Effect {
-        let [min, max, def] = p.dsp.map(f32::from_bits);
-        min.is_finite() && max.is_finite() && min < max && def >= min && def <= max
-    } else {
-        let ordered = p.min < p.max && p.def >= p.min && p.def <= p.max;
-        // a knob word is a signed halfword
-        ordered && (kind == Kind::Setting || (p.min >= -0x8000 && p.max <= 0x7fff))
+    let ordered = p.min <= p.max && p.def >= p.min && p.def <= p.max;
+    let ok = match kind {
+        Kind::Effect => {
+            let [min, max, def] = p.dsp.map(f32::from_bits);
+            min < max && (max - min).is_finite() && def >= min && def <= max
+        }
+        // a knob holds the values of its row template, in raw units of 1/256
+        Kind::Machine => row_range(u32::from(p.feel))
+            .is_some_and(|(low, high)| ordered && p.min >= low * 256 && p.max <= high * 256),
+        Kind::Setting => ordered,
     };
     ok.then_some(()).ok_or(Rule::BadRange)
 }

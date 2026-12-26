@@ -60,6 +60,14 @@ impl Entry {
         memory.pointer(self.at + field)
     }
 
+    /// A word of the author's own at `field`, a number or a pointer; `None` when it is 0 or the entry has no such field.
+    pub fn value<M: Memory>(&self, memory: &M, field: u32) -> Result<Option<u32>, Fault> {
+        match self.pointer(memory, field) {
+            Err(Fault::Bare(number)) => Ok(Some(number)),
+            value => value,
+        }
+    }
+
     /// The address of the function at `field`, checked; `None` when there is none.
     #[inline(never)]
     pub fn code<M: Memory>(&self, memory: &M, field: u32) -> Result<Option<u32>, Fault> {

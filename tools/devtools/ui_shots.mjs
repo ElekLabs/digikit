@@ -114,8 +114,8 @@ const modulesReady = async (p) => {
   }
 };
 /** Page helpers: `p.eval(js)`, `p.click(text)`, `p.tick(labelRegexSource)`, `p.hover(selector)`, `p.wait(ms)`. */
-/** Show `name` (Scope, Spectrum, Performance or Log) in the first pane of the instrument dock: open the dock from the title bar's Instruments
- * toggle when it is closed, then use the pane's picker. */
+/** Show `name` (Scope, Spectrum, Performance or Log) in the instrument dock: open the dock from the title bar's Instruments toggle when it
+ * is closed, then pick the tab on the side where the instrument lives. */
 const openInstrument = async (p, name) => {
   await p.eval(
     "(() => { if (!document.querySelector('.workbench-dock')) document.querySelector('button[aria-label=\"Instruments\"]')?.click(); })()",
@@ -123,13 +123,12 @@ const openInstrument = async (p, name) => {
   await p.until("document.querySelector('.workbench-dock')", 'The instrument dock did not open');
   await p.click(name, '.dock-pick');
 };
-/** Split the dock and show `name` in the second pane. */
-const splitDock = async (p, name) => {
+/** Split the dock with `left` shown on the left side and `right` on the right: Split moves the active tab to the new right side. */
+const splitDock = async (p, left, right) => {
+  await openInstrument(p, right);
   await p.click('Split', '.dock-button');
   await p.until("document.querySelectorAll('.dock-pane').length === 2", 'The dock did not split');
-  await p.eval(
-    `[...document.querySelectorAll('.dock-pane')][1].querySelectorAll('.dock-pick').forEach((b) => b.textContent === ${JSON.stringify(name)} && b.click())`,
-  );
+  await openInstrument(p, left);
 };
 /** The Metrics view of Performance in the dock (the inspector no longer has a Metrics tab). */
 const showMetrics = async (p) => {
@@ -2139,8 +2138,7 @@ const SCENES = [
     q: 'page=emulator',
     size: WIDE,
     steps: async (p) => {
-      await openInstrument(p, 'Scope');
-      await splitDock(p, 'Performance');
+      await splitDock(p, 'Scope', 'Performance');
       await p.until("document.querySelector('.analyzer-plot canvas')", 'The Scope did not draw');
     },
   },
@@ -2240,14 +2238,13 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
     size: WIDE,
     steps: async (p) => {
-      await openInstrument(p, 'Scope');
+      await splitDock(p, 'Scope', 'Performance');
       await waitForAnalyzer(
         p,
         "document.querySelector('.analyzer-plot canvas')?.width > 0 && Math.abs(parseFloat(document.querySelector('.analyzer-meters tbody td:last-child')?.textContent) - 440) < 2",
         'Missing emulator trace or pitch',
       );
       await p.click(/^Freeze$/);
-      await splitDock(p, 'Performance');
       await p.click(/^Metrics$/, '.performance-modes button');
       await p.until(
         "[...document.querySelectorAll('.metrics dd')].length > 0 && [...document.querySelectorAll('.metrics dd')].every((d) => d.textContent !== '—') && /real time/.test(document.querySelector('.metrics')?.textContent)",

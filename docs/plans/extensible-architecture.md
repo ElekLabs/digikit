@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done. Phase 2 and the first services of Phase 3 are being built; nothing of them is merged.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 to 2 are done but for two parts, and most of Phase 3 is on main** ([where it stands](#where-it-stands-2026-12-26)). Agreed and open decisions are in [section 10](#10-decisions-for-em).
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -315,7 +315,9 @@ The loader has room for 12 providers. Seven services and the port file use 8 [sc
 - **Claim.** What a module needs is in its header, judged before it loads. What depends on the user is claimed at run time with `pool_claim`.
 - **Refuse.** The refusal names the pool. Every service refuses the same way.
 - **Return.** When a module unloads, its claims go back.
-- **Report.** The menu and the workbench show what is used, and by whom. Today a run-time claim is counted against the service, not the module it was made for. Whether the ledger needs the module's name is settled in PR 3c.
+- **Report.** The menu and the workbench show what is used, and by whom. The ledger remembers the module of each claim, a run-time claim included (Em, 2026-12-26). Today it knows only how many.
+- **What a claim says** (direction, Em, 2026-12-26; built as far as a user needs it, first with the pools of `shortcuts`): *what* (one job, such as "shape the steps"), *where* (track 3, or the whole device), *how* (alone or shared) and *by whom*. Two modules clash only over the same job in the same place, so shaping the steps of a track does not stop a filter on it. A place in the sound path is the same thing seen from the chain (4.8).
+- **The service decides, the ledger shows.** Whether a job can be shared, in which order and who gets it stays with the service that owns it. The ledger records it and decides nothing beyond "is there room".
 
 A service with no resources says so, and leaving it out fails the check. An internal queue that a module never meets is not a resource.
 
@@ -328,6 +330,31 @@ A service with no resources says so, and leaving it out fails the check. An inte
 The interrupt does not read claims today. It reads only the sequencer's skip mask and step masks [scouted], and that stays so.
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
+
+**Load only what is needed, and nothing twice** (Em, 2026-12-26). A user installs a minimal system and the modules they want. Each module brings the code it needs, and no more.
+
+```text
+module          the user chooses it
+service         only if a module needs it          the contract a module uses
+shared part     only if a service needs it         one copy, no user ever sees it
+minimal system  always                             load, unload, save, reach a parameter
+```
+
+Needs go down, never sideways: a service needs no other service, a part needs no other part.
+
+| Who needs it | Where it goes |
+| --- | --- |
+| loading and unloading itself, or almost every module | the minimal system |
+| two or more services, but not every install | a shared part, loaded on demand |
+| one service | that service |
+
+- **A shared part is a file like a service,** loaded through the need of the file above it, which the loader does already for a hard need between services. It offers calls to services only, owns no firmware concept and has no records of modules. New: the role in the manifest and the check that needs only go down. Design to Em before the first one.
+- **First candidate: drawing a module's page.** `machines` and `fx` each have their own.
+- **Reading a module's tables** is in the system, because the loader reads the shortcut tables there before `init`. Linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. It stays separate enough to move, and moves if its size asks for it.
+- **The system package has the same test.** The menu and the screen components are in it today; what does a minimal install need of them? Its file is about 540 KB on the card; the loaded size is to be measured.
+- **A service that does two unrelated jobs is split,** when the jobs share no state, different modules want different ones, and the unused one is large.
+- **A module file should name the calls it needs, not the file that has them today.** In the source that is so already: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so a split means rebuilding every module. Design to Em, for the same SDK break as the end of the builder calls.
+- **Measure first:** for each module, what it brings and how much of that it uses; for an empty install, what is loaded. The review at the end of Phase 3 looks at the system package, `machines` (126 KB on the Digitakt II), `project` (96 KB) and `fx` (92 KB) with that table.
 
 ### 4.6 The standard service
 
@@ -491,6 +518,13 @@ How our own buses, effects in series and rerouting could fit in later is agreed 
 
 The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
 
+**Added on 2026-12-26 (Em):**
+
+- **Where the knobs of an opening appear is a fact of the device**, so it belongs beside the opening in the chain data. On the Digitakt II and Digitone II an effect on the master has its knobs under FUNC+MOD, one on a send under FUNC+FX, with the amount of each track under FX. `fx` has this in its code today (`page_plan.rs`). A change of route then has two results from one fact, the DSP schedule and the pages, each worked out by a pure function and neither stored. It moves with the first step of filters (Phase 5), the second reader.
+- **A place in the sound path is a resource whose number the chain knows** (Em). There are two kinds of resource: a *place* (an effect on the master or on a send, later a filter on a track) and *room* (memory, parameter rows, sample clients, key bindings, processing time). A place gets its limit from the chain, so the pool, the refusal and the picture in the workbench come from one fact. Room has nothing to do with where sound flows and stays as it is. Today the numbers are written twice (`[limits] fx_slots`, `send_slots` and `[chain.slots]`): until the first step of filters, which removes one of them, a check compares them.
+- **A third kind of opening, *balance*:** one control sets the level of several tracks at the same point, for example a crossfader between two groups of tracks. It is a parameter and a level per track, not code in each machine. Not planned; it is a test of the model.
+- **Two kinds of path.** The chain is where sound flows. What starts a note or sets a value (sequencer, keys, MIDI, LFO, snapshot) is not in it: it asks for *start a note on a track* or *set a parameter*. The second has one owner with PR 3e. The first has none yet: the MIDI design (6b, 6c) gives it one before the service is built.
+
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
 1. **What is possible?** Device data. Fixed.
@@ -567,6 +601,7 @@ One coordinated break, in Phase 3, for the calls that load from the card. Each s
 - **Base value plus offset,** as in the [CLAP plugin standard](https://cleveraudio.org/1-feature-overview/_modulation/).
 - **Ports and adapters:** logic behind traits with fakes. `sequencer` is the model.
 - **Pure decisions:** what to do is a function with no effects, as `Planner` is. The owner carries it out.
+- **Screens as model, view model and view (MVVM),** on the device and in the workbench: a service holds the state, a pure function makes what is shown, the screen draws it and passes on what the user did. Not MVC: the firmware owns the screen and the keys.
 - **Pure decisions for screens** (Em, 2026-12-25): what should be visible is a pure function of the model, and one owner makes the screen match; the screen decides nothing. The model reads the firmware's state where the firmware owns it, and keeps no second copy. This is the idea of MVVM as a rule, not a framework. For effects: `packages/chain` decides the place, a page plan turns places into page lists, `ViewPages` puts them into the firmware's open views.
 - **Capability checks before loading,** which the package graph does.
 - **Typed IDs,** so a machine number cannot be passed as a filter number.
@@ -686,9 +721,9 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
-- **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
+- **3b `machines`:** done with the third PR (step 5, #1543) and, after runtime 0.21.0, page calls through the core (step 6, #1548). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
-- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
+- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
 - **In progress:** the [parameter table](../design/parameter-table.md) (rest of 3d, 3 PRs). PR 1 is built; in PR 2, `machines` reads the tables, and no module has moved yet.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
@@ -895,6 +930,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 **`fx` without `project`** (Em, 2026-12-26)
 
 Design: [project parts](../design/project-parts.md). The place where a service registers its part of the project file moves from `project` to the system. `fx` registers there, and `project` carries the parts when it is loaded. The file and its layout stay, so nothing is converted. Before the first feature that saves data in a project (MIDI mappings, snapshots). `service-check` then refuses a service that needs another one.
+
+**The end of Phase 3: count, then review** (Em, 2026-12-26)
+
+Before the first feature, on a throwaway branch: add a parameter to a machine and to an effect, a module, a firmware value for a service, an SDK call and a service, and count the hand-edited places against the targets in 6.2. No phase has done this so far. A miss is fixed or written down with its reason. Then one review of the whole architecture against sections 1 and 4.
 
 ### Features: after Phase 3
 

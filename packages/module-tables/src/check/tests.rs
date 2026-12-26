@@ -4,7 +4,7 @@ mod made_up;
 
 use crate::{Rule, TableKind};
 use dkrt_sdk::declaration as layout;
-use made_up::{effect_knob, knob, problem, Declared, Param};
+use made_up::{effect_knob, knob, page, problem, Declared, Page, Param};
 
 const MACHINE: (&str, &str, &str) = ("pluck", "Pluck", "PLK");
 const EFFECT: (&str, &str, &str) = ("ascend", "Ascend", "ASC");
@@ -15,6 +15,7 @@ fn with(parameters: Vec<Param>) -> Declared {
         effects: vec![(EFFECT, 2, 2, 0, 0)],
         parameters,
         pages: vec![],
+        longer: 0,
     }
 }
 
@@ -40,7 +41,14 @@ fn a_declaration_of_every_kind_passes() {
             ..knob("pluck", "mode")
         },
     ]);
-    declared.pages = vec![("pluck", [(1, 0), (2, 7)])];
+    declared.pages = vec![Page {
+        arg: 7,
+        ..page("pluck", (1, 0), (2, 7))
+    }];
+    declared.parameters[0].arg = 3;
+    assert_eq!(problem(&declared), None);
+    // a later, longer layout reads as this one
+    declared.longer = 8;
     assert_eq!(problem(&declared), None);
 }
 
@@ -113,12 +121,30 @@ fn values_and_ranges_are_ones_the_fields_hold() {
     assert_eq!(rule(Param { role: 2, ..k() }), Rule::BadValue("role"));
     assert_eq!(rule(Param { flags: 4, ..k() }), Rule::BadValue("flags"));
     assert_eq!(rule(Param { display: 3, ..e() }), Rule::BadValue("display"));
+    // one value only, as the builder calls allow
+    let fixed = Param {
+        min: 256,
+        max: 256,
+        def: 256,
+        ..k()
+    };
+    assert_eq!(problem(&with(vec![fixed])), None);
     for bad in [
         Param {
-            min: 256,
-            max: 256,
-            def: 256,
+            max: -256,
+            def: 0,
             ..k()
+        },
+        // an on/off switch (feel 3) holds 0 and 1, a tune knob (feel 4) 4 to 124
+        Param { feel: 3, ..k() },
+        Param { feel: 4, ..k() },
+        Param {
+            dsp: [1.0, 1.0, 1.0],
+            ..e()
+        },
+        Param {
+            dsp: [f32::MIN, f32::MAX, 0.0],
+            ..e()
         },
         Param { def: -1, ..k() },
         Param { max: 0x8000, ..k() },
@@ -193,13 +219,63 @@ fn an_effect_has_routes_it_allows_and_seven_knobs_at_most() {
 fn a_page_is_a_machines_and_binds_its_own_knobs() {
     let rule = |unit, bind| {
         let mut d = with(vec![knob("pluck", "a"), effect_knob("ascend", "b")]);
-        d.pages = vec![(unit, [bind, (0, 0)])];
+        d.pages = vec![page(unit, bind, (0, 0))];
         problem(&d).map(|p| (p.table, p.rule))
     };
     let pages = |rule| Some((TableKind::Pages, rule));
     assert_eq!(rule("pluck", (1, 0)), None);
     assert_eq!(rule("ascend", (0, 0)), pages(Rule::UnknownUnit));
+    assert_eq!(rule("pluck", (0, 0)), pages(Rule::NoBinds));
     for bind in [(1, 1), (1, 2), (3, 0), (0, 1)] {
         assert_eq!(rule("pluck", bind), pages(Rule::BadBind));
     }
+}
+
+#[test]
+fn a_reserved_byte_is_zero() {
+    let reserved = Param {
+        reserved: 1,
+        ..knob("pluck", "a")
+    };
+    assert_eq!(refused(vec![reserved]), (0, Rule::Reserved));
+    let mut declared = with(vec![knob("pluck", "a")]);
+    declared.pages = vec![page("pluck", (1, 0), (0, 0))];
+    declared.pages[0].binds[1].2 = 1;
+    assert_eq!(problem(&declared).unwrap().rule, Rule::Reserved);
+}
+
+#[test]
+fn a_machine_has_eight_knobs_at_most() {
+    let ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    let knobs = ids.map(|id| knob("pluck", id)).to_vec();
+    assert_eq!(problem(&with(knobs[..8].to_vec())), None);
+    assert_eq!(refused(knobs), (8, Rule::TooManyKnobs));
+}
+
+#[test]
+fn a_canvas_page_has_an_input_and_a_place_of_its_own() {
+    let rule = |flags: &[u32]| {
+        let mut d = with(vec![knob("pluck", "a")]);
+        d.pages = flags
+            .iter()
+            .map(|&flags| Page {
+                flags,
+                ..page("pluck", (1, 0), (0, 0))
+            })
+            .collect();
+        problem(&d).map(|p| (p.entry, p.rule))
+    };
+    let (overlay, wide) = (1, 2);
+    assert_eq!(rule(&[overlay, wide]), None);
+    assert_eq!(rule(&[0, 0]), None);
+    assert_eq!(rule(&[overlay | wide]), Some((0, Rule::BadValue("flags"))));
+    assert_eq!(rule(&[0, overlay]), Some((1, Rule::PageTaken)));
+    assert_eq!(rule(&[wide, wide]), Some((1, Rule::PageTaken)));
+    assert_eq!(rule(&[0, 0, 0]), Some((2, Rule::PageTaken)));
+    let mut silent = with(vec![knob("pluck", "a")]);
+    silent.pages = vec![Page {
+        input: false,
+        ..page("pluck", (1, 0), (0, 0))
+    }];
+    assert_eq!(problem(&silent).unwrap().rule, Rule::BadPointer("input"));
 }

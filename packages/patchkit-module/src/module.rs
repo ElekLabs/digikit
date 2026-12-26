@@ -1399,7 +1399,7 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
-    /// The committed ids of the declaration tables (`build/gen/declared_ids.txt`); `None` for a module without the file.
+    /// The committed ids of the declaration tables (`build/gen/declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
     pub id_list: Option<String>,
 }
 
@@ -1505,7 +1505,7 @@ impl Module {
             dir: Default::default(),
             provenance: BTreeMap::new(),
             names: BTreeMap::new(),
-            id_list: read(crate::module_declaration::ID_LIST).ok(),
+            id_list: None,
         })
     }
 
@@ -1805,6 +1805,8 @@ impl Library {
             let skip_missing = lenient || built.as_ref().is_some_and(|(_, _, allow)| !allow);
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
+            // the manifest does not name it, so it is read here and not through the reader of what the manifest names
+            m.id_list = std::fs::read_to_string(dir.join(crate::module_declaration::ID_LIST)).ok();
             m.dir = dir;
             m.provenance = provenance.into_inner();
             m.names = names.into_inner();

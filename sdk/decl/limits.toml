@@ -189,6 +189,10 @@ doc = "no group of its own"
                              # `packages/module-tables` reads by them. ColdFire sizes. How many entries a module may have is `[limits.max]` (machine_rows, fx_slots, param_rows, machine_pages).
 machine_def_bytes = 16
 effect_def_bytes = 32
+machine_def_v1_bytes = 16   # the size of the first version of each layout: the least stride a table has. A field added at the end changes `*_bytes`, never `*_v1_bytes`
+effect_def_v1_bytes = 32
+parameter_def_v1_bytes = 72
+page_def_v1_bytes = 64
 identity_def_id = 4          # `id`, `label` and `short_label` of a machine or an effect
 identity_def_label = 8
 identity_def_short_label = 12
@@ -243,4 +247,6 @@ scope_kit = 2
 bind_none = 0                # DK_BIND_NONE, DK_BIND_PARAM, DK_BIND_LOCAL
 bind_param = 1
 bind_local = 2
+page_flag_stock_overlay = 1  # DK_PAGE_STOCK_OVERLAY and DK_PAGE_WIDE_CANVAS of <dk/page/page.h>
+page_flag_wide_canvas = 2
 page_flags_all = 7           # every DK_PAGE_* flag of <dk/page/page.h>

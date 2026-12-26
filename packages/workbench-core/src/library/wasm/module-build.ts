@@ -261,6 +261,9 @@ export interface BuildInput {
   sdk: SdkObject;
 }
 
+/** The committed ids of a module's declaration tables, beside its module.toml (patchkit's `ID_LIST`). */
+const ID_LIST = 'declared_ids.txt';
+
 /** The `.dkm` of the package for the device, and the steps that ran. Throws `CompileError` for a module that does not build. */
 export async function buildDkm({
   dkmod,
@@ -324,6 +327,7 @@ export async function buildDkm({
         build.log.push(`patchkit object ${o.path}`);
       }
     }
+    const idList = files.get(ID_LIST);
     const { dkm, addrmap } = patchkit.pack(
       {
         ports: [],
@@ -331,7 +335,8 @@ export async function buildDkm({
         modules: [
           {
             manifest,
-            files: dkos,
+            // the committed ids of the declaration tables: the pack holds them against the tables
+            files: idList ? { ...dkos, [ID_LIST]: dec.decode(idList) } : dkos,
             ...(workbench
               ? { workbench: { runtime_floor: workbench.runtime_floor, descriptor: workbench.descriptor } }
               : {}),

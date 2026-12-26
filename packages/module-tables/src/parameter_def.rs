@@ -22,12 +22,11 @@ const TEXTS: [u32; 5] = [
     layout::PARAMETER_DEF_UNIT,
     layout::PARAMETER_DEF_ABOVE,
 ];
-/// The pointers that are not code: the two texts that may be absent, the glyph and the argument.
-const POINTERS: [u32; 4] = [
+/// The pointers that are not code: the two texts that may be absent and the glyph.
+const POINTERS: [u32; 3] = [
     layout::PARAMETER_DEF_UNIT,
     layout::PARAMETER_DEF_ABOVE,
     layout::PARAMETER_DEF_GLYPH,
-    layout::PARAMETER_DEF_ARG,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,6 +45,8 @@ pub struct ParameterDef<'m> {
     pub(crate) display: u8,
     pub(crate) flags: u16,
     pub(crate) scope: u8,
+    /// The byte after `scope`: 0.
+    pub(crate) reserved: u8,
     /// The decimal range of an effect's DSP and its default, as the bits of an `f32`.
     pub(crate) dsp: [u32; 3],
     /// The id of the parameter this one stays above.
@@ -74,7 +75,7 @@ impl<'m> ParameterDef<'m> {
                 .pointer(memory, field)
                 .map_err(|fault| (field, fault))?;
         }
-        let [unit_at, above_at, glyph, arg] = pointers;
+        let [unit_at, above_at, glyph] = pointers;
         Ok(ParameterDef {
             id,
             // a null pointer is no text, unlike a pointer to an empty one
@@ -90,13 +91,16 @@ impl<'m> ParameterDef<'m> {
             display: feel as u8,
             flags: (flags >> 16) as u16,
             scope: (flags >> 8) as u8,
+            reserved: flags as u8,
             dsp: [dsp_min, dsp_max, dsp_def],
             above: above_at.map(|_| above),
             min_gap,
             on_click: entry
                 .code(memory, layout::PARAMETER_DEF_ON_CLICK)
                 .map_err(|fault| (layout::PARAMETER_DEF_ON_CLICK, fault))?,
-            arg,
+            arg: entry
+                .value(memory, layout::PARAMETER_DEF_ARG)
+                .map_err(|fault| (layout::PARAMETER_DEF_ARG, fault))?,
         })
     }
 

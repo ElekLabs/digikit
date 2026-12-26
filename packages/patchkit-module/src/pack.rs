@@ -17,6 +17,8 @@ pub struct PackOptions {
     /// `optional` is packed only when each hook has its site on every port of the devices it is for (`ServiceTakes::missing_on_ports`), so the loader never meets a required hook
     /// that its firmware lacks. A service with such a hook and no ports is refused; `Err` carries why the ports could not be read.
     pub ports: Option<std::result::Result<crate::port::Registry, String>>,
+    /// `--write-ids`: the caller writes the module's id list anew after the pack, so the pack does not hold the committed one against the tables.
+    pub write_ids: bool,
     /// What the module's Workbench declaration adds, for a module that has no folder to read it from (a package in memory: `wasm::workbench_files`).
     pub workbench: Option<WorkbenchPart>,
     /// The `module.toml` texts of modules that are not in the library but that the module may `requires` (the browser packs from a library of the one module and reads the
@@ -547,7 +549,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     // a content module's tables agree with its manifest and keep the ids it committed
     if !service {
         crate::module_declaration::ModuleDeclaration::of_packed(&dkm)?
-            .agrees_with(m, o.device.as_deref())
+            .agrees_with(m, o.device.as_deref(), o.write_ids)
             .map_err(|e| err!("{id}: {e}"))?;
     }
     // the default key bindings must be bindable on every device the module is for, whichever path packs (the CLI, the browser, a card build)
@@ -715,11 +717,7 @@ mod tests {
                 .map(|(a, _)| *a)
                 .unwrap()
         };
-        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
-            true => Ok(dko(arch_of(p))),
-            false => Err(Error(format!("no {p}"))),
-        })
-        .unwrap();
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
         Library { modules: vec![m] }
     }
 
@@ -790,11 +788,7 @@ mod tests {
             "cf.dko.json" => "cf",
             p => objects[p[1..p.find('.').unwrap()].parse::<usize>().unwrap()].0,
         };
-        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
-            true => Ok(dko(arch_of(p))),
-            false => Err(Error(format!("no {p}"))),
-        })
-        .unwrap();
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
         Library { modules: vec![m] }
     }
 
@@ -865,13 +859,7 @@ mod tests {
             let text =
                 format!("{head}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
             Library {
-                modules: vec![
-                    Module::from_parts(&text, &|p| match p.ends_with(".json") {
-                        true => Ok(json.clone()),
-                        false => Err(Error(format!("no {p}"))),
-                    })
-                    .unwrap(),
-                ],
+                modules: vec![Module::from_parts(&text, &|_| Ok(json.clone())).unwrap()],
             }
         };
         let e = refused(&build(HEAD), None);
@@ -886,13 +874,7 @@ mod tests {
         let json2 = serde_json::to_string(&o2).unwrap();
         let text2 = format!("{HEAD}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
         let lib2 = Library {
-            modules: vec![
-                Module::from_parts(&text2, &|p| match p.ends_with(".json") {
-                    true => Ok(json2.clone()),
-                    false => Err(Error(format!("no {p}"))),
-                })
-                .unwrap(),
-            ],
+            modules: vec![Module::from_parts(&text2, &|_| Ok(json2.clone())).unwrap()],
         };
         let e = refused(&lib2, None);
         assert!(

@@ -11,10 +11,13 @@ import {
   builtInLayout,
 } from '../../src/layout/dock-layout.ts';
 
+const all = () => true;
+const shown = (layout: ReturnType<typeof createLayout>) => layout.sides().map((side) => side.active);
+
 describe('the dock', () => {
-  test('it starts closed with the Log; the toggle opens and closes it, keeping the panes', () => {
+  test('it starts closed with the Log; the toggle opens and closes it, keeping what it shows', () => {
     const dock = createLayout(memoryKeyValue());
-    expect([dock.open(), dock.panes()]).toEqual([false, ['Log']]);
+    expect([dock.open(), shown(dock)]).toEqual([false, ['Log']]);
     dock.show('Scope');
     dock.toggle();
     expect(dock.open()).toBe(false);
@@ -23,17 +26,21 @@ describe('the dock', () => {
     expect(dock.shows('Log')).toBe(false);
   });
 
-  test('a split gives two panes; the picker and the close button change them; the last close closes the dock', () => {
-    const dock = createLayout(memoryKeyValue());
+  test('a split, the tab picks and the end of the split change the sides, and are stored', () => {
+    const storage = memoryKeyValue();
+    const dock = createLayout(storage);
     dock.show('Scope');
-    dock.split();
-    expect(dock.panes()).toEqual(['Scope', 'Spectrum']);
-    dock.setPane(1, 'Log');
-    expect(dock.panes()).toEqual(['Scope', 'Log']);
-    dock.closePane(0);
-    expect(dock.panes()).toEqual(['Log']);
-    dock.closePane(0);
-    expect(dock.open()).toBe(false);
+    expect(dock.canSplit(all)).toBe(true);
+    dock.split(all);
+    expect(shown(dock)).toEqual(['Spectrum', 'Scope']);
+    expect(dock.canSplit(all)).toBe(false);
+    dock.select(0, 'Log');
+    dock.move(1, all);
+    expect(shown(dock)).toEqual(['Scope']);
+    dock.split(all);
+    expect(shown(createLayout(storage))).toEqual(['Spectrum', 'Scope']);
+    dock.unsplit();
+    expect(shown(dock)).toEqual(['Spectrum']);
   });
 
   test('the height keeps its minimum, the split its range, the inspector width its range', () => {
@@ -68,7 +75,7 @@ describe('the dock', () => {
   test('layout() is a plain value that apply() takes back; a value that is not a layout changes nothing', () => {
     const one = createLayout(memoryKeyValue());
     one.show('Spectrum');
-    one.split();
+    one.split(all);
     one.setHeight(300);
     one.setInspectorWidth(360);
     const saved = JSON.parse(JSON.stringify(one.layout()));
@@ -89,11 +96,11 @@ describe('the dock', () => {
     dock.saveDefault();
     dock.show('Log');
     dock.reset();
-    expect(dock.panes()).toEqual(['Performance']);
+    expect(shown(dock)).toEqual(['Performance']);
     expect(dock.height()).toBe(400);
     // a profile that never had a layout starts from the default
     const fresh = memoryKeyValue({ 'digikit.layoutDefault': storage.get('digikit.layoutDefault')! });
-    expect(createLayout(fresh).panes()).toEqual(['Performance']);
+    expect(shown(createLayout(fresh))).toEqual(['Performance']);
   });
 
   test('the sidebar is global: it persists apart from the layout, and a layout, a default or a reset leaves it', () => {
