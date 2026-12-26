@@ -264,6 +264,10 @@ impl Images for FakeImages {
             addr: dkrt_abi::dev_addr::DevAddr::new(addr),
         })
     }
+    fn arena_bytes(&self) -> u32 {
+        dkrt_sdk::ARENA_BYTES as u32
+    }
+
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         let addr = addr.get();
         let at = self

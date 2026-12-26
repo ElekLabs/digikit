@@ -139,7 +139,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.last_hash = 0;
 
         // ---- checks (nothing is written outside the staging buffer) ----
-        let head = match image::head(f, size) {
+        let head = match image::head(f, size, self.m.arena_bytes()) {
             Ok(h) => h,
             Err(e) => return e,
         };
