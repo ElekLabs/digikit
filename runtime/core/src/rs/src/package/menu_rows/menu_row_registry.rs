@@ -1,6 +1,6 @@
 //! [`MenuRowRegistry`]: the menu rows of the loaded files, in load order. A row is held from the load's check, published when the file goes live and withdrawn when it goes,
-//! each safe to repeat. A row's key is the hash of its file's path and the load generation of its record: a file loaded again has a new key, and a key that no longer
-//! matches opens nothing.
+//! each safe to repeat. A row's key is the hash of its file's path and the number of its publish: each publish has a new one, so a file loaded again, into any record, has a
+//! new key, and a key that no longer matches opens nothing.
 
 use super::{MenuRow, TextAt};
 use crate::package::bindings::{Reason, Refusal, Table};
@@ -16,16 +16,17 @@ const ROWS: usize = REC_CEIL;
 #[derive(Clone, Copy)]
 struct Held {
     owner: ModuleOwner,
-    /// The load generation of the owner's record.
+    /// The load generation of the owner's record, which the core checks before it runs the file.
     generation: u16,
-    live: bool,
+    /// The registry's revision at the publish, which no other publish has; `None` until then.
+    published: Option<u32>,
     path: u32,
     row: MenuRow,
 }
 
 impl Held {
-    fn key(&self) -> MenuRowKey {
-        MenuRowKey::new(self.path, u32::from(self.generation))
+    fn key(&self) -> Option<MenuRowKey> {
+        Some(MenuRowKey::new(self.path, self.published?))
     }
 }
 
@@ -55,7 +56,7 @@ impl MenuRowRegistry {
     }
 
     fn live(&self) -> impl Iterator<Item = &Held> {
-        self.held().filter(|h| h.live)
+        self.held().filter(|h| h.published.is_some())
     }
 
     /// Keep the row of the file in `owner`'s record, whose store path hashes to `path`, until it goes live. Replaces what the record held.
@@ -73,7 +74,7 @@ impl MenuRowRegistry {
         *slot = Some(Held {
             owner,
             generation: core.load_generation(owner.id()),
-            live: false,
+            published: None,
             path,
             row,
         });
@@ -98,21 +99,21 @@ impl MenuRowRegistry {
     pub(crate) fn publish(&mut self, owner: ModuleOwner) {
         let Some(mut held) = self
             .place(owner)
-            .filter(|&i| self.rows[i].is_some_and(|h| !h.live))
+            .filter(|&i| self.rows[i].is_some_and(|h| h.published.is_none()))
             .and_then(|i| self.take(i))
         else {
             return;
         };
-        held.live = true;
+        self.revision = self.revision.wrapping_add(1);
+        held.published = Some(self.revision);
         self.rows[self.len] = Some(held);
         self.len += 1;
-        self.revision = self.revision.wrapping_add(1);
     }
 
     /// The file in `owner`'s record is gone, or its load failed: its row is dropped.
     pub(crate) fn withdraw(&mut self, owner: ModuleOwner) {
         if let Some(held) = self.place(owner).and_then(|i| self.take(i)) {
-            if held.live {
+            if held.published.is_some() {
                 self.revision = self.revision.wrapping_add(1);
             }
         }
@@ -125,7 +126,8 @@ impl MenuRowRegistry {
 
     /// The key and the text of the `i`th live row, in load order.
     pub(crate) fn row(&self, i: usize) -> Option<(MenuRowKey, TextAt)> {
-        self.live().nth(i).map(|h| (h.key(), h.row.text))
+        let h = self.live().nth(i)?;
+        Some((h.key()?, h.row.text))
     }
 
     /// Run the `open` of the live row `key` names as its module: `OK`, or `E_NOT_FOUND` when no row has the key (nothing ran). The registry is let go before the module
@@ -136,11 +138,15 @@ impl MenuRowRegistry {
         key: MenuRowKey,
     ) -> i32 {
         // its own statement: the borrow ends here
-        let held = registry.borrow().live().find(|h| h.key() == key).copied();
+        let held = registry
+            .borrow()
+            .live()
+            .find(|h| h.key() == Some(key))
+            .copied();
         let Some(held) = held else {
             return E_NOT_FOUND;
         };
-        // SAFETY: `open` is an even address inside the image of the file, which `parse` checked. It is a `void (*)(void *)`: the index a `ModuleFn` also takes is ignored
+        // SAFETY: `open` is callable in the image of the file (`ModuleMemory::callable`), which `parse` checked. It is a `void (*)(void *)`: the index a `ModuleFn` also takes is ignored
         // by the callee under the ColdFire's C calling convention.
         let f: ModuleFn = unsafe { dkrt_abi::dev_fn!(held.row.open) };
         // SAFETY: the core runs `f` only while its owner is loaded at this generation; `arg` is what the module gave.

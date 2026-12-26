@@ -6,7 +6,7 @@ pub mod fake;
 use crate::{root, RowText};
 use dkrt_sdk::E_NOT_FOUND;
 
-/// What names one row for as long as its module stays loaded: the hash of the module's path and the generation of its record.
+/// What names one row for as long as its module stays loaded: the hash of the module's path and a `generation` that each publish of a row has a new one of.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuRowKey {

@@ -1,5 +1,6 @@
 import { stackChanged } from '../ui.ts';
 import { moveCursor } from '../menu-cursor.ts';
+import { digikitRowIndex } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The panel flows of the DIGIKIT menu. Each takes `rt` and uses only `rt.ui` and state reads (docs/plans/test-architecture.md, T2 step 3). */
@@ -40,18 +41,6 @@ export async function openDigikitMenu(
 }
 
 /**
- * The rows of the DIGIKIT root that are always there, in order (`runtime/core/menu-list/src/root.rs`; safe mode puts a SAFE row above them, which no walk here meets). Under them
- * stands one row for each loaded module that has a page, by name. The root is a view of our own, not a stock menu: no state that a test can read names its rows or its cursor.
- */
-const FIXED_ROWS = ['ABOUT', 'HEALTH', 'MEMORY', 'MODULES', 'SHORTCUTS'];
-
-/** The order of the module rows: by name, the case of letters aside, equal names in load order. */
-const byName = (a: string, b: string): number => {
-  const [x, y] = [a.toUpperCase(), b.toUpperCase()];
-  return x < y ? -1 : x > y ? 1 : 0;
-};
-
-/**
  * SETTINGS > DIGIKIT with the cursor on the row labelled `row`, from a state with the DIGIKIT menu closed (a new view has its cursor on the first row). Every walk to a row of the
  * menu goes through here. `moduleRows`: the labels of the module rows the test's loaded modules publish, in load order. Each DOWN ends when the picture changes.
  */
@@ -60,9 +49,7 @@ export async function openDigikitRow(
   row: string,
   o: Parameters<typeof openDigikitMenu>[1] & { moduleRows?: readonly string[] } = {},
 ): Promise<void> {
-  const rows = [...FIXED_ROWS, ...(o.moduleRows ?? []).toSorted(byName)];
-  const at = rows.indexOf(row);
-  if (at < 0) throw new Error(`the DIGIKIT root has no row ${row}: ${rows.join(', ')}`);
+  const at = digikitRowIndex(row, o.moduleRows);
   await openDigikitMenu(rt, o);
   for (let i = 0; i < at; i++) {
     const before = await rt.session.frameHash();

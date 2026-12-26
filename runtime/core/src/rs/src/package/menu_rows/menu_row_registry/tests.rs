@@ -80,3 +80,26 @@ fn open_runs_the_module_of_the_exact_key_and_nothing_for_a_stale_one() {
     assert_eq!(MenuRowRegistry::open(&registry, &core, first), E_NOT_FOUND);
     assert_eq!(core.module_calls.borrow().len(), calls);
 }
+
+#[test]
+fn a_key_stays_stale_when_its_file_comes_back_in_another_record_at_the_same_generation() {
+    let core = FakeCore::new();
+    core.fake_module_code(CODE..CODE + 0x100);
+    let registry = RefCell::new(MenuRowRegistry::new());
+    let load = |record: usize, path: u32| {
+        core.load_module(owner(record).id(), b"mod/x");
+        let mut r = registry.borrow_mut();
+        r.hold(&core, owner(record), path, row(1)).unwrap();
+        r.publish(owner(record));
+    };
+    load(0, 77);
+    let first = registry.borrow().row(0).unwrap().0;
+    // the file leaves record 0, another takes it, and the first comes back in an unused record
+    core.unload_module(owner(0).id());
+    registry.borrow_mut().withdraw(owner(0));
+    load(0, 88);
+    load(1, 77);
+    assert_eq!(registry.borrow().row(1).unwrap().0.path(), first.path());
+    assert_eq!(MenuRowRegistry::open(&registry, &core, first), E_NOT_FOUND);
+    assert!(core.module_calls.borrow().is_empty());
+}

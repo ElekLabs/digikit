@@ -62,7 +62,7 @@ impl MenuRow {
         if open == 0 {
             return Err(refused(Reason::NoOpen));
         }
-        if open & 1 != 0 || memory.inside(open, 1).is_none() {
+        if !memory.callable(open) {
             return Err(outside);
         }
         // the module's own address: handed back to the module, never read here

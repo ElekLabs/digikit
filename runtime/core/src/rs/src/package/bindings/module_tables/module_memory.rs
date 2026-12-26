@@ -95,6 +95,12 @@ impl ModuleMemory {
         self.offset(at, len).map(|_| ())
     }
 
+    /// Can `at` be called: an even address inside the image? The one rule for every function a module's tables and menu row name. A module file does not say where its
+    /// code ends, so data and bss pass too; `patchkit pack` holds the menu row's function to the code.
+    pub(in crate::package) fn callable(&self, at: u32) -> bool {
+        at & 1 == 0 && self.inside(at, 1).is_some()
+    }
+
     /// The word at the even address `at`.
     pub(in crate::package) fn word(&self, at: u32) -> Option<u32> {
         if at & 1 != 0 {
