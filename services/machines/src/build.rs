@@ -17,6 +17,7 @@ mod collection;
 mod collection_size;
 mod commit;
 mod commit_check;
+mod declare;
 mod lower;
 mod open_collection;
 mod profile;

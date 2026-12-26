@@ -12,6 +12,8 @@ pub struct ApplyArgs {
     pub tune: [u8; limits::PARAM_ROWS],
     /// the bound of each PARAM record that is the lower of its pair, in file order: (the upper's file index + 1, 0: none; the gap in raw words)
     pub bound: [(u8, u8); limits::PARAM_ROWS],
+    /// whether no LFO may move each PARAM record, in file order
+    pub no_lfo: [bool; limits::PARAM_ROWS],
 }
 
 pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
@@ -21,6 +23,7 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     let mut n = 0;
     let mut i = 0;
@@ -36,6 +39,7 @@ pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
         let q = &b.params[plan.of_file[k] as usize];
         a.glyph[k] = q.glyph;
         a.tune[k] = tune_step(q, p);
+        a.no_lfo[k] = q.no_lfo;
         // the lower row of a pair carries the bound: its partner's file index + 1 (a partner that is not in the file wraps to none)
         if q.bound > plan.of_file[k] + 1 {
             a.bound[k] = (plan.file[q.bound as usize - 1].wrapping_add(1), q.bound_gap);

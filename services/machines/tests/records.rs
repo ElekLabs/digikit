@@ -428,6 +428,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -832,6 +833,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.bound[0] = (2, 16);
     owner.builder().set_args_for_test(args);
@@ -893,6 +895,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
             glyph: [0; limits::PARAM_ROWS],
             tune: [0; limits::PARAM_ROWS],
             bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
         });
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the machine page draws again before it is turned
@@ -951,12 +954,24 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
                 (id, body)
             })
             .collect();
+        // one declared knob says no (`DK_PARAM_NO_LFO`): no LFO's mask covers its word
+        const NO: u32 = 1;
+        let mut args = dkrt_svc_machines::build::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
+        };
+        args.no_lfo[NO as usize] = true;
+        owner.builder().set_args_for_test(args);
         assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
         for k in 0..kinds.len() as u32 {
             let at = P_TABLE + (P_DYN0 + k) * size + 0x24;
             assert_eq!(
                 unsafe { core.rd(at) },
-                want,
+                if k == NO { 0 } else { want },
                 "device {device}, knob kind {}",
                 kinds[k as usize]
             );

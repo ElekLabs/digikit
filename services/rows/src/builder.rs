@@ -28,15 +28,16 @@ pub unsafe fn put_text(dst: &mut [u8], src: *const u8, err: &mut i32) {
         return;
     }
     let n = cstr_len(src, dst.len());
-    if n == 0 || n == dst.len() {
+    put_bytes(dst, core::slice::from_raw_parts(src, n), err);
+}
+
+/// `put_text` of a text that is read already (without its NUL): the same rule.
+pub fn put_bytes(dst: &mut [u8], src: &[u8], err: &mut i32) {
+    if src.is_empty() || src.len() >= dst.len() {
         *err = E_FORMAT; // empty, or no room for the NUL
         return;
     }
-    let mut i = 0;
-    while i < n {
-        dst[i] = *src.add(i);
-        i += 1;
-    }
+    dst[..src.len()].copy_from_slice(src);
 }
 
 /// The length of the NUL-terminated text in a field.
