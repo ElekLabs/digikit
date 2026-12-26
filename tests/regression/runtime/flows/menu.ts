@@ -4,7 +4,7 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The panel flows of the DIGIKIT menu. Each takes `rt` and uses only `rt.ui` and state reads (docs/plans/test-architecture.md, T2 step 3). */
 
-type Rt = Pick<TestRuntime, 'session' | 'dk' | 'ui' | 'clock'>;
+type Rt = Pick<TestRuntime, 'session' | 'ui' | 'clock'>;
 
 /**
  * `holdMs`: how long a key is held (default 20 ms). The cursor moves end on the row the menu reports (`moveCursor`), so an input path whose keys do not pass the daemon's

@@ -1,7 +1,6 @@
 //! The FX ROUTING row of the DIGIKIT menu, and its popups as UI SDK calls (`<dk/platform/ui.h>`): `Fx::start` takes core/ui's handle (`dk_fx_ui_attach`, in `init`), and three callbacks run the steps of
 //! `dkrt_svc_fx::routing` in the UI task. `dk_ui_open`, `dk_ui_choice` and `dk_ui_toast` are optional imports of core/ui (`requires` in sdk/sdk.toml): without core/ui the loader binds them
 //! to the absent stub, so the file loads and the popups do nothing (there is no DIGIKIT menu without core/ui either). A host build (the assembly test of the runtime runs the declarations of `service!`) has no SDK to link: the calls are stubs with the answer of a missing service.
-use core::ffi::c_void;
 use core::sync::atomic::{AtomicUsize, Ordering};
 #[cfg(target_arch = "m68k")]
 use dkrt_sdk::menu_row::MenuRowDef;
@@ -127,7 +126,8 @@ pub unsafe extern "C" fn dk_fx_ui_toast(ui: usize, text: *const Line) {
     DkUi(ui as *mut u8).toast(&*text)
 }
 
-unsafe extern "C" fn routing_open(_: *mut c_void) {
+#[cfg(target_arch = "m68k")]
+unsafe extern "C" fn routing_open(_: *mut core::ffi::c_void) {
     submit(Event::List);
 }
 
