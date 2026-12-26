@@ -18,7 +18,7 @@
     "packages/test-support/src/dev/steps.ts": 1,
     "packages/test-support/src/rig/ui.ts": 1,
     "runtime/core/tests/boot/safe-mode-key.device.test.ts": 1,
-    "runtime/core/tests/diag/debug-guard.device.test.ts": 10,
+    "runtime/core/tests/diag/full/debug-guard.device.test.ts": 10,
     "runtime/core/tests/diag/fault-trace.device.test.ts": 1,
     "runtime/core/tests/file-write/file-write.device.test.ts": 2,
     "runtime/core/tests/file-write/power-loss-support.ts": 2,

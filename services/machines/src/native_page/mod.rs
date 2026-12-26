@@ -1,7 +1,7 @@
 //! Native page logic ported from the image point's `native-page.c` (RC4 decision D8): the page table, the canvas and the state the content callback sees, the clipped canvas with
 //! its overlay mask, the page dots and the turn dispatch. Everything is pure; firmware access goes through the traits of `view` (the view's fields and calls) and
 //! `surface` (the stock draw routines). The service file wires it (`dks/src/native.rs`: the view, the surfaces and the content callbacks over the firmware).
-//! Layout: `record` (the page record: field offsets, `check`, `apply`), `claim` (`PageSet`: the owner and index claims of a load), `page` (one `NativePage`), `table` (the `PageTable`: registration and lookup), `state` (the `dk_page_state` and its bytes), `canvas` (clipping, planes, mask, every `dk_canvas` call), `canvas_bytes` (the layout numbers of the `dk_canvas` the module sees), `canvas_c` (the C face of the canvas: the `dk_canvas` and its ten calls over a `Canvas`), `dots`, `paint`, `turn`.
+//! Layout: `record` (the page record: field offsets, `check`, `apply`), `claim` (`PageSet`: the owner and index claims of a load), `page` (one `NativePage`), `table` (the `PageTable`: registration and lookup), `state` (the `dk_page_state` and its bytes), `canvas` (clipping, planes, mask, every `dk_canvas` call), `canvas_bytes` (the layout numbers of the `dk_canvas` the module sees), `canvas_c` (the C face of the canvas: the `dk_canvas` and its ten calls over a `Canvas`), `dots`, `paint`, `turn`, `machine_type` (which machine the page shows) and `track_machine` (what it may do on that track).
 mod bitmap;
 mod canvas;
 mod canvas_bytes;
@@ -10,6 +10,7 @@ mod claim;
 mod dots;
 pub mod follow;
 mod input_event;
+pub mod machine_type;
 mod page;
 mod paint;
 pub mod record;

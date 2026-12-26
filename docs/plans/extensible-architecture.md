@@ -84,7 +84,6 @@ Files and line ranges are in [finding 208](../findings/208-architecture-audit.md
 
 - **An FX send that cannot be given** leaves the effect on the master, writes no log, and the load reports success (`services/fx/src/fxsend/apply.rs:79`, `:126`) [checked]. The ledger refuses most cases first, and the route popup hides SEND when saved choices fill the bus. What is left is a device with more send rows than send slots, as on DN2, and a refused table row.
 - **A full shortcut queue** drops the key action (`services/shortcuts/src/shortcuts.rs:68`) [scouted].
-- **`call_if_bound`** turns a missing firmware function into a no-op in `machines`: 17 calls to 16 functions [scouted].
 - **Taking over an LFO shape's number** is not logged: `lfo.rs:202` passes an empty log function where `machines` passes a real one [scouted].
 - **`sequencer` returns pass 0** when a device has no pass counter [scouted].
 - **`machines` calls module code directly** for clicks and for page draw and input, past the check in `CoreApi::call_module` that the module is still loaded [scouted].
@@ -385,7 +384,7 @@ services/machines/dks/src/device/{dt2,dn2,st}.rs   services/selection/src/device
 4. The facet's shared tests move too and run for all three devices. A device that has no answer does not build.
 5. The move of `machines`' part is a commit of its own with the same built bytes. The second question comes after it.
 
-What stays in a service: a facet only it uses (`SourcePagesFacet`), and the install step, unless filters turn out to install the same way.
+What stays in a service: a facet only it uses (`SourcePagesFacet`, not built), and the install step, unless filters turn out to install the same way.
 
 **Five answers in every README:** what it owns, what it offers, what limits it, what firmware it touches, what it needs.
 
@@ -419,8 +418,8 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 | Missing | Today | Goal |
 | --- | --- | --- |
 | the site of a hook | the service is not packed, unless the hook is `optional` | the same |
-| the address of a firmware function | arrives as 0; `machines` guards 16 functions and skips the call in silence; 13 of them exist on every device | the build fails (PR 3d) |
-| the behaviour for the device | the build fails where there is a facet; only `sequencer` has one | the build fails; `machines` gets facets in step 3b, `fx` when a device needs one |
+| the address of a firmware function | the build fails, unless the service declares the devices that have it (PR B); `machines` guards no call since step 3b | the same |
+| the behaviour for the device | the build fails where there is a facet for each device; `sequencer` has one, and `machines` has one that it picks at run time | the build fails; `fx` gets a facet when a device needs one |
 | the device itself, not in `[targets]` | the service is not built for it | the same, and a module that needs it is refused by name |
 
 The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
@@ -682,16 +681,17 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-25)
+### Where it stands (2026-12-26)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
-- **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
+- **3b `machines`:** done with the third PR (step 5), except page calls through the core (step 6), which wait for the runtime 0.21.0 of the shortcuts session. The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
+- **3c, first part:** sample modules are counted in the shared limits (#1529).
+- **Left of Phase 3:** page calls through the core; the rest of 3c (pools for key bindings and actions, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
 - **Built:** the checks in 4.13 for pools and for a load that fails at each step (#1529).
-- **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
@@ -812,9 +812,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table). **Not built:** the owners `TypeNumbers` and `Voices`; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table), the owners `TypeNumbers` and `Voices` (#1530), 5 both ways to the page's machine type behind one facet and no silent skip of a missing address (no file per device, no third build; design section 4). **Not built:** 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes), after runtime 0.21.0. The track limit became a fix of its own (#1495).
 
-*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
+*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 covering clicks and pages, one for 6 when it is built.
 
 **PR 3c, shared limits in the ledger**
 
@@ -848,7 +848,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 - Record whether it limits the value on each device. On the Syntakt this decides the analog rule in 4.8.
 - If it fails, parameters can be listed and read. MIDI and snapshots need a new design.
 
-**Gap for 3b (found 2026-12-23):** no current device test proves that a machine of ours sounds on the Digitone II through the `dsp.voice.hook.render_entry` hook (which sits after the FM synthesis there, by design: finding 06). Only two older emulator proofs in Python exist ([D]). The `machines` restructure adds one TypeScript device test on DN2 that asserts the machine's sound in the PCM.
+**Gap for 3b (found 2026-12-23), closed:** `services/machines/tests/voice/voice-path.device.test.ts` runs on every device and asserts the pitch and level of a machine of ours in the PCM, the Digitone II included.
 
 **PR 3e, list, get and set**
 
@@ -1105,7 +1105,6 @@ These can run at any time unless noted. No device runs except where noted.
 - What an offset costs in interrupt time, and that it behaves as read. Probe 4.
 - Whether the MIDI lookup and handler can be hooked safely, and how effects receive MIDI. Probe 5.
 - Whether `call_module` is safe inside a page hook, and what it costs per draw. PR 3b.
-- Which of the 16 functions behind `call_if_bound` are optional, and on which device. PR 3b.
 - Whether an effect can change route without reloading its module.
 - How FX parameters could be modulated. Not planned.
 

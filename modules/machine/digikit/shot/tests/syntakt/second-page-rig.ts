@@ -39,10 +39,7 @@ export const POSITION = { smp: slots[0]!, start: slots[1]!, end: slots[2]!, play
 export const WAVE_ENCODER = { start: 4, zoom: 6, end: 7 } as const;
 export { enc };
 
-/**
- * Pool slots 0 and 1 name the store file. With `dsp: 'link'` a model stands in for the audio peer and the runtime takes SHOT down about 55 s of emulated time after the boot, when
- * its voice install has not finished (finding 242): a file on it must be shorter. 'cold' is not affected as far as seen.
- */
+/** Pool slots 0 and 1 name the store file. */
 export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {
   let dir: string | undefined;
   afterAll(() => {

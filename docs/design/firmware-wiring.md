@@ -1,6 +1,6 @@
 # How a service is wired to the firmware
 
-Status: **agreed with Em, 2026-12-21. The generated lists and the missing-address rule (sections 2 and 3) are built; the facet (section 4) and `call_if_bound` are not.** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
+Status: **agreed with Em, 2026-12-21. The generated lists and the missing-address rule (sections 2 and 3) are built. The facet (section 4) is built in a smaller form and `call_if_bound` is gone (2026-12-26, [machines by concept](machines-structure.md) section 3).** Step 3d of the [extensible architecture plan](../plans/extensible-architecture.md) (4.7, 6.1). Counts were taken from the code on that day.
 
 **Goal.** Each hook is written once. A firmware function, hook site or behaviour that a device lacks stops the build, unless the service says that it is meant to be missing.
 
@@ -87,7 +87,7 @@ impl MachineTypeFacet for Dn2 { ... }   // the browser's or the track's sound, t
 impl MachineTypeFacet for St  { ... }   // the track's sound, then its type
 ```
 
-No default methods. `machines` builds one file for the Digitakt II and Digitone II today; with the facet it builds one per device, as `sequencer` does. Names and types are settled when `machines` is restructured (step 3b), after #1220.
+No default methods. **[C] 2026-12-26:** built as two ways of one trait in `machines`, `Asked` and `Read`, picked at run time; the Digitakt II and Digitone II keep one file ([machines by concept](machines-structure.md) sections 3 and 4).
 
 ## 5. Adding a hook or a device
 
@@ -131,7 +131,7 @@ If a step grows a service all the same, it stops and the reason is shown first.
 
 1. The generated lists, one service at a time: `lfo`, `fx` and `project` first, then `samples`, `sequencer` (agreed with its session first) and `machines` (after #1220).
 2. The rule of the missing address (done, PR B): the port builder, `pack` and `service-check` share it; the names `machines` and `lfo` lack on a device are declared in their `module.toml`.
-3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them.
+3. The 13 guards go, with the restructure of `machines` (3b), and the facet after them (both done).
 
 Status: `lfo`, `fx`, `project`, `machines` and `sequencer` take `hooks = [..gen_hooks::hook_words]` (written by `patchkit gen` from `module.toml`). The `lfo` object is byte-identical to the one with the hand-written list; `fx` and `project` differ in the layout of read-only data and the order of stack temporaries (same bytes of data and same code otherwise); the cause is not found yet (not the function boundary: a generated macro gave the same objects, not the line numbers of `lib.rs`, not the formatting of `gen_exports.rs`). The others keep their lists in `service!`, so `svccheck` still compares `service!` with `module.toml` for them; that comparison goes when the last service moves.
 
@@ -149,4 +149,4 @@ It starts after the canonical objects and the three restructured services are me
 1. One list in `module.toml`, with the Rust list generated.
 2. A missing firmware function stops the build, unless it is declared.
 3. `optional` only between firmware versions; a device difference is written as `devices`.
-4. `machines` builds one file per device once it has a facet.
+4. `machines` builds one file per device once it has a facet. **[C] 2026-12-26:** not built.

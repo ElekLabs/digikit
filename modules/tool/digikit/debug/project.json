@@ -55,19 +55,6 @@
       },
       {
         "files": [
-          "tests/debug-periodic.device.test.ts"
-        ],
-        "devices": [
-          "dt2"
-        ],
-        "dsp": "sharc",
-        "reason": "the DSP diagnostics words and the running-DSP check are written by the DSP; a link responder writes none",
-        "modules": [
-          "core/services/machines"
-        ]
-      },
-      {
-        "files": [
           "tests/debug-dsp-stats.device.test.ts"
         ],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
