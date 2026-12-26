@@ -1,0 +1,50 @@
+# What stock paths do to the send amounts of a kit (DT2 1.17, DN2 1.12)
+
+Marks: **[V]** verified here, **[D]** measured or read once, **[O]** open, **[C]** corrects an earlier claim. Nothing here is **[V]**: one run, no second check. Design that uses it: [digikit-project](../design/digikit-project.md) section 9, "Send amounts for each kit". Earlier facts: findings 64, 235, 236.
+
+A send amount is one `u8` (0 to 127) for each track. It is in the RAM of every kit as the high byte of `Sound[i]` of the 16 Sounds (DT2 `i` 69 and 70, DN2 100). The question: what does each stock operation do to these halfwords, and which hook of ours sees it?
+
+## Method **[D]**
+
+Emulator, DSP mode `link`, `dk:dev` with a kept daemon. The card held `core/services/fx`, `core/services/project` and the effect `test/dyn-fx-gain` on the **master** route. So no send cell was used and fx wrote nothing into the halfwords. Markers that differ for each kit and track were written into kits 0 to 3 (and 127), and read before and after each operation. A temporary probe (not committed) counted the hooks `sound_load_exit`, `fxp_load`, `fxp_init` and the `installed` event of the project service, in call order. Kit `k` is at `*(*project_ptr + 0x10) + kit0 + k * stride` (finding 236 section 7).
+
+## Results **[D]**
+
+"Follows" = the destination holds the source's amounts. "Zero" = all amounts of the named tracks are 0. The same on both devices unless a line says so.
+
+| Operation (keys or menu) | Amounts | Hooks of ours |
+| --- | --- | --- |
+| Pattern copy, paste (FUNC+RECORD, FUNC+STOP) | follow: the whole kit is copied in RAM | none |
+| Undo of the paste (FUNC+STOP again) | the destination's own amounts return | none |
+| Track preset copy, paste (TRK+RECORD, TRK+STOP) | follow, that track | none |
+| Undo of the track paste (TRK+STOP again) | return | none |
+| Track preset clear (TRK+PLAY) | zero, that track | **none** |
+| Undo of the track clear (TRK+PLAY again) | return | none |
+| Sequence clear (FUNC+PLAY); DT2 only: track sequence copy, paste, clear in grid recording | untouched | none |
+| SETTINGS > PATTERN > CLEAR > KIT DATA | zero, the kit | `fxp_init` x1 |
+| SETTINGS > PATTERN > CLEAR > WHOLE PATTERN | zero, the kit | `fxp_init` x1 |
+| SETTINGS > PATTERN > RELOAD FROM PROJ > KIT DATA | zero, the kit; the loader runs **in place** | `sound_load_exit` x16, then `fxp_load` |
+| Pattern reload from the temporary save (FUNC+NO) | zero, the kit; in place | `sound_load_exit` x16, then `fxp_load` |
+| Track sound reload (TRK + TRIG n + NO) | zero, that track; the loader runs on a **scratch kit** | `sound_load_exit` x16, then `fxp_load` |
+| Load Kit from the +Drive | zero, the kit; the loader runs on a **scratch kit** | `sound_load_exit` x16, then `fxp_load` |
+| Load preset from the +Drive into a track | zero, that track | `sound_load_exit` x1 |
+| Opening the Load Preset list (DT2: preview) | untouched | `sound_load_exit` |
+| LOAD PROJECT | zero, all kits (0 to 3 and 127 read) | for each of 129 kits `sound_load_exit` x16 then `fxp_load`; then `sound_load_exit` x128 (sound pool); then `installed` |
+| CREATE NEW project | zero, all kits (0 to 3 and 127 read) | `fxp_init` x1, then `installed` |
+| Save project, Save Kit, Save preset | untouched in RAM; **no byte in a stock file** | no fx hook; the project service takes the project save |
+
+`installed` comes after all loads of a project.
+
+**Stock files hold no amount.** Each save was made twice into the same slot with other amounts in all of the marked kits, and with one stock halfword (Sound index 30) changed as a control. The card was compared sector by sector. Project save: the slot file and the mirror slot file differ in the 2 control bytes only. Save Kit and Save preset: the file differs in the 2 control bytes only. Other differences were in the digikit store, not in a stock file.
+
+## Corrections **[C]**
+
+- Finding 236 sections 7 and 8 call FUNC+NO the undo of a paste. The screen says `Ptn reloaded from Temp`: it is the pattern reload from the temporary save, and that is why it runs the stock loader. The undo of a paste is the paste key again (`Undo Pattern PASTE`). It copies the kit in RAM and runs no hook, so our halfwords return too.
+- FUNC+PLAY on the main screen clears the sequence (`Cleared 1 sequence!`), not the pattern.
+- Finding 236 section 7 (G2) says that the initialiser runs for every kit at CREATE NEW. The `fxp_init` hook ran once with an array, and every kit read held zero amounts.
+
+## Not measured **[O]**
+
+- An undo of SETTINGS > PATTERN > CLEAR: none was found (the same menu command clears again).
+- A command that copies one kit onto another without its pattern: none was found. The kit manager works on +Drive files.
+- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, power-on.

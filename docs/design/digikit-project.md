@@ -211,7 +211,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 - The fx service saves the knob values for the module. A module author writes no code for it.
 - The table is its own part of the file, not a module setting. A setting holds at most 1 KB, and a full table is about 2.3 KB. A module could also overwrite a table that has its own name.
 - Machines are separate: Elektron saves the machine number and the knobs of the machine in its own project file.
-- Later: the send amounts of an fx effect for each kit, in the same table; and the routes of fx for each project, as a setting that the fx service owns.
+- Later: the send amounts of an fx effect for each kit, in the same table ([Send amounts for each kit](#send-amounts-for-each-kit)); and the routes of fx for each project, as a setting that the fx service owns.
 
 Example of what the `.dkp` holds for a project with one fx module (the values are made up; the bytes are in the format below):
 
@@ -242,7 +242,65 @@ User gains: a stock project or kit file is never touched by us; values follow th
 
 **Part 1 (ours, from main, independent of plan 2b): the record part and the knob values.** Hooks `fx_array.save` and its assembler, port entry and device facts (`store_off`, `store_halfwords`, ID offsets) go. The init hook stays. The mark (`0x46a7`) goes. DT2 moves the 24th value from Fx[24] to Fx[70] (finding 236 section 1: `value_indices` 1 to 23 and 70); DN2 stays at 70 to 93. The loader hook `fx_array.load` is **kept with a new job** (a stock load in place: Reload kit, Reload pattern and the undo of a paste, below), not deleted.
 
-**Part 2 (later, after plan 2b-2): sends and routes in project scope.** Small keyed values through `settings.put(Scope::Project, owner, key, value)`. Owner `~fx`, keys `~fx/send/<module id>` and `~fx/route/<module id>`: **planned, not existing** (today `module_key` in `runtime/core/sdk/src/settings.rs` refuses a `/` in a key part; 2b-2 changes that for `~` owners and refuses module ids that start with `~`). A module never owns these keys. The device keys keep their names. Letting a service save at project scope waits for Em's answer **[O]**. A project that holds no value reads the device value; the first change in a project writes that project only and the device value is no longer written (it stays as it was at that moment). `installed` handles a route that differs between projects itself (fx knows which effects it touches and requests the route change); the module reload rule of section 1 stays. Part 1 does not edit `route_change.rs` or `sends/amounts.rs`.
+**Part 2 (later, after plan 2b-2): sends and routes in project scope.** The send amounts go into fx's record part ([Send amounts for each kit](#send-amounts-for-each-kit)), not into settings. The routes are small keyed values through `settings.put(Scope::Project, owner, key, value)`. Owner `~fx`, key `~fx/route/<module id>`: **planned, not existing** (today `module_key` in `runtime/core/sdk/src/settings.rs` refuses a `/` in a key part; 2b-2 changes that for `~` owners and refuses module ids that start with `~`). A module never owns this key. The device key keeps its name. Letting a service save at project scope waits for Em's answer **[O]**. A project that holds no route reads the device value; the first change in a project writes that project only and the device value is no longer written (it stays as it was at that moment). `installed` handles a route that differs between projects itself (fx knows which effects it touches and requests the route change); the module reload rule of section 1 stays. Part 1 does not edit `route_change.rs` or `sends/amounts.rs`.
+
+### Send amounts for each kit
+
+Status: agreed by Em 2026-12-26, not built. The code comes after step 2b-2 of the settings work (branch `feat/settings-services`), which changes `services/fx/src/sends/amounts.rs`. What the stock firmware does to the amounts: [finding 243](../findings/243-send-amounts-stock-paths.md).
+
+**Today.** fx puts one device-wide amount (setting `fx/send/<module id>`) into each kit that becomes live. It takes each other change as a turn and writes the setting.
+
+**Rules.**
+
+- A turn of a send knob changes the amount of the live kit only.
+- The `.dkp` holds the amounts of all kits. They are in fx's record part.
+- After a stock load or reload makes the amounts zero, fx puts the kit's own amounts back.
+- fx does not write the device-wide setting after a turn. It only reads the setting as a start value.
+
+**Format.** Each send effect has one more entry, in the entry format of the part (`services/fx/src/knobs/part_bytes.rs`). The entry has its own key, made from the effect identity (`module:effect`), not the key of the knob entry. An older build keeps an entry that it does not know. The 16 amounts of a kit are the 8 words of the kit: word `w` holds track `2w` in its high byte and track `2w + 1` in its low byte. A kit that has no line holds the defaults of the entry.
+
+**Start value.** A kit without its own amount starts with the device-wide amount in an existing project, and with zero in a brand-new project. The defaults of the entry keep this choice. When the project service reports `installed`, fx chooses:
+
+1. The project has an entry for the effect: the defaults of the entry.
+2. No entry, and the project has no slot (the slot byte is -1, a brand-new project): zero.
+3. No entry, and the project has a slot (an existing project): the device-wide amounts.
+
+fx needs the slot from the project service. No export gives it today.
+
+Each save writes the entry of each placed send effect, also when no kit has a line. Without this, a new project would get the device-wide amounts after its first save and load.
+
+**Edge cases.**
+
+| Case | Result |
+| --- | --- |
+| A project that stock saved, or an older build saved, with no entry | device-wide amounts (rule 3) |
+| A new project, not saved, after a restart | zero (rule 2) |
+| A project of an older build that was never saved | zero (rule 2), also when the device-wide amount was not zero |
+| An effect that goes to the send route in a saved project without its entry | device-wide amounts |
+| The same in a new project | zero |
+| A device with no `fx/send` setting | zero in both |
+| A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
+| Save as a second slot | the entry goes with the file |
+| The part cannot take the entry | refusal; the part stays as it was |
+
+**Owner.** `KitAmounts` is the only code that reads and sets the 16 amounts of a kit. Stock copies carry the amounts in RAM (finding 243), so a save reads the RAM of each kit, as for the knob values.
+
+**Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB. It is the same as one knob entry. The reserve must count these entries: one more `ENTRY_RESERVE` for each placed send effect. The largest part is then `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2.
+
+**Tests.**
+
+| Level | What it proves |
+| --- | --- |
+| unit | the packing of the 16 amounts, the choice of the start value, the refusal with no change |
+| contract or integration | the seam with the project service: register, reserve, `installed`, `before_freeze`, an unknown entry is kept |
+| device, one on each device | two kits with different amounts, save, restart, load: each kit has its own amounts |
+
+**Open, from the measurement (finding 243).** The design above does not answer these. Em decides before the build.
+
+1. Stock also makes amounts zero with a clear: clear kit and clear pattern (`fxp_init` only) and track preset clear (**no hook**). A clear is not a load. The design does not say if a cleared kit or track stays at zero. A track clear looks like a turn to zero, and its undo puts the value back in RAM.
+2. Load Kit and track sound reload run the loader on a scratch kit and copy the result. No hook names the destination kit or track.
+3. Load preset into a track zeroes that track only, with `sound_load_exit` only.
+4. The limit of 11 KiB for the part, proposed under [Room](#room-d), is less than 11631 bytes. No code holds that limit today.
 
 ### The record-part interface (the project service owns it; **built** as exports of the service, the Rust traits below are the planned fx side's view of them)
 
@@ -375,11 +433,11 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 | File header | 42 | 42 | counted |
 | Module list | 1152 | 1152 | est.: 32 modules at 36 bytes (1 + 31 id + 4 hash); the list has no cap |
 | fx knob values, 3 placed effects, all 128 kits turned | 6979 | 6979 | counted: 1 + 3 x 2326; this is the reserve |
-| fx send amounts for each kit (later) | 4600 | 2300 | est.: about 2.3 KB for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
+| fx send amounts for each kit (later) | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
 | fx routes (later) | 120 | 120 | est.: about 40 bytes for each of 3 effects |
 | User shortcuts at project scope (later) | 1024 | 1024 | est.: up to 198 bytes for each changed module, 1 KB planned (from the shortcuts session; not built or approved) |
-| **Sum of the parts above** | **13917** | **11617** | |
-| **Left for the settings of modules** | **2467** | **4767** | 16384 less the sum |
+| **Sum of the parts above** | **13969** | **11643** | |
+| **Left for the settings of modules** | **2415** | **4741** | 16384 less the sum |
 
 The worst case fits, but not by much: on a DT2 about 2.4 KB is left for all module settings. A module setting is refused with `DK_E_SET_FULL` when it does not fit, so a project with many modules that keep large settings can reach the limit before the fx table does. The reserve for the placed effects is kept free first, so the fx values are never the part that is refused at a save. If the send amounts or the shortcuts grow, the 16 KiB image must grow (each KiB costs 3 KiB of bss in the project service).
 
@@ -395,7 +453,8 @@ Worst case numbers: one effect with all 128 kits edited and all eight values dif
 | Path | Stock does | Our values | What we do |
 | --- | --- | --- | --- |
 | Pattern or kit copy, paste (`memcpy` of the kit) | RAM copy | follow the copy (row values, placed or parked) | nothing |
-| Undo of a paste | the stock loader in place on a record read from the temporary slot file (measured, finding 236 section 8); **our halfwords stay** | the pasted values unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
+| Undo of a paste (the paste key again) | RAM copy of the old kit (**[C]** finding 243) | return with the copy | nothing |
+| Pattern reload from the temporary save (FUNC+NO) | the stock loader in place on a record read from the temporary slot file (finding 236 section 8, 243); **our halfwords stay** | the values before the reload unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
 | Clear kit (`0x4008d5c6`, init) | init | defaults | nothing |
 | New project (`0x400e6052`) | init of **all 128 kits** (measured; the caller list had read kit 0 only) | defaults (DT2 stock defaults, DN2 zeros) | install writes all 128 kits at the slot change; the order of the stock init, the slot-setter hook and the install is not measured (no hook in the run): the install must come after the init, as the values prove the init has finished by the first tick after New |
 | Load project, restart, power-on | decode: init and load of each kit | defaults, then our install writes the stored values | install at `LOADED`; at power-on the decode ran before the service attached, so `installed` writes on attach: check G3 |
@@ -409,7 +468,7 @@ Worst case numbers: one effect with all 128 kits edited and all eight values dif
 
 G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx service (finding 236 section 7). Results that change this design:
 - **G1 mirror, copy, undo**: pokes into all 128 kits (DT2 Fx 1 to 23 and 70, DN2 70 to 93) are not reverted, do not crash, do not reach the autosave arena (stock does not see the kit as changed) and are not in the saved slot file
-  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; undo is the stock loader in place, which writes only stock's fields (finding 236 section 8; the loader hook gives ours back, bullet "Stock loads a kit in place"). A kit clear
+  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; **[C]** what this run called undo (FUNC+NO) is the pattern reload from the temporary save: the stock loader in place, which writes only stock's fields (findings 236 section 8 and 243). A kit clear
   and a kit-menu copy were not driven. **DN2 kit 0 is `data + 0xef371c`** (live kit pointer equal); the `0xef3750` in the reload `0x400446c2` is kit 0 + `0x34`. [C]
 - **G2 New project**: after New all 128 kits (0, 1, 64 and 127 read) hold the initialiser's values, none of the pokes. The order against the slot-setter hook and the install is **not measured** (no hook in the image).
 - **G5 stamps**: the live stamp equals the stamp the slot gets, before the save, in all five cases (first save, second save, save-as, New then first save, load then save); it changes only at New and at a load. Two slots can
