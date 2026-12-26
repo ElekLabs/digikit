@@ -75,4 +75,70 @@ impl<'m> ParameterDef<'m> {
     pub fn unit(&self) -> Option<&'m [u8]> {
         self.unit
     }
+
+    pub fn label(&self) -> &'m [u8] {
+        self.label
+    }
+
+    pub fn short_label(&self) -> &'m [u8] {
+        self.short_label
+    }
+
+    /// The address of the glyph in the module.
+    pub fn glyph(&self) -> Option<u32> {
+        self.glyph
+    }
+
+    pub fn min(&self) -> i32 {
+        self.min
+    }
+
+    pub fn max(&self) -> i32 {
+        self.max
+    }
+
+    pub fn def(&self) -> i32 {
+        self.def
+    }
+
+    pub fn feel(&self) -> u16 {
+        self.feel
+    }
+
+    pub fn role(&self) -> u8 {
+        self.role
+    }
+
+    pub fn display(&self) -> u8 {
+        self.display
+    }
+
+    pub fn flags(&self) -> u16 {
+        self.flags
+    }
+
+    pub fn scope(&self) -> u8 {
+        self.scope
+    }
+
+    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect, as the bits of an `f32`.
+    pub fn dsp(&self) -> [u32; 3] {
+        self.dsp
+    }
+
+    pub fn above(&self) -> Option<&'m [u8]> {
+        self.above
+    }
+
+    pub fn min_gap(&self) -> u32 {
+        self.min_gap
+    }
+
+    pub fn on_click(&self) -> Option<u32> {
+        self.on_click
+    }
+
+    pub fn arg(&self) -> Option<u32> {
+        self.arg
+    }
 }
