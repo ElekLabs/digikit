@@ -4020,7 +4020,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         let mut older = since.clone();
         for n in import_names(&file) {
             if let Some(v) = older.get_mut(&n) {
-                *v = table + 1;
+                *v = word + 1;
             }
         }
         assert!(
