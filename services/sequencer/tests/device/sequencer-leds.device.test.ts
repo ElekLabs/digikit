@@ -100,7 +100,7 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
     const matches = (want: Record<number, number>, now: Record<number, number>) => KEYS.every((k) => now[k] === want[k] || now[k] === PLAYHEAD);
     const shows = (want: Record<number, number>) => async () => matches(want, await read());
     const passAt = portAnchorAddress(h.device, FIRMWARE[h.device], PASSES);
-    // The hook reads the pass counter of the selected track, and the tracks do not wrap together (a track has its own length). The sample is pass 0 for every track when all the counters read 0, and a later pass
+    // The hook reads the pass counter of the selected track, and the tracks need not wrap in the same tick. The sample is pass 0 for every track when all the counters read 0, and a later pass
     // for every track when all read 2 or more: the selected track is then in the pass whatever it is.
     const TRACKS_SEEN = 12;
     const passes = async (): Promise<{ low: number; high: number }> => {

@@ -210,9 +210,16 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     const track = 1;
     const longest = MAX_STEPS[h.device] ?? 128;
     const all = Array.from({ length: longest }, (_, s) => s);
+    await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
+    // an edit past step 16 in the mode the device starts in: DT2 and DN2 give the whole pattern one length, and that length bounds the setters then
+    const late = [16, 31];
+    await setPatternLength(rt, h.device, 32, track);
+    expect((await serve(rt, 'e', track, { set: late })).edit, 'an edit past step 16').toBe(0);
+    const early = await flags(rt, track);
+    expect(late.every((s) => trig(early[s]!)), 'both trigs are in the pattern').toBe(true);
+    expect((await serve(rt, 'e', track, { clear: late })).edit, 'and are cleared again').toBe(0);
     // the fixture serves a request whenever a track begins a pass: every track but the edited one stays at 16 steps, so a request waits 2 s at most, not the 16 s of a 128 step pass
     await setTrackLengths(rt, h.device, TRACKS[h.device] ?? 16, 16);
-    await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
     const ms = (r: Served) => (r.hz ? (r.ticks * 1000) / r.hz : 0);
     const timings: Record<string, number> = {};
     // the edited track is 16 steps long too for the short edits; then its own length is made 128 for the long ones
