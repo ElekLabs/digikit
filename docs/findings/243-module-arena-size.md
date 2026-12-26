@@ -4,7 +4,7 @@ Question: can `ARENA_BYTES` grow from 512 KiB (`524256`) to 2 MiB (`2097120`) on
 
 ## Verdict **[D]**
 
-2 MiB fits in the buddy heap on all three: no allocation failed or would have failed in any recorded or replayed sequence. With all services loaded no module is refused (arena used: DT2 663,344, DN2 528,320, Syntakt 452,144 bytes; the module sets differ by port).
+2 MiB fits in the buddy heap on all three: no allocation failed or would have failed in any recorded or replayed sequence. That holds for the old-format project load on the Digitakt II after the claim, the largest load found (five blocks of up to 14.5 MB, given each time). With all services loaded no module is refused (arena used: DT2 663,344, DN2 528,320, Syntakt 452,144 bytes; the module sets differ by port).
 
 ## Method
 
@@ -20,8 +20,11 @@ Driven: cold boot, SAVE PROJECT AS, LOAD PROJECT twice, CREATE NEW, LOAD again, 
 | free at rest, 512 KiB (today) | 26,107,728 | 28,728,032 | 12,361,216 |
 | free at rest, 1 MiB | 25,583,440 | 28,203,744 | 11,836,928 |
 | free at rest, 2 MiB | 24,534,864 | 27,155,168 | 10,788,352 |
-| smallest free after the claim, 2 MiB | 24,489,616 | 27,127,584 | 10,779,696 |
-| largest free block after the claim, any size | 16 MiB | 16 MiB | 8 MiB |
+| smallest free after the claim, 2 MiB | 8,088,656 | 27,127,584 | 10,580,944 |
+| largest free block then, 2 MiB | 4 MiB | 16 MiB | 8 MiB |
+| largest free block at rest, any size | 16 MiB | 16 MiB | 8 MiB |
+
+The DT2 figures of the third and fourth rows are while a 16 MiB block of a project load is held; the others are from the runs below.
 
 Free blocks at rest with 2 MiB, after the claims (size x count):
 
@@ -31,11 +34,28 @@ Free blocks at rest with 2 MiB, after the claims (size x count):
 
 ## The large requests
 
-- **DT2.** An old-format project is converted through five blocks of 12.8 to 14.5 MB, one at a time (finding 218). The run with a boot project seeded from 1.16 made them: each takes the upper 16 MiB half. After the claim that half stays free at every arena size, so such a request succeeds. Those conversions ran before the arena was claimed here; the load of an old project after the claim was not driven **[O]**.
+- **DT2.** A project load can take five blocks of 12,842,036, 12,837,908 (twice), 14,521,364 and 14,521,876 bytes, one at a time (finding 218); each rounds to the 16 MiB half. After the claim that half is free at every arena size.
 - **DN2.** No request above 1.5 MB apart from our own claims.
-- **Syntakt.** The boot project is converted through 13 blocks of 3.6 to 4.1 MB (4 MiB each), before the claim. After the claim one 8 MiB block is free, so two 4 MiB blocks can live at once at every arena size, 512 KiB included; a third could not (without the runtime there is room for three).
+- **Syntakt.** The boot project is converted through 13 blocks of 3.6 to 4.1 MB (4 MiB each), before the claim. The stock conversion holds **one at a time**: each is freed before the next is asked for (read from the recorded sequence, as on the DT2). After the claim one 8 MiB block is free, so there is room for two (three without the runtime), and no sequence asked for more than one.
 
-Lowest margin: DT2 lower half, 7.7 MB free with 2 MiB (16 MiB held back for the conversion). DN2 10.3 MB. Syntakt 10.8 MB of 16 MiB.
+## Loads and work after the claim, 2 MiB **[D]**
+
+Each window starts from a walk of the free lists and the bitmap, is replayed, and ends with a second walk that matches the replay. No request was refused in any.
+
+| Case | Smallest free | Largest block then | Largest request |
+| --- | ---: | ---: | ---: |
+| DT2: LOAD of an old-format project (container version 3, seeded from 1.16), with 1,022 samples named by its table | 8,174,624 | 4 MiB | 14,521,876 |
+| DT2: two old-format slots loaded back to back | 8,088,656 | 4 MiB | 14,521,876 |
+| DT2: then LOAD of a project saved by 1.17 (version 5) | 8,111,280 | 4 MiB | 14,521,876 |
+| DT2: the same old-format project loaded again | 24,319,168 | 16 MiB | 32,768 |
+| DT2: RECORDER page, record, save, PROJECT RAM list | 24,319,168 | 16 MiB | 32,768 |
+| DT2: pattern pasted to 8 patterns, SAVE AS, loads | 24,197,360 | 16 MiB | 143,640 |
+| Syntakt: CREATE NEW twice | 10,580,944 | 8 MiB | 1,272 |
+
+- The version 5 load also took the five blocks, while an earlier run's load of a fresh project took none. Which loads convert is not established **[O]**.
+- Recording works with no audio input in DSP mode `link`; the recording buffers are not firmware-heap blocks (largest request 32,768).
+- The sample table names 1,022 distinct samples (bank A checked on screen), which is about 10 MB of audio: the slots are full, the 400 MB of sample memory is not **[O]**. A load made about 1,000 requests of 32 KB.
+- The Syntakt has no older firmware to seed an old-format slot, and CREATE NEW converts nothing, so an old-format load after the claim was not reached **[O]**. Its blocks are 4 MiB, one at a time, against a free 8 MiB block.
 
 ## What depends on `ARENA_BYTES` (static reading) **[D]**
 
@@ -49,7 +69,7 @@ Lowest margin: DT2 lower half, 7.7 MB free with 2 MiB (16 MiB held back for the 
 
 ## Syntakt
 
-Heap 16 MiB (descriptor `0x402d5324`, order 0x14). The cold-boot record holds the boot project load. SAVE PROJECT AS and LOAD PROJECT were then driven by key name on a second boot with the probe armed after it: 47,548 allocations, none refused, the largest 1,432 bytes, so a current-format project loads into objects the firmware already has. An old-format project loaded after the claim was not driven **[O]**; its 4 MiB blocks fit the free 8 MiB block as above.
+Heap 16 MiB (descriptor `0x402d5324`, order 0x14). The cold-boot record holds the boot project load. SAVE PROJECT AS and LOAD PROJECT were then driven by key name on a second boot with the probe armed after it: 47,548 allocations, none refused, the largest 1,432 bytes.
 
 ## Cheaper alternatives
 
@@ -58,5 +78,8 @@ Services could take work memory only when used (project about 43 KB, samples 46 
 ## Open **[O]**
 
 - Hardware.
-- Sample load into project RAM, SAMPLING recording, and export or import over USB were not driven. `usb-fast` takes up to 1 MiB (arena first, then the firmware heap).
-- A project with many samples and patterns made by a user: the fixtures give a small one. The project objects have a fixed size; per-sample allocations were not measured at scale.
+- Export or import over USB was not driven. `usb-fast` takes up to 1 MiB (arena first, then the firmware heap).
+- Sample memory full by bytes; a large project made by a user (the fixtures give the factory preset project with patterns copied; the project objects have a fixed size).
+- Syntakt: an old-format load after the claim.
+- Bank copy was not driven.
+- No test was run with the larger size.
