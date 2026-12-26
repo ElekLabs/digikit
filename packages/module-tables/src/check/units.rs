@@ -72,7 +72,12 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
             routes => routes,
         };
         let def = effect.route_def();
-        if def != 0 && (def & allowed != def || !def.is_power_of_two()) {
+        // 0 is the master, so it stands for no route of an effect that cannot run there
+        let chosen = match def {
+            0 => layout::ROUTE_MASTER,
+            def => def,
+        };
+        if chosen & allowed != chosen || !chosen.is_power_of_two() {
             return Err(refused(Rule::BadValue("route_def")));
         }
         if effect.flags() & !layout::EFFECT_FLAG_MIX_SET != 0 {

@@ -282,11 +282,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// refused with this status, and the reason is logged (`bindings::admit`).
     unsafe fn admit_bindings(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
         let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
-        let at = u32::from(self.sel_of(rec));
-        // the module's header table is kept under its selection index; a module with none has no exports
-        let n = self
-            .header_items(at, dkheader::tag::EXPORTS, &mut exports)
-            .unwrap_or(0);
+        let exports = self.module_exports(rec, &mut exports);
         let module = records::module(rec);
         let name =
             core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
@@ -298,9 +294,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             core::ptr::NonNull::new_unchecked(place.mem),
             place.base,
             place.image_size + place.bss,
-            &exports[..n * 8],
+            exports,
         )
         .map_err(|refusal| refusal.status())
+    }
+
+    /// The `EXPORTS` items of the header table of module record `rec`, copied into `out`: the table is kept under the selection index; a module with none has no exports.
+    pub(super) unsafe fn module_exports<'a>(
+        &self,
+        rec: usize,
+        out: &'a mut [u8; dkheader::table::BOOT_TABLE_MAX],
+    ) -> &'a [u8] {
+        let at = u32::from(self.sel_of(rec));
+        let n = self
+            .header_items(at, dkheader::tag::EXPORTS, out)
+            .unwrap_or(0);
+        &out[..n * 8]
     }
 
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
@@ -374,6 +383,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             &*(block as *const crate::package::collect::Collect),
             keys,
             image_size,
+            &place,
         );
         self.m.free(blk.addr);
         // the last phase of the commit has returned (or a phase refused): the services' collections are closed, the block goes back

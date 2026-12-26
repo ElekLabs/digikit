@@ -84,12 +84,11 @@ impl<'m> ParameterDef<'m> {
         self.short_label
     }
 
-    /// The address of its `dk_glyph`.
+    /// The address of the glyph in the module.
     pub fn glyph(&self) -> Option<u32> {
         self.glyph
     }
 
-    /// The lowest knob word (step x 256).
     pub fn min(&self) -> i32 {
         self.min
     }
@@ -102,22 +101,31 @@ impl<'m> ParameterDef<'m> {
         self.def
     }
 
-    /// `DK_ROW_*`.
     pub fn feel(&self) -> u16 {
         self.feel
     }
 
-    /// `DK_ROLE_*`.
     pub fn role(&self) -> u8 {
         self.role
     }
 
-    /// `DK_PARAM_*`.
+    pub fn display(&self) -> u8 {
+        self.display
+    }
+
     pub fn flags(&self) -> u16 {
         self.flags
     }
 
-    /// The id of the parameter this one stays above.
+    pub fn scope(&self) -> u8 {
+        self.scope
+    }
+
+    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect, as the bits of an `f32`.
+    pub fn dsp(&self) -> [u32; 3] {
+        self.dsp
+    }
+
     pub fn above(&self) -> Option<&'m [u8]> {
         self.above
     }
@@ -130,7 +138,6 @@ impl<'m> ParameterDef<'m> {
         self.on_click
     }
 
-    /// The argument of `on_click`.
     pub fn arg(&self) -> Option<u32> {
         self.arg
     }

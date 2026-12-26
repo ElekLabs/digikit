@@ -179,6 +179,8 @@ fn an_effect_has_routes_it_allows_and_seven_knobs_at_most() {
     assert_eq!(rule(0, 1, 0, 0), None);
     assert_eq!(rule(4, 0, 0, 0), Some(Rule::BadValue("routes")));
     assert_eq!(rule(2, 1, 0, 0), Some(Rule::BadValue("route_def")));
+    // 0 stands for the master, which a send-only effect cannot run on
+    assert_eq!(rule(2, 0, 0, 0), Some(Rule::BadValue("route_def")));
     assert_eq!(rule(0, 0, 5, 0), Some(Rule::BadValue("mix_def")));
     assert_eq!(rule(0, 0, 128, 1), Some(Rule::BadValue("mix_def")));
     assert_eq!(rule(0, 0, 0, 2), Some(Rule::BadValue("flags")));

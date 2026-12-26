@@ -23,6 +23,7 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
+ "module-tables",
 ]
 
 [[package]]
@@ -120,5 +121,6 @@ dependencies = [
 name = "module-tables"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-sdk",
 ]

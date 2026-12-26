@@ -12,12 +12,10 @@ pub struct Bind {
 }
 
 impl Bind {
-    /// `DK_BIND_*`.
     pub fn kind(&self) -> u8 {
         self.kind
     }
 
-    /// A place in `dk_module_parameters`, or the number of the page's own control.
     pub fn index(&self) -> u8 {
         self.index
     }
@@ -32,7 +30,6 @@ pub struct PageDef<'m> {
     pub(crate) draw: Option<u32>,
     pub(crate) input: Option<u32>,
     pub(crate) binds: [Bind; layout::PAGE_BINDS as usize],
-    pub(crate) arg: Option<u32>,
 }
 
 impl<'m> PageDef<'m> {
@@ -45,7 +42,7 @@ impl<'m> PageDef<'m> {
             *bind = Bind { kind, index };
         }
         // the argument is handed back to the module; it only has to be a pointer of its own
-        let arg = entry
+        entry
             .pointer(memory, layout::PAGE_DEF_ARG)
             .map_err(|fault| (layout::PAGE_DEF_ARG, fault))?;
         Ok(PageDef {
@@ -56,7 +53,6 @@ impl<'m> PageDef<'m> {
             draw: code(layout::PAGE_DEF_DRAW)?,
             input: code(layout::PAGE_DEF_INPUT)?,
             binds,
-            arg,
         })
     }
 
@@ -84,12 +80,7 @@ impl<'m> PageDef<'m> {
         self.input
     }
 
-    pub fn arg(&self) -> Option<u32> {
-        self.arg
-    }
-
-    /// One for each encoder.
-    pub fn binds(&self) -> &[Bind] {
-        &self.binds
+    pub fn binds(&self) -> [Bind; layout::PAGE_BINDS as usize] {
+        self.binds
     }
 }

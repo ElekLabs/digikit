@@ -167,6 +167,11 @@ export const LOAD_STATUS: [number, string, string][] = [
     'E_NO_EXECUTOR',
     "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
   ],
+  [
+    -99,
+    'E_DECL_TWICE',
+    'the module declares a kind with a table and also with builder calls in init: keep the table only',
+  ],
 ];
 
 /** The state of a module of the boot selection (LOADS v2): [code, name, text] */
