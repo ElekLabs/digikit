@@ -5,14 +5,37 @@
 //! canvas pages follow in table order, and each encoder of a page holds what the entry of that encoder says.
 use super::*;
 use dkrt_sdk::declaration as layout;
-use dkrt_sdk::E_FORMAT;
+use dkrt_sdk::{E_DECL_TWICE, E_FORMAT};
 use dkrt_svc_rows::builder::put_bytes;
-use module_tables::{Declaration, MachineDef, Memory, PageDef, ParameterDef, TableKind};
+use module_tables::{
+    Declaration, DeclaredModule, MachineDef, Memory, PageDef, ParameterDef, TableKind,
+};
 
 /// No place in the collection.
 const NONE: u8 = u8::MAX;
 
 impl Build {
+    /// The commit's look at the module's tables: the collection of a module that declares machines is filled from them, before anything else reads it. `E_DECL_TWICE` when its
+    /// `init` also made builder calls of the machines, `E_FORMAT` for tables that do not read or do not pass the check. A module with no table of machines keeps its collection.
+    /// Safe to repeat.
+    pub fn take_tables(&mut self, module: &DeclaredModule<'_>) -> Result<(), i32> {
+        if self.declared {
+            return Ok(());
+        }
+        let declaration = module.declaration().map_err(|_| E_FORMAT)?;
+        if declaration.count(TableKind::Machines) == 0 {
+            return Ok(());
+        }
+        if !self.is_empty() {
+            return Err(E_DECL_TWICE);
+        }
+        // the packer checked them; the device checks again, as a file may be damaged or made by hand
+        module_tables::check(&declaration).map_err(|_| E_FORMAT)?;
+        self.declare(&declaration)?;
+        self.declared = true;
+        Ok(())
+    }
+
     /// Fill the collection from `declaration`, which `module_tables::check` accepted. A refusal is kept as the collection's error (the commit reports it) and is returned.
     pub fn declare<M: Memory>(&mut self, declaration: &Declaration<'_, M>) -> Result<(), i32> {
         for i in 0..declaration.count(TableKind::Machines) {

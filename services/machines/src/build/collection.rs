@@ -109,6 +109,8 @@ pub struct Build {
     pub np: usize,
     pub params: &'static mut [CParam],
     pub nparam: usize,
+    /// The collection was filled from the module's declaration tables, not by builder calls.
+    pub declared: bool,
     /// Whose `init` is open, and the placeholder handle of a refused call (a handle is the address of an element of the collection, so the placeholder is none).
     pub(super) gate: Gate,
 }
@@ -124,6 +126,7 @@ impl Build {
             np: 0,
             params: &mut [],
             nparam: 0,
+            declared: false,
             gate: Gate::new(),
         }
     }

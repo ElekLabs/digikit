@@ -181,6 +181,29 @@ impl MadeModule {
         (BASE + first as u32, BASE + count as u32)
     }
 
+    /// The module as the loader placed it at [`BASE`]: the whole image, and the `EXPORTS` items of its tables (name hash, image offset).
+    pub fn placed(&self) -> (Vec<u8>, Vec<u8>) {
+        let mut image = self.bytes.clone();
+        image.resize(IMAGE as usize, 0);
+        let names = [
+            ("dk_module_machines", "dk_module_machines_count"),
+            ("dk_module_effects", "dk_module_effects_count"),
+            ("dk_module_parameters", "dk_module_parameters_count"),
+            ("dk_module_pages", "dk_module_pages_count"),
+        ];
+        let mut exports = Vec::new();
+        for ((first, count), (table, table_count)) in self.tables.iter().zip(names) {
+            if *first == 0 {
+                continue;
+            }
+            for (name, at) in [(table, first), (table_count, count)] {
+                exports.extend_from_slice(&dkheader::name_hash(name).to_be_bytes());
+                exports.extend_from_slice(&(at - BASE).to_be_bytes());
+            }
+        }
+        (image, exports)
+    }
+
     /// The declaration, as a reader finds it; it passes the check of the packer.
     pub fn declaration(&self) -> Declaration<'_, MadeModule> {
         let table = |k: usize| {
