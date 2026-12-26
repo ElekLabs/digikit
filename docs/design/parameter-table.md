@@ -1,6 +1,6 @@
 # The parameter table (plan step 3d, second half)
 
-Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. The device reads no table yet. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. Of PR 2 the system package's part is built: it reads and checks the tables and gives the services their entries (section 3); `machines` and `fx` do not use them yet. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 
@@ -45,9 +45,12 @@ const dk_parameter_def dk_module_parameters[] = {
 | Piece | Owner |
 | --- | --- |
 | Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
-| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken from the reader the runtime's loader gets with the shared binding list (`feat/binding-model`); the loader, the packer, `machines` and `fx` use the same one |
+| Reading a table from a module, every access checked, no module code run | the crate `packages/module-tables` (`no_std`), used by the loader and the packer |
+| The declaration of each loaded module, read and checked once before `init` | the system package (`package/declarations`), with the decode `module_tables::ModuleDeclaration`; a service asks for one entry at a time (`CoreApi::declared_*`, `dkrt_abi::declared`) and learns the counts with the module's commit |
 | Checking a whole declaration | one function in that crate, called by the packer |
-| Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
+| Building rows | `machines` and `fx`, from the entries; the row bytes as today |
+
+The services do not read module memory: with the reader and the check linked into `machines.dks` it was about 21 KB larger and past the 128 KiB of a service file. The device checks only what protects it from a damaged or hand-made file: a table's count, its limit, its stride and that it lies whole in the image; every string, function and glyph inside the image; a text that fits its field; a `unit`, an `above` and a bind that name an entry; a draw function for a page. What only makes a wrong row (an id's characters, an id given twice, an empty label, a range, a field of another kind, the routes) is the packer's check and is not repeated.
 
 **No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 2 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
 

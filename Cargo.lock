@@ -1578,6 +1578,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
