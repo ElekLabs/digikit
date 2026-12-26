@@ -302,8 +302,9 @@ keeps. Then:
 
 1. Upload the module: the Transfer page of the desktop app, or
    `mise run dk:store -- --emu put out/patch/pluck-dt2.dkm` (it lands in `modules/` of the store).
-2. On the emulated device: SETTINGS > DIGIKIT > MODULES, select the module, APPLY & RESTART.
-3. After the restart check the module in HEALTH and ABOUT (the same menu).
+2. On the emulated device: SETTINGS > DIGIKIT > MODULES, press **YES** on the module (it reads `WILL LOAD`), press **NO**, and answer
+   **YES** to `APPLY 1 CHANGE?`. The module loads with no restart.
+3. Check the module in MODULES (`LOADED`) and in ABOUT (the same menu).
 4. Quit the emulator: the card's files, including the module store (`digikit/`), are exported back to
    `plus_drive/<device>/` (`-- --no-sync` turns that off). The next start loads them again.
 
@@ -314,8 +315,8 @@ Use `DIGI_PLUS_DRIVE=DIR` or `-- --plus-drive DIR` for a scratch folder instead 
 The desktop app has a target selector in the Transfer and Remote pages: the emulator, or a MIDI port (the app opens it itself, through the Rust crate
 midir; it starts no process). The Transfer page then lists, installs and deletes on the device. The Remote page shows the target's own screen (the
 firmware's Screenshot, polled) on the faceplate, and its keys and knobs press and turn on the target through `digikit/remote`, a run-time module:
-install it on the Transfer page (`out/modules/<device>/digikit/remote.dkm`; the workbench app builds and packs it when it reads the library), select it in MODULES on the device, apply and
-restart. The commands work while the module is loaded; its check mark in MODULES is the only switch, and its SETTINGS... page (in the MODULES side panel) shows the held keys and
+install it on the Transfer page (`out/modules/<device>/digikit/remote.dkm`; the workbench app builds and packs it when it reads the library), press YES on it in MODULES on the device, then NO, and
+answer YES to `APPLY 1 CHANGE?`. The commands work while the module is loaded; its check mark in MODULES is the only switch, and its SETTINGS... page (in the MODULES side panel) shows the held keys and
 has RELEASE ALL KEYS (`modules/tool/digikit/remote/README.md`). From a terminal: `uv run python -m tools.device.dkupload --emu remote state|key CODE|turn ENC N`
 (`--port NAME` for a device).
 
@@ -987,9 +988,9 @@ state machine's tests in `packages/patchkit/src/flash_rpc.rs`, and `firmware-emu
 3. In Transfer, open the DROP page and drop `out/patch/dt2-1.17-rungX.syx`. Wait for the device to finish and restart. Do not touch it
    or remove power while it writes.
 4. After the restart the device shows the main screen. Rung A: SETTINGS lists DIGIKIT; DIGIKIT > ABOUT shows the runtime; HEALTH shows
-   the CPU load and heap; the store line shows "STORE FREE" / "STORE USED" (a read of the store area, no write). Rung B: normal audio from
+   the CPU load and heap; it also shows `STORE USED` and `STORE FREE` (a read of the store area, no write). Rung B: normal audio from
    a pattern, and HEALTH shows the DSP block time. Rung C: the upload ends with a matching sha256, the module appears in MODULES, after
-   APPLY & RESTART the machine plays; HEALTH and ABOUT list it.
+   `APPLY 1 CHANGE?` the machine plays and ABOUT counts it as loaded.
 5. If the device does not reach the main screen, or a rung misbehaves, go back to stock (below). Tell the maintainer which rung and what
    was on the OLED before taking the next rung.
 
@@ -1043,20 +1044,18 @@ instead: large SysEx messages through `dkmidi` are not verified there.
 (the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dk:store ... clear`
 empties the store (it changes only that range).
 
-**5. Tick it and restart** (on the device): SETTINGS > DIGIKIT > MODULES. The list shows `[ ] PLUCK`, the `[module] name` in the file. Press **YES** (it shows
-`[X]`), press **DOWN** (the cursor goes to `APPLY & RESTART`), press **YES**: the row reads `CONFIRM RESTART` and a popup says `UNSAVED CHANGES LOST`.
-Press **NO** to dismiss the popup, then **YES** again on the row: the selection is saved and the device restarts (a few seconds, the OLED goes
-dark and the main screen returns).
+**5. Check it and load it** (on the device): SETTINGS > DIGIKIT > MODULES. The large row shows `PLUCK` (the `[module] name` in the file), `MACHINE` at its right and no status.
+Press **YES** (it reads `WILL LOAD`), press **NO**, and answer **YES** to `APPLY 1 CHANGE?`. The selection is saved and the module loads with no
+restart. Then restart the device once (power off and on) to check that it loads at boot.
 
-**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT 1 OF 1 OK`, and the log below shows `RAM_KEEP kept=1` (RAM survived this
-restart; `kept=0` would mean it did not, which is still open on the device). HEALTH (one row down) shows CPU about 20-30 %, DSP about 30-40 %, RAM free
-about 26 MB. Log:
+**6. After the restart:** SETTINGS > DIGIKIT > ABOUT shows `BOOT ... OK` and `MODULES 1 LOADED`. HEALTH (one row down) shows the CPU and DSP load.
+Log:
 
 ```sh
 mise run dk:log -- --port Digitakt follow --once --out out/runs/device-logs/rungC-2.log
 ```
 
-Good: `RAM_KEEP kept=1`, `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
+Good: `MOD_LOAD index=0 result=1 name=pluck-dt2.dk` (the CF part is in; result 1 means the DSP part follows), a moment later
 `MOD_DSP index=0 result=0` (the DSP part is in), `BOOT_RECORD ... selected=1`, no `SAFE`.
 
 **7. Choose the machine on track 1** (user manual A.1): select track 1 (TRK + TRIG 1), press **FUNC + SRC** to open the MACHINE menu (`MACHINE SEL >
@@ -1100,7 +1099,7 @@ says a routine never came back, `link_beat` equal in the two replies says the wh
 no diagnostic block at all (the DMA did not keep sending the last record): then the frozen `heartbeat` is all there is. Save the log (`follow --once --out FILE`)
 and send it with the ABOUT screen. This is the case the whole of rung C exists to see.
 
-**Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the ticked row (`[ ]`), **DOWN** to `APPLY & RESTART`, YES, NO, YES
+**Back to stock.** Remove the module without a flash: SETTINGS > DIGIKIT > MODULES, **YES** on the module (it reads `WILL UNLOAD`), **NO**, and **YES** to `APPLY 1 CHANGE?`
 as in step 5; or `mise run dk:store -- --port Digitakt clear` (empties the store) and restart. To go back to the stock firmware flash `firmware/Digitakt_II_OS1.17.syx`
 (shasum `26c22f66...`) the same way as the rungs; the bootstrap recovery in "Recovery" below is the way back from a device that does not start.
 
