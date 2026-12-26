@@ -12,7 +12,6 @@ path = "src/lib.rs"
 dkheader = { path = "../../../packages/dkheader" }
 dkcontrols = { path = "../../../packages/dkcontrols" }
 dkrt-sdk = { path = "../sdk" }
-dkrt-abi = { path = "../abi" }
 
 [features]
 # A fake module registry (`fake`), for the host tests and the stories; never linked into the runtime.
