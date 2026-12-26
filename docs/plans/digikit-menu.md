@@ -217,7 +217,7 @@ Device runs are batched at milestones with an estimate to Em first. Steps 1 to 4
 | Text round-trips | Remove the two places that format facts as text and read them back: `health_read` (menu.c:733-750) and the DSP and CPU parts of the fit line in `info_gather` (menu.c:1058-1067). |
 | Text cap | One name for the 32 character cap of `<dk/platform/canvas.h>`; `TEXT_MAX` (`canvas_map.c:111`) and `DK_SUB_TEXT_MAX` (`sub_canvas.h:74`) repeat it. A story fails when a text is cut. |
 | Story coverage | `packages/dkstories/build.rs` passes over a story file at the root of `sdk/stories` (line 40) and asks no story of a package component without a header (lines 75-77). |
-| At runtime 0.21.0 | Remove the 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`). A const assert beside it fails the build at 0.21.0. The removal is ready in lane `feel-codes` and merges with that version. |
+| At runtime 0.21.0 | The 0x100 to 0x102 arm of `curve_of_feel` (`packages/dkcontrols/src/feel.rs`) is removed (lane `feel-codes`): a module built with those codes is refused when it declares its cells. It merges just before the 0.21.0 version change. |
 
 **Later steps, from the chooser review (2026-12-24).**
 

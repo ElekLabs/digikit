@@ -39,6 +39,7 @@ pub const REC_CEIL: u32 = 64;
 pub const MAX_MACHINE_TYPES: u32 = 64;
 pub const MAX_MACHINE_PAGES: u32 = 16;
 pub const MAX_SHORTCUT_BINDINGS: u32 = 16;
+pub const MAX_SHORTCUT_ACTIONS: u32 = 32;
 
 /// Magic of a `.dkm`, "DKMF" (0x444b4d46).
 pub const MAGIC: u32 = 1145785670;

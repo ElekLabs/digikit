@@ -34,6 +34,7 @@ mod port;
 mod provider_live;
 mod provider_reload;
 mod refusal_walk;
+mod reload_room;
 mod seam_tests;
 mod service_versions;
 mod settle;

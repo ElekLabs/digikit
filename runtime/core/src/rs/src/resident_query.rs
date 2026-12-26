@@ -7,7 +7,7 @@ use dkrt_sdk::{ResidentQueryV1, E_BUSY, E_CONTEXT, E_CONTRACT};
 static mut UI_TASK: u32 = 0;
 static mut ACTIVE: bool = false;
 
-/// The UI loop is the only caller. Record its task once, before it dispatches panel events.
+/// Record the UI task once: the firmware's main-OS task, which runs the boot hook and then the UI loop. Both call this, so the task is known from the boot on.
 pub(crate) unsafe fn note_ui_task() {
     if read_volatile(addr_of!(UI_TASK)) == 0 {
         write_volatile(addr_of_mut!(UI_TASK), crate::io::current_task());
@@ -53,6 +53,22 @@ unsafe fn in_flight(call: impl FnOnce() -> i32) -> i32 {
     let result = call();
     write_volatile(addr_of_mut!(ACTIVE), false);
     result
+}
+
+/// Is the caller known to run in another task than the UI task? What only the UI task may touch is refused then. `false` before the first note: no
+/// boot or UI pass ran yet.
+pub(crate) fn on_other_task() -> bool {
+    // SAFETY: a word of the image, written once.
+    let ui = unsafe { read_volatile(addr_of!(UI_TASK)) };
+    // SAFETY: the kernel's current-task pointer.
+    ui != 0 && unsafe { crate::io::current_task() } != ui
+}
+
+/// Test only: no UI task noted.
+#[cfg(test)]
+pub(crate) fn reset() {
+    // SAFETY: a test holds the lock of the package.
+    unsafe { write_volatile(addr_of_mut!(UI_TASK), 0) }
 }
 
 /// A synchronous, read-only call from resident image code. The provider and caller must agree on the operation's layout.

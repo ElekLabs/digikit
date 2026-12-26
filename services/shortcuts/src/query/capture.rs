@@ -8,10 +8,11 @@ use crate::bindings::Clash;
 use crate::chords::CapturePhase;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
+use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::Status;
-use dkrt_sdk::E_TOO_BIG;
+use dkrt_sdk::{E_TOO_BIG, OK};
 
 use dkrt_abi::provider::shortcuts_wire::CaptureReport;
 pub use dkrt_abi::provider::shortcuts_wire::{
@@ -59,9 +60,9 @@ pub(super) fn report<C: CoreApi, R: KeyRoutine>(
     out.fill(0);
     let capture = s.chords().capture();
     out[CAPTURE_PHASE] = capture.phase() as u8;
-    if let Some(target) = capture.target() {
-        out[CAPTURE_OWNER] = target.owner;
-        out[CAPTURE_TARGET_ACTION..CAPTURE_HOLD].copy_from_slice(&target.action.to_be_bytes());
+    if let Some(t) = capture.target() {
+        out[CAPTURE_OWNER] = t.owner;
+        out[CAPTURE_TARGET_ACTION..CAPTURE_HOLD].copy_from_slice(&t.target.item.0.to_be_bytes());
     }
     if let (CapturePhase::Captured, Some(keys), Some(target)) =
         (capture.phase(), capture.keys(), capture.target())
@@ -71,14 +72,20 @@ pub(super) fn report<C: CoreApi, R: KeyRoutine>(
         out[CAPTURE_PRESS_FIRST..CAPTURE_PRESS_COUNT]
             .copy_from_slice(&u16::from(keys.press().first()).to_be_bytes());
         out[CAPTURE_PRESS_COUNT] = keys.press().count();
-        let scope = s
-            .actions()
-            .find(target.owner, target.action)
-            .map_or(0, |a| a.scope());
+        let mut info = ActionInfo::EMPTY;
+        // an action that is gone has no scope to clash in; the capture ends at the next rebuild
+        let scope = match core.action(target.target, &mut info) {
+            OK => info.scope,
+            _ => 0,
+        };
         let profile = DeviceProfile::by_id(core.device_id());
-        let check = s
-            .bindings()
-            .check(profile.as_ref(), keys, target.owner, target.action, scope);
+        let check = s.bindings().check(
+            profile.as_ref(),
+            keys,
+            target.owner,
+            target.target.item.0,
+            scope,
+        );
         out[CAPTURE_FLAGS] = if check.inactive {
             CAPTURE_FLAG_INACTIVE
         } else {

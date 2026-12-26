@@ -6,5 +6,9 @@
   "snapshot": {
     "version": 4,
     "sha256": "5c3f92e0a2e4cb89573d05f5309fbcc2e1f14ff3e0220ebda42eea4e3628d4a1"
+  },
+  "object": {
+    "version": 3,
+    "sha256": "be18a3628581546b2d85d5d88738f79062fa0b32456a03ee545a3006d541b6cf"
   }
 }

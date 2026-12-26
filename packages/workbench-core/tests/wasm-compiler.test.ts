@@ -1,10 +1,14 @@
-// WasmModuleCompiler (src/library/wasm/wasm-compiler.ts): the messages to the worker, one worker for all compiles, one compile at a time, and how
+// WasmModuleCompiler (src/library/wasm/wasm-compiler.ts): the messages to the workers, how many compile at once, abort, and how
 // failures reach the caller. The worker is a function of the test (workers-fake.ts); the real toolchain is not loaded.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { CompileError } from '../src/library/module-compiler.ts';
 import type { CompileReply, CompileRequest } from '../src/library/wasm/compile-protocol.ts';
-import { WasmModuleCompiler, wasmModuleCompilerIfAvailable } from '../src/library/wasm/wasm-compiler.ts';
+import {
+  WasmModuleCompiler,
+  defaultMaxWorkers,
+  wasmModuleCompilerIfAvailable,
+} from '../src/library/wasm/wasm-compiler.ts';
 import { EMPTY_WASM, memoryWasmSource } from '../src/wasm-source.ts';
 import { createFakeWorkers, type FakeHandler } from '../src/workers-fake.ts';
 
@@ -42,14 +46,45 @@ function setup(
   handler: FakeHandler,
   files: Record<string, Uint8Array> = TOOLCHAIN,
   limits?: { startMs?: number; compileMs?: number },
+  maxWorkers?: number,
 ) {
   const workers = createFakeWorkers({ compile: handler });
   const wasm = memoryWasmSource(files);
   return {
     workers,
     wasm,
-    compiler: new WasmModuleCompiler({ pin: PIN, workers, wasm, ...(limits ? { limits } : {}) }),
+    compiler: new WasmModuleCompiler({
+      pin: PIN,
+      workers,
+      wasm,
+      ...(maxWorkers ? { maxWorkers } : {}),
+      ...(limits ? { limits } : {}),
+    }),
   };
+}
+
+/** Workers that hold every compile; `until(n)` resolves when `n` compiles have arrived. */
+function holding(maxWorkers?: number) {
+  const held: { id: number; device: string; reply(data: CompileReply): void; fail(why: string): void }[] = [];
+  const waiting: { n: number; done: () => void }[] = [];
+  const until = (n: number) => new Promise<void>((done) => (held.length >= n ? done() : waiting.push({ n, done })));
+  const made = setup(
+    (message, w) => {
+      const request = message as CompileRequest;
+      if (request.type === 'init') return w.reply({ type: 'ready' } satisfies CompileReply);
+      held.push({
+        id: request.id,
+        device: request.device,
+        reply: (data) => w.reply(data),
+        fail: (why) => w.fail(why),
+      });
+      for (const x of waiting.filter((y) => held.length >= y.n)) x.done();
+    },
+    TOOLCHAIN,
+    undefined,
+    maxWorkers,
+  );
+  return { ...made, held, until };
 }
 
 test('the toolchain id names the pinned version and hash', () => {
@@ -84,7 +119,84 @@ test('the first compile starts a worker with the tools, patchkit and the inputs;
   assert.ok(wasm.asked.includes('gcc-wasm/cc1.wasm') && wasm.asked.includes('patchkit.wasm'));
 });
 
-test('compiles run one at a time, in the order asked', async () => {
+test('up to maxWorkers compile at the same time, and the next one waits', async () => {
+  const { compiler, workers, held, until } = holding(2);
+  const all = ['dev-a', 'dev-b', 'dev-c'].map((d) => compiler.compile(new Uint8Array(1), d));
+  await until(2);
+  assert.equal(workers.made.length, 2);
+  assert.equal(held.length, 2, 'the third waits');
+  held[0]!.reply(built(held[0]!));
+  await until(3);
+  assert.equal(held[2]!.device, 'dev-c');
+  assert.equal(workers.made.length, 2);
+  for (const r of held.slice(1)) r.reply(built(r));
+  await Promise.all(all);
+});
+
+test('after four parallel compiles one worker is left', async () => {
+  const { compiler, workers, held, until } = holding(4);
+  const all = [1, 2, 3, 4].map(() => compiler.compile(new Uint8Array(1), 'dev-a'));
+  await until(4);
+  for (const r of held) r.reply(built(r));
+  await Promise.all(all);
+  assert.equal(workers.made.length, 4);
+  assert.equal(workers.made.filter((w) => w.terminated).length, 3);
+});
+
+test('without maxWorkers one compile runs at a time', async () => {
+  const { compiler, workers, held, until } = holding();
+  const all = [1, 2].map(() => compiler.compile(new Uint8Array(1), 'dev-a'));
+  await until(1);
+  assert.equal(held.length, 1);
+  held[0]!.reply(built(held[0]!));
+  await until(2);
+  held[1]!.reply(built(held[1]!));
+  await Promise.all(all);
+  assert.equal(workers.made.length, 1);
+});
+
+test('a crash fails only its own compile', async () => {
+  const { compiler, held, until } = holding(2);
+  const crashed = compiler.compile(new Uint8Array(1), 'dev-a');
+  const other = compiler.compile(new Uint8Array(1), 'dev-b');
+  await until(2);
+  held.find((r) => r.device === 'dev-a')!.fail('wasm trap');
+  await assert.rejects(crashed, /wasm trap/);
+  const b = held.find((r) => r.device === 'dev-b')!;
+  b.reply(built(b));
+  await other;
+});
+
+test('an abort ends the worker of a running compile; a waiting compile is never posted', async () => {
+  const { compiler, workers, held, until } = holding(1);
+  const running = new AbortController();
+  const waiting = new AbortController();
+  const first = compiler.compile(new Uint8Array(1), 'dev-a', running.signal);
+  const second = compiler.compile(new Uint8Array(1), 'dev-b', waiting.signal);
+  await until(1);
+  waiting.abort(new Error('second stopped'));
+  await assert.rejects(second, /second stopped/);
+  running.abort(new Error('first stopped'));
+  await assert.rejects(first, /first stopped/);
+  assert.equal(workers.made[0]!.terminated, true);
+  const third = compiler.compile(new Uint8Array(1), 'dev-c');
+  await until(2);
+  assert.deepEqual(
+    held.map((r) => r.device),
+    ['dev-a', 'dev-c'],
+  );
+  held[1]!.reply(built(held[1]!));
+  await third;
+});
+
+test('the default number of workers is half the processors, from 1 to 4', () => {
+  assert.deepEqual(
+    [undefined, 1, 4, 6, 32].map((n) => defaultMaxWorkers(n)),
+    [1, 1, 2, 3, 4],
+  );
+});
+
+test('compiles on one worker run in the order asked', async () => {
   const held: { id: number; device: string }[] = [];
   // waits on the fake worker's messages, not on the clock: until(n) resolves when the worker has received n requests
   const waiting: { n: number; done: () => void }[] = [];

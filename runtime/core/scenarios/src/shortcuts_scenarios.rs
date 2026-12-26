@@ -1,14 +1,11 @@
 //! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row, its `Q_LIST` of the actions with the module that
 //! declared each, across a module reload and a service reload, started as the runtime starts it (the handle only inside `start_in`) over the fake table.
+use dkrt_abi::binding::{ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
-use dkrt_sdk::key_pair::KeyPair;
-use dkrt_sdk::key_range::KeyRange;
-use dkrt_sdk::shortcuts::action_kind;
-use dkrt_svc_shortcuts::actions::Action;
-use dkrt_svc_shortcuts::bindings::Binding;
+use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::query::{CaptureReply, LIST_KIND_ACTION, Q_CAPTURE};
@@ -68,26 +65,35 @@ fn column(core: &FakeCore) -> Vec<Vec<u8>> {
     (0..ROWS).map(|r| t.writer().column(&d, r, 0)).collect()
 }
 
-/// The action `id` of module `owner`, and its binding to `keys`.
-fn declare(s: &mut Shortcuts<Routine>, owner: u8, keys: [u8; 2], id: &str) {
-    let hash = name_hash(id);
-    s.actions_mut()
-        .register(Action::of(
+/// The actions of the loaded modules as the core lists them: (record + 1, id, hold, press), in load order.
+type Loaded = [(u8, &'static str, u32, u32)];
+
+/// The core lists these actions, each with its default key binding, under revision `revision`, and the service reads them.
+fn publish(d: &Driven, core: &FakeCore, revision: u32, loaded: &Loaded) {
+    let (mut actions, mut bindings) = (vec![], vec![]);
+    for &(owner, id, hold, press) in loaded {
+        let owner = ModuleOwner::from_id(owner).unwrap();
+        let target = TargetId::new(u32::from(owner.id()), name_hash(id));
+        let mut label = ActionRow::EMPTY.label;
+        label[..id.len()].copy_from_slice(id.as_bytes());
+        actions.push(ActionRow {
+            target,
             owner,
-            hash,
-            id.as_bytes(),
-            u32::from(action_kind::TRIGGER),
-            (0, 0),
-            None,
-            None,
-        ))
-        .unwrap();
-    let mut b = Binding::free();
-    b.owner = owner;
-    b.keys = KeyPair::new(keys[0], KeyRange::single(keys[1]));
-    b.action = hash;
-    b.label[..id.len()].copy_from_slice(id.as_bytes());
-    s.bindings_mut().bind(b);
+            scope: 0,
+            label,
+        });
+        let (h, p) = ((hold as u16).to_be_bytes(), (press as u16).to_be_bytes());
+        let row = BindingRow {
+            source: [h[0], h[1], p[0], p[1]],
+            target,
+            owner,
+            layer: 0,
+        };
+        bindings.push((SourceKind::KEY.0, row));
+    }
+    core.set_actions(&actions);
+    core.set_bindings(revision, &bindings, None);
+    d.with_instance(|s| s.refresh(core));
 }
 
 /// `Q_LIST` of the service: (keys, consumer, label).
@@ -111,22 +117,13 @@ fn list(d: &Driven, core: &FakeCore) -> Vec<(u32, u8, String)> {
         .collect()
 }
 
-/// A module (record `rec`) goes down: the service detaches it, the lifecycle vacates its rows.
-fn module_down(d: &Driven, core: &FakeCore, rec: u8) {
-    unsafe { d.remove(core, rec + 1) };
-    core.tables().vacate(PackageId(rec), false);
-}
-
 #[test]
 fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
     let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
-    d.with_instance(|s| {
-        declare(s, 1, [1, 2], "hint");
-        declare(s, 2, [1, 3], "other");
-        declare(s, 2, [1, 4], "third");
-    });
+    let all = [(1, "hint", 1, 2), (2, "other", 1, 3), (2, "third", 1, 4)];
+    publish(&d, &core, 1, &all);
     let key = |a: u32, b: u32| a << 8 | b;
     assert_eq!(
         list(&d, &core),
@@ -136,13 +133,13 @@ fn q_list_names_the_module_of_each_binding_and_follows_a_module_reload() {
             (key(1, 4), 2, "third".into())
         ]
     );
-    // module 1 goes down: only module 2's bindings are listed; it comes back and is listed again
-    module_down(&d, &core, 0);
+    // module 1 goes down: only module 2's actions are listed; it comes back and is listed again
+    publish(&d, &core, 2, &all[1..]);
     assert_eq!(
         list(&d, &core).iter().map(|i| i.1).collect::<Vec<_>>(),
         [2, 2]
     );
-    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
+    publish(&d, &core, 3, &all);
     assert_eq!(list(&d, &core).len(), 3);
 }
 
@@ -185,7 +182,7 @@ fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
     let _lock = locked();
     let core = core_with_the_table();
     let d = <Driven as Driver>::start(&core);
-    d.with_instance(|s| declare(s, 1, [1, 2], "hint"));
+    publish(&d, &core, 1, &[(1, "hint", 1, 2)]);
     assert_eq!(capture_state(&d, &core).phase, 0);
     let mut req = [0u8; 8];
     req[0] = 1;
@@ -205,7 +202,10 @@ fn the_commands_of_the_row_start_and_end_a_capture_that_the_query_reports() {
         0,
         false,
     )));
-    assert_eq!(unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) }, 0);
+    assert_eq!(
+        unsafe { d.command(&core, C_CAPTURE_NEXT, &req, &mut reply) },
+        0
+    );
     let waiting = capture_state(&d, &core);
     assert_eq!(
         (waiting.phase, waiting.owner, waiting.action),
@@ -297,11 +297,12 @@ fn the_page_lists_the_actions_of_the_service_by_module_and_its_source_takes_the_
     core.load_module(1, b"track");
     core.load_module(2, b"mantra");
     let d = <Driven as Driver>::start(&core);
-    d.with_instance(|s| {
-        declare(s, 1, [keys::FUNC as u8, keys::RIGHT as u8], "next");
-        declare(s, 2, [keys::FUNC as u8, keys::LEFT as u8], "previous");
-        declare(s, 2, [keys::FUNC as u8, keys::DOWN as u8], "random");
-    });
+    let loaded = [
+        (1, "next", keys::FUNC, keys::RIGHT),
+        (2, "previous", keys::FUNC, keys::LEFT),
+        (2, "random", keys::FUNC, keys::DOWN),
+    ];
+    publish(&d, &core, 1, &loaded);
     let source = ServiceBindings::open(DrivenLink { d: &d, core: &core }).unwrap();
     let mut page = ShortcutsPage::new(source);
     let key = |c: Control, bits: u8| ControlEvent::key(c, EventFlags::from_bits(bits));
