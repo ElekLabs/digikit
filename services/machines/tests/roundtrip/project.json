@@ -24,7 +24,10 @@
           "test/sine",
           "core/services/machines"
         ],
-        "plusdrive": true
+        "plusdrive": true,
+        "devices": [
+          "dt2"
+        ]
       }
     ]
   }

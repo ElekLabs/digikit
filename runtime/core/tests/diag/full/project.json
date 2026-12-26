@@ -1,0 +1,49 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/runtime-diag-full-tests",
+  "tags": [
+    "test-only",
+    "tier:full"
+  ],
+  "implicitDependencies": [
+    "core/runtime",
+    "digikit/debug"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "crash-capture.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "zero",
+        "modules": [
+          "digikit/debug",
+          "test/dyn-crash"
+        ],
+        "plusdrive": true
+      },
+      {
+        "files": [
+          "debug-guard.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "modules": [
+          "digikit/debug",
+          "test/dyn-guard-nan",
+          "test/sine",
+          "core/services/machines"
+        ],
+        "incidental": [
+          {
+            "module": "core/services/machines",
+            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          }
+        ],
+        "plusdrive": true
+      }
+    ]
+  }
+}

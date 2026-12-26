@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ufSuite, SAMPLES, STORE, pattern, hashU32 } from './usb-fast-support.ts';
+import { ufSuite, SAMPLES, STORE, pattern, hashU32 } from '../usb-fast-support.ts';
 
 /** Throughput in emulated time, bulk against SysEx, on the full tier (`DIGIKIT_TIER=full`): the emulator is not a speed reference, so the test only checks the model's ordering. */
 

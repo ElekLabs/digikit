@@ -278,8 +278,7 @@
         "runtime/core/src/rs/src/watch/{watcher,blame,diag_link,hang_recorder,health_snapshot,reply_log}.rs"
       ],
       "tests": [
-        "core/runtime-diag-tests:fault-trace.device.test.ts",
-        "digikit/debug:tests/debug-periodic.device.test.ts"
+        "core/runtime-diag-tests:fault-trace.device.test.ts"
       ]
     },
     "platform-seam": {
