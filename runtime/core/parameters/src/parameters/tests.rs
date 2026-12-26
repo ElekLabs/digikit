@@ -108,13 +108,13 @@ fn a_read_is_allowed_while_a_mode_key_is_held() {
 #[test]
 fn a_parameter_is_found_by_the_ids_of_its_module_and_itself() {
     let hashes: &'static [(u32, u32, u32, u8)] = Box::leak(Box::new([(
-        dkheader::name_hash("digikit/pluck"),
+        dkheader::name_hash("made/module"),
         dkheader::name_hash("decay"),
         1,
         dkrt_abi::parameter::SCOPE_TRACK,
     )]));
     let (parameters, stores) = (Parameters::new(), stores(&[hashes]));
-    let find = |id: &[u8]| parameters.find(&stores, &here(), b"digikit/pluck", id);
+    let find = |id: &[u8]| parameters.find(&stores, &here(), b"made/module", id);
     assert_eq!(find(b"decay"), Ok(TargetId::new(hashes[0].0, hashes[0].1)));
     assert_eq!(find(b"attack"), Err(E_NOT_FOUND));
 }
