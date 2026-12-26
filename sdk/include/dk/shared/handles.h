@@ -64,6 +64,11 @@ typedef struct dk_input_event dk_input_event;
 typedef struct dk_trig_state dk_trig_state;
 /** The steps to change in a track. <dk/platform/trig_edit.h> defines the struct. */
 typedef struct dk_trig_edit dk_trig_edit;
+/** A parameter of a loaded module: the numbers of its module id and its own id.
+    <dk/platform/parameters.h> defines the struct. */
+typedef struct dk_param_id dk_param_id;
+/** The facts of a parameter. <dk/platform/parameters.h> defines the struct. */
+typedef struct dk_param_info_t dk_param_info_t;
 
 /* Callback types ([handle.callbacks]): `arg` is the user-data pointer the module gave with the callback. */
 /** Tells the module that a listing (`dk_files_list`) can be ready. It runs later in the UI task.

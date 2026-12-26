@@ -11896,7 +11896,9 @@
       },
       "sig": "u8 *(u8 *project, u32 code, u32 track)",
       "subsystem": "param",
-      "users": [],
+      "users": [
+        "core/runtime"
+      ],
       "was": []
     },
     {
@@ -23702,6 +23704,7 @@
       "subsystem": "view",
       "users": [
         "core/digikit-menu",
+        "core/runtime",
         "core/ui",
         "core/services/machines"
       ],

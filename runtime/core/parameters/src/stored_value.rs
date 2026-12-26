@@ -2,7 +2,7 @@
 use crate::write_gate::AdmittedTrack;
 use dkrt_abi::parameter::{RowCode, Track};
 use dkrt_abi::provider::Status;
-use dkrt_sdk::E_NOT_FOUND;
+use dkrt_sdk::{E_MISSING, E_NOT_FOUND};
 
 /// The last three arguments of the firmware's setter (finding 238 section 7.1): record a step lock while live recording, send MIDI out, tell the page. A set writes the
 /// base value only, also during live recording.
@@ -10,8 +10,8 @@ const BASE_VALUE_ONLY: [u32; 3] = [0, 0, 1];
 
 /// The firmware's functions of a parameter value. None of them checks the track.
 pub trait ParameterFirmware {
-    /// The parameter object of `code` on `track` (`cf.param.fn.object_of`); 0 for none.
-    fn object_of(&self, code: RowCode, track: Track) -> usize;
+    /// The parameter object of `code` on `track` (`cf.param.fn.object_of`): 0 for none, `None` on a device that lacks a function of a value.
+    fn object_of(&self, code: RowCode, track: Track) -> Option<usize>;
     /// The object's value of `code` (vtable slot 10).
     fn value(&self, object: usize, code: RowCode) -> i32;
     /// The stock setter (`cf.param.fn.set_value`), which limits `raw` to the range of the parameter. `switches` are its last three arguments.
@@ -27,12 +27,13 @@ pub struct StoredValue<'a, F: ParameterFirmware> {
 }
 
 impl<'a, F: ParameterFirmware> StoredValue<'a, F> {
-    /// The value of `code` on a track the gate admitted; `E_NOT_FOUND` when the firmware has no object for it.
+    /// The value of `code` on a track the gate admitted; `E_NOT_FOUND` when the firmware has no object for it, `E_MISSING` when the device lacks a function of it.
     pub fn at(firmware: &'a F, code: RowCode, admitted: AdmittedTrack) -> Result<Self, Status> {
         let track = admitted.track();
         match firmware.object_of(code, track) {
-            0 => Err(E_NOT_FOUND),
-            object => Ok(StoredValue {
+            None => Err(E_MISSING),
+            Some(0) => Err(E_NOT_FOUND),
+            Some(object) => Ok(StoredValue {
                 firmware,
                 object,
                 code,

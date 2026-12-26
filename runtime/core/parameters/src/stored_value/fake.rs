@@ -16,6 +16,7 @@ pub(crate) struct FakeFirmware {
     calls: RefCell<Vec<Call>>,
     values: RefCell<BTreeMap<(u32, u32), i32>>,
     no_object: bool,
+    no_functions: bool,
 }
 
 impl FakeFirmware {
@@ -27,21 +28,32 @@ impl FakeFirmware {
         }
     }
 
+    /// A device that lacks a function of a value.
+    pub(crate) fn without_functions() -> FakeFirmware {
+        FakeFirmware {
+            no_functions: true,
+            ..FakeFirmware::default()
+        }
+    }
+
     pub(crate) fn calls(&self) -> Vec<Call> {
         self.calls.borrow().clone()
     }
 }
 
 impl ParameterFirmware for FakeFirmware {
-    fn object_of(&self, code: RowCode, track: Track) -> usize {
+    fn object_of(&self, code: RowCode, track: Track) -> Option<usize> {
+        if self.no_functions {
+            return None;
+        }
         self.calls
             .borrow_mut()
             .push(Call::ObjectOf(code.0, track.0));
-        if self.no_object {
+        Some(if self.no_object {
             0
         } else {
             0x1000 + track.0 as usize
-        }
+        })
     }
     fn value(&self, object: usize, code: RowCode) -> i32 {
         self.calls.borrow_mut().push(Call::Value(object, code.0));

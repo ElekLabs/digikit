@@ -29,9 +29,9 @@ impl Firmware {
 }
 
 impl ParameterFirmware for Firmware {
-    fn object_of(&self, _: RowCode, track: Track) -> usize {
+    fn object_of(&self, _: RowCode, track: Track) -> Option<usize> {
         self.called();
-        1 + track.0 as usize
+        Some(1 + track.0 as usize)
     }
     fn value(&self, object: usize, code: RowCode) -> i32 {
         self.called();

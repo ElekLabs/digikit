@@ -49,6 +49,7 @@ pub(crate) mod module_cmds;
 mod module_scope;
 mod module_ui;
 mod modules_request;
+pub(crate) mod parameters;
 pub(crate) mod provider_rows;
 pub(crate) mod records;
 pub mod refusal_detail;

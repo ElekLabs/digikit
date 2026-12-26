@@ -1,6 +1,6 @@
 [handle]
 # `types` also names structs passed by pointer (`dk_input_event`, `dk_page_state`, `dk_canvas`, `dk_trig_state`, `dk_trig_edit`): the declaration system has one list of type names the imports header forward-declares, and the header that defines the struct (<dk/platform/trig_edit.h>) completes it. It has no separate by-value-struct list.
-types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_trig_state", "dk_trig_edit"]
+types = ["dk_module_ctx", "dk_workbench_query", "dk_settings", "dk_files", "dk_sample_pool", "dk_ui", "dk_ui_menu", "dk_ui_view", "dk_ui_popup", "dk_ui_progress", "dk_input", "dk_usb_bulk", "dk_dsp_link", "dk_sequencer", "dk_sdhc_large", "dk_machine", "dk_fx", "dk_page", "dk_param", "dk_page_state", "dk_canvas", "dk_glyph", "dk_input_event", "dk_trig_state", "dk_trig_edit", "dk_param_id", "dk_param_info_t"]
 services = ["runtime", "samples", "machines", "fx", "project", "ui", "input", "usb_bulk", "dsp_link", "sdhc_large"]
 contexts = ["init", "ui", "io-step", "any", "isr"]
 
@@ -30,6 +30,8 @@ dk_canvas = "The drawing surface that a draw callback gets. <dk/platform/canvas.
 dk_glyph = "A digikit glyph: 1-bit artwork. <dk/design/glyph.h> defines the struct."
 dk_input_event = "One key event or encoder turn. <dk/platform/input_event.h> defines the struct."
 dk_trig_state = "The steps of a track that have a trig, and which of these are muted. <dk/platform/trig_edit.h> defines the struct."
+dk_param_id = "A parameter of a loaded module: the numbers of its module id and its own id. <dk/platform/parameters.h> defines the struct."
+dk_param_info_t = "The facts of a parameter. <dk/platform/parameters.h> defines the struct."
 dk_trig_edit = "The steps to change in a track. <dk/platform/trig_edit.h> defines the struct."
 host_cmd_fn = "A host command handler (`dk_host_register`). It runs in the firmware's MIDI task, so it must be short and must not wait. `body` is the request body of `len` bytes, at most 160. It writes the reply body to `out`, at most 879 bytes. It returns the number of reply bytes (status ok) or a negative status. The reply carries that status with no body."
 files_event_fn = "Tells the module that a listing (`dk_files_list`) can be ready. It runs later in the UI task. `request` is the ticket: read it with `dk_files_poll`. `state` is 1 for an entry, 2 for the end, or a negative error. One call can report more than one change."

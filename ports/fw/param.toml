@@ -29,6 +29,7 @@ rule.dt2 = { kind = "cf_func", hash = "13dc4d13298311f792ae7a517c649bb1", offset
 rule.dn2 = { kind = "cf_func", hash = "13dc4d13298311f792ae7a517c649bb1", offset = 0x0, len = 4 }
 rule.st = { kind = "cf_func", hash = "a7f9e81dce2db9d8c69470f91ac5b364", offset = 0x0, len = 4, mark = "O" }
 mark = "D"
+users = ["core/runtime"]
 doc = "The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class."
 
 [[fn]]

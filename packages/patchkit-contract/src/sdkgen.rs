@@ -1294,6 +1294,8 @@ struct Runtime {
     processor_part: String,
     /// The runtime version that first knows the command part (`PART_COMMAND`) of a provider row.
     command_part: String,
+    /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
+    parameters_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
@@ -1372,6 +1374,12 @@ pub fn processor_part_runtime() -> u32 {
 /// Minimum runtime for a service file that carries the command part.
 pub fn command_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
+}
+
+/// The runtime version a service file with the parameter store part declares.
+pub fn parameters_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.parameters_part)
+        .expect("sdk/decl [runtime] parameters_part")
 }
 
 /// Minimum runtime for a content module that has exports or the identity entry.
@@ -1604,6 +1612,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] command_part must be between workbench_queries and version"
         ));
     }
+    let parameters = parse_runtime(&sdk.runtime.parameters_part)?;
+    if parameters < queries || parameters > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1620,6 +1634,7 @@ fn parse(text: &str) -> Result<Sdk> {
     for (name, floor) in [
         ("processor_part", processor),
         ("command_part", command),
+        ("parameters_part", parameters),
         ("module_exports", exports),
         ("module_bindings", bindings),
     ] {
@@ -2417,6 +2432,8 @@ fn rust_ty(t: &Ty) -> String {
         "bool" => "bool".to_string(),
         "float" => "f32".to_string(),
         b if t.ptr > 0 && b.starts_with("dk_") => "u8".to_string(),
+        // a struct passed by value: the SDK crate defines it
+        b if b.starts_with("dk_") && !t.td => format!("crate::{b}"),
         b if t.td => {
             if t.ptr == 0 {
                 return format!("Option<{}>", camel(b));

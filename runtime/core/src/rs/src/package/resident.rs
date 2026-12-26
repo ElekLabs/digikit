@@ -20,6 +20,7 @@ pub(crate) mod imports;
 pub(crate) mod intro;
 pub(crate) mod io;
 pub(crate) mod links;
+pub(crate) mod parameters;
 pub(crate) mod platform;
 pub(crate) mod sdk_files;
 pub(crate) mod selection;

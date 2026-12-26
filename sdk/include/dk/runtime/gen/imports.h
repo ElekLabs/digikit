@@ -947,4 +947,77 @@ int32_t dk_playhead_position(uint32_t track, uint32_t *frame, uint32_t *slot);
  */
 void dk_playhead_select(int32_t track);
 
+/**
+ * Finds a parameter by the ids of its module and itself. The result holds no address: it stays
+ * right when the module is reloaded, and you can save it. See \<dk/platform/parameters.h\>.
+ *
+ * @param module the id of the module, as in `digikit/pluck`, ended by NUL
+ * @param id the id of the parameter, ended by NUL
+ * @param out receives the parameter; not changed on an error
+ * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter.
+ * DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: a pointer is NULL. DK_E_BUSY: its service is busy.
+ * Call again.
+ * @since runtime 0.21.2
+ * @note Context: ui.
+ */
+int32_t dk_param_find(const char *module, const char *id, dk_param_id *out);
+
+/**
+ * Gives the parameter after `p`, to list all of them. Set both numbers of `p` to 0 to get the first
+ * one. The order holds until a module is loaded or unloaded.
+ *
+ * @param p the last parameter, or all zero; receives the next one; not changed on an error
+ * @return 0, or a negative error. DK_E_NOT_FOUND: `p` was the last one, or is gone. DK_E_CONTEXT:
+ * not the UI task. DK_E_CONTRACT: `p` is NULL. DK_E_BUSY: a service is busy. Call again.
+ * @since runtime 0.21.2
+ * @note Context: ui.
+ */
+int32_t dk_param_next(dk_param_id *p);
+
+/**
+ * Gives the labels, the range, the default and the scope of a parameter.
+ *
+ * @param p the parameter
+ * @param out receives the facts; not changed on an error
+ * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter.
+ * DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: `out` is NULL. DK_E_BUSY: its service is busy. Call
+ * again.
+ * @since runtime 0.21.2
+ * @note Context: ui.
+ */
+int32_t dk_param_info(dk_param_id p, dk_param_info_t *out);
+
+/**
+ * Reads the stored value of a parameter, not what an LFO makes of it. The value is raw: the knob
+ * value times 256.
+ *
+ * @param p the parameter
+ * @param track the track, from 0. A value of the kit ignores which track it is
+ * @param value receives the value; not changed on an error
+ * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter, or the track
+ * has another machine. DK_E_MISSING: this device cannot. DK_E_RANGE: a track that the device does
+ * not have or that is not open to digikit. DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: `value` is
+ * NULL. DK_E_BUSY: its service is busy. Call again.
+ * @since runtime 0.21.2
+ * @note Context: ui.
+ */
+int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
+
+/**
+ * Writes the base value of a parameter, never a step lock. The firmware limits it to the range of
+ * the parameter and saves it with the sound or the kit. The open page is drawn again.
+ *
+ * @param p the parameter
+ * @param track the track, from 0. A value of the kit ignores which track it is
+ * @param value the raw value: the knob value times 256
+ * @return 0, or a negative error. DK_E_HELD: TRK, FUNC or PAGE is held: send the value again when
+ * the key is up. DK_E_NOT_FOUND: no loaded module has this parameter, or the track has another
+ * machine. DK_E_MISSING: this device cannot. DK_E_RANGE: a track that the device does not have or
+ * that is not open to digikit. DK_E_CONTEXT: not the UI task. DK_E_BUSY: its service is busy. Call
+ * again. Nothing is written on an error.
+ * @since runtime 0.21.2
+ * @note Context: ui.
+ */
+int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);
+
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

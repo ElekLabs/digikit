@@ -39,3 +39,11 @@ fn no_object_is_not_found_and_nothing_is_called_on_it() {
     assert_eq!(found, Err(E_NOT_FOUND));
     assert_eq!(firmware.calls(), [Call::ObjectOf(7, 2)]);
 }
+
+#[test]
+fn a_device_without_the_functions_answers_not_available_and_calls_none() {
+    let firmware = FakeFirmware::without_functions();
+    let found = StoredValue::at(&firmware, RowCode(7), admitted(2)).map(|_| ());
+    assert_eq!(found, Err(E_MISSING));
+    assert_eq!(firmware.calls(), []);
+}
