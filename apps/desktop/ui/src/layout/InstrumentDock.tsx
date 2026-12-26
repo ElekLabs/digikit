@@ -1,4 +1,4 @@
-// The bottom dock (InstrumentDock.tsx): one or two panes of instruments, docked under the page (it takes height from the page, which keeps its minimum), shown under every page. The height and the split between the
+// The bottom dock (InstrumentDock.tsx): one or two sides of instruments (DockPane.tsx), docked under the page (it takes height from the page, which keeps its minimum), shown under every page. The height and the split between the
 // panes are the dock owner's (dock.ts); a drag sets them as it goes and saves at the end. The instruments are drawn by the shell (`render`).
 import { Show, createEffect, createSignal, onCleanup, type JSX } from 'solid-js';
 import { DOCK_KEY_STEP, DOCK_MIN_PX, clampDock, dockAt, dockBasis, dockMax } from './dock-core';
@@ -47,19 +47,45 @@ export default function Dock(props: {
     }
   });
 
+  const isSplit = () => dock.sides().length === 2;
+  // A step of the sides takes buttons away or moves them: after it the keyboard focus goes to the first of `targets` that is there, not to
+  // the page.
+  const focusFirst = (...targets: string[]) =>
+    targets
+      .map((target) => panes?.querySelector<HTMLElement>(target))
+      .find((found) => found)
+      ?.focus();
+  const side = (index: 0 | 1) => `section[aria-label="Instrument pane ${index + 1}"]`;
+  const arrow = (index: 0 | 1) => `${side(index)} [data-move]`;
+  const shownTab = (index: 0 | 1) => `${side(index)} .dock-picker [aria-pressed="true"]`;
   const slot = (index: 0 | 1) => (
-    <Show when={dock.panes()[index]} keyed>
+    <Show when={dock.sides()[index]}>
       {(shown) => (
         <DockPane
           index={index}
-          instrument={shown}
+          side={shown()}
+          split={isSplit()}
+          canSplit={dock.canSplit(props.available)}
           available={props.available}
-          canSplit={dock.panes().length === 1}
-          onPick={(next) => dock.setPane(index, next)}
-          onSplit={dock.split}
-          onClose={() => (dock.panes().length === 1 ? dock.setOpen(false) : dock.closePane(index))}
+          onPick={(instrument) => dock.select(index, instrument)}
+          onSplit={() => {
+            dock.split(props.available);
+            focusFirst(shownTab(1));
+          }}
+          onMove={() => {
+            dock.move(index, props.available);
+            // the split ended: the moved tab is the active one of the only side
+            focusFirst(arrow(index), shownTab(0));
+          }}
+          onClose={() => {
+            if (!isSplit()) return dock.setOpen(false);
+            dock.unsplit();
+            focusFirst(shownTab(0));
+          }}
         >
-          {props.render(shown)}
+          <Show when={shown().active} keyed>
+            {(active) => props.render(active)}
+          </Show>
         </DockPane>
       )}
     </Show>
@@ -111,10 +137,10 @@ export default function Dock(props: {
           }}
         />
         <div class="dock-panes" classList={{ dragging: dragSplit() !== undefined }} ref={panes}>
-          <div class="dock-slot" style={{ flex: dock.panes().length === 2 ? `0 0 ${split() * 100}%` : '1 1 0' }}>
+          <div class="dock-slot" style={{ flex: isSplit() ? `0 0 ${split() * 100}%` : '1 1 0' }}>
             {slot(0)}
           </div>
-          <Show when={dock.panes().length === 2}>
+          <Show when={isSplit()}>
             <div
               class="dock-divider"
               role="separator"

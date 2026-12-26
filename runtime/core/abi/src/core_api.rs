@@ -116,8 +116,8 @@ pub trait CoreApi: crate::mem::FwMem {
     /// The load generation of the file in record `owner - 1`: it changes each time a file is loaded into that record (a `u16` that wraps; 0 for no record). A holder of a module's
     /// callback keeps the generation it saw and gives it back to `call_module`.
     fn load_generation(&self, owner: u8) -> u16;
-    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). The only
-    /// way a service runs module code: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
+    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). A service
+    /// runs module code by this and [`CoreApi::call_module_args`] only: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
     /// file of another `generation` than the callback's (nothing runs; the module that gave the callback is gone). Task context only, never from an interrupt hook.
     ///
     /// # Safety
@@ -129,6 +129,18 @@ pub trait CoreApi: crate::mem::FwMem {
         f: ModuleFn,
         arg: *mut u8,
         index: u32,
+    ) -> i32;
+    /// [`CoreApi::call_module`] for a callback that takes two or three words, such as a page's `draw(canvas, state)` or `draw(arg, canvas, state)`: `f(args[0], args[1])` or
+    /// `f(args[0], args[1], args[2])`. The same checks and the same running source; `E_RANGE` (nothing runs) for another count of words.
+    ///
+    /// # Safety
+    /// `f` is code of the module `owner` that was loaded at `generation`, and it takes exactly `args.len()` words.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
     ) -> i32;
 
     // ---- jobs ------------------------------------------------------------------------------------------------------------

@@ -686,9 +686,9 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
-- **3b `machines`:** done with the third PR (step 5), except page calls through the core (step 6), which wait for the runtime 0.21.0 of the shortcuts session. The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
+- **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
-- **Left of Phase 3:** page calls through the core; the rest of 3c (pools for key bindings and actions, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
+- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
 - **In progress:** the [parameter table](../design/parameter-table.md) (rest of 3d, 3 PRs). PR 1 (the shared reader, the table layouts and the packer's checks) is built; the device reads no table yet.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
@@ -813,9 +813,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table), the owners `TypeNumbers` and `Voices` (#1530), 5 both ways to the page's machine type behind one facet and no silent skip of a missing address (no file per device, no third build; design section 4). **Not built:** 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes), after runtime 0.21.0. The track limit became a fix of its own (#1495).
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table), the owners `TypeNumbers` and `Voices` (#1530), 5 both ways to the page's machine type behind one facet and no silent skip of a missing address (no file per device, no third build; design section 4), 6 page calls through the core, so that one place checks that the module is still loaded and names it as the running module (decision 21: yes; design section 4.1). The track limit became a fix of its own (#1495).
 
-*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 covering clicks and pages, one for 6 when it is built.
+*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 covering clicks and pages, one for 6.
 
 **PR 3c, shared limits in the ledger**
 

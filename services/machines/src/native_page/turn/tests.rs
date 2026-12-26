@@ -61,3 +61,22 @@ fn a_turn_with_func_held_gives_the_content_the_func_bit() {
         "FUNC bit only while FUNC is held"
     );
 }
+
+#[test]
+fn a_turn_for_a_module_that_is_gone_runs_stock() {
+    let core = FakeCore::new();
+    let t = table(&core, 0, 1);
+    let v = FakeView::new();
+    let mut m = Module {
+        gone: true,
+        ..Module::default()
+    };
+    let ev = Event {
+        control: 1,
+        delta: 1,
+        coarse: false,
+        func: false,
+    };
+    assert_eq!(turn(&t, &v, &ev, &mut m), 0);
+    assert_eq!(*v.invalidated.borrow(), 0);
+}

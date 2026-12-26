@@ -1044,7 +1044,7 @@ instead: large SysEx messages through `dkmidi` are not verified there.
 (the device's `[card.store]`: DT2 `0x2DF1000..0x2E1A000`, DN2 `0x800000` to the card end; the rehearsal ran on the older area `0x38000..0x3e000`); the firmware's own project sectors were not touched. If `put` fails, nothing else has happened: `dk:store ... clear`
 empties the store (it changes only that range).
 
-**5. Check it and load it** (on the device): SETTINGS > DIGIKIT > MODULES. The large row shows `PLUCK-DT2`, `MACHINE` at its right and no status.
+**5. Check it and load it** (on the device): SETTINGS > DIGIKIT > MODULES. The large row shows `PLUCK` (the `[module] name` in the file), `MACHINE` at its right and no status.
 Press **YES** (it reads `WILL LOAD`), press **NO**, and answer **YES** to `APPLY 1 CHANGE?`. The selection is saved and the module loads with no
 restart. Then restart the device once (power off and on) to check that it loads at boot.
 

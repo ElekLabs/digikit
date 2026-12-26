@@ -343,10 +343,10 @@ mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--n
 
 | Part | Meaning |
 | --- | --- |
-| `KIND` | `machine`, `fx`, `tool` or `lfo-shape` (an LFO shape module; it goes to `modules/lfo-shape/AUTHOR/NAME`). |
+| `KIND` | `machine`, `fx`, `tool` or `lfo-shape`. `lfo-shape` is the template of an LFO shape pack. The pack is a tool: it goes to `modules/tool/AUTHOR/NAME`. |
 | `AUTHOR/NAME` | The module id. The author has lowercase letters, digits and dashes. The name is lower snake case. `core` and `framework` are refused. |
 | `--dir DIR` | Write `DIR/NAME` instead of the repository folder. |
-| `--title T` | Display name, 1 to 23 characters. Default: the name in Title Case. |
+| `--title T` | Display name, 1 to 19 characters. Default: the name in Title Case. |
 | `--short S` | Short name, 3 to 6 characters of A-Z and 0-9. Default: the first 4 letters of the name in upper case. |
 | `--no-build` | Write the files, but do not compile. |
 
@@ -424,9 +424,9 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | --- | --- |
 | `id` | `AUTHOR/NAME`. |
 | `version` | `major.minor.patch`. Change it for every release. |
-| `name` | Display name. |
+| `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
-| `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
+| `type` | `machine`, `fx` or `tool` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). An LFO shape pack is a `tool`. The value `lfo-shape` is for old files only. `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
 | `status` | `experimental` or `stable`. |
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
@@ -852,6 +852,33 @@ writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`
 (the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
+### 5.8b The module page
+
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open. Read with `useQuery` of `@digi/module-ui`:
+
+```tsx
+const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first
+```
+
+The call is made at once, then repeated while the page is open and the window is shown, one read at a time, and `tracks()` changes only when the answer does. Nothing in the module or
+its page says that something changed, so write no timer, no refresh button and no visibility listener.
+
+- A read must be safe to repeat and cheap: it changes nothing on the device. A method that writes declares `idempotency_level = IDEMPOTENT` (5.8a); after it, every read of the page is
+  asked again at once. Never put such a method in `useQuery`.
+- A reply with `loading` set (the device reads its card for it) is asked again soon until it is finished, and after that only every 5 seconds and when the window gets the focus.
+- When a signal or a prop the call reads changes, the value is forgotten and read again.
+- `useLive(read, ms)` asks at its own rate, for a value that moves while it is watched (a playhead).
+- `useQuery(read, { paused: () => editing() })` does not replace a value the user is editing; the new one comes when the edit ends.
+- A change of a setting is checked against the revision of the value the user saw: keep `read.revision` with the value you show and pass it, `settings.put(id, value, revision)`.
+  Without it the last answer received counts, which may be one the page never showed.
+- A long read of your own (many requests, such as a whole file) goes in `client.live.during(() => …)`: no repeated read is asked meanwhile, and long reads run one at a time.
+  The device may keep only one thing it loaded from its card.
+- `tracks.lost()` is true while the device does not answer (the value stays), `tracks.refresh()` asks at once.
+- Outside a component (a store class), use the same thing as `client.live.add(read, { value })`; stop what it returns when the page closes.
+
+The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and runs it against its
+`workbench/preview.ts`: the page keeps asking, shows a changed answer of every read it asks again, and stops when closed. The generic settings form reads the same way.
+
 ### 5.9 Module files and `dk_intro_take`
 
 A module's own files live under `data/<module id>/` in the store, not next to the `.dkm`: the `modules/` list holds at most 32 entries. `dk_data_path` (`<dk/platform/data.h>`)
@@ -878,11 +905,11 @@ A module reads the digikit glyphs as data, and draws one with the canvas call `g
 ### 5.10 An LFO shape module
 
 ```sh
-mise run module:new -- lfo-shape alice/wobble     # modules/lfo-shape/alice/wobble
+mise run module:new -- lfo-shape alice/wobble     # modules/tool/alice/wobble
 mise run module:check -- alice/wobble
 ```
 
-A module of kind `lfo-shape` adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
+An LFO shape pack is a tool (`type = "tool"`, `category = "tools"`); `lfo-shape` is the name of its template only. It adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
 
 Limits:
 

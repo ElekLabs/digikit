@@ -96,6 +96,7 @@ const KEEP: Table<'static> = Table {
     payloads: &[],
     labels: &[],
     identity: None,
+    display_name: None,
 };
 
 #[test]

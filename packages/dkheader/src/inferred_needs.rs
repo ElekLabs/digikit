@@ -135,6 +135,8 @@ pub fn needs_of<B: Bytes>(src: &mut B) -> Result<Needs, Error> {
 pub struct Listing {
     pub needs: Needs,
     pub identity: Identity,
+    /// The name a person reads (the `NAME` entry), empty for a file packed without one.
+    pub name: DisplayName,
     /// major << 16 | minor << 8 | patch
     pub version: u32,
     /// The hard `NEEDS` items of the file's header table (the services and platform capabilities it cannot load without), for the planner's resolver to judge.
@@ -193,19 +195,29 @@ impl HardNeeds {
     }
 }
 
+/// What the header table says of the module itself.
+#[derive(Default)]
+struct Declared {
+    identity: Option<Identity>,
+    name: DisplayName,
+}
+
 /// The listing of the file `src` reads; `Err` as for [`needs_of`].
 pub fn listing_of<B: Bytes>(src: &mut B) -> Result<Listing, Error> {
     let (needs, declared, hard_needs) = read_file(src)?;
     Ok(Listing {
         hard_needs,
-        identity: declared.unwrap_or_else(|| Identity::inferred(&needs)),
+        identity: declared
+            .identity
+            .unwrap_or_else(|| Identity::inferred(&needs)),
+        name: declared.name,
         version: word(src, H_VERSION)?,
         needs,
     })
 }
 
-/// The needs of the file and its `IDENTITY` entry when it has one.
-fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>, HardNeeds), Error> {
+/// The needs of the file and what its table says of the module.
+fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Declared, HardNeeds), Error> {
     let size = src.size();
     if size < HEADER || word(src, H_MAGIC)? != MAGIC || word(src, H_FORMAT)? != FORMAT {
         return Err(Error::Header);
@@ -256,7 +268,7 @@ fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>, HardNeed
     }
     // every file has a header table (a file of the 0.7 format has none, or another one: the loader refuses it)
     let mut hard = HardNeeds::default();
-    let identity = keys_table(src, reg_off, reg_size, &mut n, &mut hard)?;
+    let declared = keys_table(src, reg_off, reg_size, &mut n, &mut hard)?;
     let (dsp_off, dsp_size) = (word(src, H_DSP_OFF)?, word(src, H_DSP_SIZE)?);
     if !inside(dsp_off, dsp_size, size) {
         return Err(Error::Sizes);
@@ -276,7 +288,7 @@ fn read_file<B: Bytes>(src: &mut B) -> Result<(Needs, Option<Identity>, HardNeed
     } else if dsp_size != 0 {
         dsp(src, dsp_off, dsp_size, &mut n)?;
     }
-    Ok((n, identity, hard))
+    Ok((n, declared, hard))
 }
 
 /// A peer voice must be content modules, with a boot-sized table that binds
@@ -300,15 +312,15 @@ fn check_peer_keys<B: Bytes>(
 }
 
 /// The header table of the file (`keys.rs`): the resources the packer wrote in its `USES` entry. The table is read entry by entry (the head, then
-/// each entry head; only `USES` and `IDENTITY` are read in full), so the menu never holds the whole table. The file's `IDENTITY` item, when it has one.
+/// each entry head; only `USES`, `NEEDS`, `IDENTITY` and `NAME` are read in full), so the menu never holds the whole table. The file's `IDENTITY` and `NAME` items, when it has them.
 fn keys_table<B: Bytes>(
     src: &mut B,
     off: u32,
     size: u32,
     n: &mut Needs,
     hard: &mut HardNeeds,
-) -> Result<Option<Identity>, Error> {
-    let mut identity = None;
+) -> Result<Declared, Error> {
+    let mut declared = Declared::default();
     let mut head = [0u8; table::HEAD];
     if (size as usize) < head.len() || !size.is_multiple_of(4) || !src.read(off, &mut head) {
         return Err(Error::Register);
@@ -400,7 +412,14 @@ fn keys_table<B: Bytes>(
             if !src.read(off + at + e.len() as u32, &mut item) {
                 return Err(Error::Register);
             }
-            identity = Some(Identity::read(&item).ok_or(Error::Register)?);
+            declared.identity = Some(Identity::read(&item).ok_or(Error::Register)?);
+        }
+        if tg == table::tag::NAME {
+            let mut item = [0u8; DISPLAY_NAME_BYTES];
+            if !src.read(off + at + e.len() as u32, &mut item) {
+                return Err(Error::Register);
+            }
+            declared.name = DisplayName::read(&item).ok_or(Error::Register)?;
         }
         at += e.len() as u32 + len;
         i += 1;
@@ -408,7 +427,7 @@ fn keys_table<B: Bytes>(
     if at != size {
         return Err(Error::Register);
     }
-    Ok(identity)
+    Ok(declared)
 }
 
 /// The DSP section at `off` (`size` bytes): the arena block of its relocated image, the range it takes of the DSP area and its voice rows. The
