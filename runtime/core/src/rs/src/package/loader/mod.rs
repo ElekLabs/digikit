@@ -287,6 +287,10 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     split_apply: bool,
     processors: [processor::Job; REC_CEIL],
     processor_work: RecordMask,
+    /// The change number of the module set: it moves each time a module or a service goes live and each time a record's memory is released (an unload, a reload, a load that
+    /// failed, a take-down at boot), so no module and no host command has to say that something changed. A host asks for it (RELOAD_STATE) and reads the module list again when it
+    /// differs from the one it saw. 0 at each boot; wraps.
+    changes: u32,
 }
 
 /// Bits of `Loader::torn`.
@@ -328,6 +332,11 @@ pub fn last_name() -> [u8; LOG_NAME] {
 /// Validate and load the `.dkm` at `path`. See `dkrt_load`.
 pub unsafe fn load(path: *const u8) -> i32 {
     loader().load(path)
+}
+
+/// The change number of the module set (`Loader::changes`). Any task; reads one word.
+pub(crate) fn change_number() -> u32 {
+    unsafe { core::ptr::read_volatile(core::ptr::addr_of!((*real()).changes)) }
 }
 
 /// Safe mode: the installer writes nothing.
@@ -448,6 +457,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             split_apply: false,
             processors: [processor::Job::FREE; REC_CEIL],
             processor_work: RecordMask::EMPTY,
+            changes: 0,
         }
     }
 
