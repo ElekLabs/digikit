@@ -29,6 +29,20 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 | `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
 | `dk_param_set(p, track, value)` | done, or the reason why not |
 
+## How it fits with `Settings`
+
+There are two interfaces, because the values live in two places:
+
+| | `Settings` (built, #1471) | `dk_param_*` (this design) |
+| --- | --- | --- |
+| What | anything a module wants to remember | a knob's value |
+| Named by | the module's own key | module id and parameter id |
+| Who keeps it | digikit: the project's `.dkp`, or the card | the firmware: machine knobs in the sound; `fx`: effect knobs in the kit's values |
+| Scope | the caller names it: `Project` or `Device` | follows from the parameter: per track or per kit |
+| When it changes | saved | the sound changes at once, and it is saved with the sound or kit |
+
+A knob does not go through `Settings`: the firmware already stores it with the sound, and a second copy could disagree with it. A parameter that has no knob (a module setting declared in the table) is the one place where they meet: its store uses `Settings` with the scope that the table gives. So a caller always uses `dk_param_*` for a parameter and never needs to know where its value is kept.
+
 ## Rules of `set`
 
 1. It writes the base value, never a step lock, also while a step key is held.
@@ -70,7 +84,7 @@ pub trait ParameterStore<C: CoreApi> {
 - **`watch`**, a message on each change. The plan names it, but nothing needs it yet. The first user brings it.
 - **Routes.** Changing a route reloads the effect, so it is not a value. `set_route` stays its own verb.
 - **Offsets** for modulation: Phase 4.
-- **Module settings without a knob**, such as Mantra's: when the first module moves.
+- **The store for parameters without a knob** (over `Settings`), such as Mantra's: when the first module moves.
 
 ## Steps
 
