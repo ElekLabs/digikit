@@ -2155,7 +2155,7 @@ pub(crate) mod tests {
     fn a_module_whose_block_fits_no_small_arena_declares_the_large_arena_floor() {
         let packed = |bss: u32| {
             let mut o = object();
-            o.sections[2].size = bss.into();
+            o.sections[2].size = bss;
             o.stamp_isa();
             let f = pack(&o, &opts()).unwrap();
             (needs(&f).unwrap(), Dkm::parse(&f).unwrap())
