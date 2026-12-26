@@ -112,9 +112,9 @@ them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`sou
 The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
 it is build output like the object, ignored by git (`.gitignore`). The key comes from, in this order: the hash a builder computes from the sources now
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
-can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
-sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
-(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files.
+can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. Two files are
+plain committed: the sidecar of the fixture `tests/fixtures/modules/storage-fault-proof` (patchkit's objects-store tests fetch its object by
+it, with no toolchain) and the fixture object `packages/dksharc/tests/fixtures/pluck-dsp.dko.json`, which has no sidecar.
 
 - Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
   path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout
