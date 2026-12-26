@@ -307,8 +307,8 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 
 | Kind | What it does | Language | What you write | Template |
 | --- | --- | --- | --- | --- |
-| machine | A new sound source. It renders one voice. | C for the declaration, SHARC+ assembly for the voice | `init` in `src/module.c`; `render`, `note_on`, `desc` in assembly | `sdk/templates/machine` |
-| effect | An effect on the master block or on a send bus. It has its own FX page. | C for the declaration, SHARC+ assembly for the effect | `init` in `src/module.c`; `process`, `desc` in assembly | `sdk/templates/fx` |
+| machine | A new sound source. It renders one voice. | C for the declaration, SHARC+ assembly for the voice | the tables in `src/module.c`; `render`, `note_on`, `desc` in assembly | `sdk/templates/machine` |
+| effect | An effect on the master block or on a send bus. It has its own FX page. | C for the declaration, SHARC+ assembly for the effect | the tables in `src/module.c`; `process`, `desc` in assembly | `sdk/templates/fx` |
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
@@ -469,28 +469,30 @@ module fits.
 
 `src/module.c` is an `[[object]]` with `place = "cf.expansion"`. The SDK sources a module uses are linked by the packer: do not list them.
 
-A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters and pages are builder calls.
+A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused: parameters and pages are declared in the source.
 
 ### 5.2 Declaring a machine
 
-A machine is declared in `init`. This is `modules/machine/fadedlimes/analog/src/module.c`:
+A machine is declared by constant tables in `src/module.c` (`<dk/platform/declaration.h>`); no code runs. This is
+`modules/machine/fadedlimes/analog/src/module.c`, shortened to one parameter:
 
 ```c
 #include <dk/core/module.h>
-#include "module_ids.h"
+#include <dk/platform/declaration.h>
+#include <dk_glyphs.h>
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
-    dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-    dk_machine_page_add_param(p, "Detune", "DET", 40);
-    dk_machine_page_add_param(p, "Wave", "WAVE", 0);
-    dk_machine_page_add_param(p, "Sub", "SUB", 0);
-    dk_machine_page_add_param(p, "Fold", "FOLD", 0);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "analog", .label = "Analog", .short_label = "ANA"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "det", .unit = "analog", .label = "Detune", .short_label = "DET",
+     .glyph = &dk_glyph_pitch_detune, .max = 127 << 8, .def = 40 << 8},
+};
+const uint32_t dk_module_parameters_count = sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 ```
 
 with this in `module.toml`:
@@ -501,17 +503,20 @@ id = "analog"
 dsp = "va"
 ```
 
-A child is added by its parent: the context adds the machine, the machine adds a page, the page adds a parameter. Each call returns a handle for
-the next level or for a setter. A call never fails on its own. On an error it returns a placeholder, and `init`'s result reports the first
-error when the runtime commits the declaration. Do not check each return value.
+The `[[machine]]` entries and the machine table hold the same ids in the same order. The module also commits `declared_ids.txt` beside
+`module.toml`, which `mise run module:pack -- ID --device dt2 --write-ids` writes: a saved project names a value by its id, so you can add an
+id but not remove, rename or reorder one.
 
-`dk_machine_add(ctx, index, name, short_name)`:
+The fields of `dk_machine_def`:
 
-| Argument | Meaning |
+| Field | Meaning |
 | --- | --- |
-| `index` | `DK_MACHINE_ID_<ID>` from `module_ids.h`. |
-| `name` | Display name, 23 characters at most. |
-| `short_name` | Label in the machine list. |
+| `id` | 1 to 31 characters: lower-case letters, digits, `-` and `_`. |
+| `label` | Display name, 23 characters at most. |
+| `short_label` | Label in the machine list and on the tab of the knob page. |
+
+The builder calls in `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param` and the setters below) are the older way
+and still work. A module uses the tables or the calls for its machines, not both.
 
 A machine needs DSP routines. A machine with no DSP code (a data-only clone of a stock machine) cannot be declared. The runtime finds the routines
 by name (section 5.1).
@@ -519,8 +524,8 @@ by name (section 5.1).
 `dk_machine_add_page(m, name, short_name)` adds a page after the pages already added. `name` is the title. `short_name` is the tab label on a
 device that keeps knobs in page rows. The first page of a machine is its knob page.
 
-A module with declaration tables (`<dk/platform/declaration.h>`) needs no entry for the knob page: its title and tab are the two labels of the
-machine. To give the page other texts, add an entry to `dk_module_pages` with `unit`, `label` and `short_label` and no `draw` and no `input`:
+The knob page is made from the parameters: its title and tab are the two labels of the machine. To give the page other texts, add an entry
+to `dk_module_pages` with `unit`, `label` and `short_label` and no `draw` and no `input`:
 
 ```c
 const dk_page_def dk_module_pages[] = {
@@ -530,16 +535,18 @@ const dk_page_def dk_module_pages[] = {
 
 Such an entry has no binds, flags or argument. A machine has one at most, and it must have a parameter.
 
-`dk_machine_page_add_param(page, name, short_name, def)` adds a parameter on the next knob of the page:
+Each `dk_parameter_def` takes the next knob of the page of its machine (`unit`):
 
-| Argument | Meaning |
+| Field | Meaning |
 | --- | --- |
-| `name` | Name shown while the knob turns, 31 characters at most. |
-| `short_name` | Label under the knob, 15 characters at most. |
-| `def` | Default in knob units. |
+| `label` | Name shown while the knob turns, 31 characters at most. |
+| `short_label` | Label under the knob, 15 characters at most. |
+| `min`, `max`, `def` | Knob units times 256. |
 
-The order of the calls is the word number: the first parameter is word 0 of the DSP `params`. Words come in order, without gaps. The range is 0
-to 127 knob units until `dk_machine_param_set_range(param, min, max)` changes it. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
+The order of the table is the word number: the first parameter of a machine is word 0 of the DSP `params`. Words come in order, without gaps.
+The other fields are `glyph`, `feel` (the row template, `DK_ROW_*`), `role`, `flags` (`DK_PARAM_LATCHED`, `DK_PARAM_NO_LFO`), `above` with
+`min_gap`, and `on_click` with `arg`. With the builder calls the range is 0 to 127 knob units until
+`dk_machine_param_set_range(param, min, max)` changes it. The stored word is the knob unit times 256, so 127 is the word `0x7f00`. The adapter clamps each word to its range before your code reads it.
 The runtime does not check that `def` lies inside the range: keep it true yourself. It refuses a range that does not fit the glyph.
 The kind of a parameter is a convention for the word:
 
@@ -552,7 +559,7 @@ The kind of a parameter is a convention for the word:
 
 For an enum, set the range to 0 .. n-1 (the word is (n-1) x 256). A signed or named display is not available for a machine.
 
-Setters change the parameter that a call returned:
+With the builder calls, setters change the parameter that a call returned (the table field of the same job is in brackets above):
 
 | Call | Effect |
 | --- | --- |
@@ -602,23 +609,26 @@ Rules that follow:
 
 ### 5.4 Declaring an effect
 
-An effect is declared in `init` too. This is `modules/fx/digikit/freqshift/src/module.c`:
+An effect is declared by tables too. This is `modules/fx/digikit/freqshift/src/module.c`, shortened to one parameter:
 
 ```c
 #include <dk/core/module.h>
+#include <dk/platform/declaration.h>
 #include <dk/page/gen/page_consts.h>
-#include "module_ids.h"
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_fx *fx = dk_fx_add(ctx, DK_FX_ID_FSHIFT, "Freq Shifter", "FSH");
-    dk_fx_set_routes(fx, DK_ROUTE_SEND | DK_ROUTE_MASTER, DK_ROUTE_SEND);
-    dk_page *p = dk_fx_add_page(fx, "Freq Shifter", "FSH");
-    dk_fx_page_add_param(p, "Freq Shift", "SHIFT", DK_BIPOLAR, -64.0f, 63.0f, 0.0f);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_effect_def dk_module_effects[] = {
+    {.size = sizeof(dk_effect_def), .id = "fshift", .label = "Freq Shifter", .short_label = "FSH",
+     .routes = DK_ROUTE_SEND | DK_ROUTE_MASTER, .route_def = DK_ROUTE_SEND},
+};
+const uint32_t dk_module_effects_count = sizeof dk_module_effects / sizeof dk_module_effects[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def), .id = "shift", .unit = "fshift", .label = "Freq Shift", .short_label = "SHIFT",
+     .display = DK_BIPOLAR, .dsp_min = -64.0f, .dsp_max = 63.0f, .dsp_def = 0.0f},
+};
+const uint32_t dk_module_parameters_count = sizeof dk_module_parameters / sizeof dk_module_parameters[0];
 ```
 
 with this in `module.toml`:
@@ -629,7 +639,15 @@ id = "fshift"
 dsp = "fs"
 ```
 
-With the module id, the effect `id` makes the effect ID of saved kits. Never rename either.
+With the module id, the effect `id` makes the effect ID of saved kits. Never rename either. `declared_ids.txt` lists the ids, as for a
+machine (section 5.2).
+
+A declared effect always has a page: its `label` is the title (1 to 23 characters) and its `short_label` the tab (1 to 3). Its `routes` and
+`route_def` are the routes the user may choose and the one at the start (0: master only). `mix_def` with `DK_EFFECT_MIX_SET` in `flags` is
+the default of the MIX knob (without it, 127). A parameter's `label` has 1 to 23 characters, its `short_label` 1 to 6; `display` is
+`DK_PERCENT` or `DK_BIPOLAR`; `dsp_min`, `dsp_max` and `dsp_def` are the floats the routine reads.
+
+The builder calls in `init` still work and are the older way:
 
 | Call | Meaning |
 | --- | --- |
@@ -659,7 +677,19 @@ it, because the build searches `src/` for both (same rules for `#define` as in s
 
 ### 5.5 Canvas pages
 
-A machine page may be drawn by the module instead of the stock knob display. SHOT is the example (`modules/machine/digikit/shot/src/module.c`):
+A machine page may be drawn by the module instead of the stock knob display. SHOT is the example (`modules/machine/digikit/shot/src/module.c`).
+In the tables it is a `dk_page_def` with `draw`, `input`, `flags`, `arg` and `binds`, one bind for each encoder:
+
+```c
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "shot", .label = "SHOT WAVE", .short_label = "SHT",
+     .flags = DK_PAGE_WIDE_CANVAS, .draw = range_draw, .input = range_input,
+     .binds = {[4] = {DK_BIND_PARAM, AT_START}, [6] = {DK_BIND_LOCAL, 0}, [7] = {DK_BIND_PARAM, AT_END}}},
+};
+```
+
+`DK_BIND_PARAM` takes the position of the parameter in `dk_module_parameters`. A canvas page has a `draw` and an `input`, both. With the
+builder calls the same pages are:
 
 ```c
 dk_page *controls = dk_machine_add_page(m, "SHOT", "SHT");

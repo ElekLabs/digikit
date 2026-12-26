@@ -28,7 +28,7 @@ A module that needs a resource or API no loaded service provides (a shared table
 1. Create: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--no-build]` (guide 3). `KIND` is `machine`, `fx`, `tool` or `lfo-shape`.
    With `--dir`, set `PATCHKIT_MODULES=DIR`.
 2. Edit `module.toml` and the source (guide 4 to 7). Reuse `references/dsp-recipes.md`, avoid `references/selas-pitfalls.md`, size with `references/devices.md`.
-   A machine and an effect are built in `init` in `src/module.c` with the builder calls of `<dk/shared/imports.h>`: `dk_machine_add`, `dk_machine_add_page`,
+   A machine and an effect are declared by tables in `src/module.c` (`<dk/platform/declaration.h>`; guide 5.2, 5.4), with their ids in `declared_ids.txt` (`module:pack --write-ids`). The older builder calls in `init` still work: `dk_machine_add`, `dk_machine_add_page`,
    `dk_machine_page_add_param`, `dk_machine_param_set_range`, `dk_machine_param_set_row` for a machine; `dk_fx_add`, `dk_fx_set_routes`, `dk_fx_add_page`, `dk_fx_page_add_param` for an effect. List the ids
    in `module.toml` as `[[machine]]` and `[[fx]]` with `id` and an optional `dsp` (the prefix of the SHARC entry points, when it differs from the id; analog uses `va`).
    `patchkit gen` writes `DK_MACHINE_ID_<ID>` and `DK_FX_ID_<ID>` to `build/gen/module_ids.h`: each is the 0-based position of the entry in its list and the index of its key in the keys table. `mise run module:check` runs `init` in the emulator and writes `[uses.dt2]` and `[uses.dn2]` per device (`"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"`, `"core.arena"` (the pool names of docs/plans/extensibility.md section 11; a key with a dot is written quoted)). Never write them by hand.
