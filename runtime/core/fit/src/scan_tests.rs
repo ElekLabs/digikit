@@ -210,7 +210,7 @@ fn scanned(f: &[u8], device: u32) -> (Option<Refusal>, DkrtScan) {
         f.get(at as usize..at as usize + 4)
             .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
     };
-    let refusal = Refusal::of(word, device, |needs| needs == 0x0015_01);
+    let refusal = Refusal::of(word, device, |needs| needs == 0x0000_1501);
     let mut needs = Needs::default();
     needs.arena = 4096;
     let listing = Listing {
@@ -234,8 +234,8 @@ fn scanned(f: &[u8], device: u32) -> (Option<Refusal>, DkrtScan) {
 #[test]
 fn a_file_of_an_older_runtime_or_another_device_is_not_compatible_and_still_says_what_it_is() {
     for (f, expected) in [
-        (card_file(0x0013_00, None), Refusal::Runtime(0x0013_00)),
-        (card_file(0x0015_01, Some(2)), Refusal::Device),
+        (card_file(0x0000_1300, None), Refusal::Runtime(0x0000_1300)),
+        (card_file(0x0000_1501, Some(2)), Refusal::Device),
     ] {
         let (refusal, e) = scanned(&f, 1);
         assert_eq!(refusal, Some(expected));
@@ -249,7 +249,7 @@ fn a_file_of_an_older_runtime_or_another_device_is_not_compatible_and_still_says
 
 #[test]
 fn a_file_that_loads_is_compatible_and_takes_the_verdict_of_its_needs() {
-    let (refusal, e) = scanned(&card_file(0x0015_01, Some(1)), 1);
+    let (refusal, e) = scanned(&card_file(0x0000_1501, Some(1)), 1);
     assert_eq!(refusal, None);
     assert_eq!(
         e.flags & (SCAN_COMPAT | SCAN_NEED_UNMET),
