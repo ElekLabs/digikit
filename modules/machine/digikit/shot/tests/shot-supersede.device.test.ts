@@ -108,10 +108,10 @@ dn2Tests('DN2 supersede, SMP entry choice and unload during a load', 'shot-super
     const pages = (await pool()).pages - p0.pages;
     expect(pages, 'Q still loads').toBeLessThan(2 * planePages(fixtures.q!.frames));
     expect(await dk.unloadAndWait(stored('digikit/shot'))).toEqual({ result: 0, unloaded: true });
-    expect(await services(), 'the service left with its last user').not.toContain('samples');
+    expect(await services(), 'the service left with its last user').not.toContain('core/services/samples');
     for (const module of ['digikit/shot', 'test/track-select'])
       expect(await dk.loadAndWait(stored(module))).toEqual({ result: 0, unloaded: false });
-    expect(await services(), 'and came back').toContain('samples');
+    expect(await services(), 'and came back').toContain('core/services/samples');
     expect(await api.select(file('t'), 0), 'select T again').toBe(0);
     expect((await settle(0)).state, 'T is loaded').toBe(3);
     const cap = await captureNote(runtime, path.join(artifacts, 'again.wav'), async (clock) => {
