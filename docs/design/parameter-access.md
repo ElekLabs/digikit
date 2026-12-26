@@ -56,15 +56,29 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 ## Who does what
 
 ```text
-module, MIDI, snapshot -> dk_param_* (system package) -> asks each running store
-                                                         machines: values in the sound
-                                                         fx:       values in the kit
+module, MIDI, snapshot -> dk_param_* -> Parameters -> WriteGate: may this be written now?
+                                                  -> Stores: which service owns it?
+                                                       machines: SoundValue, firmware setter
+                                                       fx:       KitValue
+                                                  -> PageRefresh: draw the open page again
 ```
+
+| Owner | One job | Verbs |
+| --- | --- | --- |
+| `Parameters` | carries out one request, start to end | `find`, `next`, `info`, `get`, `set` |
+| `Stores` | the running services that own values | `owner_of`, `each` |
+| `WriteGate` | the rules of `set`: task, held key, barred track. A pure decision | `judge` |
+| `PageRefresh` | one redraw per pass, only for the page on screen | `ask`, `flush` |
+| `ParameterStore` | what a service with values must answer (trait) | `find`, `info`, `place`, `read`, `write` |
+| `SoundValue` (`machines`) | one knob of one track in the sound | `read`, `write` |
+| `KitValue` (`fx`) | one knob of an effect in the kit | `read`, `write` |
+
+`Parameters` knows no service by name. A service knows neither the gate nor the page. `WriteGate` gets facts and gives an answer, so its tests need no fake.
 
 ```rust
 /// What a service that owns parameter values offers. An optional part, like `DspPart`.
 pub trait ParameterStore<C: CoreApi> {
-    /// Where the parameter lives. Copied out while the owner is entered.
+    /// Where the value lives. Copied out while the owner is entered.
     type Place: Copy;
     fn find(&self, id: TargetId) -> Option<Row>;
     fn info(&self, row: Row) -> ParameterInfo;
@@ -73,11 +87,49 @@ pub trait ParameterStore<C: CoreApi> {
     fn read(core: &C, place: Self::Place) -> i32;
     fn write(core: &C, place: Self::Place, value: i32) -> Result<(), Status>;
 }
+
+impl Parameters {
+    pub fn set(&mut self, core: &impl CoreApi, id: TargetId, track: Track, value: i32) -> Result<(), Status> {
+        let store = Stores::running(core).owner_of(id).ok_or(E_NOT_FOUND)?;
+        WriteGate::judge(&Moment::now(core), store.info(id)?, track)?;
+        store.write(core, id, track, value)?;
+        self.refresh.ask(id, track);
+        Ok(())
+    }
+}
 ```
 
-- The package keeps no pointer, range or value. It asks the core for the running stores at each call.
-- The rules above are checked in one place, the package, before a store is asked.
-- A module declares its parameters. It writes no code for this.
+## Files
+
+```text
+runtime/core/abi/src/
+  parameter.rs                  ParameterInfo, Track; the id is TargetId of binding.rs
+  provider/parameter_store.rs   the trait ParameterStore
+
+runtime/core/src/rs/src/package/parameters/      beside package/bindings/
+  mod.rs                        exports only
+  parameters.rs                 Parameters;   parameters/tests.rs
+  stores.rs                     Stores;       stores/tests.rs
+  write_gate.rs                 WriteGate;    write_gate/tests.rs
+  page_refresh.rs               PageRefresh;  page_refresh/tests.rs
+  calls.rs                      the C calls dk_param_*, one line each
+
+services/machines/src/
+  parameter_store.rs            impl ParameterStore for Machines
+  controls/sound_value.rs       SoundValue;   sound_value/tests.rs
+  controls/parameter_access.rs  goes, with the click-only calls
+
+services/fx/src/
+  parameter_store.rs            impl ParameterStore for Fx
+  knobs/kit_value.rs            KitValue;     kit_value/tests.rs
+
+sdk/decl/imports/parameters.toml              the calls, from which the headers are generated
+sdk/include/dk/platform/parameters.h          for module authors
+```
+
+Shared, not copied: the id comes from the bindings, the declared range from the [parameter table](parameter-table.md) reader (`packages/module-tables`), the check of the mode keys from `Fw::mode_key_held`, which `machines` uses for turns today.
+
+A new kind of value, for example filters, adds one `parameter_store.rs` and one `..._value.rs` in its service. Nothing in `package/parameters/` changes.
 
 ## What is left out, on purpose
 
@@ -94,14 +146,19 @@ pub trait ParameterStore<C: CoreApi> {
 
 Apart from these: callbacks the firmware makes without an object get the owner from the runtime (plan 3e, point 6). A change of every service, in a PR of its own.
 
-## Checks
+## Tests
 
-| Level | What |
-| --- | --- |
-| Unit | the rules, over a made-up store: held key, wrong task, missing module, other machine, barred track |
-| Contract | one suite that `machines` and `fx` both run: what is set is read back; the range limits; a refused set writes nothing; after unload the parameter is gone; after a reload the same `dk_param` works |
-| Integration | a real module sets a knob of another, through built files |
-| Device | one test per device: set a knob with its page closed, save the kit, load it, read it back; the open page shows a change |
+Most at the bottom, chosen by convention, no list to keep.
+
+| Level | What | How it is found |
+| --- | --- | --- |
+| Unit | `WriteGate`: every rule as a table of facts and answers. `Stores`, `Parameters`, `PageRefresh` over a made-up store. `SoundValue`, `KitValue` over made-up memory | `<file>/tests.rs` beside the code |
+| Contract, services | one suite for every service that offers a `ParameterStore`: what is set is read back; the range limits; a refused set writes nothing; after unload the parameter is gone; after a reload the same id works; a barred track is refused | by itself: the service suite sees the part in the `service!` call, as for `DspPart` today. It lives in `runtime/core/service-suite/src/service_cases/parameters.rs` |
+| Contract, modules | every parameter a module declares can be found by name, has its declared range and default, and can be set and read back | by folder: each module with a `dk_module_parameters` table |
+| Integration | a real module sets a knob of another one, through built files | `runtime/core` assembly tests |
+| Device | only what the firmware shows: a knob set with its page closed is still there after the kit is saved and loaded, and the open page shows a change | one test per device, `services/machines/tests/parameters/set-value.device.test.ts`; one for an effect on DT2 or DN2 |
+
+The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none.
 
 ## To check before step 1
 
