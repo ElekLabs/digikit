@@ -3015,11 +3015,10 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the resident query of the service's `Query` part and the calls a module makes (sdk/decl)
+            // the calls a module makes (sdk/decl); the service has no query for a resident app
             let mut want: Vec<u32> = builders_of("shortcuts")
                 .into_iter()
                 .map(name_hash)
-                .chain([name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)])
                 .collect();
             want.sort_unstable();
             let mut listed = listed;
