@@ -402,7 +402,8 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`, not built), a
 - The owner passes parts to each other. Parts never import the owner, which removes the loops in 3.3.
 - Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
-- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
+- **Everything is a module: a service never needs another service** (Em, 2026-12-26). Each can be loaded, unloaded and reloaded without the other. What two services share goes through the system: each depends down, never sideways. When the other one is missing, a service does what it can and says what it cannot.
+- **One exception today, to be removed:** `fx` hard-needs `project` since #1524, to keep the knob values of effects per kit in the `.dkp` (`dk_project_part_register`, `_reserve`, `_bytes`, `_splice`). Without `project` no effect loads, and a reload of `project` reloads `fx`. See the step "`fx` without `project`" in section 7. The values stay in the `.dkp`; only the way there changes.
 
 ### 4.7 Device differences
 
@@ -890,6 +891,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 *Proof:* host tests, one device run.
 
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
+
+**`fx` without `project`** (Em, 2026-12-26)
+
+Design: [project parts](../design/project-parts.md). The place where a service registers its part of the project file moves from `project` to the system. `fx` registers there, and `project` carries the parts when it is loaded. The file and its layout stay, so nothing is converted. Before the first feature that saves data in a project (MIDI mappings, snapshots). `service-check` then refuses a service that needs another one.
 
 ### Features: after Phase 3
 
