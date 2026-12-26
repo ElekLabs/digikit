@@ -534,23 +534,23 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 return E_BUSY;
             }
         }
-        let out = match m.take_down_unneeded(order) {
-            Ok(_) => OK,
-            Err(LifecycleError::Busy { .. }) => E_BUSY,
-            Err(e) => code_of(&e),
-        };
-        let mut held = false;
+        // any other failure leaves the service up: the job asks no code
+        let mut again = busy
+            | matches!(
+                m.take_down_unneeded(order),
+                Err(LifecycleError::Busy { .. })
+            );
         for rec in PROVIDER_BASE..REC_CEIL {
             let id = PackageId(rec as u8);
             if self.session.retained(id) {
                 self.session.retry_free(id);
-                held |= self.session.retained(id);
+                again |= self.session.retained(id);
             }
         }
-        if held || busy {
+        if again {
             E_BUSY
         } else {
-            out
+            OK
         }
     }
 
