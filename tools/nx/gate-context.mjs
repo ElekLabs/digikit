@@ -11,7 +11,7 @@ import { indexAt, usesSource } from './port-uses-scan.mjs';
 import { isWide, unionIndex } from './port-uses.mjs';
 import { changedSets } from './device-tables.mjs';
 import { objectsIndex } from './objects-index.mjs';
-import { trackedObjects } from './tracked-objects.mjs';
+import { storedObjects } from './tracked-objects.mjs';
 
 const readIfThere = (path) => {
   try {
@@ -90,7 +90,7 @@ const headHashes = (root) => {
  * when the index or the source hashes cannot be had (said once): a selection never rests on a missing answer. */
 export const changedObjectsAgainst = (root, base, io = {}) => {
   // the core objects the index names; the fixtures' objects keep tracked sidecars, so their changes are file changes
-  const paths = [...trackedObjects(root).keys()].filter((p) => /^(runtime|services)\//.test(p));
+  const paths = storedObjects(root);
   let changed = paths;
   try {
     const index = objectsIndex(root, base);
