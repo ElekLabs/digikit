@@ -402,7 +402,8 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 - The owner passes parts to each other. Parts never import the owner, which removes the loops in 3.3.
 - Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
-- A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
+- **Everything is a module: a service never needs another service** (Em, 2026-12-26). Each can be loaded, unloaded and reloaded without the other. What two services share goes through the system: each depends down, never sideways. When the other one is missing, a service does what it can and says what it cannot.
+- **One exception today, to be removed:** `fx` hard-needs `project` since #1524, to keep the knob values of effects per kit in the `.dkp` (`dk_project_part_register`, `_reserve`, `_bytes`, `_splice`). Without `project` no effect loads, and a reload of `project` reloads `fx`. See the step "`fx` without `project`" in section 7. The values stay in the `.dkp`; only the way there changes.
 
 ### 4.7 Device differences
 
@@ -889,6 +890,17 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 *Proof:* host tests, one device run.
 
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
+
+**`fx` without `project`** (Em, 2026-12-26)
+
+`fx` saves its knob values as settings with project scope, as its sends and routes will be from 2b-2 on. It knows what a value means, settings know where it belongs, and `project` writes the file. After 2b-2, before the first feature that saves data in a project (MIDI mappings, snapshots). Design to Em first, because it touches saved data.
+
+1. Settings tell whoever asks: "the project is about to be saved" and "a project was loaded". Today only `project` knows both moments, and `fx` is called by it.
+2. The values are split into blocks of kits, because one setting holds 1024 bytes and one effect may need 2.3 KB.
+3. A project saved since #1524 is read and keeps its values. Tested with a file of that version.
+4. The record part calls of `project` go, with the hard need. `service-check` then refuses a service that needs another one.
+
+To settle in the design: with no `project` loaded, the save is refused by name and the effects play on (a normal setting would give kit A01 of every project the same values); what happens to turned knobs when `project` is loaded later; whether the other hard needs between modules and services stay as they are (a module needs its service).
 
 ### Features: after Phase 3
 
