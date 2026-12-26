@@ -128,6 +128,56 @@ pub static ALL: Effect = Effect {
     ],
 };
 
+/// The frequency shifter as its module (`digikit/freqshift`) declared it by calls, and its declaration.
+pub static FSHIFT: Effect = Effect {
+    id: "fshift",
+    label: "Freq Shifter",
+    short: "FSH",
+    routes: layout::ROUTE_SEND | layout::ROUTE_MASTER,
+    route_def: layout::ROUTE_SEND,
+    mix: None,
+    knobs: &[
+        knob(
+            "shift",
+            "Freq Shift",
+            "SHIFT",
+            layout::BIPOLAR,
+            [-64.0, 63.0, 0.0],
+        ),
+        knob(
+            "spread",
+            "Stereo Spread",
+            "SPREAD",
+            layout::PERCENT,
+            [0.0, 8.0, 0.0],
+        ),
+        Knob {
+            glyph: false,
+            ..knob(
+                "drift",
+                "Drift Depth",
+                "DRIFT",
+                layout::PERCENT,
+                [0.0, 4.0, 0.0],
+            )
+        },
+        knob(
+            "rate",
+            "Drift Rate",
+            "RATE",
+            layout::PERCENT,
+            [0.03125, 0.125, 0.0625],
+        ),
+        knob(
+            "feedback",
+            "Feedback",
+            "FDBK",
+            layout::PERCENT,
+            [0.0, 0.8, 0.0],
+        ),
+    ],
+};
+
 fn glyph_at(k: usize) -> u32 {
     GLYPHS + 2 * k as u32
 }
@@ -227,6 +277,12 @@ pub fn ascend_calls(i: &mut Init) {
 }
 pub fn ascend_entries(i: &mut Init) {
     by_entry(i, &ASCEND);
+}
+pub fn fshift_calls(i: &mut Init) {
+    by_calls(i, &FSHIFT);
+}
+pub fn fshift_entries(i: &mut Init) {
+    by_entry(i, &FSHIFT);
 }
 pub fn all_calls(i: &mut Init) {
     by_calls(i, &ALL);

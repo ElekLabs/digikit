@@ -112,6 +112,12 @@ fn ascend_gives_the_same_words_from_its_entries_as_from_its_calls() {
 }
 
 #[test]
+fn freqshift_gives_the_same_words_from_its_entries_as_from_its_calls() {
+    same(DT2.id, image_dt2, fshift_calls, fshift_entries);
+    same(DN2.id, image_dn2, fshift_calls, fshift_entries);
+}
+
+#[test]
 fn an_effect_that_declares_everything_gives_the_same_words_from_its_entries_as_from_its_calls() {
     same(DT2.id, image_dt2, all_calls, all_entries);
     same(DN2.id, image_dn2, all_calls, all_entries);
