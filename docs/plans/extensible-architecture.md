@@ -331,6 +331,13 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
 
+**Services that stay small** (Em, 2026-12-26). A module should bring only the code it needs. A service is the *contract* a module uses; what is behind it can be moved or split without the module noticing.
+
+- **Shared work goes down into the system, once.** Two services that do the same job are the sign. Reading a module's tables was the first case: linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file, so the system reads them once. Reading and setting parameters (3e) is the second. **Drawing a module's page is the third, not built:** `machines` and `fx` each have their own.
+- **A service that does two unrelated jobs is split,** but only when the parts share no state, different modules want different parts, and the unused part is large. Parts never need each other sideways.
+- **A module file should name the calls it needs, not the service file that has them today.** In the source that is so already: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so a split means rebuilding every module. Design to Em, for the same SDK break as the end of the builder calls.
+- **Measure first:** for each module, what it brings and how much of that it uses. The review at the end of Phase 3 looks at `machines` (126 KB on the Digitakt II), `project` (96 KB) and `fx` (92 KB) with that table.
+
 ### 4.6 The standard service
 
 The layout, the template, the checker and the shared tests are designed in [the standard service](../design/service-standard.md).
