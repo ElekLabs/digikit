@@ -419,6 +419,29 @@ fn shot_tables() -> MadeModule {
     MadeModule::new(&[shot], &p, &[controls, wave])
 }
 
+// ---- test/sine -----------------------------------------------------------------------------------------------------------------
+
+fn sine_calls() -> Box<Build> {
+    let mut b = collection();
+    let m = machine(&mut b, 0, "Sine", "SIN");
+    let p = page(&mut b, m, "Sine", "SINE");
+    param(&mut b, p, "Level", "LEVEL", 127);
+    b
+}
+
+fn sine_tables() -> MadeModule {
+    let sine = Machine {
+        id: "sine",
+        label: "Sine",
+        short: "SIN",
+    };
+    MadeModule::new(
+        &[sine],
+        &[knob("sine", "level", "Level", "LEVEL", 127)],
+        &[],
+    )
+}
+
 // ---- the comparisons ----------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -439,13 +462,11 @@ fn shot_has_the_rows_of_its_builder_calls_on_every_device() {
     }
 }
 
-/// The one accepted difference (Em): the tab of the knob page of `pluck` on the Digitone II reads the machine's short name, "PLK", where the calls wrote "PLUCK".
-#[test]
-fn pluck_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() {
-    let tables = pluck_tables();
-    let (new, old) = (declared(&tables), pluck_calls());
+/// The one accepted difference (Em): the tab of the knob page on the Digitone II reads the machine's short name, where the calls wrote a tab of their own.
+fn same_but_for_the_tab(tables: &MadeModule, calls: &Build, tab: &[(&[u8; 4], &[u8; 4])]) {
+    let new = declared(tables);
     for (name, p) in &DEVICES {
-        let (new, mut old) = (rows(&new, p), rows(&old, p));
+        let (new, mut old) = (rows(&new, p), rows(calls, p));
         if p.pages {
             let differ: Vec<(u32, u32)> = old
                 .records
@@ -455,15 +476,26 @@ fn pluck_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() 
                 .map(|(a, b)| (*a, *b))
                 .collect();
             let word = |t: &[u8; 4]| u32::from_be_bytes(*t);
-            assert_eq!(
-                differ,
-                [(word(b"PLUC"), word(b"PLK\0")), (word(b"K\0\0\0"), 0),],
-                "{name}"
-            );
+            let expected: Vec<(u32, u32)> = tab.iter().map(|(a, b)| (word(a), word(b))).collect();
+            assert_eq!(differ, expected, "{name}");
             old.records = new.records.clone();
         }
         assert_eq!(new, old, "{name}");
     }
+}
+
+/// `pluck`: "PLK" for "PLUCK".
+#[test]
+fn pluck_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() {
+    let tab = [(b"PLUC", b"PLK\0"), (b"K\0\0\0", b"\0\0\0\0")];
+    same_but_for_the_tab(&pluck_tables(), &pluck_calls(), &tab);
+}
+
+/// The fixture `test/sine`: "SIN" for "SINE".
+#[test]
+fn sine_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() {
+    let tab = [(b"SINE", b"SIN\0")];
+    same_but_for_the_tab(&sine_tables(), &sine_calls(), &tab);
 }
 
 #[test]

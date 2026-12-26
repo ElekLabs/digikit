@@ -1,22 +1,50 @@
-/* The machine of digikit/pluck, declared by builder calls in init: one machine `pluck` with four parameters. The DSP reads the words in
-   this order: DECAY, PICK, BRIGHT, COLOR (src/dsp/pluck.s); its symbols are _pk_render, _pk_note_on and _pk_desc (`dsp = "pk"` in module.toml). */
+/* The machine of digikit/pluck, declared by tables: one machine `pluck` with four parameters. The DSP reads the words in the order of
+   the parameters: DECAY, PICK, BRIGHT, COLOR (src/dsp/pluck.s); its symbols are _pk_render, _pk_note_on and _pk_desc (`dsp = "pk"` in
+   module.toml). */
 #include <dk/core/module.h>
+#include <dk/platform/declaration.h>
 #include <dk_glyphs.h>
-#include "module_ids.h"
 
-static int32_t init(dk_module_ctx *ctx)
-{
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_PLUCK, "Pluck", "PLK");
-    dk_page *p = dk_machine_add_page(m, "Pluck", "PLUCK");
-    dk_param *decay = dk_machine_page_add_param(p, "Decay", "DECAY", 64);
-    dk_machine_param_set_glyph(decay, &dk_glyph_env_decay);
-    dk_param *pick = dk_machine_page_add_param(p, "Pick position", "PICK", 32);
-    dk_machine_param_set_glyph(pick, &dk_glyph_voice_pick);
-    dk_param *bright = dk_machine_page_add_param(p, "Brightness", "BRIGHT", 80);
-    dk_machine_param_set_glyph(bright, &dk_glyph_tone_bright);
-    dk_param *color = dk_machine_page_add_param(p, "Excitation colour", "COLOR", 40);
-    dk_machine_param_set_glyph(color, &dk_glyph_tone_softness);
-    return DK_OK;
-}
+const dk_module_def dk_module = {0};
 
-const dk_module_def dk_module = {.init = init};
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "pluck", .label = "Pluck", .short_label = "PLK"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "decay",
+     .unit = "pluck",
+     .label = "Decay",
+     .short_label = "DECAY",
+     .glyph = &dk_glyph_env_decay,
+     .max = 127 << 8,
+     .def = 64 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "pick",
+     .unit = "pluck",
+     .label = "Pick position",
+     .short_label = "PICK",
+     .glyph = &dk_glyph_voice_pick,
+     .max = 127 << 8,
+     .def = 32 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "bright",
+     .unit = "pluck",
+     .label = "Brightness",
+     .short_label = "BRIGHT",
+     .glyph = &dk_glyph_tone_bright,
+     .max = 127 << 8,
+     .def = 80 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "color",
+     .unit = "pluck",
+     .label = "Excitation colour",
+     .short_label = "COLOR",
+     .glyph = &dk_glyph_tone_softness,
+     .max = 127 << 8,
+     .def = 40 << 8},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];
