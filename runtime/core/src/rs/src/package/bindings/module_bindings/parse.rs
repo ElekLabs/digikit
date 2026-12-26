@@ -53,11 +53,10 @@ impl Declared {
         };
         Table::read(memory, first, count_at, self.limit, least).map_err(|fault| {
             refused(match fault {
-                TableFault::Count(_) | TableFault::Size(_) | TableFault::NotWhole => {
-                    Reason::NotWhole
-                }
                 TableFault::OverLimit(_) => Reason::OverLimit,
                 TableFault::Refused(()) => Reason::BadStride,
+                // the count or the first size does not read, or the entries leave the image
+                _ => Reason::NotWhole,
             })
         })
     }
