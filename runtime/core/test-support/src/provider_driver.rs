@@ -11,12 +11,12 @@ use core::ops::Range;
 use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{
-    Command, CommandV1, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads,
-    PayloadsV1, Provider, ProviderHandle, ProviderRow, Query, QueryV1, Records, RecordsV2, State,
-    StateV1, Status, TickV1, Ticker, COMMAND_NEWEST, DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST,
-    PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS, PART_QUERY, PART_RECORDS,
-    PART_STATE, PART_TICK, PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST,
-    TICK_NEWEST,
+    Command, CommandV1, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, ParameterStore,
+    ParameterStoreV1, PartRef, Payloads, PayloadsV1, Provider, ProviderHandle, ProviderRow, Query,
+    QueryV1, Records, RecordsV2, State, StateV1, Status, TickV1, Ticker, COMMAND_NEWEST,
+    DESCRIBE_NEWEST, DSP_NEWEST, LIFECYCLE_NEWEST, PARAMETERS_NEWEST, PART_COMMAND, PART_DESCRIBE,
+    PART_DSP, PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_QUERY, PART_RECORDS, PART_STATE,
+    PART_TICK, PAYLOADS_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
 };
 use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::service::{
@@ -156,6 +156,19 @@ impl<P: Provider<FakeCore> + 'static> RowBuilder<P> {
         self
     }
 
+    /// Adopt the parameter store part.
+    pub fn parameters(mut self) -> Self
+    where
+        P: ParameterStore<FakeCore>,
+    {
+        self.parts.push(PartRef::new(
+            PART_PARAMETERS,
+            PARAMETERS_NEWEST,
+            leak(ParameterStoreV1::of::<P, FakeCore>()),
+        ));
+        self
+    }
+
     /// Adopt the state part.
     pub fn state(mut self) -> Self
     where
@@ -207,6 +220,11 @@ pub struct Started {
 }
 
 impl Started {
+    /// The row resolved for the instance: what the runtime keeps of the service.
+    pub fn handle(&self) -> ProviderHandle {
+        self.handle
+    }
+
     /// The device addresses of the owner object, as `core`'s map placed it at the start.
     pub(crate) fn owner_range(&self, core: &FakeCore) -> Range<u32> {
         core.addresses()

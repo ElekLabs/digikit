@@ -5,10 +5,11 @@
 //! row never has a part its owner lacks, because `service!` needs the trait) the call is the one that says so. Which parts to adopt is read from the row.
 use core::marker::PhantomData;
 use dkrt_abi::provider::{
-    check, Describe, DspPart, PartLookup, Payloads, Provider, ProviderRow, Query, Records, State,
-    Ticker, DESCRIBE_NEWEST, DSP_NEWEST, PART_DESCRIBE, PART_DSP, PART_PAYLOADS, PART_PROCESSOR,
-    PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK, PAYLOADS_NEWEST, PROCESSOR_NEWEST,
-    QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST, TICK_NEWEST,
+    check, Describe, DspPart, ParameterStore, PartLookup, Payloads, Provider, ProviderRow, Query,
+    Records, State, Ticker, DESCRIBE_NEWEST, DSP_NEWEST, PARAMETERS_NEWEST, PART_DESCRIBE,
+    PART_DSP, PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE,
+    PART_TICK, PAYLOADS_NEWEST, PROCESSOR_NEWEST, QUERY_NEWEST, RECORDS_NEWEST, STATE_NEWEST,
+    TICK_NEWEST,
 };
 use dkrt_test_support::FakeCore;
 use dkrt_test_support::RowBuilder;
@@ -69,6 +70,10 @@ impl RowParts {
         self.has(PART_STATE, STATE_NEWEST)
     }
 
+    pub fn parameters(&self) -> bool {
+        self.has(PART_PARAMETERS, PARAMETERS_NEWEST)
+    }
+
     /// The row has a part the suite has no driver for.
     pub fn unknown(&self) -> bool {
         self.has(PART_PROCESSOR, PROCESSOR_NEWEST)
@@ -107,6 +112,14 @@ part!(AdoptPayloads, LackPayloads, payloads, Payloads, (), |b| b
     .payloads());
 part!(AdoptDescribe, LackDescribe, describe, Describe, (), |b| b
     .describe());
+part!(
+    AdoptParameters,
+    LackParameters,
+    parameters,
+    ParameterStore,
+    (),
+    |b| b.parameters()
+);
 part!(AdoptState, LackState, state, State, (), |b| b.state());
 
 /// The row builder of the owner type `$p` with the parts `$row` (a `RowParts`) has, and the record kinds `$kinds`. A macro because the probes are looked up on the concrete type.
@@ -139,6 +152,9 @@ macro_rules! __dk_adopt_parts {
         }
         if row.describe() {
             b = (&probe).describe(b);
+        }
+        if row.parameters() {
+            b = (&probe).parameters(b);
         }
         if row.state() {
             b = (&probe).state(b);

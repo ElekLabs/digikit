@@ -2,18 +2,20 @@ use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
 use super::{callback_status, Step};
 use super::{
-    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
-    PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
+    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PARAMETERS,
+    PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
 };
+use crate::binding::TargetId;
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
+use crate::parameter::{ParameterInfo, Row, RowCode, Track};
 use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
 use core::ops::Range;
 use dkrt_sdk::fault::DIAG_WORDS;
-use dkrt_sdk::{E_FORMAT, E_NO_DSP, E_SVC_ABI, OK};
+use dkrt_sdk::{E_FORMAT, E_MISSING, E_NOT_FOUND, E_NO_DSP, E_SVC_ABI, OK};
 
 /// A service row the core read from a file, resolved against the part versions it knows, with the instance its functions work on: what the core keeps for one loaded
 /// provider and calls through. A part the service did not adopt answers with its default (accept, nothing). The pointers stay valid from link until the package is freed: the owner of the handle drops it first.
@@ -33,6 +35,7 @@ pub struct ProviderHandle {
     describe: *const DescribeV1,
     state: *const StateV1,
     payloads: *const PayloadsV1,
+    parameters: *const ParameterStoreV1,
 }
 
 /// The table of a part that is inside `extent` and aligned, or the refusal.
@@ -68,6 +71,7 @@ impl ProviderHandle {
         describe: core::ptr::null(),
         state: core::ptr::null(),
         payloads: core::ptr::null(),
+        parameters: core::ptr::null(),
     };
 
     /// Resolve `row` (read from a package that lies in `extent`) for `instance`. `E_FORMAT` for a row, a table or a record kinds array outside `extent` or a null instance, `E_SVC_ABI` for a
@@ -127,6 +131,7 @@ impl ProviderHandle {
             describe: table_of(row.part(PART_DESCRIBE, DESCRIBE_NEWEST), &extent)?,
             state: table_of(row.part(PART_STATE, STATE_NEWEST), &extent)?,
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
+            parameters: table_of(row.part(PART_PARAMETERS, PARAMETERS_NEWEST), &extent)?,
         })
     }
 
@@ -502,6 +507,60 @@ impl ProviderHandle {
             // a refusal of retire is not a status the walk can act on: it asks again, as for a busy owner
             Some(t) => Step::of_code((t.retire)(self.instance, core, who)).unwrap_or(Step::Pending),
             None => Step::Done,
+        }
+    }
+
+    // ---- the parameter store part
+
+    /// Does the service own parameters?
+    pub fn has_parameters(&self) -> bool {
+        !self.parameters.is_null()
+    }
+    /// `ParameterStore::find`: `None` when the service has no such parameter, or no part.
+    pub unsafe fn parameter_find(&self, id: TargetId) -> Result<Option<Row>, Status> {
+        let Some(t) = self.parameters.as_ref() else {
+            return Ok(None);
+        };
+        let mut row = 0;
+        match (t.find)(self.instance, id.module.0, id.item.0, &mut row) {
+            OK => Ok(Some(Row(row))),
+            E_NOT_FOUND => Ok(None),
+            status => Err(status),
+        }
+    }
+    /// `ParameterStore::id_at`: `None` past the last, or without the part.
+    pub unsafe fn parameter_id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
+        let Some(t) = self.parameters.as_ref() else {
+            return Ok(None);
+        };
+        let mut id = TargetId::new(0, 0);
+        match (t.id_at)(self.instance, index, &mut id) {
+            OK => Ok(Some(id)),
+            E_NOT_FOUND => Ok(None),
+            status => Err(status),
+        }
+    }
+    /// `ParameterStore::info`.
+    pub unsafe fn parameter_info(&self, row: Row) -> Result<ParameterInfo, Status> {
+        let t = self.parameters.as_ref().ok_or(E_MISSING)?;
+        let mut info = ParameterInfo::EMPTY;
+        match (t.info)(self.instance, row.0, &mut info) {
+            OK => Ok(info),
+            status => Err(status),
+        }
+    }
+    /// `ParameterStore::row_code`.
+    pub unsafe fn parameter_row_code(
+        &self,
+        core: *const c_void,
+        row: Row,
+        track: Track,
+    ) -> Result<RowCode, Status> {
+        let t = self.parameters.as_ref().ok_or(E_MISSING)?;
+        let mut code = 0;
+        match (t.row_code)(self.instance, core, row.0, track.0, &mut code) {
+            OK => Ok(RowCode(code)),
+            status => Err(status),
         }
     }
 
