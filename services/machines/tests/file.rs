@@ -6,6 +6,7 @@ use core::ptr::{null, null_mut};
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
+use dkrt_svc_machines::controls::click_queue::ClickAction;
 use dkrt_svc_machines::controls::parameter_access::E_STATE;
 use dkrt_svc_machines::native_page::source_pages::SourcePages;
 use dkrt_svc_machines::published;
@@ -31,6 +32,15 @@ use file::{dk_svc_start, dk_svc_stop};
 use dkrt_service_suite::core_imports as stubs;
 
 use dkrt_test_support::address_map::AddressMap;
+
+/// An action at the address `callback` of a module nobody loaded: these tests take the click and run a closure in its place.
+fn action(callback: u32) -> Option<ClickAction> {
+    Some(ClickAction {
+        module: dkrt_abi::module_callback::ModuleInstance::NONE,
+        callback,
+        arg: 0,
+    })
+}
 
 /// The owner started in the cell, ended when the guard goes, also when the test fails.
 /// The firmware key id of encoder 0 (`ENC1`) in these tests.
@@ -305,7 +315,9 @@ fn a_click_maps_to_the_module_code_when_the_page_enters_the_owner() {
     let _t = dkrt_test_support::contract::locked();
     let _o = Started::new();
     // the stub image has no registry: the first parameter code is u32::MAX, so code 1 is action slot 2
-    DK_SVC_OWNER.with(|m| m.clicks().set(2, 0x4000)).unwrap();
+    DK_SVC_OWNER
+        .with(|m| m.clicks().set(2, action(0x4000)))
+        .unwrap();
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let ev = |flags: u32| [0u32, 0, 0, ENC1_ID + 1, flags, 0];
@@ -334,7 +346,7 @@ fn own_rows(owner: u32) {
 fn open_flow() {
     own_rows(2);
     DK_SVC_OWNER
-        .with(|m| m.clicks().set(2, 0x4000))
+        .with(|m| m.clicks().set(2, action(0x4000)))
         .expect("an owner");
     let page = ReentrantFw::new();
     page.track.set(4);
@@ -432,7 +444,7 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     DK_SVC_OWNER
         .with(|m| {
             own_rows(3);
-            m.clicks().set(2, 0x4000);
+            m.clicks().set(2, action(0x4000));
         })
         .unwrap();
     let fw = ReentrantFw::new();
@@ -575,7 +587,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
         DK_SVC_OWNER
             .with(|m| {
                 own_rows(3);
-                m.clicks().set(2, 0x4000);
+                m.clicks().set(2, action(0x4000));
             })
             .unwrap();
         queue();
@@ -586,7 +598,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
         DK_SVC_OWNER
             .with(|m| {
                 if clear_action {
-                    m.clicks().set(2, 0);
+                    m.clicks().set(2, None);
                 } else {
                     own_rows(0);
                 }

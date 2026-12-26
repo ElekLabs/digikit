@@ -114,7 +114,7 @@ Decided with Em, 2026-12-26, against the first form of steps 5 and 6:
 ### 4.1 Page calls through the core (step 6, built)
 
 - **Entry:** `CoreApi::call_module_args(owner, generation, f, args)` (`dkc_call_module_args`) is `call_module` for a callback of two or three words. The system package enters it through `call_module` with a trampoline, so the resident core is unchanged and needs no flash.
-- **Record:** a page in the table keeps its module's owner and load generation (`native_page/page_module.rs`); `native_page/module_content.rs` makes both calls, `draw` and `input`.
+- **Record:** a page in the table keeps its module's owner and load generation (`ModuleInstance`, runtime/core/abi/src/module_callback.rs), as each parameter row's click action does; `native_page/module_content.rs` makes both calls, `draw` and `input`.
 - **Gone module:** the core refuses the call, the draw hook answers "stock" and the turn goes to the stock edit. An unload still removes the pages first.
 - **What a page callback gains:** it runs with its module as the running source, so its log lines and a fault carry the module's name, and calls that need a running module are answered.
 - **Cost:** one redraw of the `test/native-page` page on DN2 1.12 (emulator, PC probe from the entry of `dks_native_draw` to its return) takes 99,153 instructions before and 98,913 after (median): no visible cost, so no exception. `machines.dks` grows by 240 bytes on DN2 and the system package by 228.

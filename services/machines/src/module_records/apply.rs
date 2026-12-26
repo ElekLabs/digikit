@@ -2,7 +2,7 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
-use crate::controls::click_queue::ClickQueue;
+use crate::controls::click_queue::{ClickAction, ClickQueue};
 use crate::controls::knob_turns::KnobTurns;
 use crate::module_records::parking::Parking;
 use crate::module_records::row_lowering;
@@ -15,6 +15,7 @@ use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION,
@@ -183,10 +184,13 @@ impl Applied {
         let mut ai = 0usize;
         for body in consumer.records(SERVICE_ACTION, KIND_ACTION) {
             let b = body.as_ptr();
-            slots.set(rows[rd32(b) as usize], base + rd32(b.add(4)));
-            if let Some(&arg) = args.and_then(|a| a.click.get(ai)) {
-                slots.set_arg(rows[rd32(b) as usize], arg);
-            }
+            let arg = args.and_then(|a| a.click.get(ai).copied()).unwrap_or(0);
+            let action = ClickAction {
+                module: ModuleInstance::of(core, owner),
+                callback: base + rd32(b.add(4)),
+                arg,
+            };
+            slots.set(rows[rd32(b) as usize], Some(action));
             ai += 1;
         }
         // pages (on a device whose machine pages register before their machine): the machine is published below, so they sit unused until then

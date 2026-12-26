@@ -1,7 +1,7 @@
 //! `machines` service, slots and hooks: the machine page's key and turn slots and the encoder click on it (docs/design/machine-page-click.md).
 //!
-//! A machine module declares `DK_PARAM_ACTION(machine, word, fn)`. The packer lowers it to an ACTION record of the `register` table; `registry::apply`
-//! stores the callback's address per parameter row (`set`). Two hooks at the entry of the machine page's key handler and turn handler
+//! A machine module gives a parameter a click action (`dk_machine_param_on_click`, or `on_click` of its parameter table). It becomes an ACTION record of
+//! the `register` section; `apply` keeps the action per parameter row (`set`). Two hooks at the entry of the machine page's key handler and turn handler
 //! (`dkrt_pagekey_hook`, `dkrt_pageturn_hook`, src/cf/tramp.s) call `dkrt_page_key` and `dkrt_page_turn` (`handlers.rs` of the runtime crate), which call
 //! `page_key` and `page_turn` here with the runtime's core and firmware page.
 //! Ordinary PARAM turns and all keys continue through the stock handler. An opt-in native page's LOCAL/unused turn returns one to consume it.
@@ -9,12 +9,13 @@
 //! A click is a press of an encoder's key (codes 0x29 to 0x30) and its release with no turn in between. Press and turn is the stock coarse step
 //! and never a click. The parameter under the encoder comes from the page itself (vtable slot 47 of the view, the call the stock list-opener
 //! uses): the dispatch is by parameter row, so it does not depend on the device's knob layout. The callback runs from the UI loop pass
-//! that follows the release (`tick`), in the UI task, with the track number: `void fn(u32 track)`.
+//! that follows the release (`tick`), in the UI task, through the core as the module: `void fn(void *arg, u32 track)`.
 //!
 //! Without any action or native page, the hooks return after their armed checks.
 use super::parameter_access::{self, Ctx, Held};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_sdk::limits;
 
 mod action;
@@ -36,30 +37,35 @@ pub struct Pending {
     pub view: usize,
     pub code: u32,
 }
+/// The action of one parameter row: a module's `dk_param_click_fn`, `void fn(void *arg, u32 track)`, the argument it was registered with and the module whose code it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClickAction {
+    pub module: ModuleInstance,
+    /// The address of the function (never 0).
+    pub callback: u32,
+    pub arg: u32,
+}
+
 /// A click taken from the queue (`ClickQueue::take_click`): what the file runs outside the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Click {
-    callback: u32,
+    action: ClickAction,
     track: u32,
-    arg: Option<u32>,
 }
 
 impl Click {
-    /// Call the module's action: `void fn(u32 track)`, or `void fn(u32 arg, u32 track)` for a row registered with an argument.
+    /// Call the module's action through the core, as that module: nothing runs when the module is gone.
     ///
     /// # Safety
-    /// The callback is code of a loaded module: taken in the same UI pass, so `detach` has not dropped its image. Run it outside the owner.
-    pub unsafe fn run(self) {
-        match self.arg {
-            Some(arg) => {
-                let call: unsafe extern "C" fn(u32, u32) = dkrt_abi::dev_fn!(self.callback);
-                call(arg, self.track);
-            }
-            None => {
-                let call: unsafe extern "C" fn(u32) = dkrt_abi::dev_fn!(self.callback);
-                call(self.track);
-            }
-        }
+    /// Task context only. Run it outside the owner.
+    pub unsafe fn run<C: CoreApi>(self, core: &C) {
+        let word = |v: u32| core::ptr::without_provenance::<u8>(v as usize);
+        let ClickAction {
+            module,
+            callback,
+            arg,
+        } = self.action;
+        module.call_args(core, word(callback).cast(), &[word(arg), word(self.track)]);
     }
 }
 
@@ -74,9 +80,10 @@ const NO_CLICK: Pending = Pending {
 /// `param_get` and `param_set` may serve.
 pub struct ClickQueue {
     det: Detector,
+    /// The address of each row's action (0: none): what a click is matched against.
     actions: [u32; limits::PARAM_ROWS],
-    /// The `arg` of an action registered through `dk_machine_param_on_click` : such a callback is `void fn(void *arg, u32 track)`.
-    args: [(bool, u32); limits::PARAM_ROWS],
+    /// The module and the argument of each row's action.
+    calls: [(ModuleInstance, u32); limits::PARAM_ROWS],
     /// The number of parameter rows that have an action: 0 keeps both hooks at one test.
     armed: u32,
     pending: Pending,
@@ -95,7 +102,7 @@ impl ClickQueue {
         ClickQueue {
             det: Detector::new(),
             actions: [0; limits::PARAM_ROWS],
-            args: [(false, 0); limits::PARAM_ROWS],
+            calls: [(ModuleInstance::NONE, 0); limits::PARAM_ROWS],
             armed: 0,
             pending: NO_CLICK,
             held: Held::new(),
@@ -119,14 +126,15 @@ impl ClickQueue {
         self.det.first()
     }
 
-    /// Set (`addr` != 0) or clear (0) the action of parameter row `k` (a row of core/rows). Called by `apply` and `remove`.
-    pub fn set(&mut self, k: usize, addr: u32) {
+    /// Set or clear (`None`) the action of parameter row `k` (a row of core/rows). Called by `apply` and `remove`.
+    pub fn set(&mut self, k: usize, action: Option<ClickAction>) {
         if k >= limits::PARAM_ROWS {
             return;
         }
         let old = self.actions[k];
+        let addr = action.map_or(0, |a| a.callback);
         self.actions[k] = addr;
-        self.args[k] = (false, 0);
+        self.calls[k] = action.map_or((ModuleInstance::NONE, 0), |a| (a.module, a.arg));
         let mut n = 0;
         let mut i = 0;
         while i < limits::PARAM_ROWS {
@@ -143,13 +151,6 @@ impl ClickQueue {
                 self.pending = NO_CLICK;
             }
             self.held.input(); // the module that owns the flow is going away
-        }
-    }
-
-    /// Give the action of parameter row `k` an argument (the callback is then called `fn(arg, track)`).
-    pub fn set_arg(&mut self, k: usize, arg: u32) {
-        if k < limits::PARAM_ROWS {
-            self.args[k] = (true, arg);
         }
     }
 
@@ -214,13 +215,15 @@ impl ClickQueue {
         self.pending = NO_CLICK;
         let ctx = click_context(core, owners, &p)?;
         self.held.begin(ctx);
-        let (with_arg, arg) = self.args[(p.code.wrapping_sub(crate::registry::param_first(core)))
-            as usize
-            % limits::PARAM_ROWS];
+        let k = p.code.wrapping_sub(crate::registry::param_first(core)) as usize;
+        let (module, arg) = *self.calls.get(k)?;
         Some(Click {
-            callback: p.callback,
+            action: ClickAction {
+                module,
+                callback: p.callback,
+                arg,
+            },
             track: p.track,
-            arg: with_arg.then_some(arg),
         })
     }
 

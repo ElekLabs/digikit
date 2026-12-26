@@ -1,5 +1,5 @@
 //! `ModuleContent`: a module's callbacks as the content of its page: `draw(arg, canvas, state)` and `input(arg, event, state)`, or without `arg` for a page that has none. Each
-//! call goes through the core as the page's module (`PageModule`).
+//! call goes through the core as the page's module (`ModuleInstance`).
 use super::canvas::Canvas;
 use super::canvas_c::CCanvas;
 use super::input_event::{InputEvent, INPUT_EVENT_BYTES};
@@ -36,7 +36,7 @@ impl<'a, C: CoreApi> ModuleContent<'a, C> {
         let all = [word(page.arg().unwrap_or(0)), first, second];
         let args = &all[usize::from(page.arg().is_none())..];
         // SAFETY: the callbacks of a registered page are code of its module with these forms (`dk_machine_page_set_canvas`, `dk_machine_add_page`)
-        unsafe { page.module().call(self.core, word(f).cast(), args) }
+        unsafe { page.module().call_args(self.core, word(f).cast(), args) }
     }
 }
 

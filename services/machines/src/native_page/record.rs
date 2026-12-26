@@ -3,9 +3,10 @@
 //! Body layout (the record without its kind and length words; every field a big endian word unless noted): `OFF_VERSION`, `OFF_TYPE` (the machine's type), `OFF_DRAW` and `OFF_INPUT` (offsets of
 //! the callbacks in the module image), `OFF_TITLE` (`TITLE_LEN` bytes, NUL terminated), then v1: the bindings from `OFF_BINDINGS_V1`; v2: `OFF_PAGE` (0 or 1), `OFF_FLAGS`, the bindings from `OFF_BINDINGS_V2`.
 //! A binding is `BINDING_BYTES` long: kind (0 absent, 1 PARAM, 2 LOCAL), value, encoder position.
-use super::{PageModule, PageTable, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
+use super::{PageTable, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_sdk::*;
 
 pub const KIND: u32 = records::KIND_NATIVE_PAGE;
@@ -172,7 +173,7 @@ pub unsafe fn apply<C: CoreApi>(
         words,
         arg.unwrap_or(0),
         arg.is_some(),
-        PageModule::of(core, owner),
+        ModuleInstance::of(core, owner),
     );
     match result {
         Ok(()) => OK,
