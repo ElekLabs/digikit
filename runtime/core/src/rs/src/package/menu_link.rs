@@ -140,4 +140,10 @@ pub(crate) unsafe fn menu_set_chords(
     status
 }
 
-dkrt_menu_list::export_c_api!(alloc: arena_alloc, free: arena_free, set_chords: menu_set_chords);
+dkrt_menu_list::export_c_api!(
+    alloc: arena_alloc,
+    free: arena_free,
+    set_chords: menu_set_chords,
+    selection: crate::package::menu::selection,
+    run: crate::package::menu::apply_run
+);

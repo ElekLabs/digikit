@@ -2,9 +2,8 @@
 // prepared before its first boot (`firmware/card-plan.ts`): a store path the card cannot hold, and the services, port file and refusals of the modules.
 import type { HeaderReader } from './header-reader.ts';
 import {
-  readNeeds,
+  moduleFacts,
   resolveServices,
-  tableProblem,
   type ResolvedServices,
   type RuntimeIdentity,
   type ServiceRefusal,
@@ -24,10 +23,7 @@ export function resolveModules(
   identity: RuntimeIdentity,
 ): ResolvedServices {
   return resolveServices(
-    ids.map((id) => {
-      const { bytes } = by.get(id)!;
-      return { id, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) };
-    }),
+    ids.map((id) => moduleFacts(reader, id, by.get(id)!.bytes)),
     deps.services,
     identity,
     deps.runtimeServices,

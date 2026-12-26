@@ -44,11 +44,12 @@ static void toggle_frame(const dk_canvas *c, uint32_t n)
     dk_track_cell cells[TOGGLE_PAGE_CELLS];
     dk_paging paging = {0, TOGGLE_PAGES};
     dk_track_grid screen = {
-        "COMPRESSOR ROUTING", "SELECT TRACKS:", cells, TOGGLE_PAGE_CELLS, 0, 0, &paging};
+        "COMPRESSOR ROUTING", "SELECT TRACKS:", cells, TOGGLE_PAGE_CELLS, 0, 0, &paging, 0};
     dk_story_script_play(&toggle_script, n, 0, 0, &state);
     paging.page = state.page;
     for (uint32_t k = 0; k < TOGGLE_PAGE_CELLS; k++) {
         cells[k].label = 0;
+        cells[k].mark = 0;
         cells[k].state = state.value[k] ? DK_TRACK_CELL_ON : DK_TRACK_CELL_OFF;
     }
     if (state.page > 0) {

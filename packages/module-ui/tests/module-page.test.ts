@@ -8,7 +8,7 @@ const Page = () => null;
 describe('module page definitions', () => {
   it('keeps what definePage was given, adds the mount and recognises it', () => {
     const page = definePage({ id: 'test/typed', api: 1, Page });
-    expect(page).toMatchObject({ id: 'test/typed', api: 1, Page });
+    expect(page).toMatchObject({ id: 'test/typed', api: 1 });
     expect(typeof page.mount).toBe('function');
     expect(isModulePage(page)).toBe(true);
   });

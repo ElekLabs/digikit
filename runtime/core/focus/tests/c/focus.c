@@ -28,6 +28,8 @@ static void page_cell(void *arg, uint32_t index, dk_cell *out)
 }
 
 static const dk_input_event turn_a = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 1};
+static const dk_input_event wake_a = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 8};
+static const dk_input_event step_a = {.kind = DK_INPUT_ENCODER, .control = 0, .delta = 6};
 static const dk_input_event right_down = {
     .kind = DK_INPUT_KEY, .control = DK_KEY_RIGHT, .flags = DK_INPUT_FLAG_DOWN};
 static const dk_input_event page_down = {
@@ -53,7 +55,7 @@ int focus_c_run(void)
     memset(&slot, 0, sizeof slot);
     p.count = 6;
     for (uint32_t i = 0; i < 6; i++)
-        p.cell[i] = (dk_cell){.min = 0, .max = 15, .value = (int32_t)i, .feel = DK_FEEL_DETENT};
+        p.cell[i] = (dk_cell){.min = 0, .max = 15, .value = (int32_t)i, .feel = DK_FEEL_STEPPED};
     dk_cells cells = {&p, page_count, page_cell};
     dk_focus_sources src = dk_focus_sources_make(&cells, 0);
     test_set_now(0);
@@ -79,8 +81,10 @@ int focus_c_run(void)
     CHECK(19,
           test_chord_pushes() == 2 && test_last_chord_count() > 0 && test_last_chord_modal() == 0);
 
-    /* a turn of encoder A proposes cell 0 one up; the module owns the value */
-    dk_focus_route(focus, &turn_a, &src, &out);
+    /* the knob is at rest: its first event is swallowed, as stock does; then six counts of encoder A propose cell 0 one up; the module owns the value */
+    dk_focus_route(focus, &wake_a, &src, &out);
+    CHECK(23, out.handled == 1 && out.action == DK_FOCUS_CELLS_CONSUMED);
+    dk_focus_route(focus, &step_a, &src, &out);
     CHECK(5, out.handled == 1 && out.component == page_id && out.kind == DK_COMPONENT_CELLS);
     CHECK(6, out.action == DK_FOCUS_CELLS_CHANGED && out.arg0 == 0 && out.arg1 == 1);
 
@@ -90,7 +94,8 @@ int focus_c_run(void)
     CHECK(8, dk_focus_peeked_cell(focus, page_id, p.count) == DK_FOCUS_NONE);
 
     /* RIGHT moves the page, PAGE is the module's */
-    CHECK(9, dk_focus_cells_page(focus, page_id, p.count) == 0);
+    CHECK(9, dk_focus_cells_page(focus, page_id, p.count) == 0 &&
+                 dk_focus_cells_pages(p.count) == 2 && dk_focus_cells_pages(0) == 1);
     dk_focus_route(focus, &right_down, &src, &out);
     CHECK(10, out.handled == 1 && out.action == DK_FOCUS_CELLS_PAGE_CHANGED);
     CHECK(11, dk_focus_cells_page(focus, page_id, p.count) == 1);
@@ -120,11 +125,13 @@ int focus_c_run(void)
     CHECK(14, dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells) == 0);
 
     /* a choice and a switch */
-    p.cell[0] = (dk_cell){.is_choice = 1, .min = 0, .max = 3, .value = 0, .feel = DK_FEEL_CHOICE};
-    p.cell[1] = (dk_cell){.min = 0, .max = 1, .value = 0, .feel = DK_FEEL_SWITCH};
+    p.cell[0] = (dk_cell){.is_choice = 1, .min = 0, .max = 3, .value = 0, .feel = DK_FEEL_STEPPED};
+    p.cell[1] = (dk_cell){.min = 0, .max = 1, .value = 0, .feel = DK_FEEL_STEPPED};
     dk_focus_init_sized(focus, 0, sizeof slot);
     CHECK(15, dk_focus_add_cells(focus, DK_FOCUS_NO_PAGE_KEY, &cells) == 0);
-    dk_input_event b = {.kind = DK_INPUT_ENCODER, .control = 1, .delta = 1};
+    dk_input_event b = {.kind = DK_INPUT_ENCODER, .control = 1, .delta = 8};
+    dk_focus_route(focus, &b, &src, &out);
+    b.delta = 6;
     dk_focus_route(focus, &b, &src, &out);
     CHECK(16, out.action == DK_FOCUS_CELLS_CHANGED && out.arg0 == 1 && out.arg1 == 1);
     return 0;

@@ -3,6 +3,7 @@
 import { fileHashHex } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { expect, test, vi } from 'vitest';
+import { CancelledError, isCancelled } from '../src/modules/backend.ts';
 import { fakeDkm } from '../src/target-ops/fake-store.ts';
 import { createFakeSessions, createFakeTransferApp } from '../src/transfer/fake-app.ts';
 
@@ -63,6 +64,39 @@ test('the events say compile, then connecting, then upload', async () => {
   compiled();
   await install;
   expect(events.filter((e) => ['build', 'compiled', 'upload'].includes(e))).toEqual(['build', 'compiled', 'upload']);
+});
+
+test('a cancel during the compile uploads nothing', async () => {
+  const { app, session, read, compiled } = setup();
+  const stop = new AbortController();
+  const install = app.backend.install(['a/x'], () => {}, undefined, stop.signal);
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+  stop.abort(new CancelledError('Cancelled'));
+  // the fake library does not heed the signal: its compile ends, and nothing goes on
+  compiled();
+  await expect(install).rejects.toSatisfy(isCancelled);
+  expect(session.put).not.toHaveBeenCalled();
+});
+
+test('a cancel while a read holds the card uploads nothing', async () => {
+  const { app, session, compiled } = setup();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const card = fakeDkm({ name: 'test/card' });
+  session.header.mockImplementation(async () => (await held, card));
+  const read = app.backend.readDevice();
+  await vi.waitFor(() => expect(session.header).toHaveBeenCalled());
+  const stop = new AbortController();
+  let atCard!: () => void;
+  const reached = new Promise<void>((r) => (atCard = r));
+  const install = app.backend.install(['a/x'], (e) => e.event === 'compiled' && atCard(), undefined, stop.signal);
+  compiled();
+  await reached;
+  stop.abort(new CancelledError('Cancelled'));
+  release();
+  await expect(install).rejects.toSatisfy(isCancelled);
+  await read;
+  expect(session.put).not.toHaveBeenCalled();
 });
 
 test('a target that changes during the compile gets nothing written', async () => {

@@ -24,6 +24,25 @@ static void rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t
         for (int x = a; x <= c; x++)
             pixels[y][x] = color != 0;
 }
+static void flip_call(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d)
+{
+    (void)self;
+    assert(a >= 0 && b >= 0 && c < 99 && d < 53 && a <= c && b <= d);
+    for (int y = b; y <= d; y++)
+        for (int x = a; x <= c; x++)
+            pixels[y][x] ^= 1;
+}
+/* the trig hint sits on the bottom rows of a screen, below this file's canvas: only its text is read */
+static void no_rect(const dk_canvas *self, int32_t a, int32_t b, int32_t c, int32_t d,
+                    int32_t color)
+{
+    (void)self;
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    (void)color;
+}
 static void glyph_call(const dk_canvas *self, const dk_glyph *g, uint32_t frame, int32_t x,
                        int32_t y)
 {
@@ -122,6 +141,35 @@ int main(void)
         assert(!strcmp(z, "x512"));
         dk_zoom_text(z, 10000u * 256);
         assert(!strcmp(z, "xMAX"));
+    }
+    /* the track cell's mark: a 5 column bar on row 10, lit under an outline and dark on a lit cell, none on a cell without a label */
+    for (unsigned state = DK_TRACK_CELL_OFF; state <= DK_TRACK_CELL_EMPTY; state++) {
+        dk_canvas box = {.width = 13,
+                         .height = 13,
+                         .fill_rect = rect,
+                         .invert_rect = flip_call,
+                         .glyph = glyph_call};
+        const dk_track_cell cell = {0, (dk_track_cell_state)state, 1};
+        memset(pixels, 0, sizeof pixels);
+        dk_track_cell_draw(&box, &cell, 0);
+        const int lit = state == DK_TRACK_CELL_OFF, dark = state == DK_TRACK_CELL_ON;
+        for (int x = 4; x <= 8; x++)
+            assert(pixels[10][x] == lit);
+        assert(pixels[10][3] == dark && pixels[10][9] == dark);
+    }
+    /* the trig hint names the last key; 0 and a count past the 16 keys say 16 */
+    {
+        static const struct {
+            uint32_t keys;
+            const char *text;
+        } hints[] = {
+            {16, "TRG 1-16"}, {12, "TRG 1-12"}, {8, "TRG 1-8"}, {0, "TRG 1-16"}, {99, "TRG 1-16"}};
+        const dk_canvas screen = {
+            .width = 128, .height = 64, .fill_rect = no_rect, .text = text_call};
+        for (unsigned i = 0; i < sizeof hints / sizeof hints[0]; i++) {
+            dk_trig_hint_draw(&screen, hints[i].keys, 0);
+            assert(!strcmp(last_text, hints[i].text));
+        }
     }
     for (unsigned mode = 0; mode < 4; mode++) {
         dk_canvas fills = {.width = 99, .height = 53, .fill_rect = rect};

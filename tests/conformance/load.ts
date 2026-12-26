@@ -3,7 +3,7 @@ import { repoRoot, type Device } from '@digi/test-support';
 import { describe, test } from 'vitest';
 import { expectRuntimeBoot } from '@digi/regression/runtime-boot.ts';
 import { timePhase, timingContext } from '@digi/regression/timing.ts';
-import { FIRMWARE, selectDevices } from '@digi/regression/runtime/devices.ts';
+import { FIRMWARE, nothingHere, selectDevices } from '@digi/regression/runtime/devices.ts';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 
@@ -35,7 +35,7 @@ export function conformanceSuite(device: Device): void {
   if (modules.length === 0) {
     // a module without a port for this device (e.g. a DT2-only machine): nothing to load, but the file must hold a test
     // oxlint-disable-next-line vitest/no-disabled-tests -- a placeholder, not a skipped check: nothing in this run targets the device
-    test.skip(`${device}: no module of this run has a ${device} port`, () => {});
+    test.skip(nothingHere(`${device}: no module of this run has a ${device} port`), () => {});
     return;
   }
   for (const module of modules) {

@@ -17,8 +17,8 @@ dkrt-menu-list = { path = "../../../core/menu-list" }
 dkrt-ui-views = { path = "../views" }
 # the generated logical key numbers, for the key default table of tests/views.rs
 dkrt-sdk = { path = "../../../core/sdk" }
-# the focus behind the chooser view (src/focus_host.rs serves its dk_focus_* to the C)
-dkrt-focus = { path = "../../../core/focus" }
+# the focus behind the chooser view: the real dk_focus_* for the C
+dkrt-focus-host = { path = "../../../core/focus/host" }
 # UiTask, the cell of the pool
 dkrt-abi = { path = "../../../core/abi" }
 

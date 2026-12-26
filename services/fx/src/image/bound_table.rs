@@ -66,23 +66,6 @@ impl KitAnchors {
     }
 }
 
-/// The two firmware words of the hooks' file: the stock list of the FX view and the `moveq N,D1` of its builder (the byte at +1 is the stock count). They are the
-/// `dk_fw_` words (`DKRT_FXP_FW`) of the file's assembler, which the port file resolves; a host build has no firmware and no words.
-pub(crate) fn firmware() -> [u32; 2] {
-    #[cfg(target_arch = "m68k")]
-    {
-        extern "C" {
-            static DKRT_FXP_FW: [u32; 2];
-        }
-        // SAFETY: the words are data of the service file's assembler, linked with this crate
-        unsafe { read_volatile(core::ptr::addr_of!(DKRT_FXP_FW)) }
-    }
-    #[cfg(not(target_arch = "m68k"))]
-    {
-        [0, 0]
-    }
-}
-
 /// The table of the effect pages when it is bound, or null (`bind` was not called or refused).
 pub(crate) fn bound() -> *const u32 {
     let tab = addr_of_mut!(DKRT_FXP_TAB) as *const u32;
@@ -101,17 +84,17 @@ pub(crate) unsafe fn info<C: CoreApi>(_core: &C) -> *const u32 {
     bound()
 }
 
-/// Bind the facts of the core's device, with `fw` as the firmware words (null: refused).
-unsafe fn bind_with<C: CoreApi>(core: &C, fw: [u32; 2]) -> *const u32 {
+/// Bind the facts of the core's device (null: refused).
+unsafe fn bind_with<C: CoreApi>(core: &C) -> *const u32 {
     match device_facts(core.device_id()) {
-        Some(f) => bind_facts_table(core, f, fw),
+        Some(f) => bind_facts_table(core, f),
         None => core::ptr::null(),
     }
 }
 
-unsafe fn bind_facts_table<C: CoreApi>(core: &C, f: &DeviceFacts, fw: [u32; 2]) -> *const u32 {
+unsafe fn bind_facts_table<C: CoreApi>(core: &C, f: &DeviceFacts) -> *const u32 {
     let tab = addr_of_mut!(DKRT_FXP_TAB) as *mut u32;
-    if bind_table(core, f, tab, fw) {
+    if bind_table(core, f, tab) {
         tab
     } else {
         core::ptr::null()
@@ -119,12 +102,7 @@ unsafe fn bind_facts_table<C: CoreApi>(core: &C, f: &DeviceFacts, fw: [u32; 2]) 
 }
 
 /// Can `f` be bound in this image (the parameter blocks of `rows_info` hold its rows), and its words put into `tab` with the state words filled in.
-pub(crate) unsafe fn bind_table<C: CoreApi>(
-    core: &C,
-    f: &DeviceFacts,
-    tab: *mut u32,
-    fw: [u32; 2],
-) -> bool {
+pub(crate) unsafe fn bind_table<C: CoreApi>(core: &C, f: &DeviceFacts, tab: *mut u32) -> bool {
     // the codes of the parameter rows are the image's: the blocks `core/rows` reserved for the effect knobs and the send knobs
     let rows = dkrt_svc_rows::rows_info(core);
     if rows.is_null() {
@@ -158,7 +136,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         (w::ROW_SIZE, ROW_BYTES as u32),
         (w::FIRST, f.page_first),
         (w::PAGES, f.slots),
-        (w::LIST_CAP, LIST_WORDS as u32),
         (w::P_FIRST, knobs.first),
         (w::KNOB_ROWS, WORDS as u32),
         (w::ARRAY_OFF, f.array_off),
@@ -179,8 +156,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         (w::SOUND_STRIDE, f.sound_stride),
         (w::TRACK_PAGE, f.track_page),
         (w::TAIL, f.tail_off),
-        (w::STOCK, fw[0]),
-        (w::STOCK_N, fw[1]),
     ];
     for (word, v) in consts {
         write_volatile(tab.add(word), v);
@@ -192,8 +167,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
     }
     let state = [
         (w::ROWS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_ROWS))),
-        (w::LIST, DevAddr::of_static(addr_of_mut!(DKRT_FXP_LIST_BUF))),
-        (w::COUNT, DevAddr::of_static(addr_of_mut!(DKRT_FXP_COUNT))),
         (w::IDS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_IDS))),
         (w::DEFS, DevAddr::of_static(addr_of_mut!(DKRT_FXP_DEFS))),
         (
@@ -206,10 +179,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
             w::SEND_ROW,
             DevAddr::of_static(addr_of_mut!(DKRT_FXP_SEND_ROW)),
         ),
-        (
-            w::SEND_COUNT,
-            DevAddr::of_static(addr_of_mut!(DKRT_FXP_SEND_COUNT)),
-        ),
         (w::NSOUND, DevAddr::of_static(addr_of_mut!(DKRT_FXP_NSOUND))),
     ];
     for (word, addr) in state {
@@ -221,12 +190,6 @@ pub(crate) unsafe fn bind_table<C: CoreApi>(
         let _ = DevAddr::of_static(core::ptr::addr_of!(DKRT_FXP_EMPTY));
     }
     write_volatile(tab.add(w::ROWS_N), f.values_n / 8);
-    // the track FX key's list: the track FX page, then the send page (after the effect rows)
-    write_volatile(addr_of_mut!(DKRT_FXP_KEY_LIST) as *mut u32, f.track_page);
-    write_volatile(
-        (addr_of_mut!(DKRT_FXP_KEY_LIST) as *mut u32).add(1),
-        f.page_first + f.slots,
-    );
     // the magic last: a table is usable only when every word is in
     write_volatile(tab.add(w::MAGIC), INFO_MAGIC);
     true
@@ -263,24 +226,19 @@ pub unsafe fn open_rows<C: CoreApi>(core: &C) -> Result<RowTables, i32> {
 pub struct PageTable;
 
 impl PageTable {
-    /// What `Fx::start` does before the file's hooks are installed: the table is bound for the core's device with the firmware words `fw`, or the file is refused
+    /// What `Fx::start` does before the file's hooks are installed: the table is bound for the core's device, or the file is refused
     /// (`E_NO_REGISTRY`: the image has no `rows_info` with the blocks of the effect pages, or this device has no effect pages).
-    pub unsafe fn bind<C: CoreApi>(&mut self, core: &C, fw: [u32; 2]) -> i32 {
+    pub unsafe fn bind<C: CoreApi>(&mut self, core: &C) -> i32 {
         // a second start (a reload of the file) keeps the live table: it is not made again over it
-        if bound().is_null() && bind_with(core, fw).is_null() {
+        if bound().is_null() && bind_with(core).is_null() {
             return E_NO_REGISTRY;
         }
         OK
     }
 
     /// Bind `f` instead of the facts of the core's device (the seam of host tests: facts of a small device, another kit layout); the table is made again over a bound one.
-    pub unsafe fn bind_facts<C: CoreApi>(
-        &mut self,
-        core: &C,
-        f: &DeviceFacts,
-        fw: [u32; 2],
-    ) -> i32 {
-        if bind_facts_table(core, f, fw).is_null() {
+    pub unsafe fn bind_facts<C: CoreApi>(&mut self, core: &C, f: &DeviceFacts) -> i32 {
+        if bind_facts_table(core, f).is_null() {
             E_NO_REGISTRY
         } else {
             OK

@@ -26,7 +26,7 @@ fn number(min: i32, max: i32, value: i32) -> Cell {
     Cell {
         kind: CellKind::Number { min, max },
         value,
-        curve: TurnCurve::detent(),
+        curve: TurnCurve::per_count(),
     }
 }
 
@@ -34,7 +34,7 @@ fn choice(labels: u8, value: i32) -> Cell {
     Cell {
         kind: CellKind::Choice { labels },
         value,
-        curve: TurnCurve::choice(3),
+        curve: crate::feel::stepped(1).unwrap(),
     }
 }
 
@@ -117,20 +117,18 @@ fn a_small_range_moves_one_step_per_detent_however_fast() {
 }
 
 #[test]
-fn a_choice_steps_once_per_few_detents_and_clamps() {
+fn a_stepped_choice_takes_six_counts_an_option_and_clamps() {
     let mut cells = Fake(vec![choice(4, 0)]);
     let mut page = CellPage::new();
-    awake(&mut page, &cells, 0);
-    assert_eq!(page.handle(0, &turn(0, 1), &cells), CellAction::Consumed);
-    assert_eq!(page.handle(0, &turn(0, 1), &cells), CellAction::Consumed);
+    // the event of a resting knob is swallowed
+    assert_eq!(page.handle(0, &turn(0, 8), &cells), CellAction::Consumed);
+    assert_eq!(page.handle(0, &turn(0, 5), &cells), CellAction::Consumed);
     assert_eq!(
         page.handle(0, &turn(0, 1), &cells),
         CellAction::Changed { cell: 0, value: 1 }
     );
     cells.0[0] = choice(4, 3);
-    for _ in 0..6 {
-        assert_eq!(page.handle(0, &turn(0, 1), &cells), CellAction::Consumed);
-    }
+    assert_eq!(page.handle(0, &turn(0, 40), &cells), CellAction::Consumed);
 }
 
 #[test]
@@ -333,53 +331,27 @@ fn every_release_in_the_chords_has_its_press_taken_and_a_release_without_tap_is_
 }
 
 #[test]
-fn a_knob_at_rest_answers_its_first_detent() {
-    // from rest, with no `awake`
-    let cells = Fake(vec![number(0, 16, 5)]);
-    let mut page = CellPage::new();
-    assert_eq!(
-        page.handle(0, &turn(0, 1), &cells),
-        CellAction::Changed { cell: 0, value: 6 }
-    );
-}
-
-#[test]
-fn a_two_state_switch_is_on_one_detent_right_and_off_one_left_from_rest() {
-    let switch = |value| Cell {
-        kind: CellKind::Choice { labels: 2 },
-        value,
-        curve: TurnCurve::switch(),
-    };
-    let mut page = CellPage::new();
-    assert_eq!(
-        page.handle(0, &turn(0, 1), &Fake(vec![switch(0)])),
-        CellAction::Changed { cell: 0, value: 1 }
-    );
-    assert_eq!(
-        page.handle(0, &turn(0, -1), &Fake(vec![switch(1)])),
-        CellAction::Changed { cell: 0, value: 0 }
-    );
-}
-
-#[test]
 fn the_feel_is_read_per_event_so_the_range_can_pick_it() {
-    // a density cell: 0 to 16 with a short track, 0 to 128 with a long one; the caller hands the curve for the range of the moment
-    let cell = |max| Cell {
+    // a density cell: stepped for a short track, another feel for a long one; the caller hands the curve for the range of the moment
+    let cell = |max: i32| Cell {
         kind: CellKind::Number { min: 0, max },
         value: 0,
         curve: if max <= 16 {
-            TurnCurve::detent()
+            crate::feel::stepped(1).unwrap()
         } else {
-            TurnCurve::choice(1)
+            TurnCurve::per_count()
         },
     };
     let mut page = CellPage::new();
-    for max in [16, 128, 16] {
-        assert_eq!(
-            page.handle(0, &turn(0, 1), &Fake(vec![cell(max)])),
-            CellAction::Changed { cell: 0, value: 1 }
-        );
-    }
+    awake(&mut page, &Fake(vec![cell(128)]), 0);
+    assert_eq!(
+        page.handle(0, &turn(0, 1), &Fake(vec![cell(128)])),
+        CellAction::Changed { cell: 0, value: 1 }
+    );
+    assert_eq!(
+        page.handle(0, &turn(0, 1), &Fake(vec![cell(16)])),
+        CellAction::Consumed
+    );
 }
 
 #[test]
@@ -479,8 +451,10 @@ fn a_range_smaller_than_one_step_of_its_feel_is_refused_not_jumped() {
         page.handle(0, &turn(0, 1), &Fake(vec![words(7, 7)])),
         CellAction::Consumed
     );
+    let one = Fake(vec![number(0, 1, 0)]);
+    awake(&mut page, &one, 0);
     assert_eq!(
-        page.handle(0, &turn(0, 1), &Fake(vec![number(0, 1, 0)])),
+        page.handle(0, &turn(0, 1), &one),
         CellAction::Changed { cell: 0, value: 1 }
     );
 }

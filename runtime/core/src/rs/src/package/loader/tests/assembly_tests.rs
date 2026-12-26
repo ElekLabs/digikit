@@ -36,11 +36,13 @@ mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod page_calls;
 mod payloads;
 mod platform_tables;
 mod processor;
 mod provider_sites;
 mod relay;
+mod sample_clients;
 mod settings_page;
 mod settings_scopes;
 mod workbench;
@@ -1152,6 +1154,20 @@ pub(super) unsafe fn planned_with(
             damage(leaf, bytes);
         }
     }
+    planned_over(dev, image, modules, files)
+}
+
+/// [`planned`] over the card `files` of `card_of`, as a case may have changed them.
+unsafe fn planned_over(
+    dev: Dev,
+    image: &Image,
+    modules: &[&Fixture],
+    files: Vec<(String, Vec<u8>)>,
+) -> (Boot, Plan) {
+    let captured: Vec<Vec<u8>> = files[..modules.len()]
+        .iter()
+        .map(|(_, bytes)| bytes.clone())
+        .collect();
     let p = image.platform(dev);
     // the stock bytes of every hook site are live in the firmware (the check values of the port file are of them)
     for (addr, bytes) in stock_sites(dev).values() {
@@ -1165,10 +1181,8 @@ pub(super) unsafe fn planned_with(
         },
     );
     l.reset_plan();
-    for (k, m) in modules.iter().enumerate() {
-        let mut bytes = packed(dev, m.leaf, "dkm", m.nx);
-        damage(m.leaf, &mut bytes);
-        l.capture(k, &bytes);
+    for (k, file) in captured.iter().enumerate() {
+        l.capture(k, file);
     }
     l.find_providers(modules.len());
     let np = l.found.n;
@@ -4008,7 +4022,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         let mut older = since.clone();
         for n in import_names(&file) {
             if let Some(v) = older.get_mut(&n) {
-                *v = table + 1;
+                *v = word + 1;
             }
         }
         assert!(
@@ -4701,6 +4715,7 @@ fn the_real_services_declare_their_pools_and_each_takes_its_limit_and_no_more() 
                 "voice_rows",
                 "voice_cost",
             ],
+            "samples" => &["clients"],
             _ => &[],
         }
     };

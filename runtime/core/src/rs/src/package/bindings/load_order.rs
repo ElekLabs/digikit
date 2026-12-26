@@ -21,27 +21,38 @@ impl LoadOrder {
 
     /// Put record `rec` at the end. A record that has a place keeps it.
     pub(super) fn append(&mut self, rec: usize) -> bool {
-        if self.records().any(|r| r == rec) {
+        if self.records().contains(&(rec as u8)) {
             return false;
         }
-        self.records[usize::from(self.len)] = rec as u8;
+        // there is a place for each record
+        let Some(last) = self.records.get_mut(usize::from(self.len)) else {
+            return false;
+        };
+        *last = rec as u8;
         self.len += 1;
         true
     }
 
     /// Take record `rec` out; the ones after it move up. `false` when it had no place.
     pub(super) fn remove(&mut self, rec: usize) -> bool {
-        let Some(at) = self.records().position(|r| r == rec) else {
-            return false;
-        };
-        self.records.copy_within(at + 1..usize::from(self.len), at);
-        self.len -= 1;
-        true
+        let mut kept = 0;
+        for i in 0..usize::from(self.len) {
+            let Some(&r) = self.records.get(i) else { break };
+            if usize::from(r) == rec {
+                continue;
+            }
+            if let Some(slot) = self.records.get_mut(kept) {
+                *slot = r;
+                kept += 1;
+            }
+        }
+        let found = kept < usize::from(self.len);
+        self.len = kept as u8;
+        found
     }
 
-    pub(super) fn records(&self) -> impl Iterator<Item = usize> + '_ {
-        self.records[..usize::from(self.len)]
-            .iter()
-            .map(|&r| usize::from(r))
+    /// The records that have a place, the first first.
+    pub(super) fn records(&self) -> &[u8] {
+        self.records.get(..usize::from(self.len)).unwrap_or(&[])
     }
 }

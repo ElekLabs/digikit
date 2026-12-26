@@ -327,31 +327,6 @@ export async function readTopMenu(
   };
 }
 
-/** The longest row text read back from a menu. */
-const MENU_LABEL_BYTES = 32;
-
-/**
- * The row texts of the stock menu on top of the view stack, in row order. For items the firmware's item builder made from a C string (every row core/ui adds, such as the DIGIKIT
- * menu's): the label function holds a heap cell with the text's COW string (docs/findings/28-digikit-menu.md, "MenuItem"). Throws on an empty stack.
- */
-export async function readTopMenuLabels(read: ReadMemory, facts: ViewStackFacts): Promise<string[]> {
-  const [top] = await readViewStack(read, facts);
-  if (!top) throw new Error('the view stack is empty');
-  const word = readWord(read);
-  const menu = top.view - menuField('cf.menu.struct.VerticalMenuView', 'view');
-  const begin = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_begin'));
-  const end = await word(menu + menuField('cf.menu.struct.CompactVerticalMenuView', 'items_end'));
-  const label = menuField('cf.menu.struct.MenuItem', 'label');
-  const labels: string[] = [];
-  for (let at = begin; at < end; at += MENU_ITEM_BYTES) {
-    const text = await word(await word((await word(at)) + label));
-    const bytes = await read(text, MENU_LABEL_BYTES);
-    const nul = bytes.indexOf(0);
-    labels.push(String.fromCharCode(...bytes.subarray(0, nul < 0 ? bytes.length : nul)));
-  }
-  return labels;
-}
-
 /** How many items the menu of the top view has (the item vector of the stock Menu object). The top view must be a stock menu, such as SETTINGS; throws on an empty stack. */
 export async function readTopMenuItems(read: ReadMemory, facts: ViewStackFacts): Promise<number> {
   return (await readTopMenu(read, facts)).items;

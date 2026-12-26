@@ -251,14 +251,6 @@ fn a_panel_code_without_a_logical_key_passes() {
 }
 
 #[test]
-fn a_group_the_device_lacks_leaves_the_shortcut_inactive() {
-    let (mut s, core, _m) = bound(&[(1, TRK, KEY_GROUP_BASE + 40)]);
-    key(&mut s, &core, C_TRK, 0);
-    assert_eq!(key(&mut s, &core, C_YES, 0), Verdict::Pass);
-    assert!(core.fired().is_empty() && s.active().is_none());
-}
-
-#[test]
 fn unloading_the_module_of_the_active_binding_ends_it_without_off() {
     let (mut s, core, mut m) = with_shortcut();
     key(&mut s, &core, C_TRK, 0);

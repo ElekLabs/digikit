@@ -37,8 +37,8 @@ export interface TransferLibrary {
    * read again at each call (a rebuild shows up at the next read).
    */
   scan(device: string): Promise<LibraryFile[]>;
-  /** The bytes of one file of `scan`; `note` is the line of the job that reads, told when a compile has to wait. */
-  read(device: string, path: string, note?: Note): Promise<Uint8Array>;
+  /** The bytes of one file of `scan`; `note` is the line of the job that reads, told when a compile has to wait. An abort of `signal` ends a compile. */
+  read(device: string, path: string, note?: Note, signal?: AbortSignal): Promise<Uint8Array>;
   /**
    * Files the user adds (the "Add .dkm" button, a drop): the site keeps them in the library list, to install from there. The desktop leaves it out;
    * its Add puts the files on the card at once. Throws a readable error for a file that is not a .dkm.

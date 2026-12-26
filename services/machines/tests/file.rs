@@ -1,13 +1,15 @@
 //! The service file's own code over the owner cell, on the host: the builder exports reach the owner through `DK_SVC_OWNER.with` and answer the neutral way when there is none (a
 //! null handle, no effect), `dk_machine_param_get` and `dk_machine_param_set` answer "no flow" without an owner, the machine page's hooks pass without one, and the file's `init` step refuses an
 //! image without the machines table and leaves the cell empty. The imports of the file (`dkc_*`) are stubs here, and the stub image has no tables.
+mod owner;
 use core::ptr::{null, null_mut};
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::controls::parameter_access::E_STATE;
-use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::native_page::source_pages::SourcePages;
+use dkrt_svc_machines::published;
+use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::RowTable;
 
 // the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
@@ -49,7 +51,7 @@ impl Started {
             .start(|slot| {
                 // the cell is a static of the file: its fields have device addresses (the file's `dk_svc_start` does the same)
                 let _ = dkrt_abi::dev_addr::DevAddr::of_static(slot.as_ptr());
-                let mut m = Machines::new();
+                let mut m = owner::owner();
                 // the table of the parameter rows, as `start_in` opens it (the stub core answers every call with zero)
                 m.bind_params_for_test(
                     RowTable::open(&dkrt_svc_rt::ImportCore, "machine_param_rows")
@@ -180,10 +182,11 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
     .unwrap();
     let core =
         &dkrt_svc_rt::ImportCore as *const dkrt_svc_rt::ImportCore as *const core::ffi::c_void;
-    dkrt_svc_machines::voices::voice_rows::reset();
-    dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[1] = 0b101;
+    published::reset();
+    let mut voices = Voices::new();
+    owner::seed(voices.rows_mut(), |v| v.mod_rows[1] = 0b101);
     let types = DK_SVC_OWNER.with(|m| m.reg().types).unwrap();
-    dkrt_svc_machines::voices::voice_rows::vrows().publish(&dkrt_svc_rt::ImportCore, &types);
+    voices.publish(&dkrt_svc_rt::ImportCore, &types);
     let ask = || {
         let mut w = [0u32; 8];
         // SAFETY: `core` is the file's `ImportCore`, a zero-sized value
@@ -205,7 +208,7 @@ fn describe_answers_while_the_owner_is_busy_in_another_call() {
         ask()
     });
     assert_eq!(busy, Some(idle));
-    dkrt_svc_machines::voices::voice_rows::reset();
+    published::reset();
 }
 
 /// A page whose every firmware read and write enters the owner as a hook of the firmware does (the page's code hook, the hooks a setter fires): the call is answered when the

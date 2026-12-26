@@ -21,7 +21,8 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { expectRuntimeUi } from '@digi/regression/runtime/ready.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
-import { emulatorDk } from '@digi/regression/runtime/waits.ts';
+import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 // The effect pages' reaction in the firmware's kit and project paths: the kit and project values of test/dyn-fx-gain (with test/dyn-fx-gain-b as the second effect): round trips, another pattern's kit object, no transient zero in a load, the storage record the hooks write, and the seeding of rows 0 and 1 from their effect's defaults after a reorder.
 // The host proves the rest: the defaults and ids tables of a reorder (services/fx/tests/contract.rs; the assembler hook that reads them runs only here). The signed knob is in signed-knob.device.test.ts.
 
@@ -95,6 +96,13 @@ for (const device of DEVICES) {
         const epoch = (await session.status()).epoch;
         expect(typeof epoch).toBe('number');
         await rpc(session, 'run.mode', { mode: 'free' });
+        // a boot counts against the card until it has been up for the stable period: a restart before that adds up to safe mode
+        await pollEmulated(
+          session,
+          async () => (await bootInfo(session, plan)).stable,
+          (stable) => stable === 1,
+          { emulatedMs: 40_000, intervalMs: 500, message: 'the boot before the restart is stable' },
+        );
         await runtime.dk.restart();
         runtime.dk.cancelPending();
         const dk = emulatorDk(session);
@@ -106,7 +114,7 @@ for (const device of DEVICES) {
         await inspect(names, `${tag}-boot`, Number(epoch));
       };
       const page = async (tag: string) => {
-        await ui().fxPage(3);
+        await ui().fxPage(0);
         await runtime.ui.wait({ ms: 600, why: SETTLE });
         return shot(session, artifacts, tag);
       };
@@ -143,7 +151,7 @@ for (const device of DEVICES) {
           await ui().saveKit(1, 'k1');
           await mainPage(runtime);
         }
-        await ui().fxPage(3);
+        await ui().fxPage(0);
         const rowKit = pageKit(runtime, profile, 0);
         const turned = [await rowKit.setRaw('ENC A', 0, 0x6400), await rowKit.setRaw('LEVEL', 7, 0x4000)];
         await kit.poke(32, 0x3000);

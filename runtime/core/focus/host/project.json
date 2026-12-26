@@ -1,0 +1,16 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkrt-focus-host",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "description": "The static library a host C test links for the real dk_focus glue: dist/focus-host/release/libdkrt_focus_host.a.",
+      "outputs": ["{workspaceRoot}/dist/focus-host/release/libdkrt_focus_host.a"],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs -- cargo build -p dkrt-focus-host --release --locked --offline --target-dir dist/focus-host",
+        "cwd": "."
+      }
+    }
+  }
+}

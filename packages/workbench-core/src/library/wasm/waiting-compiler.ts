@@ -25,10 +25,21 @@ function timer(ms: number): { expired: Promise<void>; cancel(): void } {
 /** A provider that keeps the compiler once it has one; while there is none and the build runs it waits, bounded; with no build running it fails with what to run. */
 export function waitingCompiler(deps: WaitingCompilerDeps): CompilerProvider {
   const { waitMs = 30 * 60_000, deadline = timer } = deps;
-  let have: ModuleCompiler | undefined;
+  let found: Promise<ModuleCompiler | undefined> | undefined;
+  /** One look at a time, so that builds asked at once share one compiler; only a compiler that was found is kept. */
+  const resolve = () =>
+    (found ??= deps.resolve().then(
+      (compiler) => {
+        if (!compiler) found = undefined;
+        return compiler;
+      },
+      (e) => {
+        found = undefined;
+        throw e;
+      },
+    ));
   return async (note) => {
-    if (have) return have;
-    have = await deps.resolve();
+    let have = await resolve();
     if (have) return have;
     let status = (await deps.assets.refresh()).compiler;
     if (status.state === 'building') {
@@ -48,7 +59,7 @@ export function waitingCompiler(deps: WaitingCompilerDeps): CompilerProvider {
       }
     }
     // the build may have ended between the two looks
-    have = await deps.resolve();
+    have = await resolve();
     if (have) return have;
     if (status.state === 'failed')
       throw new CompileError(

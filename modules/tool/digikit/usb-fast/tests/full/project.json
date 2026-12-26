@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/usb-fast-full-tests",
+  "tags": [
+    "test-only",
+    "tier:full"
+  ],
+  "implicitDependencies": [
+    "digikit/usb-fast",
+    "core/runtime",
+    "core/usb-bulk",
+    "core/usb-bulk-audio",
+    "core/plusdrive-write"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "usb-fast-bench.device.test.ts"
+        ],
+        "patchSets": [
+          "emulator",
+          "device"
+        ],
+        "devices": {
+          "where": "patch_sets.device",
+          "contains": "core/usb-bulk-audio"
+        },
+        "modules": [
+          "digikit/usb-fast"
+        ],
+        "plusdrive": true,
+        "driverSubjects": [
+          "packages/dk-session/src/bulk.ts",
+          "packages/dk-session/src/bulk-select.ts",
+          "packages/dk-session/src/emu-bulk-link.ts",
+          "packages/dk-session/src/emu-usb-transport.ts",
+          "packages/dk-session/src/process-bulk.ts"
+        ],
+        "sources": [
+          "runtime/platform/usb-bulk/src/**/*",
+          "runtime/platform/usb-bulk-audio/src/**/*"
+        ]
+      }
+    ]
+  }
+}

@@ -214,7 +214,11 @@ unsafe fn fit_pools_of(
     // the pools a claim names, then the ones they draw from (the parent chain is short: the ledger allows one level of drawing, and four is the fit's own bound)
     let mut want = [(0u32, 0u32); WANT_MAX];
     let mut nw = 0;
+    // a file that does not load claims nothing
     for e in entries {
+        if e.flags & dkrt_sdk::SCAN_COMPAT == 0 {
+            continue;
+        }
         let k = (e.claims_n as usize).min(SCAN_CLAIMS);
         for c in &e.claims[..k] {
             let (owner, name) = if c.owner == dkheader::TABLE_ROWS_OWNER {

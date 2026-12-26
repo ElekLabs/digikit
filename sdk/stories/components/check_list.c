@@ -65,7 +65,8 @@ static const dk_story check_list_stories[] = {
     {"check-list-none", check_list_none, 0, "no row is checked: each row keeps the indent",
      DK_STORY_PAGE},
     {"check-list-long", check_list_long, 0,
-     "a text that is too long for the row is cut at the edge of the box", DK_STORY_PAGE},
+     "a text that is too long for the row is cut at the edge of the box",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_components_check_list(unsigned *count)

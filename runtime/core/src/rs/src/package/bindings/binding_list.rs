@@ -3,6 +3,7 @@
 //! An action's bindings are this project's, else every project's, else the module's defaults (docs/plans/shortcuts.md 9.6). The user's bindings of all modules come first, then the
 //! defaults, so a reader that lets the first of clashing keys win gives them to the user. Both halves are in load order.
 
+use super::module_bindings::Action;
 use super::saved_bindings::Unreadable;
 use super::user_bindings::{ModuleChanges, Sources, UserBindings};
 use crate::package::settings::{DeviceRecord, ProjectLayer};
@@ -77,6 +78,7 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
     ) {
         let pending_of = |target: TargetId| pending.filter(|p| p.target == target).map(|p| p.keys);
         let mut changes = ModuleChanges::new();
+        let mut action = Action::EMPTY;
         // the user's bindings of all modules, then the defaults
         for defaults in [false, true] {
             for (owner, module) in self.from.directory.live() {
@@ -95,7 +97,10 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                     })
                 };
                 if defaults {
-                    for entry in module.defaults() {
+                    for i in 0..module.binding_count() {
+                        let Some(entry) = module.binding(i) else {
+                            continue;
+                        };
                         let (item, source) = (entry.target(), entry.source());
                         let users = match pending_of(TargetId { module: id, item }) {
                             Some(keys) => keys != 0,
@@ -107,7 +112,10 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                     }
                     continue;
                 }
-                for action in module.actions() {
+                for i in 0..module.action_count() {
+                    if module.action_at(i, &mut action).is_err() {
+                        continue;
+                    }
                     let item = action.item;
                     if let Some(keys) = pending_of(TargetId { module: id, item }) {
                         for _ in 0..keys {

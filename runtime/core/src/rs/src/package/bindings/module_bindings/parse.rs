@@ -6,26 +6,27 @@
 //! over the limit, a stride under the least, a string or callback outside the image, a kind that is not a trigger, a reserved field that is set, an action id given twice or a trigger
 //! with no `on`, a binding of a target that is no action of the module, a source of an unknown kind, and a table of an older SDK (`dk_module_key_bindings`, whose keys nothing reads any more).
 
-use super::ModuleBindings;
-use crate::package::bindings::module_tables::{ModuleMemory, TableAt, TableReason, TableRefusal};
+use super::{Action, ModuleBindings};
+use crate::package::bindings::module_tables::{ModuleMemory, TableAt, TableReason};
 use crate::package::bindings::reason::{Reason, Refusal, Table};
 use core::ptr::NonNull;
 use dkheader::name_hash;
-use dkrt_abi::binding::ModuleId;
+use dkrt_abi::binding::{ModuleId, SourceKind};
 use dkrt_abi::image::{BaseRelocations, Head};
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_BYTES_V1, BINDING_DEF_BYTES, MODULE_ACTIONS, MODULE_BINDINGS,
 };
 
-pub(super) const ACTIONS: u32 = name_hash("dk_module_actions");
+const ACTIONS: u32 = name_hash("dk_module_actions");
 const ACTIONS_COUNT: u32 = name_hash("dk_module_actions_count");
-pub(super) const BINDINGS: u32 = name_hash("dk_module_bindings");
+const BINDINGS: u32 = name_hash("dk_module_bindings");
 const BINDINGS_COUNT: u32 = name_hash("dk_module_bindings_count");
 /// The table `dk_module_bindings` replaced. An older packer exported it only when it had entries.
 const REPLACED: u32 = name_hash("dk_module_key_bindings");
 
-/// One table a module declares: its exports, the most entries a module may have and the least an entry is.
-pub(super) struct Declared {
+/// One table a module declares: which it is, its exports, the most entries a module may have and the least an entry is.
+struct Declared {
+    table: Table,
     names: (u32, u32),
     limit: u32,
     least: u32,
@@ -33,41 +34,32 @@ pub(super) struct Declared {
 
 impl Declared {
     /// The table in `memory` that the `exports` name (`ModuleMemory::table`).
-    pub(super) fn find(
-        &self,
-        memory: &ModuleMemory,
-        exports: &[u8],
-    ) -> Result<TableAt, TableRefusal> {
-        memory.table(exports, self.names, self.limit, self.least)
+    fn find(&self, memory: &ModuleMemory, exports: &[u8]) -> Result<TableAt, Refusal> {
+        memory
+            .table(exports, self.names, self.limit, self.least)
+            .map_err(|refused| {
+                let reason = match refused {
+                    TableReason::NotWhole => Reason::NotWhole,
+                    TableReason::OverLimit => Reason::OverLimit,
+                    TableReason::BadStride => Reason::BadStride,
+                };
+                Refusal::of(self.table, None, reason)
+            })
     }
 }
 
-pub(super) const ACTION_TABLE: Declared = Declared {
+const ACTION_TABLE: Declared = Declared {
+    table: Table::Actions,
     names: (ACTIONS, ACTIONS_COUNT),
     limit: MODULE_ACTIONS,
     least: ACTION_DEF_BYTES_V1,
 };
-pub(super) const BINDING_TABLE: Declared = Declared {
+const BINDING_TABLE: Declared = Declared {
+    table: Table::Bindings,
     names: (BINDINGS, BINDINGS_COUNT),
     limit: MODULE_BINDINGS,
     least: BINDING_DEF_BYTES,
 };
-
-impl From<TableRefusal> for Refusal {
-    fn from(refused: TableRefusal) -> Refusal {
-        let table = match refused.table() {
-            ACTIONS => Table::Actions,
-            _ => Table::Bindings,
-        };
-        let reason = match refused.reason() {
-            TableReason::NotWhole => Reason::NotWhole,
-            TableReason::OverLimit => Reason::OverLimit,
-            TableReason::BadStride => Reason::BadStride,
-            TableReason::OutsideImage => Reason::OutsideImage,
-        };
-        Refusal::of(table, refused.entry(), reason)
-    }
-}
 
 impl ModuleBindings {
     /// The view of the tables of the module whose id is `module`, whose image (code, data and bss) is the `len` bytes at `image`, placed at the device address `base`, with the
@@ -116,24 +108,34 @@ impl ModuleBindings {
             memory,
             actions: TableAt::NONE,
             bindings: TableAt::NONE,
+            keys: 0,
         };
         if view.memory.export(exports, REPLACED).is_some() {
             return Err(Refusal::of(Table::Bindings, None, Reason::Replaced));
         }
         view.actions = ACTION_TABLE.find(&view.memory, exports)?;
+        let mut action = Action::EMPTY;
         for i in 0..view.actions.count() {
-            let item = view.action_at(i)?.item;
-            if (0..i).any(|j| view.action_id(j) == Some(item)) {
-                return Err(Refusal::of(Table::Actions, Some(i), Reason::BadId));
+            let refused = |reason| Refusal::of(Table::Actions, Some(i), reason);
+            view.action_at(i, &mut action).map_err(refused)?;
+            // the first action with the id is this one, or the id is given twice
+            if view.index_of(action.item) != Some(i) {
+                return Err(refused(Reason::BadId));
             }
         }
         view.bindings = BINDING_TABLE.find(&view.memory, exports)?;
+        let mut keys = 0;
         for i in 0..view.bindings.count() {
-            let target = view.binding_at(i)?.target();
-            if view.action(target).is_none() {
-                return Err(Refusal::of(Table::Bindings, Some(i), Reason::BadId));
+            let refused = |reason| Refusal::of(Table::Bindings, Some(i), reason);
+            let binding = view.binding_at(i).map_err(refused)?;
+            if view.index_of(binding.target()).is_none() {
+                return Err(refused(Reason::BadId));
+            }
+            if binding.source().kind() == SourceKind::KEY {
+                keys += 1;
             }
         }
+        view.keys = keys;
         Ok(view)
     }
 }

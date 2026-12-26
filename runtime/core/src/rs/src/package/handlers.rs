@@ -39,7 +39,6 @@ pub(crate) mod test_seams {
     /// The type numbers the boot's `settle` gives the machines `keys` of the module at selection index `at` (none with `&[]`): the machines service plans them over a selection of
     /// that module, as it does at the boot, and `resolve` answers from the plan.
     pub(crate) fn plan_machine_types(keys: &[u32], at: u32) {
-        use dkrt_abi::provider::Provider;
         use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
         use dkrt_test_support::{FakeCore, SettleBacking};
         let mut core = FakeCore::new();
@@ -52,25 +51,11 @@ pub(crate) mod test_seams {
         for key in keys {
             selection.add_key(at as usize, SERVICE_MACHINE, KIND_MACHINE, *key);
         }
-        Provider::<FakeCore>::settle(
-            &mut dkrt_svc_machines::machines::Machines::new(),
-            &core,
-            &selection,
-        );
-    }
-    /// The voice rows of module record `rec` (a bit mask) as a DSP load would leave them; `None` forgets every voice row.
-    pub(crate) fn set_voice_rows(rec: usize, mask: Option<u32>) {
-        match mask {
-            Some(m) => {
-                dkrt_svc_machines::voices::voice_rows::vrows().mod_rows[rec] = m;
-                // what a DSP load does when it is complete: the MODULES reply reads the published entry
-                dkrt_svc_machines::voices::voice_rows::vrows().publish(
-                    &dkrt_test_support::FakeCore::new(),
-                    &dkrt_svc_rows::RowTable::CLOSED,
-                );
-            }
-            None => dkrt_svc_machines::voices::voice_rows::reset(),
-        }
+        crate::package::handlers::dks_decls::machines_start();
+        // the plan goes through the owner: it holds the one reference to the table of the numbers
+        dkrt_svc_machines_dks::DK_SVC_OWNER
+            .with(|m| dkrt_abi::provider::Provider::<FakeCore>::settle(m, &core, &selection))
+            .expect("the machines owner is idle");
     }
 }
 

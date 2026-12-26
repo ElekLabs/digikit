@@ -36,7 +36,8 @@ static const dk_story align_stories[] = {
      "a child of 13x9 at each of the nine places of a box: corners, edges and the centre",
      DK_STORY_PAGE},
     {"align-oversized", align_oversized, 0,
-     "a child larger than its box hangs out on both sides and is cut by the box", DK_STORY_PAGE},
+     "a child larger than its box hangs out on both sides and is cut by the box",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_align(unsigned *count)

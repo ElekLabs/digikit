@@ -6,10 +6,22 @@
 #include <dk/platform/ui.h>
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
+#include "../../../../../apps/digikit-menu/src/text_builder.c"
+#include "../../../../../apps/digikit-menu/src/result_words.c"
+#include "../../../../../apps/digikit-menu/src/module_names.c"
+#include "../../../../../apps/digikit-menu/src/say.c"
+#include "../../../../../apps/digikit-menu/src/store.c"
+#include "../../../../../apps/digikit-menu/src/page_facts.c"
+#include "../../../../../apps/digikit-menu/src/module_settings.c"
+#include "../../../../../apps/digikit-menu/src/info_facts.c"
+#include "../../../../../apps/digikit-menu/src/apply_flow.c"
 #include "../../../../../apps/digikit-menu/src/menu.c"
+#include "../../../../../apps/digikit-menu/src/menu_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_view.c"
 #include "../../../../../apps/digikit-menu/src/browser_screen.c"
-#include "../../../../../apps/digikit-menu/src/info_screen.c"
+#include "../../../../../apps/digikit-menu/src/pages_view.c"
+#include "../../../../../apps/digikit-menu/src/root_screen.c"
+#include "../../../../../apps/digikit-menu/src/rows_screen.c"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +35,7 @@ static struct {
     uint32_t arena[DKRT_SCAN_MAX]; /* bytes the entry takes in the arena */
     DkrtSelection sel;
     int scan_result, get_result;
+    uint32_t full; /* the store's list came back full */
     DkrtBootInfo boot;
     char boot_name[DKRT_BOOT_ROWS][28]; /* the file name the runtime holds each boot index under */
     uint32_t arena_free;
@@ -313,9 +326,37 @@ int32_t dkrt_scan(DkrtScan *out, uint32_t max)
     return (int32_t)n;
 }
 
+/* The store holds the files of the scan. */
+int32_t dkm_store_has(const uint8_t *path)
+{
+    for (int k = 0; k < fk.n; k++)
+        if (strcmp((const char *)fk.e[k].path, (const char *)path) == 0)
+            return DKRT_OK;
+    return DKRT_E_NOT_FOUND;
+}
+
 uint32_t dkrt_scan_reads(void)
 {
     return 0;
+}
+
+uint32_t dkm_scan_full(void)
+{
+    return fk.full;
+}
+
+void fk_full(uint32_t full)
+{
+    fk.full = full;
+}
+
+/* what the fake's last dkrt_fit took of the arena */
+static uint32_t fit_load[2] = {DKM_UNKNOWN, DKM_UNKNOWN};
+
+void dkm_fit_load(uint32_t out[2])
+{
+    out[0] = fit_load[0];
+    out[1] = fit_load[1];
 }
 
 static void kb_text(uint8_t *dst, uint32_t bytes)
@@ -354,9 +395,12 @@ int32_t dkrt_fit(const DkrtScan *entries, uint32_t n, const uint8_t *ticked, Dkr
             kb_text(out->rows[i].mem, fk.arena[i]);
     }
     out->count = n;
-    if (used)
-        snprintf((char *)out->line, DKRT_FIT_LINE, "DSP 0%% CPU %u%%",
-                 (unsigned)(used * 100 / fk.arena_free));
+    fit_load[0] = fit_load[1] = DKM_UNKNOWN;
+    if (used) {
+        fit_load[0] = 0;
+        fit_load[1] = used * 100 / fk.arena_free;
+        snprintf((char *)out->line, DKRT_FIT_LINE, "DSP 0%% CPU %u%%", (unsigned)fit_load[1]);
+    }
     return DKRT_OK;
 }
 
@@ -389,12 +433,15 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 {
     (void)first;
     out->version = 0x000100; /* version 0.1.0 */
+    out->needs_runtime = 0x001300;
     return DKRT_OK;
 }
 
 /* ---- control for the tests ---------------------------------------------------------------------------------------------- */
 
 void bf_reset(void);
+int bf_views(void);
+void bh_reset_menu(void);
 
 void fk_reset(void)
 {
@@ -404,26 +451,20 @@ void fk_reset(void)
     settings_runs = settings_acts = 0;
     fk.arena_free = 512 * 1024;
     stock_fn = 0;
-    g_main = g_about = DK_HEALTH_MENU = g_mem = g_modules = g_info = 0;
+    g_health_open = 0;
     memset(g_set, 0, sizeof g_set);
     memset(g_set_path, 0, sizeof g_set_path);
     memset(g_set_open, 0, sizeof g_set_open);
     memset(g_set_hold, 0, sizeof g_set_hold);
     menu_held = 0;
     g_say_pending = 0;
-    g_lq_state = LQ_IDLE;
-    g_lq_n = g_lq_pos = g_lq_wait = 0;
-    g_busy_row = -1;
+    bh_reset_menu();
     memset(polls, 0, sizeof polls);
     poll_slots = 4;
-    DK_LIVE_JOBS = 0;
-    DK_LIVE_RESULT = 0;
     g_safe_shown = 0;
-    g_hdr = g_lead = 0;
     STORE = 0;
     g_selection_error = 0;
     NENT = 0;
-    memset(TICK, 0, sizeof TICK);
 }
 
 /* A .dkm in the store: flags are DKRT_SCAN_* bits; arena is the bytes it takes; fx_slots or machines say what kind it is. */
@@ -454,6 +495,13 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
                              : DKRT_SCAN_CAT_TOOLS;
     fk.arena[fk.n] = arena;
     fk.n++;
+}
+
+/* The NAME entry of the file added last, as the scan copies it. */
+void fk_name(const char *name)
+{
+    DkrtScan *e = &fk.e[fk.n - 1];
+    memcpy(e->name, name, strlen(name) < sizeof e->name ? strlen(name) : sizeof e->name - 1);
 }
 
 void fk_select(const char *path)
@@ -544,8 +592,11 @@ int fk_open_digikit(void)
     if (!stock_fn)
         return -1;
     stock_fn(0, 0);
-    return g_main ? 0 : -1;
+    return bf_views() ? 0 : -1;
 }
+
+const dk_glyph dk_glyph_brand_logo = {.w = 32, .h = 32};
+const dk_glyph dk_glyph_brand_logo_medium = {.w = 27, .h = 27};
 
 int fk_restarts(void)
 {
@@ -579,9 +630,10 @@ int fk_flushes(void)
 {
     return fk.flushes;
 }
+/* 1 when module i (scan order) is ticked. */
 int fk_tick(int i)
 {
-    return TICK[i];
+    return (int)dkm_selection_is_ticked(dkm_selection_get(), (uint32_t)i);
 }
 
 void fk_get_result(int r)
@@ -603,11 +655,6 @@ void fk_boot_read_failure(void)
     fk.boot.safe = 1;
     fk.boot.reason = DKRT_SAFE_READ;
     fk.boot.count = 1;
-}
-
-void fk_set_tick(int row, int on)
-{
-    set_tick(row, on);
 }
 
 /* ---- the live apply ------------------------------------------------------------------------------------------------------- */
@@ -687,10 +734,6 @@ uintptr_t fk_set_handle(int k)
 {
     return (uintptr_t)g_set[k];
 }
-int fk_busy_row(void)
-{
-    return g_busy_row;
-}
 void fk_poll_slots(int n)
 {
     poll_slots = n;
@@ -736,9 +779,63 @@ void fk_debug(int on)
     fk.debug = on;
 }
 
-/* The BROWSER row of the MODULES side panel: the menu's own function, as the panel's action calls it. */
-void fk_open_browser(void)
+#define g_view (open_view()) /* the open view's state, NULL when it is not open */
+
+/* The rows the open view shows, in its order: 0 when it is not open. */
+int fk_rows(void)
 {
-    refit();
-    panel_browser(0, 0);
+    return g_view ? (int)dkm_browser_count(g_view->model) : 0;
+}
+
+/* Row i of the view as text: "<*| > NAME|STATUS|TAG", the check mark, the name, the status word (empty for none) and the kind tag or the running job's word. */
+const char *fk_row(int i)
+{
+    static char out[128];
+    const dk_browser_item *it = &g_view->items[i];
+    snprintf(out, sizeof out, "%c %s|%s|%s", it->mark ? '*' : ' ', it->name,
+             it->left ? it->left : "", it->tag ? it->tag : "");
+    return out;
+}
+
+int fk_cursor(void)
+{
+    return g_view ? (int)dkm_browser_cursor(g_view->model) : -1;
+}
+
+/* The right panel's rows while it is open: its count, else 0. */
+int fk_panel_rows(void)
+{
+    return g_view && dkm_browser_panel_side(g_view->model)
+               ? (int)dkm_browser_panel_count(g_view->model)
+               : 0;
+}
+
+const char *fk_panel_row(int i)
+{
+    static char out[32];
+    dkm_browser_panel_item(g_view->model, (uint32_t)i, out, sizeof out);
+    return out;
+}
+
+/* The INFO page's rows while it is open: "LABEL VALUE". */
+int fk_info_rows(void)
+{
+    return g_view && dkm_browser_info_is_open(g_view->model)
+               ? (int)dkm_browser_info_count(g_view->model)
+               : 0;
+}
+
+const char *fk_info_row(int i)
+{
+    static char out[80];
+    char label[DKM_INFO_LABEL], value[DKM_INFO_VALUE];
+    dkm_browser_info_row(g_view->model, (uint32_t)i, label, sizeof label, value, sizeof value);
+    snprintf(out, sizeof out, "%s %s", label, value);
+    return out;
+}
+
+/* What the list with no row says, or NULL. */
+const char *fk_empty(void)
+{
+    return browser_empty(0);
 }

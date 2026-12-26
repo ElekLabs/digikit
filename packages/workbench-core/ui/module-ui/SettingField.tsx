@@ -1,5 +1,5 @@
-import { Match, Show, Switch, onMount } from 'solid-js';
-import type { DynamicSettings, Setting } from '@digi/module-ui';
+import { Match, Show, Switch, createEffect, on } from 'solid-js';
+import { useQuery, type DynamicSettings, type Setting } from '@digi/module-ui';
 import { Button, ErrorLine, SettingRow } from '@digi/module-ui/ui';
 import BooleanControl from './BooleanControl.tsx';
 import ChoiceControl from './ChoiceControl.tsx';
@@ -14,7 +14,12 @@ export default function SettingField(props: {
 }) {
   // oxlint-disable-next-line solid/reactivity -- a row belongs to one setting
   const model = createSettingFieldModel(props.field, props.settings);
-  onMount(() => void model.read());
+  const stored = useQuery(() => props.settings.get(props.field.id), { paused: () => model.editing() });
+  createEffect(on(stored, (next) => next && model.read(next)));
+  const readAgain = () => {
+    model.discard();
+    stored.refresh();
+  };
   const as = <K extends Setting['kind']>(kind: K) =>
     props.field.kind === kind ? (props.field as Extract<Setting, { kind: K }>) : undefined;
   const description = () => {
@@ -39,7 +44,7 @@ export default function SettingField(props: {
           Reset
         </Button>
         <Show when={model.error()}>
-          <Button disabled={model.busy()} onClick={() => void model.read()}>
+          <Button disabled={model.busy()} onClick={readAgain}>
             Read Again
           </Button>
         </Show>

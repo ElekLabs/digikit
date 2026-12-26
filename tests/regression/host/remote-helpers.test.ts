@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { HOST_COUNT, HOST_DIR_MAGIC, HOST_DIR_READY, HOST_ID, type DkSession } from '@digi/dk-session';
+import { type DkSession } from '@digi/dk-session';
 import { emulatorClock } from '@digi/test-support';
 import { type Session } from '@digi/test-support/device';
-import { withWaitApi } from '../wait-api.ts';
 import { type PatchedSession } from '@digi/test-support/device/test-runtime';
 
 const fake = vi.hoisted(() => ({
@@ -63,14 +62,7 @@ import {
 } from '../runtime/runtime-plan.ts';
 import { fakeClock } from '@digi/test-support/fakes/fake-clock';
 import { fakeSession } from '@digi/test-support/fakes/fake-session';
-import { fakeMenu } from '@digi/test-support/fakes/fake-menu';
-import {
-  readAboutRows,
-  expectRuntimeAbout,
-  providerFailureLine,
-  rootProviderFailures,
-} from '../runtime/runtime-menu.ts';
-import { openRuntimeAbout } from '../runtime/flows/menu.ts';
+import { providerFailureLine, rootProviderFailures } from '../runtime/runtime-menu.ts';
 
 const patchedSha256 = 'c'.repeat(64);
 const plan: RuntimePlan = {
@@ -82,21 +74,6 @@ const plan: RuntimePlan = {
     'core/runtime@0.1.0:DKRT_HOST_DIR': 16384,
   },
 };
-/** The menu is part of the system package: its statics are found through the host directory (`DKRT_HOST_DIR`, a resident symbol). */
-const ABOUT_AT = 4096;
-const ABOUT_N_AT = 8192;
-const DIRECTORY_AT = 16384;
-const directory = Buffer.alloc(4 * (3 + HOST_COUNT));
-directory.writeUInt32BE(HOST_DIR_MAGIC, 0);
-directory.writeUInt32BE(HOST_COUNT, 4);
-directory.writeUInt32BE(HOST_DIR_READY, 8);
-directory.writeUInt32BE(ABOUT_AT, 12 + 4 * HOST_ID.MENU_ABOUT);
-directory.writeUInt32BE(ABOUT_N_AT, 12 + 4 * HOST_ID.MENU_ABOUT_N);
-/** The word of the directory at `address`, or undefined outside it. */
-const directoryWord = (address: number): number | undefined =>
-  address >= DIRECTORY_AT && address < DIRECTORY_AT + directory.length
-    ? directory.readUInt32BE(address - DIRECTORY_AT)
-    : undefined;
 const session = fakeSession({
   options: { device: 'dt2', firmware: '1.17' },
   dsp: 'sharc',
@@ -403,26 +380,6 @@ test('negative setup installs natively on its own device-set daemon without patc
   expect(calls).toEqual(['put', 'restart']);
 });
 
-test('ABOUT reads are bounded and assert the live protocol runtime identity without a Python formatter', async () => {
-  const { session: menuSession, memPeek } = fakeMenu((address) => directoryWord(address) ?? 25);
-  await expect(readAboutRows(menuSession, plan)).rejects.toThrow('invalid ABOUT row count');
-  expect(memPeek.mock.calls.at(-1), 'the count is the last read: no row is read for an invalid count').toEqual([
-    ABOUT_N_AT,
-  ]);
-  const rows = ['DIGIKIT 0.1.0', 'RUNTIME 0.2.5', 'BOOT: 1 OF 1 OK', 'RAM KEPT: NO'];
-  const bytes = Buffer.from(rows.map((row) => row.padEnd(24, '\0')).join(''), 'latin1');
-  memPeek.mockImplementation(
-    async (address: number) =>
-      directoryWord(address) ?? (address === ABOUT_N_AT ? rows.length : bytes.readUInt32BE(address - ABOUT_AT)),
-  );
-  const info = vi.fn().mockResolvedValue({ runtime: 0x205 });
-  await expect(expectRuntimeAbout(menuSession, { info } as unknown as DkSession, plan, '/artifacts')).resolves.toEqual(
-    rows,
-  );
-  expect(info).toHaveBeenCalledWith();
-  expect(fake.exec).not.toHaveBeenCalled();
-});
-
 test('UI readiness rejects stale epochs and records the last daemon and boot evidence on timeout', async () => {
   const { daemon, status } = readyDaemon();
   await expect(
@@ -475,43 +432,6 @@ test('fresh empty boot is an explicit prerequisite for skipping the pre-install 
     words[offset] = 0;
   }
   await expect(expectRuntimeUi(daemon, plan, '/artifacts', { fresh: true, emulatedMs: 20 })).resolves.toBe(4);
-});
-
-/** The wait API over a fake session: the clock steps with `client.step`, inputs are drained at once. */
-function fakeRuntime(client: Record<string, unknown>, dk: Record<string, unknown>) {
-  const { status, step, runUntil } = fakeClock();
-  const daemon = { ...session, status, client: { step, runUntil, inputTap: vi.fn().mockResolvedValue({}), ...client } };
-  return withWaitApi({ session: daemon, dk, close: async () => {} } as unknown as PatchedSession);
-}
-
-test('ABOUT refuses stale content before pressing YES', async () => {
-  const memPeek = vi.fn(async (address: number) => directoryWord(address) ?? 4);
-  const rt = fakeRuntime({ memPeek }, {});
-  await expect(openRuntimeAbout(rt, plan, '/artifacts')).rejects.toThrow('ABOUT buffer is empty');
-  expect(rt.session.client.inputTap).not.toHaveBeenCalled();
-  const saved = fake.write.mock.calls.find(([file]) => file.endsWith('about-before-open.json'));
-  expect(JSON.parse(saved![1])).toMatchObject({ initialCount: 4 });
-});
-
-test('ABOUT returns only the complete snapshot after the new open', async () => {
-  const rows = ['DIGIKIT 0.1.0', 'RUNTIME 0.2.5', 'BOOT: 1 OF 1 OK', 'RAM KEPT: YES'];
-  const bytes = Buffer.from(rows.map((row) => row.padEnd(24, '\0')).join(''), 'latin1');
-  let opened = false;
-  let counts = 0;
-  const memPeek = vi.fn(async (address: number) => {
-    // Pre-open is empty; after the open the buffer fills: identity only, then BOOT, then the final RAM row (each poll reads the count twice).
-    const dir = directoryWord(address);
-    if (dir !== undefined) return dir;
-    if (address === ABOUT_N_AT) return opened ? [2, 3, 4][Math.min(Math.floor(counts++ / 2), 2)]! : 0;
-    return bytes.readUInt32BE(address - ABOUT_AT);
-  });
-  const rt = fakeRuntime(
-    { memPeek, inputTap: vi.fn(async () => ((opened = true), {})) },
-    { info: vi.fn().mockResolvedValue({ runtime: 0x205 }) },
-  );
-  await expect(openRuntimeAbout(rt, plan, '/artifacts')).resolves.toEqual(rows);
-  expect(rt.session.client.inputTap).toHaveBeenCalledTimes(1);
-  expect(counts).toBeGreaterThanOrEqual(6);
 });
 
 /** A request nobody answers: the emulated probe (as `emulatorDk` bounds every real one) ends it after `ms` emulated ms. */

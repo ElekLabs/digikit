@@ -38,7 +38,7 @@ static const dk_story text_fit_stories[] = {
      DK_STORY_PAGE},
     {"text-fit-screen-edge", text_fit_screen_edge, 0,
      "a text below its box: not drawn when the box ends inside the screen, cut when the box ends at the bottom of the screen",
-     DK_STORY_SCREEN},
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_layout_text_fit(unsigned *count)

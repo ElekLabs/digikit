@@ -88,7 +88,9 @@ jobs:
       - uses: jdx/mise-action@v5.2.7
         with:
           install: false
-      - run: mise install rust
+      - run: mise install rust node pnpm
+      # the source hash of a part with glyphs reads the rendered glyph data (packages/dkglyph and its packages)
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @digi/dkglyph
       # the patchkit build, kept between runs like the test job's Rust builds
       - uses: actions/cache@v6.1.0
         with:

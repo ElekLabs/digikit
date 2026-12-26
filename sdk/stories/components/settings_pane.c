@@ -51,7 +51,7 @@ static const dk_story settings_pane_stories[] = {
     {"settings-pane-icon", settings_pane_icon, 0, "the pane with an icon at the bottom left",
      DK_STORY_SCREEN},
     {"settings-pane-long", settings_pane_long, 0, "a title wider than the pane is cut at its edge",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"settings-pane-empty", settings_pane_empty, 0, "no title: nothing is drawn", DK_STORY_PAGE},
 };
 

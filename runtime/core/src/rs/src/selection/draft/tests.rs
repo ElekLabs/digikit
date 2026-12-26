@@ -302,6 +302,25 @@ fn a_store_error_writes_no_head() {
     }
 }
 
+/// The status says what the card holds: a save whose first head landed is saved, whatever the second copy did.
+#[test]
+fn a_save_is_refused_only_when_the_new_selection_is_not_current() {
+    let _g = up();
+    unsafe {
+        assert_eq!(save(&names(0, 2)), OK);
+        let first = first_write(&current());
+        let at = |i: u32| if i == 0 { L.sel_a() } else { L.sel_b() };
+        card(|c| c.bad_writes = std::vec![at(1 - first)]);
+        assert_eq!(save(&names(0, 3)), OK, "the first copy landed");
+        assert_eq!(saved(), Ok(names(0, 3)));
+        let first = first_write(&current());
+        card(|c| c.bad_writes = std::vec![at(first)]);
+        assert_eq!(save(&names(0, 4)), E_SEL_WRITE, "no copy landed");
+        assert_eq!(saved(), Ok(names(0, 3)));
+        card(|c| c.bad_writes.clear());
+    }
+}
+
 #[test]
 fn a_selection_that_cannot_be_read_writes_nothing() {
     let _g = up();

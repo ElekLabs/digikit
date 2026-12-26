@@ -7,6 +7,7 @@ import { glyphJsonOf, memorySource } from '@digi/dkglyph/build';
 import { parse } from 'smol-toml';
 import { CompileError } from '../module-compiler.ts';
 import { normalize, type BuildTree } from './build-tree.ts';
+import type { SdkObject } from './sdk-object.ts';
 import { PatchkitFailure, ToolFailure, type PatchkitTools, type ToolName, type ToolRunner } from './tools.ts';
 
 /** Where the repository's files sit in the tree: gcc embeds source paths in its output, so the same root gives the same bytes. */
@@ -66,9 +67,11 @@ class Build {
   readonly log: string[] = [];
   private readonly tools: ToolRunner;
   private readonly tree: BuildTree;
-  constructor(tools: ToolRunner, tree: BuildTree) {
+  private readonly sdk: SdkObject;
+  constructor(tools: ToolRunner, tree: BuildTree, sdk: SdkObject) {
     this.tools = tools;
     this.tree = tree;
+    this.sdk = sdk;
   }
 
   private run(tool: ToolName, args: string[]): Promise<string> {
@@ -129,6 +132,21 @@ class Build {
     return `${tmp}/${name}-linked.o`;
   }
 
+  private async sdkObject(tmp: string, sdkSources: string[]): Promise<Uint8Array> {
+    const sdkObjs: string[] = [];
+    for (const [i, s] of sdkSources.entries()) {
+      const obj = `${tmp}/sdk${i}.o`;
+      await this.compile(
+        s,
+        obj,
+        GLOBAL_INC.map((d) => `${ROOT}/${d}`),
+      );
+      sdkObjs.push(obj);
+    }
+    await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
+    return this.tree.get(`${tmp}/sdk.o`);
+  }
+
   /**
    * `patchkit build`'s proto_of_sources for ColdFire C: compile, merge, link the SDK members the sources call, link the glyphs the module names
    * from the generated glyph source `glyphs`, resolve the libgcc helpers.
@@ -153,17 +171,7 @@ class Build {
       await this.run('ld', ['-r', '-o', merged, ...objs]);
     }
     if (sdkSources.length && sources.some((s) => s.endsWith('.c'))) {
-      const sdkObjs: string[] = [];
-      for (const [i, s] of sdkSources.entries()) {
-        const obj = `${tmp}/sdk${i}.o`;
-        await this.compile(
-          s,
-          obj,
-          GLOBAL_INC.map((d) => `${ROOT}/${d}`),
-        );
-        sdkObjs.push(obj);
-      }
-      await this.run('ld', ['-r', '-o', `${tmp}/sdk.o`, ...sdkObjs]);
+      this.tree.put(`${tmp}/sdk.o`, await this.sdk.get(() => this.sdkObject(tmp, sdkSources)));
       merged = await this.linkUsed(tmp, merged, 'sdk', `${tmp}/sdk.o`, []);
     }
     if (glyphs) {
@@ -249,6 +257,8 @@ export interface BuildInput {
   patchkit: PatchkitTools;
   /** Holds the inputs (see the top of this file); the module's files are added to it. */
   tree: BuildTree;
+  /** Kept between builds over the same inputs. */
+  sdk: SdkObject;
 }
 
 /** The `.dkm` of the package for the device, and the steps that ran. Throws `CompileError` for a module that does not build. */
@@ -258,8 +268,9 @@ export async function buildDkm({
   tools,
   patchkit,
   tree,
+  sdk,
 }: BuildInput): Promise<{ dkm: Uint8Array; addrmap: string; log: string }> {
-  const build = new Build(tools, tree);
+  const build = new Build(tools, tree, sdk);
   try {
     const info = patchkit.dkmodInfo(dkmod);
     const files = patchkit.dkmodFiles(dkmod);

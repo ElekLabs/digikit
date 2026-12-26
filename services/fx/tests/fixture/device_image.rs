@@ -3,7 +3,6 @@ use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::{FXW_P0, FXW_PC, FX_FREE_PC, FX_ROW_WORDS, MAX_FX, MIX_ONE, WIN_FX};
-use dkrt_abi::mem::FwMem;
 use dkrt_svc_fx::effects::Row;
 use dkrt_svc_fx::fx::Fx;
 use dkrt_svc_fx::image::{self, DeviceFacts};
@@ -17,9 +16,7 @@ pub const ENABLE: [(u32, u32, u32); 4] = [
 ];
 
 /// The memory words that differ from the start after a release, on purpose (each a free value of the service):
-/// - the name and title words of a page row (offsets 0 and 4): they point to the service's empty string, so no word of the row points to the effect that left;
-/// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it (the test
-///   image has no stock entries, so the cell holds the number of entries).
+/// - the name and title words of a page row (offsets 0 and 4): they point to the service's empty string, so no word of the row points to the effect that left.
 pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
     if parked(core, addr, _value) {
         return true;
@@ -28,9 +25,7 @@ pub fn kept(core: &FakeCore, addr: u32, _value: u32) -> bool {
     if addr >= rows && addr < rows + 0x2c * MAX_FX as u32 && matches!((addr - rows) % 0x2c, 0 | 4) {
         return true;
     }
-    let list = DevAddr::of_static(addr_of!(image::DKRT_FXP_LIST_BUF)).get();
-    let count = unsafe { core.rd(DevAddr::of_static(addr_of!(image::DKRT_FXP_COUNT)).get()) };
-    addr >= list + 4 * count && addr < list + 4 * 8
+    false
 }
 
 /// The words the kit hooks read for a row that has no placed effect now (its ID and defaults stay for a kit the firmware makes while it is away). The fake names a memory
@@ -130,7 +125,7 @@ pub fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
     core.set_dynfx(6, 4);
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(0, cells, track_page), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(0, cells, track_page)),
             dkrt_sdk::OK
         )
     };
@@ -186,7 +181,7 @@ pub const KIT_B: u32 = 0x4000_3000;
 pub fn with_kit(core: &mut FakeCore) {
     unsafe {
         assert_eq!(
-            image::PageTable.bind_facts(core, &facts(KIT_CELL, 2, 13), [0, 0]),
+            image::PageTable.bind_facts(core, &facts(KIT_CELL, 2, 13)),
             dkrt_sdk::OK
         )
     };

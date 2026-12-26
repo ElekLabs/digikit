@@ -2,10 +2,10 @@
 
 Gives the tracks names. A run-time module (`.dkm`); it needs `core/ui` and `core/services/shortcuts`.
 
-- SETTINGS > TRACK MANAGER opens a grid of the tracks (rows of 8, from the device's track count). The screen opens on the active track.
+- SETTINGS > TRACK MANAGER opens the stock track grid: one cell for each track (rows of 8), the cursor's cell lit, its number and name under the title. The screen opens on the active track.
   Keys: [LEFT] [RIGHT] one track, wrapping; [UP] [DOWN] the other row (a missing cell goes to the last track of that row); [TRIG n] jumps to track n;
-  [YES] opens the stock naming screen (up to 15 characters; an empty name removes the name); [NO] closes. A bar under a number marks a named track.
-- Hold [TRK] and press [YES] on the stock screen: a strip shows `NN  NAME` of the active track (`TRACK NN` when it has no name) until a key is released.
+  [YES] opens the stock naming screen (up to 15 characters; an empty name removes the name); [NO] closes. A bar under a number marks a named track. The footer reads `TRG 1-16` (`TRG 1-12` with 12 tracks).
+- Hold [TRK] and press [YES] on the stock screen: a line at the foot of the screen shows `NN  NAME` of the active track (`TRACK NN` when it has no name) until a key is released.
   The stock track selection keeps working while it is held.
 
 Where the names live: the module's setting `names` (version byte 1, track count, then per track a length byte and the characters). A value with

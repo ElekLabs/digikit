@@ -21,7 +21,6 @@ pub(crate) mod w {
     pub const TPL_PERCENT: usize = 16;
     pub const CELLS: usize = 39;
     pub const ROW: usize = 40;
-    pub const COUNT: usize = 41;
     pub const P_SEND: usize = 42;
     pub const IDX0: usize = 43;
     pub const TEMPLATE: usize = 45;

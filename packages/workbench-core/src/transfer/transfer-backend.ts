@@ -83,9 +83,11 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession' | 'bindSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
+  /** Runs before the modules of the device are read (the watch takes its number first). */
+  beforeRead?: () => Promise<void>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
   needs?: (wasm: WasmSource) => Promise<NeedsLike>;
   /**
@@ -106,9 +108,10 @@ export function createTransferBackend({
   connection,
   needs: makeNeeds = async (wasm) => DkNeeds.create(await wasm.bytes('patchkit.wasm')),
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+  beforeRead,
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession, bindSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -152,6 +155,7 @@ export function createTransferBackend({
     ids: string[],
     onEvent: (e: TransferEvent) => void,
     note?: Note,
+    signal?: AbortSignal,
   ): Promise<{ library: LibraryModule[]; failed: string[]; files: LibraryFile[] }> {
     const files = await env.library.scan(device);
     const listed = await loadLibrary(device, files);
@@ -160,10 +164,11 @@ export function createTransferBackend({
       listed,
       files,
       ids,
-      (path) => env.library.read(device, path, note),
+      (path, stop) => env.library.read(device, path, note, stop),
       reader,
       (b) => reader.of(b),
       onEvent,
+      signal,
     );
     return { library, failed, files };
   }
@@ -301,6 +306,25 @@ export function createTransferBackend({
       if (listing && !current()) throw new Error('The selected target changed.');
       return listing;
     },
+    /**
+     * Read the loaded modules alone, for the pages built from them while Transfer is closed, through the owner of the device reads: a
+     * read in progress publishes them itself. A failure leaves the list empty.
+     */
+    async refreshInventory(): Promise<void> {
+      if (deviceReader.reading(target())) return;
+      const binding = bindSession();
+      await inventory.refresh(async () => {
+        await beforeRead?.();
+        const session = await binding.session();
+        const info = await session.info(true);
+        binding.check();
+        return { session, info };
+      });
+    },
+    /** The device is not as it was read (its module set changed, or it booted again): a read in progress lists it again. */
+    deviceChanged(): void {
+      deviceReader.changed();
+    },
     /** End the header reads of a device read that only the page follows, so that a queued action does not wait for them. */
     stopRead(): void {
       deviceReader.stop();
@@ -336,7 +360,12 @@ export function createTransferBackend({
       return combineView(listing, library, await needs());
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
-    async install(modules: string[], onEvent: (e: TransferEvent) => void, note?: Note): Promise<InstallResult> {
+    async install(
+      modules: string[],
+      onEvent: (e: TransferEvent) => void,
+      note?: Note,
+      signal?: AbortSignal,
+    ): Promise<InstallResult> {
       const selected = target();
       const { info } = await opened();
       // compiled and prepared before the card is held: a compiler that is still building holds no device read back
@@ -345,12 +374,14 @@ export function createTransferBackend({
         if (e.event === 'build') building.add(String(e.id));
         onEvent(e);
       };
-      const { library, failed, files } = await loadCompiled(info.port, modules, watched, note);
+      const { library, failed, files } = await loadCompiled(info.port, modules, watched, note, signal);
       const ids = modules.filter((id) => !failed.includes(id));
       const deps = ids.length ? await installDeps(info.port, files) : undefined;
       const reader = await needs();
+      signal?.throwIfAborted();
       if ([...building].some((id) => !failed.includes(id))) onEvent({ event: 'compiled' });
       return deviceReader.write(async () => {
+        signal?.throwIfAborted();
         if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed, conflicts: [] };
         if (target() !== selected) throw new Error('The selected target changed.');
         const now = await opened();

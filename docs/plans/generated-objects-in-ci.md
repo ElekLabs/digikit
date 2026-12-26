@@ -158,5 +158,7 @@ with the condition "`byte-manifest.mjs` shows the objects unchanged".
   of the merge base, and refuses a tree whose sources changed since (the plan's "stale for the index" rule).
 - Deviation: the three fixture sidecars under `tests/fixtures/modules/` stay tracked. No CI job builds them, so no index could name them, and
   they never had the merge driver (`.gitattributes` covered `runtime/` and `services/` only).
+  Later correction: a sidecar in git goes stale, and the gate then fails when a run rewrites it. Only `storage-fault-proof` keeps its sidecar
+  (patchkit's objects-store tests fetch its object by it); the other two are ignored like the core sidecars.
 - The object-gated selection takes "changed object" from the built bytes against the index's `object_blob`, not from a changed sidecar.
 - `tools/devtools/drop-sidecars.sh` is the fix-up for in-flight branches (LAYOUT.md "The objects store", LANES.md).

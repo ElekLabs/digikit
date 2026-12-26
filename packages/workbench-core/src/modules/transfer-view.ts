@@ -20,7 +20,7 @@ import {
   type ServiceFile,
   type ServiceRef,
 } from './services.ts';
-import { OLDER_RUNTIME_TEXT, checkCardFile, serviceRefusalOf } from '../library/compatibility.ts';
+import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/compatibility.ts';
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo } from './library-module.ts';
 import { cardHeader, matchCard } from './match-card.ts';
@@ -133,6 +133,9 @@ function cardServiceRefs(
   visit(needs);
   return out;
 }
+
+const cardWarnings = (c: Compatibility): { warnings?: string[] } =>
+  c.kind === 'refused' ? { warnings: c.reasons.flatMap((r) => ('text' in r ? [r.text] : [])) } : {};
 
 /** The list from its parts: the library, the card's LIST, the names MODULES reports loaded, CAPACITY (or null), and the header bytes of the card files.
  * With `sv` the library and card copies each list their services, and provider rows say which files need them. */
@@ -267,8 +270,8 @@ export function mergeView(
       loaded: isLoaded,
       ...whyNot(c.path, isLoaded),
       ...cardServices(c.path),
-      // a file without the header table of this runtime was built for an older one
-      ...(h && checkCardFile(reader, headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),
+      // a file this runtime refuses: no header table of it, or built for another runtime version
+      ...(h ? cardWarnings(checkCardFile(reader, headers[c.path]!, deviceRuntime)) : {}),
       ...(sv && isForOtherFirmware(sv, c.path)
         ? { for_firmware: sv.portFw![c.path]! }
         : sv && isProvider(c.path) && sv.provides[c.path] !== undefined

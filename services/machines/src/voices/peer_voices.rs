@@ -12,6 +12,7 @@ use dkrt_sdk::{E_BUSY, E_DSP_FORMAT, E_NOMEM};
 mod host;
 mod installation;
 mod payloads;
+use crate::type_numbers::TypeNumbers;
 use host::Spec;
 pub(crate) use host::{voices, Host};
 use installation::{Installation, Phase};
@@ -22,9 +23,12 @@ const INSTALLATIONS: usize = 8;
 
 /// The machine type that machine `key` of the module being loaded has: the number the sticky assignment gave it (`type_numbers.rs`), the one the machine's rows and the
 /// kit carry. `E_NOMEM` when no run-time machine type was free for it.
-pub(crate) fn machine_type<C: CoreApi>(core: &C, key: u32) -> Result<u32, Status> {
-    // SAFETY: the assignment is this crate's table, filled at `settle`
-    match unsafe { crate::type_numbers::resolve(core, key) } {
+pub(crate) fn machine_type<C: CoreApi>(
+    numbers: &TypeNumbers,
+    core: &C,
+    key: u32,
+) -> Result<u32, Status> {
+    match numbers.resolve(core, key) {
         0 => Err(E_NOMEM),
         ty => Ok(ty),
     }

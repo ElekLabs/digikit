@@ -616,6 +616,12 @@ pub mod midi {
 
 pub mod page {
     unsafe extern "C" {
+        /// `MasterPageView`'s override of `setPage` (vtable slot 32): the same clamp and store.
+        #[link_name = "cf.page.fn.master_set_page"]
+        pub fn master_set_page(view: *mut u8, index: u32);
+    }
+
+    unsafe extern "C" {
         /// DN2 browser-selected sound from view+0x68 and the selected-sound index, as used by its draw and parameter mapper.
         #[link_name = "cf.page.fn.native_library_sound"]
         pub fn native_library_sound(sounds: *mut u8, index: u32) -> *mut u8;
@@ -650,6 +656,12 @@ pub mod page {
         );
     }
 
+    unsafe extern "C" {
+        /// `setPage(view, index)` of `ParameterPageView` (vtable slot 32, `FxPageView` too): clamps the index to the page list, stores it and refreshes the knobs. It reads `begin` and `end` of the list only to count it.
+        #[link_name = "cf.page.fn.set_page"]
+        pub fn set_page(view: *mut u8, index: u32);
+    }
+
     // cf.page.fn.source_code: no sig yet
 
     // cf.page.fn.source_draw: no sig yet
@@ -677,13 +689,7 @@ pub mod page {
     }
 
     unsafe extern "C" {
-        /// The pointer operand (4 bytes) of `move.l #list,D0` in the FX view builder: the rodata list {12} of the track FX key's one-page view. The fx service substitutes its own list.
-        #[link_name = "cf.page.data.fx_key_list"]
-        pub static FX_KEY_LIST: u8;
-    }
-
-    unsafe extern "C" {
-        /// The stock list itself (rodata, three page numbers) and the stock count (the byte of `moveq 3,D1` at +1): the runtime copies them in front of its pages. The stock list (rodata 0x401e0448, pages 17, 18, 19) and the stock count.
+        /// The stock page list of the FX view (rodata, three page numbers). The tab label hook of the fx service reads its first page, the number its displaced compare tests.
         #[link_name = "cf.page.data.fx_view_list"]
         pub static FX_VIEW_LIST: u8;
     }
@@ -1454,6 +1460,58 @@ pub mod usb {
 }
 
 pub mod view {
+    /// `MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2.
+    #[repr(C)]
+    pub struct MainScreenViewPages {
+        pub _pad0: [u8; 292],
+        pub key_view: u32,
+        pub _pad1: [u8; 20],
+        pub fx_view: u32,
+        pub _pad2: [u8; 4],
+        pub master_view: u32,
+        pub _pad3: [u8; 4],
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<MainScreenViewPages>() == 0x14c);
+        assert!(core::mem::offset_of!(MainScreenViewPages, key_view) == 0x124);
+        assert!(core::mem::offset_of!(MainScreenViewPages, fx_view) == 0x13c);
+        assert!(core::mem::offset_of!(MainScreenViewPages, master_view) == 0x144);
+    };
+
+    /// `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220).
+    #[repr(C)]
+    pub struct ParameterPageView {
+        pub vptr: u32,
+        pub _pad0: [u8; 120],
+        pub pages_begin: u32,
+        pub pages_end: u32,
+        pub pages_cap: u32,
+        pub _pad1: [u8; 8],
+        pub page_index: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ParameterPageView>() == 0x94);
+        assert!(core::mem::offset_of!(ParameterPageView, vptr) == 0x0);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_begin) == 0x7c);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_end) == 0x80);
+        assert!(core::mem::offset_of!(ParameterPageView, pages_cap) == 0x84);
+        assert!(core::mem::offset_of!(ParameterPageView, page_index) == 0x90);
+    };
+
+    /// Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2.
+    #[repr(C)]
+    pub struct ParameterPageViewVtable {
+        pub _pad0: [u8; 136],
+        pub current_page: u32,
+    }
+    #[cfg(target_arch = "m68k")]
+    const _: () = {
+        assert!(core::mem::size_of::<ParameterPageViewVtable>() == 0x8c);
+        assert!(core::mem::offset_of!(ParameterPageViewVtable, current_page) == 0x88);
+    };
+
     /// View (finding 71 section 2, "View vtable"): the vptr at +0, the redraw flag at +0x14, the opaque byte at +0x16 (the relayout draws from the topmost opaque view up and sets +0x17 on the views below it), the name C string pointer at +0x28 (not copied), the manager (ViewController) at +0x2c, 0 when the view is not on the stack; the fields of derived windows start at +0x4c. Size 0x4c, +0x14, +0x16, +0x17 and +0x2c checked by a second agent on both devices; +0x28 is [D].
     #[repr(C)]
     pub struct View {

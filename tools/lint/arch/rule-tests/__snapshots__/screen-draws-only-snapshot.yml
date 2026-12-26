@@ -1,0 +1,149 @@
+id: screen-draws-only
+snapshots:
+  "#ifdef __m68k__\nenum { MARGIN = 4 };\n#endif\n":
+    labels:
+      - source: |-
+          #ifdef __m68k__
+          enum { MARGIN = 4 };
+          #endif
+        style: primary
+        start: 0
+        end: 43
+  "int32_t active_track(void);\n":
+    labels:
+      - source: int32_t active_track(void);
+        style: primary
+        start: 0
+        end: 27
+      - source: active_track
+        style: secondary
+        start: 8
+        end: 20
+      - source: active_track(void)
+        style: secondary
+        start: 8
+        end: 26
+  "static const char *current;\n":
+    labels:
+      - source: static const char *current;
+        style: primary
+        start: 0
+        end: 27
+      - source: |
+          static const char *current;
+        style: secondary
+        start: 0
+        end: 28
+  "static dk_ui *ui;\n":
+    labels:
+      - source: static dk_ui *ui;
+        style: primary
+        start: 0
+        end: 17
+      - source: |
+          static dk_ui *ui;
+        style: secondary
+        start: 0
+        end: 18
+  "static uint32_t cursor = 0;\n":
+    labels:
+      - source: static uint32_t cursor = 0;
+        style: primary
+        start: 0
+        end: 27
+      - source: |
+          static uint32_t cursor = 0;
+        style: secondary
+        start: 0
+        end: 28
+  "static void (*hook)(void);\n":
+    labels:
+      - source: static void (*hook)(void);
+        style: primary
+        start: 0
+        end: 26
+      - source: |
+          static void (*hook)(void);
+        style: secondary
+        start: 0
+        end: 27
+  "uint32_t (*reader)(void *arg);\n":
+    labels:
+      - source: uint32_t (*reader)(void *arg);
+        style: primary
+        start: 0
+        end: 30
+      - source: |
+          uint32_t (*reader)(void *arg);
+        style: secondary
+        start: 0
+        end: 31
+  "void x_screen_draw(const dk_canvas *c)\n{\n    dk_settings_put(0, \"names\", 0, 0);\n}\n":
+    labels:
+      - source: dk_settings_put(0, "names", 0, 0)
+        style: primary
+        start: 45
+        end: 78
+      - source: dk_settings_put
+        style: secondary
+        start: 45
+        end: 60
+  "void x_screen_draw(const dk_canvas *c)\n{\n    dk_ui_view_close(0);\n}\n":
+    labels:
+      - source: dk_ui_view_close(0)
+        style: primary
+        start: 45
+        end: 64
+      - source: dk_ui_view_close
+        style: secondary
+        start: 45
+        end: 61
+  "void x_screen_draw(const dk_canvas *c)\n{\n    extern uint32_t dk_project_status(void);\n    uint32_t status = dk_project_status();\n}\n":
+    labels:
+      - source: extern uint32_t dk_project_status(void);
+        style: primary
+        start: 45
+        end: 85
+      - source: dk_project_status
+        style: secondary
+        start: 61
+        end: 78
+      - source: dk_project_status(void)
+        style: secondary
+        start: 61
+        end: 84
+  "void x_screen_draw(const dk_canvas *c)\n{\n    static uint32_t frames;\n    frames++;\n}\n":
+    labels:
+      - source: static uint32_t frames;
+        style: primary
+        start: 45
+        end: 68
+      - source: static
+        style: secondary
+        start: 45
+        end: 51
+  "void x_screen_draw(const dk_canvas *c)\n{\n    uint32_t status = dk_project_status();\n}\n":
+    labels:
+      - source: dk_project_status()
+        style: primary
+        start: 63
+        end: 82
+      - source: dk_project_status
+        style: secondary
+        start: 63
+        end: 80
+  "void x_screen_draw(const dk_canvas *c)\n{\n#if defined(__m68k__)\n    dk_title_bar_draw(c, \"DEVICE\", 0);\n#endif\n}\n":
+    labels:
+      - source: |-
+          #if defined(__m68k__)
+              dk_title_bar_draw(c, "DEVICE", 0);
+          #endif
+        style: primary
+        start: 41
+        end: 108
+  "void x_screen_draw(const dk_canvas *c, uint32_t key)\n{\n    if (key == DK_KEY_YES)\n        c->text(c, 0, 0, \"YES\");\n}\n":
+    labels:
+      - source: DK_KEY_YES
+        style: primary
+        start: 70
+        end: 80

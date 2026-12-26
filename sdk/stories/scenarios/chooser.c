@@ -3,24 +3,8 @@
 #include <string.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
+#include "view_stub.h"
 #include "../../src/chooser/screen.h"
-
-/* ---- the stub of the view pool: the one view, its callbacks ---- */
-static dk_ui_view_desc story_view;
-static int story_view_open;
-
-dk_ui_view *dk_ui_view_open(dk_ui *ui, const dk_ui_view_desc *desc)
-{
-    (void)ui;
-    story_view = *desc;
-    story_view_open = 1;
-    return (dk_ui_view *)&story_view;
-}
-void dk_ui_view_close(dk_ui_view *view)
-{
-    (void)view;
-    story_view_open = 0;
-}
 
 /* ---- the flow of the story ---- */
 enum { CH_SLOTS = 16, CH_FILES = 14 };

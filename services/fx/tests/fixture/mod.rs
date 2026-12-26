@@ -24,15 +24,14 @@ dkrt_service_suite::service_file!();
 pub struct FxFixture;
 
 /// The hooks are assembler (`dks/src/hooks.rs`): the host runs no m68k.
-const HOOKS: [&str; 8] = [
+const HOOKS: [&str; 7] = [
     "cf.page.hook.page_desc",
     "cf.page.hook.tab_label_test",
     "cf.page.hook.filter_graph_test",
-    "cf.page.hook.fx_view_list.load",
     "cf.page.hook.fx_array.load",
     "cf.page.hook.fx_array.init_exit",
-    "cf.page.hook.fx_key_list.load",
     "cf.page.hook.sound_load_exit",
+    "cf.page.hook.master_page_draw.default",
 ];
 
 impl ServiceFixture for FxFixture {
@@ -57,12 +56,10 @@ impl ServiceFixture for FxFixture {
         image(core)
     }
 
-    /// Each word is a free value of the service:
-    /// - the name and title words of a page row (offsets 0 and 4) point to the service's empty string, so no word of the row points to the effect that left;
-    /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it.
+    /// The name and title words of a page row (offsets 0 and 4) point to the service's empty string, so no word of the row points to the effect that left.
     fn kept(core: &FakeCore, addr: u32, value: u32) -> Option<&'static str> {
         kept(core, addr, value).then_some(
-            "a page row's strings point to the empty string, the list buffer past its count is not cleared, and the kit hooks keep the id and defaults of a parked row",
+            "a page row's strings point to the empty string, and the kit hooks keep the id and defaults of a parked row",
         )
     }
 

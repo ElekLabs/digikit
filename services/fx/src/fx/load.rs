@@ -1,8 +1,8 @@
 //! The one load and the one unload of an effect. `Fx` holds the parts and this file orders them; a part knows nothing of another.
 //!
 //! A load takes in order: the knob rows (`Knobs::lease`), then the send cell (`Sends::lease`); a refusal of the send cell gives the knob rows back (`Knobs::give_back`) and nothing else,
-//! since nothing of the effect was published and the cell leaves its own state as it was. Past the last refusal it publishes: the DSP row, the effect's row, the kit hooks' values, the page and list, the route view, the glyphs.
-//! An unload (also of a module whose effect is refused, or that is replaced: `detach`) takes the effects out of the rows and the list, and runs `forget_row` for
+//! since nothing of the effect was published and the cell leaves its own state as it was. Past the last refusal it publishes: the DSP row, the effect's row, the kit hooks' values, the page row, the views' page lists, the route view, the glyphs.
+//! An unload (also of a module whose effect is refused, or that is replaced: `detach`) takes the effects out of the rows and the views, and runs `forget_row` for
 //! each row. Each verb is safe to repeat, so doing either twice changes nothing.
 //!
 //! The order of `forget_row` is the one of the code before the parts were split: the page row, the glyphs and the kit hooks' defaults, the knob state, the link's live values of the
@@ -68,6 +68,7 @@ impl Fx {
         self.show(notices);
         self.dsp.set_mix(k, self.knobs.mix_word(k));
         self.pages.publish(core, &self.effects, k, b, codes);
+        self.place_pages(core);
         self.route_view.publish(core, &self.effects);
         self.knobs
             .register_glyphs(core, k, glyphs, rd32(b.add(8)) as usize);
@@ -75,7 +76,7 @@ impl Fx {
     }
 
     /// The effects of module `module` leave their rows (which it still holds): the effects go out of their rows
-    /// and the list, then `forget_row` gives back each row. Safe to repeat.
+    /// and the views, then `forget_row` gives back each row. Safe to repeat.
     ///
     /// # Safety
     /// The UI task runs it.
@@ -93,7 +94,9 @@ impl Fx {
         if gone.is_empty() {
             return;
         }
-        self.pages.unlist(core, &self.effects);
+        // the views first: a page row is retracted when no view lists it
+        self.pages.publish_owners(&self.effects);
+        self.place_pages(core);
         for k in gone.iter() {
             self.forget_row(core, k);
         }

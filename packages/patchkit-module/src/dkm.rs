@@ -289,7 +289,9 @@ fn table_with_needs(
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
+    display_name: Option<dkheader::DisplayName>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -388,6 +390,7 @@ fn table_with_needs(
     resources.extend_from_slice(pools);
     label_items.extend_from_slice(labels);
     claims.extend_from_slice(uses);
+    claims.extend_from_slice(derived);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -414,6 +417,7 @@ fn table_with_needs(
     let t = Table {
         payloads: &places,
         identity,
+        display_name,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -464,6 +468,8 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
     /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
     pub identity: Option<dkheader::Identity>,
+    /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
+    pub display_name: Option<dkheader::DisplayName>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -673,6 +679,8 @@ pub(crate) struct Declared<'a> {
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
     pub runtime_floor: u32,
+    /// The claims the packer itself derives, besides those of the keys table (`sample_client`).
+    pub claims: &'a [dkheader::Claim],
     /// The ids of the platform modules the manifest `requires` (`core/usb-bulk`): each is a hard platform need (`NEEDS` bit 1), met by the image's `platform_set`.
     pub platform_requires: &'a [String],
 }
@@ -778,6 +786,18 @@ pub fn pack_data_only_max(
     )
 }
 
+/// Why `dkheader::valid_module_name` refuses `name`, and what to choose instead.
+fn bad_name(name: &str) -> String {
+    if dkheader::reserved_module_name(name.as_bytes()) {
+        format!(
+            "bad module name {name:?}: {}",
+            dkheader::RESERVED_MODULE_ADVICE
+        )
+    } else {
+        format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
+    }
+}
+
 fn pack_inner(
     obj: Option<&Dko>,
     data_only: bool,
@@ -818,10 +838,7 @@ fn pack_inner(
         ));
     }
     if !dkheader::valid_module_name(o.name.as_bytes()) {
-        return Err(err!(
-            "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /, and the author is not fx (its settings keys are the FX routing's)",
-            o.name
-        ));
+        return Err(err!("{}", bad_name(&o.name)));
     }
     let defined: BTreeSet<&str> = obj
         .symbols
@@ -1146,7 +1163,9 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
         &shortcuts,
+        declared.claims,
         o.identity,
+        o.display_name,
     )?;
     // the boot planner captures the table of every package up to that size: a module with a larger table would not load
     if table.len() > dkheader::table::BOOT_TABLE_MAX {
@@ -1372,9 +1391,7 @@ impl Dkm {
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
         if !dkheader::valid_module_name(name.as_bytes()) {
-            return Err(err!(
-                "bad module name {name:?} (A-Z a-z 0-9 - _ . /, and the author is not fx)"
-            ));
+            return Err(err!("{}", bad_name(&name)));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
         let image = rng(get(f, H_IMAGE_OFF) as usize, image_size)?.to_vec();
@@ -1534,6 +1551,7 @@ pub(crate) mod tests {
         Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1716,6 +1734,7 @@ pub(crate) mod tests {
         let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
         let o = Options {
             identity: Some(id),
+            display_name: None,
             version: 0x0001_0203,
             ..opts()
         };

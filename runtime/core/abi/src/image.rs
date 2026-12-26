@@ -160,6 +160,12 @@ pub struct BaseRelocations {
 }
 
 impl BaseRelocations {
+    /// No relocations: what a placed image has left.
+    pub const NONE: BaseRelocations = BaseRelocations {
+        entries: core::ptr::null(),
+        n: 0,
+    };
+
     /// The table of the staged file `f`.
     ///
     /// # Safety
@@ -173,16 +179,21 @@ impl BaseRelocations {
 
     /// Does `relocate` add the base to the word at image offset `off`, and how many times.
     pub fn bases_at(&self, off: u32) -> u32 {
-        (0..self.n as usize)
-            .filter(|i| {
-                // SAFETY: `of` was given a table of `n` entries that is readable.
-                unsafe {
-                    let e = self.entries.add(i * dkheader::CF_RELOC_LEN as usize);
-                    rd32(e.add(dkheader::CF_RELOC_OFFSET as usize)) == off
-                        && rd32(e.add(dkheader::CF_RELOC_KIND as usize)) >> 24 == 0
-                }
-            })
-            .count() as u32
+        let mut bases = 0;
+        for i in 0..self.n as usize {
+            // SAFETY: `of` was given a table of `n` entries that is readable.
+            let (at, kind) = unsafe {
+                let e = self.entries.add(i * dkheader::CF_RELOC_LEN as usize);
+                (
+                    rd32(e.add(dkheader::CF_RELOC_OFFSET as usize)),
+                    rd32(e.add(dkheader::CF_RELOC_KIND as usize)) >> 24,
+                )
+            };
+            if at == off && kind == 0 {
+                bases += 1;
+            }
+        }
+        bases
     }
 }
 

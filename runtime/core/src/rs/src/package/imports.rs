@@ -253,6 +253,7 @@ import_table! {
     ("dk_sample_slot_info_line", own super::ui_components::dk_sample_slot_info_line),
     ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
     ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
+    ("dk_focus_cells_pages", own super::focus::dk_focus_cells_pages),
 }
 
 const _: () = assert!(

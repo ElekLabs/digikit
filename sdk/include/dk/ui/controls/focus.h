@@ -12,7 +12,7 @@
 #ifndef DK_UI_CONTROLS_FOCUS_H
 #define DK_UI_CONTROLS_FOCUS_H
 /* For maintainers: the design is docs/design/design-system.md, "Focus". The behaviour is the dkcontrols crate (`Focus`, `CellPage`, `ListCursor`), linked once into the system package through the
-   imports in sdk/decl/imports/runtime.toml (`kind = "helper"`); `DK_FOCUS_WORDS` is generated (tools/nx/check-focus-words.mjs). Flashed code never includes this header.
+   imports in sdk/decl/imports/runtime.toml (`kind = "helper"`); the numbers are generated from sdk/decl/ui.toml. Flashed code never includes this header.
    Other components (dialog, text field, track toggle) join with their own `dk_focus_add_*` import, kind and action codes. The panel and scroll components are used only inside the package (the chooser view).
    State growth: `dk_focus` holds the Rust `Focus`, so `DK_FOCUS_WORDS` may grow only with a MINOR of the runtime; `dk_focus_init_sized` refuses a smaller struct as a second guard.
    Chords: every change of the focused component pushes its chord list to the view pool (`dk_ui_view_set_chords`). Knob motions read the block clock, so a module passes no time. */
@@ -20,23 +20,18 @@
 #include <dk/page/gen/page_consts.h>
 #include <dk/platform/input_event.h>
 #include <dk/platform/ui.h>
-#include <dk/ui/gen/focus_words.h>
+#include <dk/ui/gen/focus_consts.h>
 #include <stdint.h>
 
 /* The types of the list draws below, made by <dk/ui/components/browser_list.h>. */
 struct dk_browser_view;
 struct dk_browser_list_style;
 
-/** The version of the focus state, and the limits of the parameter page keys. */
+/** The `own_page_key` of `dk_focus_add_cells` for a page that uses no page key. */
 enum {
-    DK_FOCUS_VERSION = 1,   /**< the version of `dk_focus` that this header describes */
-    DK_FOCUS_PAGE_KEYS = 6, /**< the number of parameter page keys */
     DK_FOCUS_NO_PAGE_KEY =
         DK_FOCUS_PAGE_KEYS, /**< `own_page_key` of `dk_focus_add_cells` for a page that handles no page key */
 };
-
-/** What a call returns for a component or cell that is not there, and for a refused call. */
-enum { DK_FOCUS_NONE = -1 };
 
 /** The focus state of one view. Your module gives the memory (540 bytes on the device). Set it up with `dk_focus_init`, then change it only with the `dk_focus_*` functions. */
 typedef struct dk_focus {
@@ -49,34 +44,16 @@ typedef struct dk_focus {
 /** The number of a component of a focus, in the order that you added it. The first is 0. */
 typedef int32_t dk_component;
 
-/** The kind of a component, and so of the action that it reports. */
-typedef enum dk_component_kind {
-    DK_COMPONENT_CELLS = 1,  /**< A parameter page of cells. */
-    DK_COMPONENT_LIST = 2,   /**< A list of rows with a cursor. */
-    DK_COMPONENT_PANEL = 3,  /**< A side panel: rows beside a list, for example a file menu. */
-    DK_COMPONENT_SCROLL = 4, /**< A read-only page that is taller than the screen. */
-} dk_component_kind;
-
-/** How the knob of a cell turns, when you use no `DK_ROW_*` role (<dk/page/gen/page_consts.h>). The `min`, `max` and `value` of such a cell are plain numbers. The first click of a resting knob steps. */
-enum {
-    DK_FEEL_DETENT =
-        0x100, /**< a small number: one step for each click, four while you push the knob */
-    DK_FEEL_CHOICE =
-        0x101, /**< a choice: one step for each three clicks, also while you push the knob */
-    DK_FEEL_SWITCH = 0x102, /**< an on/off switch: one click right is on, one click left is off */
-};
-
 /** One parameter cell as it is now. The focus reads it on each event and does not change your value: on `DK_FOCUS_CELLS_CHANGED`, store the new value yourself. */
 typedef struct dk_cell {
     uint32_t
         is_choice; /**< 0: a number from `min` to `max`. 1: a choice of `max + 1` labels (2 to 16), with `min` 0 */
-    int32_t min; /**< the lowest value of a number */
-    int32_t max; /**< the highest value of a number, or the number of the last label */
-    int32_t
-        value; /**< the value now, in the units of the feel; for a `DK_ROW_*` role it is in knob units times 256 */
+    int32_t min;   /**< the lowest value of a number */
+    int32_t max;   /**< the highest value of a number, or the number of the last label */
+    int32_t value; /**< the value now; for a `DK_ROW_*` feel it is in knob units times 256 */
     uint32_t
-        feel; /**< how the knob turns the cell: a `DK_ROW_*` role or a `DK_FEEL_*`; other values are refused. The range (`max - min`) must be 0 or at least one step of the feel (256 for a `DK_ROW_*` role).
-                   For example, a range of 0 to 15 needs a `DK_FEEL_*`. The focus reads the feel on each event, so it can change with the range */
+        feel; /**< how the knob turns the cell: a `DK_ROW_*` role or `DK_FEEL_STEPPED`; other values are refused. The range (`max - min`) must be 0 or at least one step of the feel (256 for a `DK_ROW_*` role).
+                   For example, a range of 0 to 15 needs `DK_FEEL_STEPPED`. The focus reads the feel on each event, so it can change with the range */
 } dk_cell;
 
 /** Your cells of a parameter page. The focus calls these functions on each event and copies nothing, so the number and the type of the cells can change. Both functions are required. */
@@ -86,33 +63,6 @@ typedef struct dk_cells {
     void (*cell)(void *arg, uint32_t index,
                  dk_cell *out); /**< writes cell `index` (below the count) into `out` */
 } dk_cells;
-
-/** The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`. */
-typedef enum dk_focus_action {
-    DK_FOCUS_NO_ACTION = 0, /**< No action. */
-    DK_FOCUS_CELLS_CHANGED =
-        1, /**< Cells: a knob changed a value. `arg0` is the cell and `arg1` is the new value. The module writes the value, or keeps the old one. */
-    DK_FOCUS_CELLS_PAGE_CHANGED = 2, /**< Cells: the page of cells changed. */
-    DK_FOCUS_CELLS_PAGE_KEY =
-        3, /**< Cells: the parameter page key of this page. `arg0` is 1 for the next page, 2 to start a peek and 3 to end it. */
-    DK_FOCUS_CELLS_CONSUMED = 4, /**< Cells: the component took the event and nothing changed. */
-    DK_FOCUS_LIST_MOVED = 5,     /**< List: the cursor moved to another row. Draw to show it. */
-    DK_FOCUS_LIST_PICKED = 6,    /**< List: YES or the level push on a row. `arg0` is the row. */
-    DK_FOCUS_LIST_BACK = 7,      /**< List: a tap of NO. The module closes the view. */
-    DK_FOCUS_LIST_CONSUMED =
-        8, /**< List: the list took the key and nothing changed, for example at the end of the list. */
-    DK_FOCUS_LIST_ADJUSTED =
-        9, /**< List: the first press of LEFT or RIGHT on a row. `arg0` is below 0 for LEFT and above 0 for RIGHT. Open a panel on the row. */
-    DK_FOCUS_PANEL_MOVED = 10,  /**< Panel: the cursor moved to another row. Draw to show it. */
-    DK_FOCUS_PANEL_PICKED = 11, /**< Panel: YES or the level push on a row. `arg0` is the row. */
-    DK_FOCUS_PANEL_LEAVE =
-        12, /**< Panel: NO, or the arrow key that points to the list. Give the focus back to the list. */
-    DK_FOCUS_PANEL_CONSUMED = 13, /**< Panel: the panel took the key and nothing changed. */
-    DK_FOCUS_SCROLL_MOVED = 14,   /**< Scroll page: the page moved. Draw to show it. */
-    DK_FOCUS_SCROLL_BACK =
-        15, /**< Scroll page: a tap of NO. Close the page and give the focus back. */
-    DK_FOCUS_SCROLL_CONSUMED = 16, /**< Scroll page: the page took the key and nothing changed. */
-} dk_focus_action;
 
 /** The result of `dk_focus_route`. */
 typedef struct dk_route {
@@ -252,6 +202,14 @@ int32_t dk_focus_peeked_cell(dk_focus *focus, dk_component component, uint32_t c
  * @since runtime 0.20.3
  */
 uint32_t dk_focus_cells_page(dk_focus *focus, dk_component component, uint32_t count);
+
+/**
+ * Returns the number of pages of four cells. Use it with `dk_focus_cells_page` for `dk_page_dots_draw`.
+ * @param count the number of cells
+ * @return the number of pages, at least 1
+ * @since runtime 0.20.10
+ */
+uint32_t dk_focus_cells_pages(uint32_t count);
 
 /**
  * Draws the list of a focus in the box `c`. The focus gives the cursor. Call it in `draw`.

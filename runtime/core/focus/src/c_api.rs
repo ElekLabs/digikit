@@ -74,6 +74,10 @@ macro_rules! c_api {
             $crate::cells_page(&$host, focus, component, count)
         }
         $(#[$attr])*
+        pub extern "C" fn dk_focus_cells_pages(count: u32) -> u32 {
+            $crate::cells_pages(count)
+        }
+        $(#[$attr])*
         pub unsafe extern "C" fn dk_focus_list_top(
             focus: *mut $crate::FocusState,
             component: i32,

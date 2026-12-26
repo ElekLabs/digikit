@@ -5,12 +5,10 @@
 #include <dk/ui/components/scrollbar.h>
 #include <dk/ui/layout/list_area.h>
 
-/* a row is drawn through a sub canvas, which draws at most DK_SUB_TEXT_MAX characters (the NUL not counted): a longer row would lose its end */
-enum { PAGE_PITCH = 8, PAGE_ROW_MAX = DK_SUB_TEXT_MAX };
+/* a row is drawn through a sub canvas, which draws at most DK_CANVAS_TEXT_MAX characters (the NUL not counted): a longer row would lose its end */
+enum { PAGE_PITCH = 8, PAGE_ROW_MAX = DK_CANVAS_TEXT_MAX };
 
-/* The next row of the line `text` from `*pos`: its length. A line breaks at the last space or after the last '/' that fits, else where the text stops fitting (at least one character per row). `*pos` moves
-   to the start of the next row: past the spaces of the break; it is the length of the line when the line is done. */
-static uint32_t page_row(const dk_canvas *c, const char *text, uint32_t *pos, int32_t room)
+uint32_t dk_page_row(const dk_canvas *c, const char *text, uint32_t *pos, int32_t room)
 {
     uint32_t start = *pos, len = 0, cut, brk = 0;
     int32_t used = 0;
@@ -63,7 +61,7 @@ uint32_t dk_scroll_page_rows(const dk_canvas *c, const dk_page_lines *lines)
         const char *text = lines->line(lines->arg, i);
         uint32_t pos = 0;
         do
-            page_row(c, text, &pos, room), rows++;
+            dk_page_row(c, text, &pos, room), rows++;
         while (text[pos]);
     }
     return rows;
@@ -85,7 +83,7 @@ uint32_t dk_scroll_page_draw(const dk_canvas *c, const dk_page_lines *lines, uin
         const char *text = lines->line(lines->arg, i);
         uint32_t pos = 0;
         do {
-            uint32_t from = pos, len = page_row(c, text, &pos, room);
+            uint32_t from = pos, len = dk_page_row(c, text, &pos, room);
             if (k >= first && k < first + fit) {
                 char row[PAGE_ROW_MAX + 1];
                 dk_sub_canvas box =

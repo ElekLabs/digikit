@@ -13,7 +13,6 @@ use dkrt_service_suite::{
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::published::types_of;
 use dkrt_svc_machines::registry::mach_owner;
-use dkrt_svc_machines::voices::voice_rows;
 use dkrt_test_support::contract::{Fixture, Rows};
 
 pub mod device_image;
@@ -101,8 +100,8 @@ impl ServiceFixture for MachinesFixture {
 
     fn rows() -> Rows {
         Rows {
-            bytes: || voice_rows::bytes().to_vec(),
-            reset: voice_rows::reset,
+            bytes,
+            reset: reset_shared,
             kept: kept_rows,
             without_placeholders,
             by_type,

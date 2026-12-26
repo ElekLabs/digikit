@@ -115,7 +115,11 @@ impl ServiceManifest {
                         }
                         Some(Quantity::Text(t)) if t == "init" => Limit::Init,
                         Some(Quantity::Text(t)) => {
-                            match (t.strip_prefix("profile:"), t.strip_prefix("table:")) {
+                            // a `device:` number is written into the file; the device's profile holds the same value
+                            let key = t
+                                .strip_prefix("profile:")
+                                .or_else(|| t.strip_prefix("device:"));
+                            match (key, t.strip_prefix("table:")) {
                                 (Some(k), _) => Limit::Profile(k.into()),
                                 (_, Some(n)) => Limit::Table(n.into()),
                                 _ => Limit::None,

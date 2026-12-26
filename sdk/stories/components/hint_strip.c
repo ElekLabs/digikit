@@ -40,7 +40,7 @@ static const dk_story hint_strip_stories[] = {
     {"hint-strip-empty", hint_strip_empty, 0, "no text: the dotted line only", DK_STORY_PAGE},
     {"hint-strip-long", hint_strip_long, 0,
      "a text wider than the strip starts at the left edge and is cut at the right edge",
-     DK_STORY_PAGE},
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"hint-strip-style", hint_strip_style, 0, "a changed style: a dot on every fourth column",
      DK_STORY_PAGE},
 };

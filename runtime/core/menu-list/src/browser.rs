@@ -37,6 +37,19 @@ impl Rows for ModuleRows {
     }
 }
 
+/// The keys and turns a locked list takes and does nothing with: the ones it moves, picks, leaves and opens by. Transport and the rest go on.
+fn held_by_lock(control: Control) -> bool {
+    control == Control::Up
+        || control == Control::Down
+        || control == Control::Left
+        || control == Control::Right
+        || control == Control::Yes
+        || control == Control::No
+        || control == Control::LevelPush
+        || control == Control::Level
+        || matches!(control, Control::EncoderClick(_) | Control::Data(_))
+}
+
 /// Where the chords go while the browser has no view to push them to (it is built before the view opens): nowhere, and [`Browser::connect`] pushes the current list.
 struct Detached;
 
@@ -53,6 +66,12 @@ pub struct Browser {
     panel: LeftPanel,
     actions: ActionsPanel,
     info: InfoPage,
+    /// While an apply runs the list is read-only.
+    locked: bool,
+    /// What the bar says whether a filter is on or not (safe mode), empty for nothing.
+    notice: &'static str,
+    /// The list may not hold every module of the card.
+    partial: bool,
     /// The view the chords of the focus go to (null before [`connect`](Self::connect)).
     view: *mut u8,
 }
@@ -77,6 +96,9 @@ impl Browser {
         core::ptr::addr_of_mut!((*slot).panel).write(LeftPanel::new());
         core::ptr::addr_of_mut!((*slot).actions).write(ActionsPanel::new());
         core::ptr::addr_of_mut!((*slot).info).write(InfoPage::new());
+        core::ptr::addr_of_mut!((*slot).locked).write(false);
+        core::ptr::addr_of_mut!((*slot).notice).write("");
+        core::ptr::addr_of_mut!((*slot).partial).write(false);
         core::ptr::addr_of_mut!((*slot).view).write(core::ptr::null_mut());
     }
 
@@ -182,6 +204,9 @@ impl Browser {
         event: &ControlEvent,
         sink: &mut dyn ChordSink,
     ) -> BrowserAction {
+        if self.locked && held_by_lock(event.control()) {
+            return BrowserAction::Consumed;
+        }
         let rows = ModuleRows(self.list.visible_count());
         let sources = Sources::none().with_rows(&rows);
         let RouteResult::HandledBy(id, action) = self.focus.route(now, event, 0, &sources) else {
@@ -197,6 +222,24 @@ impl Browser {
         } else {
             self.info_input(action, sink)
         }
+    }
+
+    /// Makes the list read-only (an apply runs): its keys are taken and do nothing, every other key goes on. An open panel or page closes. Safe to repeat.
+    pub fn set_locked(&mut self, locked: bool, sink: &mut dyn ChordSink) {
+        self.locked = locked;
+        if locked && self.focus.focused() != Some(LIST) {
+            self.move_focus(LIST, sink);
+        }
+    }
+
+    /// The text the bar at the foot shows before the filter's, empty for none.
+    pub fn set_notice(&mut self, notice: &'static str) {
+        self.notice = notice;
+    }
+
+    /// Whether the bar says that the list may not show all modules.
+    pub fn set_partial(&mut self, partial: bool) {
+        self.partial = partial;
     }
 
     /// An event no component took. The INFO page is modal over the list: YES, the sides and the encoder keys are taken and do nothing.
@@ -246,7 +289,7 @@ impl Browser {
             self.move_focus(LEFT, sink);
         } else if control == Control::Right {
             if let Some(e) = self.list.visible(self.cursor()) {
-                self.actions.show(e.ticked());
+                self.actions.show(e.ticked(), e.settings);
                 self.show_panel(
                     RIGHT,
                     Show {
@@ -303,8 +346,11 @@ impl Browser {
             // a chosen action leaves the panel, as a stock action does
             self.move_focus(LIST, sink);
             let cursor = self.cursor();
-            if self.actions.action(row) == Action::Toggle {
+            let chosen = self.actions.action(row);
+            if chosen == Action::Toggle {
                 BrowserAction::Picked(cursor)
+            } else if chosen == Action::Settings {
+                BrowserAction::SettingsWanted(cursor)
             } else {
                 BrowserAction::InfoWanted(cursor)
             }
@@ -419,11 +465,10 @@ impl Browser {
         }
     }
 
-    /// The screen holds `fit` rows of the INFO page: the view says so on every draw, from its layout.
-    pub fn set_info_fit(&mut self, fit: usize) {
-        let count = self.info.count();
+    /// The INFO page is `lines` on the screen (a row whose value wraps takes more than one) and the screen holds `fit`: the view says so on every draw, from its layout.
+    pub fn set_info_lines(&mut self, lines: usize, fit: usize) {
         if let Some(view) = self.scroll_mut() {
-            view.set_content(count, fit);
+            view.set_content(lines, fit);
         }
     }
 
@@ -443,9 +488,37 @@ impl Browser {
         self.list.visible(row)
     }
 
-    /// The filter bar's text into `out` (0 bytes when no filter is on and the bar is not shown).
+    /// The bar's text into `out`: without a notice the filter's alone (the bar's style labels it), with one or more the notices and then `  FILTER: ` and the filter's (the view draws that bar
+    /// with no label); 0 bytes when there is none of them and the bar is not shown.
     pub fn bar_text(&self, out: &mut [u8]) -> usize {
-        self.list.filter_bar(out)
+        let mut n = 0;
+        let mut put = |part: &[u8], n: &mut usize| {
+            for &b in part {
+                if *n < out.len() {
+                    out[*n] = b;
+                    *n += 1;
+                }
+            }
+        };
+        let missing = if self.partial { "MAY NOT SHOW ALL" } else { "" };
+        for notice in [self.notice, missing] {
+            if !notice.is_empty() {
+                if n > 0 {
+                    put(b"  ", &mut n);
+                }
+                put(notice.as_bytes(), &mut n);
+            }
+        }
+        if n == 0 {
+            return self.list.filter_bar(out);
+        }
+        let mut filter = [0u8; 64];
+        let len = self.list.filter_bar(&mut filter);
+        if len > 0 {
+            put(b"  FILTER: ", &mut n);
+            put(&filter[..len], &mut n);
+        }
+        n
     }
 
     /// Whether the filter leaves no row on a card that has modules.

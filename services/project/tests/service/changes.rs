@@ -153,3 +153,30 @@ fn every_module_is_named_once_however_many_modules_differ() {
     once.dedup();
     assert_eq!(once, named);
 }
+
+/// A reserved owner reads the device value through its own spelling there (`~fx` is `fx/`); an owner of a newer runtime has no device value, so its entry always differs.
+#[test]
+fn a_reserved_owner_is_compared_with_its_device_value_and_an_unknown_one_is_always_named() {
+    let mut r = Rig::new();
+    r.rec(5, b"ONE", 1);
+    r.rec(7, b"NEW", 3);
+    r.f().store.insert(
+        path(5, b"ONE"),
+        file_owned(
+            5,
+            b"ONE",
+            1,
+            &[(b"~fx", b"route/test/a", b"1"), (b"~new", b"k", b"2")],
+        ),
+    );
+    r.f()
+        .record
+        .insert(b"fx/route/test/a".to_vec(), b"1".to_vec());
+    r.load(5);
+    assert_eq!(changed(&mut r), ["~new"], "the route equals the record's");
+    r.f()
+        .record
+        .insert(b"fx/route/test/a".to_vec(), b"0".to_vec());
+    r.load(7);
+    assert_eq!(changed(&mut r), ["~fx", "~new"]);
+}

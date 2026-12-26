@@ -42,6 +42,10 @@ impl ListBrowser {
                     pending: 0,
                     unmet: 0,
                     too_big: 0,
+                    mismatch: 0,
+                    busy: 0,
+                    settings: 0,
+                    incompatible: 0,
                 }
             })
             .collect();

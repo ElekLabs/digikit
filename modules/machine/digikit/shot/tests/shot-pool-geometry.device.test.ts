@@ -32,8 +32,6 @@ const CLICK_GAP = 4800;
 const LEFT_CLICKS = [0, 100, 200, 400, 800, 1600, 4800, 9600, 14400, 19200];
 /** The right plane of a stereo file clicks at its first frame too. */
 const RIGHT_CLICKS = [0, 2400, 7200, 12000];
-/** Frames of one block of the voice. */
-const BLOCK = 32;
 const MIN_APART = 64;
 /** Frames from the key press to the first output frame of a note, with margin (the press goes through the sequencer; measured well below this). */
 const OUTPUT_LATENCY_MAX = 9600;
@@ -178,9 +176,7 @@ runtimeTests(
         );
       }
 
-      // the voice starts on the first frame: the clicks come out at the file's spacing, none lost at the start.
-      // Open, not asserted: on main the left output loses the first 32-frame block of a note when the pair gate of the voice is already 1 (a fault of the DT2 dispatch, separate from
-      // this fix), so a click in file frames 0 to 31 is not required on the left output. The right output is not affected: it must click at frame 0 and keep the spacing.
+      // the voice starts on the first frame of both planes: the clicks come out at the file's spacing, none lost at the start.
       if (f.clicks) {
         const clickFile = f.clicks;
         // end the capture once the frames of the last click have played: the press, the output latency, the last click and its width
@@ -203,26 +199,25 @@ runtimeTests(
         const tails: number[][] = [];
         [0, 1].forEach((c) => {
           const want = wantFor(c);
-          // right: every click, the first at frame 0; left: the clicks from block 1 on
-          const kept = c === 1 ? want : want.filter((v) => v >= BLOCK);
-          const got = seen[c]!.frames.slice(seen[c]!.frames.length - kept.length);
-          expect(seen[c]!.frames.length, `${f.name}: channel ${c} has no extra clicks ${JSON.stringify(log[`${f.name}.clicks`])}`).toBeLessThanOrEqual(want.length);
-          expect(got.length, `${f.name}: channel ${c} has its clicks ${JSON.stringify(log[`${f.name}.clicks`])}`).toBe(kept.length);
+          // every click of the plane, the first at frame 0 (the pair gate, finding 112)
+          const got = seen[c]!.frames;
+          expect(got.length, `${f.name}: channel ${c} has its clicks ${JSON.stringify(log[`${f.name}.clicks`])}`).toBe(want.length);
           expect(
             got.map((v) => v - got[0]!),
             `${f.name}: channel ${c} clicks at the file's spacing ${JSON.stringify(log[`${f.name}.clicks`])}`,
-          ).toEqual(kept.map((v) => v - kept[0]!));
+          ).toEqual(want.map((v) => v - want[0]!));
           tails.push(got);
         });
-        // The start is absolute: the right output's first click begins at file frame 0 and is `width` frames wide. A start k frames late cuts k frames off it. The reference is
+        // The start is absolute: the first click of each output begins at file frame 0 and is `width` frames wide. A start k frames late cuts k frames off it. The reference is
         // the same capture: the later clicks of the file, which a late start does not touch. (The press time is not a reference: it only bounds the output latency.)
-        const r = out[1]!;
-        const rPeak = seen[1]!.peak;
-        const widths = seen[1]!.frames.map((v) => pulseWidth(r, v, rPeak / 2));
-        expect(widths[0], `${f.name}: the first right click is whole, ${f.width} frames (widths ${JSON.stringify(widths)})`).toBe(f.width);
-        expect(new Set(widths.slice(1)), `${f.name}: the later right clicks are ${f.width} frames wide`).toEqual(new Set([f.width]));
-        // both outputs click at the same frame (file frame 100 on both: the left click at frame 0 may be missing, so compare the one at 100)
-        const at100 = (c: number) => tails[c]![tails[c]!.length - clickFile[Math.min(c, clickFile.length - 1)]!.filter((v) => v >= BLOCK).length]!;
+        [0, 1].forEach((c) => {
+          const side = c === 0 ? 'left' : 'right';
+          const widths = seen[c]!.frames.map((v) => pulseWidth(out[c]!, v, seen[c]!.peak / 2));
+          expect(widths[0], `${f.name}: the first ${side} click is whole, ${f.width} frames (widths ${JSON.stringify(widths)})`).toBe(f.width);
+          expect(new Set(widths.slice(1)), `${f.name}: the later ${side} clicks are ${f.width} frames wide`).toEqual(new Set([f.width]));
+        });
+        // both outputs click at the same frame (file frame 100 on both)
+        const at100 = (c: number) => tails[c]![clickFile[Math.min(c, clickFile.length - 1)]!.indexOf(100)]!;
         if (f.channels === 1) expect(at100(0) - at100(1), `${f.name}: both outputs click at file frame 100 together`).toBe(0);
         if (f.channels === 2) {
           // the planes stay in step: R's click at file frame 2400 comes 2400 - 100 frames after L's click at file frame 100

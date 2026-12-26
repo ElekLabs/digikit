@@ -7,6 +7,7 @@
 
 use super::binding_list::{BindingList, Pending};
 use super::directory::Directory;
+use super::module_bindings::Action;
 use super::saved_bindings::{Choice, SavedBindings, Unreadable};
 use super::source::Source;
 use crate::package::settings::{DeviceRecord, ProjectLayer, Settings};
@@ -205,7 +206,7 @@ impl UserBindings {
                 module: target.module,
                 item,
             };
-            from.directory.find(other).is_some()
+            from.directory.find(other, &mut Action::EMPTY).is_some()
         };
         let forgot = saved
             .set(target.item, choice, live)
@@ -286,7 +287,10 @@ impl UserBindings {
 impl<P: ProjectLayer, D: DeviceRecord> Sources<'_, P, D> {
     /// The module that declares `target` and its module id.
     fn module_of(&self, target: TargetId) -> Result<(ModuleOwner, &'static [u8]), SaveRefusal> {
-        let (owner, _) = self.directory.find(target).ok_or(SaveRefusal::ModuleGone)?;
+        let owner = self
+            .directory
+            .find(target, &mut Action::EMPTY)
+            .ok_or(SaveRefusal::ModuleGone)?;
         Ok((owner, (self.name)(owner)))
     }
 }

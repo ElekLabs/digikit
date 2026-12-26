@@ -120,6 +120,18 @@ fn a_cpu_crash_shows_the_pc_and_a_long_name_is_cut_to_the_row() {
 }
 
 #[test]
+fn the_record_keeps_a_longer_name_than_the_about_row_shows() {
+    let f = Fault {
+        kind: KIND_CPU,
+        name: name("abcdefghijklmnop"),
+        ..Fault::empty()
+    };
+    // all 16 bytes of the name survive the record, with no NUL; the row is `IN ` and 15 characters
+    assert_eq!(Fault::decode(&f.encode()).map(|g| g.name), Some(f.name));
+    assert_eq!(text(&rows_of(&f)[1]), "IN ABCDEFGHIJKLMNO");
+}
+
+#[test]
 fn a_panic_names_the_runtime_and_has_no_pc_row() {
     let f = Fault {
         kind: KIND_PANIC,

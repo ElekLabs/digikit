@@ -9,11 +9,9 @@ use std::path::Path;
 pub(super) const SHARED: &str = "shared";
 
 /// Generated files of a `gen` folder that another generator writes (not `render`): never orphans.
-pub(super) const OTHER_GENERATORS: [&str; 2] = [
+pub(super) const OTHER_GENERATORS: [&str; 1] = [
     // patchkit-gen's versiongen.rs, from the service manifests
     "runtime/core/sdk/src/gen_sdk/shared/service_versions.rs",
-    // tools/nx/check-focus-words.mjs, from FOCUS_WORDS in packages/dkcontrols/src/focus.rs
-    "sdk/include/dk/ui/gen/focus_words.h",
 ];
 
 /// The C folder of the generated headers of `surface`; `shared` has them directly, since it holds nothing hand-written.

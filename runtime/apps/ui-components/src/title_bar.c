@@ -29,6 +29,7 @@ void dk_title_bar_draw(const dk_canvas *c, const char *text, const dk_title_bar_
             for (uint32_t i = 2; i < fit; i++)
                 head[i] = text[from + i - 2];
             head[fit] = 0;
+            dk_text_left_out(text, fit - 2);
             text = head;
         }
     }

@@ -56,6 +56,8 @@ extern "C" {
     fn cf_last_slot() -> c_int;
     fn cf_last_fill() -> *const c_char;
     fn cf_panel_entry() -> c_int;
+    fn cf_local_labels();
+    fn cf_panel_ran() -> c_int;
 
     fn dk_chooser_browse(slot: c_int);
     fn dk_text_trunc(out: *mut c_char, name: *const c_char, max: u32);
@@ -1491,6 +1493,16 @@ fn the_side_panel_opens_on_every_slot() {
         "the panel is not a view"
     );
     assert_eq!(render(), vec!["ONE"]);
+}
+
+#[test]
+fn a_panel_label_is_copied_at_the_call_and_cut_to_the_row() {
+    let _g = toy(0, false);
+    unsafe { cf_local_labels() };
+    press_right(3);
+    assert_eq!(render(), vec!["FIRST", "SECOND ROW, TOO", ""]);
+    choose_panel_row(2);
+    assert_eq!(unsafe { cf_panel_ran() }, 3, "a row without a text works");
 }
 
 #[test]

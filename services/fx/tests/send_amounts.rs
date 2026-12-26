@@ -24,12 +24,7 @@ fn image_with_sounds(core: &mut FakeCore) {
         send_index: SEND_INDEX,
         ..facts(KIT_CELL, 2, 13)
     };
-    unsafe {
-        assert_eq!(
-            image::PageTable.bind_facts(core, &facts, [0, 0]),
-            dkrt_sdk::OK
-        )
-    };
+    unsafe { assert_eq!(image::PageTable.bind_facts(core, &facts), dkrt_sdk::OK) };
 }
 
 /// The halfword of the send knob of cell `cell` in track `track` of `kit`.

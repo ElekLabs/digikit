@@ -1,4 +1,4 @@
-import { deviceKeys, Input, MS, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, type Device } from '@digi/test-support';
+import { deviceKeys, Input, MS, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, word, type Device } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
@@ -6,6 +6,9 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
+import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
+import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { stackKey } from '@digi/regression/runtime/ui.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { decodeSettings, settingsMap, settingsRecord } from '@digi/regression/runtime/project-kit.ts';
@@ -17,6 +20,9 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * read only to compare the identity of the top view, never to count views. Two tests, one boot each:
  * - a name entered on the manager screen (SETTINGS > TRACK MANAGER, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
  * - [TRK]+[YES] opens the hint (an overlay view) while held, releasing removes it, and [TRK]+[TRIG] under it still selects.
+ *
+ * The second boot also holds the DIGIKIT menu's proof of its SHORTCUTS page, which needs the `shortcuts` service on the card: YES opens the view and NO closes it, twice. Only the
+ * firmware's view stack shows it (shortcuts_view.c has no host test).
  */
 const MODULE = 'digikit/track-manager';
 const DRAINED = { drained: true } as const;
@@ -125,6 +131,15 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
       await input.button('YES', false).catch(() => {});
       await input.button('TRK', false);
     }
-    await rt.session.expectNoFault('track manager hint');
+    // DIGIKIT > SHORTCUTS: the second open needs the first view's state freed
+    await openDigikitRow(rt, 'SHORTCUTS');
+    const root = await rt.ui.stack();
+    for (const turn of ['first', 'second']) {
+      await rt.ui.tap('YES', { until: { stack: (now) => now.length === root.length + 1, what: `SHORTCUTS opened, the ${turn} time` } });
+      await rt.ui.tap('NO', { until: { stack: (now) => stackKey(now) === stackKey(root), what: `SHORTCUTS closed, the ${turn} time` } });
+    }
+    // a page that could not open shows a dialog, which is a view too: the menu counts its dialogs
+    expect(await word(rt.session, await packageSymbol(rt.session, h.plan, 'MENU_POPUPS')), 'the menu opened no dialog').toBe(0);
+    await rt.session.expectNoFault('track manager hint and SHORTCUTS');
   });
 });

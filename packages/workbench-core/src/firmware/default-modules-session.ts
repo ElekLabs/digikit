@@ -14,6 +14,7 @@ import {
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { refusedText } from '../modules/install-plan.ts';
 import { conflictText } from '../modules/migration.ts';
+import { compilingAfter, compilingText, type Compiling } from '../transfer/transfer-core.ts';
 
 /** What `build` gets of the library: the one compile step of Transfer's Install (`TransferApp.loadCompiled`). */
 export type CompileLibrary = (
@@ -28,9 +29,12 @@ export async function buildLibrary(
   progress: (text: string) => void,
 ): Promise<{ library: LibraryModule[]; failures: Record<string, string> }> {
   const failures: Record<string, string> = {};
+  let compiling: Compiling | undefined;
   const got = await compile(ids, (e) => {
-    if (e.event === 'build') progress(`Building ${String(e.id)}`);
-    else if (e.event === 'compile-failed') failures[String(e.id)] = String(e.log);
+    if (e.event === 'compile-failed') failures[String(e.id)] = String(e.log);
+    compiling = compilingAfter(compiling, e);
+    const text = compilingText(compiling);
+    if (text) progress(text);
   });
   for (const id of got.failed) failures[id] ??= 'see the Log';
   return { library: got.library, failures };

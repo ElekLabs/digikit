@@ -1,6 +1,6 @@
 # __TITLE__
 
-__ID__: LFO shapes for the Digitone II and the Digitakt II, loaded at run time. Each shape adds one value to the WAVE parameter of the three LFOs of every
+__ID__: a tool module with LFO shapes for the Digitone II and the Digitakt II, loaded at run time. Each shape adds one value to the WAVE parameter of the three LFOs of every
 track: the MOD page shows its name, the graph draws it, and the LFO tick reads its 32 samples with linear interpolation (the last sample leads back to the first).
 
 - `module.toml`: the module and one `[[record]]` per shape. The key of a shape derives from the module id and the record id (`DK_KEY_<ID>` in `build/gen/module_ids.h`).

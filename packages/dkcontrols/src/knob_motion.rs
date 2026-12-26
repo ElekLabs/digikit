@@ -107,7 +107,7 @@ impl KnobMotion {
         if self.residue.signum() != sign {
             self.residue = 0;
         }
-        if curve.dead_zone() && self.bucket > BUCKET_OPEN {
+        if self.bucket > BUCKET_OPEN {
             // swallowed: the counts drain the bucket and are not added to the residue
             let drain = (delta.unsigned_abs().min(i32::MAX as u32 / 3) as i32) * BUCKET_DRAIN;
             self.bucket = self.bucket.saturating_sub(drain).max(0);

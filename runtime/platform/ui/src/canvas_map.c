@@ -107,27 +107,24 @@ static int32_t font_of(dk_font font)
     return font == DK_FONT_LARGE ? DK_FONT_LARGE : DK_FONT_SMALL;
 }
 
-/* A canvas draws and measures at most this many characters of a text (<dk/platform/canvas.h>). */
-enum { TEXT_MAX = 32 };
-
-/* The first TEXT_MAX characters of `s` in `buf` (TEXT_MAX + 1 bytes); `s` itself when it is short enough, so the common call copies nothing. */
+/* The first DK_CANVAS_TEXT_MAX characters of `s` in `buf` (DK_CANVAS_TEXT_MAX + 1 bytes); `s` itself when it is short enough, so the common call copies nothing. */
 static const char *text_cut(const char *s, char *buf)
 {
     size_t n = 0;
-    while (n < TEXT_MAX && s[n])
+    while (n < DK_CANVAS_TEXT_MAX && s[n])
         n++;
     if (!s[n])
         return s;
-    for (n = 0; n < TEXT_MAX; n++)
+    for (n = 0; n < DK_CANVAS_TEXT_MAX; n++)
         buf[n] = s[n];
-    buf[TEXT_MAX] = 0;
+    buf[DK_CANVAS_TEXT_MAX] = 0;
     return buf;
 }
 
 static int32_t c_text_width_in(const dk_canvas *self, dk_font font, const char *s)
 {
     const ui_canvas_fw *fw = fw_of(self);
-    char buf[TEXT_MAX + 1];
+    char buf[DK_CANVAS_TEXT_MAX + 1];
     return fw && s ? fw->text_width(font_of(font), text_cut(s, buf)) : 0;
 }
 
@@ -146,7 +143,7 @@ static void c_text_in(const dk_canvas *self, int32_t x, int32_t y, dk_font font,
 {
     const ui_canvas_fw *fw = fw_of(self);
     int32_t w, f = font_of(font), h;
-    char buf[TEXT_MAX + 1];
+    char buf[DK_CANVAS_TEXT_MAX + 1];
     if (!fw || !s || !*s)
         return;
     s = text_cut(s, buf);

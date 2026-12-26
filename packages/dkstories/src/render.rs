@@ -1,5 +1,5 @@
 //! One story on the host reference canvas: the production page path of the machines service (`native_page::draw_page`) over the host surface, composited on a screen buffer.
-use crate::canvas_c::run;
+use crate::canvas_c::{run, CClipCount};
 use crate::font::Fonts;
 use crate::image::Image;
 use crate::screen::Screen;
@@ -34,8 +34,8 @@ impl View for StoryView {
 /// The draw callback of the page calls the story with the C table of the canvas.
 struct StoryContent {
     story: StoryDraw,
-    /// What the boxes of the story cut off: lit pixels and characters.
-    clipped: u64,
+    /// What the story cut off.
+    cut: CClipCount,
 }
 impl<'a> Content<HostSurface<'a>> for StoryContent {
     fn draw(
@@ -43,11 +43,14 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
         _page: &NativePage,
         _state: &State,
         canvas: &mut Canvas<'_, HostSurface<'a>>,
-    ) {
+    ) -> bool {
         let story = self.story;
-        self.clipped = run(canvas, |page, cut| story.run(page, cut));
+        self.cut = run(canvas, |page, cut| story.run(page, cut));
+        true
     }
-    fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
+    fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) -> bool {
+        true
+    }
 }
 
 /// A screen story: the production canvas over a surface of the screen's size (at most 64 rows), read back as an image. Rows count from the bottom in the plane.
@@ -56,7 +59,7 @@ fn render_screen(
     fonts: &Fonts,
     width: usize,
     height: usize,
-) -> Result<(Image, u64), String> {
+) -> Result<(Image, CClipCount), String> {
     if height > 64 {
         return Err(format!(
             "a screen of {height} rows has no plane here (64 at most)"
@@ -67,7 +70,7 @@ fn render_screen(
     let mut surface =
         unsafe { HostSurface::new(plane.as_mut_ptr(), width as i32, height as i32, fonts) };
     let mut canvas = Canvas::screen(&mut surface, width as u32, height as u32);
-    let clipped = run(&mut canvas, |page, cut| story.run(page, cut));
+    let cut = run(&mut canvas, |page, cut| story.run(page, cut));
     let mut pixels = vec![0u8; width * height];
     for y in 0..height {
         let row = height - 1 - y;
@@ -81,18 +84,18 @@ fn render_screen(
             height,
             pixels,
         },
-        clipped,
+        cut,
     ))
 }
 
-/// Renders `story` on a `width` x `height` screen; the image, and the pixels the story drew outside its canvas. A `screen` story draws on the whole screen (the same production canvas over a surface of the screen's size), any other on the machines page canvas.
+/// Renders `story` on a `width` x `height` screen; the image, and what the story cut off. A `screen` story draws on the whole screen (the same production canvas over a surface of the screen's size), any other on the machines page canvas.
 pub fn render(
     story: StoryDraw,
     screen: bool,
     fonts: &Fonts,
     width: usize,
     height: usize,
-) -> Result<(Image, u64), String> {
+) -> Result<(Image, CClipCount), String> {
     if screen {
         return render_screen(story, fonts, width, height);
     }
@@ -118,6 +121,7 @@ pub fn render(
             &[],
             0,
             false,
+            Default::default(),
         )
         .map_err(|()| "the story page was refused".to_string())?;
     let view = StoryView;
@@ -130,7 +134,10 @@ pub fn render(
     // SAFETY: the planes belong to `clipped`, which is boxed and outlives the surface
     let mut surface = unsafe { HostSurface::new(plane0, WIDE_WIDTH as i32, HEIGHT, fonts) };
     let mut screen = Screen::new(width, height);
-    let mut content = StoryContent { story, clipped: 0 };
+    let mut content = StoryContent {
+        story,
+        cut: CClipCount::default(),
+    };
     let drawn = draw_page(
         &page,
         &view,
@@ -148,6 +155,6 @@ pub fn render(
             height,
             pixels: screen.pixels().to_vec(),
         },
-        content.clipped,
+        content.cut,
     ))
 }

@@ -608,8 +608,10 @@ fn tables() -> &'static (Vec<Identity>, Vec<DeviceInfo>) {
     })
 }
 
-/// The profile keys a device file does not write as an integer of its own: `dsp_voices` is `[adapter.machine] voices` (0 on a device with no machine adapter).
-pub const DERIVED_PROFILE_KEYS: [&str; 1] = ["dsp_voices"];
+/// The profile keys a device file does not always write as an integer of its own: `dsp_voices` is `[adapter.machine] voices` (0 on a device with no machine adapter);
+/// `sample_clients` (the sample pools modules can hold at once) is `[adapter.peer_audio] voice_types` on a device whose peer audio keeps the sample store, one for each
+/// voice type it installs, and `[limits] sample_clients` elsewhere.
+pub const DERIVED_PROFILE_KEYS: [&str; 2] = ["dsp_voices", "sample_clients"];
 
 /// The profile of every runtime-target device (a file with `[digikit]`): (short name, every profile key with its value, sorted by key). The keys are the integers of
 /// `[limits]` and `[digikit]` and the derived ones ([`DERIVED_PROFILE_KEYS`]). The runtime resolves a `profile:<key>` limit from this table by the hash of the key.
@@ -650,9 +652,30 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
             .and_then(|v| u64::try_from(v).ok())
             .unwrap_or(0);
         keys.insert("dsp_voices".to_string(), voices);
+        let voice_types = raw
+            .get("adapter")
+            .and_then(|a| a.get("peer_audio"))
+            .and_then(|p| p.get("voice_types"))
+            .and_then(|v| v.as_integer())
+            .and_then(|v| u64::try_from(v).ok());
+        let written = keys.get("sample_clients").copied();
+        assert!(
+            voice_types.is_none() || written.is_none(),
+            "devices/{n}: [limits] sample_clients is derived from [adapter.peer_audio] voice_types here; remove it"
+        );
+        // a device that says neither has no key: a `device:sample_clients` limit then does not pack for it
+        if let Some(n) = voice_types.or(written) {
+            keys.insert("sample_clients".to_string(), n);
+        }
         out.push((short.to_string(), keys.into_iter().collect()));
     }
     out
+}
+
+/// The value of the profile key `key` of the device `short` ([`profile_values`]): what a `device:<key>` limit writes into a file packed for it.
+pub fn profile_value(short: &str, key: &str) -> Option<u64> {
+    let (_, keys) = profile_values().into_iter().find(|(d, _)| d == short)?;
+    keys.into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
 /// Whether `key` is an integer in `[limits]` or `[digikit]` of every device file that is a runtime target (has `[digikit]`): the names a service

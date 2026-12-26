@@ -84,7 +84,6 @@ Files and line ranges are in [finding 208](../findings/208-architecture-audit.md
 
 - **An FX send that cannot be given** leaves the effect on the master, writes no log, and the load reports success (`services/fx/src/fxsend/apply.rs:79`, `:126`) [checked]. The ledger refuses most cases first, and the route popup hides SEND when saved choices fill the bus. What is left is a device with more send rows than send slots, as on DN2, and a refused table row.
 - **A full shortcut queue** drops the key action (`services/shortcuts/src/shortcuts.rs:68`) [scouted].
-- **`call_if_bound`** turns a missing firmware function into a no-op in `machines`: 17 calls to 16 functions [scouted].
 - **Taking over an LFO shape's number** is not logged: `lfo.rs:202` passes an empty log function where `machines` passes a real one [scouted].
 - **`sequencer` returns pass 0** when a device has no pass counter [scouted].
 - **`machines` calls module code directly** for clicks and for page draw and input, past the check in `CoreApi::call_module` that the module is still loaded [scouted].
@@ -419,8 +418,8 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 | Missing | Today | Goal |
 | --- | --- | --- |
 | the site of a hook | the service is not packed, unless the hook is `optional` | the same |
-| the address of a firmware function | arrives as 0; `machines` guards 16 functions and skips the call in silence; 13 of them exist on every device | the build fails (PR 3d) |
-| the behaviour for the device | the build fails where there is a facet; only `sequencer` has one | the build fails; `machines` gets facets in step 3b, `fx` when a device needs one |
+| the address of a firmware function | the build fails, unless the service declares the devices that have it (PR B); `machines` guards no call since step 3b | the same |
+| the behaviour for the device | the build fails where there is a facet for each device; `sequencer` has one, and `machines` has one that it picks at run time | the build fails; `fx` gets a facet when a device needs one |
 | the device itself, not in `[targets]` | the service is not built for it | the same, and a module that needs it is refused by name |
 
 The rules that keep this so are checked by a tool: [architecture rules](../design/architecture-rules.md).
@@ -533,7 +532,7 @@ settings.remove(scope, owner, key)
 - It decides where a value goes. The project layer and the device record are behind it, and nothing else writes them.
 - A project write with no project service returns a named refusal. The caller chooses what to do, so a scope never changes in silence.
 - A module's `dk_settings_put` stays as it is for authors: it saves to the project and remembers the value on the card, so that a new project starts with the last used values. That is a named choice inside the interface, not a side effect.
-- The number maps stay in device scope. An effect's route and send amounts are saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (keys `~fx/send/<module id>`, `~fx/route/<module id>`; planned in 2b-2, which lifts the service limit and the `/` rule for `~` owners). The device keys `fx/send/<id>` and `fx/route/<id>` stay as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written). Design: [digikit-project](design/digikit-project.md) section 9.
+- The number maps stay in device scope. An effect's route is saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (key `~fx/route/<module id>`; the interface is built in 2b-2, no service writes it yet). Its send amounts are saved per kit, so they have no project key. The device keys `fx/send/<id>` and `fx/route/<id>` stay as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written). Design: [digikit-project](design/digikit-project.md) section 9.
 - `CoreApi` changes, so every service is rebuilt. The flashed runtime keeps storing the device record, so there is no flash.
 
 ### 4.10 The module contract
@@ -682,11 +681,13 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-25)
+### Where it stands (2026-12-26)
 
 - **Done:** Phases 0 to 2, the shared settings interface (2b) included, except the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
-- **Left of 3b `machines`:** a second PR with the owners `TypeNumbers` and `Voices`, then a third with one file per device (5) and page calls through the core (6).
+- **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
+- **3c, first part:** sample modules are counted in the shared limits (#1529).
+- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** `shortcuts` on the service suite, after the shortcuts session's PRs; Phase 5 filters.
 - **Built, not merged:** the user's changes of the binding list ([shortcuts](shortcuts.md) 9.6).
@@ -769,7 +770,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 1. Add `Settings` with `Scope` (4.9) over the project layer and the device record. *2b-1 built:* `Scope`, `Owner` (module, service, bindings) and a typed `Refusal` in `dkrt-abi`; `Settings` in `package/settings.rs` over two ports, the overlay's `Provider` and the resident record (only `package::settings` can make that wrapper, and the table's settings slots ask for it). Two statuses: `E_SET_NO_PROJECT` (a project write with no project; it never falls back to the device) and `E_SET_SCOPE`.
 2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2 built:* `CoreApi` has `settings_get`, `settings_get_from` and `settings_put`, each with an `Owner`, each write with a `Scope`, and answers with a `SettingsReply` (the status word; `Refusal` is decoded only where the reason is read); no `CoreApi` remove until a service needs one; nothing else in a service or the package writes. A service is `<name>.<key>` in device scope (`lfo.shapes`, `machines.types`; no key has a `/`). The reserved owners `~fx` (device `fx/`, project `~fx/`) and `~b` have both scopes and keys with `/`. `fx`, `lfo` and `machines` save in device scope, the same bytes at the same times (recorded first); a refused save of the send amounts is now logged. `SVC_ABI` moves, so every `.dks` is rebuilt; no import of a module changed, so the runtime version stays.
-3. Remove the paths it replaces from `CoreApi`. *2b-2 built.* Next user: the switch of an effect's route to project scope (`~fx`), then the shared binding list.
+3. Remove the paths it replaces from `CoreApi`. *2b-2 built.* Next users: send amounts per kit, the switch of an effect's route to project scope (`~fx`), then the shared binding list.
 
 *Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are `~b/<key>`; since 2b-2 the key may hold `/`.
 
@@ -812,9 +813,9 @@ A finding is fixed, or listed in the PR with the reason. A fix that changes beha
 
 **PR 3b, `machines` by concept.** Pure moves first, then the fixes, in their own commits.
 
-Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table). **Not built:** the owners `TypeNumbers` and `Voices`; then 5 one file per device with facets and no silent skip of a missing address (`call_if_bound`), 6 page calls through the core, so that one place checks that the module is still loaded (decision 21: yes). The track limit became a fix of its own (#1495).
+Design, agreed 2026-12-24: [machines by concept](../design/machines-structure.md). Six steps in three PRs. **Built:** 1 generated hook list, 2 no import loops and test-only methods behind a feature, 3 folders by concept, 4 the standard suite (the contract every machine module runs moved to the parameter table), the owners `TypeNumbers` and `Voices` (#1530), 5 both ways to the page's machine type behind one facet and no silent skip of a missing address (no file per device, no third build; design section 4), 6 page calls through the core, so that one place checks that the module is still loaded and names it as the running module (decision 21: yes; design section 4.1). The track limit became a fix of its own (#1495).
 
-*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 and 6 covering clicks and pages.
+*Proof:* identical built files for steps 1 to 3, tests only for step 4, a host test for each fix, one device run for 5 covering clicks and pages, one for 6.
 
 **PR 3c, shared limits in the ledger**
 
@@ -848,7 +849,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 - Record whether it limits the value on each device. On the Syntakt this decides the analog rule in 4.8.
 - If it fails, parameters can be listed and read. MIDI and snapshots need a new design.
 
-**Gap for 3b (found 2026-12-23):** no current device test proves that a machine of ours sounds on the Digitone II through the `dsp.voice.hook.render_entry` hook (which sits after the FM synthesis there, by design: finding 06). Only two older emulator proofs in Python exist ([D]). The `machines` restructure adds one TypeScript device test on DN2 that asserts the machine's sound in the PCM.
+**Gap for 3b (found 2026-12-23), closed:** `services/machines/tests/voice/voice-path.device.test.ts` runs on every device and asserts the pitch and level of a machine of ours in the PCM, the Digitone II included.
 
 **PR 3e, list, get and set**
 
@@ -1105,7 +1106,6 @@ These can run at any time unless noted. No device runs except where noted.
 - What an offset costs in interrupt time, and that it behaves as read. Probe 4.
 - Whether the MIDI lookup and handler can be hooked safely, and how effects receive MIDI. Probe 5.
 - Whether `call_module` is safe inside a page hook, and what it costs per draw. PR 3b.
-- Which of the 16 functions behind `call_if_bound` are optional, and on which device. PR 3b.
 - Whether an effect can change route without reloading its module.
 - How FX parameters could be modulated. Not planned.
 

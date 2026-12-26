@@ -35,6 +35,7 @@ typedef struct dk_track_grid {
     uint32_t span_count;        /**< the number of labels */
     const dk_paging *
         paging; /**< the current page and the number of pages, for the page dots; NULL for no dots */
+    uint32_t trigs; /**< the last TRIG key that the footer names; 0 is 16 */
 } dk_track_grid;
 
 /** The measurements of the screen. Get them with `dk_track_grid_style_stock`, change the fields that you need, and give the struct to `dk_track_grid_draw`. */
@@ -119,7 +120,7 @@ static inline const char *dk_track_cell_number(uint32_t k, char out[4])
 static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *grid,
                                       const dk_track_grid_style *style)
 {
-    static const dk_track_cell empty = {0, DK_TRACK_CELL_EMPTY};
+    static const dk_track_cell empty = {0, DK_TRACK_CELL_EMPTY, 0};
     dk_track_grid_style stock;
     dk_sub_canvas area, strip, dots;
     uint32_t cols;
@@ -163,7 +164,7 @@ static inline void dk_track_grid_draw(const dk_canvas *c, const dk_track_grid *g
     dots = dk_canvas_sub(c, style->dots_x, style->dots_y, style->dots_w, style->dots_h);
     dk_page_dots_draw(&dots.canvas, grid->paging ? grid->paging->page : 0,
                       grid->paging ? grid->paging->pages : 1, NULL);
-    dk_trig_hint_draw(c, NULL);
+    dk_trig_hint_draw(c, grid->trigs, NULL);
 }
 
 #endif

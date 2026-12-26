@@ -65,6 +65,18 @@
         ]
       },
       {
+        "firmwareOnly": "the page lists of the firmware's three effect views after a live load, a route change and a live unload (the plan and the swap of a list are host-tested: services/fx/src/view_pages/tests.rs)",
+        "files": [
+          "live-pages.device.test.ts"
+        ],
+        "modules": [
+          "test/dyn-fx-gain-send",
+          "core/services/fx",
+          "core/services/project"
+        ],
+        "plusdrive": true
+      },
+      {
         "firmwareOnly": "stock FUNC pixels, the page list words, the strings in firmware format, the kit and DSP words after a knob turn and removal after SELECT and restart (page row codes and parameter records are host-tested: services/fx/tests/contract.rs)",
         "files": [
           "effect-pages.device.test.ts"

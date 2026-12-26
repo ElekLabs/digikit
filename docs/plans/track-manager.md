@@ -108,38 +108,18 @@ int dk_shortcut_add(dk_module_ctx *ctx, const dk_shortcut_def *d);   // init onl
 
 ## Screens (128 x 64)
 
-SETTINGS gets a row `TRACK MANAGER` at the end of the list.
-
-```
-+--------------------------------+
-|TRACK MANAGER                   |
-| 01 02 03 04 05 06 07 08        |
-| 09 ## 11 12 13 14 15 16        |   ## = selected (inverted)
-| --       -- --                 |   bar under a number = named
-|                                |
-|10  BASS                        |
-|[YES] RENAME          [NO] EXIT |
-+--------------------------------+
-```
+SETTINGS gets a row `TRACK MANAGER` at the end of the list. The screen is the stock track grid (finding 211): the title,
+the cursor's track as `NN  NAME` (`TRACK NN` without a name), one cell for each track, and the `TRG 1-16` footer (1-12 with
+12 tracks). The cursor is the lit cell. A named track has a bar under its number. The pictures are the stories
+`track-manager-*` (`sdk/stories/scenarios/track_manager.c`).
 
 - [LEFT] [RIGHT] one track, wrapping; [UP] [DOWN] the other row; [TRIG n] jumps to track n; [YES] opens the naming
   screen; [NO] closes. The screen opens on the active track.
 - Naming screen: title `TRACK 10 NAME`, the current name, at most 15 characters. YES saves; NO leaves the name. An empty
   name removes it.
 
-Hint, while [TRK]+[YES] is held (over the stock screen; the stock track selection keeps working):
-
-```
-+--------------------------------+
-|                                |
-|   (stock screen)               |
-|  +--------------------------+  |
-|  | 10  BASS                 |  |
-|  +--------------------------+  |
-+--------------------------------+
-```
-
-A track with no name shows `TRACK 10`.
+Hint, while [TRK]+[YES] is held: one line in a strip at the foot of the stock screen, `10  BASS`, or `TRACK 10` for a
+track with no name. The stock track selection keeps working.
 
 ## Module
 
@@ -148,7 +128,9 @@ A track with no name shows `TRACK 10`.
 - `track_names`: `load`, `name_of(track)`, `rename(track, text)`, `save`. Value: version byte 1, track count, then per track a
   length byte and up to 15 characters. A bad or older value loads as no names.
 - `grid_cursor`: `move(dir)`, `jump(track)`, `track()`; rows of 8 from the track count.
-- `manager_screen` (full-screen view) and `hint_overlay` (overlay view, opened by the binding's `on`, closed by `off`).
+- `manager_view` (full-screen view: the cursor, the keys, rename and save) and `hint_view` (overlay view, opened by the
+  binding's `on`, closed by `off`).
+- `manager_screen` and `hint_screen` draw a view struct and nothing else ([design system](../DESIGN-SYSTEM.md)).
 
 ## Tests
 

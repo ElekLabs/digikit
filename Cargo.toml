@@ -51,6 +51,7 @@ members = [
     "runtime/core/view-stack",
     "runtime/core/menu-list",
     "runtime/core/focus",
+    "runtime/core/focus/host",
     "runtime/core/link",
     "runtime/core/lifecycle",
     "runtime/core/tables",

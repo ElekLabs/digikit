@@ -182,6 +182,13 @@ struct FakeJob {
     ended: Option<i32>,
 }
 
+/// What [`FakeCore::journal_start`] records.
+struct Journal {
+    lines: Vec<String>,
+    /// The words of the link's wire listed already.
+    wire_seen: usize,
+}
+
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
@@ -193,6 +200,8 @@ pub struct FakeCore {
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
+    /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
+    journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
@@ -253,6 +262,8 @@ pub struct FakeCore {
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
+    /// The callbacks `CoreApi::call_module_args` was asked to run, in order: (owner, the function's address, the words).
+    pub module_args_calls: RefCell<Vec<(u8, usize, Vec<usize>)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
     module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
@@ -473,6 +484,7 @@ impl FakeCore {
             addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
+            journal: RefCell::new(None),
             source: Cell::new(0),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -506,6 +518,7 @@ impl FakeCore {
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
             module_calls: RefCell::new(Vec::new()),
+            module_args_calls: RefCell::new(Vec::new()),
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
@@ -647,7 +660,53 @@ impl FakeCore {
         self.jobs.borrow().len()
     }
     fn rec(&self, c: ServiceCall) {
+        if matches!(
+            c,
+            ServiceCall::Log { .. }
+                | ServiceCall::SettingsPut(..)
+                | ServiceCall::SettingsProjectPut(..)
+                | ServiceCall::LinkForget { .. }
+        ) {
+            self.note(|| std::format!("{c:?}"));
+        }
         self.calls.borrow_mut().push(c);
+    }
+
+    /// Start a record of what reaches the DSP link, the log and the settings, in one order: each word on the wire (window, word, bytes) before the call that follows
+    /// it, each `log`, each write of a setting and each read of the settings or of the legacy state.
+    pub fn journal_start(&self) {
+        let wire_seen = self.link.borrow().t.wire.len();
+        *self.journal.borrow_mut() = Some(Journal {
+            lines: Vec::new(),
+            wire_seen,
+        });
+    }
+
+    /// The lines recorded since the last call (the words still to be listed included); empty without [`FakeCore::journal_start`].
+    pub fn journal_take(&self) -> Vec<String> {
+        self.note_wire();
+        self.journal
+            .borrow_mut()
+            .as_mut()
+            .map_or_else(Vec::new, |j| core::mem::take(&mut j.lines))
+    }
+
+    fn note_wire(&self) {
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            let link = self.link.borrow();
+            for w in &link.t.wire[j.wire_seen..] {
+                j.lines
+                    .push(std::format!("wire {} {:#x} {:02x?}", w.win, w.dst, w.bytes));
+            }
+            j.wire_seen = link.t.wire.len();
+        }
+    }
+
+    fn note(&self, line: impl FnOnce() -> String) {
+        self.note_wire();
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            j.lines.push(line());
+        }
     }
     /// The two bytes of `v` at `a` (high byte first) into the words that hold them; one recorded call.
     fn put16(&self, a: u32, v: u32) {
@@ -748,6 +807,7 @@ fn read(value: Option<&Vec<u8>>, out: &mut [u8]) -> Result<u32, Refusal> {
 impl FakeCore {
     fn get_value(&self, owner: SettingsOwner, key: &[u8], out: &mut [u8]) -> Result<u32, Refusal> {
         let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
         if let Some(found) = self.project_entry(owner, key) {
             return read(Some(&found), out);
         }
@@ -764,6 +824,7 @@ impl FakeCore {
             return Err(Refusal::Scope);
         }
         let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
         match scope {
             Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
             Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
@@ -796,6 +857,10 @@ impl FakeCore {
                 Ok(())
             }
         }
+    }
+    /// A read of a setting in the journal, by the key the device stores.
+    fn note_read(&self, stored: &[u8]) {
+        self.note(|| std::format!("SettingsGet({stored:?})"));
     }
     fn project_entry(&self, owner: SettingsOwner, key: &[u8]) -> Option<Vec<u8>> {
         let key = filed_key(owner, key).ok()?;
@@ -946,9 +1011,11 @@ impl CoreApi for FakeCore {
         Ok(count)
     }
     fn legacy_state(&self) -> [u8; 32] {
+        self.note(|| "legacy_state".into());
         self.legacy.get()
     }
     unsafe fn legacy_state_clear(&self) -> i32 {
+        self.note(|| "legacy_state_clear".into());
         let r = self.legacy_clear_result.get();
         if r == 0 {
             self.legacy.set([0; 32]);
@@ -1117,6 +1184,47 @@ impl CoreApi for FakeCore {
         }
         let prev = self.source.replace(owner);
         f(arg, index);
+        self.source.set(prev);
+        dkrt_sdk::OK
+    }
+    /// As `call_module`, for a callback of two or three words: the call is recorded in `module_args_calls`, and runs unless the module code is fake.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        if !(2..=3).contains(&args.len()) {
+            return dkrt_sdk::E_RANGE;
+        }
+        let at = usize::from(owner).wrapping_sub(1);
+        let loaded = self
+            .loaded
+            .borrow()
+            .get(at)
+            .is_some_and(|(id, _)| !id.is_empty());
+        if !loaded || self.load_generation(owner) != generation {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        self.module_args_calls.borrow_mut().push((
+            owner,
+            f.addr(),
+            args.iter().map(|a| a.addr()).collect(),
+        ));
+        if self.module_code_is_fake.get() {
+            return dkrt_sdk::OK;
+        }
+        let prev = self.source.replace(owner);
+        if let [a, b, c] = *args {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8, *const u8) = core::mem::transmute(f);
+            f(a, b, c);
+        } else {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8) = core::mem::transmute(f);
+            f(args[0], args[1]);
+        }
         self.source.set(prev);
         dkrt_sdk::OK
     }

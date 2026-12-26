@@ -5,6 +5,9 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { REDRAW, SETTLE, type Rt } from './panel-waits.ts';
 import { shot, type FxProfile } from './fx-session.ts';
 import { halfword, pokeHalfword } from './fx-track-ui.ts';
+import { stackChanged } from './ui.ts';
+import { panelLedIndex, portAnchorAddress } from './device-data.ts';
+import { FIRMWARE } from './devices.ts';
 import { type RuntimePlan } from './runtime-plan.ts';
 import { hasServiceSymbols, symbolsOf } from './service-symbols.ts';
 
@@ -73,13 +76,68 @@ export async function openPages(rt: Rt) {
   await rt.ui.tap('FX', { until: { ms: 400, why: REDRAW }, held: 'FUNC' });
 }
 
-export async function effectPage(rt: Rt) {
-  await openPages(rt);
-  for (let i = 0; i < 3; i++) await rt.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
-}
-
 export async function mainPage(rt: Rt) {
   await rt.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
+}
+
+/** The value of a panel LED that is not lit (devices/*-leds.toml `[value]`). */
+const LED_OFF = 0x01;
+
+/** Back to a track page. NO does not leave the master view, and FUNC+MOD on it steps to its next page, so a flow that opens it at page 0 again leaves it first. */
+export async function leaveMasterPages(rt: Rt) {
+  const at = 2 * panelLedIndex(rt.session.options.device, 'SRC');
+  await rt.ui.tap('SRC', {
+    until: {
+      state: async () => Number.parseInt((await rt.session.leds()).leds.slice(at, at + 2), 16),
+      done: (led) => led !== LED_OFF,
+      what: 'the SRC page key is lit',
+    },
+  });
+}
+
+export async function openMasterPages(rt: Rt) {
+  await rt.ui.tap('MOD', { until: { stack: stackChanged, what: 'the master view opens' }, held: 'FUNC' });
+}
+
+const VIEW_FIELDS = { key: 0x124, send: 0x13c, master: 0x144 } as const;
+export type EffectView = keyof typeof VIEW_FIELDS;
+
+async function viewAt(rt: Pick<TestRuntime, 'session'>, view: EffectView) {
+  const device = rt.session.options.device;
+  const main = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], 'cf.view.value.main_screen'));
+  return word(rt.session, main + VIEW_FIELDS[view]);
+}
+
+/** DOWN until the open `view` shows its page at `index` (the view's own index word). */
+export async function pageDown(rt: Rt, view: EffectView, index: number) {
+  const at = (await viewAt(rt, view)) + 0x90;
+  for (let next = 1; next <= index; next++)
+    await rt.ui.tap('DOWN', {
+      until: {
+        state: () => word(rt.session, at),
+        done: (shown: number) => shown === next,
+        withinMs: 5000,
+        what: `the ${view} view shows page ${next}`,
+      },
+    });
+}
+
+/** The knob page of the k-th master effect: after the five stock pages of FUNC+MOD. */
+export async function masterEffectPage(rt: Rt, k = 0) {
+  await openMasterPages(rt);
+  await pageDown(rt, 'master', 5 + k);
+}
+
+/** The page numbers the three effect views of the main screen list now (the firmware's `ParameterPageView` vectors). */
+export async function viewPages(rt: Pick<TestRuntime, 'session'>) {
+  const { session } = rt;
+  const list = async (name: EffectView) => {
+    const view = await viewAt(rt, name);
+    const begin = await word(session, view + 0x7c);
+    const end = await word(session, view + 0x80);
+    return Promise.all(Array.from({ length: (end - begin) / 4 }, (_, i) => word(session, begin + 4 * i)));
+  };
+  return { key: await list('key'), send: await list('send'), master: await list('master') };
 }
 
 export async function stockPages(rt: Rt, artifacts: string, tag: string) {
@@ -115,7 +173,6 @@ export async function pageState(runtime: Pick<TestRuntime, 'session'>, plan: Run
   const owner = Buffer.alloc(4);
   owner.writeUInt32BE(await word(runtime.session, base + FX_COUNTS.owner));
   return {
-    count: await word(runtime.session, sym('DKRT_FXP_COUNT')),
     owner: [...owner],
     sent: await word(runtime.session, base + FX_COUNTS.sent),
     errors: await word(runtime.session, base + FX_COUNTS.errors),
@@ -135,7 +192,8 @@ export async function expectNoPages(
     return;
   }
   const state = await pageState(runtime, plan);
-  expect(state.count, 'stock page list is selected').toBe(0);
+  const pages = await viewPages(runtime);
+  expect([pages.key.length, pages.send.length, pages.master.length], 'stock page lists').toEqual([1, 3, 5]);
   expect(state.owner, 'no page is owned').toEqual([0, 0, 0, 0]);
 }
 

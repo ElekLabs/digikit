@@ -177,6 +177,7 @@ fn scan_claiming(names: &[u32]) -> dkrt_sdk::DkrtScan {
         e.claims[i].name = *n;
     }
     e.claims_n = names.len() as _;
+    e.flags = dkrt_sdk::SCAN_COMPAT;
     e
 }
 

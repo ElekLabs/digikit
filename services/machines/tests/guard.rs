@@ -1,6 +1,7 @@
 //! Host tests of what the machines service owns of the DSP diagnostics and the table checks: the machine guard's words (`DspPart::diag`), the check of the voice table
-//! against the module records (`Describe::table_check`), the fault site (`DspPart::attribute`), the state bytes of a DSP section (`dsp_check_sections`) and what a reset
-//! of the service's statics clears.
+//! against the module records of an empty table (`Describe::table_check`; its mismatches are in `voices/dsp/check/tests.rs`), the fault site (`DspPart::attribute`), the state bytes of a DSP section (`dsp_check_sections`) and what a reset
+//! of the guard's memory clears.
+mod owner;
 use dkrt_abi::dsp::{
     DspSec, Job, MAX_ROWS, PLACEHOLDER_OWNER, VOICE_NOTE_ON, VOICE_STATE_BYTES, VOICE_V3,
     VOICE_VOICES,
@@ -11,7 +12,7 @@ use dkrt_abi::service::TableFault;
 use dkrt_sdk::fault::{DIAG_WORDS, SITE_FX_MASTER, SITE_VOICE};
 use dkrt_sdk::logk;
 use dkrt_svc_machines::machines::Machines;
-use dkrt_svc_machines::voices::voice_rows::{self, vrows};
+use dkrt_svc_machines::voices::voice_faults;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::sync::MutexGuard;
@@ -19,31 +20,31 @@ use std::sync::MutexGuard;
 /// The module record (index) that owns voice row 1 in these tests.
 const REC: usize = 3;
 
-/// The set of used module records.
-fn records(recs: &[usize]) -> RecordMask {
-    let mut m = RecordMask::EMPTY;
-    for &r in recs {
-        m.insert(r);
-    }
-    m
-}
-
-/// A core, the service's statics at the start (rows and guard memory), and voice row 1 owned by module record `REC` with machine type 17.
+/// A core and the guard's memory at its start.
 fn core() -> (MutexGuard<'static, ()>, FakeCore) {
     let lock = locked();
-    voice_rows::reset();
+    voice_faults::reset();
     let mut core = FakeCore::new();
     core.device = dkrt_abi::profiles::DT2.id;
     core.set_dyndsp(0x10000, 2, 4);
-    let v = vrows();
-    v.row_owner[1] = REC as u8 + 1;
-    v.row_type[1] = 17;
-    v.mod_rows[REC] = 1 << 1;
     (lock, core)
 }
 
+/// An owner with voice row 1 owned by module record `REC` with machine type 17, and row 2 a placeholder of type 18.
+fn owner_with_rows() -> Machines {
+    let mut m = owner::owner();
+    owner::seed(m.voices_mut().rows_mut(), |v| {
+        v.row_owner[1] = REC as u8 + 1;
+        v.row_type[1] = 17;
+        v.mod_rows[REC] = 1 << 1;
+        v.row_owner[2] = PLACEHOLDER_OWNER;
+        v.row_type[2] = 18;
+    });
+    m
+}
+
 fn diag(core: &FakeCore, words: &[u32; DIAG_WORDS]) {
-    DspPart::<FakeCore>::diag(&mut Machines::new(), core, words)
+    DspPart::<FakeCore>::diag(&mut owner::owner(), core, words)
 }
 
 fn logs(core: &FakeCore) -> Vec<(u16, u16, [u32; 5])> {
@@ -143,97 +144,12 @@ fn the_effect_words_of_the_block_are_not_the_machine_guards() {
 #[test]
 fn the_voice_site_names_the_module_of_the_machine_type_and_no_other_site_is_the_machines() {
     let (_g, core) = core();
-    let at =
-        |site: u32, id: u32| DspPart::<FakeCore>::attribute(&mut Machines::new(), &core, site, id);
+    let at = |site: u32, id: u32| {
+        DspPart::<FakeCore>::attribute(&mut owner_with_rows(), &core, site, id)
+    };
     assert_eq!(at(SITE_VOICE, 17), Some(REC));
-    assert_eq!(at(SITE_VOICE, 18), None);
+    assert_eq!(at(SITE_VOICE, 18), None, "a placeholder is no module's row");
     assert_eq!(at(SITE_FX_MASTER, 17), None);
-    // a placeholder is no module's row
-    vrows().row_owner[2] = PLACEHOLDER_OWNER;
-    vrows().row_type[2] = 18;
-    assert_eq!(at(SITE_VOICE, 18), None);
-}
-
-fn check(core: &FakeCore, used: &RecordMask) -> (u32, TableFault) {
-    let mut f = TableFault::default();
-    let r = Describe::<FakeCore>::table_check(&Machines::new(), core, used, &mut f);
-    (r, f)
-}
-
-#[test]
-fn the_table_check_accepts_a_consistent_table_and_a_placeholder_and_names_each_kind_of_mismatch() {
-    let (_g, core) = core();
-    let used = records(&[REC]);
-    assert_eq!(check(&core, &used).0, 0);
-    // a placeholder has no record and no bit
-    vrows().row_owner[2] = PLACEHOLDER_OWNER;
-    vrows().row_type[2] = 18;
-    assert_eq!(check(&core, &used).0, 0);
-    // an owned row of a record that is not used
-    let (r, f) = check(&core, &RecordMask::EMPTY);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 1,
-            b: REC as u32 + 1
-        }
-    );
-    // an owned row whose record has no bit for it
-    vrows().mod_rows[REC] = 0;
-    let (r, f) = check(&core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 1,
-            b: REC as u32 + 1
-        }
-    );
-    // a bit for a row that nobody owns
-    vrows().mod_rows[REC] = 1 << 1 | 1 << 3;
-    let (r, f) = check(&core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 3,
-            b: 0
-        }
-    );
-    // a bit past the table
-    vrows().mod_rows[REC] = 1 << 1 | 1 << 20;
-    let (r, f) = check(&core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: REC as u32,
-            a: 20,
-            b: 0xff
-        }
-    );
-    // a record that is not used holds rows
-    vrows().mod_rows[REC] = 1 << 1;
-    vrows().mod_rows[5] = 1 << 3;
-    assert_ne!(check(&core, &used).0, 0);
-    // an owner past the records
-    vrows().mod_rows[5] = 0;
-    vrows().row_owner[3] = 200;
-    let (r, f) = check(&core, &used);
-    assert_ne!(r, 0);
-    assert_eq!(
-        f,
-        TableFault {
-            module: 0,
-            a: 3,
-            b: 200
-        }
-    );
-    assert!(MAX_ROWS > 3);
 }
 
 /// A version 3 DSP section with `n` voices, each with `voices` states of `state` bytes, over a header that holds them.
@@ -270,7 +186,7 @@ fn section(n: u32, voices: u32, state: u32) -> (Vec<u8>, DspSec) {
 }
 
 fn check_sections(core: &FakeCore, sec: &DspSec, job: &mut Job) -> i32 {
-    match DspPart::<FakeCore>::check_sections(&mut Machines::new(), core, sec, job) {
+    match DspPart::<FakeCore>::check_sections(&mut owner::owner(), core, sec, job) {
         Ok(()) => 0,
         Err(code) => code,
     }
@@ -315,32 +231,32 @@ fn the_section_check_adds_the_state_blocks_of_the_voices_rounded_to_eight_and_co
 }
 
 #[test]
-fn a_reset_of_the_service_clears_the_rows_and_the_guard_memory() {
+fn a_reset_of_the_guard_memory_forgets_what_the_guard_saw() {
     let (_g, core) = core();
     diag(&core, &words(3, 1, 1, 17, 17));
-    assert!(dkrt_svc_machines::voices::voice_faults::disabled(17));
-    voice_rows::reset();
-    assert!(!dkrt_svc_machines::voices::voice_faults::disabled(17));
-    assert_eq!(dkrt_svc_machines::voices::voice_faults::faults(17), 0);
+    assert!(voice_faults::disabled(17));
+    voice_faults::reset();
+    assert!(!voice_faults::disabled(17));
+    assert_eq!(voice_faults::faults(17), 0);
     // the guard has seen nothing again: the same block logs again
     let before = logs(&core).len();
     diag(&core, &words(3, 1, 1, 17, 17));
     assert_eq!(logs(&core).len(), before + 2);
-    // the rows start free again (the accessor sets the free type)
-    assert_eq!(vrows().row_owner[1], 0);
-    assert_eq!(vrows().row_type[1], dkrt_abi::dsp::FREE_TYPE);
 }
 
 #[test]
 fn without_the_table_of_the_dsp_the_service_has_no_voice_rows_and_the_table_still_checks() {
     let lock = locked();
-    voice_rows::reset();
     let core = FakeCore::new();
     unsafe {
         assert!(dkrt_svc_machines::voices::dsp::dyndsp(&core).is_null());
-        assert_eq!(dkrt_svc_machines::voices::dsp::rows_counts(&core), (0, 0));
+        assert_eq!(owner::owner().voices().rows_counts(&core), (0, 0));
     }
-    assert_eq!(check(&core, &RecordMask::EMPTY).0, 0);
+    let mut f = TableFault::default();
+    assert_eq!(
+        Describe::<FakeCore>::table_check(&owner::owner(), &core, &RecordMask::EMPTY, &mut f),
+        0
+    );
     // a table of another kind of image (no magic) is no table
     let mut other = FakeCore::new();
     other

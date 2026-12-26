@@ -262,6 +262,7 @@ pub fn sections(module: &Module, name: &str, device: &str, object: &Dko) -> Resu
     Ok(Sections {
         keys,
         dsp,
+        track_table: false,
         stereo: false,
         gate,
     })

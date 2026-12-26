@@ -63,11 +63,10 @@ for (const [name, { header }] of components) {
     );
 }
 
-// The story files are listed by hand in places that cannot glob: index.c (one list function per file and per section), <tier>/contracts.c (one per contract file of the tier) and the module.toml of each
+// The story files are listed by hand in places that cannot glob: <tier>/contracts.c (one list per contract file of the tier) and the module.toml of each
 // device viewer section. The viewer has one module per section (the tier of a contract file: `widgets`, `components`), built from the one viewer source: tests/fixtures/modules/design-stories-<tier>/
 // holds its module.toml (the section's contract files, its contracts.c, the runner and gather.c) and its section.c (the section's list and its glyph rows). Whether a story is marked in the right file is
 // the ast-grep rules' business (stories-contract-*), not repeated here.
-const index = readFileSync(join(repo, 'sdk/stories/index.c'), 'utf8');
 const isContract = (f) => f.endsWith('.contract.c');
 const contractFiles = sources.filter(isContract);
 for (const [name, { tier, header }] of components) {
@@ -127,8 +126,6 @@ for (const tier of sections) {
     for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/^const dk_story \*(dk_stories_\w+)\(/gm))
       if (!contractsC.includes(`${m[1]},`))
         problems.push(`sdk/stories/${tier}/contracts.c: the list ${m[1]} of ${f} is not in lists[]`);
-  if (!index.includes(`dk_stories_${tier}_contracts,`))
-    problems.push(`sdk/stories/index.c: lists[] lacks dk_stories_${tier}_contracts`);
 
   // The glyphs the section's contract stories draw: the viewer can resolve only the ids its section.c spells (a module links the glyphs its sources name), so every glyph id spelled in a contract
   // story of the section (a literal like "widget/knob") must be a row of its table, with its generated C name, and a row no story of the section draws is dropped.
@@ -153,12 +150,6 @@ for (const tier of sections) {
         `${section}: a story draws the glyph "${id}": add {"${id}", &dk_glyph_${id.replace(/[^a-z0-9]/g, '_')}} to dk_story_glyph_list, or the device cannot draw it`,
       );
 }
-for (const f of sources) {
-  if (f.endsWith('/index.c') || f.endsWith('/contracts.c') || isContract(f)) continue;
-  for (const m of readFileSync(join(repo, f), 'utf8').matchAll(/^const dk_story \*(dk_stories_\w+)\(/gm))
-    if (!index.includes(`${m[1]},`)) problems.push(`sdk/stories/index.c: the list ${m[1]} of ${f} is not in lists[]`);
-}
-
 const fontDir = 'sdk/include/dk/ui/metrics';
 const fresh = await fontFilesOf(nodeSource, join(repo, 'sdk/design'));
 for (const [file, text] of Object.entries(fresh))

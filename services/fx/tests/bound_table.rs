@@ -73,15 +73,12 @@ fn the_bound_table_equals_the_generated_facts_of_each_device() {
             let core = core_with_blocks(f.device);
             assert_eq!(start_as_service(&core), OK, "device {}", f.device);
             let t = bound_words();
-            let want: [(usize, u32); 25] = [
+            let want: [(usize, u32); 22] = [
                 (0, 0x4658_5047),
                 (2, f.device),
                 (4, 0x2c),
                 (5, f.page_first),
                 (6, f.slots),
-                (8, 8),
-                (10, 0),
-                (11, 0),
                 (12, KNOBS_FIRST),
                 (13, 8),
                 (14, f.array_off),
@@ -164,7 +161,7 @@ fn without_rows_info_or_with_blocks_that_do_not_fit_the_file_refuses_to_load() {
         let mut big = facts(2);
         big.slots = 99;
         assert_eq!(
-            image::PageTable.bind_facts(&core_with_blocks(1), &big, [0, 0]),
+            image::PageTable.bind_facts(&core_with_blocks(1), &big),
             E_NO_REGISTRY
         );
     }
@@ -259,7 +256,7 @@ fn a_current_table_binds_and_gives_the_pages_and_the_send_limit() {
     unsafe {
         image::PageTable.unbind();
         let core = core_with_blocks(1);
-        assert_eq!(image::PageTable.bind_facts(&core, &facts(2), [0, 0]), OK);
+        assert_eq!(image::PageTable.bind_facts(&core, &facts(2)), OK);
         assert!(image::available(&core));
         // pages reserved by the image, none in use
         assert_eq!(
@@ -281,10 +278,7 @@ fn the_send_limit_is_the_cells_of_the_table_up_to_what_the_service_holds() {
         for (cells, limit) in [(0, 0), (1, 1), (2, 2), (5, 2)] {
             image::PageTable.unbind();
             let core = core_with_blocks(1);
-            assert_eq!(
-                image::PageTable.bind_facts(&core, &facts(cells), [0, 0]),
-                OK
-            );
+            assert_eq!(image::PageTable.bind_facts(&core, &facts(cells)), OK);
             assert_eq!(
                 dkrt_svc_fx::image::slots(&core),
                 limit,
@@ -324,30 +318,13 @@ fn the_offsets_the_hooks_name_are_the_word_indexes_of_the_table() {
     );
 }
 
-/// The two firmware words of the hooks' file land in the words 10 and 11 of the bound table (the stock list and the builder's `moveq N,D1`).
-#[test]
-fn the_firmware_words_of_the_file_are_put_into_the_table() {
-    let _g = dkrt_test_support::contract::locked();
-    unsafe {
-        image::PageTable.unbind();
-        let core = core_with_blocks(1);
-        assert_eq!(
-            image::PageTable.bind_facts(&core, &facts(2), [0x4010_0000, 0x4011_2230]),
-            OK
-        );
-        let tab = std::ptr::addr_of!(image::DKRT_FXP_TAB) as *const u32;
-        assert_eq!((*tab.add(10), *tab.add(11)), (0x4010_0000, 0x4011_2230));
-        image::PageTable.unbind();
-    }
-}
-
 #[test]
 fn a_second_start_keeps_the_live_table() {
     let _g = dkrt_test_support::contract::locked();
     unsafe {
         image::PageTable.unbind();
         assert_eq!(
-            image::PageTable.bind_facts(&core_with_blocks(1), &facts(2), [1, 2]),
+            image::PageTable.bind_facts(&core_with_blocks(1), &facts(2)),
             OK
         );
         let tab = std::ptr::addr_of!(image::DKRT_FXP_TAB) as *const u32;
@@ -359,7 +336,6 @@ fn a_second_start_keeps_the_live_table() {
         assert_eq!(start_as_service(&core_with_blocks(1)), OK);
         let after: Vec<u32> = (0..64).map(|i| *tab.add(i)).collect();
         assert_eq!(before, after);
-        assert_eq!((after[10], after[11]), (1, 2));
         image::PageTable.unbind();
     }
 }

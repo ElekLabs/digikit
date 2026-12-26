@@ -443,13 +443,19 @@ doc = "DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 
 name = "SCAN_NEED_UNMET"
 type = "u32"
 value = 32
-doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set."
+doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service."
 
 [[const]]
 name = "SCAN_AUTHOR"
 type = "usize"
 value = 16
 doc = "Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time)."
+
+[[const]]
+name = "SCAN_NAME"
+type = "usize"
+value = 20
+doc = "Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time)."
 
 [[const]]
 name = "FIT_LINE"
@@ -717,11 +723,12 @@ name = "DkrtModuleHeader"
 doc = "dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end."
 fields = [
     "u32 version // the module's version, major << 16 | minor << 8 | patch",
+    "u32 needs_runtime // the runtime version the file needs, when this runtime does not load it; 0 else",
 ]
 
 [[struct]]
 name = "DkrtScan"
-doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set."
+doc = "One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set."
 derive = ["Clone", "Copy"]
 fields = [
     "u8 path[64] // store path, NUL-terminated, for example modules/dyn-demo.dkm",
@@ -739,6 +746,7 @@ fields = [
     "u8 kind // SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set",
     "u8 category // SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type)",
     "u8 author[SCAN_AUTHOR] // the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set",
+    "u8 name[SCAN_NAME] // the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set",
     "u8 pad[2] // 0: the struct is a multiple of 4 bytes",
 ]
 
@@ -1171,17 +1179,17 @@ sig = "u32 dkrt_ui_text_turn(u8 *slot, u32 now, i32 delta, u32 coarse)"
 doc = "A turn of the level encoder by `delta` counts for the page of `slot`, `coarse` (non-zero) when the encoder is pushed. UI_TEXT_UNHANDLED, UI_TEXT_MOVED or UI_TEXT_CONSUMED."
 at = "menu_exports"
 
-# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of menu.c).
+# The DIGIKIT menu is C code in the package; the statics its tests read are package-owned ids of the host directory (appended; the C names are the `DK_*` globals of the menu; MENU_TICK and MENU_LOADED are the arrays of the Selection of dkrt-menu-list).
 
 [[host_dir]]
-name = "MENU_LOAD"
-owner = "package"
-doc = "DK_LOAD of the DIGIKIT menu: the MODULES page's rows as text (40 rows of 24 bytes)."
+name = "REMOVED_6"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_LOAD_N"
-owner = "package"
-doc = "DK_LOAD_N of the DIGIKIT menu: the number of rows in MENU_LOAD."
+name = "REMOVED_7"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_LOAD_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_POPUP"
@@ -1199,39 +1207,39 @@ owner = "package"
 doc = "DK_POPUPS of the DIGIKIT menu: how many dialogs the menu opened."
 
 [[host_dir]]
-name = "MENU_ABOUT"
-owner = "package"
-doc = "DK_ABOUT of the DIGIKIT menu: the ABOUT page's rows as text (24 rows of 24 bytes)."
+name = "REMOVED_11"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_ABOUT_N"
-owner = "package"
-doc = "DK_ABOUT_N of the DIGIKIT menu: the number of rows in MENU_ABOUT."
+name = "REMOVED_12"
+owner = "removed"
+doc = "Removed (it was DK_ABOUT_N of the DIGIKIT menu, ABOUT's rows as text for the tests; the page is a view that reads its rows as it draws): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL"
-owner = "package"
-doc = "DK_PANEL of the DIGIKIT menu: the rows of the last side panel as text (4 rows of 24 bytes)."
+name = "REMOVED_13"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_PANEL_N"
-owner = "package"
-doc = "DK_PANEL_N of the DIGIKIT menu: the number of rows in MENU_PANEL."
+name = "REMOVED_14"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_PANEL_N of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM"
-owner = "package"
-doc = "DK_MEM of the DIGIKIT menu: the MEMORY page's rows as text (8 rows of 24 bytes)."
+name = "REMOVED_15"
+owner = "removed"
+doc = "Removed (it was DK_MEM of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_MEM_N"
-owner = "package"
-doc = "DK_MEM_N of the DIGIKIT menu: the number of rows in MENU_MEM."
+name = "REMOVED_16"
+owner = "removed"
+doc = "Removed (it was DK_MEM_N of the DIGIKIT menu; the MEMORY page's rows are its gauges now): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_TICK"
 owner = "package"
-doc = "TICK of the DIGIKIT menu: the pending selection of the MODULES page: 1 for each ticked row."
+doc = "The pending selection of the MODULES view (a view of the menu's Selection): 1 for each ticked module, in scan (entry) order, not in the order the view shows."
 
 [[host_dir]]
 name = "REMOVED_18"
@@ -1249,9 +1257,9 @@ owner = "removed"
 doc = "Removed in E1 (it was DK_FXR_FLUSH of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
-name = "MENU_APPLIES"
-owner = "package"
-doc = "DK_APPLIES of the DIGIKIT menu: how many times an APPLY ran."
+name = "REMOVED_21"
+owner = "removed"
+doc = "Removed with the stock MODULES list (it was DK_APPLIES of the DIGIKIT menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "REMOVED_22"
@@ -1266,12 +1274,12 @@ doc = "Removed in E1 (it was DK_ROUTE_ITEM of the DIGIKIT menu): the id stays re
 [[host_dir]]
 name = "MENU_LOADED"
 owner = "package"
-doc = "LOADED of the DIGIKIT menu: 1 for each MODULES row whose file the runtime has loaded in this boot, 2 while its DSP part still loads."
+doc = "What the runtime has loaded, as the MODULES view last scanned it (a view of the menu's Selection): 1 for each module loaded, 2 while its DSP part still loads, in scan (entry) order."
 
 [[host_dir]]
-name = "MENU_LINES"
-owner = "package"
-doc = "DK_LINES of the DIGIKIT menu: the HEALTH page's rows as text (12 rows of 24 bytes)."
+name = "REMOVED_25"
+owner = "removed"
+doc = "Removed (it was DK_LINES of the DIGIKIT menu, the HEALTH page's rows as text: a host reads DK_HEALTH): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "MENU_REDRAWS"
@@ -1289,9 +1297,9 @@ owner = "package"
 doc = "DK_HEALTH of the DIGIKIT menu: the last DkrtHealth the HEALTH page read."
 
 [[host_dir]]
-name = "MENU_HEALTH_MENU"
-owner = "package"
-doc = "DK_HEALTH_MENU of the DIGIKIT menu: the HEALTH page's menu object (the firmware's view is the pointer at +4)."
+name = "REMOVED_29"
+owner = "removed"
+doc = "Removed (it was DK_HEALTH_MENU of the DIGIKIT menu; HEALTH is a view, not a core/ui menu): the id stays reserved, because ids are append-only; it resolves to nothing."
 
 [[host_dir]]
 name = "DSP_RANGES"

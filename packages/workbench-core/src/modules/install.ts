@@ -3,8 +3,8 @@ import { DkError, DkSession, fileHashHex, hasCap } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { keyWarnings } from './fit.ts';
 import {
+  moduleFacts,
   nameHash,
-  readNeeds,
   resolveServices,
   tableProblem,
   type Need,
@@ -171,7 +171,7 @@ export async function ensureNeededServices(
   const mods = [];
   for (const path of paths.filter((p) => p.endsWith('.dkm'))) {
     const bytes = await readStoreFile(s, path);
-    mods.push({ id: path, needs: readNeeds(reader, bytes), tableProblem: tableProblem(reader, bytes) });
+    mods.push(moduleFacts(reader, path, bytes));
   }
   const plan = resolveServices(mods, deps.services, deps.runtimeIdentity(info), deps.runtimeServices, deps.ports);
   for (const refusal of plan.refused) emit({ event: 'refuse', refusal });

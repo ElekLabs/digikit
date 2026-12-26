@@ -1,11 +1,12 @@
 //! The owner `Machines` itself: what `start` and `start_in` do (the image table is bound into `DKRT_MF_TAB`, or the file is refused; the state is made where it lives, over
 //! whatever the slot held), and what a new owner holds (nothing collected, the gate closed, no action armed, nothing parked).
+mod owner;
 use core::mem::MaybeUninit;
 use dkrt_sdk::E_NO_REGISTRY;
 use dkrt_svc_machines::machine_list::image_table::{self, w, DKRT_MF_TAB};
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w as r;
-use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox, SERVICE_PACKAGE};
+use dkrt_test_support::{start_boxed, start_in_as_service, FakeCore, OwnerBox};
 
 /// `rows_info` of an image with a registry of rows from type 7.
 fn table(device: u32) -> Vec<u32> {
@@ -61,7 +62,7 @@ fn assert_initial(m: &mut Machines) {
 
 #[test]
 fn a_new_owner_has_nothing_collected_queued_or_parked() {
-    let mut m = Box::new(Machines::new());
+    let mut m = Box::new(owner::owner());
     assert_initial(&mut m);
 }
 

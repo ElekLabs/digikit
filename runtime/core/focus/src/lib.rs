@@ -29,4 +29,4 @@ pub use panel::{add_panel, panel_selected, panel_show, panel_shown, panel_top};
 pub use route::{CEvent, CRoute, Sources as CSources};
 pub use scroll::{add_scroll, scroll_set, scroll_to_top, scroll_top};
 pub use state::FocusState;
-pub use verbs::{add_cells, cells_page, init, peeked_cell, route};
+pub use verbs::{add_cells, cells_page, cells_pages, init, peeked_cell, route};

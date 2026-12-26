@@ -4,28 +4,43 @@
 //! the menu maps its scan entries to [`ModuleEntry`] and calls [`ModuleList::rebuild`].
 #![no_std]
 
+mod about;
 mod actions;
+mod apply_run;
 mod browser;
 mod browser_action;
 pub mod capi;
 mod category;
 mod entry;
+mod health;
 pub mod info;
 mod info_page;
+mod memory;
 mod module_list;
+mod page;
 mod panel;
+mod root;
+mod row;
+mod row_text;
+mod selection;
 pub mod shortcuts;
 mod sort;
 mod status;
 mod text_page;
 mod text_slot;
 
+pub use about::AboutFacts;
+pub use apply_run::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
 pub use browser::Browser;
 pub use browser_action::BrowserAction;
 pub use category::{Category, CategorySet, FilterLabel};
-pub use entry::{ModuleEntry, Pending};
+pub use entry::{Mismatch, ModuleEntry, Pending};
 pub use info::{Fit, InfoFacts};
 pub use module_list::{ModuleList, MAX_ENTRIES};
+pub use page::{Page, PageAnswer, PageKind};
+pub use row::Row;
+pub use row_text::{RowText, TextOut};
+pub use selection::{Leave, SavedList, Scan, Selection, Toggle};
 pub use sort::SortKey;
 pub use status::Status;
 pub use text_page::{TextPage, TextStep};

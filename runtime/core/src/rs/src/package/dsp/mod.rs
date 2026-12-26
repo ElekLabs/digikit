@@ -54,7 +54,7 @@ pub struct DlStatus {
 pub(crate) const DL_DONE: u32 = 2;
 pub(crate) const DL_ERROR: u32 = 3;
 
-/// The loader's state (`DspState`). The voice rows and the effect rows are the services' own (`DKRT_VROWS`, `DKRT_FROWS`).
+/// The loader's state (`DspState`). The voice rows and the effect rows are the services' own (`Voices` of machines, `DKRT_FROWS`).
 #[no_mangle]
 pub static mut DKRT_DSP: DspState = unsafe { core::mem::zeroed() };
 

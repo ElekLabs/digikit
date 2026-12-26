@@ -1,9 +1,12 @@
 // Whether a library entry can be installed on a target: one state per entry, with the reasons when it cannot. The checks are the existing ones and
-// live where they were (service id and version, service ABI, port file: modules/services.ts `resolveServices`; the header table of an older runtime:
-// `hasHeaderTable` below, which asks the header decoder); this file only gathers their answers in one shape.
+// live where they were (service id and version, service ABI, port file and the runtime version a file was built for: modules/services.ts
+// `resolveServices`; the header table of an older runtime: `hasHeaderTable` below, which asks the header decoder); this file only gathers their
+// answers in one shape.
+import { contractRefusal, runtimeAccepts } from '@digi/dk-session';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import type { ManifestNeed } from './manifest.ts';
 import {
+  builtRuntime,
   nameHash,
   readNeeds,
   resolveServices,
@@ -28,6 +31,8 @@ export type CompatibilityReason =
   | { why: 'service'; refusal: ServiceRefusal }
   /** The file has no header table of this runtime. */
   | { why: 'older-runtime'; text: string }
+  /** The runtime of the device does not load a file built for that runtime version. */
+  | { why: 'runtime-version'; text: string }
   /** A `.dkmod` that lists devices and not the target's. */
   | { why: 'device'; text: string }
   /** The module did not compile for the target; `text` is the compiler's log (an install's, not a listing's). */
@@ -98,7 +103,11 @@ export function checkModules(
     return out;
   }
   const { refused: refusals } = resolveServices(
-    modules.map((m) => ({ id: m.id, needs: m.bytes ? readNeeds(reader, m.bytes) : m.needs })),
+    modules.map((m) =>
+      m.bytes
+        ? { id: m.id, needs: readNeeds(reader, m.bytes), builtRuntime: builtRuntime(reader, m.bytes) }
+        : { id: m.id, needs: m.needs },
+    ),
     target.services,
     target.identity,
     target.runtimeServices,
@@ -114,7 +123,10 @@ export function checkModules(
   return out;
 }
 
-/** The compatibility of a file already on the card: only its header table says whether it fits this runtime. */
-export function checkCardFile(reader: HeaderReader, header: Uint8Array): Compatibility {
-  return hasHeaderTable(reader, header) ? OK : refused({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
+/** The compatibility of a file already on the card: its header table says whether it fits this runtime, and, when the version `device` of the runtime is known, its runtime word. */
+export function checkCardFile(reader: HeaderReader, header: Uint8Array, device?: number): Compatibility {
+  if (!hasHeaderTable(reader, header)) return refused({ why: 'older-runtime', text: OLDER_RUNTIME_TEXT });
+  const built = builtRuntime(reader, header);
+  if (device === undefined || runtimeAccepts(device, built)) return OK;
+  return refused({ why: 'runtime-version', text: `module ${contractRefusal({ built, device })}` });
 }

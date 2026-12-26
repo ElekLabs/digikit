@@ -1,8 +1,5 @@
 {
  "dn2-1.12/core/digikit-menu/boot/main": "c7f7475bd43858a16bd173a05aab441e0bff2ba148a58b874457b2bf111e0b86",
- "dn2-1.12/core/digikit-menu/core.digikit-menu.menu/digikit": "c53767b7603f6e0e164732458fc9c18b681ca76fd186ebebad2d7c92387f9c77",
- "dn2-1.12/core/digikit-menu/core.digikit-menu.menu/digikit_memory": "ac8dc71c614d4d8fe5e4c280ac5d40a55b947ccebae26b3c7254c5eb9ca9b8da",
- "dn2-1.12/core/digikit-menu/core.digikit-menu.menu/settings_digikit": "be52a179611a778a52cfe20dc52553580acc28efcb5fdd304789cea21aaccaf3",
  "dn2-1.12/core/digikit-menu/machine_menu/closed": "c7f7475bd43858a16bd173a05aab441e0bff2ba148a58b874457b2bf111e0b86",
  "dn2-1.12/core/digikit-menu/machine_menu/down": "6cba6ea5195677be7a5ec1ad80aba6d490ee7483da9fe7ca3b30006efe26f950",
  "dn2-1.12/core/digikit-menu/machine_menu/open": "cf55e47a38c6f688bfe80cfec9201e58046ee9deed0004ca3f0ced32102d5f3d",
@@ -84,9 +81,6 @@
  "dn2-1.12/test/cf-demo/track/track1": "2b0b0903810ba7df34ea4a421f2cf37571117dae52b3151e1610a25264736abb",
  "dn2-1.12/test/cf-demo/track/track2": "a8ce60f553cb545e99e2b9567003a25d96afd16eeb0fbbcd30db90e6db548a97",
  "dt2-1.17/core/digikit-menu/boot/main": "101c51af5a051a953867e4ffa7b0141e175ecf077351f2ec89a0da4a73e7cf50",
- "dt2-1.17/core/digikit-menu/core.digikit-menu.menu/digikit": "c53767b7603f6e0e164732458fc9c18b681ca76fd186ebebad2d7c92387f9c77",
- "dt2-1.17/core/digikit-menu/core.digikit-menu.menu/digikit_memory": "ac8dc71c614d4d8fe5e4c280ac5d40a55b947ccebae26b3c7254c5eb9ca9b8da",
- "dt2-1.17/core/digikit-menu/core.digikit-menu.menu/settings_digikit": "be52a179611a778a52cfe20dc52553580acc28efcb5fdd304789cea21aaccaf3",
  "dt2-1.17/core/digikit-menu/machine_menu/closed": "101c51af5a051a953867e4ffa7b0141e175ecf077351f2ec89a0da4a73e7cf50",
  "dt2-1.17/core/digikit-menu/machine_menu/down": "286abf5b5ab27ba495c5464e4c6334e6454cda553fabbdf8117efed48514d323",
  "dt2-1.17/core/digikit-menu/machine_menu/open": "69e7df150eadafa27f914d5359e175aead456472764c3120de412c975520d657",

@@ -1,7 +1,7 @@
 [module]
 id = "test/cf-demo"
 version = "0.1.0"
-name = "ColdFire expansion demo"
+name = "ColdFire demo"
 category = "test"
 type = "raw"
 author = "digikit"

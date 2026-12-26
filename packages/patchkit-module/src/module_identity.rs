@@ -1,4 +1,4 @@
-//! The `IDENTITY` entry of a content module's header: what `[module]` of its `module.toml` says the module is (`type`, `category`, `author`). The version is the file
+//! The `IDENTITY` and `NAME` entries of a content module's header: what `[module]` of its `module.toml` says the module is (`type`, `category`, `author`, `name`). The version is the file
 //! header's own word (`Options::version`), not repeated here.
 
 use crate::error::*;
@@ -7,6 +7,21 @@ use crate::module::{ModuleInfo, ModuleKind};
 /// The names of a declared enum, comma separated, for an error text.
 fn names(list: &[(&str, u8)]) -> String {
     list.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
+}
+
+/// The `NAME` entry the packer writes: `[module] name`, the text the DIGIKIT menu shows; `None` for a framework, as [`identity_of`].
+pub fn display_name_of(m: &ModuleInfo) -> Result<Option<dkheader::DisplayName>> {
+    if m.kind == ModuleKind::Framework {
+        return Ok(None);
+    }
+    dkheader::DisplayName::new(&m.name).map(Some).ok_or_else(|| {
+        err!(
+            "{}: [module] name {:?} of its module.toml must be 1 to {} printable ASCII characters",
+            m.id,
+            m.name,
+            dkheader::DISPLAY_NAME_BYTES - 1
+        )
+    })
 }
 
 /// The identity the packer writes for the module; `None` for a framework (an internal module the store never lists). `type` and `category` are looked up in the declaration of

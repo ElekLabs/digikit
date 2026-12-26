@@ -2,7 +2,9 @@
 use crate::machine_list::selection_view::refresh_view;
 use crate::module_records::unload::reset_machine_row;
 use crate::registry::{mach_owner, mach_owners, MAX_MACH};
+use crate::type_numbers::TypeNumbers;
 use crate::voices::dsp;
+use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 use dkrt_svc_rows::rows_info::{w, RegState};
@@ -95,20 +97,33 @@ impl Parking {
         self.tries = 0;
     }
 
-    unsafe fn log_gap<C: CoreApi>(&mut self, core: &C, k: usize, t: u32, why: u32) {
+    unsafe fn log_gap<C: CoreApi>(
+        &mut self,
+        core: &C,
+        numbers: &TypeNumbers,
+        k: usize,
+        t: u32,
+        why: u32,
+    ) {
         if self.logged & (1 << k) == 0 {
             self.logged |= 1 << k;
             core.log(
                 dkrt_sdk::logk::MACHINE_TYPE_EVICTED,
                 dkrt_sdk::logk::F_ERROR,
-                [crate::type_numbers::hash_of(t), t, why, 0, 0],
+                [numbers.hash_of(t), t, why, 0, 0],
             );
         }
     }
 
-    /// A real load took the placeholder of type `t` (`dsp::make_room`): its machine row falls back to the gap row (the stock sound) and the event says so; the number is parked
+    /// A real load took the placeholder of type `t` (`Voices::make_room`): its machine row falls back to the gap row (the stock sound) and the event says so; the number is parked
     /// again when a row frees (`park_absent`).
-    pub(crate) unsafe fn give_way<C: CoreApi>(&mut self, core: &C, reg: &mut RegState, t: u32) {
+    pub(crate) unsafe fn give_way<C: CoreApi>(
+        &mut self,
+        core: &C,
+        reg: &mut RegState,
+        numbers: &TypeNumbers,
+        t: u32,
+    ) {
         let inf = dkrt_svc_rows::rows_info(core);
         let d0 = iw(inf, w::M_DYN0);
         if inf.is_null() || t < d0 || (t - d0) as usize >= MAX_MACH {
@@ -117,7 +132,7 @@ impl Parking {
         let k = (t - d0) as usize;
         if mach_owner(core, &reg.types, k) == 0 {
             reset_machine_row(core, reg, inf, k, false);
-            self.log_gap(core, k, t, WHY_GAVE_WAY);
+            self.log_gap(core, numbers, k, t, WHY_GAVE_WAY);
         }
     }
 
@@ -125,7 +140,13 @@ impl Parking {
     /// loaded at boot, or failed before its rows were written, has no unload to leave them. Called from every UI-loop pass. The voice row is parked when the boot's loads are over
     /// (`boot_index` is `u32::MAX` again) and the DSP loader is idle, a free row exists and the write is taken; only then the machine row reads MISSING. A number that cannot be
     /// parked (no free row, or the write failed `PARK_MAX` passes in a row) keeps the gap row and one error event says why. Nothing runs during a live operation.
-    pub(crate) unsafe fn park_absent<C: CoreApi>(&mut self, core: &C, reg: &mut RegState) {
+    pub(crate) unsafe fn park_absent<C: CoreApi>(
+        &mut self,
+        core: &C,
+        reg: &mut RegState,
+        numbers: &TypeNumbers,
+        voices: &mut Voices,
+    ) {
         let inf = dkrt_svc_rows::rows_info(core);
         if inf.is_null() || core.live_op() != 0 || core.boot_index() != u32::MAX {
             return;
@@ -141,17 +162,17 @@ impl Parking {
         let mut failed = false;
         let mut i = 0;
         while i < dkrt_sdk::sel::MAP_N {
-            let t = crate::type_numbers::number_at(i);
+            let t = numbers.number_at(i);
             i += 1;
             let d0 = iw(inf, w::M_DYN0);
             if t < d0 || (t - d0) as usize >= MAX_MACH {
                 continue;
             }
             let k = (t - d0) as usize;
-            if owners[k] != 0 || dsp::module_of_type(core, t).is_some() {
+            if owners[k] != 0 || voices.module_of_type(t).is_some() {
                 continue;
             }
-            let mut parked = dsp::has_voice_row(core, t);
+            let mut parked = voices.has_voice_row(t);
             let mut why = 0;
             if !parked {
                 if self.tries >= PARK_MAX {
@@ -159,7 +180,7 @@ impl Parking {
                 } else if !idle && self.busy_passes >= BUSY_MAX {
                     why = WHY_LOADER_BUSY;
                 } else if idle && !failed {
-                    match dsp::park_missing(core, t) {
+                    match voices.park_missing(core, t) {
                         Some(true) => {
                             parked = true;
                             self.tries = 0;
@@ -186,7 +207,7 @@ impl Parking {
                     reset_machine_row(core, reg, inf, k, false);
                     changed = true;
                 }
-                self.log_gap(core, k, t, why);
+                self.log_gap(core, numbers, k, t, why);
             }
         }
         if changed {

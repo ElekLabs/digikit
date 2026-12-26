@@ -2,6 +2,7 @@ import { pollUntil, word, type Device } from '@digi/test-support';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { guestByte } from '@digi/regression/runtime/pattern-flags.ts';
 import { pickSine } from '@digi/regression/runtime/panel-waits.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -11,6 +12,8 @@ const TRACK_RECORD = 'cf.sequencer.value.track_record_size'; // the bytes of one
 const TRACK_NOTE = 'cf.sequencer.value.track_note_offset'; // the track's default note in its record
 const DRAINED = { drained: true } as const;
 const PATTERN_LENGTH = 'cf.sequencer.value.pattern_length_offset'; // the pattern's length (u16) from its start, in force while the pattern mode byte is 0
+const PATTERN_MODE = 'cf.sequencer.value.pattern_mode_offset'; // the pattern's mode byte: 0 = every track takes the pattern's length, else each track its own
+const TRACK_LENGTH = 'cf.sequencer.value.track_length_offset'; // the track's own length (u16) from its record's start, in force while the mode byte is not 0 (the Syntakt's default)
 const STEP_LIST = 'cf.sequencer.value.step_list_offset'; // the track's step list: its count byte, from the track record's start
 const STEP = 'cf.sequencer.value.current_step'; // u8[16], the current step of each track
 const WITHIN = { withinMs: 30_000, intervalMs: 100 } as const;
@@ -61,15 +64,33 @@ export async function programTrack(
   await rt.ui.tap('RECORD', { until: DRAINED });
 }
 
-/** The pattern plays `steps` steps a pass: the pattern's length word is written at the offset the sequencer service reads, in the pattern's mode 0 where every track takes it (the firmware's wrap rule, finding 196 section 2; the per-track length and its scale are not used). The rule applies from the next tick, so a later wait on the step clock (`playBars`) sees the new length. No key sequence is used: the length is a user setting whose keys no test here has proven, so pattern memory is written as `programTrack` writes the note. The write is read back before it returns. */
-export async function setPatternLength(rt: TestRuntime, device: Device, steps: number): Promise<void> {
+/** Whether each track has its own length: the pattern's mode byte is not 0 (the Syntakt's default). In mode 0 every track takes the pattern's length word. */
+export async function lengthPerTrack(rt: TestRuntime, device: Device): Promise<boolean> {
+  const pattern = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], PATTERN_PTR));
+  return (await guestByte(rt, pattern + portAnchorAddress(device, FIRMWARE[device], PATTERN_MODE))) !== 0;
+}
+
+/** The address of the length word (u16) in force for `track` (0 based): the pattern's word in mode 0, else the track's own word at `track_length_offset + track * record_size` (the firmware's wrap rule, finding 196 section 2). The one place of this rule. */
+export async function lengthWordAt(rt: TestRuntime, device: Device, track = 0): Promise<number> {
   const declared = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);
   const pattern = await word(rt.session, declared(PATTERN_PTR));
-  const lengthAt = pattern + declared(PATTERN_LENGTH);
+  return (await lengthPerTrack(rt, device))
+    ? pattern + track * declared(TRACK_RECORD) + declared(TRACK_LENGTH)
+    : pattern + declared(PATTERN_LENGTH);
+}
+
+/** The length in steps in force for `track` (0 based), read from the word `lengthWordAt` names. */
+export async function patternLength(rt: TestRuntime, device: Device, track = 0): Promise<number> {
+  const at = await lengthWordAt(rt, device, track);
+  return ((await guestByte(rt, at)) << 8) | (await guestByte(rt, at + 1));
+}
+
+/** The pattern plays `steps` steps a pass: the length word in force for `track` (0 based; see `lengthWordAt`: the pattern's word in mode 0, where every track takes it, else that track's own) is written. The rule applies from the next tick, so a later wait on the step clock (`playBars`) sees the new length. No key sequence is used: the length is a user setting whose keys no test here has proven, so pattern memory is written as `programTrack` writes the note. The write is read back before it returns. */
+export async function setPatternLength(rt: TestRuntime, device: Device, steps: number, track = 0): Promise<void> {
+  const lengthAt = await lengthWordAt(rt, device, track);
   await rpc(rt.session, 'mem.cf.write', { addr: lengthAt, hex: steps.toString(16).padStart(4, '0') });
-  const written = await word(rt.session, lengthAt - (lengthAt % 4));
-  const shift = (2 - (lengthAt % 4)) * 8;
-  if (((written >>> shift) & 0xffff) !== steps) throw new Error(`the pattern length did not read back as ${steps}`);
+  if ((await patternLength(rt, device, track)) !== steps)
+    throw new Error(`the pattern length did not read back as ${steps}`);
 }
 
 /** Track `track` (1 based) plays its first `count` steps as the step list: count byte, then the identity list as s16 (the layout of finding 196 section 5), written from task context as the list is followed there. The pass then wraps at `count` while the step the trig builder gets runs to the track length. Each byte is read back before it returns. Pattern activation zeroes the count, so call it after the pattern is the one that plays. */

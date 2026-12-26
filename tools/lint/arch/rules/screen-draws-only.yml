@@ -1,0 +1,44 @@
+# The screen files of docs/DESIGN-SYSTEM.md: `*_screen.c` only draws a view struct that its `*_view.c` fills. That is why a change to one is proven by the story goldens on the host
+# and runs no device test (tools/nx/runtime-areas.json `hostProven`). What a screen may include and call is checked by Clang (the `ui-layers` target); this rule checks what
+# Clang cannot show: state kept in the file, a prototype by hand, which would let a screen call a function that it does not include, and code that only one build sees
+# (`#ifdef __m68k__`): the checks and the stories run on the host, so such code would be drawn on the device only, with no test.
+id: screen-draws-only
+language: C
+severity: error
+message: 'A screen file keeps no state, declares no function but a screen draw, and has no #if (docs/DESIGN-SYSTEM.md). Keep state in the *_view.c and pass values to the draw in the view struct.'
+files:
+  - '**/*_screen.c'
+  - '**/*_screen.h'
+rule:
+  any:
+    # state: a variable at file scope or a static one in a function that can change. Constant: `const` on the value, or on the pointer itself for a pointer.
+    - kind: declaration
+      any:
+        - inside:
+            any:
+              - kind: translation_unit
+              - kind: preproc_ifdef
+              - kind: preproc_if
+              - kind: preproc_elif
+              - kind: preproc_else
+        - has: { kind: storage_class_specifier, regex: '^static$' }
+      not:
+        any:
+          # a prototype (a function pointer has its name in parentheses, so it is no prototype)
+          - has: { kind: function_declarator, has: { field: declarator, kind: identifier }, stopBy: end }
+          - all:
+              - has: { kind: type_qualifier, regex: '^const$' }
+              - not: { has: { kind: pointer_declarator, stopBy: end } }
+          # `T *const p`
+          - has: { kind: type_qualifier, regex: '^const$', inside: { kind: pointer_declarator }, stopBy: end }
+    # a prototype by hand of another function
+    - kind: declaration
+      has:
+        kind: function_declarator
+        stopBy: end
+        has: { field: declarator, kind: identifier, not: { regex: '_screen_draw$' } }
+      not: { has: { kind: storage_class_specifier, regex: '^static$' } }
+    # code for one build only; the include guard of a header (NAME_H) stays
+    - kind: preproc_if
+    - kind: preproc_ifdef
+      not: { has: { field: name, regex: '_H$' } }

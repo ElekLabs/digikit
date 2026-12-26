@@ -1,6 +1,6 @@
 //! The machine guard's diagnostics: the words 17 to 23 of the DSP's diagnostics block (`dkrt_sdk::fault`), logged as `MACHINE_FAULT` and `MACHINE_DISABLED`, and the
 //! counts per machine type that the MODULES reply reports (`module_report::module_info`). The memory of what was seen is the object `DKRT_GUARD`; the host tests reset it with
-//! `voice_rows::reset`.
+//! `reset`.
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_sdk::fault::DIAG_WORDS;

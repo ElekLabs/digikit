@@ -1,5 +1,6 @@
 //! The builder calls of the machines and their commit over a `FakeCore`: the collection, its refusals, the lowering to the records of the `register` section (the records the packer
 //! wrote before builders, and `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services), and the two passes of `module_commit`.
+mod owner;
 use core::mem::size_of;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
@@ -104,13 +105,13 @@ fn kind(b: &[u8], at: usize) -> u32 {
 /// A machine with three params on one page.
 fn analog() -> Box<Build> {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Analog\0"), c(b"ANLG\0"));
-    let p = b.machine_add_page(m, c(b"Analog\0"), c(b"S\0"));
-    b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64);
-    let decay = b.page_add_param(p, c(b"Decay\0"), c(b"DECAY\0"), 80);
+    let m = unsafe { b.add_machine(0, c(b"Analog\0"), c(b"ANLG\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"Analog\0"), c(b"S\0")) };
+    unsafe { b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64) };
+    let decay = unsafe { b.page_add_param(p, c(b"Decay\0"), c(b"DECAY\0"), 80) };
     b.param_range(decay, 0, 100);
     b.param_latched(decay);
-    let play = b.page_add_param(p, c(b"Play\0"), c(b"PLAY\0"), 0);
+    let play = unsafe { b.page_add_param(p, c(b"Play\0"), c(b"PLAY\0"), 0) };
     b.param_range(play, 0, 3);
     b.param_row(play, 5);
     assert_eq!(b.err, 0);
@@ -140,7 +141,7 @@ fn lower_err(b: &Build, p: &Profile, k: &KeysCopy) -> Result<(), i32> {
 
 #[test]
 fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let ph = owner.builder().placeholder();
     let core = FakeCore::new();
     core.place(&mut *owner);
@@ -213,16 +214,16 @@ fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
 #[test]
 fn a_ninth_knob_is_an_error_kept_for_the_commit() {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
-    let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
     for _ in 0..limits::PAGE_KNOBS {
         assert_ne!(
-            b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0),
+            unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) },
             b.placeholder()
         );
     }
     assert_eq!(b.err, 0);
-    b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0);
+    unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) };
     assert_eq!(b.err, E_FORMAT);
 }
 
@@ -231,15 +232,15 @@ fn full_pools() -> (Box<Build>, Vec<*mut u8>) {
     let mut b = Box::new(pools_build());
     let mut machines = std::vec::Vec::new();
     for i in 0..MAX_M {
-        machines.push(b.add_machine(i as u32, c(b"A\0"), c(b"A\0")));
+        machines.push(unsafe { b.add_machine(i as u32, c(b"A\0"), c(b"A\0")) });
     }
     let mut pages = std::vec::Vec::new();
     for i in 0..MAX_PG {
-        pages.push(b.machine_add_page(machines[i % MAX_M], c(b"G\0"), c(b"S\0")));
+        pages.push(unsafe { b.machine_add_page(machines[i % MAX_M], c(b"G\0"), c(b"S\0")) });
     }
     for i in 0..MAX_PA {
         assert_ne!(
-            b.page_add_param(pages[i % MAX_PG], c(b"P\0"), c(b"P\0"), 0),
+            unsafe { b.page_add_param(pages[i % MAX_PG], c(b"P\0"), c(b"P\0"), 0) },
             b.placeholder()
         );
     }
@@ -278,7 +279,7 @@ fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_under
 fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
     let (mut b, pages) = full_pools();
     let first = pages[0];
-    let over = b.page_add_param(first, c(b"P\0"), c(b"P\0"), 0);
+    let over = unsafe { b.page_add_param(first, c(b"P\0"), c(b"P\0"), 0) };
     assert_eq!(over, b.placeholder());
     assert_eq!(b.err, E_DECL_FULL);
     // setters on it and a call that takes it change nothing
@@ -290,14 +291,14 @@ fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
     b.page_bind_local(over, 0, 0);
     b.page_bind(over, over, 0);
     assert_eq!(
-        b.page_add_param(over, c(b"X\0"), c(b"X\0"), 1),
+        unsafe { b.page_add_param(over, c(b"X\0"), c(b"X\0"), 1) },
         b.placeholder()
     );
     assert_eq!((b.np, b.nparam), before);
     // a 17th page is the same
     let machine0 = &mut b.machines[0] as *mut CMachine as *mut u8;
     assert_eq!(
-        b.machine_add_page(machine0, c(b"G\0"), c(b"S\0")),
+        unsafe { b.machine_add_page(machine0, c(b"G\0"), c(b"S\0")) },
         b.placeholder()
     );
 }
@@ -305,11 +306,13 @@ fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
 #[test]
 fn a_bad_text_is_an_error_at_commit_not_a_failed_call() {
     let mut b = Box::new(pools_build());
-    let h = b.add_machine(
-        0,
-        c(b"A very long machine name that does not fit\0"),
-        c(b"A\0"),
-    );
+    let h = unsafe {
+        b.add_machine(
+            0,
+            c(b"A very long machine name that does not fit\0"),
+            c(b"A\0"),
+        )
+    };
     assert_ne!(h, b.placeholder());
     assert_eq!(b.err, E_FORMAT);
     assert_eq!(
@@ -325,7 +328,7 @@ fn a_handle_of_another_service_is_refused_where_a_machine_call_needs_its_own() {
     let foreign = other.as_ptr() as *mut u8;
     let mut b = analog();
     assert_eq!(
-        b.page_add_param(foreign, c(b"P\0"), c(b"P\0"), 0),
+        unsafe { b.page_add_param(foreign, c(b"P\0"), c(b"P\0"), 0) },
         b.placeholder()
     );
     assert_eq!(b.err, E_FORMAT);
@@ -335,7 +338,7 @@ fn a_handle_of_another_service_is_refused_where_a_machine_call_needs_its_own() {
     // the placeholder itself and a null handle are what an earlier refusal gave: the error is kept already, nothing new is added
     let mut b = analog();
     assert_eq!(
-        b.page_add_param(b.placeholder(), c(b"P\0"), c(b"P\0"), 0),
+        unsafe { b.page_add_param(b.placeholder(), c(b"P\0"), c(b"P\0"), 0) },
         b.placeholder()
     );
     b.param_on_click(core::ptr::null_mut(), 4, 8);
@@ -473,10 +476,10 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
 /// A machine whose second param (word 1, default 64) is the tune role.
 fn tuned() -> Box<Build> {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Tuned\0"), c(b"TUND\0"));
-    let p = b.machine_add_page(m, c(b"Tuned\0"), c(b"T\0"));
-    b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
-    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    let m = unsafe { b.add_machine(0, c(b"Tuned\0"), c(b"TUND\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"Tuned\0"), c(b"T\0")) };
+    unsafe { b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0) };
+    let pitch = unsafe { b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64) };
     b.param_role(pitch, 1);
     assert_eq!(b.err, 0);
     b
@@ -574,13 +577,13 @@ fn the_apply_args_give_a_tune_role_param_its_display_step() {
 #[test]
 fn the_apply_args_name_the_feel_role_of_each_param() {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Slots\0"), c(b"SLOT\0"));
-    let p = b.machine_add_page(m, c(b"Slots\0"), c(b"S\0"));
-    let slot = b.page_add_param(p, c(b"Sample\0"), c(b"SMP\0"), 0);
+    let m = unsafe { b.add_machine(0, c(b"Slots\0"), c(b"SLOT\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"Slots\0"), c(b"S\0")) };
+    let slot = unsafe { b.page_add_param(p, c(b"Sample\0"), c(b"SMP\0"), 0) };
     b.param_range(slot, 0, 15);
     b.param_row(slot, 6);
-    let plain = b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0);
-    let pitch = b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64);
+    let plain = unsafe { b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0) };
+    let pitch = unsafe { b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64) };
     b.param_role(pitch, 1);
     assert_eq!(b.err, 0);
     let _ = plain;
@@ -596,15 +599,15 @@ fn the_apply_args_name_the_feel_role_of_each_param() {
 
 fn shot() -> Box<Build> {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0"));
-    let knobs = b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0"));
-    let smp = b.page_add_param(knobs, c(b"Sample\0"), c(b"SMP\0"), 0);
-    let start = b.page_add_param(knobs, c(b"Start\0"), c(b"START\0"), 0);
+    let m = unsafe { b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0")) };
+    let knobs = unsafe { b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0")) };
+    let smp = unsafe { b.page_add_param(knobs, c(b"Sample\0"), c(b"SMP\0"), 0) };
+    let start = unsafe { b.page_add_param(knobs, c(b"Start\0"), c(b"START\0"), 0) };
     b.param_on_click(smp, 0x1100, 0x77);
-    let ctl = b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0"));
+    let ctl = unsafe { b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0")) };
     b.page_canvas(ctl, 1, 0x1200, 0x1300, 0x88);
     b.page_bind(ctl, start, 0);
-    let wave = b.machine_add_page(m, c(b"SHOT WAVE\0"), c(b"S\0"));
+    let wave = unsafe { b.machine_add_page(m, c(b"SHOT WAVE\0"), c(b"S\0")) };
     b.page_canvas(wave, 2, 0x1400, 0x1500, 0x99);
     b.page_bind(wave, start, 4);
     b.page_bind_local(wave, 0, 6);
@@ -679,7 +682,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
 fn one_canvas_page_without_flags_is_a_v1_page() {
     let mut b = analog();
     let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
     b.page_canvas(g, 0, 0x1400, 0x1500, 0);
     b.page_bind_local(g, 3, 5);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
@@ -703,7 +706,7 @@ fn one_canvas_page_without_flags_is_a_v1_page() {
 fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuses() {
     let mut b = analog();
     let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
     b.page_canvas(g, 2, 0x1400, 0x1500, 0);
     b.page_bind_local(g, 0, 0);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
@@ -718,7 +721,7 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
 fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
     let mut b = analog();
     let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = b.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
     b.page_canvas(g, 2 | 4, 0x1400, 0x1500, 0);
     b.page_bind_local(g, 0, 0);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
@@ -734,10 +737,10 @@ fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
 #[test]
 fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refused() {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
-    let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
     for _ in 0..7 {
-        b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0);
+        unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) };
     }
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
@@ -752,11 +755,11 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
 fn a_second_knob_page_of_a_machine_is_refused_at_the_commit() {
     // a machine has one knob page for now: a second page without a canvas is E_FORMAT on both device kinds
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Two\0"), c(b"TWO\0"));
-    let p1 = b.machine_add_page(m, c(b"One\0"), c(b"S\0"));
-    b.page_add_param(p1, c(b"Tone\0"), c(b"TONE\0"), 64);
-    let p2 = b.machine_add_page(m, c(b"Two\0"), c(b"S\0"));
-    b.page_add_param(p2, c(b"Decay\0"), c(b"DECAY\0"), 80);
+    let m = unsafe { b.add_machine(0, c(b"Two\0"), c(b"TWO\0")) };
+    let p1 = unsafe { b.machine_add_page(m, c(b"One\0"), c(b"S\0")) };
+    unsafe { b.page_add_param(p1, c(b"Tone\0"), c(b"TONE\0"), 64) };
+    let p2 = unsafe { b.machine_add_page(m, c(b"Two\0"), c(b"S\0")) };
+    unsafe { b.page_add_param(p2, c(b"Decay\0"), c(b"DECAY\0"), 80) };
     assert_eq!(b.err, 0, "the calls themselves succeed; the commit refuses");
     assert_eq!(lower_err(&b, &DT2, &keys(&[KEY], (1, 2, 0))), Err(E_FORMAT));
     assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 2, 2))), Err(E_FORMAT));
@@ -774,9 +777,9 @@ fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
 
 fn sine() -> Box<Build> {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Sine\0"), c(b"SIN\0"));
-    let pg = b.machine_add_page(m, c(b"Sine\0"), c(b"SNE\0"));
-    b.page_add_param(pg, c(b"Level\0"), c(b"LEVEL\0"), 127);
+    let m = unsafe { b.add_machine(0, c(b"Sine\0"), c(b"SIN\0")) };
+    let pg = unsafe { b.machine_add_page(m, c(b"Sine\0"), c(b"SNE\0")) };
+    unsafe { b.page_add_param(pg, c(b"Level\0"), c(b"LEVEL\0"), 127) };
     b
 }
 
@@ -964,7 +967,7 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
 #[test]
 fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_with_machines() {
     let _lock = locked();
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let k = keys(&[KEY], (1, 2, 0));
     // no rows_info in the image
     let core = FakeCore::new();
@@ -1127,7 +1130,7 @@ fn golden_text() -> std::string::String {
     );
     let mut v1 = analog();
     let m = &mut v1.machines[0] as *mut CMachine as *mut u8;
-    let g = v1.machine_add_page(m, c(b"W\0"), c(b"S\0"));
+    let g = unsafe { v1.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
     v1.page_canvas(g, 0, 0x1400, 0x1500, 0);
     v1.page_bind_local(g, 3, 5);
     s += &golden_case("dn2-v1-canvas-page", &v1, &DN2, &one, 0);
@@ -1160,13 +1163,13 @@ fn golden_text() -> std::string::String {
 /// `tests/fixtures/modules/commit-demo/src/module.c`: the machine with three parameters (one latched, one with a click action).
 fn commit_demo() -> Box<Build> {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"Commit\0"), c(b"CMT\0"));
-    let p = b.machine_add_page(m, c(b"Commit\0"), c(b"CMT\0"));
-    b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64);
-    let mode = b.page_add_param(p, c(b"Mode\0"), c(b"MODE\0"), 0);
+    let m = unsafe { b.add_machine(0, c(b"Commit\0"), c(b"CMT\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"Commit\0"), c(b"CMT\0")) };
+    unsafe { b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64) };
+    let mode = unsafe { b.page_add_param(p, c(b"Mode\0"), c(b"MODE\0"), 0) };
     b.param_range(mode, 0, 3);
     b.param_latched(mode);
-    let go = b.page_add_param(p, c(b"Go\0"), c(b"GO\0"), 0);
+    let go = unsafe { b.page_add_param(p, c(b"Go\0"), c(b"GO\0"), 0) };
     b.param_on_click(go, 0x2000, 0);
     assert_eq!(b.err, 0);
     b
@@ -1213,15 +1216,11 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     core.device = dkrt_abi::profiles::DN2.id;
     // the module DSP part claimed a voice row for the pinned machine type 0x12, which has a note_on routine
     const PINNED: u32 = 0x12;
-    dkrt_svc_machines::voices::voice_rows::reset();
-    {
-        let d = dkrt_svc_machines::voices::voice_rows::vrows();
+    owner::seed(owner.voices_mut().rows_mut(), |d| {
         d.row_owner[0] = 1;
         d.row_type[0] = PINNED;
         d.row_note_on[0] = 1;
-        d.row_rng[0] = [0; 8];
-        d.row_latched[0] = 0;
-    }
+    });
     unsafe {
         begin_pools(&mut owner, 0);
         core.running.set(1);
@@ -1253,16 +1252,16 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
     // the loader's walker refuses the block here: it never gives the declare pass, and the rows are as they were
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
     Provider::detach(&mut *owner, &core, ConsumerId::new(1));
     assert_eq!(
         (
-            dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0],
-            dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
+            owner.voices().rows().image().row_rng[0],
+            owner.voices().rows().image().row_latched[0],
         ),
         ([0; 8], 0)
     );
@@ -1290,14 +1289,8 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         commit(&mut owner, &core, commit_phase::DECLARE, &k, &mut out),
         OK
     );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_latched[0],
-        1
-    );
-    assert_eq!(
-        dkrt_svc_machines::voices::voice_rows::vrows().row_rng[0][1],
-        100 * 256 << 16
-    );
+    assert_eq!(owner.voices().rows().image().row_latched[0], 1);
+    assert_eq!(owner.voices().rows().image().row_rng[0][1], 100 * 256 << 16);
 }
 
 /// The loader's step before `init`: the scratch sized from the keys and lent to `begin`; the bytes lent.
@@ -1310,7 +1303,7 @@ fn begin_over_keys(owner: &mut Machines, core: &FakeCore, k: &KeysCopy) -> usize
 #[test]
 fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
     let core = FakeCore::new();
-    let owner = Machines::new();
+    let owner = owner::owner();
     let ask = |k: &KeysCopy| Records::scratch_bytes(&owner, &core, k);
     assert_eq!(
         ask(&keys(&[], (0, 0, 0))),
@@ -1337,7 +1330,7 @@ fn the_scratch_is_the_bytes_of_the_collection_the_header_counts_allow() {
 #[test]
 fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_and_writes_nothing_past_the_block(
 ) {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     let k = keys(&[KEY], (1, 1, 1));
@@ -1388,7 +1381,7 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
 
 #[test]
 fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no_room_for() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     let size = CollectionSize::pools();
@@ -1427,7 +1420,7 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no
 
 #[test]
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
-    let mut owner = Box::new(Machines::new());
+    let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
     begin_pools(&mut owner, 0);
@@ -1458,7 +1451,7 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
     assert_eq!(analog().err, 0, "the plain build declares");
     let mut edge = analog();
     let page = &mut edge.pages[0] as *mut _ as *mut u8;
-    let h = edge.page_add_param(page, c(b"Edge\0"), c(b"E\0"), 0);
+    let h = unsafe { edge.page_add_param(page, c(b"Edge\0"), c(b"E\0"), 0) };
     edge.param_range(h, -128i32 as u32, 127);
     assert_eq!(edge.err, 0, "the ends of the word are a range");
     for (min, max) in [
@@ -1469,7 +1462,7 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
     ] {
         let mut b = analog();
         let page = &mut b.pages[0] as *mut _ as *mut u8;
-        let h = b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0);
+        let h = unsafe { b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0) };
         b.param_range(h, min, max);
         assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
     }
@@ -1480,11 +1473,11 @@ fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
 #[test]
 fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_the_commit() {
     let mut b = Box::new(pools_build());
-    let m = b.add_machine(0, c(b"A\0"), c(b"A\0"));
-    let p = b.machine_add_page(m, c(b"A\0"), c(b"S\0"));
-    let start = b.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
-    let end = b.page_add_param(p, c(b"E\0"), c(b"E\0"), 127);
-    let other = b.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
+    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
+    let start = unsafe { b.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) };
+    let end = unsafe { b.page_add_param(p, c(b"E\0"), c(b"E\0"), 127) };
+    let other = unsafe { b.page_add_param(p, c(b"O\0"), c(b"O\0"), 0) };
     b.param_bound(start, end, 16);
     assert_eq!(b.err, 0);
     let k = keys(&[KEY], (1, 2, 0));
@@ -1497,11 +1490,11 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
     // a second bound on a bound parameter, one parameter against itself
     for (a, z, gap) in [(start, other, 16), (other, other, 16), (end, other, 16)] {
         let mut x = Box::new(pools_build());
-        let m = x.add_machine(0, c(b"A\0"), c(b"A\0"));
-        let p = x.machine_add_page(m, c(b"A\0"), c(b"S\0"));
-        let s = x.page_add_param(p, c(b"S\0"), c(b"S\0"), 0);
-        let e = x.page_add_param(p, c(b"E\0"), c(b"E\0"), 0);
-        let o = x.page_add_param(p, c(b"O\0"), c(b"O\0"), 0);
+        let m = unsafe { x.add_machine(0, c(b"A\0"), c(b"A\0")) };
+        let p = unsafe { x.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
+        let s = unsafe { x.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) };
+        let e = unsafe { x.page_add_param(p, c(b"E\0"), c(b"E\0"), 0) };
+        let o = unsafe { x.page_add_param(p, c(b"O\0"), c(b"O\0"), 0) };
         x.param_bound(s, e, 16);
         let pick = |h| {
             if h == start {
@@ -1518,11 +1511,11 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
     // a gap that is 0 or past a byte, the lower parameter declared after the upper one
     for (gap, swap) in [(0, false), (256, false), (16, true)] {
         let mut y = Box::new(pools_build());
-        let m = y.add_machine(0, c(b"A\0"), c(b"A\0"));
-        let p = y.machine_add_page(m, c(b"A\0"), c(b"S\0"));
+        let m = unsafe { y.add_machine(0, c(b"A\0"), c(b"A\0")) };
+        let p = unsafe { y.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
         let (s, e) = (
-            y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0),
-            y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0),
+            unsafe { y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) },
+            unsafe { y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0) },
         );
         if swap {
             y.param_bound(e, s, gap);

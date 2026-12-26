@@ -52,8 +52,8 @@ struct dk_sub_canvas {
     dk_clip_count *cut; /**< where the box counts what it cuts, or NULL; you keep it alive */
 };
 
-/** The limit of a coordinate, the most characters of one text in a box, and the number of columns that a box blits at one time. */
-enum { DK_SUB_COORD_LIMIT = 1 << 20, DK_SUB_TEXT_MAX = 32, DK_SUB_BLIT_CHUNK = 64 };
+/** The limit of a coordinate, and the number of columns that a box blits at one time. */
+enum { DK_SUB_COORD_LIMIT = 1 << 20, DK_SUB_BLIT_CHUNK = 64 };
 
 /**
  * Limits a coordinate to the range -DK_SUB_COORD_LIMIT to DK_SUB_COORD_LIMIT, so that the box calculations cannot overflow.

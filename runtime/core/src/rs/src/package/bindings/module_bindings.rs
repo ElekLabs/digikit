@@ -24,20 +24,31 @@ pub(crate) struct Action {
     pub(crate) arg: u32,
 }
 
+impl Action {
+    /// The buffer a caller reads actions into.
+    pub(crate) const EMPTY: Action = Action {
+        item: ItemId(0),
+        scope: 0,
+        label: [0; ACTION_LABEL_BYTES],
+        on: 0,
+        off: 0,
+        arg: 0,
+    };
+}
+
 /// One default binding as read from the image: what controls, and the id of the action of the same module it controls, hashed only when asked for.
-pub(crate) struct BindingEntry {
-    name: [u8; entries::NAME_MAX],
-    len: usize,
+pub(crate) struct BindingEntry<'a> {
+    name: &'a [u8],
     source: Source,
 }
 
-impl BindingEntry {
+impl BindingEntry<'_> {
     pub(crate) fn source(&self) -> Source {
         self.source
     }
 
     pub(crate) fn target(&self) -> ItemId {
-        ItemId(name_hash_bytes(&self.name[..self.len]))
+        ItemId(name_hash_bytes(self.name))
     }
 }
 
@@ -47,6 +58,8 @@ pub(crate) struct ModuleBindings {
     memory: ModuleMemory,
     actions: TableAt,
     bindings: TableAt,
+    /// The default key bindings, counted by the parse.
+    keys: u32,
 }
 
 impl ModuleBindings {
@@ -55,24 +68,24 @@ impl ModuleBindings {
         self.module
     }
 
-    /// The actions, in table order, each read from the image.
-    pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + '_ {
-        (0..self.actions.count()).filter_map(|i| self.action_at(i).ok())
+    pub(crate) fn action_count(&self) -> u32 {
+        self.actions.count()
     }
 
-    /// The default bindings, in table order, each read from the image.
-    pub(crate) fn defaults(&self) -> impl Iterator<Item = BindingEntry> + '_ {
-        (0..self.bindings.count()).filter_map(|i| self.binding_at(i).ok())
+    pub(crate) fn binding_count(&self) -> u32 {
+        self.bindings.count()
+    }
+
+    /// Default binding `i`, read from the image.
+    pub(crate) fn binding(&self, i: u32) -> Option<BindingEntry<'_>> {
+        self.binding_at(i).ok()
     }
 
     /// What the module adds to the totals the shortcuts hold.
     pub(crate) fn totals(&self) -> Totals {
         Totals {
             actions: self.actions.count() as usize,
-            keys: self
-                .defaults()
-                .filter(|b| b.source().kind() == SourceKind::KEY)
-                .count(),
+            keys: self.keys as usize,
         }
     }
 
@@ -81,10 +94,30 @@ impl ModuleBindings {
         self.actions.count() == 0 && self.bindings.count() == 0
     }
 
-    /// The action with the id `item`.
-    pub(crate) fn action(&self, item: ItemId) -> Option<Action> {
-        let i = (0..self.actions.count()).find(|&i| self.action_id(i) == Some(item))?;
-        self.action_at(i).ok()
+    /// Read the action with the id `item` into `out`: was there one that reads?
+    pub(crate) fn action(&self, item: ItemId, out: &mut Action) -> bool {
+        self.index_of(item)
+            .is_some_and(|i| self.action_at(i, out).is_ok())
+    }
+
+    /// The place of the first action with the id `item`.
+    fn index_of(&self, item: ItemId) -> Option<u32> {
+        (0..self.actions.count()).find(|&i| self.action_id(i) == Some(item))
+    }
+
+    /// The actions, in table order.
+    #[cfg(test)]
+    pub(crate) fn actions(&self) -> impl Iterator<Item = Action> + '_ {
+        (0..self.actions.count()).filter_map(|i| {
+            let mut action = Action::EMPTY;
+            self.action_at(i, &mut action).ok().map(|()| action)
+        })
+    }
+
+    /// The default bindings, in table order.
+    #[cfg(test)]
+    pub(crate) fn defaults(&self) -> impl Iterator<Item = BindingEntry<'_>> {
+        (0..self.bindings.count()).filter_map(|i| self.binding(i))
     }
 }
 

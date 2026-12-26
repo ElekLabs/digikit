@@ -1,8 +1,8 @@
 //! The machine selection view caches the machine list (`machine_list/selection_view`): when the service builds it again.
 mod fixture;
+mod owner;
 
 use dkrt_abi::provider::Provider;
-use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::FakeCore;
 pub use fixture::file::*;
@@ -29,7 +29,7 @@ fn the_machine_list_is_rebuilt_at_the_end_of_every_reload() {
             log.borrow_mut().push((a, args.to_vec()));
             0
         }));
-        Provider::reload_done(&mut Machines::new(), &core);
+        Provider::reload_done(&mut owner::owner(), &core);
         let got = calls.borrow().clone();
         calls.borrow_mut().clear();
         got
@@ -74,7 +74,7 @@ fn stop_builds_the_cached_machine_list_again() {
             log.borrow_mut().push((a, args.to_vec()));
             0
         }));
-        Provider::stop(&mut Machines::new(), &core);
+        Provider::stop(&mut owner::owner(), &core);
         let got = calls.borrow().clone();
         got
     };

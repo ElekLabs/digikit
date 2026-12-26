@@ -259,23 +259,6 @@ def test_plan_symbol_finds_a_mangled_static_in_its_module():
         emu_session.plan_symbol(plan, "NOPE")
 
 
-def test_text_rows_and_the_runtime_version():
-    from tools.device.dklog_kinds import RUNTIME_PACKED as v
-
-    mem = {}
-    for i, t in enumerate(
-        [b"DIGIKIT 0.1.0", b"RUNTIME " + emu_session.runtime_text().encode()]
-    ):
-        for k, c in enumerate(t.ljust(24, b"\0")):
-            mem[0x1000 + 24 * i + k] = c
-    word = lambda a: int.from_bytes(bytes(mem.get(a + j, 0) for j in range(4)), "big")  # noqa: E731
-    rows = emu_session.text_rows(word, 0x1000, 2, 24)
-    assert rows == ["DIGIKIT 0.1.0", f"RUNTIME {emu_session.runtime_text()}"]
-    assert emu_session.runtime_text() == f"{v >> 16}.{v >> 8 & 255}.{v & 255}"
-    assert emu_session.missing_rows(rows, ["DIGIKIT 0.1.0", "RUNTIME {runtime}"]) == []
-    assert emu_session.missing_rows(rows, ["FREE 1 KB"]) == ["FREE 1 KB"]
-
-
 def test_part_jobs_bounds_the_parallel_parts(monkeypatch):
     import threading
 

@@ -8,6 +8,7 @@
         { "runtime": "node tools/nx/cargo-lock-slice.mjs --project runtime/platform/ui/host" },
         "{workspaceRoot}/runtime/platform/ui/src/settings_rows.{c,h}",
         "{workspaceRoot}/runtime/platform/ui/src/dialog_slot.{c,h}",
+        "{workspaceRoot}/runtime/platform/ui/src/{dialog_windows,dialog_queue,answer_queue,open_refused,refusals}.c",
         "{workspaceRoot}/runtime/platform/ui/src/view_pool.h",
         "{workspaceRoot}/runtime/platform/ui/src/rs/src/seams.rs",
         "{workspaceRoot}/runtime/platform/ui/views/**/*",

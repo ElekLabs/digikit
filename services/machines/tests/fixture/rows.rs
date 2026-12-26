@@ -1,9 +1,9 @@
 //! The voice rows of the service as the suite compares them: what a release may leave (MISSING placeholders) and the rows of two loads in one order.
 use dkrt_abi::dsp::{FREE_TYPE, ROW_WORDS, WIN_VOICES};
-use dkrt_svc_machines::voices::voice_rows::{vrows, VoiceRows};
+use dkrt_svc_machines::voices::voice_rows::RowsImage;
 use dkrt_test_support::FakeCore;
 
-use super::probe::rows_owned_by;
+use super::probe::{numbers, row_table, rows_owned_by};
 
 /// The type word of each of the four voice rows of the image (`image` gives `dyndsp_info` first row 2): the word that frees a row.
 pub const ENABLE: [(u32, u32, u32); 4] = [
@@ -15,40 +15,52 @@ pub const ENABLE: [(u32, u32, u32); 4] = [
 
 /// The row bytes an unload leaves (docs/plans/extension-model.md E5d): the voice row of an absent module whose number the sticky map holds stays as a MISSING placeholder.
 /// Only the bytes of such a row are accepted: the owner byte `PLACEHOLDER_OWNER`, the row's type (a held number) and the placeholder pc; `reset_row` clears every other word.
-/// The offsets are those of `VoiceRows`.
+/// The offsets are those of `RowsImage`.
 pub fn kept_rows(_core: &FakeCore, off: usize, value: u8) -> bool {
     use core::mem::offset_of;
     use dkrt_abi::dsp::{MAX_ROWS, PLACEHOLDER_OWNER, PLACEHOLDER_PC};
-    let d = vrows();
+    let d = row_table();
     let row_of = |base: usize, size: usize| {
         (off >= base && off < base + size * MAX_ROWS)
             .then(|| ((off - base) / size, (off - base) % size))
     };
-    if let Some((r, _)) = row_of(offset_of!(VoiceRows, row_owner), 1) {
+    if let Some((r, _)) = row_of(offset_of!(RowsImage, row_owner), 1) {
         return d.row_owner[r] == PLACEHOLDER_OWNER && value == PLACEHOLDER_OWNER;
     }
-    if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_type), 4) {
+    if let Some((r, i)) = row_of(offset_of!(RowsImage, row_type), 4) {
         return d.row_owner[r] == PLACEHOLDER_OWNER
-            && dkrt_svc_machines::type_numbers::holds(d.row_type[r])
+            && numbers().holds(d.row_type[r])
             && value == d.row_type[r].to_ne_bytes()[i];
     }
-    if let Some((r, i)) = row_of(offset_of!(VoiceRows, row_pc), 4) {
+    if let Some((r, i)) = row_of(offset_of!(RowsImage, row_pc), 4) {
         return d.row_owner[r] == PLACEHOLDER_OWNER && value == PLACEHOLDER_PC.to_ne_bytes()[i];
     }
     false
 }
 
-/// The voice rows of a snapshot's bytes.
-pub fn rows_of(bytes: &[u8]) -> VoiceRows {
-    assert_eq!(bytes.len(), core::mem::size_of::<VoiceRows>());
-    unsafe { core::ptr::read_unaligned(bytes.as_ptr() as *const VoiceRows) }
+/// The bytes of the rows now, as the suite compares them.
+pub fn bytes() -> Vec<u8> {
+    bytes_of(&row_table())
 }
 
-pub fn bytes_of(v: &VoiceRows) -> Vec<u8> {
+/// The values the service keeps outside its owner back to their start: the published view, the guard's memory and the key capture.
+pub fn reset_shared() {
+    dkrt_svc_machines::published::reset();
+    dkrt_svc_machines::voices::voice_faults::reset();
+    dkrt_svc_machines::controls::key_capture::reset();
+}
+
+/// The voice rows of a snapshot's bytes.
+pub fn rows_of(bytes: &[u8]) -> RowsImage {
+    assert_eq!(bytes.len(), core::mem::size_of::<RowsImage>());
+    unsafe { core::ptr::read_unaligned(bytes.as_ptr() as *const RowsImage) }
+}
+
+pub fn bytes_of(v: &RowsImage) -> Vec<u8> {
     unsafe {
         core::slice::from_raw_parts(
-            v as *const VoiceRows as *const u8,
-            core::mem::size_of::<VoiceRows>(),
+            v as *const RowsImage as *const u8,
+            core::mem::size_of::<RowsImage>(),
         )
     }
     .to_vec()
@@ -117,10 +129,10 @@ pub fn placeholder_rows(bytes: &[u8]) -> usize {
 
 /// (placeholder voice rows, numbers the map holds that no module has): the rows of absent modules are parked for held numbers only.
 pub fn absent_rows(core: &FakeCore) -> (usize, usize) {
-    let d = vrows();
+    let d = row_table();
     let rows = rows_owned_by(core, dkrt_abi::dsp::PLACEHOLDER_OWNER).len();
     let held = (0..dkrt_sdk::sel::MAP_N)
-        .map(dkrt_svc_machines::type_numbers::number_at)
+        .map(|i| numbers().number_at(i))
         .filter(|t| {
             *t != 0
                 && !(0..dkrt_abi::dsp::MAX_ROWS).any(|k| {

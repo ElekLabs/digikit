@@ -1,6 +1,5 @@
 import {
   readTopMenuItems,
-  readTopMenuLabels,
   readTopMenuPanelSelected,
   readTopMenuScroll,
   readTopMenuSelected,
@@ -20,8 +19,6 @@ type CursorRt = Pick<TestRuntime, 'session' | 'ui'>;
 export interface MenuCursor {
   selected(): Promise<number>;
   rows(): Promise<number>;
-  /** The row texts, in row order (menus of core/ui; `readTopMenuLabels`). */
-  labels(): Promise<string[]>;
 }
 
 /** The cursor of the top view's stock menu in guest memory. */
@@ -33,7 +30,6 @@ export const guestCursor = (rt: CursorRt): MenuCursor => {
   return {
     selected: () => readTopMenuSelected(read, facts),
     rows: () => readTopMenuItems(read, facts),
-    labels: () => readTopMenuLabels(read, facts),
   };
 };
 
@@ -73,17 +69,6 @@ export async function moveCursor(rt: CursorRt, row: number, cursor: MenuCursor =
       },
     });
   }
-}
-
-/**
- * Move the cursor to the row whose text is `label`, so a row added to the menu does not change where a test ends up, wherever the cursor was left (a menu keeps it between visits).
- * A label the menu does not have throws before a key is sent.
- */
-export async function moveCursorTo(rt: CursorRt, label: string, cursor: MenuCursor = guestCursor(rt)): Promise<void> {
-  const labels = await cursor.labels();
-  const row = labels.indexOf(label);
-  if (row < 0) throw new Error(`the menu has no row ${label}: ${labels.join(', ')}`);
-  await moveCursor(rt, row, cursor);
 }
 
 /**

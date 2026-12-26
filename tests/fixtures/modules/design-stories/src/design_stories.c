@@ -92,7 +92,7 @@ static void draw(void *arg, const dk_canvas *c)
     (void)arg;
     if (index >= count)
         return;
-    int screen = all[index].canvas == DK_STORY_SCREEN;
+    int screen = (all[index].canvas & DK_STORY_SCREEN) != 0;
     dk_sub_canvas page = screen ? dk_canvas_sub(c, 0, 0, (int32_t)c->width, (int32_t)c->height)
                                 : dk_canvas_sub(c, ORIGIN_X, ORIGIN_Y, PAGE_W, PAGE_H);
     dk_recorder rec = dk_recorder_make(&page.canvas, note, 0);
@@ -199,7 +199,7 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
         out[20 + i] = 0;
     for (uint32_t i = 0; i < NAME_BYTES - 1 && index < count && all[index].name[i]; i++)
         out[20 + i] = (uint8_t)all[index].name[i];
-    dk_bytes_put32(out + 52, index < count && all[index].canvas == DK_STORY_SCREEN);
+    dk_bytes_put32(out + 52, index < count && (all[index].canvas & DK_STORY_SCREEN) != 0);
     uint32_t n = ready ? box_count : 0;
     for (uint32_t i = 0; i < n; i++) {
         dk_bytes_put32(out + 56 + i * 16 + 0, (uint32_t)boxes[i].x);

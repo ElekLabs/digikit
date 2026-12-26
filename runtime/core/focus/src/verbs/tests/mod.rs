@@ -71,7 +71,7 @@ fn number(min: i32, max: i32, value: i32, feel: u32) -> CCell {
     }
 }
 
-const DETENT: u32 = 0x100;
+const STEPPED: u32 = dkcontrols::FEEL_STEPPED;
 
 struct Rig {
     host: FakeHost,
@@ -151,13 +151,13 @@ fn key(key: u32, down: bool) -> CEvent {
     }
 }
 
-fn detents(n: usize) -> Vec<CCell> {
-    (0..n).map(|i| number(0, 15, i as i32, DETENT)).collect()
+fn stepped(n: usize) -> Vec<CCell> {
+    (0..n).map(|i| number(0, 15, i as i32, STEPPED)).collect()
 }
 
 #[test]
 fn an_uninitialised_state_is_refused_by_every_verb() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     assert_eq!(rig.add(6), -1);
     assert_eq!(rig.send(turn(0, 1)).handled, 0);
     let state = rig.state();
@@ -183,7 +183,7 @@ fn a_null_state_cells_or_out_is_refused() {
             core::ptr::null_mut(),
         );
     }
-    let mut rig = Rig::new(detents(1));
+    let mut rig = Rig::new(stepped(1));
     rig.init();
     let state = rig.state();
     assert_eq!(
@@ -196,10 +196,12 @@ fn a_null_state_cells_or_out_is_refused() {
 
 #[test]
 fn a_turn_changes_the_cell_by_its_feel_and_the_module_owns_the_value() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.init();
     assert_eq!(rig.add(6), 0);
-    let out = rig.send(turn(1, 1));
+    // a resting knob swallows its first event, as stock does; then 6 counts are a step
+    assert_eq!(rig.send(turn(1, 8)).action, 4);
+    let out = rig.send(turn(1, 6));
     assert_eq!(
         (
             out.handled,
@@ -211,8 +213,10 @@ fn a_turn_changes_the_cell_by_its_feel_and_the_module_owns_the_value() {
         ),
         (1, 0, 1, 1, 1, 2)
     );
-    // the module refused: its value stays, so the next turn starts from it
-    let out = rig.send(turn(1, 1));
+    // the module refused: its value stays, so the next turn starts from it (after the lockout of the step)
+    let out = rig.send(turn(1, 40));
+    assert_eq!(out.action, 4);
+    let out = rig.send(turn(1, 6));
     assert_eq!((out.action, out.arg0, out.arg1), (1, 1, 2));
     // an encoder with no cell is consumed
     let out = rig.send(turn(3, 1));
@@ -245,31 +249,29 @@ fn a_stock_role_steps_in_module_words_by_the_device_feel() {
 }
 
 #[test]
-fn a_choice_and_a_switch_take_their_digikit_feel() {
+fn a_choice_and_a_switch_take_the_stepped_feel() {
     let mut rig = Rig::new(vec![
         CCell {
             is_choice: 1,
             min: 0,
             max: 3,
             value: 0,
-            feel: 0x101,
+            feel: STEPPED,
         },
-        number(0, 1, 0, 0x102),
+        number(0, 1, 0, STEPPED),
     ]);
     rig.init();
     rig.add(6);
-    // a switch: one detent right is on
-    let out = rig.send(turn(1, 1));
-    assert_eq!((out.action, out.arg0, out.arg1), (1, 1, 1));
-    // a choice moves one label for three detents
-    assert_eq!(rig.send(turn(0, 1)).action, 4);
-    assert_eq!(rig.send(turn(0, 1)).action, 4);
-    assert_eq!(rig.send(turn(0, 1)).arg1, 1);
+    for encoder in [0, 1] {
+        assert_eq!(rig.send(turn(encoder, 8)).action, 4);
+        let out = rig.send(turn(encoder, 6));
+        assert_eq!((out.action, out.arg0, out.arg1), (1, encoder as i32, 1));
+    }
 }
 
 #[test]
 fn the_peek_follows_the_turn_and_ends_by_the_clock_alone() {
-    let mut rig = Rig::new(detents(6));
+    let mut rig = Rig::new(stepped(6));
     rig.init();
     let id = rig.add(6);
     let state = rig.state();
@@ -290,7 +292,7 @@ fn the_peek_follows_the_turn_and_ends_by_the_clock_alone() {
 
 #[test]
 fn left_and_right_change_pages_and_the_page_shrinks_with_the_cells() {
-    let mut rig = Rig::new(detents(6));
+    let mut rig = Rig::new(stepped(6));
     rig.init();
     let id = rig.add(6);
     let state = rig.state();
@@ -299,7 +301,8 @@ fn left_and_right_change_pages_and_the_page_shrinks_with_the_cells() {
     assert_eq!((out.handled, out.action), (1, 2));
     assert_eq!(unsafe { cells_page(&rig.host, state, id, 6) }, 1);
     // the page's encoders now turn cells 4 and 5
-    assert_eq!(rig.send(turn(1, 1)).arg0, 5);
+    rig.send(turn(1, 8));
+    assert_eq!(rig.send(turn(1, 6)).arg0, 5);
     // the release of the key it took is its too
     assert_eq!(rig.send(key(keys::RIGHT, false)).handled, 1);
     // fewer cells pull the page back with no event
@@ -308,7 +311,7 @@ fn left_and_right_change_pages_and_the_page_shrinks_with_the_cells() {
 
 #[test]
 fn page_yes_no_and_the_page_keys_pass_to_the_module() {
-    let mut rig = Rig::new(detents(6));
+    let mut rig = Rig::new(stepped(6));
     rig.init();
     rig.add(6);
     for k in [
@@ -326,7 +329,7 @@ fn page_yes_no_and_the_page_keys_pass_to_the_module() {
 
 #[test]
 fn a_page_that_owns_its_page_key_takes_it() {
-    let mut rig = Rig::new(detents(6));
+    let mut rig = Rig::new(stepped(6));
     rig.init();
     rig.add(0);
     assert_eq!(rig.send(key(keys::PAGE_TRIG, true)).handled, 1);
@@ -341,7 +344,7 @@ fn a_range_that_cannot_fit_its_feel_is_refused_when_added_and_when_it_changes() 
     assert_eq!(rig.add(6), -1);
     assert_eq!(rig.refusals(), ["dk_cell range"]);
     // the focus is as it was: the same cells with a fitting feel are added
-    rig.module.cells.borrow_mut()[0].feel = DETENT;
+    rig.module.cells.borrow_mut()[0].feel = STEPPED;
     assert_eq!(rig.add(6), 0);
     // the range changes after: refused, nothing handled
     rig.module.cells.borrow_mut()[0].feel = rows::ROW_ENCODER;
@@ -351,7 +354,7 @@ fn a_range_that_cannot_fit_its_feel_is_refused_when_added_and_when_it_changes() 
 
 #[test]
 fn a_cell_that_cannot_be_read_is_refused_with_its_index() {
-    let mut rig = Rig::new(vec![number(0, 15, 0, DETENT), number(0, 15, 0, 0x2ff)]);
+    let mut rig = Rig::new(vec![number(0, 15, 0, STEPPED), number(0, 15, 0, 0x2ff)]);
     rig.init();
     assert_eq!(rig.add(6), -1);
     assert_eq!(rig.host.refused.borrow()[0], ("dk_cell feel", 1));
@@ -360,7 +363,7 @@ fn a_cell_that_cannot_be_read_is_refused_with_its_index() {
         min: 0,
         max: 0,
         value: 0,
-        feel: DETENT,
+        feel: STEPPED,
     };
     assert_eq!(rig.add(6), -1);
     assert_eq!(rig.host.refused.borrow()[1], ("dk_cell labels", 1));
@@ -371,7 +374,7 @@ fn a_cell_that_cannot_be_read_is_refused_with_its_index() {
 
 #[test]
 fn a_full_focus_and_a_bad_page_key_are_refused() {
-    let mut rig = Rig::new(detents(1));
+    let mut rig = Rig::new(stepped(1));
     rig.init();
     assert_eq!(rig.add(7), -1);
     for expected in 0..4 {
@@ -384,7 +387,7 @@ fn a_full_focus_and_a_bad_page_key_are_refused() {
 /// The growth rule of `dk_focus`: a module built with a smaller struct than this runtime's state is refused before one byte is written, and logged; the same block with room is initialised.
 #[test]
 fn a_struct_smaller_than_the_state_is_refused_and_left_untouched() {
-    let mut rig = Rig::new(detents(1));
+    let mut rig = Rig::new(stepped(1));
     let need = core::mem::size_of::<FocusState>() as u32;
     unsafe {
         core::ptr::write_bytes(rig.state().cast::<u8>(), 0xA5, need as usize);
@@ -400,7 +403,7 @@ fn a_struct_smaller_than_the_state_is_refused_and_left_untouched() {
 
 #[test]
 fn init_again_is_an_empty_focus() {
-    let mut rig = Rig::new(detents(1));
+    let mut rig = Rig::new(stepped(1));
     rig.init();
     assert_eq!(rig.add(6), 0);
     rig.init();
@@ -410,7 +413,7 @@ fn init_again_is_an_empty_focus() {
 
 #[test]
 fn a_cells_component_without_cells_is_refused_and_an_unknown_component_too() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.init();
     let id = rig.add(6);
     let state = rig.state();
@@ -437,7 +440,7 @@ fn pushed(rig: &Rig) -> (Vec<dkcontrols::Chord>, bool) {
 
 #[test]
 fn an_empty_focus_pushes_the_empty_list_and_the_first_component_its_chords() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.init();
     assert_eq!(pushed(&rig), (vec![], false));
     assert_eq!(rig.add(6), 0);
@@ -452,7 +455,7 @@ fn an_empty_focus_pushes_the_empty_list_and_the_first_component_its_chords() {
 
 #[test]
 fn a_page_that_owns_its_page_key_pushes_the_list_with_that_key() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.init();
     rig.add(0);
     let (list, _) = pushed(&rig);
@@ -465,7 +468,7 @@ fn a_page_that_owns_its_page_key_pushes_the_list_with_that_key() {
 
 #[test]
 fn a_refused_push_is_logged_and_the_focus_stands() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.host.push_status.set(-30);
     rig.init();
     assert_eq!(rig.add(6), 0, "the component is added");
@@ -511,7 +514,7 @@ fn the_sink_pushes_every_change_of_the_focus_and_a_dialog_is_modal() {
 
 #[test]
 fn a_sources_bundle_that_is_missing_or_too_small_is_refused_before_it_is_read() {
-    let mut rig = Rig::new(detents(2));
+    let mut rig = Rig::new(stepped(2));
     rig.init();
     rig.add(6);
     let state = rig.state();

@@ -367,6 +367,8 @@ fn facts() -> InfoFacts<'static> {
         cpu: "CPU 1%",
         needs: "DK-OSC",
         fit: Fit::Fits,
+        result: "",
+        traced: false,
     }
 }
 
@@ -508,8 +510,10 @@ fn the_info_page_stops_at_the_last_screen_and_the_list_keeps_its_place() {
     let mut b = mixed();
     let e = *b.entry(0).unwrap();
     b.open_info(&e, &facts(), &mut Pool::default());
-    b.set_info_fit(5);
-    let max = b.info_count() - 5;
+    // one line more than rows, as a wrapped value takes
+    let lines = b.info_count() + 1;
+    b.set_info_lines(lines, 5);
+    let max = lines - 5;
     for _ in 0..20 {
         input(&mut b, &press(Control::Down));
     }
@@ -523,4 +527,45 @@ fn the_info_page_stops_at_the_last_screen_and_the_list_keeps_its_place() {
         BrowserAction::Consumed,
         "the page is modal over the list"
     );
+}
+
+#[test]
+fn the_bar_labels_the_filter_only_beside_a_notice() {
+    use crate::panel::Choice;
+    extern crate std;
+    use std::string::{String, ToString};
+    let mut b = mixed();
+    let bar = |b: &Browser| -> String {
+        let mut out = [0u8; 64];
+        let n = b.bar_text(&mut out);
+        core::str::from_utf8(&out[..n]).unwrap().to_string()
+    };
+    assert_eq!(bar(&b), "");
+    b.apply(Choice::Toggle(crate::Category::of(category::FX).unwrap()));
+    assert_eq!(bar(&b), "FX");
+    b.set_notice("SAFE MODE: NOT LOADED");
+    assert_eq!(bar(&b), "SAFE MODE: NOT LOADED  FILTER: FX");
+}
+
+#[test]
+fn the_bar_says_that_the_list_may_not_show_all_beside_the_other_texts() {
+    use crate::panel::Choice;
+    extern crate std;
+    use std::string::{String, ToString};
+    let mut b = mixed();
+    let bar = |b: &Browser| -> String {
+        let mut out = [0u8; 128];
+        let n = b.bar_text(&mut out);
+        core::str::from_utf8(&out[..n]).unwrap().to_string()
+    };
+    b.set_partial(true);
+    assert_eq!(bar(&b), "MAY NOT SHOW ALL");
+    b.set_notice("SAFE MODE: NOT LOADED");
+    b.apply(Choice::Toggle(crate::Category::of(category::FX).unwrap()));
+    assert_eq!(
+        bar(&b),
+        "SAFE MODE: NOT LOADED  MAY NOT SHOW ALL  FILTER: FX"
+    );
+    b.set_partial(false);
+    assert_eq!(bar(&b), "SAFE MODE: NOT LOADED  FILTER: FX");
 }

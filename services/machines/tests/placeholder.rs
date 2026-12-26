@@ -4,7 +4,6 @@ mod fixture;
 use dkrt_abi::dsp::FREE_TYPE;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::{DN2, DT2};
-use dkrt_svc_machines::voices::voice_rows::vrows;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::Lifecycle;
 use dkrt_test_support::Driver;
@@ -23,7 +22,7 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
         assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
         let row = rows_owned_by(&l.core, 1)[0];
-        let ty = vrows().row_type[row];
+        let ty = row_table().row_type[row];
         assert_eq!(
             voice_row_word(&l.core, row, 0),
             Some(ty),
@@ -31,7 +30,7 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         );
         l.core.live_op.set(1);
         l.unload(0);
-        let d = vrows();
+        let d = row_table();
         assert_eq!(
             (d.row_owner[row], d.row_type[row], d.mod_rows[0]),
             (PLACEHOLDER_OWNER, ty, 0),
@@ -47,16 +46,19 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         assert_eq!(voice_row_word(&l.core, row, 1), Some(PLACEHOLDER_PC));
         // a placeholder row is no row in use in the CAPACITY figure (it gives way to a real load, so the planner counts it free): the device test reads that figure against the row masks
         let used = |l: &Lifecycle<Provided<MachinesRecipe>>| unsafe {
-            dkrt_svc_machines::voices::dsp::rows_counts(&l.core).1
+            dkrt_test_support::subject::<dkrt_svc_machines::machines::Machines, _>(|m| {
+                m.voices().rows_counts(&l.core)
+            })
+            .1
         };
         assert_eq!(
-            (used(&l), vrows().mod_rows[0]),
+            (used(&l), row_table().mod_rows[0]),
             (0, 0),
             "a parked row is not in use and in no module's row mask"
         );
         // the reload ended without the module: its number is in the sticky map, so the row stays parked (the module is absent: MISSING and silent, E5d)
         unsafe { l.driver.live_done(&l.core) };
-        let d = vrows();
+        let d = row_table();
         assert_eq!((d.row_owner[row], d.row_type[row]), (PLACEHOLDER_OWNER, ty));
         assert_eq!(used(&l), 0);
         assert_eq!(rows_owned_by(&l.core, PLACEHOLDER_OWNER), vec![row]);
@@ -64,7 +66,7 @@ fn a_voice_row_of_an_absent_module_is_a_disabled_placeholder_that_keeps_its_type
         // the number leaves the map (settings forgotten, a settle that does not name it): the next end of a reload frees the row, in the DSP too
         forget_numbers_but(&l, &[]);
         unsafe { l.driver.live_done(&l.core) };
-        let d = vrows();
+        let d = row_table();
         assert_eq!((d.row_owner[row], d.row_type[row]), (0, FREE_TYPE));
         assert_eq!(used(&l), 0);
         assert_eq!(voice_row_word(&l.core, row, 0), Some(FREE_TYPE));
@@ -81,9 +83,9 @@ fn a_plain_unload_parks_the_voice_row_and_shows_missing_while_the_map_holds_the_
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
     let row = rows_owned_by(&l.core, 1)[0];
-    let ty = vrows().row_type[row];
+    let ty = row_table().row_type[row];
     l.unload(0); // no reload runs: the unload of a module taken down from the menu, or the boot's failure path (`undo_early`)
-    let d = vrows();
+    let d = row_table();
     assert_eq!(
         (d.row_owner[row], d.row_type[row]),
         (PLACEHOLDER_OWNER, ty),
@@ -113,7 +115,7 @@ fn a_plain_unload_of_a_number_the_map_does_not_hold_frees_the_voice_row_and_leav
     assert_eq!(l.load(0, &pinned), dkrt_sdk::OK);
     let row = rows_owned_by(&l.core, 1)[0];
     l.unload(0);
-    let d = vrows();
+    let d = row_table();
     assert_eq!(
         (d.row_owner[row], d.row_type[row]),
         (0, FREE_TYPE),
@@ -139,14 +141,14 @@ fn the_module_of_the_same_number_takes_its_placeholder_row_and_another_module_le
     // module B (another key) loads: A's placeholder stays, B has its own row
     assert_eq!(l.load(1, &f.b), dkrt_sdk::OK);
     assert_eq!(
-        vrows().row_owner[row],
+        row_table().row_owner[row],
         PLACEHOLDER_OWNER,
         "B did not take A's placeholder"
     );
     assert!(!rows_owned_by(&l.core, 2).contains(&row));
     // A loads again (its number is not refused for the placeholder): it takes its row, and the disabled word is cleared
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
-    let d = vrows();
+    let d = row_table();
     assert_eq!(d.row_owner[row], 1, "A's row is the one it had");
     assert_eq!(
         voice_row_word(&l.core, row, 10),
@@ -171,12 +173,12 @@ fn a_failed_publication_into_a_reused_placeholder_row_disables_it_again() {
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     assert_eq!(l.load(0, &f.a), dkrt_sdk::OK);
     let row = rows_owned_by(&l.core, 1)[0];
-    let ty = vrows().row_type[row];
+    let ty = row_table().row_type[row];
     l.core.live_op.set(1);
     l.unload(0);
     // claim the placeholder again (the DSP load of the new version) without publishing
     l.claim_only(0, &f.a);
-    let d = vrows();
+    let d = row_table();
     assert_eq!(
         (d.row_owner[row], d.row_pub[row]),
         (1, 2),
@@ -197,7 +199,11 @@ fn a_failed_publication_into_a_reused_placeholder_row_disables_it_again() {
     assert!(last.last && !last.has_undo && last.published.is_none());
     // a publication that failed after the claim: the teardown parks the row again (a reload) or frees it (not)
     unsafe { l.driver.dsp_clear(&l.core, 0) };
-    assert_eq!(vrows().row_owner[row], PLACEHOLDER_OWNER, "parked again");
+    assert_eq!(
+        row_table().row_owner[row],
+        PLACEHOLDER_OWNER,
+        "parked again"
+    );
     unsafe { l.driver.live_done(&l.core) };
     assert_eq!(
         rows_owned_by(&l.core, PLACEHOLDER_OWNER),
