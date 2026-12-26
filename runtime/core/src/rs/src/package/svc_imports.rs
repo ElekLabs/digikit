@@ -13,6 +13,7 @@ use dkrt_abi::dev_addr::DevAddr;
 /// The shims, one per entry of `dkrt_abi::core_imports!`.
 pub mod shims {
     use super::*;
+    use dkrt_abi::declared::kind;
     use dkrt_abi::dsp::DspState;
     use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
     use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -260,6 +261,17 @@ pub mod shims {
         match REAL_CORE.actions(from, core::slice::from_raw_parts_mut(out, cap as usize)) {
             Ok(n) => n as i32,
             Err(status) => status,
+        }
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32 {
+        let owner = owner as u8;
+        match kind {
+            kind::MACHINE => REAL_CORE.declared_machine(owner, index, &mut *out.cast()),
+            kind::EFFECT => REAL_CORE.declared_effect(owner, index, &mut *out.cast()),
+            kind::PARAMETER => REAL_CORE.declared_parameter(owner, index, &mut *out.cast()),
+            kind::PAGE => REAL_CORE.declared_page(owner, index, &mut *out.cast()),
+            _ => dkrt_sdk::E_NOT_FOUND,
         }
     }
     #[cfg_attr(test, no_mangle)]

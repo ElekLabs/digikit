@@ -118,12 +118,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     ) -> Result<(u32, u32, (u32, u32, u32)), i32> {
         use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
         let mut sink = RecordSink::measure();
+        // what the module declares with tables; a service file declares none
+        let declared = crate::package::declarations::counts(rec);
         let ctx = ModuleCommitCtx {
             phase: commit_phase::PREPARE,
             base,
             image_size,
             keys,
             sink: &mut sink,
+            declared,
         };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
@@ -149,6 +152,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
             keys,
             sink: &mut out,
+            declared,
         };
         let r = self.r.module_commit(rec, &ctx);
         let free = |l: &mut Self| {
@@ -185,6 +189,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             image_size,
             keys,
             sink: &mut out,
+            declared,
         };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {

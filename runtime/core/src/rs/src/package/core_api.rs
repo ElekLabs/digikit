@@ -4,10 +4,12 @@
 //!
 //! `RealCore` is a zero-sized type that delegates to the core functions, so a call through it costs what the direct call cost. A function that a host test must
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
+use crate::package::declarations;
 use crate::package::registry;
 use crate::package::resident::{dlog, worker};
 use crate::package::settings::settings;
 use dkrt_abi::core_api::ItemsTooSmall;
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
@@ -284,6 +286,18 @@ impl CoreApi for RealCore {
     }
     fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
         crate::package::bindings::fire(target, index, down)
+    }
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        declarations::machine(owner, index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        declarations::effect(owner, index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        declarations::parameter(owner, index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        declarations::page(owner, index, out)
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()

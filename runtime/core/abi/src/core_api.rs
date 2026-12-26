@@ -10,6 +10,7 @@
 //! `link_submit` (types in `crate::link`). It never asks whether the link is busy.
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
+use crate::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use crate::storage::Stat;
@@ -210,6 +211,17 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Run the action of `target` as its module: its `on` when `down`, else its `off`, with `index`. `OK`, also when it has nothing to run for that edge; `E_NOT_FOUND` (nothing runs) when
     /// the module is gone, no longer declares it or was loaded anew. UI task only.
     fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
+
+    // ---- what a module declares with tables (`crate::declared`) --------------------------------------------------------
+    /// Copy entry `index` of the machine table of the module in record `owner - 1` into `out`. `OK`; `E_NOT_FOUND` (`out` not to be used) for a module that is gone or declares no
+    /// such entry, or an entry it has damaged since its load; `E_CONTEXT` from another task than the UI task. The entries are there from before the module's `init` to its end.
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32;
+    /// `declared_machine` for the effect table.
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32;
+    /// `declared_machine` for the parameter table.
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32;
+    /// `declared_machine` for the table of custom pages.
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.

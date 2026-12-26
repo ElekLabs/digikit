@@ -1,5 +1,6 @@
 //! `ImportCore`: a zero-size `CoreApi` over the `dkc_*` imports of `dkrt_abi::core_imports`, and `sys`, the `extern "C"` block of those names.
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
+use dkrt_abi::declared::{kind, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
@@ -23,6 +24,11 @@ use sys::*;
 pub struct ImportCore;
 
 impl dkrt_abi::mem::FwMem for ImportCore {}
+
+/// `dkc_declared` into the entry type of `kind`.
+fn declared<T>(owner: u8, kind: u32, index: u32, out: &mut T) -> i32 {
+    unsafe { dkc_declared(u32::from(owner), kind, index, (out as *mut T).cast()) }
+}
 
 impl CoreApi for ImportCore {
     fn boot_index(&self) -> u32 {
@@ -218,6 +224,18 @@ impl CoreApi for ImportCore {
     }
     fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
         unsafe { dkc_fire(target.module.0, target.item.0, index, down) }
+    }
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        declared(owner, kind::MACHINE, index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        declared(owner, kind::EFFECT, index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        declared(owner, kind::PARAMETER, index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        declared(owner, kind::PAGE, index, out)
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }

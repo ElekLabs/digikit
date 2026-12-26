@@ -115,6 +115,7 @@ fn the_declare_pass_logs_the_rows_for_module_check() {
             image_size: 0x4000,
             keys: &k,
             sink: &mut sink,
+            declared: Default::default(),
         };
         Records::commit(fx, &core, 0, &ctx)
     };

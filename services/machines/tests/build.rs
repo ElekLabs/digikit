@@ -843,6 +843,7 @@ fn commit(
         image_size: 0x4000,
         keys: k,
         sink,
+        declared: Default::default(),
     };
     Records::commit(owner, core, 0, &ctx).err().unwrap_or(OK)
 }
@@ -1035,6 +1036,7 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
         image_size: 0x4000,
         keys: &k,
         sink: &mut RecordSink::measure(),
+        declared: Default::default(),
     };
     assert_eq!(
         Records::commit(&mut *owner, &core, dkrt_abi::PROVIDER_BASE, &ctx)

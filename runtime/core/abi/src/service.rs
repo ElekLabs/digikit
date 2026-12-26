@@ -3,6 +3,9 @@
 //! A service is a provider (`provider`): a `ProviderRow` of part tables over an owner object. The core keeps one table of rows (`ServiceTable` over the
 //! `ProviderHandle`s of the loaded service files, in callback order) and walks it; this file holds what those walks pass: `CheckCtx`, `ApplyCtx`,
 //! `Claim`, `RowWrite`, `ModuleCommitCtx` with its `RecordSink`, `SettleCtx`, the `Declare` a file makes in its `init`, and `SVC_ABI`.
+use crate::declared::{
+    DeclaredCounts, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter,
+};
 use crate::dsp::{DspSec, Job};
 use dkrt_sdk::*;
 
@@ -48,6 +51,10 @@ const fn svc_abi() -> u32 {
         size_of::<crate::binding::TargetId>(),
         size_of::<crate::binding::BindingRow>(),
         size_of::<crate::binding::ActionInfo>(),
+        size_of::<DeclaredMachine>(),
+        size_of::<DeclaredEffect>(),
+        size_of::<DeclaredParameter>(),
+        size_of::<DeclaredPage>(),
     ];
     let mut h = crate::gen_svc_abi::FILES_HASH;
     let mut i = 0;
@@ -254,6 +261,28 @@ pub struct ModuleCommitCtx<'a> {
     /// The module's header table: `[uses]` rows, machine keys and effect ids.
     pub keys: &'a crate::keys::KeysCopy,
     pub sink: *mut RecordSink,
+    /// The entries of the module's declaration tables, which a service reads through `CoreApi` (`crate::declared`); all 0 for a module without tables.
+    pub declared: DeclaredCounts,
+}
+
+impl<'a> ModuleCommitCtx<'a> {
+    /// The commit of a module that declares no tables.
+    pub fn new(
+        phase: u32,
+        base: u32,
+        image_size: u32,
+        keys: &'a crate::keys::KeysCopy,
+        sink: *mut RecordSink,
+    ) -> ModuleCommitCtx<'a> {
+        ModuleCommitCtx {
+            phase,
+            base,
+            image_size,
+            keys,
+            sink,
+            declared: DeclaredCounts::default(),
+        }
+    }
 }
 
 /// What the loader gives `settle`: the keys of each module of the boot's selection, as the key groups (service, local kind) of its header table, in selection order. A module

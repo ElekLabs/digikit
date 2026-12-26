@@ -7,6 +7,9 @@ pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
+mod declared_fake;
+pub use declared_fake::DeclaredFake;
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 mod driver;
 pub mod hook_context;
 mod load_scratch;
@@ -185,6 +188,8 @@ struct Journal {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    /// The declarations `declared_machine` and its siblings answer from, by owner (record index + 1); a test inserts them.
+    pub declared: RefCell<std::collections::BTreeMap<u8, DeclaredFake>>,
     // the guard shares `addresses` and is bound to this thread (`!Send`, so is the core); fields drop in order, so the guard goes first
     _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
     /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
@@ -470,6 +475,7 @@ impl FakeCore {
         FakeCore {
             _space: Some(space),
             addresses,
+            declared: Default::default(),
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
@@ -752,6 +758,22 @@ impl dkrt_abi::mem::FwMem for FakeCore {
 }
 
 impl CoreApi for FakeCore {
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.machines[..]), index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.effects[..]), index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.parameters[..]), index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.pages[..]), index, out)
+    }
     // ---- the platform tables (the real `ServiceTables` over `FakeRows`)
     fn table(&self, name: u32) -> i32 {
         self.tables.borrow_mut().call(TableCall::Open { name })

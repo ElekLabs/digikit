@@ -27,6 +27,7 @@ pub mod boot_paths;
 pub mod command;
 pub mod core_api;
 pub mod core_imports;
+pub mod declared;
 pub mod dev_addr;
 pub mod dsp;
 pub mod dsp_kind;

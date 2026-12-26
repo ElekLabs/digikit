@@ -294,6 +294,7 @@ fn commit(
         image_size: 0x4000,
         keys: k,
         sink,
+        declared: Default::default(),
     };
     Records::commit(fx, core, rec, &ctx)
 }

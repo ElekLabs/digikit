@@ -269,6 +269,7 @@ fn commit_ctx<'a>(
         image_size: 32,
         keys,
         sink,
+        declared: Default::default(),
     }
 }
 

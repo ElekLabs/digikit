@@ -161,6 +161,7 @@ E_PTR_RANGE = { code = -93, text = "a platform-table row word points into a modu
 E_CLAIMED = { code = -94, text = "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it" }
 E_NO_EXECUTOR = { code = -96, text = "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)" }
 E_PEER_NOT_READY = { code = -95, text = "peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)" }
+E_DECL_TWICE = { code = -99, text = "the module declares a kind with a table and also with builder calls in init: keep the table only" }
 
 [load.state]        # the state of a module of the boot selection (LOADS v2, `DkrtBootInfo.states`); never renumber
 SELECTED = { code = 0, text = "in the selection, not planned yet" }

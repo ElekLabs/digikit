@@ -3522,11 +3522,13 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 10] = [
+pub const SVC_ABI_FILES: [&str; 11] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
     // the rows `CoreApi` copies out to a service
     "runtime/core/abi/src/binding.rs",
+    // the entries of a module's declaration, which `CoreApi` copies out too
+    "runtime/core/abi/src/declared.rs",
     "runtime/core/abi/src/link.rs",
     "runtime/core/abi/src/dsp.rs",
     "runtime/core/abi/src/registry.rs",

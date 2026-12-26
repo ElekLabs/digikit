@@ -71,6 +71,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             image_size: 0x4000,
             keys: unsafe { &*(keys as *const KeysCopy) },
             sink,
+            declared: Default::default(),
         };
         let generic = |o: &mut RecordSink| {
             for (kind, body) in &init.records {
