@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect } from 'vitest';
+import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, setSmp, tone, until } from './shot-support.ts';
 import { peakBetween } from '@digi/signal';
@@ -7,9 +8,10 @@ import { dn2Tests, planePages, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, load control while a sample plays: a load that is superseded by another, and the SMP value that picks the pool entry of a note.
 // Pool, DDR and audio checks are in shot-pool-planes and shot-stereo-audio (setup: shot-dn2-support.ts). SMP uses the entries that the supersede phase
-// leaves (T in entry 0, Y in entry 1), so the two phases stay in this file in that order.
+// leaves (T in entry 0, Y in entry 1), so the two phases stay in this file in that order. The last phase takes every user of the samples service down while
+// a load runs: the adapter writes into the service until the load has ended, so only the firmware shows that the service waits for it and comes back whole.
 
-dn2Tests('DN2 supersede and SMP entry choice', 'shot-supersede', ['t', 'l', 'y'], async (c: Dn2) => {
+dn2Tests('DN2 supersede, SMP entry choice and unload during a load', 'shot-supersede', ['t', 'l', 'y', 'q'], async (c: Dn2) => {
   const { runtime, api, settle, mem, log, phase, sym, pool, link, rec, fixtures, file, artifacts, expectNoNewFault } = c;
 
   // T plays from entry 0 in both phases.
@@ -93,5 +95,31 @@ dn2Tests('DN2 supersede and SMP entry choice', 'shot-supersede', ['t', 'l', 'y']
     log.smpTurnToT = await setSmp(runtime, readSmp, 0, 30, true);
     log.smpT = await note('smp-t', 440, 660);
     await expectNoNewFault('smp');
+  });
+
+  await phase('unload during a load', async () => {
+    const { dk } = c;
+    const stored = (module: string) => moduleStorePath(c.session.options.device, module);
+    const services = async () => (await dk.loaded()).services!.map((s) => s.name);
+    const p0 = await pool();
+    expect(await api.select(file('q'), 3), 'select Q').toBe(0);
+    // test/track-select uses the service too: it goes first, so that SHOT is the last user
+    expect(await dk.unloadAndWait(stored('test/track-select'))).toEqual({ result: 0, unloaded: true });
+    const pages = (await pool()).pages - p0.pages;
+    expect(pages, 'Q still loads').toBeLessThan(2 * planePages(fixtures.q!.frames));
+    expect(await dk.unloadAndWait(stored('digikit/shot'))).toEqual({ result: 0, unloaded: true });
+    expect(await services(), 'the service left with its last user').not.toContain('samples');
+    for (const module of ['digikit/shot', 'test/track-select'])
+      expect(await dk.loadAndWait(stored(module))).toEqual({ result: 0, unloaded: false });
+    expect(await services(), 'and came back').toContain('samples');
+    expect(await api.select(file('t'), 0), 'select T again').toBe(0);
+    expect((await settle(0)).state, 'T is loaded').toBe(3);
+    const cap = await captureNote(runtime, path.join(artifacts, 'again.wav'), async (clock) => {
+      await until(clock, (await clock()) + 1.2 * RATE);
+    });
+    const o = onset(cap);
+    expect(o, 'the sample is audible').toBeGreaterThanOrEqual(0);
+    expect(tone(cap.l, 440, o + 4800, o + RATE), 'T sounds').toBeGreaterThan(AUDIBLE);
+    await expectNoNewFault('unload during a load');
   });
 }, ['digikit/remote']);
