@@ -1,7 +1,7 @@
 [module]
 id = "test/design-stories-widgets"
 version = "0.1.0"
-name = "Design stories: widgets"
+name = "Widget stories"
 category = "test"
 type = "raw"
 author = "digikit"

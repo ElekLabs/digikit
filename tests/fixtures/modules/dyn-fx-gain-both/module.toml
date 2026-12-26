@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-fx-gain-both"
 version = "0.1.0"
-name = "FX gain both (run time)"
+name = "FX gain both"
 category = "test"
 type = "fx"
 author = "digikit"

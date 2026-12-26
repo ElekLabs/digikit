@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-fx-gain-bipolar"
 version = "0.1.0"
-name = "FX gain bipolar (run time)"
+name = "FX gain bipolar"
 category = "test"
 type = "fx"
 author = "digikit"

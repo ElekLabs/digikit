@@ -1,7 +1,7 @@
 [module]
 id = "test/local-ping-old-user"
 version = "0.1.0"
-name = "Local ping client of an old major version"
+name = "Old ping client"
 category = "test"
 type = "raw"
 author = "digikit"

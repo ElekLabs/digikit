@@ -26,13 +26,19 @@ describe('the names of a new module', () => {
   });
 
   it('gives a service the id of a core module and no author', () => {
-    expect(templateValues('service', 'midi')).toMatchObject({ ID: 'core/services/midi', AUTHOR: 'core' });
+    expect(templateValues('service', 'midi')).toMatchObject({
+      ID: 'core/services/midi',
+      AUTHOR: 'core',
+    });
   });
 
   it('writes a module below its kind and author, a service below services, and either below --dir', () => {
     expect(
       generate({ kind: 'tool', id: 'alice/drone' }).tree.read('modules/tool/alice/drone/module.toml', 'utf8'),
     ).toContain('id = "alice/drone"');
+    expect(
+      generate({ kind: 'lfo-shape', id: 'alice/wobble' }).tree.read('modules/tool/alice/wobble/module.toml', 'utf8'),
+    ).toContain('type = "tool"');
     expect(generate({ kind: 'service', id: 'midi' }).tree.exists('services/midi/src/midi.rs')).toBe(true);
     expect(generate({ kind: 'fx', id: 'alice/drone', dir: 'mine' }).tree.exists('mine/drone/module.toml')).toBe(true);
   });
@@ -46,7 +52,7 @@ describe('a refused module', () => {
     { kind: 'fx', id: 'alice/1drone' },
     { kind: 'fx', id: 'core/drone' },
     { kind: 'fx', id: 'framework/drone' },
-    { kind: 'fx', id: 'alice/a_name_that_is_longer_than_23_chars' },
+    { kind: 'fx', id: 'alice/a_name_of_20_letters' },
     { kind: 'tool', id: 'alice/ab' },
     { kind: 'tool', id: 'alice/drone', short: 'toolong7' },
     { kind: 'service', id: 'alice/sweep' },

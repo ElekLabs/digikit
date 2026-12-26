@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-fx-gain-sendonly"
 version = "0.1.0"
-name = "FX gain sendonly (run time)"
+name = "FX gain sendonly"
 category = "test"
 type = "fx"
 author = "digikit"
