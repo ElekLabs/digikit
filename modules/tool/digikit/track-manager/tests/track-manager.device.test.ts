@@ -1,11 +1,10 @@
-import { deviceKeys, Input, MS, pollUntil, readTopMenuItems, readViewStack, viewStackFacts, word, type Device } from '@digi/test-support';
+import { deviceKeys, Input, MS, pollUntil, readViewStack, viewStackFacts, word, type Device } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
-import { moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
 import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
@@ -18,7 +17,7 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * The track manager on the device (docs/plans/track-manager.md, phase 4). The module `digikit/track-manager` needs `core/ui` and the `shortcuts` service (its imports say so).
  * No SHARC. Waits are on the events core/ui logs for module screens (VIEW_OPENED, VIEW_CLOSED, TEXT_INPUT_OPENED, TEXT_INPUT_DONE) and on firmware state; the view stack is
  * read only to compare the identity of the top view, never to count views. Two tests, one boot each:
- * - a name entered on the manager screen (SETTINGS > TRACK MANAGER, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
+ * - a name entered on the manager screen (DIGIKIT > Track manager, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
  * - [TRK]+[YES] opens the hint (an overlay view) while held, releasing removes it, and [TRK]+[TRIG] under it still selects.
  *
  * The second boot also holds the DIGIKIT menu's proof of its SHORTCUTS page, which needs the `shortcuts` service on the card: YES opens the view and NO closes it, twice. Only the
@@ -36,9 +35,7 @@ function firmware(rt: TestRuntime, device: Device) {
   const read = emulatorRead(rt.session);
   /** The top view of the stack: its object, class and opaque byte. */
   const top = async () => (await readViewStack(read, facts))[0];
-  /** The items of the top view's menu (the top view must be SETTINGS). */
-  const topMenuItems = () => readTopMenuItems(read, facts);
-  return { top, topMenuItems };
+  return { top };
 }
 
 /** The saved names: the value of the module's `names` key (version byte, track count, then a length byte and the characters of each track), or null before it is written. */
@@ -79,13 +76,12 @@ async function boot(h: CardRig, tag: string) {
 cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
   test('a name entered on the manager screen is saved and survives a restart', async () => {
     const first = await boot(h, 'track-manager-names');
-    const events = first.events;
     let rt: TestRuntime = first.rt;
     let fw = firmware(rt, h.device);
 
-    // SETTINGS > TRACK MANAGER: the module's row is the last one; the screen is a full-screen view of the module
-    await rt.ui.tap('SETTINGS', { until: { view: 'settings' } });
-    await moveCursor(rt, (await fw.topMenuItems()) - 1);
+    // DIGIKIT > Track manager: the module's row; the screen is a full-screen view of the module
+    await openDigikitRow(rt, 'Track manager', { moduleRows: ['Track manager'] });
+    const events = await ringWatch(rt, h.plan);
     await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
     const manager = await fw.top();
     expect(manager?.opaque, 'the manager screen is full screen').not.toBe(0);

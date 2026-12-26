@@ -95,7 +95,12 @@ fn a_service_packs_to_a_dks_with_provides_and_exports_and_a_user_has_a_hard_need
     let exports: Vec<_> = k.exports().collect();
     let mut names: Vec<u32> = exports.iter().map(|e| e.a).collect();
     names.sort();
-    let mut want = vec![name_hash("dk_svctest_ping"), name_hash("dk_svctest_hits")];
+    // the two functions and the menu row of the fixture
+    let mut want = vec![
+        name_hash("dk_svctest_ping"),
+        name_hash("dk_svctest_hits"),
+        dkheader::MENU_ROW_EXPORT,
+    ];
     want.sort();
     assert_eq!(names, want);
     assert!(exports.iter().all(|e| (e.b as usize) < dkm.image.len()));
