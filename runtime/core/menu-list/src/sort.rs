@@ -14,10 +14,15 @@ pub enum SortKey {
 }
 
 fn by_name(a: &ModuleEntry, b: &ModuleEntry) -> Ordering {
+    by_name_text(a.name, b.name)
+}
+
+/// The order of two names, the case of letters aside.
+pub(crate) fn by_name_text(a: &str, b: &str) -> Ordering {
     fn upper(s: &str) -> impl Iterator<Item = u8> + '_ {
         s.bytes().map(|c| c.to_ascii_uppercase())
     }
-    upper(a.name).cmp(upper(b.name))
+    upper(a).cmp(upper(b))
 }
 
 impl SortKey {

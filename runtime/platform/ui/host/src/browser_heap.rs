@@ -2,6 +2,7 @@
 //! It counts the blocks that are out, so a test sees a view that leaks.
 
 use dkrt_abi::ui_task::UiTask;
+use dkrt_menu_list::fake::FakeMenuRows;
 use dkrt_menu_list::{ApplyRun, Selection};
 use std::alloc::{alloc, dealloc, Layout};
 use std::cell::UnsafeCell;
@@ -66,6 +67,22 @@ pub extern "C" fn bh_reset_menu() {
         *selection() = Selection::new();
         *apply_run() = ApplyRun::new();
     }
+    with_menu_rows(|rows| *rows = FakeMenuRows::new());
+}
+
+/// The registry of the root's module rows, with no row after a reset.
+static MENU_ROWS: UiTask<UnsafeCell<FakeMenuRows>> =
+    UiTask::new(UnsafeCell::new(FakeMenuRows::new()));
+
+fn menu_rows() -> &'static FakeMenuRows {
+    // SAFETY: the tests run one at a time, and a change of the rows ends before the menu reads them
+    unsafe { &*MENU_ROWS.get().get() }
+}
+
+/// Changes the module rows, as a load or an unload does.
+pub fn with_menu_rows<R>(change: impl FnOnce(&mut FakeMenuRows) -> R) -> R {
+    // SAFETY: as in `menu_rows`; no reference of the menu's is held between its calls
+    change(unsafe { &mut *MENU_ROWS.get().get() })
 }
 
 dkrt_menu_list::export_c_api!(
@@ -73,7 +90,8 @@ dkrt_menu_list::export_c_api!(
     free: heap_free,
     set_chords: host_set_chords,
     selection: selection,
-    run: apply_run
+    run: apply_run,
+    menu_rows: menu_rows
 );
 
 /// The chords the browser pushed last (how many), whether they were modal, and how many pushes there were.

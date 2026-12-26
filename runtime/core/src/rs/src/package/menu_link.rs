@@ -140,10 +140,16 @@ pub(crate) unsafe fn menu_set_chords(
     status
 }
 
+/// The registry of the module rows under DIGIKIT: the one place the menu gets it from. No row until the runtime has a registry.
+fn menu_rows() -> &'static dkrt_menu_list::NoMenuRows {
+    &dkrt_menu_list::NoMenuRows
+}
+
 dkrt_menu_list::export_c_api!(
     alloc: arena_alloc,
     free: arena_free,
     set_chords: menu_set_chords,
     selection: crate::package::menu::selection,
-    run: crate::package::menu::apply_run
+    run: crate::package::menu::apply_run,
+    menu_rows: menu_rows
 );

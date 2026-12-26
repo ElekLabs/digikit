@@ -20,6 +20,7 @@ mod toast;
 mod ui_token;
 mod views_pool;
 
+pub use browser_heap::with_menu_rows;
 pub use caps::*;
 pub use dialog::*;
 pub use limits::*;

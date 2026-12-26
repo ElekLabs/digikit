@@ -96,6 +96,18 @@ impl Page {
         }
     }
 
+    /// The menu's rows changed: it has `rows` rows and its cursor goes to `row`.
+    pub fn select(&mut self, rows: usize, row: usize) {
+        self.rows = rows;
+        let Some(id) = self.focus.focused() else {
+            return;
+        };
+        if let Some(Component::List(c)) = self.focus.get_mut(id) {
+            c.set_count(rows);
+            c.select(row);
+        }
+    }
+
     /// The row the cursor of a menu is on.
     pub fn cursor(&self) -> usize {
         match self.focus.focused().and_then(|id| self.focus.get(id)) {

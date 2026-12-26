@@ -6,7 +6,7 @@
 #include <dk/platform/ui.h>
 #include "dkm_pages.h"
 
-/* The root. `safe` answers why safe mode is on, or NULL. `picked` gets a DKM_ROOT_*. Opening it while it is open changes nothing. 0: no room. */
+/* The root. `safe` answers why safe mode is on, or NULL. `picked` gets the DKM_ROOT_* of a fixed row; a module's row is the view's to open. Opening it while it is open changes nothing. 0: no room. */
 typedef struct pages_root {
     const char *(*safe)(void);
     void (*picked)(uint32_t action);

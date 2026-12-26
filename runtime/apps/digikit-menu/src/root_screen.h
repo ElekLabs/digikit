@@ -6,11 +6,16 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/ui.h>
 
+enum { ROOT_SCREEN_TEXT = 24 }; /* the bytes of a row's text */
+
 typedef struct root_screen {
     const dk_glyph *logo; /* or NULL */
-    const char *const *rows;
+    /* writes the text of row `i`, NUL ended, into `out` (ROOT_SCREEN_TEXT bytes); asked only for the rows drawn */
+    void (*row)(const void *ctx, uint32_t i, char *out);
+    const void *ctx;
     uint32_t count;
     uint32_t cursor;
+    uint32_t line; /* the first row under the dotted line, 0 for no line */
 } root_screen;
 
 /* Draws the screen on `c`, the whole screen; returns the rows its bar holds. */

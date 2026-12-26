@@ -9,6 +9,7 @@
 #include "root_screen.h"
 #include "rows_screen.h"
 #include "menu_view.h"
+#include "say.h"
 
 /* What every page view has first. */
 typedef struct page_base {
@@ -18,10 +19,8 @@ typedef struct page_base {
 
 typedef struct root_view {
     page_base base;
-    pages_root menu;
-    char rows[DKM_ROOT_ROWS][DKM_ROOT_TEXT];
-    const char *text[DKM_ROOT_ROWS];
-    uint32_t count;
+    void (*picked)(uint32_t action);
+    dkm_root *rows;
 } root_view;
 
 typedef struct rows_view {
@@ -29,6 +28,10 @@ typedef struct rows_view {
     pages_page what;
     uint64_t facts[]; /* the caller's */
 } rows_view;
+
+/* the rows the root's box is taken to hold until its first draw says */
+enum { ROOT_FIT = 5 };
+_Static_assert((int)ROOT_SCREEN_TEXT == (int)DKM_ROOT_TEXT, "the screen holds a row's text");
 
 static menu_view *g_root, *g_page;
 
@@ -77,12 +80,43 @@ static uint32_t page_input(page_base *p, const dk_input_event *ev, uint32_t *row
     return answer;
 }
 
+static void root_release(menu_view *v)
+{
+    dkm_mem_free((uint8_t *)((root_view *)v)->rows);
+    page_release(v);
+}
+
+static void root_row(const void *ctx, uint32_t i, char *out)
+{
+    dkm_root_row(ctx, i, out);
+}
+
 static void root_draw(void *arg, const dk_canvas *c)
 {
     root_view *v = arg;
-    const root_screen screen = {&dk_glyph_brand_logo_medium, v->text, v->count,
-                                dkm_page_cursor(v->base.page)};
-    dkm_page_set_rows(v->base.page, v->count, root_screen_draw(c, &screen));
+    dkm_root_sync(v->rows, v->base.page);
+    const root_screen screen = {&dk_glyph_brand_logo_medium,
+                                root_row,
+                                v->rows,
+                                dkm_root_count(v->rows),
+                                dkm_page_cursor(v->base.page),
+                                dkm_root_line(v->rows)};
+    dkm_page_set_rows(v->base.page, screen.count, root_screen_draw(c, &screen));
+}
+
+/* The row the cursor was drawn on: the rows are read again at a draw only, so a YES means what the screen shows. */
+static void root_picked_row(root_view *v, uint32_t row)
+{
+    const uint32_t action = dkm_root_action(v->rows, row);
+    char name[DKM_ROOT_TEXT];
+    if (action != DKM_ROOT_MODULE) {
+        v->picked(action);
+        return;
+    }
+    dkm_root_row(v->rows, row, name);
+    const int32_t refused = dkm_root_pick(v->rows, row);
+    if (refused)
+        fail_text(name, refused);
 }
 
 static int32_t root_input(void *arg, const dk_input_event *ev)
@@ -91,7 +125,7 @@ static int32_t root_input(void *arg, const dk_input_event *ev)
     uint32_t row = 0;
     const uint32_t answer = page_input(&v->base, ev, &row);
     if (answer == DKM_PAGE_PICKED)
-        v->menu.picked(dkm_root_action(v->menu.safe(), row));
+        root_picked_row(v, row);
     return answer != DKM_PAGE_UNHANDLED;
 }
 
@@ -103,12 +137,14 @@ int pages_root_open(dk_ui *ui, const pages_root *menu)
     v = (root_view *)page_new((uint32_t)sizeof *v, DKM_PAGE_MENU);
     if (!v)
         return 0;
-    v->menu.safe = menu->safe;
-    v->menu.picked = menu->picked;
-    v->count = dkm_root_rows(menu->safe(), v->rows);
-    for (uint32_t i = 0; i < v->count; i++)
-        v->text[i] = v->rows[i];
-    dkm_page_set_rows(v->base.page, v->count, DKM_ROOT_ROWS);
+    v->rows = dkm_root_open(menu->safe());
+    if (!v->rows) {
+        page_release(&v->base.view);
+        return 0;
+    }
+    v->base.view.release = root_release;
+    v->picked = menu->picked;
+    dkm_page_set_rows(v->base.page, dkm_root_count(v->rows), ROOT_FIT);
     return page_show(ui, &v->base, &g_root, "digikit", root_draw, root_input);
 }
 
