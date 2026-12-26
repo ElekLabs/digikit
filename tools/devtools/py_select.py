@@ -127,17 +127,13 @@ PY_SUITES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "tools/devtools/py_select.py",
             "tools/devtools/fx_tier.py",
             "tools/devtools/nx_graph.py",
-            "tools/devtools/agent_guard.py",
             ".claude/settings.json",
             "tools/devtools/verify_build.py",
             "tools/patchkit/pk_proofs.py",
             "tools/devtools/benchlock.py",
             "tools/devtools/test_outcomes.py",
         ),
-        (
-            "tests/devtools/test_agent_guard.py",
-            "tests/devtools/test_test_outcomes.py",
-        ),
+        ("tests/devtools/test_test_outcomes.py",),
     ),
     (
         "launcher",

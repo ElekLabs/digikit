@@ -144,10 +144,11 @@
     "test-host": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "Unit tests of the pure logic of the wb command line (tools/devtools/wb_*.mjs).",
+      "description": "Unit tests of the pure logic of the wb command line (tools/devtools/wb_*.mjs) and of the agent hooks (tools/devtools/hooks/).",
       "inputs": [
         "{workspaceRoot}/vitest.host/devtools-wb.json",
         "{workspaceRoot}/tools/devtools/wb*.mjs",
+        "{workspaceRoot}/tools/devtools/hooks/*.mjs",
         "{workspaceRoot}/tools/devtools/tests/*",
         "{workspaceRoot}/packages/workbench-core/src/**/*.ts",
         "{workspaceRoot}/packages/dk-session/src/**/*.ts",
