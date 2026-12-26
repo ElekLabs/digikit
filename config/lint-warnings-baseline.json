@@ -590,7 +590,6 @@
   "tests/regression/host/fx-route-live.test.ts: typescript/no-unsafe-member-access": 7,
   "tests/regression/host/fx-route-live.test.ts: vitest/no-conditional-expect": 6,
   "tests/regression/host/machine-list-nav.test.ts: vitest/no-conditional-expect": 1,
-  "tests/regression/host/refusal-table.test.ts: vitest/no-conditional-expect": 4,
   "tests/regression/host/remote-helpers.test.ts: eslint/no-shadow": 2,
   "tests/regression/host/remote-helpers.test.ts: typescript/no-unsafe-argument": 3,
   "tests/regression/host/remote-helpers.test.ts: typescript/no-unsafe-assignment": 1,
