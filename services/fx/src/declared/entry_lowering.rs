@@ -6,7 +6,7 @@
 use super::*;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::declared::{
-    text, unit_kind, DeclaredCounts, DeclaredEffect, DeclaredParameter, EFFECT_SHORT,
+    unit_kind, DeclaredCounts, DeclaredEffect, DeclaredParameter, EFFECT_SHORT,
 };
 use dkrt_abi::provider::Status;
 use dkrt_sdk::declaration as layout;

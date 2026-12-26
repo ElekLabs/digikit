@@ -133,7 +133,7 @@ fn each_knob_has_its_row(device: u32, what: &str) {
 
     let owners = reg().params.consumers::<_, { limits::PARAM_ROWS }>(&l.core);
     let rows: Vec<u32> = (0..owners.len())
-        .filter(|&k| owners[k] as u8 == 1)
+        .filter(|&k| owners[k] == 1)
         .map(|k| info(w::P_TABLE) + (info(w::P_DYN0) + k as u32) * info(w::PF_SIZE))
         .collect();
     assert_eq!(rows.len(), declared.len(), "{what}: the parameter rows");

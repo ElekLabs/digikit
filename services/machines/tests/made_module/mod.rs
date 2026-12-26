@@ -163,7 +163,7 @@ impl MadeModule {
 
     /// The entries one after the other and their count word behind them: (the first entry, the count word).
     fn table(&mut self, stride: u32, entries: &[Vec<(u32, u32)>]) -> (u32, u32) {
-        while self.bytes.len() % 4 != 0 {
+        while !self.bytes.len().is_multiple_of(4) {
             self.bytes.push(0);
         }
         let first = self.bytes.len();

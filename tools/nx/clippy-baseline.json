@@ -53,24 +53,23 @@
     "clippy::unnecessary_map_or": 1
   },
   "dkrt-svc-machines": {
-    "clippy::assertions_on_constants": 1,
     "clippy::empty_line_after_doc_comments": 1,
     "clippy::explicit_counter_loop": 1,
     "clippy::if_same_then_else": 1,
     "clippy::manual_c_str_literals": 1,
-    "clippy::missing_safety_doc": 66,
+    "clippy::missing_safety_doc": 59,
     "clippy::needless_lifetimes": 1,
     "clippy::needless_range_loop": 2,
     "clippy::needless_return": 1,
     "clippy::new_without_default": 5,
     "clippy::precedence": 7,
     "clippy::result_unit_err": 1,
-    "clippy::too_many_arguments": 2,
+    "clippy::too_many_arguments": 1,
     "clippy::type_complexity": 5,
     "clippy::unnecessary_cast": 1,
     "clippy::unusual_byte_groupings": 13,
-    "dead_code": 2,
-    "unused_imports": 2,
+    "dead_code": 1,
+    "unused_imports": 1,
     "unused_mut": 1
   },
   "dkrt-svc-project": {

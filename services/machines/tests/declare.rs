@@ -86,6 +86,9 @@ fn declared(module: &MadeModule) -> Box<Build> {
     b
 }
 
+/// The words of a machine's voice row: the ranges by knob position, the latch mask and the ranges by word.
+type VoiceWords = ([u32; 8], u32, [(i32, i32); 8]);
+
 /// Everything the lowering hands on.
 #[derive(PartialEq, Debug)]
 struct Rows {
@@ -96,8 +99,8 @@ struct Rows {
     tune: Vec<u8>,
     bound: Vec<(u8, u8)>,
     no_lfo: Vec<bool>,
-    /// per machine: the ranges by knob position, the latch mask and the ranges by word
-    voices: Vec<([u32; 8], u32, [(i32, i32); 8])>,
+    /// per machine
+    voices: Vec<VoiceWords>,
 }
 
 fn rows(b: &Build, p: &Profile) -> Rows {
