@@ -1,3 +1,0 @@
-machine gmach
-parameter gmach level
-parameter gmach plain
