@@ -276,7 +276,6 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-rows",
- "module-tables",
 ]
 
 [[package]]
