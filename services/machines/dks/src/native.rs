@@ -1,6 +1,6 @@
 //! The native pages of the machine page, served by the file (RC4-3, D8): the hooks of the machine page call the entries `dks_native_*` below, which look the page up in the owner's
-//! `PageTable` and run the logic of `native_page/` over the firmware. This file is the firmware's side only: the view's fields and vtable, the stock draw routines on the bitmaps,
-//! the content's callbacks. The page table is the owner's; a page is cloned out of it before its callbacks run, because a callback may call back into the file.
+//! `PageTable` and run the logic of `native_page/` over the firmware. This file is the firmware's side only: the view's fields and vtable, the stock draw routines on the bitmaps.
+//! The content's callbacks are `native_page::ModuleContent`'s. The page table is the owner's; a page is cloned out of it before its callbacks run, because a callback may call back into the file.
 //!
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
@@ -16,9 +16,8 @@ use dkrt_svc_machines::native_page::machine_type::{
 };
 use dkrt_svc_machines::native_page::track_machine::TrackMachine;
 use dkrt_svc_machines::native_page::{
-    draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
-    Event, InputEvent, NativePage, State, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
-    INPUT_EVENT_BYTES, STATE_BYTES,
+    draw_page, overlay_page, target, turn_page, Bitmap, Clipped, Draw, Event, ModuleContent,
+    NativePage, Stock, Surface, View, FLAG_PLAYHEAD, FONT_LARGE,
 };
 use dkrt_svc_rt::{ImportCore, Outside};
 
@@ -350,54 +349,6 @@ impl Stock for FwStock {
     }
 }
 
-/// The state the content's draw callback reads and the canvas it draws on, on word boundaries.
-#[repr(C, align(4))]
-struct StateBytes([u8; STATE_BYTES]);
-#[repr(C, align(4))]
-struct InputBytes([u8; INPUT_EVENT_BYTES]);
-
-/// The callbacks of a module's page: `draw(arg, canvas, state)` and `input(arg, event, state)`, or without `arg` for a page that has none.
-struct FwContent;
-impl Content<FwSurface> for FwContent {
-    fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, FwSurface>) {
-        let state = StateBytes(state.to_bytes());
-        // the module's `dk_canvas`: its calls take it as `self` and find this canvas through it
-        let c = CCanvas::new(canvas);
-        unsafe {
-            match page.arg() {
-                Some(arg) => {
-                    let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        dkrt_abi::dev_fn!(page.draw());
-                    f(arg, c.as_ptr(), state.0.as_ptr());
-                }
-                None => {
-                    let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        dkrt_abi::dev_fn!(page.draw());
-                    f(c.as_ptr(), state.0.as_ptr());
-                }
-            }
-        }
-    }
-    fn input(&mut self, page: &NativePage, state: &State, event: &InputEvent) {
-        let state = StateBytes(state.to_bytes());
-        let ev = InputBytes(event.to_bytes());
-        unsafe {
-            match page.arg() {
-                Some(arg) => {
-                    let f: unsafe extern "C" fn(u32, *const u8, *const u8) =
-                        dkrt_abi::dev_fn!(page.input());
-                    f(arg, ev.0.as_ptr(), state.0.as_ptr());
-                }
-                None => {
-                    let f: unsafe extern "C" fn(*const u8, *const u8) =
-                        dkrt_abi::dev_fn!(page.input());
-                    f(ev.0.as_ptr(), state.0.as_ptr());
-                }
-            }
-        }
-    }
-}
-
 /// The page and type the machine page `view` shows, read from the firmware: a plain read, made before the owner is entered (a stock getter may enter the owner again through a
 /// hook).
 #[inline(never)]
@@ -461,7 +412,7 @@ pub unsafe extern "C" fn dks_native_draw(view: *const u8, canvas: *mut u8) -> u3
         &mut FwSurface { vptr },
         &mut FwStock { canvas, vptr },
         &mut *addr_of_mut!(CLIPPED),
-        &mut FwContent,
+        &mut ModuleContent::new(&ImportCore),
     ) as u32
 }
 
@@ -494,7 +445,7 @@ pub unsafe extern "C" fn dks_native_overlay(view: *const u8, canvas: *mut u8) {
         &mut FwSurface { vptr },
         &mut FwStock { canvas, vptr },
         &mut *addr_of_mut!(CLIPPED),
-        &mut FwContent,
+        &mut ModuleContent::new(&ImportCore),
     );
 }
 
@@ -553,5 +504,5 @@ pub unsafe fn turn(view: *const u8, ev: *const u8) -> u32 {
         // the firmware's event has no FUNC bit: core/input's capture says whether FUNC is down
         func: dkrt_svc_machines::controls::key_capture::func_held(&ImportCore),
     };
-    turn_page(&page, &v, &event, &mut FwContent)
+    turn_page::<FwSurface>(&page, &v, &event, &mut ModuleContent::new(&ImportCore))
 }
