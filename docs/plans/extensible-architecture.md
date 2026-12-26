@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done. Phase 2 and the first services of Phase 3 are being built; nothing of them is merged.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 to 2 are done but for two parts, and most of Phase 3 is on main** ([where it stands](#where-it-stands-2026-12-26)). Agreed and open decisions are in [section 10](#10-decisions-for-em).
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -490,6 +490,12 @@ How our own buses, effects in series and rerouting could fit in later is agreed 
 
 The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
 
+**Added on 2026-12-26 (Em):**
+
+- **Where the knobs of an opening appear is a fact of the device**, so it belongs beside the opening in the chain data. On the Digitakt II and Digitone II an effect on the master has its knobs under FUNC+MOD, one on a send under FUNC+FX, with the amount of each track under FX. `fx` has this in its code today (`page_plan.rs`). A change of route then has two results from one fact, the DSP schedule and the pages, each worked out by a pure function and neither stored. It moves with the first step of filters (Phase 5), the second reader.
+- **A third kind of opening, *balance*:** one control sets the level of several tracks at the same point, for example a crossfader between two groups of tracks. It is a parameter and a level per track, not code in each machine. Not planned; it is a test of the model.
+- **Two kinds of path.** The chain is where sound flows. What starts a note or sets a value (sequencer, keys, MIDI, LFO, snapshot) is not in it: it asks for *start a note on a track* or *set a parameter*. The second has one owner with PR 3e. The first has none yet: the MIDI design (6b, 6c) gives it one before the service is built.
+
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
 1. **What is possible?** Device data. Fixed.
@@ -566,6 +572,7 @@ One coordinated break, in Phase 3, for the calls that load from the card. Each s
 - **Base value plus offset,** as in the [CLAP plugin standard](https://cleveraudio.org/1-feature-overview/_modulation/).
 - **Ports and adapters:** logic behind traits with fakes. `sequencer` is the model.
 - **Pure decisions:** what to do is a function with no effects, as `Planner` is. The owner carries it out.
+- **Screens as model, view model and view (MVVM),** on the device and in the workbench: a service holds the state, a pure function makes what is shown, the screen draws it and passes on what the user did. Not MVC: the firmware owns the screen and the keys.
 - **Pure decisions for screens** (Em, 2026-12-25): what should be visible is a pure function of the model, and one owner makes the screen match; the screen decides nothing. The model reads the firmware's state where the firmware owns it, and keeps no second copy. This is the idea of MVVM as a rule, not a framework. For effects: `packages/chain` decides the place, a page plan turns places into page lists, `ViewPages` puts them into the firmware's open views.
 - **Capability checks before loading,** which the package graph does.
 - **Typed IDs,** so a machine number cannot be passed as a filter number.
@@ -889,6 +896,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 *Proof:* host tests, one device run.
 
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
+
+**The end of Phase 3: count, then review** (Em, 2026-12-26)
+
+Before the first feature, on a throwaway branch: add a parameter to a machine and to an effect, a module, a firmware value for a service, an SDK call and a service, and count the hand-edited places against the targets in 6.2. No phase has done this so far. A miss is fixed or written down with its reason. Then one review of the whole architecture against sections 1 and 4.
 
 ### Features: after Phase 3
 
