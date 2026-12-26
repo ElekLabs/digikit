@@ -32,8 +32,36 @@ pub fn generate(root: &Path) -> Result<Vec<GenFile>> {
             format!("{OUT_DIR}/{stem}.rs"),
             data.render(&file).map_err(|e| err!("{file}: {e}"))?,
         ));
+        let device = format!("devices/{stem}.toml");
+        let path = root.join(&device);
+        let text = std::fs::read_to_string(&path).map_err(|e| err!("{}: {e}", path.display()))?;
+        let slots = data.chain().map_err(|e| err!("{file}: {e}"))?.slots();
+        check_slots(
+            (&device, &text),
+            (&file, slots.total(), slots.limit(Route::Send)),
+        )?;
     }
     Ok(files)
+}
+
+/// The effect places of a device are written in two files: `[limits] fx_slots` and `send_slots` of the device file and `[chain.slots]` of its chain file. They must agree.
+fn check_slots(device: (&str, &str), chain: (&str, u8, u8)) -> Result<()> {
+    let (name, text) = device;
+    let (chain_name, total, send) = chain;
+    let doc: toml::Table = toml::from_str(text).map_err(|e| err!("{name}: {e}"))?;
+    let limits = doc.get("limits").and_then(toml::Value::as_table);
+    for (key, slot, want) in [("fx_slots", "total", total), ("send_slots", "send", send)] {
+        let have = limits
+            .and_then(|l| l.get(key))
+            .and_then(toml::Value::as_integer);
+        if have != Some(i64::from(want)) {
+            let have = have.map_or_else(|| "not set".into(), |v| v.to_string());
+            return Err(err!(
+                "{name}: [limits] {key} is {have}, but {chain_name}: [chain.slots] {slot} is {want}: write the same number in both"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The route constants of `sdk/decl/` (`DK_ROUTE_*`) are the mask bits of `dkchain::Route`. The SDK lists the routes it exposes: `Track` is
@@ -94,3 +122,6 @@ fn collect(v: &toml::Value, out: &mut Vec<(String, i64)>) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests;
