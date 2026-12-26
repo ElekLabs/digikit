@@ -690,6 +690,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
+- **Built:** the checks in 4.13 for pools and for a load that fails at each step (#1529).
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
@@ -1031,7 +1032,7 @@ These can run at any time unless noted. No device runs except where noted.
   3. *Changing it.* Switch an effect's route from the picture through `set_route`. Later, if wanted.
 
   The path is a handful of boxes in a fixed order, so plain SVG in Solid comes first. xyflow has official versions for React and Svelte, and the workbench uses Solid. It earns its place if people need to drag and connect boxes. The model decides what fits. The picture only shows it.
-- **S9, a device test of the start of a note** (proposed 2026-12-24, waits for Em): [signal path](../design/signal-path.md) section 3. After the stereo fix (`pair-gate`), before Phase 5.
+- **S9, a device test of the start of a note: dropped** (Em, 2026-12-26). The Digitakt II has the tests of #1519 and the Syntakt has SHOT's note-start test. The Digitone II fade-in of about 85 frames is probably the stock amp attack, **[O]**: it is not measured against a stock sound ([signal path](../design/signal-path.md) section 3).
 - **S5, effects in the order the user chooses:** on the master they run in load order today. After PR 3a.
 - **S6, effect values in the project file:** kits have 28 spare halfwords for our values and three effects fill 27, which is the limit of three. The send amounts are saved on the card, the same for every project. Keeping both in the `.dkp` by kit removes the first limit and makes sends part of the project. First: how our values follow a kit through save, load, copy and pattern change, and what happens when an Elektron project moves without its `.dkp`. More sends also need a knob page of our own, because the stock page needs a free place in each track's sound (two on DT2, one on DN2). After PR 2b and 3a. **[C]** The knob values are now in the `.dkp` and no longer use the spare halfwords ([digikit-project.md](../design/digikit-project.md) section 9, part 1); the sends are its part 2.
 - **S7, what a refused load says on the device:** the modules menu shows NO FIT for a load that fails late and does not name what ran out. FX ROUTING lists loaded effects only, so the route of a refused one cannot be changed there. After PR 2a.

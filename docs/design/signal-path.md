@@ -57,11 +57,11 @@ A new kind of routing is a new list, not a new code path. A module says what it 
 
 Machines and filters share how a take-over works (number, assignment at start and live, record check, what happens when the module is missing). They stay two types, because a filter has two functions for each voice, three knobs on Elektron's page and no page of its own.
 
-### The start of a note (proposed 2026-12-24, waits for Em)
+### The start of a note (proposed 2026-12-24, dropped 2026-12-26)
 
 SHOT plugs into three stock voice paths, and each did something else to the start of its sound: a silent left side for 32 frames on the Digitakt II (a stereo gate that the stock note start clears; fix in lane `pair-gate`), a fade-in of about 85 frames on the Digitone II (probably the stock amp attack), a short drop on the Syntakt (cause open). Measured on the emulator during the review of #1357, not checked again.
 
-**Proposal: one device test, no new data and no model.** Two small test machines, mono and stereo, play a constant level from the first sample, with the real DSP code. The test plays a first note, a repeat, a note that cuts off another, and a note after a machine change, and checks that sound starts on frame 0 on both outputs with no dip after it. On the Digitone II a stock machine is measured first, so that the stock fade-in is not taken for a fault. One test per device; it replaces the planned Digitone II sound test of [machines](machines-structure.md) step 5. The Syntakt's comes with its fix.
+**Dropped (Em, 2026-12-26): the proposed device test of the start of a note (S9) is not built.** The Digitakt II has the tests of #1519 and the Syntakt has SHOT's note-start test. The Digitone II fade-in of about 85 frames is probably the stock amp attack, **[O]**: it is not measured against a stock sound.
 
 What a stock stage needs is said in a comment at the code that provides it, and in its finding. Not in a chain file: nothing would read it there (Em, 2026-12-24). The SHARC rig cannot see these faults, because it runs our code without the stock stages.
 
