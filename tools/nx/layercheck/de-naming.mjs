@@ -17,7 +17,6 @@ const ALLOWED = [
   ['runtime/core/src/rs/src/package/handlers.rs', 'the one place the core reaches a service'],
   ['runtime/core/src/rs/src/package/handlers/', 'host tests of handlers.rs'],
   [
-    'runtime/core/scenarios/src/shortcuts_scenarios.rs',
     'runtime/core/owners.toml',
     'the owners of the runtime crates (patchkit owners), including the service crates linked into it',
   ],
@@ -29,7 +28,10 @@ const ALLOWED = [
     'runtime/core/scenarios/src/lfo_scenarios.rs',
     'scenario of a service over the fake tables: it loads the crate under test',
   ],
-  ['scenario of a service over the fake tables: it loads the crate under test'],
+  [
+    'runtime/core/scenarios/src/shortcuts_scenarios.rs',
+    'scenario of a service over the fake tables: it loads the crate under test',
+  ],
   ['runtime/platform/dynfx/project.json', 'runtimeAcceptance modules: the services its device tests load'],
   ['runtime/platform/introblank/project.json', 'runtimeAcceptance modules: the services its device test loads'],
 ];
