@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { expect } from 'vitest';
 import { AUDIBLE, RATE, allFinite, captureNote, expectSplitPair, onset, tone, until, type Capture } from './shot-support.ts';
+import { START_FRAMES, START_LEFT, START_RIGHT, startChannel } from './shot-start.ts';
 import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
 
 // DN2 OS 1.12, the dsp-voice stereo hooks (docs/design/dn2-stereo.md) with SHOT playing pool samples: L/R tones through the stock filter and pan,
@@ -8,7 +9,7 @@ import { dn2Tests, type Dn2 } from './shot-dn2-support.ts';
 // (setup: shot-dn2-support.ts). Each phase selects the file it plays into entry 0 (`api.select(file, 0)` is clear + add), so no phase depends on another.
 // Last: the pan phase leaves the track pan turned hard right, so no later phase may depend on the pan.
 
-dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-stereo-audio', ['a', 'r', 't', 's'], async (c: Dn2) => {
+dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-stereo-audio', ['a', 'k', 'u', 'r', 't', 's'], async (c: Dn2) => {
   const { runtime, session, api, settle, mem, ui, turns, log, phase, sym, dspWords, file, artifacts, expectNoNewFault } = c;
 
   /** The stereo hooks' own counters (core/dsp-voice, dn2-stereo.md): stereo slots stamped in the last block, stamped slots a stage without a twin cleared, the
@@ -61,6 +62,37 @@ dn2Tests('DN2 stereo audio: first note, retrigger, filter types, pan', 'shot-ste
     expect(last.cnt.slice(0, 18), 'no refusal, no bad R, no cap').toEqual(Array.from({ length: 18 }, () => 0));
     expect(last.health! & 1, 'health: no stereo slot played R = L').toBe(0);
     await expectNoNewFault('first note');
+  });
+
+  // ---- 3b. the start: a sample plays from its first frame on both outputs, on the first note and on a repeat ------------------------------
+  await phase('start', async () => {
+    const out: Record<string, unknown> = {};
+    for (const [name, wants] of [['k', [START_LEFT, START_RIGHT]], ['u', [START_LEFT]]] as const) {
+      await load(name);
+      for (const note of ['first', 'repeat']) {
+        const cap = await captureNote(runtime, path.join(artifacts, `start-${name}-${note}.wav`), async (clock) => {
+          await until(clock, (await clock()) + 0.2 * RATE + START_FRAMES + 0.4 * RATE);
+        });
+        const from = cap.pressedAt ?? 0;
+        const ch = [cap.l, cap.r].map((x, side) => startChannel(x, wants[Math.min(side, wants.length - 1)]!.slice(), from));
+        out[`${name}.${note}`] = { l: ch[0], r: ch[1], originLminusR: ch[0]!.origin - ch[1]!.origin, pressedAt: from };
+        // The first click is narrower because the stock amp fades every note in: the stock sound of track 2 (a sine) rises with a slope of 0.0004 per frame at its start where an
+        // unshaped sine of its level would rise at 0.001, and ours is identical on both notes and both channel counts.
+        // Measured on DN2 1.12: a fade-in of about 85 frames, so the click at file frame 0 starts 46 to 48 frames in and the
+        // click at 100 ten frames late; no block is lost, L and R start together, and from frame 200 the clicks are whole. A lost first block would move the start by 32 or more
+        // frames on one output only, or leave a hole in the level (frames 28 to 35 below frames 0 to 3).
+        const text = JSON.stringify(out[`${name}.${note}`]);
+        for (const [side, x] of ch.entries()) {
+          expect(x.starts[0]!, `${name} ${note} ch${side}: the click at frame 0 is heard within the fade-in ${text}`).toBeLessThan(64);
+          expect(x.starts.slice(2).map((v, i) => v - wants[Math.min(side, wants.length - 1)]![i + 2]!), `${name} ${note} ch${side}: later clicks in place ${text}`).toEqual(x.starts.slice(2).map(() => 0));
+          expect(Math.min(...x.widths.slice(2)), `${name} ${note} ch${side}: later clicks whole ${text}`).toBeGreaterThanOrEqual(63);
+          expect(x.level.slice(7, 9).reduce((p, v) => p + v, 0), `${name} ${note} ch${side}: no hole in the first block ${text}`).toBeGreaterThan(x.level[0]! * 2);
+          expect(x.tail, `${name} ${note} ch${side}: silent after the end ${text}`).toBeLessThan(0.001);
+        }
+        expect(Math.abs(ch[0]!.starts[0]! - ch[1]!.starts[0]!), `${name} ${note}: L and R start together ${text}`).toBeLessThanOrEqual(4);
+      }
+    }
+    log.start = out;
   });
 
   // ---- 4. retrigger: the fade-in of R restarts --------------------------------------------------------------------------------
