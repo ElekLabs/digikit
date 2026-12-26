@@ -12,7 +12,6 @@ import {
   Match,
   Show,
   Switch,
-  lazy,
   Suspense,
   createEffect,
   createMemo,
@@ -86,6 +85,7 @@ import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './l
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
+import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout } from './workspace/workspace-layout';
@@ -127,9 +127,6 @@ import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
 import { errorText } from '@digi/error-text';
-
-const PerformancePanel = lazy(() => import('./profile/PerformancePanel'));
-const AnalyzerPanel = lazy(() => import('./analyzer/AnalyzerPanel'));
 
 export interface WorkbenchShellOptions {
   /** The channel of a loaded module instance. The default is the device's; the preview simulates one. */
@@ -193,6 +190,9 @@ export default function WorkbenchShell(
   const setFirmwareError = (text: string, cause?: unknown) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
+  // the dock's views with code of their own: the shell holds each load, for the dock moves a view from side to side while it loads
+  const PerformancePanel = deferredView(() => import('./profile/PerformancePanel'), 'Opening performance history…');
+  const AnalyzerPanel = deferredView(() => import('./analyzer/AnalyzerPanel'), 'Opening analyzer…');
   // the preview starts with a dock of this height
   if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
   const { emulatorSession, lastMidiPort, lastMidiSession, target } = app.target;
@@ -1225,30 +1225,26 @@ export default function WorkbenchShell(
                 </div>
               </Match>
               <Match when={instrument === 'Performance'}>
-                <Suspense fallback={<p role="status">Opening performance history…</p>}>
-                  <PerformancePanel
-                    points={utilization().points()}
-                    now={now()}
-                    estimated={isEmulator()}
-                    view={performanceView()}
-                    setView={setPerformanceView}
-                    showProfile={showProfile}
-                    recording={spanRecording()}
-                    savedPerformance={savedPerformance}
-                    activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
-                    metrics={readings()}
-                  />
-                </Suspense>
+                <PerformancePanel
+                  points={utilization().points()}
+                  now={now()}
+                  estimated={isEmulator()}
+                  view={performanceView()}
+                  setView={setPerformanceView}
+                  showProfile={showProfile}
+                  recording={spanRecording()}
+                  savedPerformance={savedPerformance}
+                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
+                  metrics={readings()}
+                />
               </Match>
               <Match when={analyzerFeed}>
                 {(feed) => (
-                  <Suspense fallback={<p role="status">Opening analyzer…</p>}>
-                    <AnalyzerPanel
-                      feed={feed()}
-                      mode={instrument === 'Spectrum' ? 'Spectrum' : 'Scope'}
-                      target={selected().target}
-                    />
-                  </Suspense>
+                  <AnalyzerPanel
+                    feed={feed()}
+                    mode={instrument === 'Spectrum' ? 'Spectrum' : 'Scope'}
+                    target={selected().target}
+                  />
                 )}
               </Match>
             </Switch>

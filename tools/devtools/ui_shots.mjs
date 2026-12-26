@@ -126,8 +126,6 @@ const openInstrument = async (p, name) => {
 /** Split the dock with `left` shown on the left side and `right` on the right: Split moves the active tab to the new right side. */
 const splitDock = async (p, left, right) => {
   await openInstrument(p, right);
-  // a Split while the panel's code still loads leaves the new side empty: wait for the panel
-  await p.until("document.querySelector('.dock-pane-body > :not([role=status])')", `${right} did not load`);
   await p.click('Split', '.dock-button');
   await p.until("document.querySelectorAll('.dock-pane').length === 2", 'The dock did not split');
   await openInstrument(p, left);
