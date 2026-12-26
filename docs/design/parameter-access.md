@@ -1,0 +1,98 @@
+# Find, read and set any parameter (plan step 3e)
+
+Status: proposed 2026-12-26, for Em. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
+
+## Today
+
+- A module can read and set only its own knobs, only right after a click on its page (`dk_machine_param_get`, `_set`). A knob is named by its position, so a reorder means another knob.
+- An effect's knobs cannot be set from outside at all.
+- MIDI, snapshots, bindings and the workbench would each need a way of their own.
+
+## After
+
+```c
+dk_param decay;
+if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
+    int32_t now;
+    dk_param_get(decay, track, &now);
+    dk_param_set(decay, track, 64 << 8);    /* knob steps, limited to the knob's range */
+}
+```
+
+`dk_param` is the module's id and the parameter's id as two numbers. It holds no address, so it stays right when a module is reloaded, and it can be saved.
+
+| Call | Answer |
+| --- | --- |
+| `dk_param_find(module, id, &p)` | the parameter, or "not found" |
+| `dk_param_info(p, &info)` | labels, range, default, per track or per kit, may an LFO move it |
+| `dk_param_next(&p)` | the next one, to list all |
+| `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
+| `dk_param_set(p, track, value)` | done, or the reason why not |
+
+## Rules of `set`
+
+1. It writes the base value, never a step lock, also while a step key is held.
+2. It goes through the firmware's own setter, which limits the value and marks the kit as changed, so saving works as for a turn.
+3. While TRK, FUNC or PAGE is held it answers "held". A caller such as MIDI keeps its last value and sends it when the key is up.
+4. It runs in the UI task only. Another caller is refused, not queued in secret.
+5. If the page on screen shows the knob, it is drawn again, once per pass however many values changed.
+6. A module that is not loaded, or a track with another machine: refused, nothing written.
+7. **Syntakt: tracks 9 to 12 and the FX track are refused.** Allowing stock parameters there through the firmware's setter is a later step with its own proof and Em's OK.
+
+## Who does what
+
+```text
+module, MIDI, snapshot -> dk_param_* (system package) -> asks each running store
+                                                         machines: values in the sound
+                                                         fx:       values in the kit
+```
+
+```rust
+/// What a service that owns parameter values offers. An optional part, like `DspPart`.
+pub trait ParameterStore<C: CoreApi> {
+    /// Where the parameter lives. Copied out while the owner is entered.
+    type Place: Copy;
+    fn find(&self, id: TargetId) -> Option<Row>;
+    fn info(&self, row: Row) -> ParameterInfo;
+    fn place(&self, core: &C, row: Row, track: Track) -> Result<Self::Place, Status>;
+    /// Outside the owner: the firmware's setter may call back into the service.
+    fn read(core: &C, place: Self::Place) -> i32;
+    fn write(core: &C, place: Self::Place, value: i32) -> Result<(), Status>;
+}
+```
+
+- The package keeps no pointer, range or value. It asks the core for the running stores at each call.
+- The rules above are checked in one place, the package, before a store is asked.
+- A module declares its parameters. It writes no code for this.
+
+## What is left out, on purpose
+
+- **`watch`**, a message on each change. The plan names it, but nothing needs it yet. The first user brings it.
+- **Routes.** Changing a route reloads the effect, so it is not a value. `set_route` stays its own verb.
+- **Offsets** for modulation: Phase 4.
+- **Module settings without a knob**, such as Mantra's: when the first module moves.
+
+## Steps
+
+1. **Module knobs.** The part, the calls, `machines` and `fx` as stores. SHOT's sample picker and the test module move to the calls; `dk_machine_param_get` and `_set` go in the same SDK break as the builder calls.
+2. **Stock knobs** on digital tracks, named by machine and label, so that MIDI and snapshots reach a stock filter.
+3. **The workbench** lists parameters from the module files and reads and sets them over the same calls. Value actions go.
+
+Apart from these: callbacks the firmware makes without an object get the owner from the runtime (plan 3e, point 6). A change of every service, in a PR of its own.
+
+## Checks
+
+| Level | What |
+| --- | --- |
+| Unit | the rules, over a made-up store: held key, wrong task, missing module, other machine, barred track |
+| Contract | one suite that `machines` and `fx` both run: what is set is read back; the range limits; a refused set writes nothing; after unload the parameter is gone; after a reload the same `dk_param` works |
+| Integration | a real module sets a knob of another, through built files |
+| Device | one test per device: set a knob with its page closed, save the kit, load it, read it back; the open page shows a change |
+
+## To check before step 1
+
+- Saving and loading a kit after a `set` with the page closed (finding 238, not run).
+- How an effect's kit value is marked as changed when no knob was turned.
+- One firmware function has no port entry yet: the one that gives the object of a parameter (finding 238, section 6).
+
+Size: about 2 KB in the system package and under 1 KB in each store, against the click code that goes [estimate]. Measured in step 1.
