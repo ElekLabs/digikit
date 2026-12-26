@@ -331,30 +331,15 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
 
-**Load only what is needed, and nothing twice** (Em, 2026-12-26). A user installs a minimal system and the modules they want. Each module brings the code it needs, and no more.
+**Load only what is needed, and nothing twice** (Em, 2026-12-26 and 27). A user installs the system and the modules they want. Each module brings its services, and they leave with the last module that needs them.
 
-```text
-module          the user chooses it
-service         only if a module needs it          the contract a module uses
-shared part     only if a service needs it         one copy, no user ever sees it
-minimal system  always                             load, unload, save, reach a parameter
-```
-
-Needs go down, never sideways: a service needs no other service, a part needs no other part.
-
-| Who needs it | Where it goes |
-| --- | --- |
-| loading and unloading itself, or almost every module | the minimal system |
-| two or more services, but not every install | a shared part, loaded on demand |
-| one service | that service |
-
-- **A shared part is a file like a service,** loaded through the need of the file above it, which the loader does already for a hard need between services. It offers calls to services only, owns no firmware concept and has no records of modules. New: the role in the manifest and the check that needs only go down. Design to Em before the first one.
-- **First candidate: drawing a module's page.** `machines` and `fx` each have their own.
-- **Reading a module's tables** is in the system, because the loader reads the shortcut tables there before `init`. Linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. It stays separate enough to move, and moves if its size asks for it.
-- **The system package has the same test.** The menu and the screen components are in it today; what does a minimal install need of them? Its file is about 540 KB on the card; the loaded size is to be measured.
-- **A service that does two unrelated jobs is split,** when the jobs share no state, different modules want different ones, and the unused one is large.
-- **A module file should name the calls it needs, not the file that has them today.** In the source that is so already: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so a split means rebuilding every module. Design to Em, for the same SDK break as the end of the builder calls.
-- **Measure first:** for each module, what it brings and how much of that it uses; for an empty install, what is loaded. The review at the end of Phase 3 looks at the system package, `machines` (126 KB on the Digitakt II), `project` (96 KB) and `fx` (92 KB) with that table.
+- **A service is one concept, and the unit that is loaded.** A new feature (MIDI, filters, snapshots, a crossfader) is a service of its own, so it is there only for those who use it. Needs go down, never sideways: no service needs another one.
+- **A service leaves with its last module** (agreed 2026-12-27, being built). The graph can do it; the live unload leaves services up today. A service that the user or the system keeps, such as `project`, stays.
+- **Services are not cut into parts that load by claim.** Measured on 2026-12-26 (static, Digitakt II): of the code of its services SHOT uses 99%, Ascend at best 87%, Mantra 79%, Pluck 74%; Track Solo 21% of 28 KB. Cutting `machines` as finely as possible would save a simple machine about 25 KB and SHOT nothing, for a new kind of file and one owner object cut in pieces. Looked at again if a service grows a large part that few modules use.
+- **Work that two services both do is written once.** Reading a module's tables is in the system: linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. Reading and setting parameters (3e) is the second case. Drawing a module's page is the third: `machines` and `fx` each have their own today.
+- **What goes into the system** is what loading itself or almost every module needs, and nothing else. It is about 595 KB (code 348, constants 88, working memory 159), of which the menu, pages and shortcuts are about 75 KB. The first savings are three fixed blocks: the loader's (82 KB), the file jobs' (47 KB, initialised, so also in the file) and the lifecycle's (34 KB).
+- **A module depends on the contract, not on a file.** In the source that is so: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so moving a call to another one means rebuilding every module. Design to Em, for the SDK break at the end of the builder calls.
+- **One name per resource, in one place** (Em). An effect place has six names today: the service's pool, the record's claim, `[limits]`, `[chain.slots]`, the module's `[[fx]]`, the reserved rows. The name is the *resource*; "capability" is taken by four other things.
 
 ### 4.6 The standard service
 
@@ -522,6 +507,7 @@ The chain knows no module, and a module knows no stage by name: it says what it 
 - **Where the knobs of an opening appear is a fact of the device**, so it belongs beside the opening in the chain data. On the Digitakt II and Digitone II an effect on the master has its knobs under FUNC+MOD, one on a send under FUNC+FX, with the amount of each track under FX. `fx` has this in its code today (`page_plan.rs`). A change of route then has two results from one fact, the DSP schedule and the pages, each worked out by a pure function and neither stored. It moves with the first step of filters (Phase 5), the second reader.
 - **A place in the sound path is a resource whose number the chain knows** (Em). There are two kinds of resource: a *place* (an effect on the master or on a send, later a filter on a track) and *room* (memory, parameter rows, sample clients, key bindings, processing time). A place gets its limit from the chain, so the pool, the refusal and the picture in the workbench come from one fact. Room has nothing to do with where sound flows and stays as it is. Today the numbers are written twice (`[limits] fx_slots`, `send_slots` and `[chain.slots]`): until the first step of filters, which removes one of them, a check compares them.
 - **A third kind of opening, *balance*:** one control sets the level of several tracks at the same point, for example a crossfader between two groups of tracks. It is a parameter and a level per track, not code in each machine. Not planned; it is a test of the model.
+- **The sequencer is part of the device model** (Em, 2026-12-27), in front of the chain: how many steps, tracks and pages a pattern has and what can be changed is described as device data. `sequencer` changes it, as `machines` and `fx` change the chain. Today these numbers are constants in the service's code.
 - **Two kinds of path.** The chain is where sound flows. What starts a note or sets a value (sequencer, keys, MIDI, LFO, snapshot) is not in it: it asks for *start a note on a track* or *set a parameter*. The second has one owner with PR 3e. The first has none yet: the MIDI design (6b, 6c) gives it one before the service is built.
 
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
