@@ -1,8 +1,10 @@
 //! The seam between fx and the project service: what fx keeps in the part of the project and what it gives the kits, over a fake of the project service (`ProjectLink`) and the fake core's memory.
 //! The rules of the values themselves are unit tests beside the code (`src/knobs/row_values/tests.rs`); here the glue runs: the registration, the events, the kits' arrays and the notices.
+mod declared_effect;
 mod fixture;
 use core::cell::{Cell, RefCell};
 use core::ptr::{addr_of_mut, write_volatile};
+use declared_effect::{all_calls, all_table, effect_module};
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_OFF};
@@ -515,4 +517,50 @@ fn a_reload_takes_fx_down_and_up_and_the_new_file_finds_the_values() {
         "the other kits hold the defaults"
     );
     new.l.unload(0);
+}
+
+/// The part keeps a knob's value by the place of its word (`known` and the `mask` bits of an entry), so the order of an effect's parameter table is the order of its words: a
+/// project saved while the effect was declared by builder calls gives each knob and MIX its value once the module declares a table.
+#[test]
+fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_of_a_table() {
+    let _g = locked();
+    // a value of its own for every word, in two kits; the second turns only some knobs, so its entry holds only their places
+    let turned = |w: u32| 0x0100 + 0x111 * w as i32;
+    let some = [1u32, 4, 7];
+    let saved = {
+        let r = run(fixture_with_project());
+        pass(&r.l);
+        assert_eq!(r.l.load(0, &effect_module(all_calls)), dkrt_sdk::OK);
+        for w in 0..8 {
+            set_word(&r.l.core, 5, 0, w, turned(w));
+        }
+        for w in some {
+            set_word(&r.l.core, 6, 0, w, turned(w) + 1);
+        }
+        r.tell(BEFORE_FREEZE);
+        let saved = r.project.bytes_now();
+        r.l.unload(0);
+        saved
+    };
+    let r = run(fixture_with_project());
+    r.project.set(&saved);
+    pass(&r.l);
+    assert_eq!(r.l.load(0, &effect_module(all_table)), dkrt_sdk::OK);
+    r.tell(INSTALLED);
+    // a kit nothing turned; not the live kit, where this image's send amounts overlap the values
+    let default = |w| word(&r.l.core, 1, 0, w);
+    for w in 0..8 {
+        assert_eq!(word(&r.l.core, 5, 0, w), turned(w), "word {w} of kit 5");
+        let kit_6 = if some.contains(&w) {
+            turned(w) + 1
+        } else {
+            default(w)
+        };
+        assert_eq!(word(&r.l.core, 6, 0, w), kit_6, "word {w} of kit 6");
+    }
+    // the live kit holds that send amount over word 0: given its default back, so the save is of the same values
+    set_word(&r.l.core, 0, 0, 0, default(0));
+    r.tell(BEFORE_FREEZE);
+    assert_eq!(r.project.bytes_now(), saved, "and it saves the same bytes");
+    r.l.unload(0);
 }
