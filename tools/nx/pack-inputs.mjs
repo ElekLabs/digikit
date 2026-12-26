@@ -44,12 +44,18 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
   return [...found].toSorted().map((file) => `{workspaceRoot}/${file}`);
 };
 
-const GLYPH_SET_INPUTS = ['{workspaceRoot}/sdk/design/**/*.mjs', '{workspaceRoot}/packages/dkglyph/{cli,src}/**/*'];
+const GLYPH_SET_INPUTS = [
+  '{workspaceRoot}/sdk/design/**/*.{mjs,toml}',
+  '{workspaceRoot}/packages/dkglyph/{cli,src}/**/*',
+];
 
+// As packages/patchkit-build/src/build/glyphs/uses.rs finds it: any C or assembly source of the module's folder, not only of src/.
+const INCLUDES_GLYPHS = /^[ \t]*#[ \t]*include[ \t]*[<"]dk_glyphs\.h[>"]/m;
 const drawsGlyphs = (workspaceRoot, dir) =>
-  globSync('src/**/*.{c,h}', { cwd: join(workspaceRoot, dir) }).some((file) =>
-    readFileSync(join(workspaceRoot, dir, file), 'utf8').includes('<dk_glyphs.h>'),
-  );
+  globSync('**/*.{c,h,s,S}', {
+    cwd: join(workspaceRoot, dir),
+    exclude: ['build/**', 'tests/**', 'node_modules/**'],
+  }).some((file) => INCLUDES_GLYPHS.test(readFileSync(join(workspaceRoot, dir, file), 'utf8')));
 
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
 // surfaces still feed pack and the real conformance run, and are exercised in the gate by the runtime fixtures.

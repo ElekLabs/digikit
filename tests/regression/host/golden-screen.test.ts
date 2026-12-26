@@ -35,6 +35,11 @@ test.each([false, true])(
   },
 );
 
+test.each([false, true])('a narrower text is not (inverted: %s)', (inverted) => {
+  const narrow = OURS.map((row) => `${row.slice(0, 1)}..`);
+  expect(mismatches(lit(OURS, inverted), lit(narrow, inverted))).toHaveLength(1);
+});
+
 test('a letter a row lower, or on the other ground, is not', () => {
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, false, 1))).toHaveLength(1);
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, true))).toHaveLength(1);
