@@ -6,9 +6,11 @@ use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::type_numbers::carry::BYTES;
-use dkrt_svc_machines::type_numbers::SETTING;
 use dkrt_svc_rows::rows_info::w as r;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, SettleBacking};
+
+/// The stored key of the map.
+const SETTING: &[u8] = b"machines.types";
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;

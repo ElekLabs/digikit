@@ -3,6 +3,7 @@
 use core::cell::Cell;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::{SettingsOverlay, SETTINGS_OVERLAY_VERSION};
+use dkrt_abi::settings_owner::Owner;
 use dkrt_svc_project::Host;
 use dkrt_svc_project::{
     Env, Files, HookRecord, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath,
@@ -66,7 +67,7 @@ impl Env for TestHost {
     }
     fn log(&mut self, _: u16, _: [u32; 5]) {}
     fn toast(&mut self, _: u32) {}
-    fn record_get(&mut self, _: &[u8], _: &mut [u8]) -> i32 {
+    fn record_get(&mut self, _: Owner, _: &[u8], _: &mut [u8]) -> i32 {
         dkrt_sdk::proto::E_SET_NOKEY
     }
     fn changed(&mut self, _: &[u8]) {}

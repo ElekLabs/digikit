@@ -14,7 +14,7 @@ same file serves every image whose runtime has the imports it names. It is made 
     patchkit dkm-info FILE.dkm          # checks the sha256 and lists the contents
 
 `pack` takes exactly one ColdFire object of the module (the module id names it; `--modules-dir DIR` adds module roots). The name
-defaults to the module id (`test/dyn-demo`), at most 31 characters of `A-Z a-z 0-9 - _ . /`; `dkrt_module` reports this name (the run-time `unload` that took it is archived). The file is
+defaults to the module id (`test/dyn-demo`), at most 31 characters of `A-Z a-z 0-9 - _ . /` (the author `fx` is refused at pack and load: the device settings under `fx/` are the FX routing's); `dkrt_module` reports this name (the run-time `unload` that took it is archived). The file is
 deterministic: the same object gives the same bytes.
 
 ## Format

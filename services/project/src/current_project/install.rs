@@ -3,6 +3,7 @@ use crate::bytes_equal::bytes_equal;
 use crate::current_project::*;
 use crate::dkp::{self, Image, Room};
 use crate::env::Env;
+use dkrt_abi::settings_owner::Owner;
 
 /// Does the entry (`owner`, `key`, `value`) of one image read another value than with the image `other` current? A module reads the image's value, else the settings record's,
 /// else nothing. `scratch` holds the value that is read.
@@ -14,8 +15,11 @@ pub(super) fn entry_differs<E: Env + ?Sized>(
 ) -> bool {
     let bare = &entry.key[entry.owner.len() + 1..];
     let mut read = dkp::get(other, entry.owner, bare, scratch);
+    // an owner of a newer file that this runtime does not know has no device value
     if read < 0 {
-        read = env.record_get(entry.key, scratch);
+        if let Some(owner) = Owner::filed(entry.owner) {
+            read = env.record_get(owner, bare, scratch);
+        }
     }
     !(read >= 0 && &scratch[..read as usize] == entry.value)
 }

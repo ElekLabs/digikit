@@ -241,7 +241,7 @@ def test_the_probe_module_picks_the_sequence():
     assert PR.sequence_for(["test/sharc-probe"], None) is P.seq
     assert PR.sequence_for(["test/dsp-facts"], "sharc") is P.seq
     with pytest.raises(PR.ProbeRunError):
-        PR.sequence_for(["fx/gain"], None)
+        PR.sequence_for(["em/gain"], None)
 
 
 def test_the_selection_is_remote_debug_modules_collector_without_repeats():

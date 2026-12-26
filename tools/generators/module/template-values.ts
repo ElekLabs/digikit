@@ -1,5 +1,9 @@
 // The values of the tokens of a template (`__ID__`, `__NAME__`, ...) for one new module, and the rules for a name. A refusal is an Error.
-import { MODULE_DISPLAY_NAME_BYTES } from '../../../packages/dk-session/src/gen_proto/limits.ts';
+import {
+  MODULE_DISPLAY_NAME_BYTES,
+  RESERVED_MODULE_ADVICE,
+  RESERVED_MODULE_AUTHORS,
+} from '../../../packages/dk-session/src/gen_proto/limits.ts';
 import type { ModuleKind } from './module-kind.ts';
 
 const AUTHOR = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -40,6 +44,7 @@ function contentValues(id: string, { title, short }: Labels): TemplateValues {
     );
   if (author === 'core') throw new Error('core modules are internal: pick another author');
   if (author === 'framework') throw new Error('framework is a module type of the core modules, not an author');
+  if (RESERVED_MODULE_AUTHORS.includes(author)) throw new Error(`author ${quoted(author)}: ${RESERVED_MODULE_ADVICE}`);
   const shown = title ?? name.replaceAll('_', ' ').replaceAll(/[a-z]+/g, capitalized);
   if (shown.length < 1 || shown.length > TITLE_MAX)
     throw new Error(`title is 1 to ${TITLE_MAX} characters (use --title): ${quoted(shown)}`);

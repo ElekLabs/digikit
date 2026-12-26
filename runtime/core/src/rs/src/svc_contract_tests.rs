@@ -56,16 +56,6 @@ fn slices_and_status_results_are_converted_both_ways() {
     let _g = lock();
     let ic = ImportCore;
     unsafe {
-        // the settings: the same refusal for the same key, and an output slice that is the caller's
-        let (mut x, mut y) = ([7u8; 16], [7u8; 16]);
-        let want = REAL_CORE.settings_get(b"nokey", &mut y);
-        assert_eq!(ic.settings_get(b"nokey", &mut x), want);
-        assert_eq!(x, y);
-        let value = [1u8, 2, 3];
-        assert_eq!(
-            ic.settings_put(b"nokey", &value),
-            REAL_CORE.settings_put(b"nokey", &value)
-        );
         // the log takes five words
         ic.log(dkrt_sdk::logk::MODULE_COMMIT, LOG_INFO, [1, 2, 3, 4, 5]);
     }

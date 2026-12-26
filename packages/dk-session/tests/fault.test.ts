@@ -66,7 +66,7 @@ test('the rows are those of the runtime menu', () => {
     'IN DYN-FX-HANG',
     'FX SEND STEP 3',
   ]);
-  expect(rowsOf(2, 2, 4, 0, 0, 'fx/gain')[2]).toBe('FX MASTER CALL');
+  expect(rowsOf(2, 2, 4, 0, 0, 'em/gain')[2]).toBe('FX MASTER CALL');
   expect(rowsOf(2, 0, 4, 0, 0, 'x')[2]).toBe('SITE UNKNOWN');
   expect(rowsOf(1, 0, 0, 0, 0x12a4f0, 'test/crash')).toEqual(['FAULT: CPU CRASH', 'IN CRASH', 'PC 0012A4F0']);
   expect(rowsOf(1, 0, 0, 0, 0, '')[1]).toBe('IN FIRMWARE');
