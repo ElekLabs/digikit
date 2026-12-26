@@ -747,3 +747,20 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 - **Room in the shortcuts.** A change is judged by the list it would give (`BindingList::each` with the change pending) and refused when it would cost another binding its place in the table or the new keys would have none. A module loaded later is admitted by its defaults alone, as before; when the total then passes 16, the user's bindings keep their places and the last defaults fall past the service's table. The user's bindings alone can pass 16 too, as a save is judged by the table of the moment (the saved values of a module that comes back, or a project's beside every project's): the last in load order then fall past it. Such an action is listed with its keys and `!` (`FLAG_NO_ROOM`), does not fire, and is logged (`SHORTCUT_NO_ROOM`).
 - **The page** asks `SAVE <keys> FOR` with `EVERY PROJECT` and `THIS PROJECT`; without a project service it saves for every project. The reasons after `NOT SAVED: ` are `NO PROJECT`, `NO ROOM`, `MODULE GONE`, `UPDATE DIGIKIT` (the saved value is of a newer version), `SHORTCUTS FULL`, `CARD ERROR` (the settings store did not take it) and `TRY AGAIN` (the stock confirm could not open, so the captured keys are dropped). The half made save says `SAVED, NOT IN THIS PROJECT`. A damaged value is logged (`BINDINGS_DAMAGED`).
 - The change itself does not go through the service: the page calls the runtime with the module's and action's hashes and the source that the capture report carries. The service reads it at its next tick and the page's list follows. Service `core/services/shortcuts` 0.13.1.
+
+### 9.7 The shortcut manager is a module (Em, 2026-12-26)
+
+**[C]** The SHORTCUTS page leaves the system package. It becomes the module `digikit/shortcut-manager`, like `digikit/project-manager` and `digikit/track-manager`. This replaces decision 7 of 9.1 and b.3 where they place the page in the package.
+
+**One place for the menu rows of all modules:** the DIGIKIT menu. First ABOUT, HEALTH, MEMORY and MODULES, then one row for each loaded module that has a page, by name. The stock SETTINGS list keeps only the DIGIKIT row. The settings of a module (`dk_module_def.menu`) stay under MODULES.
+
+- A module declares its row as an exported constant, `dk_module_menu_row` (`size`, `open`, `arg`), in the way of `dk_module_actions`. It names no place. The text is `[module] name`. A service file may give its own text (FX ROUTING).
+- The package holds the rows of the loaded modules with a revision. The loader publishes and withdraws a row with its module. The DIGIKIT root reads the rows again when the revision moved.
+- PROJECT, TRACK MANAGER and FX ROUTING move there. `dk_ui_settings_row` then has no user and goes at the next MINOR with a flash.
+- An unload or reload is refused while a page of the module is open, as today.
+
+**The module:** written in C like the other managers, with the screens and texts of 9.6. It needs the shortcuts service, because it calls the service's imports: the list with keys and marks, its revision, capture with its result and the stock name. The changes are imports of the core: rebind, reset, and which stores can take a change. No rule or state of the bindings is in the module: `UserBindings`, `Directory` and `BindingList` stay in the package, so saved keys work when the module is not loaded. The module is not loaded by default.
+
+**Order:** 0.21.0 (#1535, with the built-in page); module names; PR 2b-2 (lane settings-services); the menu rows; the module with saving (from lane save-shortcuts), which deletes the built-in page, its resident link and the page's service operations. Nothing after 0.21.0 needs a flash.
+
+**Owners:** the design-system session builds the DIGIKIT root; the shortcuts session builds the declaration, the packer, the registry, the move of the three users and the module.
