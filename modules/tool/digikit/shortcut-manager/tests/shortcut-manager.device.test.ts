@@ -7,7 +7,7 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
-import { decodeSettings, settingsMap, settingsRecord } from '@digi/regression/runtime/project-kit.ts';
+import { decodeSettings, idHash, settingsMap, settingsRecord } from '@digi/regression/runtime/project-kit.ts';
 import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
@@ -35,17 +35,16 @@ async function boot(h: CardRig): Promise<TestRuntime> {
   return rt;
 }
 
-/** The saved changes of the fixture's bindings in the settings record, as hex, or null while there are none. */
+/** The saved form of the fixture's bindings (`saved_bindings.rs`): version 1 alone, or with the one entry "`hint` has TRK + LEFT" (10 bytes, the action, a key source, state 0, keys 16 and 13). */
+const NO_ENTRY = '01';
+const hintHash = (idHash('hint') >>> 0).toString(16).padStart(8, '0');
+const RECORDED = `${NO_ENTRY}0a${hintHash}01000010000d`;
+
+/** The saved changes of the fixture's bindings in the settings record, as hex, or null when it has none. A read that fails is an error, not a value. */
 async function savedKeys(h: CardRig, rt: TestRuntime): Promise<string | null> {
-  let rec;
-  try {
-    rec = await h.usb(rt, settingsRecord);
-  } catch {
-    return null;
-  }
-  const map = settingsMap(decodeSettings(rec.raw));
-  const key = Object.keys(map).find((k) => k.includes('~b/') && k.includes(ACTIONS));
-  return key ? map[key]! : null;
+  const record = decodeSettings((await h.usb(rt, settingsRecord)).raw);
+  if (!record) throw new Error('the settings record of the device is not a valid record');
+  return settingsMap(record)[`~b/${ACTIONS}`] ?? null;
 }
 
 /** A key whose effect is a new picture of the page. */
@@ -89,8 +88,7 @@ cardRigs('shortcut manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () =
     await pageKey(rt, 'YES', 'the actions of the fixture');
     await pageKey(rt, 'YES', 'the page records keys');
     await pageKey(rt, 'LEFT', 'the page asks where to save', 'TRK');
-    await rt.ui.tap('YES', { until: { state: () => savedKeys(h, rt), done: (v: string | null) => v !== null, ...WITHIN, what: 'the new keys in the settings record' } });
-    const saved = await savedKeys(h, rt);
+    await rt.ui.tap('YES', { until: { state: () => savedKeys(h, rt), done: (v: string | null) => v === RECORDED, ...WITHIN, what: 'the new keys in the settings record' } });
     await closePage(rt, menu);
 
     // the keys survive a restart and fire (that the old ones do not is the assembly test of the binding list)
@@ -101,7 +99,7 @@ cardRigs('shortcut manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () =
     // FUNC+NO on the action gives the module's keys again
     menu = await openPage(rt);
     await pageKey(rt, 'YES', 'the actions of the fixture');
-    await rt.ui.tap('NO', { held: 'FUNC', until: { state: () => savedKeys(h, rt), done: (v: string | null) => v !== saved, ...WITHIN, what: 'the reset in the settings record' } });
+    await rt.ui.tap('NO', { held: 'FUNC', until: { state: () => savedKeys(h, rt), done: (v: string | null) => v === NO_ENTRY, ...WITHIN, what: 'the reset in the settings record' } });
     await closePage(rt, menu);
     events = await ringWatch(rt, h.plan);
     await events.tap(rt.ui, 'YES', 'MOD_LOG', isOn, { held: 'TRK' });
