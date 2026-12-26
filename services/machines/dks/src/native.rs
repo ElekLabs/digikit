@@ -11,6 +11,9 @@ use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::device::machine_tracks;
 use dkrt_svc_machines::machine_list::image_table::{w, DKRT_MF_TAB};
+use dkrt_svc_machines::native_page::machine_type::{
+    Asked, AskedPage, MachineTypeFacet, Read, ReadPage,
+};
 use dkrt_svc_machines::native_page::track_machine::TrackMachine;
 use dkrt_svc_machines::native_page::{
     draw_page, overlay_page, target, turn_page, Bitmap, CCanvas, Canvas, Clipped, Content, Draw,
@@ -35,28 +38,19 @@ pub(crate) unsafe fn word(base: *const u8, off: usize) -> u32 {
     read_volatile(base.add(off) as *const u32)
 }
 
-/// The firmware calls the native pages make: called directly where every device has the function, so a port without one does not build the file; `guard.rs` covers the three that only
-/// some devices have. A host build has no firmware: the calls are no-ops with the neutral answer.
+/// The firmware calls the native pages make, each direct: a function every device has, or one that only the devices of one way of `machine_type` have (`module.toml`
+/// `[[firmware]]`), which only that way calls. A port that lacks one of its functions does not build the file. A host build has no firmware: the calls are no-ops with the
+/// neutral answer.
 #[cfg(target_arch = "m68k")]
 mod fwcall {
-    use crate::guard::call_if_bound;
-
     pub unsafe fn machine_type_slotmap(view: *const u8) -> i32 {
-        call_if_bound(dkfw::machine::current_track_type as usize, -1, || {
-            dkfw::machine::current_track_type(view as *mut u8)
-        })
+        dkfw::machine::current_track_type(view as *mut u8)
     }
     pub unsafe fn sound_index(view: *const u8) -> u32 {
-        call_if_bound(dkfw::page::native_sound_index as usize, 0, || {
-            dkfw::page::native_sound_index(view as *mut u8)
-        })
+        dkfw::page::native_sound_index(view as *mut u8)
     }
     pub unsafe fn library_sound(sounds: *const u8, index: u32) -> *const u8 {
-        call_if_bound(
-            dkfw::page::native_library_sound as usize,
-            core::ptr::null(),
-            || dkfw::page::native_library_sound(sounds as *mut u8, index) as *const u8,
-        )
+        dkfw::page::native_library_sound(sounds as *mut u8, index) as *const u8
     }
     pub unsafe fn track_sound(sounds: *const u8, track: u32) -> *const u8 {
         dkfw::page::native_track_sound(sounds as *mut u8, track) as *const u8
@@ -183,25 +177,61 @@ pub(crate) unsafe fn is_source_page(view: *const u8) -> bool {
     key == 0 || word(word(view, 0) as *const u8, VT_KEY) as usize == key
 }
 
-/// The machine of the selected sound of the view, its type as the image's `mf_native_type` gave it. A device whose type reader is hooked (the image gives the copy of the stock
-/// reader, `READER_REAL`) takes the sound of the browser or the track and reads its type with that copy; the other asks the firmware's track type function. A sound of the
-/// browser has no track and its type is taken as it is; a track's sound is judged by its track (`TrackMachine::of`).
+/// The firmware's side of both ways of `machine_type`: the view, and the copy of the stock type reader where the image has one (0: none).
+struct FwPage {
+    view: *const u8,
+    reader: u32,
+}
+impl FwPage {
+    unsafe fn view_track(&self) -> u32 {
+        crate::fw::view_track(word(self.view, VIEW_TRACK_REF) as usize)
+    }
+    /// The type of `sound`, read with the copy of the stock reader.
+    unsafe fn read_type(&self, sound: *const u8) -> i32 {
+        let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(self.reader);
+        read(sound) as i32
+    }
+}
+// SAFETY (both impls): made by `track_machine` alone, from the machine page's view the firmware passed to a hook
+impl AskedPage for FwPage {
+    fn selected_type(&self) -> i32 {
+        unsafe { fwcall::machine_type_slotmap(self.view) }
+    }
+    fn track(&self) -> u32 {
+        unsafe { self.view_track() }
+    }
+}
+impl ReadPage for FwPage {
+    fn sound_index(&self) -> u32 {
+        unsafe { fwcall::sound_index(self.view) }
+    }
+    fn browser_type(&self, index: u32) -> i32 {
+        unsafe {
+            let sounds = word(self.view, VIEW_LIBRARY) as *const u8;
+            self.read_type(fwcall::library_sound(sounds, index))
+        }
+    }
+    fn track(&self) -> u32 {
+        unsafe { self.view_track() }
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe {
+            let sounds = word(self.view, VIEW_SOUNDS) as *const u8;
+            self.read_type(fwcall::track_sound(sounds, track))
+        }
+    }
+}
+
+/// The machine of the selected sound of the view (`machine_type`). A device whose type reader is hooked (the image gives the copy of the stock reader, `READER_REAL`) reads
+/// the sound; the other asks the firmware.
 pub(crate) unsafe fn track_machine(view: *const u8) -> TrackMachine {
-    let view_track = || crate::fw::view_track(word(view, VIEW_TRACK_REF) as usize);
     let reader = read_volatile((addr_of!(DKRT_MF_TAB) as *const u32).add(w::READER_REAL));
+    let page = FwPage { view, reader };
     if reader == 0 {
-        let ty = fwcall::machine_type_slotmap(view);
-        return TrackMachine::of(&ImportCore, view_track(), ty);
+        Asked(page).machine(&ImportCore)
+    } else {
+        Read(page).machine(&ImportCore)
     }
-    let read: unsafe extern "C" fn(*const u8) -> u32 = dkrt_abi::dev_fn!(reader);
-    let index = fwcall::sound_index(view);
-    if index < 0x80 {
-        let sound = fwcall::library_sound(word(view, VIEW_LIBRARY) as *const u8, index);
-        return TrackMachine::Usable(read(sound) as i32);
-    }
-    let track = view_track();
-    let sound = fwcall::track_sound(word(view, VIEW_SOUNDS) as *const u8, track);
-    TrackMachine::of(&ImportCore, track, read(sound) as i32)
 }
 
 /// The type the view's pages go by (`track_machine`): -1 where the track is barred.
