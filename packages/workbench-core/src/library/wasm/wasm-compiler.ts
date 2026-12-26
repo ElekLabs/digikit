@@ -1,11 +1,13 @@
 // `ModuleCompiler` on the WebAssembly toolchain, for the desktop app and the site: the build runs in a worker the app's `WorkerFactory` makes
-// (kind `compile`), from files its `WasmSource` gives (`gcc-wasm/*.wasm`, `gcc-wasm/inputs.bin`, `patchkit.wasm`). One worker serves every compile, one at a
-// time (a build takes about one gigabyte in a browser); a worker that fails is dropped and the next compile starts a new one.
+// (kind `compile`), from files its `WasmSource` gives (`gcc-wasm/*.wasm`, `gcc-wasm/inputs.bin`, `patchkit.wasm`). Up to `maxWorkers` workers compile at
+// the same time, one compile each (a build takes about one gigabyte in a browser), and one is kept when they are done; a worker that fails is dropped and
+// a later compile starts a new one.
 import { sha256Hex } from '../../runtime/local-inputs.ts';
 import { wasmModule, type WasmSource } from '../../wasm-source.ts';
 import type { WorkerFactory, WorkerPort } from '../../workers.ts';
 import { CompileError, type CompileResult, type ModuleCompiler } from '../module-compiler.ts';
 import type { CompileReply, CompileRequest } from './compile-protocol.ts';
+import { SessionPool } from './session-pool.ts';
 import type { ToolName } from './tools.ts';
 
 /** Which toolchain the files are: `version` and `sha256` of the release asset (`dist/gcc-wasm/toolchain.json`, `tools/patchkit/gcc-wasm.lock.json`). */
@@ -25,6 +27,13 @@ export interface WasmCompilerDeps {
   wasm: WasmSource;
   /** How long the worker may take to start (it loads the tools) and to answer one compile before the compile fails with an error and the worker is dropped. */
   limits?: Partial<CompileLimits>;
+  /** How many workers compile at the same time (default 1; an app with the memory for more passes `defaultMaxWorkers`). */
+  maxWorkers?: number;
+}
+
+/** Half of the processors, at least 1 and at most 4; 1 when their number is not known. */
+export function defaultMaxWorkers(concurrency: number | undefined): number {
+  return concurrency ? Math.max(1, Math.min(4, Math.floor(concurrency / 2))) : 1;
 }
 
 export interface CompileLimits {
@@ -51,14 +60,26 @@ function within<T>(work: Promise<T>, ms: number, what: string, onTimeout: () => 
 
 interface Pending {
   resolve: (r: CompileResult) => void;
-  reject: (e: Error) => void;
+  reject: (e: unknown) => void;
+}
+
+/** What every worker gets at its start. */
+async function initRequest(wasm: WasmSource): Promise<CompileRequest> {
+  return {
+    type: 'init',
+    tools: Object.fromEntries(
+      await Promise.all(TOOLS.map(async (t) => [t, await wasmModule(wasm, toolFile(t))] as const)),
+    ) as Record<ToolName, WebAssembly.Module>,
+    patchkit: await wasmModule(wasm, 'patchkit.wasm'),
+    inputs: new Uint8Array(await wasm.bytes(INPUTS_FILE)),
+  };
 }
 
 /** A started worker: the tools are loaded in it. */
 class Session {
   readonly #pending = new Map<number, Pending>();
   #next = 1;
-  #onClosed: (e: Error) => void = () => {};
+  #onEnded: (session: Session) => void = () => {};
 
   readonly worker: WorkerPort;
   private constructor(worker: WorkerPort) {
@@ -66,18 +87,14 @@ class Session {
   }
 
   /** Starts a worker and waits until it has the tools. */
-  static async start(deps: WasmCompilerDeps, onClosed: (e: Error) => void): Promise<Session> {
-    const request: CompileRequest = {
-      type: 'init',
-      tools: Object.fromEntries(
-        await Promise.all(TOOLS.map(async (t) => [t, await wasmModule(deps.wasm, toolFile(t))] as const)),
-      ) as Record<ToolName, WebAssembly.Module>,
-      patchkit: await wasmModule(deps.wasm, 'patchkit.wasm'),
-      inputs: new Uint8Array(await deps.wasm.bytes(INPUTS_FILE)),
-    };
+  static async start(
+    deps: WasmCompilerDeps,
+    request: CompileRequest,
+    onEnded: (session: Session) => void,
+  ): Promise<Session> {
     const worker = deps.workers.create('compile');
     const session = new Session(worker);
-    session.#onClosed = onClosed;
+    session.#onEnded = onEnded;
     const startMs = { ...DEFAULT_LIMITS, ...deps.limits }.startMs;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -105,7 +122,7 @@ class Session {
       };
       worker.postMessage(request);
     });
-    worker.onerror = ({ message }) => session.#close(new Error(`The module compiler stopped: ${message}`));
+    worker.onerror = ({ message }) => session.end(new Error(`The module compiler stopped: ${message}`));
     return session;
   }
 
@@ -119,11 +136,11 @@ class Session {
     else p.reject(reply.compile ? new CompileError(reply.error) : new Error(reply.error));
   }
 
-  #close(e: Error): void {
+  end(why: unknown): void {
     this.worker.terminate();
-    for (const p of this.#pending.values()) p.reject(e);
+    for (const p of this.#pending.values()) p.reject(why);
     this.#pending.clear();
-    this.#onClosed(e);
+    this.#onEnded(this);
   }
 
   compile(dkmod: Uint8Array, device: string): Promise<CompileResult> {
@@ -138,45 +155,41 @@ class Session {
 export class WasmModuleCompiler implements ModuleCompiler {
   readonly toolchainId: string;
   readonly #deps: WasmCompilerDeps;
-  #session: Promise<Session> | undefined;
-  #turn: Promise<unknown> = Promise.resolve();
+  readonly #pool: SessionPool<Session>;
+  #init: Promise<CompileRequest> | undefined;
 
   constructor(deps: WasmCompilerDeps) {
     this.#deps = deps;
     this.toolchainId = `gcc-wasm-${deps.pin.version}-${deps.pin.sha256}`;
+    this.#pool = new SessionPool(deps.maxWorkers ?? 1, async (onEnded) =>
+      Session.start(deps, await this.#initRequest(), onEnded),
+    );
   }
 
-  #started(): Promise<Session> {
-    if (!this.#session) {
-      const session = Session.start(this.#deps, () => (this.#session = undefined));
-      this.#session = session;
-      session.catch(() => {
-        if (this.#session === session) this.#session = undefined; // the next compile starts again
-      });
-    }
-    return this.#session;
-  }
-
-  compile(dkmod: Uint8Array, device: string): Promise<CompileResult> {
-    const { compileMs } = { ...DEFAULT_LIMITS, ...this.#deps.limits };
-    const run = this.#turn.then(async () => {
-      const session = await this.#started();
-      return within(
-        session.compile(dkmod, device),
-        compileMs,
-        `The module compiler (${device})`,
-        () => void this.close(),
-      );
+  /** Loaded once for all workers; a failed load is tried again. */
+  #initRequest(): Promise<CompileRequest> {
+    this.#init ??= initRequest(this.#deps.wasm).catch((e) => {
+      this.#init = undefined;
+      throw e;
     });
-    this.#turn = run.catch(() => {});
-    return run;
+    return this.#init;
   }
 
-  /** Ends the worker (the next compile starts a new one). */
-  async close(): Promise<void> {
-    const session = this.#session;
-    this.#session = undefined;
-    (await session?.catch(() => undefined))?.worker.terminate();
+  compile(dkmod: Uint8Array, device: string, signal?: AbortSignal): Promise<CompileResult> {
+    const { compileMs } = { ...DEFAULT_LIMITS, ...this.#deps.limits };
+    const what = `The module compiler (${device})`;
+    return this.#pool.run(
+      (session) =>
+        within(session.compile(dkmod, device), compileMs, what, () =>
+          session.end(new Error(`${what} did not answer in time`)),
+        ),
+      signal,
+    );
+  }
+
+  /** Ends the workers (the next compile starts a new one). */
+  close(): Promise<void> {
+    return this.#pool.close();
   }
 }
 

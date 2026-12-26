@@ -64,7 +64,7 @@ export interface Library {
    * The `.dkm` of an entry for the target's device: a built file as it is; a package or folder compiled by the compiler (from the build cache when the same
    * package was built for this device, runtime, SDK and toolchain before). Throws `CompileError` with the toolchain's log when it does not build.
    */
-  compile(entry: LibraryEntry, target: LibraryTarget, note?: Note): Promise<LibraryModule>;
+  compile(entry: LibraryEntry, target: LibraryTarget, note?: Note, signal?: AbortSignal): Promise<LibraryModule>;
   /** The size of the `.dkm` of the last build of a module for the device (the cached build), or undefined until it was compiled. */
   compiledSize(device: string, id: string): Promise<number | undefined>;
   /** Keeps a `.dkm` or a `.dkmod` the user adds; throws a readable error for another file. */
@@ -117,6 +117,7 @@ export function createLibrary({
     hash: string,
     target: LibraryTarget,
     compiler: ModuleCompiler,
+    signal?: AbortSignal,
   ): Promise<{ dkm: Uint8Array; addrmap?: string }> {
     const parts = {
       dkmodHash: hash,
@@ -127,7 +128,7 @@ export function createLibrary({
     };
     const have = await cache.get(parts);
     if (have) return have;
-    const { dkm, addrmap } = await compiler.compile(bytes, target.device);
+    const { dkm, addrmap } = await compiler.compile(bytes, target.device, signal);
     const built = { dkm, ...(addrmap !== undefined ? { addrmap } : {}) };
     await cache.put(parts, built);
     return built;
@@ -247,7 +248,7 @@ export function createLibrary({
       }));
     },
 
-    async compile(entry, target, note) {
+    async compile(entry, target, note, signal) {
       if (entry.module) return entry.module;
       const toolchain = await compiler?.(note);
       if (!toolchain) throw new CompileError('the module compiler is not available in this app');
@@ -259,7 +260,7 @@ export function createLibrary({
               entry.id,
             )
           : await source.read(target.device, entry.path);
-      const built = await build(bytes, await sha256Hex(bytes), target, toolchain);
+      const built = await build(bytes, await sha256Hex(bytes), target, toolchain, signal);
       const module = await libraryModule(headers, built.dkm, needsOf);
       if (!module) throw new CompileError(`the compiler produced no .dkm file for ${entry.id}`);
       await blobs.put(SIZE_KEY(target.device, entry.id), new TextEncoder().encode(String(module.file_size)));
