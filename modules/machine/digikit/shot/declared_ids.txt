@@ -1,0 +1,7 @@
+# The ids of this module's declaration tables. Saved projects name a value by its id: add new ids, never remove, rename or reorder one.
+machine shot
+parameter shot smp
+parameter shot start
+parameter shot end
+parameter shot play
+parameter shot pitch

@@ -1,7 +1,7 @@
 //! `Build::declare`: the collection of a module that declares its machines in tables, filled from the entries the core gives (`CoreApi::declared_*`) as the builder calls
 //! fill it, so that both reach the rows by one lowering. The system package read and checked the tables: no module memory is read and no device fact.
 //!
-//! The order of the table is the order of the DSP words. Each machine gets its knob page, made from its parameters: the page's name and tab are the machine's two labels, or the
+//! The order of the table is the order of the DSP words. Each machine with parameters gets its knob page, made from them: the page's name and tab are the machine's two labels, or the
 //! texts of its entry in the page table with no `draw`. Its
 //! canvas pages follow in table order, and each encoder of a page holds what the entry of that encoder says.
 use super::*;
@@ -49,10 +49,8 @@ impl Build {
                 break;
             };
             (self.machines[m].name, self.machines[m].short) = (machine.label, machine.short_label);
-            let Some(page) = self.push_page(m) else {
-                break;
-            };
-            (self.pages[page].name, self.pages[page].short) = (machine.label, machine.short_label);
+            // the knob page is made with the first parameter: a machine without one has none, as with the builder calls
+            let mut knobs = None;
 
             // where each entry of the parameter table went in the collection
             let mut at = [NONE; MAX_PA];
@@ -63,7 +61,15 @@ impl Build {
                 if parameter.unit_kind != unit_kind::MACHINE || parameter.unit != index {
                     continue;
                 }
-                let Some(p) = self.push_param(page) else {
+                if knobs.is_none() {
+                    let Some(page) = self.push_page(m) else {
+                        break;
+                    };
+                    (self.pages[page].name, self.pages[page].short) =
+                        (machine.label, machine.short_label);
+                    knobs = Some(page);
+                }
+                let Some(p) = knobs.and_then(|page| self.push_param(page)) else {
                     break;
                 };
                 *at.get_mut(i as usize).ok_or(E_FORMAT)? = p as u8;
@@ -76,7 +82,6 @@ impl Build {
                 }
             }
             // the pages of this machine: the canvas pages, and the texts of the knob page (no `draw`). An encoder's parameter is found through `at`
-            let knobs = page;
             for i in 0..u32::from(counts.pages) {
                 if core.declared_page(owner, i, &mut def) != OK {
                     return Err(E_FORMAT);
@@ -85,8 +90,10 @@ impl Build {
                     continue;
                 }
                 if def.draw == 0 {
-                    (self.pages[knobs].name, self.pages[knobs].short) =
-                        (def.label, def.short_label);
+                    if let Some(knobs) = knobs {
+                        (self.pages[knobs].name, self.pages[knobs].short) =
+                            (def.label, def.short_label);
+                    }
                     continue;
                 }
                 let Some(page) = self.push_page(m) else {

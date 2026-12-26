@@ -1,6 +1,6 @@
 //! The contract of every module with a machine table on `machines`, over its packed file (docs/design/parameter-table.md section 5): on each device it targets the entries
 //! decode as the system package gives them and carry the ids of the committed list; each knob has its row, range, default and page place and is an LFO destination; the
-//! machine is listed once under its label; a second load changes nothing, a refused load leaves nothing, an unload gives everything back and a reload keeps the number. The
+//! machines are listed once under their labels; a second load changes nothing, a refused load leaves nothing, an unload gives everything back and a reload keeps the number. The
 //! modules are found by convention (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tools/nx/cargo.mjs`, `ARTIFACT_TESTS`): it
 //! reads `dist/`.
 mod fixture;
@@ -26,6 +26,10 @@ use dkrt_test_support::{DeclaredFake, Provided};
 pub use fixture::file::*;
 use fixture::*;
 
+/// The free voice rows of the fixture's image; the fixture image of a device has more.
+const VOICE_ROWS: usize = 4;
+/// `DK_ROLE_TUNE`.
+const ROLE_TUNE: u32 = 1;
 /// The mark of a knob word that names a parameter record.
 const KNOB_PARAM: u32 = 0x8000_0000;
 /// The word of the fader template that says which LFOs may move a knob (finding 237).
@@ -57,20 +61,32 @@ fn from_file_changed(i: &mut Init) {
     i.core.declared.borrow_mut().insert(owner, declared);
 }
 
-/// The parameters of the one machine, in table order.
+/// The parameters of the machines in the order of their records: machine by machine, each in table order.
 fn knobs() -> Vec<DeclaredParameter> {
-    DECLARED.with_borrow(|d| {
+    let mut knobs: Vec<DeclaredParameter> = DECLARED.with_borrow(|d| {
         d.parameters
             .iter()
             .filter(|p| p.unit_kind == unit_kind::MACHINE)
             .copied()
             .collect()
-    })
+    });
+    knobs.sort_by_key(|p| p.unit);
+    knobs
 }
 
-/// The header table of the module: the key of module A and the rows its tables take.
+fn machine_count() -> usize {
+    DECLARED.with_borrow(|d| d.machines.len())
+}
+
+/// The header table of the module: a key for each machine (the first that of module A) and the rows its tables take.
 fn keys_declared() -> dkrt_abi::keys::KeysCopy {
     let mut keys = keys_a();
+    for i in 1..machine_count() {
+        keys.add_key(SERVICE_MACHINE, KIND_MACHINE, KEY_A + ((i as u32) << 8))
+            .expect("a key");
+    }
+    keys.machine_rows = machine_count() as _;
+    keys.page_rows = machine_count() as _;
     keys.param_rows = knobs().len() as _;
     keys
 }
@@ -82,7 +98,8 @@ fn module_of(keys: fn() -> dkrt_abi::keys::KeysCopy, init: fn(&mut Init), salt: 
         groups: &[],
         init,
         dsp: Dsp {
-            voices: 1,
+            // a voice for each machine key, as far as the fixture's image has free voice rows
+            voices: machine_count().min(VOICE_ROWS) as _,
             salt,
             ..Dsp::default()
         },
@@ -107,9 +124,24 @@ fn bodies(section: &[u8], of: u32, kind: u32, len: u32) -> Vec<Vec<u8>> {
     out
 }
 
+/// What the loads of A and of its changed declaration leave equal when no machine has a knob: the two write no knob row.
+const KNOBLESS_SAME: &[(&str, &str)] = &[
+    ("settings", "a load writes no setting"),
+    (
+        "state",
+        "a_changed has the keys of a: the same rows, owners and type ids",
+    ),
+    (
+        "memory",
+        "a module with no knob writes no word of its own to the firmware's memory",
+    ),
+];
+
 /// Each knob has its row, range, default, page place and LFO word, and the machine is listed once under its label.
 fn each_knob_has_its_row(device: u32, what: &str) {
-    let f = fixture(device);
+    let mut f = fixture(device);
+    // in the fixture, so that the settle before the load numbers a machine for each of its keys
+    f.a = module_of(keys_declared, from_file, 1);
     let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
     // SAFETY: the image's `rows_info`
     let info = |word| unsafe { iw(dkrt_svc_rows::rows_info(&l.core), word) };
@@ -117,7 +149,7 @@ fn each_knob_has_its_row(device: u32, what: &str) {
     // SAFETY: a word of the fake's memory
     unsafe { l.core.wr(fader + 4 * 9, LFO_WORD) };
     let section = l
-        .load_staged(0, &module_of(keys_declared, from_file, 1))
+        .load_staged(0, &f.a)
         .unwrap_or_else(|e| panic!("{what}: status {e}"));
     let params = bodies(&section, SERVICE_PARAM, KIND_PARAM_V2, LEN_PARAM_V2);
     let machines = bodies(&section, SERVICE_MACHINE, KIND_MACHINE, LEN_MACHINE);
@@ -125,11 +157,18 @@ fn each_knob_has_its_row(device: u32, what: &str) {
     let declared = knobs();
     assert_eq!(params.len(), declared.len(), "{what}: a row for each knob");
 
-    assert_eq!(machines.len(), 1, "{what}: one machine");
-    let machine = DECLARED.with_borrow(|d| d.machines[0]);
-    assert_eq!(text(&machines[0][52..76]), text(&machine.label), "{what}");
+    let count = machine_count();
+    assert_eq!(machines.len(), count, "{what}: the machines");
+    for (m, record) in machines.iter().enumerate() {
+        let machine = DECLARED.with_borrow(|d| d.machines[m]);
+        assert_eq!(text(&record[52..76]), text(&machine.label), "{what}");
+    }
     let mut ids = [0u8; 8];
-    assert_eq!(types_of(&l.core, &reg().types, 1, &mut ids), 1, "{what}");
+    assert_eq!(
+        types_of(&l.core, &reg().types, 1, &mut ids),
+        count,
+        "{what}"
+    );
 
     let owners = reg().params.consumers::<_, { limits::PARAM_ROWS }>(&l.core);
     let rows: Vec<u32> = (0..owners.len())
@@ -138,9 +177,20 @@ fn each_knob_has_its_row(device: u32, what: &str) {
         .collect();
     assert_eq!(rows.len(), declared.len(), "{what}: the parameter rows");
 
+    // how many knobs of the machine before this one took a place of the device's list
+    let (mut unit, mut placed) = (0, 0);
     for (i, ((record, knob), row)) in params.iter().zip(&declared).zip(&rows).enumerate() {
         let what = format!("{what}: knob {i}");
-        let range = (knob.min as u32, knob.max as u32, knob.def as u32);
+        if knob.unit != unit {
+            (unit, placed) = (knob.unit, 0);
+        }
+        // a tune knob on a device without page rows is the stock TUNE knob (knob A): its range is that row's
+        let tune = u32::from(knob.role) == ROLE_TUNE && pages.is_empty();
+        let range = if tune {
+            (be(record, 12), be(record, 16), knob.def as u32)
+        } else {
+            (knob.min as u32, knob.max as u32, knob.def as u32)
+        };
         assert_eq!(
             (be(record, 12), be(record, 16), be(record, 20)),
             range,
@@ -158,12 +208,17 @@ fn each_knob_has_its_row(device: u32, what: &str) {
             "{what}: the LFOs"
         );
 
-        let position = info(w::P_SLOTS + i);
+        let position = if tune {
+            0
+        } else {
+            placed += 1;
+            info(w::P_SLOTS + placed - 1)
+        };
         assert_eq!(be(record, 8), info(w::SLOT_BASE) + position, "{what}");
         // a device with page rows keeps the knobs in the page record, another in the machine record
-        let (body, first) = match pages.first() {
+        let (body, first) = match pages.get(unit as usize) {
             Some(page) => (page, 4),
-            None => (&machines[0], 20),
+            None => (&machines[unit as usize], 20),
         };
         assert_eq!(
             be(body, first + 4 * position as usize),
@@ -194,12 +249,6 @@ fn every_module_with_a_machine_table_fulfils_the_contract_of_a_machine() {
     let modules = modules_declaring("machine");
     assert!(!modules.is_empty(), "test/machine-minimal has a table");
     for found in &modules {
-        assert_eq!(
-            found.ids.len(),
-            1,
-            "{}: a keys table of more machines is not written yet",
-            found.leaf
-        );
         for device in &found.devices {
             let what = format!("{} on {device}", found.leaf);
             let profile = ALL
@@ -210,11 +259,19 @@ fn every_module_with_a_machine_table_fulfils_the_contract_of_a_machine() {
 
             let _g = locked();
             each_knob_has_its_row(profile.id, &what);
+            if machine_count() > 1 {
+                // the lifecycle cases load other modules beside this one, and the fixture's image has no voice rows for both; what they prove is the service's, not the
+                // module's, so the modules of one machine give it
+                continue;
+            }
             let mut f = fixture(profile.id);
             // the module in the place of the suite's example: `a2` is the same declaration with other content, `bad` has no row for its machine
             f.a = module_of(keys_declared, from_file, 1);
             f.a2 = module_of(keys_declared, from_file_changed, 2);
             f.bad = module_of(keys_none, from_file, 1);
+            if knobs().is_empty() {
+                f.salt_same = KNOBLESS_SAME;
+            }
             leaves_no_residue::<Provided<MachinesRecipe>>(&f);
             a_refused_commit_leaves_nothing::<Provided<MachinesRecipe>>(&f);
             reload_equivalence::<Provided<MachinesRecipe>>(&f);
