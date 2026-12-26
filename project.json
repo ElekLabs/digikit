@@ -169,6 +169,8 @@
         "{workspaceRoot}/packages/emulator/boot/snapshot-golden.txt",
         "{workspaceRoot}/packages/emulator/control/src/**/*.rs",
         "{workspaceRoot}/packages/emulator/boot/src/**/*.rs",
+        "{workspaceRoot}/packages/dksharc/src/dko.rs",
+        "{workspaceRoot}/packages/dksharc/src/dko_names.rs",
         { "externalDependencies": [] }
       ],
       "outputs": [],

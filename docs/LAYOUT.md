@@ -110,7 +110,8 @@ Use the owner table to find code.
 The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
 them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`source_sha256`, the key that names the build of an object; flags).
 The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
-it is build output like the object, ignored by git (`.gitignore`). The key comes from, in this order: the hash a builder computes from the sources now
+it is build output like the object, ignored by git (`.gitignore`). Every key covers the object format's `GENERATION`
+(`packages/dksharc/src/dko.rs`), so a change of the stored bytes gives new keys. The key comes from, in this order: the hash a builder computes from the sources now
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
 can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
 sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar

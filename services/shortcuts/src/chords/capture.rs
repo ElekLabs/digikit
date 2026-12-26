@@ -11,6 +11,7 @@
 use crate::key_pair::KeyPair;
 use crate::key_range::KeyRange;
 use crate::page::TopPage;
+use dkrt_abi::binding::TargetId;
 use dkrt_sdk::keys::NO;
 
 /// Where a capture stands.
@@ -27,11 +28,12 @@ pub enum CapturePhase {
     Cancelled = 3,
 }
 
-/// The action a capture is for: the module that declares it and the hash of its id.
+/// The action a capture is for: the module that declares it, the load of its file and the action.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CaptureTarget {
     pub owner: u8,
-    pub action: u32,
+    pub generation: u16,
+    pub target: TargetId,
     /// The binding of the action is a key group: the press is the device's group that has the key.
     pub group: bool,
 }
@@ -39,9 +41,7 @@ pub struct CaptureTarget {
 /// The state of one capture. All-zero bytes are `Idle`.
 pub struct Capture {
     phase: CapturePhase,
-    target_owner: u8,
-    target_group: bool,
-    target_action: u32,
+    action: CaptureTarget,
     /// The page the capture was started on: the module that owns it and the hash of its id.
     page_owner: u8,
     page_scope: u32,
@@ -54,9 +54,12 @@ impl Capture {
     pub const fn new() -> Capture {
         Capture {
             phase: CapturePhase::Idle,
-            target_owner: 0,
-            target_group: false,
-            target_action: 0,
+            action: CaptureTarget {
+                owner: 0,
+                generation: 0,
+                target: TargetId::new(0, 0),
+                group: false,
+            },
             page_owner: 0,
             page_scope: 0,
             hold: 0,
@@ -75,9 +78,7 @@ impl Capture {
         self.phase = CapturePhase::Waiting;
         self.page_owner = page.owner();
         self.page_scope = page.scope();
-        self.target_owner = target.owner;
-        self.target_action = target.action;
-        self.target_group = target.group;
+        self.action = target;
     }
 
     /// End the capture and forget its result: idle again. Repeating it changes nothing.
@@ -96,13 +97,6 @@ impl Capture {
         self.page_owner == page.owner() && self.page_scope == page.scope()
     }
 
-    /// The capture's module unloads: its target is gone, so is the capture.
-    pub fn forget_owner(&mut self, owner: u8) {
-        if self.phase != CapturePhase::Idle && self.target_owner == owner {
-            self.cancel();
-        }
-    }
-
     pub fn phase(&self) -> CapturePhase {
         self.phase
     }
@@ -114,11 +108,7 @@ impl Capture {
 
     /// The action the capture is for; `None` when idle.
     pub fn target(&self) -> Option<CaptureTarget> {
-        (self.phase != CapturePhase::Idle).then_some(CaptureTarget {
-            owner: self.target_owner,
-            action: self.target_action,
-            group: self.target_group,
-        })
+        (self.phase != CapturePhase::Idle).then_some(self.action)
     }
 
     /// The chord that was completed; `None` unless the capture is `Captured`.
@@ -145,7 +135,7 @@ impl Capture {
         if self.hold == key8 {
             return;
         }
-        let press = if self.target_group {
+        let press = if self.action.group {
             match group_of(key) {
                 Some(group) => group,
                 None => return,

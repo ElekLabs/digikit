@@ -18,7 +18,14 @@ export const [A, B] = runtimeDeviceIds as [string, string];
 /** A .dkm file with a header; `headers` decodes it to a module with the header table of this runtime (unless `table` is false) that hard-needs the services `needs` and provides keys of `recordKind`. */
 export function dkm(
   name: string,
-  opts: { table?: boolean; needs?: string[]; salt?: number; recordKind?: keyof typeof RECORD_KIND } = {},
+  opts: {
+    table?: boolean;
+    needs?: string[];
+    salt?: number;
+    recordKind?: keyof typeof RECORD_KIND;
+    /** The runtime word: the runtime version the file was built for; 0 (none) by default. */
+    runtime?: number;
+  } = {},
 ): Uint8Array {
   const needs = opts.needs ?? [];
   const withTable = opts.table !== false;
@@ -32,6 +39,7 @@ export function dkm(
   f[0x70] = opts.salt ?? 0;
   headers.add(f, {
     version: 0x000102,
+    runtime: opts.runtime ?? 0,
     group: opts.recordKind ? groups[opts.recordKind as keyof typeof groups] : 'Tools',
     table: withTable
       ? {

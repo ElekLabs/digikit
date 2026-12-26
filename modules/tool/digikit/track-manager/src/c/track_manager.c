@@ -4,7 +4,7 @@
 #include <dk/core/module.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 #include <dk/platform/ui.h>
 
 #include "hint_view.h"
@@ -45,12 +45,15 @@ const dk_action_def dk_module_actions[] = {
      .on = hint_view_show,
      .off = hint_view_hide},
 };
-const uint32_t dk_module_actions_count = 1;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "hint", .hold = DK_KEY_TRK, .press = DK_KEY_YES},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "hint",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_YES}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
 /* The runtime closes the module's views when it unloads. */
 static void fini(dk_module_ctx *ctx)

@@ -23,7 +23,7 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
 | Pool | Label | Limit DT2 / DN2 / Syntakt | How the packer knows what a module takes |
 | --- | --- | --- | --- |
 | `samples.clients` | `SMPL` | 2 / 2 / 4 | 1 when its DSP part has a sample track table, or, on a device with a sample store, it imports `dk_sample_pool_open` |
-| `shortcuts.bindings` | `KEYS` | 16 / 16 / 16 | the rows of `dk_module_key_bindings` |
+| `shortcuts.bindings` | `KEYS` | 16 / 16 / 16 | the rows of `dk_module_bindings` with a key source |
 | `shortcuts.actions` | `ACT` | 32 / 32 / 32 | the rows of `dk_module_actions` |
 
 - The packer already reads the DSP part and both tables, so a module author writes nothing.

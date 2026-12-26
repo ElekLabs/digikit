@@ -214,6 +214,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
                 section: Some(".text".into()),
                 value: 0,
                 global: true,
+                size: 0,
             }],
             relocs: vec![],
         };
@@ -392,6 +393,7 @@ mod tests {
             section: Some(sec.into()),
             value: 0,
             global: true,
+            size: 0,
         };
         let mut obj = Dko {
             format: crate::dko::FORMAT,

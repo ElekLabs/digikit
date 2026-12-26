@@ -220,6 +220,49 @@ pub mod shims {
         REAL_CORE.info(name_hash)
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_bindings_revision() -> u32 {
+        REAL_CORE.bindings_revision()
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_bindings(
+        kind: u32,
+        from: u32,
+        out: *mut dkrt_abi::binding::BindingRow,
+        cap: u32,
+    ) -> i32 {
+        match REAL_CORE.bindings(
+            kind as u8,
+            from,
+            core::slice::from_raw_parts_mut(out, cap as usize),
+        ) {
+            Ok(n) => n as i32,
+            Err(status) => status,
+        }
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_action(
+        module: u32,
+        item: u32,
+        out: *mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        REAL_CORE.action(dkrt_abi::binding::TargetId::new(module, item), &mut *out)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_fire(module: u32, item: u32, index: u32, down: bool) -> i32 {
+        REAL_CORE.fire(dkrt_abi::binding::TargetId::new(module, item), index, down)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_actions(
+        from: u32,
+        out: *mut dkrt_abi::binding::ActionRow,
+        cap: u32,
+    ) -> i32 {
+        match REAL_CORE.actions(from, core::slice::from_raw_parts_mut(out, cap as usize)) {
+            Ok(n) => n as i32,
+            Err(status) => status,
+        }
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_link_set(slot: *const Slot, value: u32) {
         REAL_CORE.link_set(*slot, value)
     }
