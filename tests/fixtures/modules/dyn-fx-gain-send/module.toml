@@ -1,7 +1,7 @@
 [module]
 id = "test/dyn-fx-gain-send"
 version = "0.1.0"
-name = "FX gain send (run time)"
+name = "FX gain send"
 category = "test"
 type = "fx"
 author = "digikit"

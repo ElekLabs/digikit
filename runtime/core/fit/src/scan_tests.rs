@@ -162,6 +162,7 @@ fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
         &Listing {
             needs,
             identity,
+            name: dkheader::DisplayName::new("LFO Shapes 1").unwrap(),
             version: 0x0001_0203,
             hard_needs: Default::default(),
         },
@@ -172,4 +173,5 @@ fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
         (e.version, e.kind, e.category, text(&e.author)),
         (0x0001_0203, module_type::LFO_SHAPE, category::LFO, "tom")
     );
+    assert_eq!(text(&e.name), "LFO Shapes 1");
 }

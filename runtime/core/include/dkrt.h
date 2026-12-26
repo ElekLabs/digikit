@@ -153,6 +153,8 @@
 #define DKRT_SCAN_NEED_UNMET 32
 /* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
 #define DKRT_SCAN_AUTHOR 16
+/* Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time). */
+#define DKRT_SCAN_NAME 20
 /* Bytes of DkrtFitOut.line, with the NUL. */
 #define DKRT_FIT_LINE 24
 /* Bytes of DkrtFitRow.reason, with the NUL. */
@@ -562,7 +564,7 @@ typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -579,6 +581,7 @@ typedef struct DkrtScan {
     uint8_t kind;                                /* SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set */
     uint8_t category;                            /* SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type) */
     uint8_t author[DKRT_SCAN_AUTHOR];            /* the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set */
+    uint8_t name[DKRT_SCAN_NAME];                /* the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set */
     uint8_t pad[2];                              /* 0: the struct is a multiple of 4 bytes */
 } DkrtScan;
 
@@ -771,7 +774,7 @@ _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
 _Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
-_Static_assert(sizeof(DkrtScan) == 220, "DkrtScan size");
+_Static_assert(sizeof(DkrtScan) == 240, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");
 _Static_assert(offsetof(DkrtScan, size) == 68, "DkrtScan.size");
@@ -787,7 +790,8 @@ _Static_assert(offsetof(DkrtScan, version) == 196, "DkrtScan.version");
 _Static_assert(offsetof(DkrtScan, kind) == 200, "DkrtScan.kind");
 _Static_assert(offsetof(DkrtScan, category) == 201, "DkrtScan.category");
 _Static_assert(offsetof(DkrtScan, author) == 202, "DkrtScan.author");
-_Static_assert(offsetof(DkrtScan, pad) == 218, "DkrtScan.pad");
+_Static_assert(offsetof(DkrtScan, name) == 218, "DkrtScan.name");
+_Static_assert(offsetof(DkrtScan, pad) == 238, "DkrtScan.pad");
 _Static_assert(sizeof(DkrtFitRow) == 100, "DkrtFitRow size");
 _Static_assert(offsetof(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
 _Static_assert(offsetof(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");

@@ -440,6 +440,7 @@ pub fn set_scan_listing(e: &mut DkrtScan, l: &Listing) {
     e.kind = l.identity.kind();
     e.category = l.identity.category();
     e.author = *l.identity.author_field();
+    e.name = *l.name.field();
 }
 
 /// A text written into a zero-filled buffer; it keeps the last byte 0 and drops what does not fit.
