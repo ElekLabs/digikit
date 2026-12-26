@@ -520,7 +520,10 @@ fn unused() {
 
 // ---- parameters
 
-const PARAMETER_CASES: [(&str, fn(&ServiceRun), Fault); 6] = [
+/// A case by name, with the fault that it has to see.
+type Faulted = (&'static str, fn(&ServiceRun), Fault);
+
+const PARAMETER_CASES: [Faulted; 6] = [
     (
         "read back",
         what_is_set_is_read_back::<ToyRecipe>,

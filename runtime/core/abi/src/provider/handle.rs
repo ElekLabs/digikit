@@ -517,6 +517,9 @@ impl ProviderHandle {
         !self.parameters.is_null()
     }
     /// `ParameterStore::find`: `None` when the service has no such parameter, or no part.
+    ///
+    /// # Safety
+    /// The handle's tables and instance are those of a loaded service.
     pub unsafe fn parameter_find(&self, id: TargetId) -> Result<Option<Row>, Status> {
         let Some(t) = self.parameters.as_ref() else {
             return Ok(None);
@@ -529,6 +532,9 @@ impl ProviderHandle {
         }
     }
     /// `ParameterStore::id_at`: `None` past the last, or without the part.
+    ///
+    /// # Safety
+    /// The handle's tables and instance are those of a loaded service.
     pub unsafe fn parameter_id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
         let Some(t) = self.parameters.as_ref() else {
             return Ok(None);
@@ -541,6 +547,9 @@ impl ProviderHandle {
         }
     }
     /// `ParameterStore::info`.
+    ///
+    /// # Safety
+    /// The handle's tables and instance are those of a loaded service.
     pub unsafe fn parameter_info(&self, row: Row) -> Result<ParameterInfo, Status> {
         let t = self.parameters.as_ref().ok_or(E_MISSING)?;
         let mut info = ParameterInfo::EMPTY;
@@ -550,6 +559,9 @@ impl ProviderHandle {
         }
     }
     /// `ParameterStore::row_code`.
+    ///
+    /// # Safety
+    /// The handle's tables and instance are those of a loaded service. `core` is the core its functions take.
     pub unsafe fn parameter_row_code(
         &self,
         core: *const c_void,
