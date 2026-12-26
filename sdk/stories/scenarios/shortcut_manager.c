@@ -43,10 +43,10 @@ static shortcut_page story_page;
 static page_lists story_lists;
 
 /* The first `n` steps of a script from the start, over a service that keeps changes in `stores`, and the page drawn. */
-static void play(const dk_canvas *c, uint32_t stores_of, const step *steps, uint32_t step_count,
-                 uint32_t n)
+static void play_over(void (*sample)(void), const dk_canvas *c, uint32_t stores_of,
+                      const step *steps, uint32_t step_count, uint32_t n)
 {
-    fake_sample();
+    sample();
     fake.stores = stores_of;
     shortcut_page_open(&story_page, &fake_effects);
     page_lists_open(&story_lists, 0, &story_page);
@@ -73,6 +73,12 @@ static void play(const dk_canvas *c, uint32_t stores_of, const step *steps, uint
     shortcuts_shown shown;
     shortcuts_fill(&shown, &story_page, &story_lists, &scroll);
     shortcuts_screen_draw(c, &shown.screen);
+}
+
+static void play(const dk_canvas *c, uint32_t stores_of, const step *steps, uint32_t step_count,
+                 uint32_t n)
+{
+    play_over(fake_sample, c, stores_of, steps, step_count, n);
 }
 
 /* ---- browse: the modules, into one with a clash, over its actions ---- */
@@ -282,6 +288,35 @@ static void read_only_1(const dk_canvas *c)
     play(c, 0, read_only_steps, READ_ONLY_STEPS, 4);
 }
 
+/* ---- device: the states that modules/tool/digikit/shortcut-manager/tests/shortcut-manager.device.test.ts waits for, over what its card shows (the fixture test/shortcut-demo).
+   The boxes of their texts are written beside the goldens (DK_STORY_BOXES), for the test to compare the screen with. ---- */
+
+/* open the fixture, record FUNC + `key`, answer the confirm with YES: the question where to save; DOWN; YES */
+#define RECORD_STEPS_OF(name, key)                                                                 \
+    static const step name[] = {TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0),  CHORD(key),             \
+                                ANSWER(1),           TAP2(DK_KEY_DOWN, 0), TAP2(DK_KEY_YES, 0)}
+RECORD_STEPS_OF(device_play_steps, DK_KEY_PLAY);
+RECORD_STEPS_OF(device_tempo_steps, DK_KEY_TEMPO);
+/* the same, kept at once: the row EVERY PROJECT */
+static const step device_every_steps[] = {TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0),
+                                          CHORD(DK_KEY_PLAY), ANSWER(1), TAP2(DK_KEY_YES, 0)};
+
+#define DEVICE_STORY(name, steps, n)                                                               \
+    static void name(const dk_canvas *c)                                                           \
+    {                                                                                              \
+        play_over(fake_fixture, c, KEEPS, steps, sizeof steps / sizeof steps[0], n);               \
+    }
+DEVICE_STORY(device_modules, device_play_steps, 0)
+DEVICE_STORY(device_actions, device_play_steps, 2)
+DEVICE_STORY(device_recording, device_play_steps, 4)
+DEVICE_STORY(device_where_play, device_play_steps, 6)
+DEVICE_STORY(device_kept_play, device_every_steps, 8)
+DEVICE_STORY(device_where_tempo, device_tempo_steps, 6)
+DEVICE_STORY(device_where_this, device_tempo_steps, 8)
+DEVICE_STORY(device_saved_this, device_tempo_steps, 10)
+
+#define DEVICE (DK_STORY_SCREEN | DK_STORY_BOXES)
+
 static const dk_story shortcut_manager_stories[] = {
     {"shortcut-manager-scenario-1-modules", browse_1, 0,
      "scenario, browse, step 1: the page as it opens: one row for each module, its number of actions at the right, the cursor on the first",
@@ -358,6 +393,22 @@ static const dk_story shortcut_manager_stories[] = {
     {"shortcut-manager-scenario-27-not-here", refused_not_here, 0,
      "scenario, refused: every project has the new keys and this one keeps its own",
      DK_STORY_SCREEN},
+    {"shortcut-manager-device-modules", device_modules, 0,
+     "device test: the page as it opens with the fixture", DEVICE},
+    {"shortcut-manager-device-actions", device_actions, 0,
+     "device test: the fixture's actions with their default keys", DEVICE},
+    {"shortcut-manager-device-recording", device_recording, 0,
+     "device test: the page waits for the new keys", DEVICE},
+    {"shortcut-manager-device-where-play", device_where_play, 0,
+     "device test: where to save FUNC+PLAY, EVERY PROJECT", DEVICE},
+    {"shortcut-manager-device-kept-play", device_kept_play, 0,
+     "device test: FUNC+PLAY kept for every project, marked as a stock combination", DEVICE},
+    {"shortcut-manager-device-where-tempo", device_where_tempo, 0,
+     "device test: where to save FUNC+TEMPO, EVERY PROJECT", DEVICE},
+    {"shortcut-manager-device-where-this", device_where_this, 0,
+     "device test: where to save FUNC+TEMPO, THIS PROJECT", DEVICE},
+    {"shortcut-manager-device-saved-this", device_saved_this, 0,
+     "device test: FUNC+TEMPO kept for this project, which has to be saved", DEVICE},
 };
 
 const dk_story *dk_stories_scenarios_shortcut_manager(unsigned *count)
