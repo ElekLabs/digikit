@@ -16,5 +16,5 @@ pub(crate) use device_menu_rows::reset;
 #[cfg(any(test, feature = "package-image"))]
 pub(crate) use device_menu_rows::DeviceMenuRows;
 pub(crate) use device_menu_rows::{admit, publish, withdraw, would_admit};
-pub(crate) use menu_row::{MenuRow, RowFile, TextAt, EXPORT};
+pub(crate) use menu_row::{MenuRow, RowFile, TextAt};
 pub(crate) use menu_row_registry::MenuRowRegistry;

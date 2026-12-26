@@ -4,12 +4,11 @@
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
+use dkheader::{MENU_ROW_EXPORT, MENU_ROW_SYMBOL as SYMBOL};
 use dkrt_sdk::menu_row::{
     MENU_ROW_DEF_ARG, MENU_ROW_DEF_BYTES, MENU_ROW_DEF_OPEN, MENU_ROW_DEF_TEXT,
 };
 
-/// The constant a file defines, and the name its `EXPORTS` item hashes.
-pub const SYMBOL: &str = "dk_module_menu_row";
 /// Largest `size` read: a later version appends fields.
 const MAX_BYTES: u32 = 256;
 
@@ -94,7 +93,7 @@ impl MenuRowDecl {
 
     /// The `EXPORTS` item of the row: (name hash, image offset).
     pub fn export(&self) -> (u32, u32) {
-        (dkheader::name_hash(SYMBOL), self.at)
+        (MENU_ROW_EXPORT, self.at)
     }
 }
 

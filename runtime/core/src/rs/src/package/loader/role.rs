@@ -595,7 +595,7 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
         let addr = base.wrapping_add(w.1 & !dkheader::EXPORT_FLAGS);
         if w.1 & dkheader::EXPORT_QUERY != 0 {
             query_v1 = addr;
-        } else if w.0 == crate::package::menu_rows::EXPORT {
+        } else if w.0 == dkheader::MENU_ROW_EXPORT {
             // data of this file (`menu_rows`), never linked: every file with a row exports the same name
         } else if let Err(e) = l.exports.publish_with_scope(rec, w.0, addr, bound) {
             return Err(e);

@@ -22,7 +22,10 @@ impl Image {
     }
 
     fn parse(&mut self, file: RowFile) -> Result<Option<MenuRow>, Reason> {
-        let exports: Vec<u8> = [EXPORT, ROW].iter().flat_map(|w| w.to_be_bytes()).collect();
+        let exports: Vec<u8> = [MENU_ROW_EXPORT, ROW]
+            .iter()
+            .flat_map(|w| w.to_be_bytes())
+            .collect();
         let len = self.bytes.len() as u32;
         // SAFETY: the vector outlives the reads of this call
         let memory =

@@ -112,7 +112,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut dropped = old.first_missing(&new).is_some();
         while let Some(e) = old.words(dkheader::tag::EXPORTS, w) {
             // the menu row is data of the file that no consumer imports: a new file may leave it out
-            let mut kept = e.0 == crate::package::menu_rows::EXPORT;
+            let mut kept = e.0 == dkheader::MENU_ROW_EXPORT;
             let mut i = 0;
             while let Some(n) = new.words(dkheader::tag::EXPORTS, i) {
                 kept |= n.0 == e.0;

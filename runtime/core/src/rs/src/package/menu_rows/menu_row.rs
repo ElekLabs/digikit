@@ -3,12 +3,11 @@
 
 use crate::package::bindings::module_tables::ModuleMemory;
 use crate::package::bindings::{Reason, Refusal, Table};
-use dkheader::{name_hash, DisplayName, DISPLAY_NAME_BYTES};
+use dkheader::{DisplayName, DISPLAY_NAME_BYTES, MENU_ROW_EXPORT};
 use dkrt_sdk::menu_row::{
     MENU_ROW_DEF_ARG, MENU_ROW_DEF_BYTES, MENU_ROW_DEF_OPEN, MENU_ROW_DEF_TEXT,
 };
 
-pub(crate) const EXPORT: u32 = name_hash("dk_module_menu_row");
 /// Largest `size` read: a later version appends fields.
 const MAX_BYTES: u32 = 256;
 /// The most characters of a row's text.
@@ -49,7 +48,7 @@ impl MenuRow {
         exports: &[u8],
         file: RowFile,
     ) -> Result<Option<MenuRow>, Refusal> {
-        let Some(at) = memory.export(exports, EXPORT) else {
+        let Some(at) = memory.export(exports, MENU_ROW_EXPORT) else {
             return Ok(None);
         };
         let refused = |reason| Refusal::of(Table::MenuRow, None, reason);
