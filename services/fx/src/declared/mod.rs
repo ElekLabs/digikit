@@ -6,6 +6,9 @@
 //! section in two passes over the loader's `RecordSink` (`PREPARE` checks and measures, `WRITE` writes and declares the route flags and defaults of the effects' DSP rows). The
 //! loader gives the block to the registry walker, which calls this service's `check` and `apply`.
 //!
+//! A module may declare its effects with tables instead (docs/design/parameter-table.md): `Builder::take_tables` reads them at `PREPARE` into the same collection
+//! (`Build::declare`), so everything after it is one path. A table and builder calls for effects together are refused (`E_DECL_TWICE`).
+//!
 //! A call never fails one by one: on overflow, on a bad argument, outside `init` or with a handle that is not ours it returns the placeholder handle (`placeholder`), the
 //! first error is kept, and the setters ignore a placeholder. The error is reported at the commit.
 mod builder;
@@ -15,6 +18,8 @@ mod effect_record;
 mod effect_rule;
 mod lowering;
 mod row_wants;
+mod table_commit;
+mod table_lowering;
 pub use builder::*;
 pub use collection::*;
 pub use effect_record::*;

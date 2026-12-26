@@ -133,6 +133,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 kinds: self.f.kinds,
                 records: Vec::new(),
                 err: 0,
+                image: Vec::new(),
+                exports: Vec::new(),
             };
             (m.init)(&mut init);
             core.running.set(0);

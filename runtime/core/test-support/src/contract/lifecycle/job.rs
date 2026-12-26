@@ -65,14 +65,18 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
     pub(crate) unsafe fn stage(&self, rec: usize, m: &Module, init: &Init) -> Result<Vec<u8>, i32> {
         let core = &self.core;
         let keys = (m.keys)();
+        // the image is read in place, as the loader's placed block is
+        let image = core::ptr::NonNull::from(init.image.as_slice()).cast::<u8>();
         let sink_ctx = |phase: u32, sink: *mut RecordSink, keys: &KeysCopy| {
-            ModuleCommitCtx::new(
+            let ctx = ModuleCommitCtx::new(
                 phase,
                 BASE,
                 0x4000,
                 unsafe { &*(keys as *const KeysCopy) },
                 sink,
-            )
+            );
+            // SAFETY: `init` holds the image and the items for the whole of this call, and the services only read them
+            unsafe { ctx.with_image(image, init.image.len() as u32, &init.exports) }
         };
         let generic = |o: &mut RecordSink| {
             for (kind, body) in &init.records {

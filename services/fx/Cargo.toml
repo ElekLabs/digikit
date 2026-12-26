@@ -15,6 +15,7 @@ dkrt-svc-bitmap = { path = "../bitmap" }
 dkrt-svc-rows = { path = "../rows" }
 dkheader = { path = "../../packages/dkheader" }
 dkchain = { path = "../../packages/chain", default-features = false }
+module-tables = { path = "../../packages/module-tables" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../runtime/core/test-support" }
