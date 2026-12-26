@@ -4,11 +4,13 @@
 //!
 //! The accumulator covers: the number of rows per kind (parameters, machines and pages as many as the registry has, at most 32 actions); the size of each body; a parameter's
 //! index equal to its position, minimum not above maximum, and printable names; a page's level and printable texts; a machine's fixed fields (position 255, `own_dsp` 0 or 1,
-//! level) and printable texts; a machine key at most once; an action naming a parameter number below 32, at most one action per parameter.
+//! level) and printable texts; a machine key at most once; an action naming a parameter number below 32, at most one action per parameter and 32 in all; at most 8 native page records.
 //!
 //! What stays in `check`, because it needs the device, the module's image, another kind or the registry state: the device's slot base and knob count (`slot`, `template`), a
 //! knob or action that names a parameter of the file (`pi < np`), an action's code offset inside the image, a page's machine, `own_dsp` 1 on a device without page rows, two
 //! machine keys that resolve to one type number, a type number in use, the native pages and the free rows.
+use crate::build::{MAX_CLICKS, MAX_NATIVE_PAGES};
+use crate::native_page::record;
 use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::service::Problem;
@@ -36,6 +38,8 @@ pub mod what {
     pub const MACHINE_KEY_TWICE: &str = "same machine key as an earlier machine";
     pub const ACTION: &str = "an action names a parameter number of 32 or more";
     pub const ACTION_TWICE: &str = "a parameter has one action at most";
+    pub const ACTION_COUNT: &str = "more than 32 click actions";
+    pub const NATIVE_COUNT: &str = "more than 8 canvas pages";
 }
 
 /// A NUL-terminated printable-ASCII text of exactly `field` bytes, 1 to `field - 1` characters.
@@ -129,7 +133,7 @@ fn rows(kind: u32) -> usize {
     } else if kind == KIND_PAGE {
         limits::PAGE_ROWS
     } else {
-        32
+        MAX_CLICKS
     }
 }
 
@@ -157,6 +161,8 @@ pub struct Acc {
     acted: u32,
     /// The record kind of the first parameter (0: none yet): the parameters of a file are of one kind, so that file order is the order of one kind's records.
     param_kind: u32,
+    /// Native page records seen so far, of both kinds.
+    native: usize,
 }
 
 impl Acc {
@@ -166,11 +172,20 @@ impl Acc {
             keys: [None; limits::MACHINE_ROWS],
             acted: 0,
             param_kind: 0,
+            native: 0,
         }
     }
 
-    /// Checks the next record of `kind` (its body, after the 8-byte header) and reports each problem. A kind this rule does not cover is not looked at.
+    /// Checks the next record of `kind` (its body, after the 8-byte header) and reports each problem. A native page is only counted; a kind this rule does not cover is not looked at.
     pub fn record(&mut self, kind: u32, body: &[u8], report: &mut dyn FnMut(Problem)) {
+        if record::is_kind(kind) {
+            // the fields of a native page are `record::check`'s: only the count of both kinds is kept here
+            if self.native == MAX_NATIVE_PAGES {
+                report(Problem::set(kind, E_FORMAT, what::NATIVE_COUNT));
+            }
+            self.native += 1;
+            return;
+        }
         let Some(len) = body_len(kind) else {
             return;
         };
@@ -180,7 +195,12 @@ impl Acc {
             *n += 1;
         }
         if index == rows(kind) {
-            report(Problem::set(kind, E_FORMAT, what::COUNT));
+            let what = if kind == KIND_ACTION {
+                what::ACTION_COUNT
+            } else {
+                what::COUNT
+            };
+            report(Problem::set(kind, E_FORMAT, what));
         }
         if body.len() != len {
             report(Problem::record(kind, index, E_FORMAT, what::SIZE));

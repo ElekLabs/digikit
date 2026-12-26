@@ -160,6 +160,32 @@ fn a_section_may_hold_the_most_rows_of_each_kind_the_registry_has_and_native_pag
     assert_eq!(check(ck_counts, &[], true), OK);
 }
 
+/// The callback arguments of clicks and canvas pages have a fixed room (`build::apply_args`): one more is refused by name, so that no callback gets another's argument.
+#[test]
+fn more_than_eight_canvas_pages_or_thirty_two_clicks_are_refused_by_name() {
+    use crate::module_records::record_rules::{what, Acc};
+    let problems = |recs: &[Rec]| {
+        let mut acc = Acc::new();
+        let mut found = Vec::new();
+        for (kind, body) in recs {
+            acc.record(*kind, body, &mut |p| found.push(p.what));
+        }
+        found
+    };
+    let pages = |n| [kinds(KIND_MACHINE, 5), kinds(KIND_NATIVE_PAGE, n)].concat();
+    assert_eq!(check(ck_counts, &pages(8), true), OK);
+    assert_eq!(check(ck_counts, &pages(9), true), E_FORMAT);
+    assert_eq!(
+        problems(&kinds(KIND_NATIVE_PAGE_V2, 9)),
+        [what::NATIVE_COUNT]
+    );
+    // the 33rd action also names a parameter twice
+    assert_eq!(
+        problems(&kinds(KIND_ACTION, 33)),
+        [what::ACTION_COUNT, what::ACTION_TWICE]
+    );
+}
+
 fn action(parameter: u32, offset: u32) -> Rec {
     let mut b = std::vec![0u8; LEN_ACTION as usize - 8];
     put(&mut b, 0, parameter);

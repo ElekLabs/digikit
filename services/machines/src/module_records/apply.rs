@@ -215,8 +215,8 @@ impl Applied {
         for body in consumer.records(SERVICE_ACTION, KIND_ACTION) {
             let b = body.as_ptr();
             slots.set(rows[rd32(b) as usize], base + rd32(b.add(4)));
-            if let Some(a) = args {
-                slots.set_arg(rows[rd32(b) as usize], a.click[ai % 32]);
+            if let Some(&arg) = args.and_then(|a| a.click.get(ai)) {
+                slots.set_arg(rows[rd32(b) as usize], arg);
             }
             ai += 1;
         }
@@ -405,7 +405,7 @@ impl Applied {
                 base,
                 codes,
                 &words[..count],
-                args.map(|a| a.native[ni % 8]),
+                args.and_then(|a| a.native.get(ni).copied()),
                 consumer.id().get(),
             );
             if rc == OK {
