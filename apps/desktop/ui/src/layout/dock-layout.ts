@@ -144,7 +144,7 @@ const withSides = (layout: Layout, sides: readonly Side[]): Layout => ({
 });
 
 /** The split ends: all tabs on one side, which shows `active`. */
-const joined = (layout: Layout, active: Instrument): Layout => withSides(layout, [{ tabs: INSTRUMENTS, active }]);
+const joined = (layout: Layout, active: Instrument): Layout => withSides(layout, [{ tabs: [...INSTRUMENTS], active }]);
 
 /** What a side shows when its active tab leaves: the next available tab, else the one before; none when the side keeps no available one. */
 function neighbour({ tabs, active }: Side, available: Available): Instrument | undefined {
