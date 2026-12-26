@@ -9,7 +9,7 @@ use dkrt_abi::service::RecordSink;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_svc_machines::build::*;
 use dkrt_svc_rows::Carver;
-use dkrt_test_support::load_scratch;
+use dkrt_test_support::{load_scratch, FakeCore};
 use made_module::{at, knob, Machine, MadeModule, Page, Parameter, BASE};
 
 const DT2: Profile = Profile {
@@ -71,9 +71,18 @@ fn collection() -> Box<Build> {
     })
 }
 
+/// `b` filled from the entries the core gives for `module`, as the commit fills it.
+fn declare(b: &mut Build, module: &MadeModule) -> Result<(), i32> {
+    let core = FakeCore::new();
+    let entries = module.entries();
+    let counts = entries.counts();
+    core.declared.borrow_mut().insert(1, entries);
+    b.declare(&core, 1, counts)
+}
+
 fn declared(module: &MadeModule) -> Box<Build> {
     let mut b = collection();
-    b.declare(&module.declaration()).expect("collected");
+    declare(&mut b, module).expect("collected");
     b
 }
 
@@ -484,7 +493,7 @@ fn a_declaration_larger_than_the_room_of_the_header_is_refused() {
         ))
     };
     let tables = pluck_tables();
-    assert_eq!(b.declare(&tables.declaration()), Err(dkrt_sdk::E_DECL_USES));
+    assert_eq!(declare(&mut b, &tables), Err(dkrt_sdk::E_DECL_USES));
 }
 
 #[test]
@@ -496,7 +505,7 @@ fn a_declared_range_outside_the_knob_word_is_refused() {
         p[5].max = max;
         let tables = MadeModule::new(&MADE, &p, &[]);
         assert_eq!(
-            collection().declare(&tables.declaration()),
+            declare(&mut collection(), &tables),
             Err(dkrt_sdk::E_FORMAT),
             "{min} .. {max}"
         );

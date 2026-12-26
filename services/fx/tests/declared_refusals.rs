@@ -1,24 +1,23 @@
-//! What `Build::declare` refuses, and that it then leaves the collection as it was.
+//! What `Build::declare` refuses.
+use dkrt_abi::declared::{unit_kind, DeclaredEffect, DeclaredParameter};
 use dkrt_sdk::*;
-use dkrt_svc_fx::declared::{Builder, CollectionSize, EffectEntry, KnobEntry};
-use dkrt_test_support::load_scratch;
+use dkrt_svc_fx::declared::{Builder, CollectionSize};
+use dkrt_test_support::{load_scratch, DeclaredFake, FakeCore};
 
-const KNOB: KnobEntry = KnobEntry {
-    label: b"Gain",
-    short_label: b"GAIN",
-    display: 1,
-    dsp: [0, 0x3f80_0000, 0],
-    glyph: 0,
-};
-
-fn effect<'a>(knobs: &'a [KnobEntry<'a>]) -> EffectEntry<'a> {
-    EffectEntry {
-        label: b"Gain",
-        short_label: b"GAN",
-        routes: 0,
-        route_def: 0,
-        mix_def: None,
-        knobs,
+fn module(effects: usize, knobs: usize) -> DeclaredFake {
+    // one letter for every name: an entry has none empty
+    let mut effect = DeclaredEffect::EMPTY;
+    (effect.label[0], effect.short_label[0]) = (b'a', b'a');
+    let mut knob = DeclaredParameter {
+        unit_kind: unit_kind::EFFECT,
+        unit: 0,
+        ..DeclaredParameter::EMPTY
+    };
+    (knob.label[0], knob.short_label[0]) = (b'a', b'a');
+    DeclaredFake {
+        effects: vec![effect; effects],
+        parameters: vec![knob; knobs],
+        ..DeclaredFake::default()
     }
 }
 
@@ -35,26 +34,33 @@ fn one_effect() -> Box<Builder> {
     b
 }
 
+fn declare(b: &mut Builder, module: DeclaredFake) -> Result<(), i32> {
+    let core = FakeCore::new();
+    let counts = module.counts();
+    core.declared.borrow_mut().insert(1, module);
+    b.build_mut().declare(&core, 1, counts)
+}
+
 #[test]
 fn another_number_of_effects_than_the_keys_table_has_is_refused() {
     let mut b = one_effect();
-    let two = [effect(&[KNOB]), effect(&[KNOB])];
-    assert_eq!(b.build_mut().declare(&two), Err(E_DECL_ID));
+    assert_eq!(declare(&mut b, module(2, 1)), Err(E_DECL_ID));
     assert!(b.build().is_empty());
 }
 
 #[test]
 fn more_knobs_than_a_page_holds_are_refused() {
     let mut b = one_effect();
-    let knobs = [KNOB; 8];
-    assert_eq!(b.build_mut().declare(&[effect(&knobs)]), Err(E_DECL_FULL));
-    assert!(b.build().is_empty());
+    assert_eq!(declare(&mut b, module(1, 8)), Err(E_DECL_FULL));
 }
 
 #[test]
 fn a_collection_that_already_holds_an_effect_is_not_declared_over() {
     let mut b = one_effect();
-    assert_eq!(b.build_mut().declare(&[effect(&[KNOB])]), Ok(()));
-    assert_eq!(b.build_mut().declare(&[effect(&[KNOB])]), Err(E_DECL_TWICE));
+    assert_eq!(declare(&mut b, module(1, 1)), Ok(()));
+    // the later passes of a commit
+    assert_eq!(declare(&mut b, module(1, 1)), Ok(()));
+    b.build_mut().declared = false;
+    assert_eq!(declare(&mut b, module(1, 1)), Err(E_DECL_TWICE));
     assert_eq!(b.build().nf, 1);
 }

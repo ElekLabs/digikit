@@ -87,6 +87,8 @@ pub struct Build {
     pub np: usize,
     pub params: &'static mut [CParam],
     pub nparam: usize,
+    /// The collection was filled from the module's declaration tables, not by builder calls.
+    pub declared: bool,
 }
 
 /// The room of one module's collection: the effects its header table lists, a page each and the knobs of a page.
@@ -152,6 +154,7 @@ impl Build {
             np: 0,
             params: &mut [],
             nparam: 0,
+            declared: false,
         }
     }
 
@@ -160,7 +163,7 @@ impl Build {
         self.nf + self.np + self.nparam == 0
     }
 
-    fn fail(&mut self, e: i32) {
+    pub(super) fn fail(&mut self, e: i32) {
         fail(&mut self.err, e);
     }
 

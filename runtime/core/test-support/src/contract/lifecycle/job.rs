@@ -1,5 +1,6 @@
 //! The job a module's load stands for: its sections as the packer writes them.
 use super::*;
+use crate::DeclaredFake;
 
 impl<'f, S: Subject> Lifecycle<'f, S> {
     pub(crate) fn job(&self, m: &Module) -> (Job, Vec<u8>, Vec<u8>, [u8; 32]) {
@@ -65,14 +66,23 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
     pub(crate) unsafe fn stage(&self, rec: usize, m: &Module, init: &Init) -> Result<Vec<u8>, i32> {
         let core = &self.core;
         let keys = (m.keys)();
+        // what the module declares with tables, as the core holds it for this record
+        let declared = core
+            .declared
+            .borrow()
+            .get(&(rec as u8 + 1))
+            .map(DeclaredFake::counts)
+            .unwrap_or_default();
         let sink_ctx = |phase: u32, sink: *mut RecordSink, keys: &KeysCopy| {
-            ModuleCommitCtx::new(
+            let mut ctx = ModuleCommitCtx::new(
                 phase,
                 BASE,
                 0x4000,
                 unsafe { &*(keys as *const KeysCopy) },
                 sink,
-            )
+            );
+            ctx.declared = declared;
+            ctx
         };
         let generic = |o: &mut RecordSink| {
             for (kind, body) in &init.records {

@@ -1,5 +1,6 @@
 //! The builder calls of the machines and their commit over a `FakeCore`: the collection, its refusals, the lowering to the records of the `register` section (the records the packer
 //! wrote before builders, and `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services), and the two passes of `module_commit`.
+mod made_module;
 mod owner;
 use core::mem::size_of;
 use dkrt_abi::keys::KeysCopy;
@@ -16,6 +17,7 @@ use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::Carver;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
+use made_module::{knob, Machine, MadeModule, BASE};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -1519,4 +1521,73 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
         assert_eq!(y.err, E_FORMAT, "gap {gap}, swapped {swap}");
         assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
     }
+}
+
+// ---- a module that declares its machines in tables ---------------------------------------------------------------------------
+
+/// A `PREPARE` pass for a module with the tables of `module` and no builder call of its own.
+fn prepare_tables(
+    owner: &mut Machines,
+    core: &FakeCore,
+    k: &KeysCopy,
+    module: &MadeModule,
+    sink: &mut RecordSink,
+) -> i32 {
+    let entries = module.entries();
+    let mut ctx = ModuleCommitCtx::new(commit_phase::PREPARE, BASE, 0x4000, k, sink);
+    ctx.declared = entries.counts();
+    core.declared.borrow_mut().insert(1, entries);
+    Records::commit(owner, core, 0, &ctx).err().unwrap_or(OK)
+}
+
+fn table_machine() -> MadeModule {
+    let machine = Machine {
+        id: "a",
+        label: "Analog",
+        short: "ANLG",
+    };
+    MadeModule::new(&[machine], &[knob("a", "decay", "Decay", "DECAY", 64)], &[])
+}
+
+#[test]
+fn a_module_with_tables_and_no_init_commits_its_rows_once() {
+    let _lock = locked();
+    let mut core = FakeCore::new();
+    let mut owner = started(&mut core, &DT2);
+    let k = keys(&[KEY], (1, 1, 0));
+    begin_pools(&mut owner, 0);
+    let mut measured = RecordSink::measure();
+    let module = table_machine();
+    assert_eq!(
+        prepare_tables(&mut owner, &core, &k, &module, &mut measured),
+        OK
+    );
+    // the parameter and the machine
+    assert_eq!(measured.count, 2);
+    // a second pass fills nothing again and is no second declaration
+    let mut again = RecordSink::measure();
+    assert_eq!(
+        prepare_tables(&mut owner, &core, &k, &module, &mut again),
+        OK
+    );
+    assert_eq!((again.at, again.count), (measured.at, measured.count));
+}
+
+#[test]
+fn a_module_with_a_table_and_builder_calls_is_refused_by_name() {
+    let _lock = locked();
+    let mut core = FakeCore::new();
+    let mut owner = started(&mut core, &DT2);
+    let k = keys(&[KEY], (2, 4, 0));
+    collect_analog(&mut owner, &core);
+    assert_eq!(
+        prepare_tables(
+            &mut owner,
+            &core,
+            &k,
+            &table_machine(),
+            &mut RecordSink::measure()
+        ),
+        E_DECL_TWICE
+    );
 }

@@ -21,13 +21,15 @@ impl Builder {
         c: &ModuleCommitCtx,
         declare: &mut dyn FnMut(u32, Option<u32>, Option<[u32; 8]>) -> bool,
     ) -> Result<(), Status> {
-        let b = &self.build;
         if !self.gate.is_open_for(rec) {
             return Ok(()); // no `begin` for this record: nothing was collected
         }
-        if b.err != 0 {
-            return Err(b.err);
+        if self.build.err != 0 {
+            return Err(self.build.err);
         }
+        // a module with tables of effects made no builder call: its collection is filled here, once
+        self.build.declare(core, rec as u8 + 1, c.declared)?;
+        let b = &self.build;
         // a provider adds no effect of its own
         if rec >= PROVIDER_BASE {
             return if b.is_empty() { Ok(()) } else { Err(E_FORMAT) };

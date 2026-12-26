@@ -2,6 +2,7 @@
 //! no bytes behind them, as far as a declaration goes.
 #![allow(dead_code)]
 use dkrt_sdk::declaration as layout;
+use dkrt_test_support::DeclaredFake;
 use module_tables::{Declaration, Fault, Memory, Table};
 
 /// Where the module is loaded.
@@ -204,8 +205,8 @@ impl MadeModule {
         (image, exports)
     }
 
-    /// The declaration, as a reader finds it; it passes the check of the packer.
-    pub fn declaration(&self) -> Declaration<'_, MadeModule> {
+    /// The entries the system package gives for this module; it passes the check of the packer.
+    pub fn entries(&self) -> DeclaredFake {
         let table = |k: usize| {
             let (first, count) = self.tables[k];
             if first == 0 {
@@ -215,7 +216,8 @@ impl MadeModule {
         };
         let declaration = Declaration::new(self, table(0), table(1), table(2), table(3));
         module_tables::check(&declaration).expect("the made-up declaration passes the check");
-        declaration
+        let (mut image, exports) = self.placed();
+        DeclaredFake::decode(BASE, &mut image, &exports).expect("decodes")
     }
 }
 
