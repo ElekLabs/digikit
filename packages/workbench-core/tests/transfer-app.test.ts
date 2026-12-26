@@ -15,6 +15,7 @@ import {
 import type { TransferEnv } from '../src/transfer/env.ts';
 import { createSessionHub, type SessionHubOptions } from '../src/transfer/session-core.ts';
 import { runtimeDeviceIds } from '../src/data/device-profiles.ts';
+import { isCancelled } from '../src/modules/backend.ts';
 
 const opened: string[] = [];
 const closed: string[] = [];
@@ -31,6 +32,19 @@ const targets = (): TransferEnv['targets'] => ({
       },
     };
   },
+});
+
+test('a stop aborts the signal of the present run only, and the next run has a fresh one', () => {
+  const { state } = createFakeTransferApp();
+  state.beginStopWindow();
+  const first = state.stopSignal();
+  state.askStop();
+  assert.equal(first.aborted, true);
+  assert.equal(isCancelled(first.reason), true);
+  assert.equal(state.stopWasAsked(), true);
+  state.beginStopWindow();
+  assert.equal(state.stopSignal().aborted, false);
+  assert.equal(state.stopWasAsked(), false);
 });
 
 test('the target starts on the emulator, or on the MIDI port kept in the storage', () => {

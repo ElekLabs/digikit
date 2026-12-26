@@ -30,6 +30,9 @@ export type Note = (text: string) => void;
 export interface ModuleCompiler {
   /** Names the toolchain and its version: a different toolchain builds again (part of the build cache key). */
   readonly toolchainId: string;
-  /** Compiles the `.dkmod` for the device id (`[device] short` of a `devices/*.toml` file); throws `CompileError` when the module does not build. */
-  compile(dkmod: Uint8Array, device: string): Promise<CompileResult>;
+  /**
+   * Compiles the `.dkmod` for the device id (`[device] short` of a `devices/*.toml` file); throws `CompileError` when the module does not build. An abort of
+   * `signal` ends the compile with the abort reason.
+   */
+  compile(dkmod: Uint8Array, device: string, signal?: AbortSignal): Promise<CompileResult>;
 }

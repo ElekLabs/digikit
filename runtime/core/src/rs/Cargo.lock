@@ -109,6 +109,7 @@ dependencies = [
  "dkrt-svc-machines-dks",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
+ "dkrt-svc-shortcuts",
  "dkrt-tables",
  "dkrt-test-support",
  "dkrt-view-stack",

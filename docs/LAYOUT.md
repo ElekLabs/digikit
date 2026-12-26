@@ -110,11 +110,14 @@ Use the owner table to find code.
 The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
 them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`source_sha256`, the key that names the build of an object; flags).
 The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
-it is build output like the object, ignored by git (`.gitignore`). The key comes from, in this order: the hash a builder computes from the sources now
+it is build output like the object, ignored by git (`.gitignore`). Every key covers the object format's `GENERATION`
+(`packages/dksharc/src/dko.rs`), so a change of the stored bytes gives new keys. The key comes from, in this order: the hash a builder computes from the sources now
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
-can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. Two files are
-plain committed: the sidecar of the fixture `tests/fixtures/modules/storage-fault-proof` (patchkit's objects-store tests fetch its object by
-it, with no toolchain) and the fixture object `packages/dksharc/tests/fixtures/pluck-dsp.dko.json`, which has no sidecar.
+can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. Two
+files are plain committed: the sidecar of the fixture `tests/fixtures/modules/storage-fault-proof` (patchkit's objects-store tests read its object
+by it) and the fixture object `packages/dksharc/tests/fixtures/pluck-dsp.dko.json`, which has no sidecar. The store holds the objects of
+`runtime/` and `services/` only (`tools/nx/store-trees.mjs`, patchkit `is_core_object`): CI builds those, and no reader asks it for a fixture's
+object.
 
 - Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
   path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout
@@ -123,7 +126,7 @@ it, with no toolchain) and the fixture object `packages/dksharc/tests/fixtures/p
 - Reader (`packages/patchkit-object/src/objstore/index.rs`, the one owner of module to key): `patchkit objects fetch`, the module library and
   every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base.
   `patchkit objects fetch` with no arguments takes its list from the tree, not from an index: every core object the module manifests under
-  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `trackedObjects` in `tools/nx/tracked-objects.mjs`), each by
+  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `storedObjects` in `tools/nx/tracked-objects.mjs`), each by
   the key the sources hash to, so a fresh lane fetches what the store holds even before main's index for its commit exists. A missing
   index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
   object differs since (`affects_objects`: everything but `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the

@@ -21,6 +21,7 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod binding;
 pub mod boot_path;
 pub mod boot_paths;
 pub mod command;

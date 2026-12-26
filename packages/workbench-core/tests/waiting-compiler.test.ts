@@ -39,6 +39,15 @@ test('waits while the build runs, shows the progress text, then gives the compil
   assert.equal(log.cancelled, 1, 'a compiler once found is kept');
 });
 
+test('builds asked at once share one compiler', async () => {
+  const provider = waitingCompiler({
+    resolve: async () => compiler(),
+    assets: { refresh: async () => READY_ASSETS, settled: async () => ({ state: 'ready' }) },
+  });
+  const [a, b] = await Promise.all([provider(), provider()]);
+  assert.equal(a, b);
+});
+
 test('no build running and no toolchain: the error says to run wb:compiler', async () => {
   const { provider, log } = setup({ status: { state: 'ready' } });
   await assert.rejects(

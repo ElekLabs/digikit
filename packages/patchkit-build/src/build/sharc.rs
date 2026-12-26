@@ -207,9 +207,11 @@ pub fn source_text_in(
     apply_conditionals(&expand_includes(&texts.join("\n"), &dirs, 0)?, defines)
 }
 
-/// The `source_sha256` of a SHARC+ object: the SHA-256 of that text.
+/// The `source_sha256` of a SHARC+ object: the SHA-256 of the object format's generation ([`crate::dko::GENERATION`]) and that text.
 pub fn source_hash(text: &str) -> String {
-    sha256_hex(text.as_bytes())
+    let mut bytes = crate::dko::GENERATION.to_le_bytes().to_vec();
+    bytes.extend_from_slice(text.as_bytes());
+    sha256_hex(&bytes)
 }
 
 /// The text of SHARC+ sources given as texts: the sources joined, `#include`s taken from `includes` (name -> text; the browser has no

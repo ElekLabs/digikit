@@ -59,7 +59,7 @@ def committed_objects(root: Path = ROOT) -> list[Path]:
 
 def cached_objects(root: Path = ROOT) -> list[Path]:
     """The built objects of content modules and fixtures (`out/cache/dko`)."""
-    # `out/cache/dko/v<N>`: N is DKO_CACHE_FORMAT in packages/patchkit-build/src/build/mod.rs; older formats stay unread beside it
+    # `out/cache/dko/v<N>`: N is GENERATION in packages/dksharc/src/dko.rs; older generations stay unread beside it
     formats = sorted(
         (root / "out/cache/dko").glob("v[0-9]*"), key=lambda d: int(d.name[1:])
     )

@@ -5,8 +5,8 @@ each time; measured 2026-10-18). A process that execs that path while another ca
 `_dyld_start` at 0 % CPU for ever, or be killed (macOS code-signing); with 3 builders and 6 runners it happened
 2 times in 1000 runs. `mise run test` runs many test files at once and each one built patchkit first.
 
-The fix: build under one lock (`build_lock`) and run an immutable copy named by the content hash
-(`stable_copy`, written to a temp name and linked into place, never overwritten). cargo may rewrite
+The fix: build under one lock (`build_lock`) and run an immutable copy in a folder named by the
+content hash (`stable_copy`, written to a temp name and linked into place, never overwritten). cargo may rewrite
 `release/<bin>` as often as it likes: nobody executes it.
 """
 
@@ -42,17 +42,19 @@ def build_lock(target: pathlib.Path) -> Iterator[None]:
 def stable_copy(
     binary: pathlib.Path, target: pathlib.Path | None = None
 ) -> pathlib.Path:
-    """`binary` copied to `<target>/stable/<name>-<sha12>` once; the copy is never modified.
+    """`binary` copied to `<target>/stable/<sha12>/<name>` once; the copy is never modified.
 
+    The copy keeps the file name, because patchkit finds itself by it (it is its own `RUSTC_WRAPPER`).
     Call it under `build_lock` (a concurrent cargo could be rewriting `binary`). Copies of other
     content older than a day are removed (unlinking a running binary is safe).
     """
     target = target if target is not None else binary.parent.parent
     data = binary.read_bytes()
     digest = hashlib.sha256(data).hexdigest()[:12]
-    folder = target / "stable"
+    stable = target / "stable"
+    folder = stable / digest
     folder.mkdir(parents=True, exist_ok=True)
-    final = folder / f"{binary.name}-{digest}"
+    final = folder / binary.name
     if not final.is_file():
         partial = folder / f".{final.name}.{os.getpid()}.part"
         shutil.copyfile(binary, partial)
@@ -64,8 +66,11 @@ def stable_copy(
         finally:
             partial.unlink(missing_ok=True)
     now = time.time()
-    for other in folder.glob(f"{binary.name}-*"):
+    # `<name>-<sha12>` files are the earlier layout; a running one is as safe to unlink as the others.
+    for other in [*stable.glob(f"*/{binary.name}"), *stable.glob(f"{binary.name}-*")]:
         with contextlib.suppress(OSError):
             if other != final and now - other.stat().st_mtime > KEEP_SECONDS:
                 other.unlink()
+                if other.parent != stable:
+                    other.parent.rmdir()  # fails while it holds another binary
     return final
