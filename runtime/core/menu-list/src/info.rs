@@ -16,20 +16,20 @@ pub enum Fit<'a> {
     Fits,
     /// It does not fit; the text is the first pool that is short (`DSP 400K > 254K FREE`).
     Wont(&'a str),
-    /// The module is not compatible with this device.
-    NotCompatible,
+    /// This runtime or device does not load the module; the text says why (`BUILT FOR 0.19.0`), or is empty.
+    NotCompatible(&'a str),
     /// The rule says it fits, but it did not count every module that will load.
     Unknown,
 }
 
 impl<'a> Fit<'a> {
-    /// The answer for `code` (0 the rule says fits, 1 it does not, with its `reason`, 2 not compatible). `unknown`: the selection says that the rule did not count every module
+    /// The answer for `code` (0 the rule says fits, 1 it does not, 2 not compatible; 1 and 2 with their `reason`). `unknown`: the selection says that the rule did not count every module
     /// ([`Selection::fit_unknown`](crate::Selection::fit_unknown)); that takes back a "fits" only.
     pub fn of(code: u8, reason: &'a str, unknown: bool) -> Fit<'a> {
         if code == 1 {
             Fit::Wont(reason)
         } else if code == 2 {
-            Fit::NotCompatible
+            Fit::NotCompatible(reason)
         } else if unknown {
             Fit::Unknown
         } else {
@@ -123,8 +123,12 @@ pub fn rows(entry: &ModuleEntry, facts: &InfoFacts, out: &mut [InfoRow; MAX_ROWS
     // compares, not a `match`: a match over the variants may compile to a jump table, which the ColdFire image check refuses
     if let Fit::Wont(reason) = facts.fit {
         page.row("FITS", "NO: ").put(reason);
-    } else if facts.fit == Fit::NotCompatible {
-        page.row("FITS", "NOT COMPATIBLE");
+    } else if let Fit::NotCompatible(why) = facts.fit {
+        if why.is_empty() {
+            page.row("FITS", "NOT COMPATIBLE");
+        } else {
+            page.row("FITS", "NO: ").put(why);
+        }
     } else if facts.fit == Fit::Unknown {
         page.row("FITS", "UNKNOWN");
     } else {

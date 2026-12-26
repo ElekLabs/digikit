@@ -43,6 +43,9 @@ export class FakeClock implements Clock {
   #now = 0;
   #timers: { at: number; run: () => void; id: number }[] = [];
   #ids = 0;
+  now() {
+    return this.#now;
+  }
   after(ms: number, run: () => void) {
     const id = ++this.#ids;
     this.#timers.push({ at: this.#now + ms, run, id });

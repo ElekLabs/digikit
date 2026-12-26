@@ -51,19 +51,19 @@ describe('Workbench log', () => {
     expect(log.unread()).toBe(0);
     logWriter.logEvent('transfer', 'error', 'Retry failed');
     expect(log.unread()).toBe(0);
-    dock.hide('Log');
+    dock.setOpen(false);
 
     logWriter.logEvent('transfer', 'error', 'Another upload failed');
     expect(log.unread()).toBe(1);
   });
 
-  test('a qualifying single entry or batch shows the Log in a pane, in place of another instrument', () => {
+  test('a qualifying single entry or batch shows the Log in place of another instrument', () => {
     const { dock, log, logWriter } = workbench();
     dock.show('Scope');
 
     logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
     expect(dock.shows('Log')).toBe(true);
-    expect(dock.panes()).toEqual(['Log']);
+    expect(dock.sides().map((side) => side.active)).toEqual(['Log']);
     expect(log.unread()).toBe(0);
 
     dock.show('Performance');
@@ -82,15 +82,15 @@ describe('Workbench log', () => {
     expect(log.unread()).toBe(0);
   });
 
-  test('with two panes the Log takes the second and leaves the first', () => {
+  test('with two sides an error shows the Log on the side it lives on and leaves the other', () => {
     const { dock, logWriter } = workbench();
     dock.show('Scope');
-    dock.split();
-    dock.setPane(1, 'Performance');
+    dock.split(() => true);
+    dock.select(0, 'Performance');
 
     logWriter.logInput({ source: 'build', level: 'error', text: 'Build failed' });
 
-    expect(dock.panes()).toEqual(['Scope', 'Log']);
+    expect(dock.sides().map((side) => side.active)).toEqual(['Log', 'Scope']);
   });
 
   test('workbenches keep separate log, dock, and Follow state', () => {

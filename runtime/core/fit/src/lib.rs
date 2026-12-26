@@ -440,6 +440,7 @@ pub fn set_scan_listing(e: &mut DkrtScan, l: &Listing) {
     e.kind = l.identity.kind();
     e.category = l.identity.category();
     e.author = *l.identity.author_field();
+    e.name = *l.name.field();
 }
 
 /// A text written into a zero-filled buffer; it keeps the last byte 0 and drops what does not fit.
@@ -567,7 +568,8 @@ pub fn fit_set(
     out.count = n as u32;
     empty(pools);
     for e in entries.iter().take(n) {
-        if e.flags & SCAN_NEEDS != 0 {
+        // a file that does not load claims nothing, so it resets nothing
+        if e.flags & SCAN_NEEDS != 0 && e.flags & SCAN_COMPAT != 0 {
             empty_claimed(pools, &scan_needs(e));
         }
     }
@@ -621,7 +623,11 @@ pub fn fit_set(
     load
 }
 
+mod refusal;
+mod scan_file;
 #[cfg(test)]
 mod scan_tests;
+pub use refusal::Refusal;
+pub use scan_file::set_scan_file;
 #[cfg(test)]
 mod tests;

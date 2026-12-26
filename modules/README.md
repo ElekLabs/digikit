@@ -37,7 +37,7 @@ Sources may sit in subfolders (`src/cf/dt2/`, `src/cf/dn2/`) when one module ser
   refuses two modules with one id. Module roots: `modules/`, `tests/fixtures/modules/` (test fixtures, ids `test/NAME`) and the
   extra roots of `--modules-dir` and `PATCHKIT_MODULES`.
 - **Categories**: `core` (frameworks other modules require), `fx`, `machines`, `ui`, `tools`, `test` (fixtures and
-  research probes; they are not for users). `mise run module:new` makes run-time content modules (`machine`, `fx`, `tool` or `lfo-shape`; guide section 3) and services. A patched-in
+  research probes; they are not for users). `mise run module:new` makes run-time content modules (`machine`, `fx` or `tool`; guide section 3) and services. The `lfo-shape` template makes an LFO shape pack, which is a tool. A patched-in
   module starts as a copy of a similar one, for example `tests/fixtures/modules/registry-demo`.
 - **Entry ids** (in `[[entry]]`): `[a-z][a-z0-9_]*`. They become symbols (`machines.pluck.index`).
 - **Symbols** in expressions: `[A-Za-z_.][A-Za-z0-9_.]*`.
@@ -75,7 +75,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 | `name` | display name in the gallery |
 | `category` | `core`, `fx`, `machines`, `ui`, `tools` or `test` |
 | `role` | layer of a `core` module, required for them: `runtime` (`runtime/core`), `installer` (`runtime/platform/expansion`), `adapter` (`runtime/platform`) or `app` (`runtime/apps`). It must fit the folder; `tools/nx/layercheck.mjs` checks it ([docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)) |
-| `type` | `machine`, `fx`, `tool`, `lfo-shape`, `raw` or `framework` (`framework` is internal, for core modules) |
+| `type` | `machine`, `fx`, `tool`, `raw` or `framework` (`framework` is internal, for core modules). An LFO shape pack is a `tool`; `lfo-shape` is for old files only |
 | `author` | who wrote the module (`digikit` for the modules of this repository) |
 | `status` | `experimental` or `stable` |
 | `summary` | one sentence for the gallery card |

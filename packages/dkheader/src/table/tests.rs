@@ -133,11 +133,13 @@ fn every_tag_of_the_table_is_valid_and_no_other() {
         assert!(valid_tag(t, 1), "tag {t}");
     }
     assert!(valid_tag(tag::IDENTITY, 1));
+    assert!(valid_tag(tag::NAME, 1));
     assert!(!valid_tag(tag::TAILS + 1, 1));
-    assert!(!valid_tag(tag::IDENTITY + 1, 1));
+    assert!(!valid_tag(tag::NAME + 1, 1));
     // the callback order is one item
     assert!(!valid_tag(tag::CALLBACK_ORDER, 2));
     assert!(!valid_tag(tag::IDENTITY, 2));
+    assert!(!valid_tag(tag::NAME, 2));
 }
 
 #[test]

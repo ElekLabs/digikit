@@ -8,7 +8,11 @@ fn units(device: &str, track_table: bool, opens: bool) -> u32 {
 fn a_track_table_takes_one_client_where_a_dsp_plays() {
     for device in ["dt2", "dn2"] {
         assert_eq!(units(device, true, false), 1, "{device}");
-        assert_eq!(units(device, true, true), 1, "{device}: both take one, not two");
+        assert_eq!(
+            units(device, true, true),
+            1,
+            "{device}: both take one, not two"
+        );
     }
 }
 
