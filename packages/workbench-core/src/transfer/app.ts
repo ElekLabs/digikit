@@ -8,6 +8,8 @@ import type { KeyValue } from '../storage.ts';
 import { createConnection, type ConnectionApp } from './connection-state.ts';
 import type { TransferEnv } from './env.ts';
 import { createModuleInventory } from './module-inventory.ts';
+import { browserLiveEnv, type LiveEnv } from '@digi/module-ui';
+import { createDeviceChanges, type DeviceChanges } from '../modules/device-changes.ts';
 import { applyPendingAdd } from './pending-add.ts';
 import type { SessionHub } from './session-core.ts';
 import { createTarget, type TargetApp } from './target.ts';
@@ -23,6 +25,8 @@ export interface TransferApp {
   inventory: ReturnType<typeof createModuleInventory>;
   jobs: JobsApp;
   target: TargetApp;
+  /** Whether the selected target is still as it was read; module pages and Transfer read again when it is not. */
+  changes: DeviceChanges;
   /** The Transfer page's state. */
   state: TransferState;
   /** The library read of the Transfer page. */
@@ -46,6 +50,8 @@ export function createTransferApp(
     needs?: BackendDeps['needs'];
     runtimeIdentity?: BackendDeps['runtimeIdentity'];
     runtimeServices?: BackendDeps['runtimeServices'];
+    /** The time and the window of the device watch (default: the browser's). */
+    live?: LiveEnv;
   },
 ): TransferApp {
   const { storage, sessions } = deps;
@@ -76,15 +82,7 @@ export function createTransferApp(
       lost: () => {
         if (rereading) return;
         rereading = true;
-        const binding = target.bindSession();
-        void inventory
-          .refresh(async () => {
-            const session = await binding.session();
-            const info = await session.info(true);
-            binding.check();
-            return { session, info };
-          })
-          .finally(() => (rereading = false));
+        void transferBackend.refreshInventory().finally(() => (rereading = false));
       },
       expired: () => inventory.empty(),
     },
@@ -100,6 +98,27 @@ export function createTransferApp(
     runtimeServices: deps.runtimeServices,
   });
   dropRead = transferBackend.dropRead;
+  const browser = browserLiveEnv();
+  const changes = createDeviceChanges({
+    clock: deps.live?.clock ?? browser.clock,
+    visibility: deps.live?.visibility ?? browser.visibility,
+    target: () => target.target(),
+    paused: () =>
+      target.target().kind === 'none' ||
+      target.switching() ||
+      target.libraryOnly() ||
+      connection.connection().state !== 'connected' ||
+      jobs.busy('target') ||
+      jobs.busy('emulator'),
+    read: async () => {
+      const binding = target.bindSession();
+      const session = await binding.session();
+      const sample = await session.changes();
+      binding.check();
+      return sample;
+    },
+    changed: () => transferBackend.deviceChanged(),
+  });
   /** The header decoder, given to the page's state: the one place that sets it. */
   const headers = async () => {
     const reader = await transferBackend.headers();
@@ -126,6 +145,7 @@ export function createTransferApp(
     connection,
     jobs,
     target,
+    changes,
     state,
     libraryReader,
     backend: transferBackend,

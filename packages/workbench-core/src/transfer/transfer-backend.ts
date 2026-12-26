@@ -83,7 +83,7 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession' | 'bindSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
@@ -108,7 +108,7 @@ export function createTransferBackend({
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession, bindSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -302,6 +302,24 @@ export function createTransferBackend({
       });
       if (listing && !current()) throw new Error('The selected target changed.');
       return listing;
+    },
+    /**
+     * Read the loaded modules alone, for the pages built from them while Transfer is closed, through the owner of the device reads: a
+     * read in progress publishes them itself. A failure leaves the list empty.
+     */
+    async refreshInventory(): Promise<void> {
+      if (deviceReader.reading(target())) return;
+      const binding = bindSession();
+      await inventory.refresh(async () => {
+        const session = await binding.session();
+        const info = await session.info(true);
+        binding.check();
+        return { session, info };
+      });
+    },
+    /** The device is not as it was read (its module set changed, or it booted again): a read in progress lists it again. */
+    deviceChanged(): void {
+      deviceReader.changed();
     },
     /** End the header reads of a device read that only the page follows, so that a queued action does not wait for them. */
     stopRead(): void {

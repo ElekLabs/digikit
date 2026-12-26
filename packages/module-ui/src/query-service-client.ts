@@ -8,6 +8,7 @@ import {
   type MessageInitShape,
   type MessageShape,
 } from '@bufbuild/protobuf';
+import { MethodOptions_IdempotencyLevel } from '@bufbuild/protobuf/wkt';
 import type { ModuleChannel } from './module-channel.ts';
 import type { QueryOutcome } from './query-result.ts';
 
@@ -18,10 +19,14 @@ export type ServiceClient<D extends DescService> = {
     : never;
 };
 
-/** Builds the client of `desc` over `channel.callQuery`. The method number is the method's 1-based position in the service. */
+/**
+ * Builds the client of `desc` over `channel.callQuery`. The method number is the method's 1-based position in the service. `wrote` runs
+ * before and after a method that changes state (`idempotency_level = IDEMPOTENT`).
+ */
 export function createServiceClient<D extends DescService>(
   channel: Pick<ModuleChannel, 'callQuery'>,
   desc: D,
+  wrote: () => void = () => {},
 ): ServiceClient<D> {
   const client: Record<string, unknown> = {};
   desc.methods.forEach((method, index) => {
@@ -29,7 +34,11 @@ export function createServiceClient<D extends DescService>(
     const input: DescMessage = method.input;
     const output: DescMessage = method.output;
     client[method.localName] = async (request: unknown): Promise<QueryOutcome<unknown>> => {
-      const result = await channel.callQuery(index + 1, toBinary(input, create(input, request as never)));
+      const writes = method.idempotency === MethodOptions_IdempotencyLevel.IDEMPOTENT;
+      const bytes = toBinary(input, create(input, request as never));
+      if (writes) wrote();
+      const result = await channel.callQuery(index + 1, bytes);
+      if (writes) wrote();
       if (!result.ok) return result;
       try {
         return { ok: true, value: fromBinary(output, result.reply) };

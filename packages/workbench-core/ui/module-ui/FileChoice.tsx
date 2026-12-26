@@ -1,9 +1,7 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { Button, ErrorLine, Select, SettingRow, SettingsGroup } from '@digi/module-ui/ui';
-import { settled } from '../settled.ts';
-import type { DynamicSettings, FileNameSetting } from '@digi/module-ui';
+import { useQuery, type DynamicSettings, type FileNameSetting } from '@digi/module-ui';
 import { moduleFilePath } from '../../src/modules/dktransfer.ts';
-import { errorLine } from '../../src/modules/backend.ts';
 import type { PageCtx } from '../transfer/TransferParts.tsx';
 
 type Saved = { value: string | null; revision: number };
@@ -14,21 +12,28 @@ export default function FileChoice(props: {
   field: FileNameSetting;
   settings: DynamicSettings;
   files: () => { name: string; size: number }[];
-  refresh: () => unknown;
 }) {
-  const [saved, { mutate, refetch }] = createResource(
-    () => [props.field.id, props.refresh()] as const,
-    async ([key]) => {
-      const read = await props.settings.get(key);
-      if (!read.ok) throw new Error(read.error.message);
-      return read as Saved;
-    },
-  );
+  const [saved, setSaved] = createSignal<Saved>();
   const [choice, setChoice] = createSignal('');
-  const [notice, setNotice] = createSignal('');
-  createEffect(() => {
-    if (!saved.loading && !saved.error) setChoice(saved()?.value ?? '');
+  const dirty = () => choice() !== (saved()?.value ?? '');
+  const take = (next: Saved) => {
+    setSaved(next);
+    setChoice(next.value ?? '');
+  };
+  // the stored name as the device has it, held while another one is picked and not yet saved
+  const stored = useQuery(() => props.settings.get(props.field.id), {
+    paused: () => !!props.ctx.busy() || dirty(),
   });
+  createEffect(
+    on(stored, (read) => {
+      if (read?.ok) take(read as Saved);
+    }),
+  );
+  const failure = () => {
+    const read = stored();
+    return read && !read.ok ? read.error.message : undefined;
+  };
+  const [notice, setNotice] = createSignal('');
   const choices = createMemo(() =>
     props
       .files()
@@ -51,26 +56,29 @@ export default function FileChoice(props: {
       })
       .map(({ name }) => name),
   );
-  const snapshot = () => (saved.error ? undefined : settled(saved));
   const missing = () => {
-    const value = snapshot()?.value;
+    const value = saved()?.value;
     return value && !choices().includes(value) ? value : undefined;
   };
-  const dirty = () => choice() !== (snapshot()?.value ?? '');
   const save = () =>
     props.ctx.run('Saving', async () => {
-      if (!snapshot()) return;
+      if (!saved()) return;
       setNotice('');
       const selected = choice();
       const next = selected
         ? await props.settings.put(props.field.id, selected)
         : await props.settings.reset(props.field.id);
-      if (!next.ok) throw new Error(next.error.message);
-      mutate(next as Saved);
+      if (!next.ok) {
+        // the pick is dropped and the stored value read again
+        setChoice(saved()?.value ?? '');
+        stored.refresh();
+        throw new Error(next.error.message);
+      }
+      take(next as Saved);
       setNotice(props.field.apply === 'next-restart' ? 'Saved. Applies on next restart.' : 'Saved.');
     });
 
-  const blocked = () => !!props.ctx.busy() || saved.loading || !!saved.error || !snapshot();
+  const blocked = () => !!props.ctx.busy() || !!failure() || !saved();
   const description = () => notice() || (props.field.apply === 'next-restart' ? 'Applies on next restart.' : undefined);
   return (
     <div class="module-file-choice">
@@ -102,21 +110,19 @@ export default function FileChoice(props: {
               )}
             </For>
           </Select>
-          <Button
-            variant="primary"
-            disabled={blocked() || saved.loading || !!saved.error || !dirty()}
-            onClick={() => void save()}
-          >
+          <Button variant="primary" disabled={blocked() || !dirty()} onClick={() => void save()}>
             Save
           </Button>
-          <Show when={saved.error}>
-            <Button onClick={() => void refetch()}>Read Again</Button>
+          <Show when={failure()}>
+            <Button onClick={stored.refresh}>Read Again</Button>
           </Show>
         </SettingRow>
-        <Show when={saved.error}>
-          <div class="module-error">
-            <ErrorLine message={errorLine(saved.error)} />
-          </div>
+        <Show when={failure()}>
+          {(message) => (
+            <div class="module-error">
+              <ErrorLine message={message()} />
+            </div>
+          )}
         </Show>
       </SettingsGroup>
     </div>

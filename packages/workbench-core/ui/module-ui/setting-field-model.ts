@@ -1,5 +1,11 @@
 import { createSignal } from 'solid-js';
-import { settingValueCodec, type AnySettingValue, type DynamicSettings, type Setting } from '@digi/module-ui';
+import {
+  settingValueCodec,
+  type AnySettingValue,
+  type DynamicSettings,
+  type Setting,
+  type SettingResult,
+} from '@digi/module-ui';
 
 /** The value a setting shows while nothing valid is stored: its default (text and file names show empty). */
 export const defaultValue = (setting: Setting): Exclude<AnySettingValue, null> =>
@@ -20,32 +26,39 @@ export function createSettingFieldModel(setting: Setting, settings: DynamicSetti
   const [error, setError] = createSignal('');
   const [refused, setRefused] = createSignal(false);
 
-  async function update(action: 'read' | 'save' | 'reset') {
+  /** Takes a stored value as the device answered it: a read's (the field is not being edited) or a change's. */
+  function show(next: SettingResult<AnySettingValue>) {
+    setError('');
+    if (!next.ok) {
+      setError(next.error.message);
+      return;
+    }
+    setRefused(false);
+    setSaved({ value: next.value, unset: next.unset });
+    setDraft(next.value ?? defaultValue(setting));
+    setEdited(false);
+  }
+
+  /** A read of the field: a stored value the device refuses shows as the default. */
+  function read(next: SettingResult<AnySettingValue>) {
+    if (next.ok || next.error.code !== 'invalid-stored') return show(next);
+    setError('');
+    setRefused(true);
+    setSaved({ value: defaultValue(setting), unset: true });
+    setDraft(defaultValue(setting));
+    setEdited(false);
+  }
+
+  async function change(action: 'save' | 'reset') {
     setBusy(true);
     setError('');
     try {
       const id = setting.id;
-      const next =
-        action === 'read'
-          ? await settings.get(id)
-          : action === 'save'
-            ? await settings.put(id, draft() as Exclude<AnySettingValue, null>)
-            : await settings.reset(id);
-      if (!next.ok && next.error.code === 'invalid-stored' && action === 'read') {
-        setRefused(true);
-        setSaved({ value: defaultValue(setting), unset: true });
-        setDraft(defaultValue(setting));
-        setEdited(false);
-        return;
-      }
-      if (!next.ok) {
-        setError(next.error.message);
-        return;
-      }
-      setRefused(false);
-      setSaved({ value: next.value, unset: next.unset });
-      setDraft(next.value ?? defaultValue(setting));
-      setEdited(false);
+      show(
+        action === 'save'
+          ? await settings.put(id, draft() as Exclude<AnySettingValue, null>)
+          : await settings.reset(id),
+      );
     } finally {
       setBusy(false);
     }
@@ -65,9 +78,16 @@ export function createSettingFieldModel(setting: Setting, settings: DynamicSetti
     },
     canSave: () => !busy() && !!saved() && edited() && (saved()!.unset || draft() !== saved()!.value),
     canReset: () => !busy() && !!saved() && !saved()!.unset,
-    read: () => update('read'),
-    save: () => update('save'),
-    reset: () => update('reset'),
+    /** True while the field holds something of the user's: the device's value must not replace it. */
+    editing: () => busy() || (edited() && (!saved() || draft() !== saved()!.value)),
+    /** Drops the draft, so that the device's value may replace it. */
+    discard() {
+      setEdited(false);
+      setError('');
+    },
+    read,
+    save: () => change('save'),
+    reset: () => change('reset'),
   };
 }
 
