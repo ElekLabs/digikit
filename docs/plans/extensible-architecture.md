@@ -315,7 +315,9 @@ The loader has room for 12 providers. Seven services and the port file use 8 [sc
 - **Claim.** What a module needs is in its header, judged before it loads. What depends on the user is claimed at run time with `pool_claim`.
 - **Refuse.** The refusal names the pool. Every service refuses the same way.
 - **Return.** When a module unloads, its claims go back.
-- **Report.** The menu and the workbench show what is used, and by whom. Today a run-time claim is counted against the service, not the module it was made for. Whether the ledger needs the module's name is settled in PR 3c.
+- **Report.** The menu and the workbench show what is used, and by whom. The ledger remembers the module of each claim, a run-time claim included (Em, 2026-12-26). Today it knows only how many.
+- **What a claim says** (direction, Em, 2026-12-26; built as far as a user needs it, first with the pools of `shortcuts`): *what* (one job, such as "shape the steps"), *where* (track 3, or the whole device), *how* (alone or shared) and *by whom*. Two modules clash only over the same job in the same place, so shaping the steps of a track does not stop a filter on it. A place in the sound path is the same thing seen from the chain (4.8).
+- **The service decides, the ledger shows.** Whether a job can be shared, in which order and who gets it stays with the service that owns it. The ledger records it and decides nothing beyond "is there room".
 
 A service with no resources says so, and leaving it out fails the check. An internal queue that a module never meets is not a resource.
 
