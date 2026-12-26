@@ -1,9 +1,8 @@
-import { emulatorSetHas, readGrayPng, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
+import { emulatorSetHas, readTopMenu, readTopMenuItems, readViewStack, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
-import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
-import fs from 'node:fs';
 import { expect } from 'vitest';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
+import { compareToGolden, mismatchesOf, readGolden } from '@digi/regression/runtime/golden-screen.ts';
 import { installModule } from '@digi/regression/runtime/module-install.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
@@ -77,40 +76,17 @@ export function designStoriesTest(section: string): void {
     const opened = await report();
     expect(opened.count, 'the fixture lists the contract stories of sdk/stories').toBeGreaterThan(0);
 
-    const goldenDir = new URL(`../../../../../sdk/stories/golden/${device}/`, import.meta.url);
     const mismatches: string[] = [];
     for (let n = 0; n < opened.count; n++) {
       // select the story, then wait for a frame of it with its boxes recorded: the draw counter moves and the story shown is the one asked for
       const before = (await report()).draws;
       await dk.request(REPORT, new Uint8Array([n]));
       const r = await pollEmulated(session, report, (x) => x.index === n && x.boxes !== 0xffffffff && x.draws > before + 1, { emulatedMs: 20_000, message: `story ${n} was not drawn` });
-      const golden = readGrayPng(fs.readFileSync(new URL(`${r.name}.png`, goldenDir)));
-      const screen = await session.frameBytes();
-      let different = 0;
-      const shape = () => ({ lit: new Set<number>(), dark: new Set<number>(), first: Infinity, last: -Infinity });
-      const inBox = r.box.map(() => ({ golden: shape(), device: shape() }));
+      const golden = readGolden(device, r.name);
       // a screen story (side panel, search bar) is compared over the whole screen, any other over the page rectangle
       const area = r.screen ? { x: 0, y: 0, w: golden.width, h: golden.height } : PAGE;
-      for (let y = 0; y < area.h; y++)
-        for (let x = 0; x < area.w; x++) {
-          const g = golden.pixels[(area.y + y) * golden.width + area.x + x]! > 127;
-          const d = oledPixel(screen, area.x + x, area.y + y);
-          const i = r.box.findIndex((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
-          if (i >= 0) {
-            for (const [on, s] of [[g, inBox[i]!.golden], [d, inBox[i]!.device]] as const) {
-              (on ? s.lit : s.dark).add(y);
-              if (on) {
-                s.first = Math.min(s.first, x);
-                s.last = Math.max(s.last, x);
-              }
-            }
-          } else if (g !== d) different++;
-        }
-      if (different) mismatches.push(`${r.name}: ${different} pixels differ outside the text boxes`);
-      inBox.forEach((b, i) => {
-        const ink = (s: ReturnType<typeof shape>) => `lit ${[...s.lit].toSorted((a, c) => a - c).join(',')} dark ${[...s.dark].toSorted((a, c) => a - c).join(',')} columns ${s.first}..${s.last}`;
-        if (ink(b.golden) !== ink(b.device)) mismatches.push(`${r.name}: text box ${i} (${JSON.stringify(r.box[i])}) golden ${ink(b.golden)}, device ${ink(b.device)}`);
-      });
+      const compared = compareToGolden(golden, await session.frameBytes(), area, r.box.map((b) => [b]));
+      mismatches.push(...mismatchesOf(compared).map((problem) => `${r.name}: ${problem}`));
     }
     expect(mismatches, 'the stories whose screen differs from the host golden').toEqual([]);
     // keys step through the stories, and NO closes the view
