@@ -397,6 +397,7 @@ mod tests {
             section: Some(section.into()),
             value,
             global: true,
+            size: 0,
         }
     }
 

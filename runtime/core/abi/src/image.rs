@@ -152,6 +152,51 @@ pub enum Pass {
     Both,
 }
 
+/// The kind-0 relocations of a staged file: which words of its unplaced image get the load base added. For a reader that judges an image before it is placed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BaseRelocations {
+    entries: *const u8,
+    n: u32,
+}
+
+impl BaseRelocations {
+    /// No relocations: what a placed image has left.
+    pub const NONE: BaseRelocations = BaseRelocations {
+        entries: core::ptr::null(),
+        n: 0,
+    };
+
+    /// The table of the staged file `f`.
+    ///
+    /// # Safety
+    /// `head` and `sections` accepted the file, which stays readable for as long as the value, or a copy of it, is used.
+    pub unsafe fn of(f: *const u8, head: &Head) -> BaseRelocations {
+        BaseRelocations {
+            entries: f.add(head.reloc_off as usize),
+            n: head.reloc_n,
+        }
+    }
+
+    /// Does `relocate` add the base to the word at image offset `off`, and how many times.
+    pub fn bases_at(&self, off: u32) -> u32 {
+        let mut bases = 0;
+        for i in 0..self.n as usize {
+            // SAFETY: `of` was given a table of `n` entries that is readable.
+            let (at, kind) = unsafe {
+                let e = self.entries.add(i * dkheader::CF_RELOC_LEN as usize);
+                (
+                    rd32(e.add(dkheader::CF_RELOC_OFFSET as usize)),
+                    rd32(e.add(dkheader::CF_RELOC_KIND as usize)) >> 24,
+                )
+            };
+            if at == off && kind == 0 {
+                bases += 1;
+            }
+        }
+        bases
+    }
+}
+
 /// Copy the image of the staged file to `mem` and zero its bss. `head` is validated.
 pub unsafe fn copy(mem: *mut u8, f: *const u8, head: &Head) {
     let mut i = 0;

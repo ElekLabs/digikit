@@ -2,7 +2,7 @@
 
 export const PROTO_VERSION = 1;
 /** The runtime release (`[runtime] version`). */
-export const RUNTIME_VERSION = '0.20.10';
+export const RUNTIME_VERSION = '0.21.0';
 export const MAX_CHUNK = 32768;
 export const READ_MAX = 768;
 export const PEEK_MAX = 512;
@@ -53,4 +53,5 @@ export const REC_CEIL = 64;
 export const MAX_MACHINE_TYPES = 64;
 export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
+export const MAX_SHORTCUT_ACTIONS = 32;
 export const H_ROLE = 56;

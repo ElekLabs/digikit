@@ -1,11 +1,11 @@
-/* test/action-tables: a trigger action with an `off`, a value action, and two default key bindings (one of a key group), as the ColdFire compiler lays them out.
-   The proof that patchkit reads the structs of <dk/platform/actions.h> and <dk/platform/key_bindings.h> at the offsets the compiler gave them. */
+/* test/action-tables: two trigger actions, one with an `off`, and three default bindings (one of a key group, one a CC), as the ColdFire compiler lays them out.
+   The proof that patchkit reads the structs of <dk/platform/actions.h> and <dk/platform/bindings.h> at the offsets the compiler gave them. */
 #include <dk/core/module.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 
 static uint32_t presses;
-static int32_t density;
+static uint32_t density;
 
 static void open_page(void *arg, uint32_t index)
 {
@@ -20,11 +20,11 @@ static void close_page(void *arg, uint32_t index)
     (void)index;
 }
 
-static void set_density(void *arg, uint32_t index, int32_t value)
+static void bump_density(void *arg, uint32_t index)
 {
     (void)arg;
     (void)index;
-    density = value;
+    density++;
 }
 
 const dk_action_def dk_module_actions[] = {
@@ -38,24 +38,26 @@ const dk_action_def dk_module_actions[] = {
     {.size = sizeof(dk_action_def),
      .id = "density",
      .label = "Density",
-     .kind = DK_ACTION_VALUE,
-     .min = -3,
-     .max = 32,
-     .set = set_density},
+     .kind = DK_ACTION_TRIGGER,
+     .on = bump_density},
 };
-const uint32_t dk_module_actions_count = 2;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def),
-     .action = "page",
-     .hold = DK_KEY_TRK,
-     .press = DK_KEY_PAGE},
-    {.size = sizeof(dk_key_binding_def),
-     .action = "page",
-     .hold = DK_KEY_FUNC,
-     .press = DK_KEYGROUP_TRACK},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "page",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
+    {.size = sizeof(dk_binding_def),
+     .target = "page",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_FUNC, .press = DK_KEYGROUP_TRACK}},
+    {.size = sizeof(dk_binding_def),
+     .target = "density",
+     .source = DK_SOURCE_CC,
+     .code.midi = {.number = 20}},
 };
-const uint32_t dk_module_key_bindings_count = 2;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
 static int32_t init(dk_module_ctx *ctx)
 {

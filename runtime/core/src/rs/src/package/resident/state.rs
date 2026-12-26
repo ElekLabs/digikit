@@ -21,3 +21,9 @@ pub(crate) fn index_slots() -> *mut [*mut ModuleEntry; REC_CEIL] {
 pub(crate) unsafe fn init_once() {
     (table().state.init_once)()
 }
+
+/// Is the caller known to run in another task than the UI task?
+pub(crate) fn on_other_task() -> bool {
+    // SAFETY: the resident core's check reads two words.
+    unsafe { (table().state.on_other_task)() != 0 }
+}
