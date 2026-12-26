@@ -1,6 +1,6 @@
 # Project data without a need of `project`
 
-Status: proposed 2026-12-26, for Em. Worked out with the session that built the record part (#1524). Rule behind it: no service needs another one (plan, 4.5).
+Status: agreed with Em 2026-12-26, not built; the session of #1524 builds it, after 2b-2 and the send amounts per kit. Worked out with the session that built the record part (#1524). Rule behind it: no service needs another one (plan, 4.5).
 
 ## Today and after
 
