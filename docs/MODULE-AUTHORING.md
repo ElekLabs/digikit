@@ -343,7 +343,7 @@ mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--n
 
 | Part | Meaning |
 | --- | --- |
-| `KIND` | `machine`, `fx`, `tool` or `lfo-shape` (an LFO shape module; it goes to `modules/lfo-shape/AUTHOR/NAME`). |
+| `KIND` | `machine`, `fx`, `tool` or `lfo-shape`. `lfo-shape` is the template of an LFO shape pack. The pack is a tool: it goes to `modules/tool/AUTHOR/NAME`. |
 | `AUTHOR/NAME` | The module id. The author has lowercase letters, digits and dashes. The name is lower snake case. `core` and `framework` are refused. |
 | `--dir DIR` | Write `DIR/NAME` instead of the repository folder. |
 | `--title T` | Display name, 1 to 19 characters. Default: the name in Title Case. |
@@ -426,7 +426,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | `version` | `major.minor.patch`. Change it for every release. |
 | `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
-| `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
+| `type` | `machine`, `fx` or `tool` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). An LFO shape pack is a `tool`. The value `lfo-shape` is for old files only. `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
 | `status` | `experimental` or `stable`. |
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
@@ -878,11 +878,11 @@ A module reads the digikit glyphs as data, and draws one with the canvas call `g
 ### 5.10 An LFO shape module
 
 ```sh
-mise run module:new -- lfo-shape alice/wobble     # modules/lfo-shape/alice/wobble
+mise run module:new -- lfo-shape alice/wobble     # modules/tool/alice/wobble
 mise run module:check -- alice/wobble
 ```
 
-A module of kind `lfo-shape` adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
+An LFO shape pack is a tool (`type = "tool"`, `category = "tools"`); `lfo-shape` is the name of its template only. It adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
 
 Limits:
 
