@@ -1,5 +1,5 @@
-// The layout owner: what is shown around the workbench. The bottom dock (open or closed, its height, one or two panes, each showing Scope,
-// Spectrum, Performance or Log, and the split between them) and the inspector (open or folded, its tab and width) are one value,
+// The layout owner: what is shown around the workbench. The bottom dock (open or closed, its height, one or two sides, the tabs on each and
+// the split between them; Scope, Spectrum, Performance and Log each live on one side) and the inspector (open or folded, its tab and width) are one value,
 // `layout()`, that a workspace saves in its own file (workspace-layout.ts) and `apply` takes back. The current layout is kept in the profile's
 // storage, and so is the app default (`digikit.layoutDefault`). The sidebar (folded to icons or open) is the owner's too, but global: one
 // value for the profile, outside `layout()`, so no workspace saves it and Reset Layout leaves it. Pure steps: dock-layout.ts.
@@ -11,11 +11,14 @@ import {
   clampHeight,
   clampInspector,
   clampSplit,
-  closePane,
+  hide,
+  move,
   parseLayout,
-  setPane,
+  select,
   show,
   split,
+  unsplit,
+  type Available,
   type Instrument,
   type Layout,
 } from './dock-layout';
@@ -61,19 +64,24 @@ export function createLayout(storage: KeyValue, options: { wide?: boolean } = {}
     toggleSidebar: () => setSidebarOpen(!sidebar()),
     open: () => state().dock.open,
     height: () => state().dock.height,
-    panes: () => state().dock.panes,
+    sides: () => state().dock.sides,
     splitRatio: () => state().dock.split,
-    /** The dock is open and a pane shows `instrument`. */
-    shows: (instrument: Instrument) => state().dock.open && state().dock.panes.includes(instrument),
+    /** The dock is open and a side shows `instrument`. */
+    shows: (instrument: Instrument) => state().dock.open && state().dock.sides.some((s) => s.active === instrument),
     toggle: () => dock({ open: !state().dock.open }),
     setOpen: (open: boolean) => dock({ open }),
-    /** Show `instrument`: the dock opens, and a pane takes it when none has it. */
+    /** Show `instrument`: the dock opens, and the side it lives on shows it. */
     show: (instrument: Instrument) => edit((l) => show(l, instrument)),
-    /** Stop showing `instrument`: its pane goes, and the dock closes when it was the only one. */
-    hide: (instrument: Instrument) => edit((l) => closePane(l, l.dock.panes.indexOf(instrument))),
-    split: () => edit(split),
-    closePane: (index: number) => edit((l) => closePane(l, index)),
-    setPane: (index: number, instrument: Instrument) => edit((l) => setPane(l, index, instrument)),
+    /** Stop showing `instrument`: the side that shows it ends, and the dock closes when it was the only one. */
+    hide: (instrument: Instrument) => edit((l) => hide(l, instrument)),
+    /** Side `side` shows `instrument`, one of its tabs. */
+    select: (side: number, instrument: Instrument) => edit((l) => select(l, side, instrument)),
+    /** `split` would change something: one side, and each of two would have an available view. */
+    canSplit: (available: Available) => split(state(), available) !== state(),
+    split: (available: Available) => edit((l) => split(l, available)),
+    /** The active tab of side `from` goes to the other side. */
+    move: (from: number, available: Available) => edit((l) => move(l, from, available)),
+    unsplit: () => edit(unsplit),
     /** The height in px (at least the dock's minimum; the window's own limit is the view's); none: the default. */
     setHeight: (px: number | undefined) => dock({ height: px === undefined ? undefined : clampHeight(px) }),
     setSplit: (ratio: number) => dock({ split: clampSplit(ratio) }),

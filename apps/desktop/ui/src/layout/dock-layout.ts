@@ -3,11 +3,11 @@
 import { DOCK_MIN_PX } from './dock-core';
 import { TABS, type InspectorTab } from './inspector-core';
 
-/** What a pane of the dock can show. */
+/** What a side of the dock can show. */
 export type Instrument = 'Scope' | 'Spectrum' | 'Performance' | 'Log';
 export const INSTRUMENTS: readonly Instrument[] = ['Scope', 'Spectrum', 'Performance', 'Log'];
 
-export const LAYOUT_VERSION = 1;
+export const LAYOUT_VERSION = 2;
 /** Below this window width the inspector starts folded (it would take a quarter of the window). */
 export const WIDE_PX = 1100;
 export const SPLIT_MIN = 0.2;
@@ -17,6 +17,14 @@ export const INSPECTOR_MAX_PX = 720;
 /** The inspector never takes more of the window's width than this share (the page keeps the rest). */
 export const INSPECTOR_MAX_SHARE = 0.4;
 
+/** One side of the dock: the instruments that live on it and the one it shows. */
+export interface Side {
+  tabs: Instrument[];
+  active: Instrument;
+}
+/** Which instruments this target and host can show. */
+export type Available = (instrument: Instrument) => boolean;
+
 /** The whole layout as a plain value: what is saved in a workspace's `layout.json` and as the app default. */
 export interface Layout {
   version: typeof LAYOUT_VERSION;
@@ -24,9 +32,9 @@ export interface Layout {
     open: boolean;
     /** The height in px; none: the default share of the window. */
     height?: number;
-    /** One or two panes, side by side, each with another instrument. */
-    panes: Instrument[];
-    /** The share of the dock's width the first pane takes, when there are two. */
+    /** One side, or two side by side. Every instrument is on exactly one of them (`arrange`). */
+    sides: Side[];
+    /** The share of the dock's width the left side takes, when there are two. */
     split: number;
   };
   inspector: {
@@ -37,9 +45,29 @@ export interface Layout {
   };
 }
 
+/**
+ * The sides made whole, the one place that holds their rules: at most two; every instrument on exactly one side (a repeat is kept once, a
+ * missing one goes to the first side); the tabs in the order of INSTRUMENTS; no empty side; the active instrument one of the side's tabs.
+ */
+function arrange(sides: readonly { tabs: readonly unknown[]; active?: unknown }[]): Side[] {
+  const taken = new Set<Instrument>();
+  const kept = sides.slice(0, 2).map(({ tabs, active }) => {
+    const own = tabs.filter(isInstrument).filter((i) => !taken.has(i));
+    own.forEach((i) => taken.add(i));
+    return { own, active };
+  });
+  kept[0]!.own.push(...INSTRUMENTS.filter((i) => !taken.has(i)));
+  return kept
+    .filter(({ own }) => own.length > 0)
+    .map(({ own, active }) => {
+      const tabs = INSTRUMENTS.filter((i) => own.includes(i));
+      return { tabs, active: tabs.find((i) => i === active) ?? tabs[0]! };
+    });
+}
+
 export const builtInLayout = (wide: boolean): Layout => ({
   version: LAYOUT_VERSION,
-  dock: { open: false, panes: ['Log'], split: 0.5 },
+  dock: { open: false, sides: arrange([{ tabs: [], active: 'Log' }]), split: 0.5 },
   inspector: { open: wide, tab: 'memory' },
 });
 
@@ -64,17 +92,37 @@ const isInstrument = (value: unknown): value is Instrument => (INSTRUMENTS as re
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
+/** The sides of a saved dock: version 2 holds them; version 1 held what one or two panes showed. None when it names no instrument. */
+function savedSides(version: unknown, dock: Record<string, unknown>): Side[] | undefined {
+  if (version === 1) {
+    const panes = Array.isArray(dock.panes) ? [...new Set(dock.panes.filter(isInstrument))] : [];
+    const [left, right] = panes;
+    if (!left) return undefined;
+    // the right pane's instrument goes to the right side, all others stay on the left
+    return arrange([
+      { tabs: INSTRUMENTS.filter((i) => i !== right), active: left },
+      ...(right ? [{ tabs: [right], active: right }] : []),
+    ]);
+  }
+  if (version !== LAYOUT_VERSION || !Array.isArray(dock.sides)) return undefined;
+  const sides = dock.sides.map((value) => {
+    const side = record(value);
+    return { tabs: Array.isArray(side?.tabs) ? (side.tabs as unknown[]) : [], active: side?.active };
+  });
+  return sides.some((side) => side.tabs.some(isInstrument)) ? arrange(sides) : undefined;
+}
+
 /**
- * A layout from outside, made safe: a number is clamped, an unknown instrument or tab is dropped, a pane repeated is shown once. Nothing that is
- * not a layout of this version gives one (none), so the caller keeps what it has.
+ * A layout from outside, made safe: a number is clamped, an unknown instrument or tab is dropped, the sides are made whole (`arrange`). A layout
+ * of version 1 is converted. What is not a layout gives none, so the caller keeps what it has.
  */
 export function parseLayout(raw: unknown): Layout | undefined {
   const top = record(raw);
   const dock = record(top?.dock);
   const inspector = record(top?.inspector);
-  if (!top || top.version !== LAYOUT_VERSION || !dock || !inspector) return undefined;
-  const panes = Array.isArray(dock.panes) ? [...new Set(dock.panes.filter(isInstrument))].slice(0, 2) : [];
-  if (panes.length === 0 || typeof dock.open !== 'boolean' || typeof inspector.open !== 'boolean') return undefined;
+  if (!top || !dock || !inspector) return undefined;
+  const sides = savedSides(top.version, dock);
+  if (!sides || typeof dock.open !== 'boolean' || typeof inspector.open !== 'boolean') return undefined;
   const height = positive(dock.height);
   const width = positive(inspector.width);
   const tab = (TABS as unknown[]).includes(inspector.tab) ? (inspector.tab as InspectorTab) : 'memory';
@@ -83,45 +131,89 @@ export function parseLayout(raw: unknown): Layout | undefined {
     dock: {
       open: dock.open,
       ...(height ? { height: clampHeight(height) } : {}),
-      panes,
+      sides,
       split: clampSplit(typeof dock.split === 'number' ? dock.split : 0.5),
     },
     inspector: { open: inspector.open, tab, ...(width ? { width: clampInspector(width) } : {}) },
   };
 }
 
-/** The first instrument no pane shows (what a new pane starts with). */
-const unused = (panes: readonly Instrument[]): Instrument => INSTRUMENTS.find((i) => !panes.includes(i))!;
+const withSides = (layout: Layout, sides: readonly Side[]): Layout => ({
+  ...layout,
+  dock: { ...layout.dock, sides: arrange(sides) },
+});
 
-/** `instrument` is showing: the dock opens, and when no pane has it, it takes the second pane (the first when there is one pane). */
+/** The split ends: all tabs on one side, which shows `active`. */
+const joined = (layout: Layout, active: Instrument): Layout => withSides(layout, [{ tabs: INSTRUMENTS, active }]);
+
+/** What a side shows when its active tab leaves: the next available tab, else the one before; none when the side keeps no available one. */
+function neighbour({ tabs, active }: Side, available: Available): Instrument | undefined {
+  const at = tabs.indexOf(active);
+  return [...tabs.slice(at + 1), ...tabs.slice(0, at).reverse()].find(available);
+}
+
+/** Side `side` shows `instrument`, one of its tabs. */
+export function select(layout: Layout, side: number, instrument: Instrument): Layout {
+  const { sides } = layout.dock;
+  if (!sides[side]?.tabs.includes(instrument) || sides[side].active === instrument) return layout;
+  return withSides(
+    layout,
+    sides.map((s, i) => (i === side ? { ...s, active: instrument } : s)),
+  );
+}
+
+/** `instrument` is showing: the dock opens, and the side it lives on shows it. */
 export function show(layout: Layout, instrument: Instrument): Layout {
-  const { panes } = layout.dock;
-  const next = panes.includes(instrument) ? panes : panes.length === 2 ? [panes[0]!, instrument] : [instrument];
-  return { ...layout, dock: { ...layout.dock, open: true, panes: next } };
+  const side = layout.dock.sides.findIndex((s) => s.tabs.includes(instrument));
+  return select({ ...layout, dock: { ...layout.dock, open: true } }, side, instrument);
 }
 
-/** The dock shows a second pane. */
-export function split(layout: Layout): Layout {
-  const { panes } = layout.dock;
-  if (panes.length >= 2) return layout;
-  return { ...layout, dock: { ...layout.dock, panes: [...panes, unused(panes)] } };
+/**
+ * The active tab of the one side goes to a new right side. Nothing changes unless each of the two sides then has an available view, so a
+ * side never stands there with nothing to show.
+ */
+export function split(layout: Layout, available: Available): Layout {
+  const [only, other] = layout.dock.sides;
+  const next = neighbour(only!, available);
+  if (other || !next || !available(only!.active)) return layout;
+  return withSides(layout, [
+    { tabs: only!.tabs.filter((i) => i !== only!.active), active: next },
+    { tabs: [only!.active], active: only!.active },
+  ]);
 }
 
-/** Pane `index` goes; the last pane going closes the dock (its instrument stays for the next opening). */
-export function closePane(layout: Layout, index: number): Layout {
-  const { panes } = layout.dock;
-  if (index < 0 || index >= panes.length) return layout;
-  if (panes.length === 1) return { ...layout, dock: { ...layout.dock, open: false } };
-  return { ...layout, dock: { ...layout.dock, panes: panes.filter((_, i) => i !== index) } };
+/**
+ * The active tab of side `from` goes to the other side and shows there. The split ends when `from` keeps no available view (none left, or
+ * only ones this host cannot show).
+ */
+export function move(layout: Layout, from: number, available: Available): Layout {
+  const { sides } = layout.dock;
+  const source = sides[from];
+  if (sides.length < 2 || !source) return layout;
+  const moved = source.active;
+  const next = neighbour(source, available);
+  if (!next) return joined(layout, moved);
+  return withSides(
+    layout,
+    sides.map((s, i) =>
+      i === from
+        ? { tabs: s.tabs.filter((t) => t !== moved), active: next }
+        : { tabs: [...s.tabs, moved], active: moved },
+    ),
+  );
 }
 
-/** Pane `index` shows `instrument`; when the other pane has it, the two swap. */
-export function setPane(layout: Layout, index: number, instrument: Instrument): Layout {
-  const { panes } = layout.dock;
-  if (index < 0 || index >= panes.length || panes[index] === instrument) return layout;
-  const next = [...panes];
-  const other = next.indexOf(instrument);
-  if (other >= 0) next[other] = next[index]!;
-  next[index] = instrument;
-  return { ...layout, dock: { ...layout.dock, panes: next } };
+/** The split ends: the right side's tabs go back to the left, which keeps what it shows. */
+export function unsplit(layout: Layout): Layout {
+  const [left, right] = layout.dock.sides;
+  return right ? joined(layout, left!.active) : layout;
+}
+
+/** Stop showing `instrument`: the side that shows it ends (the other keeps what it shows); when it is the only side, the dock closes. */
+export function hide(layout: Layout, instrument: Instrument): Layout {
+  const { sides } = layout.dock;
+  const at = sides.findIndex((s) => s.active === instrument);
+  if (at < 0) return layout;
+  if (sides.length < 2) return { ...layout, dock: { ...layout.dock, open: false } };
+  return joined(layout, sides[1 - at]!.active);
 }
