@@ -692,7 +692,7 @@ fn a_paste_gives_the_default_sound_for_a_run_time_type_on_a_track_that_can_hold_
     for (entry, back) in [("mf_paste_sound", TAIL), ("mf_paste_sound_undo", TAIL + 2)] {
         for (track, byte) in [(8, 64), (11, 71)] {
             assert_eq!(
-                run_paste(&m, dev, entry, back, track, byte),
+                run_paste(m, dev, entry, back, track, byte),
                 (DEFAULT_SOUND, 0x8100, track),
                 "{entry} track {track} byte {byte}"
             );
@@ -700,7 +700,7 @@ fn a_paste_gives_the_default_sound_for_a_run_time_type_on_a_track_that_can_hold_
         // a stock sound on an analog track, and ours on a digital track, are copied as stock does
         for (track, byte) in [(8, 44), (9, 0), (7, 64), (0, 71)] {
             assert_eq!(
-                run_paste(&m, dev, entry, back, track, byte),
+                run_paste(m, dev, entry, back, track, byte),
                 (COPY, 0x8100, 0x8600),
                 "{entry} track {track} byte {byte}"
             );
