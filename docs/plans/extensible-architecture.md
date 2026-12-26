@@ -705,17 +705,18 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-26)
+### Where it stands (2026-12-27)
 
 - **Done:** Phases 0 to 2, except the second half of the shared settings interface (2b-2) and the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
 - **3b `machines`:** done with the third PR (step 5), except page calls through the core (step 6), which wait for the runtime 0.21.0 of the shortcuts session. The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
-- **Left of Phase 3:** page calls through the core; the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
-- **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
+- **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523).
+- **In review or checks:** the [parameter table](../design/parameter-table.md), first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560, 3e); a service leaves with its last module (#1559); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (lane `st-paste`).
+- **Being built:** the system reads a module's tables once, `machines` and `fx` use the entries, all modules move, then the builder calls go (lane `table-services`, one PR; needs Em's yes on the size).
+- **Left of Phase 3:** `machines` and `fx` as parameter stores (3e); the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `shortcuts` on the service suite; `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
-- **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
-- **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
+- **Not started:** the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
 
