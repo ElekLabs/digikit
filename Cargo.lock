@@ -3947,6 +3947,7 @@ dependencies = [
  "dksharc",
  "flate2",
  "machine",
+ "module-tables",
  "object",
  "patchkit-build",
  "patchkit-contract",

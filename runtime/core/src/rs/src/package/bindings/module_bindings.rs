@@ -6,12 +6,13 @@
 mod entries;
 mod parse;
 
-use super::module_tables::{ModuleMemory, TableAt};
 use super::source::Source;
 use super::totals::Totals;
+use super::unplaced::Unplaced;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
+use module_tables::{LoadedModule, Table};
 
 /// One action as the module declares it: its stable id, the page it is for (0: global), its label and the callbacks (addresses inside the module's image; 0: none).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,9 +56,9 @@ impl BindingEntry<'_> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct ModuleBindings {
     module: ModuleId,
-    memory: ModuleMemory,
-    actions: TableAt,
-    bindings: TableAt,
+    memory: LoadedModule<Unplaced>,
+    actions: Table,
+    bindings: Table,
     /// The default key bindings, counted by the parse.
     keys: u32,
 }

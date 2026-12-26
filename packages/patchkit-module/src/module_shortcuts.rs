@@ -17,6 +17,7 @@ use crate::error::*;
 use crate::image_reader::ImageReader;
 use action_decl::ACTION_ENTRY_BYTES;
 use binding_decl::BINDING_ENTRY_BYTES;
+use module_tables::{Entry, Table, TableFault};
 
 /// Most actions a module declares (`[limits.module_shortcuts] module_actions` of sdk/decl).
 pub const MAX_ACTIONS: u32 = dkrt_sdk::shortcuts::MODULE_ACTIONS;
@@ -163,23 +164,19 @@ fn entries<T>(
         (Some(t), Some(c)) => (t, c),
         _ => return Err(err!("{} and {} must be defined together", e.table, e.count)),
     };
-    let n = r.plain(count, e.count)?;
-    if n == 0 {
-        return Ok(vec![]);
-    }
-    if n > e.max {
-        return Err(err!("{} is {n}: a module has {} at most", e.count, e.max));
-    }
-    let stride = r.plain(table, &format!("{}[0].size", e.table))?;
-    if stride < e.entry || stride % 4 != 0 || stride > MAX_STRIDE {
-        return Err(err!(
-            "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
-            e.table,
-            e.entry
-        ));
-    }
-    // the count is a number the module wrote beside the table: the table must be as long as it says, or the count is stale
-    if let TableSizes::Object(size) = sizes {
+    // the rules of a packer on top of the reader's: a stride it could not have written, and a count that is stale
+    let judge = |stride: u32, n: u32| -> Result<()> {
+        if stride < e.entry || stride % 4 != 0 || stride > MAX_STRIDE {
+            return Err(err!(
+                "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
+                e.table,
+                e.entry
+            ));
+        }
+        // the count is a number the module wrote beside the table: the table must be as long as it says, or the count is stale
+        let TableSizes::Object(size) = sizes else {
+            return Ok(());
+        };
         let Some(bytes) = size(e.table) else {
             return Err(err!(
                 "{} has no size in the object, so {} cannot be checked against it: rebuild the object (`mise run module:build`); a table written in assembly needs a `.size` directive",
@@ -197,18 +194,27 @@ fn entries<T>(
                 e.table
             ));
         }
-    }
-    let end = u64::from(table) + u64::from(n) * u64::from(stride);
-    if end > r.len() as u64 {
-        return Err(err!("{} runs past the loaded image", e.table));
-    }
-    (0..n)
+        Ok(())
+    };
+    let found =
+        Table::read(r.memory(), table, count, e.max, judge).map_err(|fault| match fault {
+            TableFault::Count(f) => ImageReader::refusal(f, e.count),
+            TableFault::OverLimit(n) => {
+                err!("{} is {n}: a module has {} at most", e.count, e.max)
+            }
+            TableFault::Size(f) => ImageReader::refusal(f, &format!("{}[0].size", e.table)),
+            TableFault::Refused(refusal) => refusal,
+            TableFault::NotWhole => err!("{} runs past the loaded image", e.table),
+        })?;
+    (0..found.count())
         .map(|i| {
-            let at = table + i * stride;
-            let size = r.plain(at, &format!("{}[{i}].size", e.table))?;
-            if size != stride {
+            let (expected, at) = (found.entry(i).size(), found.entry(i).at());
+            let size = Entry::read(r.memory(), at)
+                .map_err(|f| ImageReader::refusal(f, &format!("{}[{i}].size", e.table)))?
+                .size();
+            if size != expected {
                 return Err(err!(
-                    "{}[{i}].size = {size}, not the {stride} of the first entry",
+                    "{}[{i}].size = {size}, not the {expected} of the first entry",
                     e.table
                 ));
             }

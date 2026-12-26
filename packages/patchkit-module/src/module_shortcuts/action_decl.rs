@@ -3,6 +3,7 @@
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use dkrt_sdk::shortcuts::{self, action_kind};
+use module_tables::Entry;
 
 /// Bytes of the version 1 entry on the ColdFire (before `scope`): the least an entry has. The offset of each field is `[limits.module_shortcuts]` of sdk/decl, which the header `_Static_assert`s.
 pub(super) const ACTION_ENTRY_BYTES: u32 = shortcuts::ACTION_DEF_BYTES_V1;
@@ -83,7 +84,7 @@ impl ActionDecl {
         }
         let on = on.ok_or_else(|| err!("{who}: a trigger needs `on`"))?;
         let trigger = Trigger { on, off };
-        let arg = r.pointer(at + ARG, &format!("{who} arg"))?;
+        let arg = r.target(at + ARG, &format!("{who} arg"))?;
         let scope = Self::read_scope(r, at, &who)?;
         Ok(ActionDecl {
             id,
@@ -97,9 +98,10 @@ impl ActionDecl {
 
     /// The `scope` of the entry at `at`: the text of the page id it names, which must be a string of the module; null, and an entry too short to have the field (version 1), are global.
     fn read_scope(r: &ImageReader, at: u32, who: &str) -> Result<Option<String>> {
-        let size = r.plain(at, &format!("{who} size"))?;
+        let entry = Entry::read(r.memory(), at)
+            .map_err(|f| ImageReader::refusal(f, &format!("{who} size")))?;
         let what = format!("{who} scope");
-        if size < SCOPE + 4 || r.target(at + SCOPE, &what)?.is_none() {
+        if !entry.has(SCOPE) || r.target(at + SCOPE, &what)?.is_none() {
             return Ok(None);
         }
         let scope = r.string(at + SCOPE, &what)?;

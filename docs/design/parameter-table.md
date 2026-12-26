@@ -35,6 +35,7 @@ const dk_parameter_def dk_module_parameters[] = {
 
 **Rules the packer enforces, before anything reaches a device:**
 
+- A table or a callback at an odd address is refused at pack. Today (PR 1 keeps it) the packer accepts both and the loader refuses the module, so it packs and does not load. PR 2 adds the refusal.
 - An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h`; a change that breaks saved projects fails the build. Adding at the end is allowed.
 - A field that makes no sense for its kind is refused (a route on a machine, a word range on an effect knob).
 - The rows a module needs (`[uses]`) are counted from the table; today they are measured by running `init` in the emulator.

@@ -129,6 +129,3 @@ impl ModuleMemory {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

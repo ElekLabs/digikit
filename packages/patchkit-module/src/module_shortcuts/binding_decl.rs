@@ -11,8 +11,9 @@ pub(super) const BINDING_ENTRY_BYTES: u32 = dkrt_sdk::shortcuts::BINDING_DEF_BYT
 const TARGET: u32 = dkrt_sdk::shortcuts::BINDING_DEF_TARGET;
 const SOURCE: u32 = dkrt_sdk::shortcuts::BINDING_DEF_SOURCE;
 const KEY_HOLD: u32 = dkrt_sdk::shortcuts::BINDING_DEF_KEY_HOLD;
-const KEY_PRESS: u32 = dkrt_sdk::shortcuts::BINDING_DEF_KEY_PRESS;
 const NUMBER: u32 = dkrt_sdk::shortcuts::BINDING_DEF_NUMBER;
+const _: () =
+    assert!(dkrt_sdk::shortcuts::BINDING_DEF_KEY_PRESS == KEY_HOLD + 2 && NUMBER == KEY_HOLD);
 
 /// The largest number of a CC or a note, and of an NRPN.
 const MIDI_MAX: u16 = 127;
@@ -38,10 +39,11 @@ impl BindingDecl {
     pub(super) fn read(r: &ImageReader, at: u32) -> Result<BindingDecl> {
         let target = r.string(at + TARGET, "a binding's target")?;
         let who = format!("binding of action {target:?}");
-        let source = match r.byte(at + SOURCE, &who)? {
+        // the kind is the first byte of its word; a key's two halves, and the number of the other sources, are one word of the entry
+        let source = match (r.word(at + SOURCE, &who)? >> 24) as u8 {
             binding_source::KEY => {
-                let hold = r.half(at + KEY_HOLD, &who)?;
-                let press = r.half(at + KEY_PRESS, &who)?;
+                let word = r.word(at + KEY_HOLD, &who)?;
+                let (hold, press) = ((word >> 16) as u16, word as u16);
                 check_key(&who, hold, press)?;
                 Source::Key { hold, press }
             }
@@ -77,7 +79,7 @@ impl BindingDecl {
 }
 
 fn number(r: &ImageReader, at: u32, who: &str, max: u16, what: &str) -> Result<u16> {
-    let n = r.half(at + NUMBER, who)?;
+    let n = (r.word(at + NUMBER, who)? >> 16) as u16;
     if n > max {
         return Err(err!("{who}: {n} is not {what} number (0 to {max})"));
     }

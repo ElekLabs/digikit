@@ -65,12 +65,16 @@ impl<R: Relocations> LoadedModule<R> {
 
     /// The address of the export named by `name` (its hash) among the `EXPORTS` items of the header table: an offset from the image, no flag bits.
     pub fn export(&self, exports: &[u8], name: u32) -> Option<u32> {
-        exports.chunks_exact(EXPORT_BYTES).find_map(|item| {
-            let word = |at: usize| {
-                u32::from_be_bytes([item[at], item[at + 1], item[at + 2], item[at + 3]])
-            };
-            (word(0) == name).then(|| self.base.wrapping_add(word(4)))
-        })
+        exports
+            .as_chunks::<EXPORT_BYTES>()
+            .0
+            .iter()
+            .find_map(|item| {
+                let word = |at: usize| {
+                    u32::from_be_bytes([item[at], item[at + 1], item[at + 2], item[at + 3]])
+                };
+                (word(0) == name).then(|| self.base.wrapping_add(word(4)))
+            })
     }
 
     /// The bytes held at `image`. A byte of the image past them is bss.

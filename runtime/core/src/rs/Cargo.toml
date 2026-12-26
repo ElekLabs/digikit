@@ -23,6 +23,7 @@ dkrt-focus = { path = "../../focus" }
 dkcontrols = { path = "../../../../packages/dkcontrols" }
 dkrt-menu-list = { path = "../../menu-list" }
 dkheader = { path = "../../../../packages/dkheader" }
+module-tables = { path = "../../../../packages/module-tables" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 dkrt-view-stack = { path = "../../view-stack" }
 
