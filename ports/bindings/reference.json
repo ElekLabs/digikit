@@ -11862,6 +11862,66 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40041a40",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40041a40",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40045582",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001c422",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_object_of",
+        "rust": "dkfw::param::object_of"
+      },
+      "cpu": "cf",
+      "doc": "The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class.",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.object_of",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "mark": "O",
+          "offset": 0
+        }
+      },
+      "sig": "u8 *(u8 *project, u32 code, u32 track)",
+      "subsystem": "param",
+      "users": [],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40037326",
             "len": 4
           }
@@ -11890,7 +11950,7 @@
         "rust": "dkfw::param::set_value"
       },
       "cpu": "cf",
-      "doc": "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.",
+      "doc": "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it and posts the change event. The last three arguments are: record a step lock during live recording, send MIDI, post the event (finding 238 section 7). obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.",
       "file": "devices/fw/param.toml",
       "kind": "fn",
       "mark": "D",
@@ -31410,7 +31470,7 @@
       "name": "page"
     },
     {
-      "count": 22,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",
