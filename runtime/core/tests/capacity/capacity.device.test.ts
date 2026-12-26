@@ -11,6 +11,7 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { needsOf, parseDspSection, relocate } from '@digi/regression/runtime/dkm.ts';
 import { dspBytes } from '@digi/regression/runtime/dsp-state.ts';
 import { moduleArtifact } from '@digi/regression/runtime/module-artifact.ts';
+import { hasDspPart } from '@digi/regression/runtime/service-files.ts';
 import { bootEntries, COUPLED_ROOTS, expectBoot, popcount, SYMBOLS, type Entry } from './capacity-helpers.ts';
 import {
   ARENA_HDR,
@@ -46,6 +47,7 @@ import { packSynth } from '@digi/regression/runtime/packsynth.ts';
  *
  * The rules that need no firmware are tested where they live: the pure limits in dkrt-sdk (capacity.rs, sticky.rs); a bss above and of the whole arena, the staging size and a
  * refused DSP module in the loader's tests (`loader/tests/{arena_room,staging_size}.rs`, `assembly_tests/refused_dsp.rs`); the replies' format and paging in `module_cmds`.
+ * The assembly tests (`refused_dsp.rs`, the client count in `sample_clients.rs`) read the firmware image and skip a device without it.
  */
 
 const E_TOO_BIG = -13;
@@ -146,7 +148,7 @@ async function expectReplies(rig: CardRig, g: Geometry, entries: Entry[], mods: 
       `${m.name}: its index, the version and runtime need of its file, no guard fault`,
     ).toEqual([i, raw.readUInt32BE(0x34), raw.readUInt32BE(0x30) & 0x7fffffff, 0, false]);
     expect(m.cf_size, `${m.name}: a ColdFire range`).toBeGreaterThan(0);
-    if (raw.readUInt32BE(0x9c)) expect(m.dsp_len, `${m.name}: a DSP range`).toBeGreaterThan(0);
+    expect(m.dsp_len > 0, `${m.name}: a DSP range when its file has DSP code, none without`).toBe(hasDspPart(loaded[i]!.file));
   });
   const [ref, machines, voices] = [mods[0]!, mods[1]!, mods[2]!];
   expect([ref.name, machines.name, voices.name], 'the order of the set').toEqual([REFERENCE, 'cap/full-m', 'cap/full-v']);

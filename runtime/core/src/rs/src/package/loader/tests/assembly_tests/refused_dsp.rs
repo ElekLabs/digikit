@@ -1,5 +1,6 @@
 //! A module with DSP code that the arena has no block for, over the real packed outputs: the loader reserves its DSP range and copies its DSP image first, so the refusal has
-//! to give them back.
+//! to give them back. The card's blocks do not hold the DSP image copy (it comes from `arena::alloc`), so its release is not seen here: that is
+//! `cleanup_tests::never_started_cancel_is_reclaimable`.
 use super::*;
 
 type Runtime = crate::package::lifecycle::Rt<FakePlatform, Card, DeviceRegistry>;
@@ -70,7 +71,7 @@ unsafe fn boot_two(dev: Dev, image: &Image, full: Option<u32>) -> Left {
 }
 
 #[test]
-fn a_refused_module_with_dsp_code_leaves_no_dsp_range_no_row_and_no_arena_block_but_its_record() {
+fn a_refused_module_with_dsp_code_leaves_no_dsp_range_no_row_and_no_module_block_but_its_record() {
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         unsafe {
@@ -91,8 +92,8 @@ fn a_refused_module_with_dsp_code_leaves_no_dsp_range_no_row_and_no_arena_block_
             );
             assert_eq!(refused.sections, [1, 0], "{}: rows", dev.name);
             assert!(refused.record_only, "{}", dev.name);
-            // the same blocks as with both loaded: the image-less record stands where the module's block was
-            assert_eq!(refused.blocks, ok.blocks, "{}: arena blocks", dev.name);
+            // the card holds as many blocks as with both loaded: the image-less record stands where the module's block was
+            assert_eq!(refused.blocks, ok.blocks, "{}: card blocks", dev.name);
         }
     }
 }
