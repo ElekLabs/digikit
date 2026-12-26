@@ -1,6 +1,6 @@
 # Find, read and set any parameter (plan step 3e)
 
-Status: proposed 2026-12-26, for Em. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
+Status: agreed with Em 2026-12-26, not built. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
 
 ## Today
 
@@ -166,4 +166,4 @@ The device tests run once, before the PR of step 1 merges. Later changes in the 
 - How an effect's kit value is marked as changed when no knob was turned.
 - One firmware function has no port entry yet: the one that gives the object of a parameter (finding 238, section 6).
 
-Size: about 2 KB in the system package and under 1 KB in each store, against the click code that goes [estimate]. Measured in step 1.
+Size: about 2 KB in the system package and up to 1 KB in each store [estimate], against the click code that goes. **Limit: 4 KB in all per device** (Em, 2026-12-26). No value is copied, so the size does not grow with the number of parameters. Step 1 measures it; above the limit it is trimmed, or goes back to Em before the merge.
