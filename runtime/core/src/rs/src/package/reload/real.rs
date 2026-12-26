@@ -222,6 +222,10 @@ impl Ops for RealOps {
         );
         r
     }
+    unsafe fn may_sweep(&mut self) -> bool {
+        let platform = &crate::package::resident::platform::PLATFORM;
+        refusal(platform, &Facts::of(None, false)).is_none()
+    }
     unsafe fn sweep(&mut self) -> i32 {
         crate::package::lifecycle::get().map_or(dkrt_sdk::OK, |rt| rt.sweep())
     }

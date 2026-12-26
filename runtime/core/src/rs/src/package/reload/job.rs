@@ -49,6 +49,9 @@ pub trait Ops {
     unsafe fn begin_load(&mut self, k: usize);
     /// `Loader::reload_load` of a reload (into record `rec`), `Loader::live_load` of a load (into a free record at index `k`), and the boot record's account of the result.
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32;
+    /// Do the facts of the system still let a service be taken down (`refusal::refusal` of a load: above all, the transport is stopped)? Asked before each
+    /// `sweep`, as the job asked at its start.
+    unsafe fn may_sweep(&mut self) -> bool;
     /// `Rt::sweep`: the end of a change takes down the services nothing needs that may leave. `E_BUSY` while it must be asked again.
     unsafe fn sweep(&mut self) -> i32;
     /// The end state of an unload: the index is free again (`Loader::retire_index`) and the module's record says UNLOADED (the row of the image-less record `Loader::keep_unloaded` keeps).
@@ -273,14 +276,16 @@ impl Job {
         self.passes = 0;
     }
 
-    /// The job ended before anything changed: a refusal or a failed check.
-    fn refused(&mut self, result: i32) {
+    /// The job ended before anything changed: a refusal or a failed check. A refused job ends the change too, so the earlier jobs' services leave.
+    unsafe fn refused<O: Ops>(&mut self, o: &mut O, result: i32) {
         if self.detail == 0 {
             self.detail = RefusalDetail::new(RULE_OTHER, 0xff, result as u32).word();
         }
         self.result = result;
-        self.step = step::DONE;
-        self.phase = 2;
+        if is_reload(self.op) {
+            return self.done();
+        }
+        self.change_over(o);
     }
 
     /// The job ends with `result` after its checks: a load that did not come up frees its index, the services hear the end (`finish`), the phase is off.
@@ -291,10 +296,15 @@ impl Job {
         o.finish(ok, self.torn);
         o.phase(0);
         self.result = result;
-        if is_reload(self.op) || self.more {
+        // a job that did not end well ends the change, whether or not more were to follow
+        if is_reload(self.op) || (self.more && ok) {
             return self.done();
         }
-        // the change is over: the services that nothing needs now may leave, and the job ends when they have
+        self.change_over(o);
+    }
+
+    /// The services that nothing needs now may leave, and the job ends when they have.
+    unsafe fn change_over<O: Ops>(&mut self, o: &mut O) {
         self.sweeping = true;
         self.wait_restart(o);
         self.sweep(o);
@@ -308,7 +318,7 @@ impl Job {
 
     /// A refused, failed or busy take-down does not change the job's result: after the wait's limit the job ends and the manager goes on alone.
     unsafe fn sweep<O: Ops>(&mut self, o: &mut O) {
-        if o.sweep() != E_BUSY || self.busy(o) {
+        if !o.may_sweep() || o.sweep() != E_BUSY || self.busy(o) {
             self.done();
         }
     }
@@ -323,11 +333,11 @@ impl Job {
             let mut rec = None;
             if is_load(self.op) {
                 if found.is_some() {
-                    return self.refused(E_LOADED);
+                    return self.refused(o, E_LOADED);
                 }
                 match o.alloc_index(path) {
                     Ok(k) => self.sel = k,
-                    Err(e) => return self.refused(e),
+                    Err(e) => return self.refused(o, e),
                 }
             } else {
                 match found {
@@ -336,7 +346,7 @@ impl Job {
                         self.sel = k;
                         rec = Some(r);
                     }
-                    None => return self.refused(E_NOT_FOUND),
+                    None => return self.refused(o, E_NOT_FOUND),
                 }
                 // the phase is on for the checks of a reload too: the services leave the module's own rows out of "used by another module" (types, rows); a service has no rows of its own
                 if is_reload(self.op) && !is_service_rec(self.rec) {
@@ -345,7 +355,7 @@ impl Job {
             }
             if o.dsp_retained() {
                 o.phase(0);
-                return self.refused(E_RELOAD_RETAINED);
+                return self.refused(o, E_RELOAD_RETAINED);
             }
             if let Some(r) = o.refusal(rec) {
                 // a service says busy while work is in flight (its own `can_stop`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
@@ -358,7 +368,7 @@ impl Job {
                     }
                 }
                 o.phase(0);
-                return self.refused(r);
+                return self.refused(o, r);
             }
             self.pre = true;
             self.wait_restart(o);
@@ -372,7 +382,7 @@ impl Job {
             }
             if r != OK {
                 o.phase(0);
-                return self.refused(r);
+                return self.refused(o, r);
             }
         }
         if is_load(self.op) {

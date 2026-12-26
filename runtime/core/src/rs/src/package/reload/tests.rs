@@ -54,6 +54,8 @@ struct Script {
     retains: bool,
     sweeps: u32,
     sweep_busy: u32,
+    /// The transport plays by the time the job asks before a sweep.
+    plays_at_end: bool,
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
@@ -94,6 +96,7 @@ impl Script {
             retains: false,
             sweeps: 0,
             sweep_busy: 0,
+            plays_at_end: false,
         }
     }
 }
@@ -191,6 +194,9 @@ impl Ops for Script {
             self.unload_busy -= 1;
             E_BUSY
         }
+    }
+    unsafe fn may_sweep(&mut self) -> bool {
+        !self.plays_at_end
     }
     unsafe fn sweep(&mut self) -> i32 {
         self.sweeps += 1;
@@ -426,4 +432,49 @@ fn services_are_swept_once_at_the_end_of_a_change_and_never_in_a_reload() {
         }
         assert_eq!((job.result, o.sweeps), (OK, 4));
     }
+}
+
+/// Run `op` on `o` to the end of the job.
+unsafe fn finish_job(job: &mut Job, o: &mut Script, op: u32) {
+    assert_eq!(job.queue(o, op, b"mods/a.dkm\0".as_ptr()), OK);
+    while job.phase == 1 {
+        job.poll(o);
+    }
+}
+
+#[test]
+fn a_job_of_an_apply_that_does_not_end_well_sweeps_as_the_last_one_does() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        o.refusal = Some(E_CARD_BUSY);
+        finish_job(&mut job, &mut o, LIVE_UNLOAD);
+        assert_eq!(
+            (job.result, o.sweeps),
+            (E_CARD_BUSY, 1),
+            "a refused last job"
+        );
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!(o.sweeps, 2, "a refused job ends the apply");
+        finish_job(&mut job, &mut o, LIVE_RELOAD);
+        assert_eq!(o.sweeps, 2, "a reload is no change of what is needed");
+        o.refusal = None;
+        o.quiesce_busy = u32::MAX;
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!(
+            (job.result, o.sweeps),
+            (E_BUSY, 3),
+            "a drain that did not end"
+        );
+    }
+}
+
+#[test]
+fn nothing_is_swept_once_the_transport_plays() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    o.plays_at_end = true;
+    o.sweep_busy = u32::MAX;
+    unsafe { finish_job(&mut job, &mut o, LIVE_UNLOAD) };
+    assert_eq!((job.result, o.sweeps), (OK, 0));
 }
