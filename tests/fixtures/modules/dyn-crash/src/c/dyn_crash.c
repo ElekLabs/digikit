@@ -3,12 +3,13 @@
  * The delay, the kind and the place come from the store file `cfg/crash-after.bin`; no file: never faults.
  *   bytes 0 to 3  u32 big endian: DSP blocks after the first tick before a fault in `tick` (the runtime's `dkrt_blocks` import, 1500 a second)
  *   byte 4        mode: 0 = illegal instruction, 1 = division by zero, 2 = reset the machine (SOFTRST, as the firmware's exception path ends),
- *                 3 = hang in the UI task with the other tasks running, 4 = reset the machine in `init` and never return
+ *                 3 = hang in the UI task with the other tasks running, 4 = reset the machine in `init` and never return,
+ *                 5 = `dk_log` with a message at an unmapped address: the runtime faults on the module's call, outside module code
  *   byte 5        where (optional, default 0): 0 = in `tick`, 2 = in the frame callback of the boot animation (`init` takes it with
  *                 `dk_intro_take`; the callback runs on the intro task and makes no runtime call; modes 0 and 2; the delay is not used)
  * Just before an illegal instruction or a division by zero in `tick` it logs `crash-pc` with the address of that instruction, which is the
  * program counter the crash record must show. (A read of an unmapped address is no good as another kind: the emulator reports it as a bus fault
- * of the run, not as an exception the guest can handle.) */
+ * of the run unless the test delivers CPU exceptions to the guest, as the test of mode 5 does.) */
 
 #include <dk/core/log.h>
 #include <dk/core/module.h>
@@ -20,6 +21,7 @@ typedef uint32_t u32;
 
 #define RCM_RCR (*(volatile unsigned char *)0xEC090000)
 #define SOFTRST 0x80
+#define UNMAPPED ((const char *)0x90000000u)
 
 static u32 after = 0xffffffffu;
 static volatile u32 mode;
@@ -98,6 +100,8 @@ static void tick(dk_module_ctx *ctx)
         __asm__ volatile("3: divu.l %1,%0" : "+d"(x) : "d"(zero));
     } else if (mode == 2) {
         RCM_RCR = SOFTRST;
+    } else if (mode == 5) {
+        dk_log(DK_LOG_INFO, UNMAPPED, 0);
     }
     for (;;) {
     }

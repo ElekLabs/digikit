@@ -230,7 +230,7 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
     });
     // a module's call into the firmware or the runtime: the PC is in no module
     let running = if holder.is_none() {
-        running_module()
+        running_module(w0 & 0xffff)
     } else {
         None
     };
@@ -253,8 +253,16 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
     loop {}
 }
 
-/// The module whose code the runtime is running (`dlog::current_source`), by number: `None` outside module code, and for a source with no entry.
-unsafe fn running_module() -> Option<(usize, &'static Module)> {
+/// The interrupt priority mask of the status register.
+const SR_IPL: u32 = 0x0700;
+
+/// The module whose code the runtime is running (`dlog::current_source`), by number. `None` in an interrupt (`sr` of the exception frame has a level: the code that
+/// faulted is not the module's call), with no module call in progress (phase none), and for a source with no entry. The source is one word for all tasks and the handler
+/// does not know which task set it, so a fault in another task while a module's call waits or is preempted still names that module.
+unsafe fn running_module(sr: u32) -> Option<(usize, &'static Module)> {
+    if sr & SR_IPL != 0 || dlog::current_phase() == dlog::PHASE_NONE {
+        return None;
+    }
     let m = usize::from(dlog::current_source()).checked_sub(1)?;
     ModuleEntries::named(m).map(|md| (m, md))
 }

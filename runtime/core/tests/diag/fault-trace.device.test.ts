@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emulatorClock, waitClock } from '@digi/test-support';
-import { decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
+import { be32, decodeFault, readSettingsRecord, settingsValue } from '@digi/dk-session';
 import { CMD, LOG_KIND } from '@digi/dk-session/gen_proto';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -26,6 +26,10 @@ async function waitFrames({ session }: PatchedSession, blocks: number): Promise<
 }
 const SITE_VOICE = 1;
 const SITE_FX_SEND = 3;
+const SITE_RUNNING = 4;
+/** `test/dyn-crash`: the mode that hands `dk_log` an unmapped address, and the DSP blocks after its first tick before it does (10 s: the install is done by then). */
+const CRASH_BAD_ADDRESS = 5;
+const CRASH_AFTER_BLOCKS = 15_000;
 const STAGE_CALL = 4;
 const SAFE_DSP = 4;
 const SAFE_PANIC = 5;
@@ -135,6 +139,27 @@ async function expectRuntimePanic(runtime: TestRuntime): Promise<void> {
   expect((await readCrashSeen(session, plan)).panic, 'the boot found a panic record').toBe(1);
 
   await session.expectNoFault('runtime panic');
+}
+
+/** A module's tick hands the runtime a bad address, so the CPU faults outside module code: dk/fault and the log name the module as running, not as holding the PC. */
+async function expectCrashInModuleCall(runtime: TestRuntime): Promise<void> {
+  const { session, dk } = runtime;
+  await expectRuntimeReady(session);
+  const plan = await prepareRuntimePlan(session, liveArtifacts(session, 'fault-trace'), ['DKRT_BOOT', ...RING_SYMBOLS]);
+  await dk.put('cfg/crash-after.bin', Buffer.concat([be32(CRASH_AFTER_BLOCKS), Buffer.from([CRASH_BAD_ADDRESS])]));
+  await installWithDebug(runtime, 'test/dyn-crash');
+  // two crashed boots in a row give safe mode, which loads no module: the record of the second crash stays
+  await waitForSafeMode(runtime);
+  await waitForSafeUi(runtime, plan);
+
+  const fault = decodeFault(settingsValue(await readSettingsRecord(dk), 'dk/fault') ?? new Uint8Array());
+  expect(fault, 'dk/fault is in the settings record').toMatchObject({ kind: 'cpu', site: SITE_RUNNING, module: 'dyn-crash' });
+
+  const log = await expectNoDebugModule(runtime, plan);
+  expect(
+    log.filter((e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] === 0x100).map((e) => e.args[4]),
+    'the record of the boot before says the module was running',
+  ).toEqual([SITE_RUNNING]);
 }
 
 /** A machine whose render never returns: the DT2 voice site. The machine is put on track 1 through the SRC list (the first run-time machine is the 8th row). */
@@ -260,6 +285,8 @@ async function expectVoiceFreezeRecovers(runtime: TestRuntime): Promise<void> {
 
 runtimeTests('an effect that stops the DSP gives safe mode and names the module, site and step', expectFxHang, { dsp: 'sharc',
 });
+// the CPU exception goes to the firmware's vector, as on the device; no audio or DSP path
+runtimeTests('a crash on a module call into the runtime names the module as running', expectCrashInModuleCall, { devices: ['dt2'], faults: true, deliverExceptions: true });
 runtimeTests('effect faults are logged with the module as source and are no stop', expectFxFaultEvents, { dsp: 'sharc' });
 // no audio, PCM or DSP path: the panic and the safe boot are ColdFire side only
 runtimeTests('a panic of the runtime gives safe mode and names the runtime', expectRuntimePanic);

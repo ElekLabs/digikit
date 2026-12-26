@@ -100,7 +100,8 @@ export async function readFault(dk: Pick<DkSession, 'request'>): Promise<Fault |
 }
 
 const ROW = 18;
-const SITE_RUNNING = 4;
+/** The site of a CPU crash record whose module was running and does not hold the PC. */
+export const SITE_RUNNING = 4;
 const SITES = ['SITE UNKNOWN', 'VOICE', 'FX MASTER', 'FX SEND'];
 const CORE_STEPS: Record<number, string> = { 1: 'ENTER', 4: 'CALL', 5: 'RET' };
 

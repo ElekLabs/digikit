@@ -16,8 +16,14 @@ fn routed(vec: u32, pc: u32) -> ! {
 /// four words below the exception frame (d0, d1, a0, a1) and the saved registers, as the platform hook builds them, so the fault path reads valid memory and stops at the
 /// first thing it needs from a device (the unwind of the fake platform), not in a segfault.
 fn run_exc(vec: u32, pc: u32) -> Result<(), String> {
+    run_exc_at_level(vec, pc, 0)
+}
+
+/// `run_exc` with the interrupt level of the faulting code in the frame's status register.
+fn run_exc_at_level(vec: u32, pc: u32, level: u32) -> Result<(), String> {
     let mut stack = [0u32; 6];
     stack[4..].copy_from_slice(&frame(vec, pc));
+    stack[4] |= level << 8;
     let saved = [0u32; 11];
     let r = catch_unwind(AssertUnwindSafe(|| unsafe {
         exc(stack.as_ptr().add(4), saved.as_ptr(), routed)
@@ -115,9 +121,10 @@ pub(crate) fn fault_record_at(pc: u32) -> (u32, u32, [u8; 16]) {
 
 /// The record of a fault at `pc` while the source is `source` (record number + 1; 0: none): module number, site, first word of the name.
 fn named_at(pc: u32, source: u8) -> (u32, u32, [u8; 4]) {
+    let prev = crate::dlog::enter_module(0, crate::dlog::PHASE_CALLBACK);
     crate::dlog::set_source_for_test(source);
     let (module, _, name) = fault_record_at(pc);
-    crate::dlog::set_source_for_test(0);
+    crate::dlog::leave_module(prev);
     let site = unsafe { read_volatile(rec().add(W_HSITE)) };
     (module, site, name[..4].try_into().unwrap())
 }
@@ -141,4 +148,64 @@ fn a_fault_outside_every_module_names_the_running_one_and_says_so() {
     unsafe { ModuleEntries::get(2).unwrap().clear_magic() };
     assert_eq!(named_at(0x40, 3), none, "a module that is gone");
     host_module(1).used = 0;
+}
+
+/// Module 2 is loaded and its call is in progress in `phase` while `code` runs.
+fn in_call_of_module_2(phase: u8, code: impl FnOnce()) {
+    let m = host_module(2);
+    (m.used, m.base, m.size) = (1, 0x0100_0000, 0x100);
+    m.name[..5].copy_from_slice(b"runs\0");
+    let prev = crate::dlog::enter_module(2, phase);
+    code();
+    crate::dlog::leave_module(prev);
+}
+
+/// The module and the site of the record the last exception wrote.
+fn recorded_module_and_site() -> (u32, u32) {
+    unsafe {
+        write_volatile(addr_of_mut!(IN_EXC), 0);
+        (
+            read_volatile(rec().add(W_MODULE)),
+            read_volatile(rec().add(W_HSITE)),
+        )
+    }
+}
+
+#[test]
+fn a_fault_in_an_interrupt_or_with_no_call_in_progress_names_no_module() {
+    let _arena = TestArena::lock();
+    in_call_of_module_2(crate::dlog::PHASE_CALLBACK, || {
+        for level in [1, 7] {
+            assert_eq!(run_exc_at_level(2, 0x40, level), Err("soft reset".into()));
+            assert_eq!(recorded_module_and_site(), (u32::MAX, 0), "level {level}");
+        }
+    });
+    in_call_of_module_2(crate::dlog::PHASE_NONE, || {
+        assert_eq!(run_exc(2, 0x40), Err("soft reset".into()));
+        assert_eq!(recorded_module_and_site(), (u32::MAX, 0), "phase none");
+    });
+}
+
+#[test]
+fn the_next_boot_reports_that_the_named_module_was_running() {
+    let _arena = TestArena::lock();
+    in_call_of_module_2(crate::dlog::PHASE_CALLBACK, || {
+        assert_eq!(run_exc(2, 0x40), Err("soft reset".into()));
+    });
+    unsafe {
+        write_volatile(addr_of_mut!(IN_EXC), 0);
+        assert!(at_boot(), "the record is found");
+    }
+    let (oldest, newest) = crate::dlog::range();
+    let site = (oldest..=newest).rev().find_map(|seq| {
+        let mut b = [0u8; 32];
+        unsafe {
+            let at = |i| dkrt_abi::mem::rd32(b.as_ptr().add(i));
+            (crate::dlog::copy_event(seq, b.as_mut_ptr())
+                && u32::from(u16::from_be_bytes([b[8], b[9]])) == u32::from(logk::CRASH_MOD)
+                && at(12) == 0x100)
+                .then(|| at(28))
+        }
+    });
+    assert_eq!(site, Some(dkrt_sdk::fault::SITE_RUNNING));
 }
