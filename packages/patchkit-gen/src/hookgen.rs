@@ -112,9 +112,7 @@ pub fn table(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<Table> {
         }
         variants.push(Variant {
             features: features.clone(),
-            words: words(&|h| {
-                h.devices.is_empty() || h.devices.iter().any(|d| devices.contains(d))
-            }),
+            words: words(&|h| h.devices.is_empty() || h.devices.iter().any(|d| devices.contains(d))),
         });
     }
     // when every object is feature-built and takes every hook, one table with no `cfg` serves them all
@@ -143,15 +141,8 @@ pub fn render(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<String> {
         .entries
         .iter()
         .map(|e| {
-            let unused = t
-                .variants
-                .iter()
-                .any(|v| !v.words.iter().any(|(_, x)| x == e));
-            let allow = if unused {
-                quote!(#[allow(dead_code)])
-            } else {
-                quote!()
-            };
+            let unused = t.variants.iter().any(|v| !v.words.iter().any(|(_, x)| x == e));
+            let allow = if unused { quote!(#[allow(dead_code)]) } else { quote!() };
             let name = format_ident!("{e}");
             quote! {
                 #[cfg(target_arch = "m68k")]

@@ -24,8 +24,8 @@
 //! The files carry no firmware bytes, only numbers of the device files.
 
 use crate::error::*;
-use crate::module::Library;
 pub use crate::module::check_needed_when;
+use crate::module::Library;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
