@@ -13,21 +13,6 @@ use dkrt_svc_rows::builder::len_of;
 
 // ---- lowering to records -----------------------------------------------------------------------------------------------------
 
-/// The (min, max) knob units a row template allows (`typed.rs glyph_info`); None for an unknown row template.
-pub(super) fn row_range(g: u32) -> Option<(i32, i32)> {
-    if g == 0 || g == 1 || g == 2 || g == ROW_SLOT {
-        Some((0, 127))
-    } else if g == 3 {
-        Some((0, 1))
-    } else if g == 4 {
-        Some((4, 124))
-    } else if g == 5 {
-        Some((0, 3))
-    } else {
-        None
-    }
-}
-
 /// How the collection lowers: per machine, the knob position of each of its words, and the file index of each collected machine param.
 pub struct Plan {
     /// file index (PARAM record order) of collection param i
@@ -308,17 +293,7 @@ pub fn lower(
         let mut j = 0;
         while j < n {
             let g = &b.pages[canvas[j]];
-            let index = if g.flags & 1 != 0 {
-                0
-            } else if g.flags & 2 != 0 {
-                1
-            } else if v1 {
-                1
-            } else if taken & 1 == 0 {
-                0
-            } else {
-                1
-            };
+            let index = canvas_page_slot(g.flags, n == 1, taken);
             taken |= 1 << index;
             if v1 {
                 o.head(

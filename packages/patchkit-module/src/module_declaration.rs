@@ -44,7 +44,7 @@ fn tables() -> [(TableKind, PackedTable); 4] {
             table(
                 "dk_module_machines",
                 "dk_module_machines_count",
-                layout::MACHINE_DEF_BYTES,
+                layout::MACHINE_DEF_V1_BYTES,
                 max.machine_rows as u32,
             ),
         ),
@@ -53,7 +53,7 @@ fn tables() -> [(TableKind, PackedTable); 4] {
             table(
                 "dk_module_effects",
                 "dk_module_effects_count",
-                layout::EFFECT_DEF_BYTES,
+                layout::EFFECT_DEF_V1_BYTES,
                 max.fx_slots as u32,
             ),
         ),
@@ -62,7 +62,7 @@ fn tables() -> [(TableKind, PackedTable); 4] {
             table(
                 "dk_module_parameters",
                 "dk_module_parameters_count",
-                layout::PARAMETER_DEF_BYTES,
+                layout::PARAMETER_DEF_V1_BYTES,
                 max.param_rows as u32,
             ),
         ),
@@ -71,7 +71,7 @@ fn tables() -> [(TableKind, PackedTable); 4] {
             table(
                 "dk_module_pages",
                 "dk_module_pages_count",
-                layout::PAGE_DEF_BYTES,
+                layout::PAGE_DEF_V1_BYTES,
                 max.machine_pages as u32,
             ),
         ),

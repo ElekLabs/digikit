@@ -9,6 +9,8 @@ use dkrt_sdk::declaration as layout;
 pub struct Bind {
     pub(crate) kind: u8,
     pub(crate) index: u8,
+    /// The two bytes after `index`: 0.
+    pub(crate) reserved: [u8; 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -26,14 +28,22 @@ impl<'m> PageDef<'m> {
     pub(crate) fn read<M: Memory>(memory: &'m M, entry: &Entry) -> Result<Self, (u32, Fault)> {
         let number = |field| entry.plain(memory, field).map_err(|fault| (field, fault));
         let code = |field| entry.code(memory, field).map_err(|fault| (field, fault));
-        let mut binds = [Bind { kind: 0, index: 0 }; layout::PAGE_BINDS as usize];
+        let mut binds = [Bind {
+            kind: 0,
+            index: 0,
+            reserved: [0; 2],
+        }; layout::PAGE_BINDS as usize];
         for (i, bind) in binds.iter_mut().enumerate() {
-            let [kind, index, ..] = number(layout::PAGE_DEF_BINDS + 4 * i as u32)?.to_be_bytes();
-            *bind = Bind { kind, index };
+            let [kind, index, a, b] = number(layout::PAGE_DEF_BINDS + 4 * i as u32)?.to_be_bytes();
+            *bind = Bind {
+                kind,
+                index,
+                reserved: [a, b],
+            };
         }
-        // the argument is handed back to the module; it only has to be a pointer of its own
+        // the argument is handed back to the module: its own number or address
         entry
-            .pointer(memory, layout::PAGE_DEF_ARG)
+            .value(memory, layout::PAGE_DEF_ARG)
             .map_err(|fault| (layout::PAGE_DEF_ARG, fault))?;
         Ok(PageDef {
             unit: text(memory, entry, layout::PAGE_DEF_UNIT)?,

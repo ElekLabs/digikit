@@ -20,6 +20,8 @@ pub struct ParameterDef<'m> {
     pub(crate) display: u8,
     pub(crate) flags: u16,
     pub(crate) scope: u8,
+    /// The byte after `scope`: 0.
+    pub(crate) reserved: u8,
     /// The decimal range of an effect's DSP and its default, as the bits of an `f32`.
     pub(crate) dsp: [u32; 3],
     /// The id of the parameter this one stays above.
@@ -54,6 +56,7 @@ impl<'m> ParameterDef<'m> {
             display: feel as u8,
             flags: (flags >> 16) as u16,
             scope: (flags >> 8) as u8,
+            reserved: flags as u8,
             dsp: [
                 number(layout::PARAMETER_DEF_DSP_MIN)?,
                 number(layout::PARAMETER_DEF_DSP_MAX)?,
@@ -64,7 +67,9 @@ impl<'m> ParameterDef<'m> {
             on_click: entry
                 .code(memory, layout::PARAMETER_DEF_ON_CLICK)
                 .map_err(|fault| (layout::PARAMETER_DEF_ON_CLICK, fault))?,
-            arg: pointer(layout::PARAMETER_DEF_ARG)?,
+            arg: entry
+                .value(memory, layout::PARAMETER_DEF_ARG)
+                .map_err(|fault| (layout::PARAMETER_DEF_ARG, fault))?,
         })
     }
 

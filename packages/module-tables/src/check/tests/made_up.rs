@@ -22,6 +22,9 @@ pub(super) struct Param {
     pub on_click: bool,
     pub odd_click: bool,
     pub odd_glyph: bool,
+    pub reserved: u8,
+    /// the `arg` word: a number of the author's own
+    pub arg: u32,
 }
 
 pub(super) fn knob(unit: &'static str, id: &'static str) -> Param {
@@ -43,6 +46,8 @@ pub(super) fn knob(unit: &'static str, id: &'static str) -> Param {
         on_click: false,
         odd_click: false,
         odd_glyph: false,
+        reserved: 0,
+        arg: 0,
     }
 }
 
@@ -57,6 +62,26 @@ pub(super) fn effect_knob(unit: &'static str, id: &'static str) -> Param {
     }
 }
 
+#[derive(Clone)]
+pub(super) struct Page {
+    pub unit: &'static str,
+    /// two binds: (kind, index, the reserved bytes)
+    pub binds: [(u8, u8, u16); 2],
+    pub flags: u32,
+    pub input: bool,
+    pub arg: u32,
+}
+
+pub(super) fn page(unit: &'static str, first: (u8, u8), second: (u8, u8)) -> Page {
+    Page {
+        unit,
+        binds: [(first.0, first.1, 0), (second.0, second.1, 0)],
+        flags: 0,
+        input: true,
+        arg: 0,
+    }
+}
+
 type Identity = (&'static str, &'static str, &'static str);
 
 pub(super) struct Declared {
@@ -64,8 +89,9 @@ pub(super) struct Declared {
     /// identity, routes, default route, mix default, flags
     pub effects: Vec<(Identity, u32, u32, u32, u32)>,
     pub parameters: Vec<Param>,
-    /// the unit and two binds (kind, index)
-    pub pages: Vec<(&'static str, [(u8, u8); 2])>,
+    pub pages: Vec<Page>,
+    /// bytes each entry has past the first version of its layout
+    pub longer: u32,
 }
 
 struct Image {
@@ -120,7 +146,8 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
         layout::EFFECT_DEF_BYTES,
         layout::PARAMETER_DEF_BYTES,
         layout::PAGE_DEF_BYTES,
-    ];
+    ]
+    .map(|size| size + declared.longer);
     let mut image = Image {
         bytes: vec![0; 16],
         relocs: vec![],
@@ -161,7 +188,7 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
         image.word(field(layout::PARAMETER_DEF_DEF), p.def as u32);
         let feel = u32::from(p.feel) << 16 | u32::from(p.role) << 8 | u32::from(p.display);
         image.word(field(layout::PARAMETER_DEF_FEEL), feel);
-        let flags = u32::from(p.flags) << 16 | u32::from(p.scope) << 8;
+        let flags = u32::from(p.flags) << 16 | u32::from(p.scope) << 8 | u32::from(p.reserved);
         image.word(field(layout::PARAMETER_DEF_FLAGS), flags);
         for (n, value) in p.dsp.iter().enumerate() {
             image.word(
@@ -173,6 +200,7 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
             image.text(field(layout::PARAMETER_DEF_ABOVE), above);
         }
         image.word(field(layout::PARAMETER_DEF_MIN_GAP), p.min_gap);
+        image.word(field(layout::PARAMETER_DEF_ARG), p.arg);
         if p.on_click || p.odd_click {
             let to = code + u32::from(p.odd_click);
             image.pointer(field(layout::PARAMETER_DEF_ON_CLICK), to);
@@ -181,14 +209,19 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
             image.pointer(field(layout::PARAMETER_DEF_GLYPH), code + 1);
         }
     }
-    for (i, (unit, binds)) in declared.pages.iter().enumerate() {
+    for (i, p) in declared.pages.iter().enumerate() {
         let at = entry(3, i);
-        image.text(at + layout::PAGE_DEF_UNIT as usize, unit);
+        image.text(at + layout::PAGE_DEF_UNIT as usize, p.unit);
         image.text(at + layout::PAGE_DEF_LABEL as usize, "Page");
         image.text(at + layout::PAGE_DEF_SHORT_LABEL as usize, "PAGE");
+        image.word(at + layout::PAGE_DEF_FLAGS as usize, p.flags);
         image.pointer(at + layout::PAGE_DEF_DRAW as usize, code);
-        for (n, (kind, index)) in binds.iter().enumerate() {
-            let word = u32::from(*kind) << 24 | u32::from(*index) << 16;
+        if p.input {
+            image.pointer(at + layout::PAGE_DEF_INPUT as usize, code);
+        }
+        image.word(at + layout::PAGE_DEF_ARG as usize, p.arg);
+        for (n, (kind, index, reserved)) in p.binds.iter().enumerate() {
+            let word = u32::from(*kind) << 24 | u32::from(*index) << 16 | u32::from(*reserved);
             image.word(at + layout::PAGE_DEF_BINDS as usize + 4 * n, word);
         }
     }

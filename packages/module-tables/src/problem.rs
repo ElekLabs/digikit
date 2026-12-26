@@ -26,15 +26,23 @@ pub enum Rule {
     FieldOfNoKind(&'static str),
     /// A value that the field cannot hold, by its name.
     BadValue(&'static str),
-    /// A range without `min` below `max`, a default outside it, or one a knob word cannot hold.
+    /// A range with `max` below `min`, a default outside it, or one that the knob (`feel`) cannot hold. An effect needs `min` below `max`.
     BadRange,
+    /// A reserved byte that is not 0.
+    Reserved,
+    /// A canvas page with no bind.
+    NoBinds,
+    /// A canvas page whose place (first or second) another page of the machine has.
+    PageTaken,
+    /// More pages than a module has: the canvas pages and one knob page for each machine with knobs.
+    TooManyPages,
     /// `above` that names no earlier knob of the same machine, or one that already has a pair.
     BadPair,
     /// A bind of a page to no parameter of its machine, or of an unknown kind.
     BadBind,
     /// A pointer to a function or a glyph that is odd or outside the image, by the field's name.
     BadPointer(&'static str),
-    /// More parameters than the knobs of an effect page.
+    /// More parameters than the knobs of a machine or an effect.
     TooManyKnobs,
 }
 

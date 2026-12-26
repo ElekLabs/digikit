@@ -24,7 +24,8 @@
  * The order of the parameters of a machine or an effect is the order of its DSP words.
  *
  * An id is 1 to 31 characters: lower-case letters, digits, "-" and "_". A saved project names your machine, effect or parameter by its id. Thus you cannot remove, rename or reorder an id. You can add an id after the others.
- * Your module keeps the list of its ids in `build/gen/declared_ids.txt`, one id on each line, in table order:
+ * Your module keeps the list of its ids in the file `declared_ids.txt`, beside `module.toml`. Commit this file with your source. To write it, run
+ * `mise run module:pack -- <author/name> --device dt2 --write-ids`. It has one id on each line, in table order:
  *
  *   machine pluck
  *   parameter pluck decay
@@ -101,7 +102,7 @@ typedef struct dk_parameter_def {
     void *arg;                   /**< given to `on_click` */
 } dk_parameter_def;
 
-/** What one encoder of a custom page holds. */
+/** What one encoder of a custom page holds. A page holds at least one. */
 typedef struct dk_page_bind {
     uint8_t kind;  /**< DK_BIND_NONE, DK_BIND_PARAM or DK_BIND_LOCAL */
     uint8_t index; /**< the position in `dk_module_parameters`, or the number of your own control */
@@ -116,12 +117,15 @@ typedef struct dk_page_def {
     const char *short_label;           /**< the label of the tab, 1 to 23 characters */
     uint32_t flags;                    /**< DK_PAGE_* (<dk/page/page.h>) */
     dk_page_draw_fn *draw;             /**< draws the page */
-    dk_page_input_fn *input;           /**< gets the turns of your own controls, or NULL */
+    dk_page_input_fn *input;           /**< gets the turns of your own controls; not NULL */
     void *arg;                         /**< given to `draw` and `input` */
     dk_page_bind binds[DK_PAGE_BINDS]; /**< one for each encoder */
 } dk_page_def;
 
-/* The layouts are fixed: the module packer reads the tables. The checks run only on the device build. */
+/* The layouts are fixed: the module packer reads the tables. A later field goes at the end; the least `size` read stays that of the first version (`*_V1_BYTES`). The checks
+   run only on the device build. */
+_Static_assert(DK_PAGE_STOCK_OVERLAY == DK_PAGE_FLAG_STOCK_OVERLAY, "DK_PAGE_STOCK_OVERLAY");
+_Static_assert(DK_PAGE_WIDE_CANVAS == DK_PAGE_FLAG_WIDE_CANVAS, "DK_PAGE_WIDE_CANVAS");
 #if UINTPTR_MAX == 0xffffffffu
 #define DK_AT(type, field, at) _Static_assert(offsetof(type, field) == (at), #type "." #field)
 _Static_assert(sizeof(dk_machine_def) == DK_MACHINE_DEF_BYTES, "dk_machine_def size");
