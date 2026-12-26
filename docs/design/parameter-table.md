@@ -1,6 +1,6 @@
 # The parameter table (plan step 3d, second half)
 
-Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. The device reads no table yet. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. PR 2 is in progress: `machines` reads the tables of a module at its commit (`build/declare.rs`), with the old-against-new host test `services/machines/tests/declare.rs`; the machine contract of section 5 and `machine-minimal` are not built, and no module has moved. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 

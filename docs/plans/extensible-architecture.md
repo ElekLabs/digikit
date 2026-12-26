@@ -689,7 +689,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
 - **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
-- **In progress:** the [parameter table](../design/parameter-table.md) (rest of 3d, 3 PRs). PR 1 (the shared reader, the table layouts and the packer's checks) is built; the device reads no table yet.
+- **In progress:** the [parameter table](../design/parameter-table.md) (rest of 3d, 3 PRs). PR 1 is built; in PR 2, `machines` reads the tables, and no module has moved yet.
 - **Waiting on others:** 2b-2 and the binding list (shortcuts session); `shortcuts` on the service suite, after that session's PRs; Phase 5 filters.
 - **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
 - **Built:** the checks in 4.13 for pools and for a load that fails at each step (#1529).
