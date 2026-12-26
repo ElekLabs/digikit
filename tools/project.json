@@ -8,6 +8,7 @@
       "{workspaceRoot}/tests/**/*",
       "{workspaceRoot}/packages/patchkit*/**/*",
       "{workspaceRoot}/packages/dkheader/**/*",
+      "{workspaceRoot}/packages/module-tables/**/*",
       "{workspaceRoot}/packages/emulator/control/**/*",
       "{workspaceRoot}/packages/emulator/engine/**/*",
       "{workspaceRoot}/packages/emulator/plusdrive/**/*",

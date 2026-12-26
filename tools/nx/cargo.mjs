@@ -210,6 +210,7 @@ const DAEMON_BUILD_SOURCES = [
   '{workspaceRoot}/packages/dksharc/**/*',
   '{workspaceRoot}/packages/chain/**/*',
   '{workspaceRoot}/packages/dkheader/**/*',
+  '{workspaceRoot}/packages/module-tables/**/*',
   '{workspaceRoot}/packages/dkdecl/**/*',
   '{workspaceRoot}/packages/dksample/**/*',
   '{workspaceRoot}/packages/dkupload/**/*',
@@ -440,6 +441,7 @@ export const HERMETIC = {
   dkpatchrecord: [],
   dkprof: [],
   dkheader: [],
+  'module-tables': [],
   dkdecl: ['{workspaceRoot}/sdk/decl/**/*.toml', '{workspaceRoot}/sdk/proto/**/*.proto'], // build.rs embeds both
   dkchain: ['{workspaceRoot}/devices/*.toml'],
   dksharc: [],

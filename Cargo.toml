@@ -37,6 +37,7 @@ members = [
     "packages/dkprof",
     "packages/dksharc",
     "packages/dkheader",
+    "packages/module-tables",
     "packages/dkcontrols",
     "packages/dkdecl",
     "packages/dkupload",

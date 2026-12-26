@@ -1,0 +1,18 @@
+[package]
+name = "module-tables"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ElekLabs/digikit"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Reading the tables a module declares, from a packed image or a loaded module: every access checked, no module code run"
+
+[lib]
+name = "module_tables"
+path = "src/lib.rs"
+
+# No dependencies: it builds for ColdFire (the runtime's loader), the host and wasm32 (patchkit).
+[dependencies]
+
+[lints]
+workspace = true
