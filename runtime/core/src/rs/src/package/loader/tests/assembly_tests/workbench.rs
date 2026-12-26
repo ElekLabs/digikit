@@ -132,12 +132,16 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
         );
         loader.phase = Phase::Boot;
         unsafe {
+            let empty = loader.changes;
             assert_eq!(
                 loader.load(PATH.as_ptr()),
                 OK,
                 "{}: load settings-a",
                 dev.name
             );
+
+            let loaded = loader.changes;
+            assert_ne!(loaded, empty, "{}: a load moves the number", dev.name);
 
             // The same MODULES entry Workbench uses to address DESCRIBE.
             assert!(crate::hooks::command_flags(CMD_MODULE_UI).is_some());
@@ -167,6 +171,11 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
                 loader.release_record(0),
                 OK,
                 "{}: unload settings-a",
+                dev.name
+            );
+            assert_ne!(
+                loader.changes, loaded,
+                "{}: an unload moves the number",
                 dev.name
             );
             crate::hooks::command_run(

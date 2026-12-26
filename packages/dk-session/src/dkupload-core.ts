@@ -336,9 +336,11 @@ export const QUICK_TIMEOUT_MS = 1000;
 /**
  * A probe: `true` is one try of QUICK_TIMEOUT_MS; a number is one try with that wait in ms (a loaded host answers late). `{ signal, ms }` is one try that
  * the caller ends with `signal` (a harness that measures the wait in emulated time) and that waits `ms` of wall time at most (default: `this.timeoutMs`,
- * a guard for a dead link); an ended probe fails with a `timeout` error like any lost request, so a wait loop treats it as no answer.
+ * a guard for a dead link); an ended probe fails with a `timeout` error like any lost request, so a wait loop treats it as no answer. `optional`: a
+ * lost reply says nothing about the connection (`onLink`), as for a service command.
  */
-export type Quick = boolean | number | { signal: AbortSignal; ms?: number } | { timeoutMs: number; retries?: number };
+export type Quick =
+  boolean | number | { signal: AbortSignal; ms?: number } | { timeoutMs: number; retries?: number; optional?: boolean };
 
 /**
  * The wait of the first try of an INFO that finds out whether a runtime answers (`{ timeoutMs, retries }` of `Quick`): unlike the other probes, E_BUSY
@@ -1226,7 +1228,7 @@ export class DkSession {
           false,
           errorText(failure),
           cmd === GCMD.INFO && failure instanceof DkError && failure.kind === 'timeout',
-          OPTIONAL_COMMANDS.has(cmd),
+          OPTIONAL_COMMANDS.has(cmd) || (timed?.optional ?? false),
         );
       throw failure;
     } finally {
@@ -1634,6 +1636,17 @@ export class DkSession {
       unloaded: b[6] === 1,
       op: b[7] ?? 0,
     };
+  }
+  /**
+   * What tells a host that the device is no longer as it was read, from the RELOAD_STATE reply: `modules`, the change number of the module set
+   * (it moves on each load, unload and reload, whoever asked), and `blocks`, the audio block clock since the boot (1500 a second). `null` from a
+   * runtime that sends neither. One short try, and a lost reply says nothing about the connection: the caller asks again.
+   */
+  async changes(): Promise<{ modules: number; blocks: number } | null> {
+    const r = await this.request(GCMD.RELOAD_STATE, new Uint8Array(), { timeoutMs: 1000, optional: true });
+    if (r.status !== 0 || r.body.length < 16) return null;
+    const view = new DataView(r.body.buffer, r.body.byteOffset, r.body.byteLength);
+    return { modules: view.getUint32(8), blocks: view.getUint32(12) };
   }
   /** Queue with `queue`, then `reloadState` on the session clock until the job ends: `{ result, unloaded }` (see `reloadState`). A job that does not end within `withinMs` rejects. */
   private async liveAndWait(
