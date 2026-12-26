@@ -30,7 +30,7 @@ pub(crate) struct Field {
 
 impl Field {
     pub(crate) const fn new(at: u32, kind: Kind) -> Field {
-        assert!(at % 4 == 0 && at / 4 < WORDS as u32);
+        assert!(at.is_multiple_of(4) && at / 4 < WORDS as u32);
         Field { at: at as u8, kind }
     }
 }
