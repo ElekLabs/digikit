@@ -65,6 +65,8 @@ export class FakeDevice implements DkTransport {
     unloaded: false,
     op: 0,
   }; // the live job RELOAD_STATE reports
+  changes = 0; // the change number of the module set that RELOAD_STATE ends with
+  blocks = 0; // its audio block clock; a test sets it (a reboot sets it back)
   jobPolls = 1; // RELOAD_STATE answers phase 1 (running) this many times before the finished job
   jobResult = 0; // the result the next live job ends with (0 ok; else the job fails and the module stays as it was)
   bootReports = false; // INFO carries the resident core's boot report (counter of the boots so far, stable only on the first), as a runtime does; a restart is judged from it
@@ -290,6 +292,7 @@ export class FakeDevice implements DkTransport {
         const ok0 = this.jobResult === 0;
         if (ok0 && cmd === CMD.LOAD) this.loaded.push(name);
         if (ok0 && cmd === CMD.UNLOAD) this.loaded = this.loaded.filter((n) => n !== name);
+        if (ok0) this.changes++;
         const op = cmd === CMD.LOAD ? 1 : cmd === CMD.UNLOAD ? 2 : 3;
         this.job = { phase: 1, result: this.jobResult, unloaded: cmd !== CMD.LOAD && (ok0 || op === 3), op };
         this.jobPolls = Math.max(this.jobPolls, 1);
@@ -298,7 +301,9 @@ export class FakeDevice implements DkTransport {
       case CMD.RELOAD_STATE: {
         if (this.job.phase === 1 && --this.jobPolls <= 0) this.job.phase = 2;
         const j = this.job;
-        return ok(concat([j.phase], be32(j.result >>> 0), [0, j.unloaded ? 1 : 0, j.op]));
+        return ok(
+          concat([j.phase], be32(j.result >>> 0), [0, j.unloaded ? 1 : 0, j.op], be32(this.changes), be32(this.blocks)),
+        );
       }
       case CMD.MODULES: {
         // the second body byte: bit 1 asks for the kinds form (a kind byte after the index; the record number is the index), as a device with PAGED_LISTS answers it

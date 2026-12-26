@@ -194,6 +194,8 @@ export function createDeviceReader() {
 
   return {
     join,
+    /** Is a read for `target` in progress? It publishes what it finds, and lists again after `changed`. */
+    reading: (target: unknown): boolean => reading?.target === target,
     /** Read the device; a read in progress for the same target is shared. */
     read(s: DkSession, options: DeviceReadOptions = {}): Promise<DeviceListing | undefined> {
       if (options.show && reading && reading.target === options.target) reading.shows.add(options.show);

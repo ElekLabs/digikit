@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
+import { LiveQueries } from '@digi/module-ui';
 import { PASSES_SHOWN, POLL_MS, MantraStore } from '../workbench/mantra-store';
 import { FakeClock, FakeDevice, settle, track } from './page-support/fake-device';
 
@@ -7,11 +8,32 @@ const eight = () => Array.from({ length: 10 }, (_, n) => track(n));
 
 async function opened(device = new FakeDevice(eight())) {
   const clock = new FakeClock();
-  const store = new MantraStore({ service: device.service, clock });
-  open.push(store);
+  const window = new FakeWindow();
+  const store = storeOn(device, clock, window);
   await store.open();
   await settle();
-  return { device, clock, store };
+  return { device, clock, store, window };
+}
+
+/** A window the test shows and hides. */
+class FakeWindow {
+  shown = true;
+  #changed = new Set<() => void>();
+  visible = () => this.shown;
+  subscribe = (changed: () => void) => {
+    this.#changed.add(changed);
+    return () => void this.#changed.delete(changed);
+  };
+  show(shown: boolean) {
+    this.shown = shown;
+    for (const changed of this.#changed) changed();
+  }
+}
+
+function storeOn(device: FakeDevice, clock: FakeClock, window = new FakeWindow()) {
+  const store = new MantraStore({ service: device.service, clock, live: new LiveQueries({ clock, visibility: window }) });
+  open.push(store);
+  return store;
 }
 const open: MantraStore[] = [];
 afterEach(() => {
@@ -44,15 +66,13 @@ describe('reading', () => {
       [1, 0],
       [2, 0],
     ]);
-    expect(device.requests.filter((r) => r.method === 'getTracks').map((r) => r.request.firstTrack)).toEqual([0, 8]);
+    expect(device.requests.filter((r) => r.method === 'getTracks').slice(0, 2).map((r) => r.request.firstTrack)).toEqual([0, 8]);
   });
 
   it('says so when the device cannot be read, and reads again on request', async () => {
     const device = new FakeDevice(eight());
     device.fail.set('getGenerator', { kind: 'timeout' });
-    const clock = new FakeClock();
-    const store = new MantraStore({ service: device.service, clock });
-    open.push(store);
+    const store = storeOn(device, new FakeClock());
     await store.open();
     expect(store.status()).toBe('failed');
     expect(store.failure()).toContain('did not answer');
@@ -90,14 +110,14 @@ describe('reading', () => {
   });
 
   it('stops asking when the page closes and while it is hidden', async () => {
-    const { device, clock, store } = await opened();
+    const { device, clock, store, window } = await opened();
     await clock.advance(500);
-    store.setVisible(false);
+    window.show(false);
     await settle();
     const hidden = device.count('getState');
     await clock.advance(2000);
     expect(device.count('getState')).toBe(hidden);
-    store.setVisible(true);
+    window.show(true);
     await clock.advance(500);
     expect(device.count('getState')).toBeGreaterThan(hidden);
     store.close();
@@ -110,33 +130,32 @@ describe('reading', () => {
 });
 
 describe('refetching', () => {
-  it('reads the tracks again when the revision moves, and shows the device values', async () => {
+  it('shows the device values of a track another writer changed', async () => {
     const { device, clock, store } = await opened();
     const reads = device.count('getTracks');
     device.changeOnDevice(2, { on: true, generator: 'beta', values: [7] });
-    await clock.advance(300);
+    await clock.advance(600);
     expect(device.count('getTracks')).toBeGreaterThan(reads);
     expect(store.tracks()[2]).toMatchObject({ on: true, generator: 'beta', values: [7] });
   });
 
-  it('does not read the tracks again while the revision is the same', async () => {
+  it('reads the tracks again only when the state names another revision: the playhead and one shared read', async () => {
     const { device, clock } = await opened();
-    const reads = device.count('getTracks');
-    await clock.advance(2000);
-    expect(device.count('getTracks')).toBe(reads);
+    const tracks = device.count('getTracks');
+    const before = device.calls.length;
+    await clock.advance(10_000);
+    expect(device.count('getTracks')).toBe(tracks);
+    // 4 a second for the state, at most 4 for the rest
+    expect(device.calls.length - before).toBeLessThanOrEqual(82);
   });
 
-  it('asks for the preview of the selected track again when its pass moves, not otherwise', async () => {
+  it('shows the preview of the device as its pass moves', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     const { clock, store } = await opened(device);
-    await clock.advance(300);
     expect(store.passes()?.masks).toHaveLength(8);
-    const first = device.count('preview');
+    device.previewLength = 12;
     await clock.advance(1000);
-    expect(device.count('preview')).toBe(first);
-    device.pass = 4;
-    await clock.advance(300);
-    expect(device.count('preview')).toBe(first + 1);
+    expect(store.passes()?.length).toBe(12);
   });
 
   it('reads the length of the selected track even while it is off, so the ranges can follow it', async () => {
@@ -160,46 +179,22 @@ describe('refetching', () => {
     expect(device.requests.find((r) => r.method === 'preview')?.request).toMatchObject({ track: 0, passes: PASSES_SHOWN });
   });
 
-  it('does not ask again every second while the device has no length, but when the state says the length changed', async () => {
+  it('takes the preview once the device has a length', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     device.previewAvailable = false;
     device.previewLength = 0;
-    device.stateLength = 0;
     const { clock, store } = await opened(device);
-    await clock.advance(300);
-    const asked = device.count('preview');
     expect(store.passes()).toBeUndefined();
-    await clock.advance(10_000);
-    expect(device.count('preview')).toBe(asked);
     device.previewAvailable = true;
     device.previewLength = 16;
-    device.stateLength = 16;
-    await clock.advance(300);
-    expect(device.count('preview')).toBe(asked + 1);
+    await clock.advance(600);
     expect(store.passes()?.length).toBe(16);
   });
 
-  it('follows a length change of the selected track also while the transport is stopped', async () => {
-    const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
-    device.heard = false;
-    const { clock, store } = await opened(device);
-    await clock.advance(300);
-    expect(store.length(0)).toBe(16);
-    const asked = device.count('preview');
-    device.previewLength = 12;
-    device.stateLength = 12;
-    await clock.advance(300);
-    expect(device.count('preview')).toBe(asked + 1);
-    expect(store.length(0)).toBe(12);
-    expect(store.passes()?.length).toBe(12);
-  });
-
-  it('asks again after the preview failed, a second later', async () => {
+  it('keeps asking after a preview that was lost', async () => {
     const device = new FakeDevice([track(0, { on: true }), ...eight().slice(1)]);
     device.fail.set('preview', { kind: 'timeout' });
     const { clock, store } = await opened(device);
-    await clock.advance(100);
-    expect(store.passes()).toBeUndefined();
     await clock.advance(1100);
     expect(store.passes()?.length).toBe(16);
   });

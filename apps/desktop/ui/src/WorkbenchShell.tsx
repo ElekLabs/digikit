@@ -474,6 +474,7 @@ export default function WorkbenchShell(
     const current = target();
     cardRefresh();
     inventoryConnected();
+    app.changes.count();
     if (
       page() === 'transfer' ||
       busy('target') ||
@@ -484,14 +485,9 @@ export default function WorkbenchShell(
       untrack(connectionState) === 'noruntime'
     )
       return;
-    const binding = app.target.bindSession();
-    void app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
+    void app.backend.refreshInventory();
   });
+  onCleanup(app.changes.watch());
   const pollAudio = async () => {
     try {
       const a = await runtime()?.nativeAudio?.();
