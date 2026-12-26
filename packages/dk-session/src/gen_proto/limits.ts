@@ -55,4 +55,6 @@ export const MAX_MACHINE_TYPES = 64;
 export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
 export const MAX_SHORTCUT_ACTIONS = 32;
+export const RESERVED_MODULE_AUTHORS: readonly string[] = ['fx'];
+export const RESERVED_MODULE_NAMES: readonly string[] = ['dk'];
 export const H_ROLE = 56;

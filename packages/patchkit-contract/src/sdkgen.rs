@@ -558,6 +558,8 @@ struct FormatLimits {
     record_align: u32,
     module_author_bytes: u32,
     module_display_name_bytes: u32,
+    reserved_module_authors: Vec<String>,
+    reserved_module_names: Vec<String>,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -1006,6 +1008,10 @@ fn rust_limits(sdk: &Sdk) -> String {
     for (n, v) in format_limits(sdk) {
         let n = if n == "DKM_HEADER" { "HEADER" } else { n };
         let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    for (n, words) in reserved_modules(sdk) {
+        let words: Vec<String> = words.iter().map(|w| format!("{w:?}")).collect();
+        let _ = writeln!(s, "pub const {n}: &[&str] = &[{}];", words.join(", "));
     }
     s.push('\n');
     for c in &sdk.format.consts {
@@ -2023,6 +2029,15 @@ fn c_consts(
     }
     let _ = writeln!(s, "\n#endif /* {guard} */");
     s
+}
+
+/// The ids no module has (`[limits.format] reserved_module_*`): (generated name, words).
+fn reserved_modules(sdk: &Sdk) -> [(&'static str, &[String]); 2] {
+    let f = &sdk.limits.format;
+    [
+        ("RESERVED_MODULE_AUTHORS", &f.reserved_module_authors),
+        ("RESERVED_MODULE_NAMES", &f.reserved_module_names),
+    ]
 }
 
 /// `sdk/include/dk/shared/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).

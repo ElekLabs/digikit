@@ -8,7 +8,8 @@
 //! Each kind has its own rule for a key, and the two that may be filed in a project (`<id>/<key>`) are checked by `dkrt_sdk::settings::filed_key`: a module's key holds no `/` or
 //! `..`; a reserved owner's key holds module ids, which may hold both.
 //!
-//! No two owners spell one stored key. A module name never starts with `~` and its author is never `fx` (`dkheader::valid_module_name`, at pack and load).
+//! No two owners spell one stored key. A module name never starts with `~`, is never `dk` (the runtime's `dk/fault`) and its author is never `fx`
+//! (`dkheader::valid_module_name`, at pack and load).
 //! On the device a service's key holds no `/` (all the others do), the first `.` ends its name, and it cannot start with `~`. The FX routing alone has keys under `fx/`, the
 //! bindings alone under `~b/`, and a module's key holds no `/`, so the last `/` ends its id. In the project only modules and reserved owners have keys, and a reserved id
 //! holds no `/`, so the first one ends it.
