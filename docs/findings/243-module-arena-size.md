@@ -78,7 +78,7 @@ Services could take work memory only when used (project about 43 KB, samples 46 
 ## Open **[O]**
 
 - Hardware.
-- Export or import over USB was not driven. `usb-fast` takes up to 1 MiB (arena first, then the firmware heap).
+- Export or import over USB was not driven. `usb-fast` takes up to 1 MiB (the firmware heap first, then the arena; decision below).
 - Sample memory full by bytes; a large project made by a user (the fixtures give the factory preset project with patterns copied; the project objects have a fixed size).
 - Syntakt: an old-format load after the claim.
 - Bank copy was not driven.
@@ -92,4 +92,4 @@ A file whose image and bss fit no 512 KiB arena declares runtime 0.21.2 (`large_
 
 A boot whose heap has no 2 MiB block stays core-only with `CORE_MEMORY`, with no smaller second size: the measurements found a block on every device, and a fallback size would be a path that no run takes, under which the module floor, the fit sheet and CAPACITY would mean something else.
 
-`usb-fast` asks the arena first for its 1 MiB staging buffer and the firmware heap second. A 512 KiB arena could never give it; the 2 MiB arena can, and then holds it for the transfer session **[O]**.
+`usb-fast` asks the firmware heap first for its staging buffer and the arena second. It used to ask the arena first: a 512 KiB arena could never give 1 MiB, but the 2 MiB arena can, and would then hold it for the transfer session, so that a module load at that moment could fail **[D]** (host test `uf-host.c`, no device run).
