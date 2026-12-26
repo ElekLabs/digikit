@@ -65,6 +65,7 @@ pub const E_PTR_RANGE: i32 = -93;
 pub const E_CLAIMED: i32 = -94;
 pub const E_PEER_NOT_READY: i32 = -95;
 pub const E_NO_EXECUTOR: i32 = -96;
+pub const E_DECL_TWICE: i32 = -99;
 pub const STATE_SELECTED: u8 = 0;
 pub const STATE_PLANNED: u8 = 1;
 pub const STATE_REFUSED: u8 = 2;

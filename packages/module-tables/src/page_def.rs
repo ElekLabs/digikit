@@ -11,6 +11,16 @@ pub struct Bind {
     pub(crate) index: u8,
 }
 
+impl Bind {
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+
+    pub fn index(&self) -> u8 {
+        self.index
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PageDef<'m> {
     pub(crate) unit: &'m [u8],
@@ -44,5 +54,33 @@ impl<'m> PageDef<'m> {
             input: code(layout::PAGE_DEF_INPUT)?,
             binds,
         })
+    }
+
+    pub fn unit(&self) -> &'m [u8] {
+        self.unit
+    }
+
+    pub fn label(&self) -> &'m [u8] {
+        self.label
+    }
+
+    pub fn short_label(&self) -> &'m [u8] {
+        self.short_label
+    }
+
+    pub fn flags(&self) -> u32 {
+        self.flags
+    }
+
+    pub fn draw(&self) -> Option<u32> {
+        self.draw
+    }
+
+    pub fn input(&self) -> Option<u32> {
+        self.input
+    }
+
+    pub fn binds(&self) -> [Bind; layout::PAGE_BINDS as usize] {
+        self.binds
     }
 }

@@ -11,9 +11,10 @@ description = "Reading the tables a module declares, from a packed image or a lo
 name = "module_tables"
 path = "src/lib.rs"
 
-# Only the generated layouts of sdk/decl (dkrt-sdk). It builds for ColdFire (the runtime's loader), the host and wasm32 (patchkit).
+# The generated layouts of sdk/decl (dkrt-sdk) and the name hash of an export (dkheader). It builds for ColdFire (the runtime's loader), the host and wasm32 (patchkit).
 [dependencies]
 dkrt-sdk = { path = "../../runtime/core/sdk" }
+dkheader = { path = "../dkheader" }
 
 [lints]
 workspace = true
