@@ -756,6 +756,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 - A module declares its row as an exported constant, `dk_module_menu_row` (`size`, `open`, `arg`), in the way of `dk_module_actions`. It names no place. The text is `[module] name`. A service file may give its own text (FX ROUTING).
 - The package holds the rows of the loaded modules with a revision. The loader publishes and withdraws a row with its module. The DIGIKIT root reads the rows again when the revision moved.
+- The registry of the rows is in the package, in load order, bounded by the module records. For each row it gives the text and a key (the path hash with the generation of the record). It opens a row by its key, in the UI task and as the owner, and refuses a key that no longer matches. The root holds no function pointer and no copy of the texts, sorts by name as MODULES does, and keeps its cursor by the key.
 - PROJECT, TRACK MANAGER and FX ROUTING move there. `dk_ui_settings_row` then has no user and goes at the next MINOR with a flash.
 - An unload or reload is refused while a page of the module is open, as today.
 
