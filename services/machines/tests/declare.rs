@@ -486,3 +486,19 @@ fn a_declaration_larger_than_the_room_of_the_header_is_refused() {
     let tables = pluck_tables();
     assert_eq!(b.declare(&tables.declaration()), Err(dkrt_sdk::E_DECL_USES));
 }
+
+#[test]
+fn a_declared_range_outside_the_knob_word_is_refused() {
+    // a knob on the tune slot takes the stock row's range, so the lowering alone would not see this
+    for (min, max) in [(-1, 127 << 8), (0, (127 << 8) + 1)] {
+        let mut p = made_parameters();
+        p[5].min = min;
+        p[5].max = max;
+        let tables = MadeModule::new(&MADE, &p, &[]);
+        assert_eq!(
+            collection().declare(&tables.declaration()),
+            Err(dkrt_sdk::E_FORMAT),
+            "{min} .. {max}"
+        );
+    }
+}

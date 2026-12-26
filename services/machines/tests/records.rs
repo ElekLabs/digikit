@@ -260,7 +260,7 @@ fn the_records_of_a_good_section_pass_every_check_step() {
     let core = core();
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 0, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     for step in [
@@ -365,13 +365,13 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the parameters sit in the first free rows, with their ranges and the owner
     assert_eq!(row_words(&core, P_DYN0), [0, 255, 17]);
-    assert_eq!(row_words(&core, P_DYN0 + 1), [-64i32 as u32, 63, 0]);
+    assert_eq!(row_words(&core, P_DYN0 + 1), [4, 124, 64]);
     assert_eq!(
         owner.reg().params.consumers::<_, 3>(&core),
         [OWNER, OWNER, 0]
@@ -420,7 +420,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
     let mut args = dkrt_svc_machines::build::ApplyArgs {
         click: [0; 32],
@@ -442,7 +442,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let e = g
         .find(P_DYN0 + 1)
         .expect("the second parameter has a glyph");
-    assert_eq!((e.glyph, e.min, e.max), (0x7000, -64, 63));
+    assert_eq!((e.glyph, e.min, e.max), (0x7000, 4, 124));
     // the module goes: no entry may point into its image
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
     assert!(owner.glyphs().is_empty());
@@ -661,7 +661,7 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let strings = DevAddr::of_ptr(core::ptr::addr_of!(owner.reg().s)).get();

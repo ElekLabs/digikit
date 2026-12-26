@@ -4,6 +4,7 @@
 //! The order of the table is the order of the DSP words. Each machine gets its knob page, made from its parameters: the page's name and tab are the machine's two labels. Its
 //! canvas pages follow in table order, and each encoder of a page holds what the entry of that encoder says.
 use super::*;
+use crate::module_records::record_rules::KNOB_WORD_MAX;
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::{E_DECL_TWICE, E_FORMAT};
 use dkrt_svc_rows::builder::put_bytes;
@@ -117,6 +118,13 @@ impl Build {
         put_bytes(&mut q.name, parameter.label(), &mut e);
         put_bytes(&mut q.short, parameter.short_label(), &mut e);
         (q.min, q.max, q.def) = (parameter.min(), parameter.max(), parameter.def());
+        // the range the load check keeps for every record: said here too, as a knob on the tune slot takes the stock row's range in place of its own
+        if [q.min, q.max, q.def]
+            .iter()
+            .any(|&v| v as u32 > KNOB_WORD_MAX)
+        {
+            e = E_FORMAT;
+        }
         q.row = u32::from(parameter.feel());
         q.role = u32::from(parameter.role());
         let flags = u32::from(parameter.flags());

@@ -479,3 +479,22 @@ fn a_page_belongs_to_a_machine_of_the_same_file() {
     );
     assert_eq!(check_core(ck_owners, &machines, true), OK);
 }
+
+/// A record of a file is held to the range of the builder calls: a value outside would reach the sound of a track as it is.
+#[test]
+fn a_parameter_outside_the_knob_word_is_refused_by_name() {
+    use crate::module_records::record_rules::{what, KNOB_WORD_MAX};
+    let top = KNOB_WORD_MAX;
+    for (at, value) in [(12, -1i32 as u32), (16, top + 1), (20, top + 1)] {
+        let mut p = good_param(0);
+        put(&mut p.1, 12, 0);
+        put(&mut p.1, 16, top);
+        put(&mut p.1, 20, top);
+        assert_eq!(refused_by_both(&[p.clone()]), (false, false));
+        put(&mut p.1, at, value);
+        let mut found = Vec::new();
+        validate(p.0, &[&p.1], &mut |problem| found.push(problem.what));
+        assert_eq!(found, [what::PARAM_RANGE], "byte {at}");
+        assert_eq!(check(ck_counts, &[p], true), E_FORMAT);
+    }
+}
