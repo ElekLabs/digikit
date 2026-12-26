@@ -30,7 +30,7 @@ const SHOTS = [
   {
     file: 'apps/web/public/images/device-digikit.png',
     alt: 'The DIGIKIT menu on the device',
-    caption: 'About, health, memory, modules',
+    caption: 'About, health, memory, modules, shortcuts',
     kind: 'device',
   },
   {

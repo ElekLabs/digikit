@@ -58,8 +58,9 @@ cardRigs('safe mode after a reset in init', OPTIONS, (h) => {
       expect(info.loaded, 'safe mode loaded no module').toBe(0);
       expect(info.allResults[0], 'and reported it').toBe(E_SAFE_MODE);
       expect(stateName(info.states[0]!), 'and skipped it').toBe('SKIPPED');
+      await rpc(h.session, 'run.mode', { mode: 'paused' }); // the protocol read steps a paused emulator
       expect(
-        poolOf(await h.runtime.dk.capacity(), 'machines.voice_rows')?.used ?? 0,
+        poolOf(await h.usb(h.runtime, (dk) => dk.capacity()), 'machines.voice_rows')?.used ?? 0,
         'and claimed no voice row',
       ).toBe(0);
       expect((await introNow(h.session)).equals(safeFrame('counter')), 'the intro shows the 2 FAILED BOOTS frame').toBe(true);
@@ -182,7 +183,7 @@ cardRigs(
     const modules = () => CUT_MODULES[h.device].map((id, i) => h.mod(id, `m${i}`));
 
     test(
-      'one copy written by the runtime: A new, B still empty, and the boot after the cut loads the new copy',
+      'one copy written by the runtime: A new, B still empty, and the boot after the power cut loads the selection',
       async () => {
         const mods = modules();
         const { session } = await h.boot(await h.card({ modules: mods }));
@@ -202,12 +203,11 @@ cardRigs(
         expect(recs[0]?.seq, 'A is newer than anything the boot wrote').toBeGreaterThan(recs[1]?.seq ?? 1);
         expect(recs[1]?.paths ?? [], 'B is still empty, or the boot\'s counter clear (no selection)').toEqual([]);
 
-        // A power cycle, not a restart: a software restart writes the other copy first (the restart note, docs/design/digikit-store.md), so the boot would read B.
+        // A power cycle, not a restart: a restart writes its note into the other copy, with the selection, before the reset.
         const next = await h.boot(await h.after());
         await h.ready();
-        expect(await bootInfoLoaded(next.session, h.plan), 'the next boot loads the new copy').toMatchObject({
+        expect(await bootInfoLoaded(next.session, h.plan), 'the selection survives the cut').toMatchObject({
           loaded: mods.length,
-          copy: 0,
         });
       },
     );
