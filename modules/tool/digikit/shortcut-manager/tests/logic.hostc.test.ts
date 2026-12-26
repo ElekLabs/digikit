@@ -33,14 +33,19 @@ test('the rows of the page: modules, key texts and marks', () => {
   run(['rows-driver.c', '../src/c/key_text.c', '../src/c/shortcut_list.c']);
 });
 
-test('the page and its lists over a fake service', () => {
-  run([
-    'page-driver.c',
-    'fake_service.c',
-    'fake_focus.c',
-    '../src/c/page_lists.c',
-    '../src/c/shortcut_page.c',
-    '../src/c/shortcut_list.c',
-    '../src/c/key_text.c',
-  ]);
+const page = [
+  'fake_service.c',
+  'fake_focus.c',
+  '../src/c/page_lists.c',
+  '../src/c/shortcut_page.c',
+  '../src/c/shortcut_list.c',
+  '../src/c/key_text.c',
+];
+
+test('the page: its levels, rows and cursor over a fake service', () => {
+  run(['page-driver.c', ...page]);
+});
+
+test('the page: recording, saving and resetting keys', () => {
+  run(['record-driver.c', ...page]);
 });
