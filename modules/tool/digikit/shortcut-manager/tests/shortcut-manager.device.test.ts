@@ -7,6 +7,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { compareToGolden, mismatchesOf, readBoxes, readGolden } from '@digi/regression/runtime/golden-screen.ts';
 import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
+import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import {
@@ -146,11 +147,11 @@ async function openPage(rt: TestRuntime) {
   return root;
 }
 
-/** NO from the actions back to the modules, then NO until the menu is gone. */
+/** NO from the actions back to the modules, NO from the page to the menu, then NO until the main screen is on top. */
 async function closePage(rt: TestRuntime, root: Awaited<ReturnType<TestRuntime['ui']['stack']>>) {
   await rt.ui.tap('NO', { until: screen(rt, 'modules') });
   await rt.ui.tap('NO', { until: { stack: (now) => stackKey(now) === stackKey(root), what: 'the page closed' } });
-  await rt.ui.tap('NO', { until: { stack: (now) => now.length < root.length, what: 'the DIGIKIT menu closed' } });
+  await closeToMain(rt);
 }
 
 /** Is the top view a stock confirm with exactly these two lines? The device file says where a ConfirmWindow holds them (`[ui.confirm]`). */
@@ -218,7 +219,7 @@ cardRigs('shortcut manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () =
       await rt.ui.tap('NO', { until: { stack: (now) => stackKey(now) === stackKey(root), what: `the page closed, the ${turn} time` } });
     }
     expect(await word(rt.session, await packageSymbol(rt.session, h.plan, 'MENU_POPUPS')), 'the menu opened no dialog').toBe(0);
-    await rt.ui.tap('NO', { until: { stack: (now) => now.length < root.length, what: 'the DIGIKIT menu closed' } });
+    await closeToMain(rt);
 
     // every project: a combination the instrument uses, kept after its confirm
     let menu = await openPage(rt);
