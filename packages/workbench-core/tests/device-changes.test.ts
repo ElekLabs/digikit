@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { CHANGES_MS, createDeviceChanges, NO_NUMBER_MS, type DeviceSample } from '../src/modules/device-changes.ts';
 
@@ -7,7 +8,18 @@ function harness() {
   let booted = 0;
   let timers: { at: number; run: () => void }[] = [];
   const device = { modules: 3, asked: 0, lost: false, old: false };
-  const state = { target: 'A', paused: false, visible: true, changed: 0 };
+  const [paused, setPaused] = createSignal(false);
+  const state = {
+    target: 'A',
+    visible: true,
+    changed: 0,
+    get paused() {
+      return paused();
+    },
+    set paused(on: boolean) {
+      setPaused(on);
+    },
+  };
   const changes = createDeviceChanges({
     async read(): Promise<DeviceSample | null> {
       device.asked++;
@@ -92,6 +104,19 @@ describe('the watch on the selected target', () => {
       expect(h.changes.count()).toBe(count + 1);
     }
     expect(states).toContain(true);
+    expect(states.at(-1)).toBe(false);
+  });
+
+  it('tells a subscriber of a job at once, also with an older runtime that is rarely asked', async () => {
+    const h = harness();
+    h.device.old = true;
+    const states: boolean[] = [];
+    h.changes.subscribe((state) => states.push(state.paused));
+    h.changes.watch();
+    await h.advance(CHANGES_MS * 2);
+    h.state.paused = true;
+    expect(states.at(-1)).toBe(true);
+    h.state.paused = false;
     expect(states.at(-1)).toBe(false);
   });
 

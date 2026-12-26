@@ -86,6 +86,8 @@ export interface BackendDeps {
   target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession' | 'bindSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
+  /** Runs before the modules of the device are read (the watch takes its number first). */
+  beforeRead?: () => Promise<void>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
   needs?: (wasm: WasmSource) => Promise<NeedsLike>;
   /**
@@ -106,6 +108,7 @@ export function createTransferBackend({
   connection,
   needs: makeNeeds = async (wasm) => DkNeeds.create(await wasm.bytes('patchkit.wasm')),
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+  beforeRead,
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
   const { target, checkRuntime, session: running, emulatorSession, bindSession } = targetApp;
@@ -311,6 +314,7 @@ export function createTransferBackend({
       if (deviceReader.reading(target())) return;
       const binding = bindSession();
       await inventory.refresh(async () => {
+        await beforeRead?.();
         const session = await binding.session();
         const info = await session.info(true);
         binding.check();

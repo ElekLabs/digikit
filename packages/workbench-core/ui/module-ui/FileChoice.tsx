@@ -4,6 +4,7 @@ import { useQuery, type DynamicSettings, type FileNameSetting } from '@digi/modu
 import { moduleFilePath } from '../../src/modules/dktransfer.ts';
 import type { PageCtx } from '../transfer/TransferParts.tsx';
 
+/** The stored name shown, with the revision a change of it is checked against. */
 type Saved = { value: string | null; revision: number };
 
 export default function FileChoice(props: {
@@ -66,8 +67,8 @@ export default function FileChoice(props: {
       setNotice('');
       const selected = choice();
       const next = selected
-        ? await props.settings.put(props.field.id, selected)
-        : await props.settings.reset(props.field.id);
+        ? await props.settings.put(props.field.id, selected, saved()!.revision)
+        : await props.settings.reset(props.field.id, saved()!.revision);
       if (!next.ok) {
         // the pick is dropped and the stored value read again
         setChoice(saved()?.value ?? '');

@@ -1,7 +1,7 @@
 // The watch on the selected target: has its module set changed, or has it booted again, since the last look? It asks for one number and the
 // block clock a few times a second; who shows something read from the device reads it again when `count` moves. No module takes part: the
 // runtime's loader keeps the number.
-import { createSignal } from 'solid-js';
+import { createComputed, createMemo, createRoot, createSignal, untrack } from 'solid-js';
 import type { LiveClock, LiveVisibility } from '@digi/module-ui';
 
 /** How often the device is asked. */
@@ -23,7 +23,7 @@ export interface DeviceChangesDeps {
   read(): Promise<DeviceSample | null>;
   /** The identity of the selected target: another one starts again with nothing compared. */
   target(): unknown;
-  /** True while nothing may be asked: no device, or a job (an upload, a flash) has it. */
+  /** True while nothing may be asked: no device, or a job (an upload, a flash) has it. Reactive: subscribers hear of a change at once. */
   paused(): boolean;
   clock: LiveClock;
   visibility: LiveVisibility;
@@ -40,38 +40,26 @@ export interface LiveState {
 /** One per app, for its selected target. It asks only while someone watches. */
 export function createDeviceChanges(deps: DeviceChangesDeps) {
   const [count, setCount] = createSignal(0);
-  const listeners = new Set<(state: LiveState) => void>();
-  let changes = 0;
-  let paused = false;
   let watchers = 0;
   let cancel: (() => void) | undefined;
   let asking = false;
   let last: { target: unknown; modules: number; bootedAt: number } | undefined;
 
-  const tell = () => {
-    for (const listener of listeners) listener({ paused, changes });
-  };
+  const bootTime = (sample: DeviceSample) => deps.clock.now() - (sample.blocks * 1000) / BLOCKS_PER_SECOND;
 
   function take(target: unknown, sample: DeviceSample) {
-    const bootedAt = deps.clock.now() - (sample.blocks * 1000) / BLOCKS_PER_SECOND;
+    const bootedAt = bootTime(sample);
     const before = last?.target === target ? last : undefined;
     last = { target, modules: sample.modules, bootedAt };
     if (!before) return;
     const booted = sample.blocks !== 0 && Math.abs(bootedAt - before.bootedAt) > BOOT_MOVED_MS;
     if (sample.modules === before.modules && !booted) return;
     deps.changed();
-    changes++;
-    setCount(changes);
-    tell();
+    setCount((n) => n + 1);
   }
 
   async function look(): Promise<number> {
-    const now = deps.paused();
-    if (now !== paused) {
-      paused = now;
-      tell();
-    }
-    if (paused || !deps.visibility.visible()) return CHANGES_MS;
+    if (untrack(deps.paused) || !deps.visibility.visible()) return CHANGES_MS;
     const target = deps.target();
     try {
       const sample = await deps.read();
@@ -113,11 +101,28 @@ export function createDeviceChanges(deps: DeviceChangesDeps) {
         }
       };
     },
-    /** The state now, then each change of it. */
+    /** Call before reading the device: the first number of a target is taken before what is read of it, so no change falls between. */
+    async mark(): Promise<void> {
+      const target = deps.target();
+      if (last?.target === target) return;
+      try {
+        const sample = await deps.read();
+        if (sample && deps.target() === target && last?.target !== target)
+          last = { target, modules: sample.modules, bootedAt: bootTime(sample) };
+      } catch {
+        /* the watch's first look takes it */
+      }
+    },
+    /** The state now, then each change of it, told as it happens. */
     subscribe(listener: (state: LiveState) => void): () => void {
-      listeners.add(listener);
-      listener({ paused, changes });
-      return () => void listeners.delete(listener);
+      return createRoot((dispose) => {
+        const paused = createMemo(() => deps.paused());
+        createComputed(() => {
+          const state = { paused: paused(), changes: count() };
+          untrack(() => listener(state));
+        });
+        return dispose;
+      });
     },
   };
 }

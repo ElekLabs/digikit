@@ -125,7 +125,8 @@ export default function ProjectDetails(props: { client: ModuleClient; slot: numb
                   Raw
                 </Button>
               </div>
-              <Show when={tab() === 'raw'}>
+              {/* keyed: a save on the device moves the write counter, and the file is read again */}
+              <Show when={tab() === 'raw' && `${reply().slot}:${reply().counter}`} keyed>
                 <ProjectRaw client={props.client} slot={reply().slot} />
               </Show>
               <Show when={tab() === 'details'}>

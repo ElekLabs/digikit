@@ -396,4 +396,38 @@ describe('the Project Manager page', () => {
       view.dispose();
     });
   });
+
+  it('shows what changed on the device in the list, the details, the module list and the saved settings', async () => {
+    let name = 'LIVE';
+    let value = 'before';
+    let state = false;
+    const first = () => Array.from({ length: 8 }, (_, i) => ({ id: `a/m${i}`, hash: i, settings: 1, loaded: false }));
+    const view = open({
+      list: () => ({ items: [{ slot: 2, name, current: true, hasData: true }], next: 0 }),
+      get: () => ({ ...summary, name, modules: first(), moduleTotal: 9 }),
+      getModules: () => ({ found: true, modules: [{ id: 'a/last', hash: 9, settings: 0, loaded: state }] }),
+      getSettings: () => ({ found: true, entries: [{ key: 'k', value: new TextEncoder().encode(value), valueLength: value.length }] }),
+    });
+    await vi.waitFor(() => expect(view.rows()).toHaveLength(1));
+    view.select('LIVE');
+    const moduleRow = (id: string) =>
+      [...view.host.querySelectorAll<HTMLElement>('.pm-details li.pm-module')].find((row) => row.textContent?.includes(id));
+    await vi.waitFor(() => expect(moduleRow('a/m0')).toBeDefined());
+    [...view.host.querySelectorAll('button')].find((b) => b.textContent === 'More modules')?.click();
+    await vi.waitFor(() => expect(moduleRow('a/last')?.textContent).toContain('not loaded'));
+    moduleRow('a/m0')?.click();
+    const details = () => view.host.querySelector('.pm-details')?.textContent ?? '';
+    await vi.waitFor(() => expect(details()).toContain('before'));
+
+    name = 'RENAMED';
+    value = 'after';
+    state = true;
+    const changed = { timeout: 4000 };
+    await vi.waitFor(() => expect(view.rows()[0]?.textContent).toContain('RENAMED'), changed);
+    await vi.waitFor(() => expect(view.host.querySelector('.pm-heading')?.textContent).toContain('RENAMED'), changed);
+    await vi.waitFor(() => expect(moduleRow('a/last')?.textContent).not.toContain('not loaded'), changed);
+    // the new summary makes new module rows: the settings are opened by id and stay open
+    await vi.waitFor(() => expect(details()).toContain('after'), changed);
+    view.dispose();
+  }, 15_000);
 });

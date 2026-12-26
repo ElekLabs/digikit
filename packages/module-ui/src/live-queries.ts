@@ -58,6 +58,9 @@ export class LiveQueries {
   #cancel: (() => void) | undefined;
   #release: (() => void) | undefined;
   #hostPaused = false;
+  /** The long reads of the page that run or wait. */
+  #long = 0;
+  #lastLong: Promise<unknown> = Promise.resolve();
   #changes: number | undefined;
 
   constructor(env: LiveEnv, channel?: Pick<ModuleChannel, 'subscribe'>) {
@@ -96,6 +99,22 @@ export class LiveQueries {
     };
   }
 
+  /**
+   * Runs a long read of the page's own (many requests, such as a whole file). No repeated read is asked while it runs: the device may
+   * keep only one thing it loaded from its card, and a read of another one would drop what this one is reading. Long reads run one at
+   * a time.
+   */
+  during<T>(read: () => Promise<T>): Promise<T> {
+    this.#long++;
+    this.#plan();
+    const result = this.#lastLong.then(read).finally(() => {
+      this.#long--;
+      this.#plan();
+    });
+    this.#lastLong = result.catch(() => {});
+    return result;
+  }
+
   /** The page wrote something: every read is asked again at once, and an answer already on its way is dropped. */
   wrote() {
     // a read that can be held for an edit hands its answer on again: what it shows may be the draft, not the last answer
@@ -121,8 +140,10 @@ export class LiveQueries {
       if (event.kind !== 'live') return;
       const changed = this.#changes !== undefined && this.#changes !== event.changes;
       this.#changes = event.changes;
+      const resumed = this.#hostPaused && !event.paused;
       this.#hostPaused = event.paused;
-      if (changed) this.#now(this.#entries);
+      // an upload may have changed the card, which the slow reads would see only seconds later
+      if (changed || resumed) this.#now(this.#entries);
       else this.#plan();
     });
     this.#release = () => {
@@ -144,7 +165,7 @@ export class LiveQueries {
   #plan() {
     this.#cancel?.();
     this.#cancel = undefined;
-    if (this.#asking || this.#hostPaused || !this.#env.visibility.visible()) return;
+    if (this.#asking || this.#hostPaused || this.#long > 0 || !this.#env.visibility.visible()) return;
     let next: Entry | undefined;
     for (const entry of this.#entries) if (!next || entry.due < next.due) next = entry;
     if (!next) return;

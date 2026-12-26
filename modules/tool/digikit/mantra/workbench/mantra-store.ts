@@ -13,7 +13,7 @@ import { MAX_LENGTH } from './steps';
 export type { Field, Notice };
 export type { MantraService };
 
-/** How often the open page asks the device for its small state: the masks in force move with the passes. */
+/** How often the open page asks the device for its small state: the masks in force move with the passes, and its revision says when to read the tracks. */
 export const POLL_MS = 250;
 /** The next passes the page shows. */
 export const PASSES_SHOWN = 8;
@@ -31,9 +31,16 @@ export interface TrackView extends Shown {
 
 export type Status = 'loading' | 'ready' | 'failed';
 
+/** Every track, and the revision of all the settings they were read at. */
+interface Tracks {
+  revision: number;
+  tracks: Track[];
+}
+
 /**
- * The state of the Mantra page and the one owner of its conversation with the device for reading: the generators (read once: they are the loaded module's), then the tracks, the
- * small state and the preview of the selected track, which the page's live queries keep as the device has them. The user's edits are `TrackEdits`; the store lays them over what
+ * The state of the Mantra page and the one owner of its conversation with the device for reading: the generators (read once: they are the loaded module's), then the
+ * small state and the preview of the selected track, which the page's live queries keep as the device has them, and the tracks, read again when the state names
+ * another revision. The user's edits are `TrackEdits`; the store lays them over what
  * it read. The client, the live queries and the clock come in; the components read the accessors and call the verbs. `open` starts it and `close` ends it.
  */
 export class MantraStore {
@@ -51,6 +58,9 @@ export class MantraStore {
   readonly #preview = cell<{ track: number; reply: PreviewReply } | undefined>(undefined);
   /** The length each track had when the device last said (0 is not known). */
   readonly #lengths = cell<ReadonlyMap<number, number>>(new Map());
+
+  /** The revision the shown tracks were read at. */
+  #tracksRevision = 0;
 
   readonly #live: LiveQueries;
 
@@ -226,7 +236,7 @@ export class MantraStore {
   }
 
   /** Every page of tracks as one answer; a revision that moves between pages starts again, and one that keeps moving is asked later. */
-  async #readTracks(): Promise<QueryOutcome<Track[]>> {
+  async #readTracks(): Promise<QueryOutcome<Tracks>> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const tracks: Track[] = [];
       let revision = 0;
@@ -244,23 +254,29 @@ export class MantraStore {
         if (out.value.next === 0 || out.value.tracks.length === 0) break;
         first = out.value.next;
       }
-      if (!moved) return { ok: true, value: tracks };
+      if (!moved) return { ok: true, value: { revision, tracks } };
     }
     return { ok: false, error: { kind: 'busy' } };
   }
 
-  #putTracks(tracks: readonly Track[]) {
+  #putTracks({ revision, tracks }: Tracks) {
+    this.#tracksRevision = revision;
     this.#device.set(tracks);
     if (this.#selected.get() >= tracks.length) this.#selected.set(0);
   }
 
   /** The reads the open page keeps up with the device. A change made anywhere shows; a lost state read says the device is silent. */
   #keep() {
-    const tracks = this.#live.add(() => this.#readTracks(), {
-      value: (out) => {
-        if (out.ok) this.#putTracks(out.value);
+    const tracks = this.#live.add(
+      () => this.#readTracks(),
+      {
+        value: (out) => {
+          if (out.ok) this.#putTracks(out.value);
+        },
       },
-    });
+      // several requests: asked only while the state names another revision than the one shown
+      { paused: () => (this.#state.get()?.revision ?? this.#tracksRevision) === this.#tracksRevision },
+    );
     const state = this.#live.add(
       () => this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({})),
       {

@@ -178,8 +178,9 @@ A loaded module can answer typed queries from its page: live state, lists, detai
 Built: a page shows what the device has while it is open (`useQuery` and `LiveQueries` in `@digi/module-ui`, MODULE-AUTHORING.md section 5.8b). The device sends nothing unasked. One watch per
 target (`DeviceChanges`, `packages/workbench-core/src/modules/device-changes.ts`) asks RELOAD_STATE 4 times a second for the loader's change number of the module set and the audio block clock;
 when the number moves or the device has booted again, the sidebar, the open page and Transfer read again. It stops while the window is hidden and while a job runs. A runtime without the two
-words (8-byte reply) behaves as before. Open: the files list of a module (`ModuleFilesArea`) is read at open and after the app's own jobs only; the cost of the requests on real USB beside audio is
-not measured.
+words (8-byte reply) keeps the module list as before; its pages still ask. Open: the files list of a module (`ModuleFilesArea`) is read at open and after the app's own jobs only; a finished read of
+another project is asked again every 5 seconds, since a save or a load on the device sends no sign; a module page that writes a setting without passing the revision it showed is checked against
+the last answer received; the cost of the requests on real USB beside audio is not measured.
 
 ## Distribution
 

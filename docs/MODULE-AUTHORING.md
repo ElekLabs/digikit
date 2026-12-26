@@ -869,11 +869,15 @@ its page says that something changed, so write no timer, no refresh button and n
 - When a signal or a prop the call reads changes, the value is forgotten and read again.
 - `useLive(read, ms)` asks at its own rate, for a value that moves while it is watched (a playhead).
 - `useQuery(read, { paused: () => editing() })` does not replace a value the user is editing; the new one comes when the edit ends.
+- A change of a setting is checked against the revision of the value the user saw: keep `read.revision` with the value you show and pass it, `settings.put(id, value, revision)`.
+  Without it the last answer received counts, which may be one the page never showed.
+- A long read of your own (many requests, such as a whole file) goes in `client.live.during(() => …)`: no repeated read is asked meanwhile, and long reads run one at a time.
+  The device may keep only one thing it loaded from its card.
 - `tracks.lost()` is true while the device does not answer (the value stays), `tracks.refresh()` asks at once.
 - Outside a component (a store class), use the same thing as `client.live.add(read, { value })`; stop what it returns when the page closes.
 
-The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and checks that it keeps asking and
-stops when closed. The generic settings form reads the same way.
+The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and runs it against its
+`workbench/preview.ts`: the page keeps asking, shows a changed answer of every read it asks again, and stops when closed. The generic settings form reads the same way.
 
 ### 5.9 Module files and `dk_intro_take`
 

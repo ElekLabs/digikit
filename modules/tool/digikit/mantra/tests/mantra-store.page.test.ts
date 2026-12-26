@@ -139,13 +139,14 @@ describe('refetching', () => {
     expect(store.tracks()[2]).toMatchObject({ on: true, generator: 'beta', values: [7] });
   });
 
-  it('asks for the tracks again and again, and changes nothing while the answer is the same', async () => {
-    const { device, clock, store } = await opened();
-    const reads = device.count('getTracks');
-    const shown = store.tracks()[0]?.values;
-    await clock.advance(2000);
-    expect(device.count('getTracks')).toBeGreaterThan(reads);
-    expect(store.tracks()[0]?.values).toBe(shown);
+  it('reads the tracks again only when the state names another revision: the playhead and one shared read', async () => {
+    const { device, clock } = await opened();
+    const tracks = device.count('getTracks');
+    const before = device.calls.length;
+    await clock.advance(10_000);
+    expect(device.count('getTracks')).toBe(tracks);
+    // 4 a second for the state, at most 4 for the rest
+    expect(device.calls.length - before).toBeLessThanOrEqual(82);
   });
 
   it('shows the preview of the device as its pass moves', async () => {

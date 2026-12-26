@@ -96,6 +96,8 @@ export function createTransferApp(
     needs: deps.needs,
     runtimeIdentity: deps.runtimeIdentity,
     runtimeServices: deps.runtimeServices,
+    // set below: the watch needs the backend
+    beforeRead: () => changes.mark(),
   });
   dropRead = transferBackend.dropRead;
   const browser = browserLiveEnv();
