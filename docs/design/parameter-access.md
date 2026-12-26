@@ -160,6 +160,7 @@ The device tests run once, before the PR of step 1 merges. Later changes in the 
 - Machine, stock and effect knobs are all written by **one** firmware function, `set_value`, on the object that `cf.param.fn.object_of` gives. So there is one `StoredValue`, not one per service. An effect knob uses track 16.
 - DT2, run: a value set with the page closed survives save and load, marks the project as changed, and `fx` passes it on to the DSP. DN2 and Syntakt: read from the image only; the device test of step 1 runs them.
 - The call takes three switches: record a step lock while live recording, send MIDI out, tell the page. `set` uses (0, 0, 1), so rule 1 holds during live recording too.
+- A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. With `dk_param_set` it would change the base value instead. Step 1 keeps what SHOT does today; the picker says so with a flag of its own, or Em decides otherwise.
 - **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.
 
 Size: about 2 KB in the system package and up to 1 KB in each store [estimate], against the click code that goes. **Limit: 4 KB in all per device** (Em, 2026-12-26). No value is copied, so the size does not grow with the number of parameters. Step 1 measures it; above the limit it is trimmed, or goes back to Em before the merge.
