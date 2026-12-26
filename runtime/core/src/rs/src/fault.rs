@@ -674,4 +674,4 @@ pub unsafe fn keep_probe() {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
