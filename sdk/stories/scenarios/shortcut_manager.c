@@ -6,9 +6,10 @@
 #include <dk/core/status.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
-/* the sources name the pragmas of the compiler of the device */
+/* the sources name the pragmas of the compiler of the device, whose `optimize` must not reach the files compiled after this one */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunknown-pragmas"
+#pragma GCC push_options
 #include "../../../modules/tool/digikit/shortcut-manager/tests/fake_service.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/key_text.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcut_list.c"
@@ -16,6 +17,7 @@
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/page_lists.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcuts_fill.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcuts_screen.c"
+#pragma GCC pop_options
 #pragma GCC diagnostic pop
 
 /* A step: a key event, a chord the user completes while the service records (FUNC and `value`), the answer of the confirm (`value` 1: YES), a confirm that cannot open, or a
