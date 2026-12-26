@@ -422,6 +422,48 @@ fn shot_tables() -> MadeModule {
     MadeModule::new(&[shot], &p, &[controls, wave])
 }
 
+// ---- tom/tb303 ---------------------------------------------------------------------------------------------------------------
+
+fn tb303_calls() -> Box<Build> {
+    let mut b = collection();
+    let m = machine(&mut b, 0, "TB303", "303");
+    let p = page(&mut b, m, "TB303", "303");
+    let wave = param(&mut b, p, "Wave", "WAVE", 0);
+    b.param_glyph(wave, at(1));
+    b.param_range(wave, 0, 1);
+    param(&mut b, p, "Accent", "ACC", 127);
+    let cut = param(&mut b, p, "Cutoff", "CUT", 64);
+    b.param_glyph(cut, at(2));
+    let res = param(&mut b, p, "Resonance", "RES", 64);
+    b.param_glyph(res, at(3));
+    param(&mut b, p, "Env Mod", "ENV", 64);
+    let dec = param(&mut b, p, "Decay", "DEC", 64);
+    b.param_glyph(dec, at(4));
+    assert_eq!(b.err, 0);
+    b
+}
+
+fn tb303_tables() -> MadeModule {
+    let mut p = [
+        knob("tb303", "wave", "Wave", "WAVE", 0),
+        knob("tb303", "accent", "Accent", "ACC", 127),
+        knob("tb303", "cutoff", "Cutoff", "CUT", 64),
+        knob("tb303", "resonance", "Resonance", "RES", 64),
+        knob("tb303", "env-mod", "Env Mod", "ENV", 64),
+        knob("tb303", "decay", "Decay", "DEC", 64),
+    ];
+    for (i, glyph) in [(0, 1), (2, 2), (3, 3), (5, 4)] {
+        p[i].glyph = at(glyph);
+    }
+    p[0].max = 1 << 8;
+    let tb303 = Machine {
+        id: "tb303",
+        label: "TB303",
+        short: "303",
+    };
+    MadeModule::new(&[tb303], &p, &[])
+}
+
 // ---- test/sine -----------------------------------------------------------------------------------------------------------------
 
 fn sine_calls() -> Box<Build> {
@@ -460,6 +502,15 @@ fn a_machine_that_uses_everything_has_the_rows_of_its_builder_calls_on_every_dev
 fn shot_has_the_rows_of_its_builder_calls_on_every_device() {
     let tables = shot_tables();
     let (new, old) = (declared(&tables), shot_calls());
+    for (name, p) in &DEVICES {
+        assert_eq!(rows(&new, p), rows(&old, p), "{name}");
+    }
+}
+
+#[test]
+fn tb303_has_the_rows_of_its_builder_calls_on_every_device() {
+    let tables = tb303_tables();
+    let (new, old) = (declared(&tables), tb303_calls());
     for (name, p) in &DEVICES {
         assert_eq!(rows(&new, p), rows(&old, p), "{name}");
     }
