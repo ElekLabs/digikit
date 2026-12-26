@@ -7,6 +7,7 @@ pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
+pub mod declared_modules;
 mod driver;
 pub mod hook_context;
 mod load_scratch;
