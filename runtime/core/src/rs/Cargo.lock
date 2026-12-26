@@ -535,6 +535,9 @@ dependencies = [
 [[package]]
 name = "module-tables"
 version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
 
 [[package]]
 name = "proc-macro2"
