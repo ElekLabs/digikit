@@ -1,8 +1,12 @@
 use super::*;
+use crate::dlog;
 use crate::package::bindings;
+use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_reset};
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
-use crate::package::handlers::test_seams::{KeyRoutine, Shortcuts, TopPage};
+use crate::package::handlers::test_seams::{
+    CaptureResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+};
 use crate::package::lifecycle::Rt;
 use crate::settings::tests as layer;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
@@ -12,7 +16,8 @@ use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::service::tick_phase;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_abi::written_stores::WrittenStores;
-use dkrt_sdk::keys::{LEFT, PAGE, TRK, UP, YES};
+use dkrt_sdk::keys::{DOWN, LEFT, PAGE, TRK, UP, YES};
+use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
 use dkrt_test_support::FakeCore;
@@ -295,6 +300,79 @@ fn a_saved_rebind_fires_its_new_keys_and_follows_its_scope() {
             let _ = clean_state();
             let _second = boot();
             assert_eq!(fires(LEFT), fired, "{}: after a restart", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// A module that calls every shortcut call (`dk_shortcuts_*`, `dk_bindings_*`).
+const SHORTCUT_CALLS: Fixture = Fixture {
+    leaf: "shortcut-calls",
+    nx: "test/shortcut-calls",
+};
+
+/// The page of the module in record 0 is on top.
+struct ItsPage;
+
+impl KeyRoutine for ItsPage {
+    fn address() -> u32 {
+        0
+    }
+
+    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+        Some(TopPage::new(ModuleOwner::of_record(0)?, 1, 0, 0, false))
+    }
+}
+
+/// The calls of a module over the real core: the packed module that imports them loads against the service file and the package, then, as that module, its action is listed,
+/// keys are captured for it and saved with `dk_bindings_rebind`, and the service reads the new keys. No module code runs on the host, so the test makes the calls.
+#[test]
+fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let p = dev.profile;
+        unsafe {
+            layer::record_and_project();
+            bindings::reset();
+            let calls = [&SHORTCUT_CALLS];
+            let (mut l, plan) = planned(*dev, &image, &calls, &SERVICES[5..6]);
+            let run = boot_run(&mut l, &plan, &calls, false);
+            assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
+            dlog::set_source_for_test(1);
+            let mut s = Shortcuts::<ItsPage>::new();
+            dkrt_abi::provider::Ticker::tick(&mut s, &REAL_CORE, tick_phase::EARLY);
+            let mut entry: Entry = core::mem::zeroed();
+            entry.size = core::mem::size_of::<Entry>() as u32;
+            assert_eq!(s.list_into(&REAL_CORE, 0, &mut entry, 1), Ok(1));
+            assert!(entry.module_id.starts_with(b"test/shortcut-calls\0"));
+            assert_eq!(u32::from(entry.press), DOWN, "{}", dev.name);
+            let target = TargetId::new(entry.module, entry.action);
+            assert_eq!(s.capture_by_module(&REAL_CORE, target), Ok(()));
+            for key in [TRK, LEFT] {
+                s.dispatch(&REAL_CORE, p.key_code(key), 1 << p.key_flags.press);
+            }
+            let mut got: CaptureResult = core::mem::zeroed();
+            got.size = core::mem::size_of::<CaptureResult>() as u32;
+            assert_eq!(s.capture_into(&REAL_CORE, &mut got), Ok(()));
+            assert_eq!(u32::from(got.press), LEFT, "{}", dev.name);
+            let device = Scope::Device.code();
+            let saved = dk_bindings_rebind(entry.module, entry.action, device, got.source.as_ptr());
+            assert_eq!(saved, WrittenStores::of(Scope::Device).bits() as i32);
+            dkrt_abi::provider::Ticker::tick(&mut s, &REAL_CORE, tick_phase::EARLY);
+            assert_eq!(s.list_into(&REAL_CORE, 0, &mut entry, 1), Ok(1));
+            assert_eq!(
+                (u32::from(entry.press), entry.marks & MARK_CHANGED),
+                (LEFT, MARK_CHANGED),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                dk_bindings_reset(entry.module, entry.action),
+                WrittenStores::of(Scope::Device).bits() as i32
+            );
+            dlog::set_source_for_test(0);
+            layer::close_project();
         }
         let _ = clean_state();
     }

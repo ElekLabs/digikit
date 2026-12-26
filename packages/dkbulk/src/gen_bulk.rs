@@ -49,6 +49,7 @@ pub const E_MODULE_UI_METHOD: i16 = -90;
 pub const E_MODULE_UI_TOO_BIG: i16 = -91;
 pub const E_SET_SCOPE: i16 = -97;
 pub const E_SET_NO_PROJECT: i16 = -98;
+pub const E_SET_PARTIAL: i16 = -99;
 pub const L_E_NOT_FOUND: i16 = -1;
 pub const L_E_BAD_STORE: i16 = -2;
 pub const L_E_READ: i16 = -3;

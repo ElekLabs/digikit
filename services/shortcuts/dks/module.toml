@@ -1,6 +1,7 @@
 [module]
 id = "core/services/shortcuts"
-version = "0.13.1"
+# the version the file provides (PROVIDES), on the scale of the imports' `since`: the dk_shortcuts_* calls are since 0.13.2
+version = "0.13.2"
 name = "shortcuts service"
 category = "core"
 role = "service"

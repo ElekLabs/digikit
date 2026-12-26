@@ -764,6 +764,8 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 **The module:** written in C like the other managers, with the screens and texts of 9.6. It needs the shortcuts service, because it calls the service's imports: the list with keys and marks, its revision, capture with its result and the stock name. The changes are imports of the core: rebind, reset, and which stores can take a change. No rule or state of the bindings is in the module: `UserBindings`, `Directory` and `BindingList` stay in the package, so saved keys work when the module is not loaded. The module is not loaded by default.
 
+**The calls are built** (lane save-shortcuts, service 0.13.2): `dk_shortcuts_*` (<dk/platform/shortcuts.h>) over the owners of `Q_LIST` and the capture command, and `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores` (<dk/platform/bindings.h>), served by the package. A capture through a call needs `current_source` to own the page on top; the resident page's command takes any page. The module is not built; the built-in page stays until it is.
+
 **Order:** 0.21.0 (#1535, with the built-in page); module names; PR 2b-2 (lane settings-services); the menu rows; the module with saving (from lane save-shortcuts), which deletes the built-in page, its resident link and the page's service operations. Nothing after 0.21.0 needs a flash.
 
 **Owners:** the design-system session builds the DIGIKIT root; the shortcuts session builds the declaration, the packer, the registry, the move of the three users and the module.

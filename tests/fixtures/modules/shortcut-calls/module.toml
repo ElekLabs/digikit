@@ -1,0 +1,23 @@
+[module]
+id = "test/shortcut-calls"
+version = "0.1.0"
+name = "Shortcut calls"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Test fixture: a page that changes the keys of the first listed action through the calls of the shortcuts service and of the runtime; no firmware effect beyond the page."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# C, built by `patchkit build`. Loaded by the digikit runtime from the card store (`patchkit pack test/shortcut-calls`).
+[[object]]
+path = "build/shortcut-calls.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"

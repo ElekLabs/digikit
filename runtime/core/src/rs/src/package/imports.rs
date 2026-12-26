@@ -254,6 +254,9 @@ import_table! {
     ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
     ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
     ("dk_focus_cells_pages", own super::focus::dk_focus_cells_pages),
+    ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
+    ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
+    ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
 }
 
 const _: () = assert!(
@@ -268,6 +271,9 @@ const _: dkrt_sdk::api::DkHostRegisterFn = imp_host_register;
 const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;
 const _: dkrt_sdk::api::DkModuleCtxRuntimeVersionFn = entry::dk_module_ctx_runtime_version;
 const _: dkrt_sdk::api::DkSettingsOpenFn = entry::dk_settings_open;
+const _: dkrt_sdk::api::DkBindingsRebindFn = super::bindings::module_calls::dk_bindings_rebind;
+const _: dkrt_sdk::api::DkBindingsResetFn = super::bindings::module_calls::dk_bindings_reset;
+const _: dkrt_sdk::api::DkBindingsStoresFn = super::bindings::module_calls::dk_bindings_stores;
 const _: dkrt_sdk::api::DkWorkbenchRegisterFn = super::module_ui::dk_workbench_register;
 const _: dkrt_sdk::api::DkWorkbenchRegisterQueriesFn =
     super::module_ui::dk_workbench_register_queries;

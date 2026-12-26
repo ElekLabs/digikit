@@ -31,21 +31,27 @@ This crate is the template for the other services: one owner object, its parts b
 src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in; no attach or detach), `refresh`, `Ticker`, and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, `Q_REVISION` the revision of the table, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`);
                   `subscription.rs` takes the service's row of the shared table `key_subscribers`
 src/bindings/     `KeyBindings` (the derived table: `refresh` reads it again from the core, `bind`; the first owner of clashing keys keeps the binding; the UI pass fires a binding's action with `CoreApi::fire`)
+src/listing.rs, src/capture_now.rs  the list of actions and the capture as they are now: the one reading that `query.rs` puts on the wire and `module_calls` gives to a module
+src/module_calls/ the calls a module makes (`dk_shortcuts_*`, `<dk/platform/shortcuts.h>`): typed structs, the UI task check and the size check; `capture.rs` lets only the module whose page is on top capture
 src/core_lists.rs, src/paged.rs  the core's lists of actions and key bindings, a few rows at a time
 src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `follow`), `Capture` (the next chord, taken instead of fired while it waits: `start`, `cancel`; one chord or `NO` ends it; the matcher owns it), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
 src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_scope_info`); the file's `KeyRoutine::top_page` asks for it, once per press that could complete a binding
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
-dks/              the service file: `lib.rs` (the `service!` call: parts `Tick`, `Query` and `Command`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
+dks/              the service file: `lib.rs` (the `service!` call: parts `Tick`, `Query` and `Command`, no record kind; the exports are the resident query and `gen_exports.rs`), `glue/` (the `dk_shortcuts_*` exports: the owner and the pointers, nothing else), `key_routine.rs` (the key routine's address)
 tests/            host tests over `FakeCore`, which lists the modules of `tests/support`: `state.rs` (key presses and what is fired), `derived_table.rs` (rebuilds, clashes, reload), `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope),
-                  `query.rs`, `capture.rs`, `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `subscription.rs`; device test in `tests/device`.
+                  `query.rs`, `capture.rs`, `module_calls.rs`, `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `subscription.rs`; device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
 
 Calling the module: the key hook only queues (`defer`), the UI pass (`Ticker::tick`, early phase) fires each queued call with `CoreApi::fire`, in task context. The core enters the
 module (`current_source()` is the binding's module inside the callback, so a callback may use builder calls such as the sequencer's) and runs nothing for a target that is gone; the service drops a call
 made for an earlier load of the module's file (`CoreApi::load_generation`). The service holds no function pointer of a module.
+
+A module uses the service through the `dk_shortcuts_*` calls (`sdk/decl/imports/shortcuts.toml`) and changes keys with the runtime's `dk_bindings_*` calls
+(`<dk/platform/bindings.h>`): the service stores nothing. A `dk_shortcuts_*` call from an action that the service itself fired finds the owner busy and returns `DK_E_BUSY`
+(`dk_shortcuts_revision` returns 0); call it again from the view.
 
 What goes where (copy this split):
 

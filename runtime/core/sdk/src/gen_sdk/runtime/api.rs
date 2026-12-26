@@ -239,3 +239,12 @@ pub type DkPlayheadPositionFn = unsafe extern "C" fn(track: u32, frame: *mut u32
 
 /// `dk_playhead_select`: Selects the one track whose voice positions are published. The owner of the page on the screen calls it (the machines service). A page does not call it: it sets DK_PAGE_PLAYHEAD.
 pub type DkPlayheadSelectFn = unsafe extern "C" fn(track: i32);
+
+/// `dk_bindings_rebind`: Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing.
+pub type DkBindingsRebindFn = unsafe extern "C" fn(module: u32, action: u32, scope: u32, source: *const u8) -> i32;
+
+/// `dk_bindings_reset`: Gives an action the keys of its module again. A second call does nothing.
+pub type DkBindingsResetFn = unsafe extern "C" fn(module: u32, action: u32) -> i32;
+
+/// `dk_bindings_stores`: Tells which stores can take a change of keys now.
+pub type DkBindingsStoresFn = unsafe extern "C" fn() -> u32;

@@ -4,6 +4,7 @@
 //! - `module_bindings`: [`ModuleBindings`], a checked view of one module's actions and default bindings in its own image. Only `ModuleBindings::parse` makes one.
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
 //! - `load_order`: `LoadOrder`, the records of the live modules, the first loaded first: who keeps keys that clash.
+//! - `module_calls`: the list's verbs as a module calls them (`dk_bindings_*`).
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory and the user's changes.
 //! - `user_bindings`: [`UserBindings`], the user's changes (`rebind`, `reset`, `of_module`, `project_changed`); `saved_bindings`: the saved form of one module's changes in one scope.
 //! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_tables`: the generic reads of the tables in a module's image.
@@ -17,6 +18,7 @@ mod binding_list;
 mod directory;
 mod load_order;
 mod module_bindings;
+pub(crate) mod module_calls;
 pub(in crate::package) mod module_tables;
 mod reason;
 mod saved_bindings;
@@ -34,6 +36,7 @@ use crate::package::core_api::REAL_CORE;
 use crate::package::records;
 use crate::package::resident::state::on_other_task;
 use crate::package::settings::{settings, ProjectOverlay, ResidentRecord};
+use crate::package::settings_overlay;
 use core::cell::RefCell;
 use core::ptr::NonNull;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, ModuleId, SourceKind, TargetId};
@@ -222,6 +225,21 @@ pub(crate) fn rebind(
 pub(crate) fn reset_keys(target: TargetId) -> Result<WrittenStores, SaveRefusal> {
     // SAFETY: as `rebind`.
     with_sources(|sources| unsafe { USER.get().reset(sources, target) })
+}
+
+/// The stores that can take a change: the project's when one is current, the device's when the record has room at all. UI task only.
+pub(crate) fn stores() -> WrittenStores {
+    let mut stores = WrittenStores::NONE;
+    // SAFETY: the UI task.
+    unsafe {
+        if settings_overlay::loaded() {
+            stores = stores.and(WrittenStores::of(Scope::Project));
+        }
+        if settings().capacity().0 != 0 {
+            stores = stores.and(WrittenStores::of(Scope::Device));
+        }
+    }
+    stores
 }
 
 /// The values of the current project may be others: another project is current, or the project layer came or went.

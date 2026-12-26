@@ -2948,7 +2948,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
 }
 
 /// The shortcuts seam: a module with default key bindings has a hard need on the service file (the packer writes it from `dk_module_bindings`), the file declares no record kind
-/// and exports only the resident query, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
+/// and exports the resident query and the calls a module makes, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
 /// The plan searches for the file, so the module is accepted with it on the card and refused without it.
 #[test]
 fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_file() {
@@ -3015,13 +3015,16 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the resident query of the service's `Query` part is its one export
-            assert_eq!(
-                listed,
-                [name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)],
-                "{}: the header table's exports",
-                dev.name
-            );
+            // the resident query of the service's `Query` part and the calls a module makes (sdk/decl)
+            let mut want: Vec<u32> = builders_of("shortcuts")
+                .into_iter()
+                .map(name_hash)
+                .chain([name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)])
+                .collect();
+            want.sort_unstable();
+            let mut listed = listed;
+            listed.sort_unstable();
+            assert_eq!(listed, want, "{}: the header table's exports", dev.name);
         }
         let _ = clean_state();
         unsafe {

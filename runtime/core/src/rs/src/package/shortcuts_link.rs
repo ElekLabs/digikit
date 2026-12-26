@@ -11,8 +11,6 @@ use crate::package::records;
 use crate::package::resident::arena;
 use crate::package::resident::exports as table;
 use crate::package::resident::platform::PLATFORM;
-use crate::package::settings::settings;
-use crate::package::settings_overlay;
 use core::cell::RefCell;
 use core::ffi::{c_char, CStr};
 use dkrt_abi::binding::TargetId;
@@ -93,13 +91,11 @@ impl ResidentLink for PackageLink {
     }
 
     fn can_save(&self) -> bool {
-        // SAFETY: the UI task. A record that is off has no room at all.
-        unsafe { settings().capacity().0 != 0 }
+        bindings::stores().has(Scope::Device)
     }
 
     fn has_project(&self) -> bool {
-        // SAFETY: the UI task.
-        unsafe { settings_overlay::loaded() }
+        bindings::stores().has(Scope::Project)
     }
 
     fn rebind(

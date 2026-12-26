@@ -5,16 +5,12 @@
 //!
 //! Stock combinations of the firmware are not checked here: the card has no table of them. The page marks them from the table generated into the system package (docs/plans/shortcuts.md 9.2, b.3).
 use crate::bindings::Clash;
-use crate::chords::CapturePhase;
-use crate::key_pair::KeyPair;
+use crate::capture_now::CaptureNow;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
-use dkrt_abi::binding::ActionInfo;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::Status;
-use dkrt_sdk::{E_TOO_BIG, OK};
+use dkrt_sdk::E_TOO_BIG;
 
 use dkrt_abi::provider::shortcuts_wire::CaptureReport;
 pub use dkrt_abi::provider::shortcuts_wire::{
@@ -62,62 +58,27 @@ pub(super) fn report<C: CoreApi, R: KeyRoutine>(
 ) -> Result<usize, Status> {
     let out = reply.get_mut(..CAPTURE_REPLY_BYTES).ok_or(E_TOO_BIG)?;
     out.fill(0);
-    let capture = s.chords().capture();
-    out[CAPTURE_PHASE] = capture.phase() as u8;
-    if let Some(t) = capture.target() {
-        out[CAPTURE_OWNER] = t.owner;
-        out[CAPTURE_TARGET_ACTION..CAPTURE_HOLD].copy_from_slice(&t.target.item.0.to_be_bytes());
-    }
-    if let (CapturePhase::Captured, Some(keys), Some(target)) =
-        (capture.phase(), capture.keys(), capture.target())
-    {
+    let now = CaptureNow::of(core, s);
+    out[CAPTURE_PHASE] = now.phase as u8;
+    out[CAPTURE_OWNER] = now.owner;
+    out[CAPTURE_TARGET_ACTION..CAPTURE_HOLD].copy_from_slice(&now.action.to_be_bytes());
+    if let Some(chord) = now.chord {
         out[CAPTURE_HOLD..CAPTURE_PRESS_FIRST]
-            .copy_from_slice(&u16::from(keys.hold()).to_be_bytes());
+            .copy_from_slice(&u16::from(chord.keys.hold()).to_be_bytes());
         out[CAPTURE_PRESS_FIRST..CAPTURE_PRESS_COUNT]
-            .copy_from_slice(&u16::from(keys.press().first()).to_be_bytes());
-        out[CAPTURE_PRESS_COUNT] = keys.press().count();
-        let mut info = ActionInfo::EMPTY;
-        // an action that is gone has no scope to clash in; the capture ends at the next rebuild
-        let scope = match core.action(target.target, &mut info) {
-            OK => info.scope,
-            _ => 0,
-        };
-        let profile = DeviceProfile::by_id(core.device_id());
-        let check = s.bindings().check(
-            profile.as_ref(),
-            keys,
-            target.owner,
-            target.target.item.0,
-            scope,
-        );
-        out[CAPTURE_FLAGS] = if check.inactive {
+            .copy_from_slice(&u16::from(chord.keys.press().first()).to_be_bytes());
+        out[CAPTURE_PRESS_COUNT] = chord.keys.press().count();
+        out[CAPTURE_FLAGS] = if chord.check.inactive {
             CAPTURE_FLAG_INACTIVE
         } else {
             0
         };
-        if let Some(clash) = check.clash {
+        if let Some(clash) = chord.check.clash {
             out[CAPTURE_CLASH_OWNER] = clash.owner;
             out[CAPTURE_CLASHED_ACTION..CAPTURE_SOURCE]
                 .copy_from_slice(&clash.action.to_be_bytes());
         }
-        out[CAPTURE_SOURCE..CAPTURE_REPLY_BYTES]
-            .copy_from_slice(&source_of(profile.as_ref(), keys));
+        out[CAPTURE_SOURCE..CAPTURE_REPLY_BYTES].copy_from_slice(&chord.source);
     }
     Ok(CAPTURE_REPLY_BYTES)
-}
-
-/// The source of a key binding for `keys`: the hold key and the press key, or for a range the key group of the device that has it.
-fn source_of(profile: Option<&DeviceProfile>, keys: KeyPair) -> [u8; 4] {
-    let range = keys.press();
-    let group = profile.filter(|_| range.count() > 1).and_then(|p| {
-        p.key_groups
-            .iter()
-            .position(|g| g.first == range.first() && g.count == range.count())
-    });
-    let press = group.map_or(u32::from(range.first()), |i| KEY_GROUP_BASE + 1 + i as u32);
-    let (h, p) = (
-        u16::from(keys.hold()).to_be_bytes(),
-        (press as u16).to_be_bytes(),
-    );
-    [h[0], h[1], p[0], p[1]]
 }

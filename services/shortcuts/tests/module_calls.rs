@@ -1,0 +1,212 @@
+//! The calls a module makes (`dk_shortcuts_*`): what they fill, who may capture, and what each refusal is.
+mod support;
+
+use dkrt_abi::binding::{layer, TargetId};
+use dkrt_abi::provider::name_hash;
+use dkrt_sdk::keys::{TRK, YES};
+use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_RANGE};
+use dkrt_svc_shortcuts::module_calls::{
+    CaptureResult, Entry, CAPTURE_CLASH, MARK_CHANGED, MARK_CLASH, MARK_PAGE_ONLY, MARK_STOCK,
+};
+use dkrt_svc_shortcuts::page::TopPage;
+use dkrt_test_support::{start_boxed, FakeCore, OwnerBox};
+use support::{
+    act, core_with_table, owner, session, target, unbound, Act, FakeRoutine, Modules, Owner,
+};
+
+fn started(modules: &[(u8, &[Act])]) -> (FakeCore, OwnerBox<Owner>, Modules) {
+    let mut core = core_with_table();
+    core.device = dkrt_abi::profiles::ALL[0].id;
+    let mut s = start_boxed::<Owner>(&core).unwrap();
+    let mut m = Modules::default();
+    for (owner, acts) in modules {
+        m.load(&core, *owner, acts);
+    }
+    s.refresh(&core);
+    FakeRoutine::answer(None);
+    (core, s, m)
+}
+
+fn entry(size: usize) -> Entry {
+    Entry {
+        size: size as u32,
+        module: 0,
+        action: 0,
+        hold: 0,
+        press: 0,
+        press_count: 0,
+        marks: 0,
+        pad: [0; 2],
+        label: [0; 24],
+        module_id: [0; 32],
+    }
+}
+
+fn list(s: &Owner, core: &FakeCore, first: u32, max: usize) -> Vec<Entry> {
+    let mut out = vec![entry(core::mem::size_of::<Entry>()); max];
+    let n = unsafe { s.list_into(core, first, out.as_mut_ptr(), max as u32) }.unwrap();
+    out.truncate(n);
+    out
+}
+
+/// The page of module `id` is on top.
+fn page_of(id: u8) {
+    FakeRoutine::answer(Some(TopPage::new(
+        owner(id),
+        name_hash("page"),
+        0,
+        0,
+        false,
+    )));
+}
+
+fn result(s: &Owner, core: &FakeCore) -> CaptureResult {
+    let mut out = CaptureResult {
+        size: core::mem::size_of::<CaptureResult>() as u32,
+        phase: 0xff,
+        flags: 0,
+        press_count: 0,
+        pad: 0,
+        hold: 0,
+        press: 0,
+        source: [0; 4],
+        stock_name: [0; 16],
+    };
+    unsafe { s.capture_into(core, &mut out) }.unwrap();
+    out
+}
+
+#[test]
+fn the_list_gives_each_action_with_its_module_its_keys_and_its_marks() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[
+        (
+            1,
+            &[act("first", TRK, YES).on_page("page"), unbound("loose")],
+        ),
+        (2, &[act("second", TRK, YES)]),
+    ]);
+    let rows = list(&s, &core, 0, 8);
+    assert_eq!(rows.len(), 3);
+    let first = rows[0];
+    assert_eq!((first.module, first.action), (1, name_hash("first")));
+    assert_eq!(
+        (
+            u32::from(first.hold),
+            u32::from(first.press),
+            first.press_count
+        ),
+        (TRK, YES, 1)
+    );
+    assert!(first.module_id.starts_with(b"test/module\0"));
+    assert!(first.label.starts_with(b"first\0"));
+    assert_eq!(
+        first.marks & (MARK_PAGE_ONLY | MARK_CHANGED),
+        MARK_PAGE_ONLY
+    );
+    assert_eq!((rows[1].press_count, rows[1].marks), (0, 0));
+    // TRK+YES of a page wins on its page; the global one of another module is not clashed by it
+    assert_eq!(rows[2].marks & MARK_CLASH, 0);
+    // a window: the next page starts where the last one ended, and the end is empty
+    assert_eq!(list(&s, &core, 2, 8), rows[2..]);
+    assert_eq!(list(&s, &core, 3, 8), []);
+}
+
+#[test]
+fn a_clash_a_users_choice_and_a_stock_combination_are_marked() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[
+        (1, &[act("a", TRK, YES).chosen(layer::PROJECT)]),
+        (2, &[act("b", TRK, YES)]),
+    ]);
+    let rows = list(&s, &core, 0, 8);
+    assert_eq!(rows[0].marks & MARK_CHANGED, MARK_CHANGED);
+    assert_eq!(rows[1].marks & (MARK_CLASH | MARK_CHANGED), MARK_CLASH);
+    let keys = dkrt_sdk::key_pair::KeyPair::new(
+        TRK as u8,
+        dkrt_sdk::key_range::KeyRange::single(YES as u8),
+    );
+    let stock = dkrt_abi::stock_combo::stock_action(core.device, &keys).is_some();
+    assert_eq!(rows[0].marks & MARK_STOCK != 0, stock);
+}
+
+#[test]
+fn a_wrong_size_a_null_pointer_and_another_task_are_refused() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[(1, &[act("a", TRK, YES)])]);
+    let mut out = [entry(4)];
+    let list_into =
+        |core: &FakeCore, out: *mut Entry, max| unsafe { s.list_into(core, 0, out, max) };
+    assert_eq!(list_into(&core, out.as_mut_ptr(), 1), Err(E_CONTRACT));
+    assert_eq!(list_into(&core, core::ptr::null_mut(), 1), Err(E_RANGE));
+    assert_eq!(list_into(&core, out.as_mut_ptr(), 0), Err(E_RANGE));
+    assert_eq!(out[0], entry(4));
+    assert_eq!(
+        unsafe { s.capture_into(&core, core::ptr::null_mut()) },
+        Err(E_RANGE)
+    );
+    core.other_task.set(true);
+    assert_eq!(list_into(&core, out.as_mut_ptr(), 1), Err(E_CONTEXT));
+    assert_eq!(
+        unsafe { s.capture_into(&core, core::ptr::null_mut()) },
+        Err(E_CONTEXT)
+    );
+}
+
+#[test]
+fn only_the_module_whose_page_is_on_top_captures() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _) = started(&[(1, &[act("a", TRK, YES)]), (2, &[])]);
+    let a: TargetId = target(1, "a");
+    let waiting = 1;
+    // no module code, no page, another module's page
+    for (source, page) in [(0, Some(2)), (2, None), (2, Some(1))] {
+        core.source.set(source);
+        match page {
+            Some(id) => page_of(id),
+            None => FakeRoutine::answer(None),
+        }
+        assert_eq!(s.capture_by_module(&core, a), Err(E_CONTEXT));
+        assert_eq!(result(&s, &core).phase, 0);
+    }
+    core.source.set(2);
+    page_of(2);
+    assert_eq!(
+        s.capture_by_module(&core, target(1, "gone")),
+        Err(E_NOT_FOUND)
+    );
+    assert_eq!(s.capture_by_module(&core, a), Ok(()));
+    assert_eq!(s.capture_by_module(&core, a), Ok(()));
+    assert_eq!(result(&s, &core).phase, waiting);
+    core.other_task.set(true);
+    s.cancel_by_module(&core);
+    core.other_task.set(false);
+    assert_eq!(result(&s, &core).phase, waiting);
+    s.cancel_by_module(&core);
+    s.cancel_by_module(&core);
+    assert_eq!(result(&s, &core).phase, 0);
+}
+
+#[test]
+fn a_captured_chord_comes_with_its_source_and_its_checks() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _) = started(&[(1, &[act("a", TRK, YES), unbound("b")])]);
+    core.source.set(1);
+    page_of(1);
+    s.capture_by_module(&core, target(1, "b")).unwrap();
+    let p = &dkrt_abi::profiles::ALL[0];
+    session::key(&mut s, p, &core, TRK, 0);
+    session::key(&mut s, p, &core, YES, 0);
+    let got = result(&s, &core);
+    assert_eq!(
+        (
+            got.phase,
+            u32::from(got.hold),
+            u32::from(got.press),
+            got.press_count
+        ),
+        (2, TRK, YES, 1)
+    );
+    assert_eq!(got.source, [0, TRK as u8, 0, YES as u8]);
+    assert_eq!(got.flags & CAPTURE_CLASH, CAPTURE_CLASH);
+}

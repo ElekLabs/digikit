@@ -15,7 +15,7 @@ mod stubs;
 // the service file's source: its `service!` call is the one place that lists the parts
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-pub use file::DK_SVC_OWNER;
+pub use file::{glue, DK_SVC_OWNER};
 
 /// The owner over the support's fake routine: the contract compares fresh starts, and the address of a real host function (the file's key routine) is a different word in every process.
 /// That `file::Owner` subscribes `dk_shortcuts_key` is checked in `file.rs`.

@@ -83,6 +83,7 @@ pub struct Act {
     name: String,
     scope: Option<&'static str>,
     keys: Vec<(u32, u32)>,
+    layer: u8,
 }
 
 /// An action no keys are bound to.
@@ -91,6 +92,7 @@ pub fn unbound(name: &str) -> Act {
         name: name.to_string(),
         scope: None,
         keys: vec![],
+        layer: 0,
     }
 }
 
@@ -103,6 +105,12 @@ impl Act {
     /// One more default binding of the action.
     pub fn also(mut self, hold: u32, press: u32) -> Act {
         self.keys.push((hold, press));
+        self
+    }
+
+    /// The keys are the user's choice, decided by `layer`.
+    pub fn chosen(mut self, layer: u8) -> Act {
+        self.layer = layer;
         self
     }
 
@@ -156,7 +164,7 @@ impl Modules {
                             source: [h[0], h[1], p[0], p[1]],
                             target: target(id, &a.name),
                             owner: owner(id),
-                            layer: 0,
+                            layer: a.layer,
                         },
                     ));
                 }

@@ -3,6 +3,8 @@
 // a host build (the assembly test of the runtime) has std; the file is `no_std` on the ColdFire
 #![cfg_attr(target_arch = "m68k", no_std)]
 
+mod gen_exports;
+pub mod glue;
 pub mod key_routine;
 
 pub use key_routine::Owner;
@@ -13,5 +15,6 @@ dkrt_svc_rt::service!(
     &[],
     parts = [Tick, Query, Command],
     hooks = [],
-    fills = []
+    fills = [],
+    exports = gen_exports::exports(),
 );

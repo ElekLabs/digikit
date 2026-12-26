@@ -32,6 +32,15 @@ impl WrittenStores {
         }
     }
 
+    /// The stores as bits, each the code of its scope (`DK_BINDINGS_PROJECT` is 1, `DK_BINDINGS_DEVICE` is 2).
+    pub const fn bits(self) -> u32 {
+        (if self.project {
+            Scope::Project.code()
+        } else {
+            0
+        }) | (if self.device { Scope::Device.code() } else { 0 })
+    }
+
     pub fn has(self, scope: Scope) -> bool {
         if scope == Scope::Project {
             self.project

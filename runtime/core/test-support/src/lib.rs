@@ -203,6 +203,8 @@ pub struct FakeCore {
     /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
     journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
+    /// The test runs on another task than the UI task: the binding reads are refused.
+    pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
     /// The selection index of the module being loaded (`CoreApi::boot_index`).
@@ -486,6 +488,7 @@ impl FakeCore {
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
             source: Cell::new(0),
+            other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
             read_range: Cell::new(None),
@@ -1290,6 +1293,9 @@ impl CoreApi for FakeCore {
         Ok(n)
     }
     fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        if self.other_task.get() {
+            return Err(dkrt_sdk::E_CONTEXT);
+        }
         let b = self.binding_list.borrow();
         let mut n = 0;
         for (slot, row) in out.iter_mut().zip(b.actions.iter().skip(from as usize)) {
