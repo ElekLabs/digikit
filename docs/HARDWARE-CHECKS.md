@@ -39,7 +39,7 @@ Devices: Digitakt II OS 1.17, Digitone II OS 1.12 and Syntakt OS 1.42. Run the s
 ### 2. Load the modules
 
 - On the Transfer page, install **track-solo** and press **Load**. This is a live load, with no restart. It puts the **sequencer** and **shortcuts** services it needs on the card first.
-- Once only: tick the three in SETTINGS > DIGIKIT > MODULES and choose APPLY & RESTART. Check that they come back after a power cycle.
+- Once only: in SETTINGS > DIGIKIT > MODULES, press YES on each of the three that reads UNLOADS AT RESTART or has no status, then NO, and answer YES to APPLY n CHANGES?. Check that they come back after a power cycle.
 
 ### 3. Solo a track
 

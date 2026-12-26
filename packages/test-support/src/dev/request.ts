@@ -31,8 +31,14 @@ export function slugOf(request: Pick<DevRequest, 'target' | 'store' | 'trace'>):
     request.target +
     (request.store.length ? `+store-${request.store.join(',')}` : '') +
     (request.trace ? '+trace' : '');
-  return text.replace(/[^A-Za-z0-9.+-]+/g, '_');
+  const slug = text.replace(/[^A-Za-z0-9.+-]+/g, '_');
+  if (slug.length <= SLUG_MAX) return slug;
+  // A file name has at most 255 bytes: a long store keeps its start and a hash of the whole.
+  return `${slug.slice(0, SLUG_MAX - 9)}-${createHash('sha256').update(slug).digest('hex').slice(0, 8)}`;
 }
+
+/** The longest slug: room is left in a file name for the prefix, the mode and the key of `runDirName`. */
+const SLUG_MAX = 160;
 
 /**
  * The run directory of a request: `run-devreload-<device>-<slug>-<dsp>-b<key>`. The directory holds the kept daemon, which is reused only by the same daemon
