@@ -284,9 +284,11 @@ Decided 2026-12-26, not built. fx does not use the current slot, so the project 
 
 What fx does at `installed` depends on what stock did since the last `installed`:
 
-- The loader ran (`DKRT_FXP_NLOAD` moved): fx writes the amounts of each loaded kit. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
-- Init ran (`DKRT_FXP_NINIT` moved) and the loader did not: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were, and the kits sound the same as before.
+- The loader ran on kits of this project (their bits in `DKRT_FXP_KITS` still wait): fx writes the amounts of each of these kits. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
+- Init ran (`DKRT_FXP_NINIT` moved) and no kit bit waits: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were, and the kits sound the same as before.
 - Neither ran (power-on: the stock decode is before the services attach): the project counts as existing. fx writes as after a load.
+
+A kit reload or a Load Kit during play does not count here: the UI pass handles it and clears its bit at once, long before the next `installed`. For this reason the rule reads the waiting bits and not the counter `DKRT_FXP_NLOAD`, which also moves for a kit reload. **[O]** To prove with a host test when it is built: kit reload, UI pass, CREATE NEW gives zero.
 
 So fx never has to decide that a project is new, and it never sets an amount to zero itself.
 
@@ -302,7 +304,7 @@ Each save writes the entry of each placed send effect, also when no kit has a li
 | An effect added to a project that was saved without it, then loaded again | device-wide amounts |
 | A new project, saved by this build | the save reads zero from RAM, and the entry keeps it |
 | Power-on with a new project that was never saved | device-wide amounts: fx writes as after a load |
-| A kit reload or a Load Kit, then CREATE NEW | device-wide amounts: the loader counter moved since the last `installed` |
+| A kit reload or a Load Kit, then CREATE NEW | zero: no kit bit waits at `installed` |
 | CLEAR of the current slot | the amounts are unchanged in RAM; the next save writes them |
 | A device with no `fx/send` setting | the device-wide amount is zero |
 | A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
