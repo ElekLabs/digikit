@@ -44,9 +44,8 @@ impl Engine {
         self.read_error = read_error;
         self.overlay_set_aside = false;
         self.flash_boot = None;
-        if std::mem::take(&mut self.want_auto_no) {
-            self.auto_no = true;
-        }
+        // each runtime has its own request: one that the runtime before never got to press ends with it
+        self.auto_no = std::mem::take(&mut self.want_auto_no);
         self.schedule.clear();
         self.held.clear();
         self.epoch += 1;

@@ -100,7 +100,7 @@ impl Engine {
         self.dsp = on;
     }
 
-    /// `firmware.load {auto_no}`: press NO once the runtime this load installs is ready.
+    /// `firmware.load` and `card.load` `{auto_no}`: press NO once the runtime this load installs is ready.
     pub fn want_auto_no(&mut self, on: bool) {
         self.want_auto_no = on;
     }
