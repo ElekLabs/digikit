@@ -20,7 +20,7 @@ Marks: **[V]** verified against image bytes by a second agent, **[D]** measured 
 
 ## Every way a sound reaches an analog track
 
-Static reading of the image (Ghidra dumps of st-1.42: every `memcpy` of 0x123 bytes, `FUN_4011613c`, and every one of 0x1618, a kit), unless a row says measured. "Permit" is `FUN_400a64f2(type, class of the track)`, which refuses a run-time type on tracks 9 to 12. No emulator run of the unpatched paste paths is claimed beyond the one row that says so.
+Static reading of the image (Ghidra dumps of st-1.42: every `memcpy` of 0x123 bytes, `FUN_4011613c`, and every one of 0x1618, a kit), unless a row says measured. "Permit" is `FUN_400a64f2(type, class of the track)`, which refuses a run-time type on tracks 9 to 12. The paste onto a MIDI track was run on the emulator: without the two hooks track 9 had type 64 after the paste, with them it had its default type (`paste.device.test.ts`).
 
 | Path | Function | Permit or patched loader | Type of 64 or more on tracks 9 to 12 |
 | --- | --- | --- | --- |
