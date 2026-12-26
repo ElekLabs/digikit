@@ -55,6 +55,7 @@ extern "C" {
 // dkrt_live ops
 const LIVE_LOAD: c_int = 1;
 const LIVE_UNLOAD: c_int = 2;
+const LIVE_MORE: c_int = 0x80;
 
 /// UI-loop passes until the batch has ended (the callback removes itself).
 fn poll_until_idle() {
@@ -669,8 +670,15 @@ fn a_run_unloads_first_then_loads_and_the_module_reads_what_happens() {
     assert_eq!(row_of("A"), "* A|LOADING|LOADING");
     poll_until_idle();
     assert_eq!(unsafe { fk_live_calls() }, 3);
-    assert_eq!(live_call(0), (LIVE_UNLOAD, "modules/tool.dkm".to_string()));
-    assert_eq!(live_call(1), (LIVE_LOAD, "modules/a.dkm".to_string()));
+    // one apply is one change: every job but the last says that more follow
+    assert_eq!(
+        live_call(0),
+        (LIVE_UNLOAD | LIVE_MORE, "modules/tool.dkm".to_string())
+    );
+    assert_eq!(
+        live_call(1),
+        (LIVE_LOAD | LIVE_MORE, "modules/a.dkm".to_string())
+    );
     assert_eq!(live_call(2), (LIVE_LOAD, "modules/b.dkm".to_string()));
     // the run ended: the view is closed, and a new one shows what is loaded now
     assert!(!view_open());

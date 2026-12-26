@@ -263,17 +263,19 @@ void dkrt_live_state(DkrtLive *out)
     }
     if (fk.live_phase == 1) {
         int i = fk.live_cur;
+        uint32_t op =
+            fk.live_op[i] & ~(uint32_t)DKRT_LIVE_MORE; /* the runtime reads the flag apart */
         fk.live_phase = 2;
         if (fk.live_job_result[i] == 0) {
             for (int k = 0; k < fk.n; k++) {
                 if (strcmp((const char *)fk.e[k].path, fk.live_path[i]) != 0)
                     continue;
-                if (fk.live_op[i] == DKRT_LIVE_LOAD)
+                if (op == DKRT_LIVE_LOAD)
                     fk.e[k].flags |= DKRT_SCAN_LOADED;
                 else
                     fk.e[k].flags &= ~DKRT_SCAN_LOADED;
             }
-            if (fk.live_op[i] == DKRT_LIVE_UNLOAD) {
+            if (op == DKRT_LIVE_UNLOAD) {
                 /* the module leaves the runtime's list: the modules after it move up one index */
                 for (int m = 0; m < fk.mod_n; m++)
                     if (strcmp((const char *)fk.mod[m].path, fk.live_path[i]) == 0) {
@@ -283,7 +285,7 @@ void dkrt_live_state(DkrtLive *out)
                         break;
                     }
             }
-            fk.boot.unloads += fk.live_op[i] == DKRT_LIVE_UNLOAD;
+            fk.boot.unloads += op == DKRT_LIVE_UNLOAD;
             fk.boot.reloads++;
         }
     }
