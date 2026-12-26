@@ -15,9 +15,9 @@ pub use table_sizes::TableSizes;
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
+use crate::packed_table::PackedTable;
 use action_decl::ACTION_ENTRY_BYTES;
 use binding_decl::BINDING_ENTRY_BYTES;
-use module_tables::{Entry, Table, TableFault};
 
 /// Most actions a module declares (`[limits.module_shortcuts] module_actions` of sdk/decl).
 pub const MAX_ACTIONS: u32 = dkrt_sdk::shortcuts::MODULE_ACTIONS;
@@ -25,8 +25,6 @@ pub const MAX_ACTIONS: u32 = dkrt_sdk::shortcuts::MODULE_ACTIONS;
 pub const MAX_BINDINGS: u32 = dkrt_sdk::shortcuts::MODULE_BINDINGS;
 /// The export that `dk_module_bindings` replaced: a module that still has it is refused, with the new name.
 const REPLACED_TABLE: &str = "dk_module_key_bindings";
-/// Largest entry stride read: a later version appends fields, and `size` tells how many.
-const MAX_STRIDE: u32 = 256;
 
 /// The service whose input the key bindings need (a hard need: the module does not load without it).
 pub const INPUT_SERVICE: &str = "shortcuts";
@@ -38,21 +36,13 @@ pub struct ModuleShortcuts {
     exports: Vec<(u32, u32)>,
 }
 
-/// One exported table: its symbols and what a version 1 entry takes.
-struct Exported {
-    table: &'static str,
-    count: &'static str,
-    entry: u32,
-    max: u32,
-}
-
-const ACTIONS: Exported = Exported {
+const ACTIONS: PackedTable = PackedTable {
     table: "dk_module_actions",
     count: "dk_module_actions_count",
     entry: ACTION_ENTRY_BYTES,
     max: MAX_ACTIONS,
 };
-const BINDINGS: Exported = Exported {
+const BINDINGS: PackedTable = PackedTable {
     table: "dk_module_bindings",
     count: "dk_module_bindings_count",
     entry: BINDING_ENTRY_BYTES,
@@ -106,11 +96,8 @@ impl ModuleShortcuts {
             if n == 0 {
                 continue;
             }
-            for name in [e.table, e.count] {
-                // `entries` read both symbols, so they are defined
-                let at = symbol(name)?.ok_or_else(|| err!("{name} is not defined"))?;
-                exports.push((dkheader::name_hash(name), at));
-            }
+            // `entries` read both symbols, so they are defined
+            exports.extend(e.exports(symbol)?);
         }
         Ok(ModuleShortcuts {
             actions,
@@ -150,76 +137,17 @@ impl ModuleShortcuts {
     }
 }
 
-/// The entries of one exported table: both symbols or neither, a count within the limit, a stride the first entry's `size` gives, the table inside the image.
+/// The entries of one exported table ([`PackedTable::find`]), each read by `read`.
 fn entries<T>(
     r: &ImageReader,
     symbol: &dyn Fn(&str) -> Result<Option<u32>>,
     sizes: &TableSizes,
-    e: &Exported,
+    e: &PackedTable,
     read: fn(&ImageReader, u32) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let (table, count) = (symbol(e.table)?, symbol(e.count)?);
-    let (table, count) = match (table, count) {
-        (None, None) => return Ok(vec![]),
-        (Some(t), Some(c)) => (t, c),
-        _ => return Err(err!("{} and {} must be defined together", e.table, e.count)),
-    };
-    // the rules of a packer on top of the reader's: a stride it could not have written, and a count that is stale
-    let judge = |stride: u32, n: u32| -> Result<()> {
-        if stride < e.entry || !stride.is_multiple_of(4) || stride > MAX_STRIDE {
-            return Err(err!(
-                "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
-                e.table,
-                e.entry
-            ));
-        }
-        // the count is a number the module wrote beside the table: the table must be as long as it says, or the count is stale
-        let TableSizes::Object(size) = sizes else {
-            return Ok(());
-        };
-        let Some(bytes) = size(e.table) else {
-            return Err(err!(
-                "{} has no size in the object, so {} cannot be checked against it: rebuild the object (`mise run module:build`); a table written in assembly needs a `.size` directive",
-                e.table,
-                e.count
-            ));
-        };
-        if u64::from(bytes) != u64::from(n) * u64::from(stride) {
-            return Err(err!(
-                "{} is {n} but {} is {bytes} bytes, {} entries of {stride}: write the count as `sizeof {} / sizeof {}[0]`",
-                e.count,
-                e.table,
-                u64::from(bytes) / u64::from(stride),
-                e.table,
-                e.table
-            ));
-        }
-        Ok(())
-    };
-    let found =
-        Table::read(r.memory(), table, count, e.max, judge).map_err(|fault| match fault {
-            TableFault::Count(f) => ImageReader::refusal(f, e.count),
-            TableFault::OverLimit(n) => {
-                err!("{} is {n}: a module has {} at most", e.count, e.max)
-            }
-            TableFault::Size(f) => ImageReader::refusal(f, &format!("{}[0].size", e.table)),
-            TableFault::Refused(refusal) => refusal,
-            TableFault::NotWhole => err!("{} runs past the loaded image", e.table),
-        })?;
+    let found = e.find(r, symbol, sizes)?;
     (0..found.count())
-        .map(|i| {
-            let (expected, at) = (found.entry(i).size(), found.entry(i).at());
-            let size = Entry::read(r.memory(), at)
-                .map_err(|f| ImageReader::refusal(f, &format!("{}[{i}].size", e.table)))?
-                .size();
-            if size != expected {
-                return Err(err!(
-                    "{}[{i}].size = {size}, not the {expected} of the first entry",
-                    e.table
-                ));
-            }
-            read(r, at)
-        })
+        .map(|i| read(r, found.entry(i).at()))
         .collect()
 }
 

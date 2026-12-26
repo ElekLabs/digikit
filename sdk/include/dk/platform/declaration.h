@@ -1,0 +1,179 @@
+/**
+ * @file dk/platform/declaration.h
+ *
+ * A declaration says which machines, effects, parameters and custom pages your module has. It is constant data: no code runs.
+ *
+ * The device does not read these tables yet. The module packer reads and checks them. Until a later runtime, declare your machine or effect with the calls in `init`.
+ *
+ * There is one table for each kind of thing. A module has only the tables that it needs. Each table has a name and a count:
+ *
+ *   dk_module_machines,   dk_module_machines_count
+ *   dk_module_effects,    dk_module_effects_count
+ *   dk_module_parameters, dk_module_parameters_count
+ *   dk_module_pages,      dk_module_pages_count
+ *
+ *   const dk_parameter_def dk_module_parameters[] = {
+ *       { .size = sizeof(dk_parameter_def), .id = "decay", .unit = "pluck", .label = "Decay",
+ *         .short_label = "DECAY", .max = 127 << 8, .def = 64 << 8 },
+ *   };
+ *   const uint32_t dk_module_parameters_count =
+ *       sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+ *
+ * Write the count with `sizeof`, as shown. Set each field that you do not use to 0.
+ *
+ * The order of the parameters of a machine or an effect is the order of its DSP words.
+ *
+ * An id is 1 to 31 characters: lower-case letters, digits, "-" and "_". A saved project names your machine, effect or parameter by its id. Thus you cannot remove, rename or reorder an id. You can add an id after the others.
+ * Your module keeps the list of its ids in `build/gen/declared_ids.txt`, one id on each line, in table order:
+ *
+ *   machine pluck
+ *   parameter pluck decay
+ *
+ * A setting of the module is a parameter without a unit: its line is `parameter - <id>`. */
+#ifndef DK_PLATFORM_DECLARATION_H
+#define DK_PLATFORM_DECLARATION_H
+/* For maintainers: `patchkit pack` reads the tables from the built module and lists each table and its count as exports. `packages/module-tables` reads them by the offsets of
+   `[limits.module_declaration]` of sdk/decl and holds the rules. */
+#include <stddef.h>
+#include <stdint.h>
+#include <dk/page/gen/page_consts.h>
+#include <dk/page/page.h>
+#include <dk/shared/handles.h>
+#include <dk/shared/limits.h>
+
+/** `flags` of an effect: `mix_def` is the default of the MIX knob. */
+#define DK_EFFECT_MIX_SET DK_EFFECT_FLAG_MIX_SET
+/** `flags` of a parameter of a machine: a note keeps the value that the parameter had at its start. */
+#define DK_PARAM_LATCHED DK_PARAMETER_FLAG_LATCHED
+/** `flags` of a parameter: an LFO cannot move it. */
+#define DK_PARAM_NO_LFO DK_PARAMETER_FLAG_NO_LFO
+
+/** One machine of a module. */
+typedef struct dk_machine_def {
+    uint32_t size;           /**< `sizeof(dk_machine_def)` */
+    const char *id;          /**< the id */
+    const char *label;       /**< the long name, 1 to 23 characters */
+    const char *short_label; /**< the short name, 1 to 23 characters */
+} dk_machine_def;
+
+/** One effect of a module. */
+typedef struct dk_effect_def {
+    uint32_t size;           /**< `sizeof(dk_effect_def)` */
+    const char *id;          /**< the id */
+    const char *label;       /**< the long name, 1 to 23 characters */
+    const char *short_label; /**< the short name, 1 to 3 characters */
+    uint32_t routes;         /**< where it can run, DK_ROUTE_*; 0 is the master only */
+    uint32_t route_def;      /**< where it runs first, one of `routes`; 0 is the master */
+    uint32_t mix_def;        /**< the default of the MIX knob, 0 to 127, with DK_EFFECT_MIX_SET */
+    uint32_t flags;          /**< DK_EFFECT_MIX_SET, or 0 */
+} dk_effect_def;
+
+/**
+ * One parameter: a knob of a machine or an effect, or a setting of the module.
+ *
+ * A value of a machine is in knob steps times 256. An effect parameter gives the decimal range that
+ * its DSP code reads in place of `min`, `max` and `def`.
+ */
+typedef struct dk_parameter_def {
+    uint32_t size;     /**< `sizeof(dk_parameter_def)` */
+    const char *id;    /**< the id, different for each parameter of the unit */
+    const char *unit;  /**< the id of the machine or effect, or NULL for a setting */
+    const char *label; /**< the name: 1 to 31 characters, 1 to 23 for an effect */
+    const char
+        *short_label;      /**< the name under the knob: 1 to 15 characters, 1 to 6 for an effect */
+    const dk_glyph *glyph; /**< a glyph in place of the knob, or NULL */
+    int32_t min;           /**< machine and setting: the lowest value */
+    int32_t max;           /**< machine and setting: the highest value */
+    int32_t def;           /**< machine and setting: the default */
+    uint16_t feel;         /**< machine: how the knob behaves, DK_ROW_* */
+    uint8_t role;          /**< machine: DK_ROLE_NONE or DK_ROLE_TUNE */
+    uint8_t display;       /**< effect: DK_PERCENT or DK_BIPOLAR */
+    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO */
+    uint8_t scope;         /**< setting only: DK_SCOPE_TRACK or DK_SCOPE_KIT */
+    uint8_t reserved;      /**< 0 */
+    float dsp_min;         /**< effect: the value at the lowest knob position */
+    float dsp_max;         /**< effect: the value at the highest knob position */
+    float dsp_def;         /**< effect: the default */
+    const char
+        *above; /**< machine: the id of an earlier parameter that this one stays above, or NULL */
+    uint32_t min_gap;            /**< the smallest distance to `above`, in raw units, 1 to 255 */
+    dk_param_click_fn *on_click; /**< machine: runs at a click of the knob, or NULL */
+    void *arg;                   /**< given to `on_click` */
+} dk_parameter_def;
+
+/** What one encoder of a custom page holds. */
+typedef struct dk_page_bind {
+    uint8_t kind;  /**< DK_BIND_NONE, DK_BIND_PARAM or DK_BIND_LOCAL */
+    uint8_t index; /**< the position in `dk_module_parameters`, or the number of your own control */
+    uint8_t reserved[2]; /**< 0 */
+} dk_page_bind;
+
+/** One custom page of a machine. The knob page of a machine needs no entry. */
+typedef struct dk_page_def {
+    uint32_t size;                     /**< `sizeof(dk_page_def)` */
+    const char *unit;                  /**< the id of the machine */
+    const char *label;                 /**< the title, 1 to 23 characters */
+    const char *short_label;           /**< the label of the tab, 1 to 23 characters */
+    uint32_t flags;                    /**< DK_PAGE_* (<dk/page/page.h>) */
+    dk_page_draw_fn *draw;             /**< draws the page */
+    dk_page_input_fn *input;           /**< gets the turns of your own controls, or NULL */
+    void *arg;                         /**< given to `draw` and `input` */
+    dk_page_bind binds[DK_PAGE_BINDS]; /**< one for each encoder */
+} dk_page_def;
+
+/* The layouts are fixed: the module packer reads the tables. The checks run only on the device build. */
+#if UINTPTR_MAX == 0xffffffffu
+#define DK_AT(type, field, at) _Static_assert(offsetof(type, field) == (at), #type "." #field)
+_Static_assert(sizeof(dk_machine_def) == DK_MACHINE_DEF_BYTES, "dk_machine_def size");
+DK_AT(dk_machine_def, id, DK_IDENTITY_DEF_ID);
+DK_AT(dk_machine_def, label, DK_IDENTITY_DEF_LABEL);
+DK_AT(dk_machine_def, short_label, DK_IDENTITY_DEF_SHORT_LABEL);
+_Static_assert(sizeof(dk_effect_def) == DK_EFFECT_DEF_BYTES, "dk_effect_def size");
+DK_AT(dk_effect_def, id, DK_IDENTITY_DEF_ID);
+DK_AT(dk_effect_def, label, DK_IDENTITY_DEF_LABEL);
+DK_AT(dk_effect_def, short_label, DK_IDENTITY_DEF_SHORT_LABEL);
+DK_AT(dk_effect_def, routes, DK_EFFECT_DEF_ROUTES);
+DK_AT(dk_effect_def, route_def, DK_EFFECT_DEF_ROUTE_DEF);
+DK_AT(dk_effect_def, mix_def, DK_EFFECT_DEF_MIX_DEF);
+DK_AT(dk_effect_def, flags, DK_EFFECT_DEF_FLAGS);
+_Static_assert(sizeof(dk_parameter_def) == DK_PARAMETER_DEF_BYTES, "dk_parameter_def size");
+DK_AT(dk_parameter_def, id, DK_PARAMETER_DEF_ID);
+DK_AT(dk_parameter_def, unit, DK_PARAMETER_DEF_UNIT);
+DK_AT(dk_parameter_def, label, DK_PARAMETER_DEF_LABEL);
+DK_AT(dk_parameter_def, short_label, DK_PARAMETER_DEF_SHORT_LABEL);
+DK_AT(dk_parameter_def, glyph, DK_PARAMETER_DEF_GLYPH);
+DK_AT(dk_parameter_def, min, DK_PARAMETER_DEF_MIN);
+DK_AT(dk_parameter_def, max, DK_PARAMETER_DEF_MAX);
+DK_AT(dk_parameter_def, def, DK_PARAMETER_DEF_DEF);
+DK_AT(dk_parameter_def, feel, DK_PARAMETER_DEF_FEEL);
+DK_AT(dk_parameter_def, flags, DK_PARAMETER_DEF_FLAGS);
+DK_AT(dk_parameter_def, dsp_min, DK_PARAMETER_DEF_DSP_MIN);
+DK_AT(dk_parameter_def, dsp_max, DK_PARAMETER_DEF_DSP_MAX);
+DK_AT(dk_parameter_def, dsp_def, DK_PARAMETER_DEF_DSP_DEF);
+DK_AT(dk_parameter_def, above, DK_PARAMETER_DEF_ABOVE);
+DK_AT(dk_parameter_def, min_gap, DK_PARAMETER_DEF_MIN_GAP);
+DK_AT(dk_parameter_def, on_click, DK_PARAMETER_DEF_ON_CLICK);
+DK_AT(dk_parameter_def, arg, DK_PARAMETER_DEF_ARG);
+_Static_assert(sizeof(dk_page_def) == DK_PAGE_DEF_BYTES, "dk_page_def size");
+DK_AT(dk_page_def, unit, DK_PAGE_DEF_UNIT);
+DK_AT(dk_page_def, label, DK_PAGE_DEF_LABEL);
+DK_AT(dk_page_def, short_label, DK_PAGE_DEF_SHORT_LABEL);
+DK_AT(dk_page_def, flags, DK_PAGE_DEF_FLAGS);
+DK_AT(dk_page_def, draw, DK_PAGE_DEF_DRAW);
+DK_AT(dk_page_def, input, DK_PAGE_DEF_INPUT);
+DK_AT(dk_page_def, arg, DK_PAGE_DEF_ARG);
+DK_AT(dk_page_def, binds, DK_PAGE_DEF_BINDS);
+#undef DK_AT
+#endif
+
+/** The names that a module with a declaration defines. */
+extern const dk_machine_def dk_module_machines[];
+extern const uint32_t dk_module_machines_count;
+extern const dk_effect_def dk_module_effects[];
+extern const uint32_t dk_module_effects_count;
+extern const dk_parameter_def dk_module_parameters[];
+extern const uint32_t dk_module_parameters_count;
+extern const dk_page_def dk_module_pages[];
+extern const uint32_t dk_module_pages_count;
+
+#endif /* DK_PLATFORM_DECLARATION_H */

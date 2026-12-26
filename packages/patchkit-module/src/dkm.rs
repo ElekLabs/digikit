@@ -8,6 +8,7 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
+use crate::module_declaration::ModuleDeclaration;
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
@@ -920,19 +921,30 @@ fn pack_inner(
     } else {
         [Some(0), None, None, None]
     };
-    // the actions and default key bindings of a content module (a data-only module and a service declare none)
+    // the actions and default key bindings of a content module (a data-only module and a service declare none); a count is checked against the byte size of its table in the object
+    let size = |n: &str| {
+        obj.symbols
+            .iter()
+            .find(|s| s.name == n && s.section.is_some())
+            .and_then(|s| u32::try_from(s.size).ok())
+            .filter(|&bytes| bytes != 0)
+    };
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        let size = |n: &str| {
-            obj.symbols
-                .iter()
-                .find(|s| s.name == n && s.section.is_some())
-                .and_then(|s| u32::try_from(s.size).ok())
-                .filter(|&bytes| bytes != 0)
-        };
         ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
+    // what a content module declares in tables; a data-only module and a service declare nothing
+    let declaration = if data_only {
+        ModuleDeclaration::default()
+    } else {
+        ModuleDeclaration::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
+    };
+    if o.service.is_some() && !declaration.is_empty() {
+        return Err(err!(
+            "a service file declares no machines, effects, parameters or pages: only a content module does"
+        ));
+    }
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
             "a service file declares no actions or key bindings: only a content module does"
@@ -1105,6 +1117,12 @@ fn pack_inner(
     // the shortcut tables of a content module are ordinary exports (a service declares none), found by hash like any other
     exports.extend(
         shortcuts
+            .exports()
+            .iter()
+            .map(|&(a, b)| dkheader::Pair { a, b }),
+    );
+    exports.extend(
+        declaration
             .exports()
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),

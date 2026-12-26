@@ -1399,6 +1399,8 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
+    /// The committed ids of the declaration tables (`build/gen/declared_ids.txt`); `None` for a module without the file.
+    pub id_list: Option<String>,
 }
 
 impl Module {
@@ -1503,6 +1505,7 @@ impl Module {
             dir: Default::default(),
             provenance: BTreeMap::new(),
             names: BTreeMap::new(),
+            id_list: read(crate::module_declaration::ID_LIST).ok(),
         })
     }
 
@@ -1828,6 +1831,7 @@ impl Library {
                 dir: path.parent().unwrap().to_path_buf(),
                 provenance: BTreeMap::new(),
                 names: BTreeMap::new(),
+                id_list: None,
             }])?;
         }
         Ok(headers)

@@ -542,6 +542,12 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         },
     )?;
     let dkm = crate::dkm::Dkm::parse(&bytes)?;
+    // a content module's tables agree with its manifest and keep the ids it committed
+    if !service {
+        crate::module_declaration::ModuleDeclaration::of_packed(&dkm)?
+            .agrees_with(m, o.device.as_deref())
+            .map_err(|e| err!("{id}: {e}"))?;
+    }
     // the default key bindings must be bindable on every device the module is for, whichever path packs (the CLI, the browser, a card build)
     let devices = crate::port::target_devices(m.manifest.module.ports.iter().map(String::as_str));
     crate::key_binding_stock::KeyBindingStock::new(&crate::stock_keys::StockKeys::embedded())
@@ -707,7 +713,11 @@ mod tests {
                 .map(|(a, _)| *a)
                 .unwrap()
         };
-        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
+        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
+            true => Ok(dko(arch_of(p))),
+            false => Err(Error(format!("no {p}"))),
+        })
+        .unwrap();
         Library { modules: vec![m] }
     }
 
@@ -778,7 +788,11 @@ mod tests {
             "cf.dko.json" => "cf",
             p => objects[p[1..p.find('.').unwrap()].parse::<usize>().unwrap()].0,
         };
-        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
+        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
+            true => Ok(dko(arch_of(p))),
+            false => Err(Error(format!("no {p}"))),
+        })
+        .unwrap();
         Library { modules: vec![m] }
     }
 
@@ -849,7 +863,13 @@ mod tests {
             let text =
                 format!("{head}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
             Library {
-                modules: vec![Module::from_parts(&text, &|_| Ok(json.clone())).unwrap()],
+                modules: vec![
+                    Module::from_parts(&text, &|p| match p.ends_with(".json") {
+                        true => Ok(json.clone()),
+                        false => Err(Error(format!("no {p}"))),
+                    })
+                    .unwrap(),
+                ],
             }
         };
         let e = refused(&build(HEAD), None);
@@ -864,7 +884,13 @@ mod tests {
         let json2 = serde_json::to_string(&o2).unwrap();
         let text2 = format!("{HEAD}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
         let lib2 = Library {
-            modules: vec![Module::from_parts(&text2, &|_| Ok(json2.clone())).unwrap()],
+            modules: vec![
+                Module::from_parts(&text2, &|p| match p.ends_with(".json") {
+                    true => Ok(json2.clone()),
+                    false => Err(Error(format!("no {p}"))),
+                })
+                .unwrap(),
+            ],
         };
         let e = refused(&lib2, None);
         assert!(

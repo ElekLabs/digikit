@@ -61,7 +61,12 @@ impl ActionDecl {
                 "{who}: label: 1 to {LABEL_MAX} characters from space to tilde"
             ));
         }
-        let function = |field: u32, name: &str| r.function(at + field, &format!("{who} {name}"));
+        let function =
+            |field: u32, name: &str| match r.function(at + field, &format!("{who} {name}"))? {
+                // the loader refuses it, so such a module would not load
+                Some(at) if at % 2 != 0 => Err(err!("{who} {name} is at an odd address")),
+                found => Ok(found),
+            };
         let on = function(ON, "on")?;
         let off = function(OFF, "off")?;
         // the three fields a value action used: refused, so a module written for them is told, not packed with a callback that never runs

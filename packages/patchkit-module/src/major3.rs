@@ -388,6 +388,7 @@ mod tests {
             dir: Default::default(),
             provenance: Default::default(),
             names: Default::default(),
+            id_list: None,
         }
     }
 
