@@ -342,6 +342,58 @@ static void menu_proposed_root_safe(const dk_canvas *c)
     root_page(c, "2 BAD BOOTS", 0);
 }
 
+/* The DIGIKIT root with module rows (Em, 2026-12-26): the four fixed rows, then one row for each loaded module that has a page, by name. SHORTCUTS is no fixed row: it is a module's row. The rows are
+   fixture data on the root's own draw function. */
+enum { PROPOSED_ROOT_FIXED = 4, PROPOSED_ROOT_MAX = 7 };
+typedef struct proposed_root {
+    const char *rows[PROPOSED_ROOT_MAX];
+    uint32_t count;
+} proposed_root;
+static const proposed_root proposed_root_none = {{"ABOUT", "HEALTH", "MEMORY", "MODULES"}, 4};
+static const proposed_root proposed_root_three = {
+    {"ABOUT", "HEALTH", "MEMORY", "MODULES", "PROJECT MANAGER", "SHORTCUTS", "TRACK MANAGER"}, 7};
+/* SAMPLE SLICE EDITOR: a made-up name of 19 characters, the most a module's name has */
+static const proposed_root proposed_root_long = {
+    {"ABOUT", "HEALTH", "MEMORY", "MODULES", "FX ROUTING", "SAMPLE SLICE EDITOR", "SHORTCUTS"}, 7};
+
+static uint32_t root_rows_page(const dk_canvas *c, const proposed_root *r, uint32_t cursor)
+{
+    const root_screen page = {dk_story_glyph("brand/logo-medium"), r->rows, r->count, cursor};
+    return root_screen_draw(c, &page);
+}
+#define ROOT_ROWS_FRAME(name, rows, cursor)                                                        \
+    static void name(const dk_canvas *c)                                                           \
+    {                                                                                              \
+        root_rows_page(c, &rows, cursor);                                                          \
+    }
+ROOT_ROWS_FRAME(menu_proposed_root_rows_none, proposed_root_none, 0)
+ROOT_ROWS_FRAME(menu_proposed_root_rows_top, proposed_root_three, 0)
+ROOT_ROWS_FRAME(menu_proposed_root_rows_last, proposed_root_three, 6)
+ROOT_ROWS_FRAME(menu_proposed_root_rows_long_cursor, proposed_root_long, 5)
+ROOT_ROWS_FRAME(menu_proposed_root_rows_long_other, proposed_root_long, 6)
+
+/* the root with the hint strip's dotted line in the gap above the first module row: it moves no row, and it scrolls with the list */
+static void root_rows_line(const dk_canvas *c, const proposed_root *r, uint32_t cursor)
+{
+    const dk_selection_row_style row = dk_selection_row_style_stock();
+    const uint32_t shown = root_rows_page(c, r, cursor),
+                   first = cursor >= shown ? cursor - shown + 1 : 0;
+    dk_hint_strip_style line = dk_hint_strip_style_stock();
+    const dk_sub_canvas gap =
+        dk_canvas_sub(c, DK_SETTINGS_PANE_W, (int32_t)(PROPOSED_ROOT_FIXED - first) * row.pitch - 2,
+                      DK_LIST_SETTINGS_BAR_W, 1);
+    line.height = 1;
+    dk_hint_strip_draw(&gap.canvas, 0, &line);
+}
+static void menu_proposed_root_rows_line(const dk_canvas *c)
+{
+    root_rows_line(c, &proposed_root_three, 0);
+}
+static void menu_proposed_root_rows_line_scrolled(const dk_canvas *c)
+{
+    root_rows_line(c, &proposed_root_three, 6);
+}
+
 /* ABOUT: the digikit logo on the left, in the width of a left panel, and the facts as label and value rows on the right, as the INFO page has them */
 static uint32_t proposed_no_unlisted(const void *ctx, uint32_t k, char *name, char *result)
 {
@@ -421,6 +473,20 @@ static const dk_story menu_proposed_stories[] = {
      "the DIGIKIT menu in safe mode: the reason is the first row", DK_STORY_SCREEN},
     {"menu-proposed-root-safe-last", menu_proposed_root_safe_last, 0,
      "the DIGIKIT menu in safe mode, with the cursor on the last of six rows", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-none", menu_proposed_root_rows_none, 0,
+     "the DIGIKIT root with no module page: the four fixed rows, no scroll bar", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-top", menu_proposed_root_rows_top, 0,
+     "the DIGIKIT root with three module rows, the cursor on ABOUT", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-last", menu_proposed_root_rows_last, 0,
+     "the DIGIKIT root with three module rows, scrolled to the last", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-long-cursor", menu_proposed_root_rows_long_cursor, 0,
+     "the DIGIKIT root: a module name of 19 characters under the cursor", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-long-other", menu_proposed_root_rows_long_other, 0,
+     "the DIGIKIT root: a module name of 19 characters not under the cursor", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-line", menu_proposed_root_rows_line, 0,
+     "the DIGIKIT root: a dotted line between the fixed rows and the module rows", DK_STORY_SCREEN},
+    {"menu-proposed-root-rows-line-scrolled", menu_proposed_root_rows_line_scrolled, 0,
+     "the DIGIKIT root: the dotted line scrolled with the rows", DK_STORY_SCREEN},
     {"menu-proposed-about", menu_proposed_about, 0,
      "ABOUT: the logo at the left and the versions, boot, modules and free space at the right",
      DK_STORY_SCREEN},
