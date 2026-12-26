@@ -496,6 +496,13 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
     fk.n++;
 }
 
+/* The NAME entry of the file added last, as the scan copies it. */
+void fk_name(const char *name)
+{
+    DkrtScan *e = &fk.e[fk.n - 1];
+    memcpy(e->name, name, strlen(name) < sizeof e->name ? strlen(name) : sizeof e->name - 1);
+}
+
 void fk_select(const char *path)
 {
     /* the boot loaded the selection as it was: index k holds the leaf of the path */
