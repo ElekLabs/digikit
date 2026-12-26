@@ -3,7 +3,7 @@ use crate::package::module_ui::{QUERIES_MAX, WIRE_ENTRY_SIZE, WIRE_METHOD_OFFSET
 use crate::transport::{DKRT_UPLOAD_LAST, RBODY};
 use core::ptr::{addr_of, null_mut, read_volatile};
 use core::slice;
-use dkrt_sdk::proto::{CMD_MODULES, CMD_MODULE_UI, E_SET_VALUE};
+use dkrt_sdk::proto::{CMD_MODULES, CMD_MODULE_UI, CMD_RELOAD_STATE, E_SET_VALUE};
 
 // The MODULE_UI verbs (the registry keeps them private).
 const GET: u8 = 1;
@@ -142,6 +142,14 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
 
             let loaded = loader.changes;
             assert_ne!(loaded, empty, "{}: a load moves the number", dev.name);
+            // the reply a host reads the number from (the device's loader is not this one: its words are the boot's)
+            crate::hooks::command_run(CMD_RELOAD_STATE, 9, null_mut(), [].as_ptr(), 0);
+            assert_eq!(read_volatile(addr_of!(DKRT_UPLOAD_LAST)), OK);
+            let reply = slice::from_raw_parts((addr_of!(RBODY) as *const u8).add(1 + 8), 8);
+            assert_eq!(
+                reply[..4],
+                crate::package::loader::change_number().to_be_bytes()
+            );
 
             // The same MODULES entry Workbench uses to address DESCRIBE.
             assert!(crate::hooks::command_flags(CMD_MODULE_UI).is_some());

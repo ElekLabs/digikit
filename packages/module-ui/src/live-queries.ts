@@ -191,7 +191,10 @@ export class LiveQueries {
     if (lost) {
       entry.due = now + this.#interval(entry);
       // before there is a value, the page shows why there is none
-      if (answer && !entry.last) entry.listener.value(answer.value);
+      if (answer && !entry.last) {
+        entry.last = answer;
+        entry.listener.value(answer.value);
+      }
       return;
     }
     const value = answer.value;
@@ -199,7 +202,7 @@ export class LiveQueries {
       entry.loads = true;
       entry.due = now + LOADING_MS;
       // a finished value stays while the device loads it again
-      if (entry.last && !isLoading(entry.last.value)) return;
+      if (entry.last && !isLoading(entry.last.value) && !isLost(entry.last.value)) return;
     } else {
       entry.due = now + (entry.loads ? LOADED_MS : this.#interval(entry));
     }
