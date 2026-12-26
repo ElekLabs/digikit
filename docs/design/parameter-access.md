@@ -1,6 +1,6 @@
 # Find, read and set any parameter (plan step 3e)
 
-Status: agreed with Em 2026-12-26, not built. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
+Status: agreed with Em 2026-12-26. Built: the crate, the package calls and their firmware functions. Not built: the stores of `machines` and `fx`. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
 
 ## Today
 
@@ -11,7 +11,7 @@ Status: agreed with Em 2026-12-26, not built. The model is agreed (plan 4.4, 202
 ## After
 
 ```c
-dk_param decay;
+dk_param_id decay;
 if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
     int32_t now;
     dk_param_get(decay, track, &now);
@@ -19,7 +19,7 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 }
 ```
 
-`dk_param` is the module's id and the parameter's id as two numbers. It holds no address, so it stays right when a module is reloaded, and it can be saved.
+`dk_param_id` is the module's id and the parameter's id as two numbers. It holds no address, so it stays right when a module is reloaded, and it can be saved.
 
 | Call | Answer |
 | --- | --- |
@@ -78,22 +78,31 @@ module, MIDI, snapshot -> dk_param_* -> Parameters -> WriteGate: may this be wri
 /// What a service that owns parameters offers. An optional part, like `DspPart`.
 pub trait ParameterStore<C: CoreApi> {
     fn find(&self, id: TargetId) -> Option<Row>;
+    fn id_at(&self, index: u32) -> Option<TargetId>;
     fn info(&self, row: Row) -> ParameterInfo;
     /// The firmware's number of the parameter on `track`, or why it has none there.
     fn row_code(&self, core: &C, row: Row, track: Track) -> Result<RowCode, Status>;
 }
 
 impl Parameters {
-    pub fn set(&mut self, core: &impl CoreApi, id: TargetId, track: Track, value: i32) -> Result<(), Status> {
-        let store = Stores::running(core).owner_of(id).ok_or(E_NOT_FOUND)?;
-        WriteGate::judge(&Moment::now(core), store.info(id)?, track)?;
-        let stored = StoredValue::at(core, store.row_code(id, track)?, track)?;   // the owner is free again
-        stored.write(core, value);
-        self.refresh.ask(id, track);
-        Ok(())
+    /// The one way to a value, for a read and for a write.
+    fn place(.., id: TargetId, track: Track, write: bool) -> Result<StoredValue, Status> {
+        WriteGate::caller(moment)?;
+        let (store, row) = Self::owned(stores, id, &mut info)?;
+        let admitted = WriteGate::judge(moment, &info, track, write)?;
+        StoredValue::at(firmware, store.row_code(row, admitted.track())?, admitted)  // the owner is free again
     }
 }
 ```
+
+## Firmware functions
+
+The system package links only through the resident table, so the firmware's functions of a call are its last group, `ParameterFns` (table 4.13): `cf.project.fn.singleton`, `cf.param.fn.object_of`, `cf.param.fn.set_value`, `cf.input.fn.key_down` and `cf.view.fn.invalidate`. Each entry is the plain firmware function; the resident core holds no logic for them. The view on top comes from the row `dk_debug_top_view`, which was there.
+
+- An image with an older table refuses the package by name (`Reason::Minor`) and runs the core alone. The package calls nothing there.
+- A function that a device does not have is `None`. Without the project, the object function, the setter or the key state, `get` and `set` answer `DK_E_MISSING`. Without `invalidate`, a value is set and the page is drawn at its next redraw.
+
+Only `StoredValue` calls the object function and the setter (ast-grep rule `parameter-firmware-owner`). The click path of `machines` (`dk_machine_param_set`) still calls the setter until it goes (step 1).
 
 ## Files
 
@@ -102,14 +111,16 @@ runtime/core/abi/src/
   parameter.rs                  ParameterInfo, Track; the id is TargetId of binding.rs
   provider/parameter_store.rs   the trait ParameterStore
 
-runtime/core/src/rs/src/package/parameters/      beside package/bindings/
-  mod.rs                        exports only
+runtime/core/parameters/src/    crate dkrt-parameters: no firmware, no state but the pending redraw
   parameters.rs                 Parameters;   parameters/tests.rs
   stores.rs                     Stores;       stores/tests.rs
   write_gate.rs                 WriteGate;    write_gate/tests.rs
   stored_value.rs               StoredValue;  stored_value/tests.rs
   page_refresh.rs               PageRefresh;  page_refresh/tests.rs
-  calls.rs                      the C calls dk_param_*, one line each
+
+runtime/core/src/rs/src/package/parameters/
+  calls.rs                      the C calls dk_param_*
+  firmware.rs                   the firmware over the resident table
 
 services/machines/src/
   parameter_store.rs            impl ParameterStore for Machines
@@ -124,7 +135,7 @@ sdk/include/dk/platform/parameters.h          for module authors
 
 Shared, not copied: the id comes from the bindings, the declared range from the [parameter table](parameter-table.md) reader (`packages/module-tables`), the check of the mode keys from `Fw::mode_key_held`, which `machines` uses for turns today.
 
-A new kind of owner, for example filters, adds one `parameter_store.rs` in its service. Nothing in `package/parameters/` changes.
+A new kind of owner, for example filters, adds one `parameter_store.rs` in its service. Nothing in `dkrt-parameters` or `package/parameters/` changes.
 
 ## What is left out, on purpose
 
@@ -163,4 +174,4 @@ The device tests run once, before the PR of step 1 merges. Later changes in the 
 - A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. With `dk_param_set` it would change the base value instead. Step 1 keeps what SHOT does today; the picker says so with a flag of its own, or Em decides otherwise.
 - **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.
 
-Size: about 2 KB in the system package and up to 1 KB in each store [estimate], against the click code that goes. **Limit: 4 KB in all per device** (Em, 2026-12-26). No value is copied, so the size does not grow with the number of parameters. Step 1 measures it; above the limit it is trimmed, or goes back to Em before the merge.
+Size: **limit 4 KB in all per device** (Em, 2026-12-26), of it at most 2.5 KB for the system package and the rest for the stores. Measured on DT2 (2026-12-26): 2,364 bytes of the package's parameter functions; the import rows are on top. No value is copied, so the size does not grow with the number of parameters.
