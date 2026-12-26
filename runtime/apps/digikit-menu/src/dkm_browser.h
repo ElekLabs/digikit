@@ -22,6 +22,7 @@ typedef struct dkm_entry {
     uint8_t busy;     /* 0 none, 1 waiting, 2 loading, 3 unloading */
     uint8_t
         settings; /* 1 for a loaded module with a settings page: the right panel offers SETTINGS... */
+    uint8_t incompatible; /* 1 when this runtime or device does not load the file */
 } dkm_entry;
 
 /* Memory of the module arena, for the browser and for the view that holds it. NULL when it is full. A block is freed once; freeing NULL does nothing. */
@@ -77,7 +78,7 @@ typedef struct dkm_info {
     const char *dsp;  /* its share of the DSP when it runs alone */
     const char *cpu;
     const char *needs;  /* NULL or empty: no NEEDS row */
-    const char *reason; /* the first short pool, for fit 1 */
+    const char *reason; /* the first short pool, for fit 1; why it is not compatible, for fit 2 */
     uint32_t version;   /* major << 16 | minor << 8 | patch; read when has_version */
     uint8_t has_version;
     uint8_t

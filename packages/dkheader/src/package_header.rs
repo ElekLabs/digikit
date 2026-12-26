@@ -3,7 +3,7 @@
 
 use crate::{
     firmware::bind_entry_ok,
-    identity::item_ok as item_ok_identity,
+    identity::{item_ok as item_ok_identity, DisplayName},
     keys::groups_ok,
     labels::label_ok,
     needs::flags_ok,
@@ -165,6 +165,8 @@ fn item_ok(tg: u16, body: &[u8], g: usize) -> bool {
         TailRecipe::read(&body[g + 4..g + TAIL_BYTES]).is_some()
     } else if tg == tag::IDENTITY {
         item_ok_identity(body, g)
+    } else if tg == tag::NAME {
+        DisplayName::read(&body[g..]).is_some()
     } else if tg == tag::LABELS {
         label_ok(&[body[g + 4], body[g + 5], body[g + 6], body[g + 7]])
     } else {

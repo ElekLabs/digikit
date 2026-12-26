@@ -5,15 +5,66 @@
 //! ASCII, NUL padded, at least one character and the NUL: `MODULE_AUTHOR_BYTES`). Only a module (role 0) carries it. Both enums are declared once, in `sdk/decl`
 //! (`[[limits.format.module_type]]`, `[[limits.format.module_category]]`), and generated into `gen_limits.rs`.
 //!
+//! `NAME` (tag 22; 20 bytes, one item: `MODULE_DISPLAY_NAME_BYTES`) is the module's `[module] name`, the text a person reads: printable ASCII, NUL padded, at least one character
+//! and the NUL. It is an entry of its own, so that a file packed before it still reads; that file has no name and the menu shows its file name. A reader older than the tag refuses
+//! the file (`HeaderError::Tag`), and the runtime word of a packed module (`module_exports` of `sdk/decl/version.toml`) makes an older runtime refuse it first.
+//!
 //! A file packed before this entry has none; [`Identity::inferred`] gives it the identity its claims suggest. That fallback is the one place of the inference and is removed
 //! one release after every shipped module is repacked.
 
-use crate::{category, module_type, table::tag, Needs, PackageHeader, MODULE_AUTHOR_BYTES};
+use crate::{
+    category, module_type, table::tag, Needs, PackageHeader, MODULE_AUTHOR_BYTES,
+    MODULE_DISPLAY_NAME_BYTES,
+};
 
 /// Bytes of the `IDENTITY` item.
 pub const IDENTITY_BYTES: usize = 20;
 /// Bytes of the author field.
 pub const AUTHOR_BYTES: usize = MODULE_AUTHOR_BYTES as usize;
+
+/// Bytes of the `NAME` item.
+pub const DISPLAY_NAME_BYTES: usize = MODULE_DISPLAY_NAME_BYTES as usize;
+
+/// One `NAME` item: the name of a module as a person reads it. The default is the empty field of a file without one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DisplayName([u8; DISPLAY_NAME_BYTES]);
+
+impl DisplayName {
+    /// 1 to `DISPLAY_NAME_BYTES - 1` printable characters (space to tilde); `None` for any other.
+    pub fn new(name: &str) -> Option<DisplayName> {
+        let b = name.as_bytes();
+        let mut field = [0u8; DISPLAY_NAME_BYTES];
+        field.get_mut(..b.len())?.copy_from_slice(b);
+        // a NUL inside the text would end it early: `read` sees bytes after it
+        let n = DisplayName::read(&field)?;
+        (n.text().len() == b.len()).then_some(n)
+    }
+
+    /// Reads an item; `None` for a short slice, an empty or unended name, or a byte that is not printable.
+    pub fn read(b: &[u8]) -> Option<DisplayName> {
+        let field: [u8; DISPLAY_NAME_BYTES] = b.get(..DISPLAY_NAME_BYTES)?.try_into().ok()?;
+        let n = field.iter().position(|c| *c == 0)?;
+        (n != 0
+            && field[..n].iter().all(|c| (0x20..=0x7e).contains(c))
+            && field[n..].iter().all(|c| *c == 0))
+        .then_some(DisplayName(field))
+    }
+
+    /// The NUL padded field the scan entry copies.
+    pub fn field(&self) -> &[u8; DISPLAY_NAME_BYTES] {
+        &self.0
+    }
+
+    /// The name.
+    pub fn text(&self) -> &str {
+        let n = self.0.iter().position(|c| *c == 0).unwrap_or(0);
+        core::str::from_utf8(&self.0[..n]).unwrap_or("")
+    }
+
+    pub(crate) fn write(&self, out: &mut [u8]) {
+        out[..DISPLAY_NAME_BYTES].copy_from_slice(&self.0);
+    }
+}
 
 /// The type named by `[module] type`; `None` for a name `sdk/decl` does not list ([`module_type::NAMES`]).
 pub fn type_of(name: &str) -> Option<u8> {
@@ -139,6 +190,12 @@ impl PackageHeader<'_> {
     pub fn identity(&self) -> Option<Identity> {
         let (_, b) = self.entry(tag::IDENTITY)?;
         Identity::read(b)
+    }
+
+    /// The `NAME` item; `None` when the file has none (packed before the entry).
+    pub fn display_name(&self) -> Option<DisplayName> {
+        let (_, b) = self.entry(tag::NAME)?;
+        DisplayName::read(b)
     }
 }
 

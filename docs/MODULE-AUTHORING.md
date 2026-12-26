@@ -346,7 +346,7 @@ mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--n
 | `KIND` | `machine`, `fx`, `tool` or `lfo-shape` (an LFO shape module; it goes to `modules/lfo-shape/AUTHOR/NAME`). |
 | `AUTHOR/NAME` | The module id. The author has lowercase letters, digits and dashes. The name is lower snake case. `core` and `framework` are refused. |
 | `--dir DIR` | Write `DIR/NAME` instead of the repository folder. |
-| `--title T` | Display name, 1 to 23 characters. Default: the name in Title Case. |
+| `--title T` | Display name, 1 to 19 characters. Default: the name in Title Case. |
 | `--short S` | Short name, 3 to 6 characters of A-Z and 0-9. Default: the first 4 letters of the name in upper case. |
 | `--no-build` | Write the files, but do not compile. |
 
@@ -424,7 +424,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | --- | --- |
 | `id` | `AUTHOR/NAME`. |
 | `version` | `major.minor.patch`. Change it for every release. |
-| `name` | Display name. |
+| `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
 | `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |

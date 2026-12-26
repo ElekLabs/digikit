@@ -50,7 +50,7 @@ static void live_stop(const uint8_t *path, int32_t code)
     txt title, why;
     t_init(&title);
     if (path) {
-        path_name(path, 10, &title);
+        store_title_name(path, 10, &title);
         t_s(&title, " NOT APPLIED");
     } else {
         t_s(&title, "NOT APPLIED");
