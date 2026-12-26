@@ -1987,9 +1987,9 @@ unsafe fn job_ends(
     job.result
 }
 
-/// The unload of the last module of fx or samples ends with the service gone, and a live load of the module brings it up again.
+/// The unload of the last module of samples ends with the service gone, and a live load of the module brings it up again; fx answers that it stays.
 #[test]
-fn the_live_job_lets_a_service_leave_with_its_last_module_and_the_next_load_brings_it_back() {
+fn the_live_job_lets_a_service_leave_with_its_last_module_unless_it_refuses() {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
@@ -2025,7 +2025,12 @@ fn the_live_job_lets_a_service_leave_with_its_last_module_and_the_next_load_brin
                     );
                     assert_eq!(job_ends(&mut l, &mut rt, LIVE_UNLOAD, &path), dkrt_sdk::OK);
                     let live = *rt.manager().unwrap().live();
-                    assert!(!live.contains(service), "{} {file}: it left", dev.name);
+                    assert_eq!(
+                        live.contains(service),
+                        file == "fx",
+                        "{} {file}: fx stays, samples leaves",
+                        dev.name
+                    );
                     assert_eq!(job_ends(&mut l, &mut rt, LIVE_LOAD, &path), dkrt_sdk::OK);
                 }
             }

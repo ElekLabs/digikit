@@ -55,6 +55,11 @@ impl<C: CoreApi> Provider<C> for Fx {
         }
     }
 
+    /// Never: it holds the effect values of the kits until they are kept with the project, and a value turned and not saved must still be there when a module loads again.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
+    }
+
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
     // master chain passes the signal dry, a send bus returns nothing) and `detach` (page row, views, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
     // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`pages::apply`).

@@ -94,7 +94,7 @@ How it works:
   opens a handle returns null and a setter does nothing. `Records::commit` checks and lowers the collection to `EFFECT` records and declares the route flags and defaults of the effect's
   DSP row; `check` runs the rule (`declared::effects`) over the block; `apply` loads the effect of one record (`Fx::load_effect`: the parameter rows, the send cell, then the page row and the views' lists).
 - `Provider::detach` is the teardown of an effect module, whatever route it runs on: page row, view entries and send cell go back (the kit hooks keep the parked row's ID and defaults until an install forgets it or another effect takes the row) (the `DspPart::clear` before it frees the DSP row).
-  `can_stop` keeps its default: the service never holds up a reload. The route and the send amounts are settings keyed by the module id, so the next load of the module gets them back; the
+  `can_stop` keeps its default: the service never holds up a reload. `Provider::can_leave` answers no: the service holds the effect values of the kits until they are kept with the project, so it does not leave with its last effect. The route and the send amounts are settings keyed by the module id, so the next load of the module gets them back; the
   knob values stay in the kit's array.
 - The service has no Query part and no `dk_service_query_v1` export: the menu no longer asks which routes fit, because the service shows the choices itself (`route_menu/`).
 
