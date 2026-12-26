@@ -40,12 +40,4 @@ impl WrittenStores {
             0
         }) | (if self.device { Scope::Device.code() } else { 0 })
     }
-
-    pub fn has(self, scope: Scope) -> bool {
-        if scope == Scope::Project {
-            self.project
-        } else {
-            self.device
-        }
-    }
 }

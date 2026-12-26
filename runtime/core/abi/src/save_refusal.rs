@@ -1,7 +1,7 @@
 //! `SaveRefusal`: why a change of the user's bindings was not saved. A refused change leaves everything as it was, but for `NotHere`. The page shows each reason in words.
 
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NO_PROJECT, E_SET_OFF, E_SET_PARTIAL};
-use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RUNTIME, E_TABLE_FULL};
+use dkrt_sdk::{E_NOT_FOUND, E_RUNTIME, E_TABLE_FULL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveRefusal {
@@ -17,15 +17,13 @@ pub enum SaveRefusal {
     ShortcutsFull,
     /// The settings store did not take it (no card, or a failed store).
     Store,
-    /// The keys are a stock combination and the question about it could not be asked: another dialog is open.
-    DialogOpen,
     /// The one change that is half made: every project has the new keys, and this one keeps its own.
     NotHere,
 }
 
 /// The status of each reason, in the order of the variants. A table, not a `match`: a match over them compiles to a jump table in the code section, which the ColdFire image check
 /// refuses.
-const STATUSES: [i32; 8] = [
+const STATUSES: [i32; 7] = [
     E_SET_NO_PROJECT,
     E_SET_FULL,
     E_NOT_FOUND,
@@ -33,7 +31,6 @@ const STATUSES: [i32; 8] = [
     E_RUNTIME,
     E_TABLE_FULL,
     E_SET_OFF,
-    E_BUSY,
     E_SET_PARTIAL,
 ];
 

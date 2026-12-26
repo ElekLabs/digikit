@@ -10,7 +10,6 @@ fn each_reason_has_its_own_status() {
         SaveRefusal::Newer,
         SaveRefusal::ShortcutsFull,
         SaveRefusal::Store,
-        SaveRefusal::DialogOpen,
         SaveRefusal::NotHere,
     ];
     for (i, a) in all.iter().enumerate() {
