@@ -5,6 +5,8 @@ Paths of files that do not exist yet are written without their directory prefix 
 
 Status 2026-10-21: PR 1 (steps 1 to 5) built on lane/tasks-images; results and corrections in docs/findings/57-capacity-isolation.md (the DSP area's first range starts at offset 4 and 60 bytes stay unusable, so it cannot be filled byte-exactly; the full set has 5 loaded modules; `SEL_MAX` and `MAP_N` are tied to `[limits.max]` by a cargo test, generation moves to PR 2). PR 2 (step 6) is not started.
 
+2026-12-26: the capacity device file follows the test pyramid. It has one ColdFire-only test (the empty arena, the staging-size file, the arena filled to the last byte) and the coupled full set, which also checks the MODULES and CAPACITY replies on both devices. The ColdFire-only full set and the Digitakt II `MODULES and CAPACITY` boot are gone; the refusals that need no firmware are loader tests (`loader/tests/{arena_room,staging_size}.rs`, `assembly_tests/{refused_dsp,sample_clients}.rs`; the assembly tests need the firmware image and skip a device without it). Mapping: [ledger](ledgers/debug-card-safe.md), section "capacity, inferred-needs, fits, menu-open, isolation".
+
 ## Goal (agreed with Em)
 
 Prove, on both devices (DT2 1.17, DN2 1.12), that:

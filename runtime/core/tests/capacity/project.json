@@ -11,9 +11,6 @@
     "dkrt-sdk",
     "core/services/machines",
     "core/services/fx",
-    "core/services/samples",
-    "test/sample-table",
-    "test/track-select",
     "core/services/project",
     "dkrt-svc-machines",
     "dkrt-svc-fx",
@@ -25,47 +22,19 @@
         "files": [
           "capacity.device.test.ts"
         ],
-        "firmwareOnly": "the real memory map: every limit filled to its last unit and the staging buffer size; the MODULES and CAPACITY ranges against the real arena and DSP area (Digitakt II)",
+        "firmwareOnly": "the real memory map: the empty arena, the staging buffer size, the arena filled to the last byte and every limit filled to its last unit, with the MODULES and CAPACITY replies of that set",
         "dsp": "sharc",
         "modules": [
           "test/dyn-fx-gain",
           "core/services/fx",
           "core/services/project",
-          "digikit/debug",
-          "digikit/probe",
-          "digikit/remote",
-          "test/dyn-dn2",
-          "test/sine",
-          "test/sample-table",
-          "test/track-select",
-          "core/services/machines",
-          "core/services/samples"
+          "core/services/machines"
         ],
         "plusdrive": true,
         "incidental": [
           {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          },
-          {
-            "module": "digikit/probe",
-            "reason": "loaded as a module that logs in its init; the probe itself is not exercised"
-          },
-          {
-            "module": "digikit/remote",
-            "reason": "loaded as a module that registers early; the remote module itself is not exercised"
-          },
-          {
             "module": "core/services/machines",
             "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
-          },
-          {
-            "module": "core/services/samples",
-            "reason": "loaded as the service whose pool is listed; only the row of its pool in CAPACITY is asserted"
-          },
-          {
-            "module": "test/track-select",
-            "reason": "loaded because it needs the samples service, which sample-table alone does not bring; its commands are not used here"
           }
         ]
       },
