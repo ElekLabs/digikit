@@ -9,7 +9,7 @@ use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use dkrt_sdk::fault::DIAG_WORDS;
-use dkrt_sdk::OK;
+use dkrt_sdk::{E_BUSY, OK};
 
 /// The alignment of each row's share of the load scratch block (the arena's: the ColdFire cache line).
 pub const SCRATCH_ALIGN: usize = 16;
@@ -236,13 +236,14 @@ impl ServiceTable {
             i += 1;
         }
     }
-    /// `Provider::can_stop` on every row, in table order: the first status that is not `OK`, else `OK`.
+    /// `Provider::can_stop` on every row for the take-down of a module, in table order: the first refusal, else `OK`. `E_BUSY` is not one:
+    /// it is work of the service's own, which refuses the take-down of that service (asked of its row alone) and no module's.
     #[inline]
-    pub unsafe fn can_stop(&self) -> i32 {
+    pub unsafe fn can_stop_module(&self) -> i32 {
         let mut i = 0;
         while i < self.rows.len() {
             let r = self.rows[i].can_stop(self.core);
-            if r != OK {
+            if r != OK && r != E_BUSY {
                 return r;
             }
             i += 1;

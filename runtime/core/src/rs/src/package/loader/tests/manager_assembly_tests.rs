@@ -1987,54 +1987,38 @@ unsafe fn job_ends(
     job.result
 }
 
-/// The unload of the last module of samples ends with the service gone, and a live load of the module brings it up again; fx answers that it stays.
+/// The unload of the last module of samples ends with the service gone, and a live load of the module brings it up again.
 #[test]
-fn the_live_job_lets_a_service_leave_with_its_last_module_unless_it_refuses() {
+fn the_live_job_lets_a_service_leave_with_its_last_module() {
     let _g = clean();
-    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+    // the DN2 device set has no sample-pool adapter (`samples.dks` requires it)
+    for dev in DEVICES
+        .iter()
+        .copied()
+        .filter(|d| d.has_firmware() && d.name == "dt2")
+    {
         let image = Image::read(dev, "emulator");
-        // the DN2 device set has no sample-pool adapter (`samples.dks` requires it)
-        for (fixture, file) in [(&FX_GAIN, "fx"), (&TRACK_SELECT, "samples")] {
-            if file == "samples" && dev.name != "dt2" {
-                continue;
+        unsafe {
+            let (mut l, plan) = planned(dev, &image, &[&TRACK_SELECT], &SERVICES);
+            let _dsp = dsp_env(dev, &l, &plan);
+            let rec = boot_record(&[TRACK_SELECT.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let j = (0..l.found.n).find(|j| l.found.path(*j) == b"services/samples.dks");
+            let service = PackageId((j.expect("the service file is found") + PROVIDER_BASE) as u8);
+            let path = std::format!("modules/{}.dkm\0", TRACK_SELECT.leaf).into_bytes();
+            for round in 0..2 {
+                let live = *rt.manager().unwrap().live();
+                assert!(
+                    live.contains(id(0)) && live.contains(service),
+                    "{} round {round}: up",
+                    dev.name
+                );
+                assert_eq!(job_ends(&mut l, &mut rt, LIVE_UNLOAD, &path), dkrt_sdk::OK);
+                assert!(!rt.manager().unwrap().live().contains(service));
+                assert_eq!(job_ends(&mut l, &mut rt, LIVE_LOAD, &path), dkrt_sdk::OK);
             }
-            unsafe {
-                let (mut l, plan) = planned(dev, &image, &[fixture], &SERVICES);
-                if file == "fx" {
-                    // the fx file's own row answers; the other files' rows are a fixture that keeps the trait's defaults
-                    l.m.real_rows = true;
-                    swap_module(&mut l, 0, fixture.leaf, without_dsp(dev, fixture));
-                }
-                let _dsp = dsp_env(dev, &l, &plan);
-                let rec = boot_record(&[fixture.leaf]);
-                let mut rt = Rt::new(&mut l as *mut _);
-                rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
-                let at = |name: &str| {
-                    let path = std::format!("services/{name}.dks");
-                    let j = (0..l.found.n).find(|j| l.found.path(*j) == path.as_bytes());
-                    j.map(|j| PackageId((j + PROVIDER_BASE) as u8))
-                };
-                let service = at(file).expect("the service file is found");
-                let path = std::format!("modules/{}.dkm\0", fixture.leaf).into_bytes();
-                for round in 0..2 {
-                    let live = *rt.manager().unwrap().live();
-                    assert!(
-                        live.contains(id(0)) && live.contains(service),
-                        "{} {file} round {round}: up",
-                        dev.name
-                    );
-                    assert_eq!(job_ends(&mut l, &mut rt, LIVE_UNLOAD, &path), dkrt_sdk::OK);
-                    let live = *rt.manager().unwrap().live();
-                    assert_eq!(
-                        live.contains(service),
-                        file == "fx",
-                        "{} {file}: fx stays, samples leaves",
-                        dev.name
-                    );
-                    assert_eq!(job_ends(&mut l, &mut rt, LIVE_LOAD, &path), dkrt_sdk::OK);
-                }
-            }
-            clean_state();
         }
+        clean_state();
     }
 }

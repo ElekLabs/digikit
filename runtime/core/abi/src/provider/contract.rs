@@ -24,7 +24,9 @@ pub trait Provider<C: CoreApi>: Sized {
     /// A consumer goes down (also one that was not attached, or only in part: it is idempotent). Free everything it owns here: rows, objects, routes.
     fn detach(&mut self, _core: &C, _consumer: ConsumerId) {}
 
-    /// Whether this service and its consumers may go down now (for example not while the transport plays).
+    /// Whether this service and its consumers may go down now (for example not while the transport plays). `E_BUSY` is work of the service's own in flight
+    /// (a pointer into it is held, a lease is out): the live job asks again for this service, and it refuses no module's take-down. Any other refusal is one
+    /// of each module's too.
     fn can_stop(&self, _core: &C) -> Result<(), Status> {
         Ok(())
     }

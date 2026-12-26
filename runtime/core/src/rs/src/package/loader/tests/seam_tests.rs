@@ -810,6 +810,18 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Refuser {
     }
 }
 
+/// A service with work of its own in flight.
+struct Working;
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Working {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Working>) -> Result<(), i32> {
+        slot.write(Working);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        Err(E_BUSY)
+    }
+}
+
 #[test]
 fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_itself() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -838,6 +850,25 @@ fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_its
             host.can_stop(id(rec)),
             Err(E_RELOAD_ROUTED),
             "a service answers for itself (the live job asks it again when it says busy)"
+        );
+        crate::package::provider_rows::remove(rec);
+        assert_eq!(
+            crate::package::provider_rows::add(
+                rec,
+                Fixture::of::<Working>("working").source(),
+                None
+            ),
+            OK
+        );
+        assert_eq!(
+            host.can_stop(id(1)),
+            Ok(()),
+            "work of a service's own refuses no module"
+        );
+        assert_eq!(
+            host.can_stop(id(rec)),
+            Err(E_BUSY),
+            "and refuses the service"
         );
         crate::package::provider_rows::remove(rec);
         assert_eq!(

@@ -520,7 +520,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The end of a live change: take down the services that nothing needs and that may leave (`PackageManager::take_down_unneeded`). `OK`, or `E_BUSY` while the job asks
-    /// again: a file or I/O step of a service still runs, a restore waits for a task to park, or a service's memory is not back yet.
+    /// again: a service that would leave has work of its own in flight, a file or I/O step of a service still runs, a restore waits for a task to park, or a service's memory is not back yet.
     pub unsafe fn sweep(&mut self) -> i32 {
         let Some(m) = self.mgr() else {
             return OK;
@@ -528,12 +528,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         if m.restore_pending().is_some() {
             return E_BUSY;
         }
-        for &p in m.unneeded().as_slice() {
+        let (order, busy) = m.unneeded();
+        for &p in order.as_slice() {
             if !self.loader().package_retire_ready(p) {
                 return E_BUSY;
             }
         }
-        let out = match m.take_down_unneeded() {
+        let out = match m.take_down_unneeded(order) {
             Ok(_) => OK,
             Err(LifecycleError::Busy { .. }) => E_BUSY,
             Err(e) => code_of(&e),
@@ -546,7 +547,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 held |= self.session.retained(id);
             }
         }
-        if held {
+        if held || busy {
             E_BUSY
         } else {
             out

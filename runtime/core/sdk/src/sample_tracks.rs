@@ -389,6 +389,8 @@ pub struct Core<const CL: usize, const EN: usize> {
     next_token: u32,
     /// Handles dropped as invalid since the start (wrapping).
     drops: u32,
+    /// Loads the backing queued and has not ended with `done`: it may still write their handles.
+    queued: u32,
 }
 
 impl<const CL: usize, const EN: usize> Core<CL, EN> {
@@ -407,6 +409,7 @@ impl<const CL: usize, const EN: usize> Core<CL, EN> {
             next_req: 0,
             next_token: 0,
             drops: 0,
+            queued: 0,
         }
     }
 
@@ -600,6 +603,8 @@ impl<const CL: usize, const EN: usize> Core<CL, EN> {
         if req == 0 {
             return;
         }
+        // one `done` for each queued load, also for one that was cancelled or whose entry is gone
+        self.queued = self.queued.saturating_sub(1);
         for e in self.entries.iter_mut() {
             if e.state == EState::Loading && e.req == req {
                 e.state = if result == 0 {
@@ -610,6 +615,11 @@ impl<const CL: usize, const EN: usize> Core<CL, EN> {
                 return;
             }
         }
+    }
+
+    /// Is a queued load still in the backing? Until its `done` the backing may write into this object, so its memory must stay.
+    pub fn loading(&self) -> bool {
+        self.queued != 0
     }
 
     /// The backing lost everything (DT2 stock reset): every bound track reloads from the path it is bound to (`Track::path`, set by `select_at`),
@@ -882,7 +892,7 @@ impl<const CL: usize, const EN: usize> Core<CL, EN> {
         let reload = self.tracks[c][k].reload;
         match r {
             Load::Done => self.entries[slot].state = EState::Ready,
-            Load::Queued => {}
+            Load::Queued => self.queued += 1,
             Load::Err(e) => {
                 self.entries[slot] = ENTRY0;
                 self.fail(c, k, if reload { E_LOST } else { e }, env);

@@ -110,7 +110,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
                 status => Err(status),
             };
         }
-        match unsafe { services().can_stop() } {
+        match unsafe { services().can_stop_module() } {
             OK => Ok(()),
             status => Err(status),
         }
