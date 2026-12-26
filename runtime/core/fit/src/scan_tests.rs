@@ -256,3 +256,27 @@ fn a_file_that_loads_is_compatible_and_takes_the_verdict_of_its_needs() {
         SCAN_COMPAT | SCAN_NEED_UNMET
     );
 }
+
+#[test]
+fn a_file_that_is_not_compatible_resets_no_pool() {
+    // a claimed pool that something holds in full
+    let mut full = pool(CORE_POOL_MODULES, 3);
+    (
+        full.row.owner,
+        full.row.name,
+        full.row.used,
+        full.row.largest,
+    ) = (7, 1, 3, 0);
+    let mut pools = caps();
+    pools.push(full);
+    let claiming = |flags| {
+        let mut e = entry(flags, 0, 0);
+        e.claims_n = 1;
+        (e.claims[0].owner, e.claims[0].name, e.claims[0].units) = (7, 1, 1);
+        e
+    };
+    let e = [claiming(SCAN_NEEDS), entry(SCAN_COMPAT | SCAN_NEEDS, 0, 0)];
+    let mut o = out();
+    fit_set(&mut pools, &e, &[0, 0], &mut o);
+    assert_eq!(pools.last().unwrap().row.used, 3);
+}

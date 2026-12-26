@@ -568,7 +568,8 @@ pub fn fit_set(
     out.count = n as u32;
     empty(pools);
     for e in entries.iter().take(n) {
-        if e.flags & SCAN_NEEDS != 0 {
+        // a file that does not load claims nothing, so it resets nothing
+        if e.flags & SCAN_NEEDS != 0 && e.flags & SCAN_COMPAT != 0 {
             empty_claimed(pools, &scan_needs(e));
         }
     }
