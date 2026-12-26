@@ -58,8 +58,8 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 ```text
 module, MIDI, snapshot -> dk_param_* -> Parameters -> WriteGate: may this be written now?
                                                   -> Stores: which service owns it?
-                                                       machines: SoundValue, firmware setter
-                                                       fx:       KitValue
+                                                       machines, fx: its number in the firmware
+                                                  -> StoredValue: the firmware's getter and setter
                                                   -> PageRefresh: draw the open page again
 ```
 
@@ -69,30 +69,26 @@ module, MIDI, snapshot -> dk_param_* -> Parameters -> WriteGate: may this be wri
 | `Stores` | the running services that own values | `owner_of`, `each` |
 | `WriteGate` | the rules of `set`: task, held key, barred track. A pure decision | `judge` |
 | `PageRefresh` | one redraw per pass, only for the page on screen | `ask`, `flush` |
-| `ParameterStore` | what a service with values must answer (trait) | `find`, `info`, `place`, `read`, `write` |
-| `SoundValue` (`machines`) | one knob of one track in the sound | `read`, `write` |
-| `KitValue` (`fx`) | one knob of an effect in the kit | `read`, `write` |
+| `StoredValue` | one value in the firmware: the only code that calls its getter and setter | `read`, `write` |
+| `ParameterStore` | what a service with parameters must answer (trait) | `find`, `info`, `row_code` |
 
 `Parameters` knows no service by name. A service knows neither the gate nor the page. `WriteGate` gets facts and gives an answer, so its tests need no fake.
 
 ```rust
-/// What a service that owns parameter values offers. An optional part, like `DspPart`.
+/// What a service that owns parameters offers. An optional part, like `DspPart`.
 pub trait ParameterStore<C: CoreApi> {
-    /// Where the value lives. Copied out while the owner is entered.
-    type Place: Copy;
     fn find(&self, id: TargetId) -> Option<Row>;
     fn info(&self, row: Row) -> ParameterInfo;
-    fn place(&self, core: &C, row: Row, track: Track) -> Result<Self::Place, Status>;
-    /// Outside the owner: the firmware's setter may call back into the service.
-    fn read(core: &C, place: Self::Place) -> i32;
-    fn write(core: &C, place: Self::Place, value: i32) -> Result<(), Status>;
+    /// The firmware's number of the parameter on `track`, or why it has none there.
+    fn row_code(&self, core: &C, row: Row, track: Track) -> Result<RowCode, Status>;
 }
 
 impl Parameters {
     pub fn set(&mut self, core: &impl CoreApi, id: TargetId, track: Track, value: i32) -> Result<(), Status> {
         let store = Stores::running(core).owner_of(id).ok_or(E_NOT_FOUND)?;
         WriteGate::judge(&Moment::now(core), store.info(id)?, track)?;
-        store.write(core, id, track, value)?;
+        let stored = StoredValue::at(core, store.row_code(id, track)?, track)?;   // the owner is free again
+        stored.write(core, value);
         self.refresh.ask(id, track);
         Ok(())
     }
@@ -111,17 +107,16 @@ runtime/core/src/rs/src/package/parameters/      beside package/bindings/
   parameters.rs                 Parameters;   parameters/tests.rs
   stores.rs                     Stores;       stores/tests.rs
   write_gate.rs                 WriteGate;    write_gate/tests.rs
+  stored_value.rs               StoredValue;  stored_value/tests.rs
   page_refresh.rs               PageRefresh;  page_refresh/tests.rs
   calls.rs                      the C calls dk_param_*, one line each
 
 services/machines/src/
   parameter_store.rs            impl ParameterStore for Machines
-  controls/sound_value.rs       SoundValue;   sound_value/tests.rs
   controls/parameter_access.rs  goes, with the click-only calls
 
 services/fx/src/
   parameter_store.rs            impl ParameterStore for Fx
-  knobs/kit_value.rs            KitValue;     kit_value/tests.rs
 
 sdk/decl/imports/parameters.toml              the calls, from which the headers are generated
 sdk/include/dk/platform/parameters.h          for module authors
@@ -129,7 +124,7 @@ sdk/include/dk/platform/parameters.h          for module authors
 
 Shared, not copied: the id comes from the bindings, the declared range from the [parameter table](parameter-table.md) reader (`packages/module-tables`), the check of the mode keys from `Fw::mode_key_held`, which `machines` uses for turns today.
 
-A new kind of value, for example filters, adds one `parameter_store.rs` and one `..._value.rs` in its service. Nothing in `package/parameters/` changes.
+A new kind of owner, for example filters, adds one `parameter_store.rs` in its service. Nothing in `package/parameters/` changes.
 
 ## What is left out, on purpose
 
@@ -152,7 +147,7 @@ Most at the bottom, chosen by convention, no list to keep.
 
 | Level | What | How it is found |
 | --- | --- | --- |
-| Unit | `WriteGate`: every rule as a table of facts and answers. `Stores`, `Parameters`, `PageRefresh` over a made-up store. `SoundValue`, `KitValue` over made-up memory | `<file>/tests.rs` beside the code |
+| Unit | `WriteGate`: every rule as a table of facts and answers. `Stores`, `Parameters`, `PageRefresh` over a made-up store. `StoredValue` over a fake firmware | `<file>/tests.rs` beside the code |
 | Contract, services | one suite for every service that offers a `ParameterStore`: what is set is read back; the range limits; a refused set writes nothing; after unload the parameter is gone; after a reload the same id works; a barred track is refused | by itself: the service suite sees the part in the `service!` call, as for `DspPart` today. It lives in `runtime/core/service-suite/src/service_cases/parameters.rs` |
 | Contract, modules | every parameter a module declares can be found by name, has its declared range and default, and can be set and read back | by folder: each module with a `dk_module_parameters` table |
 | Integration | a real module sets a knob of another one, through built files | `runtime/core` assembly tests |
@@ -160,10 +155,12 @@ Most at the bottom, chosen by convention, no list to keep.
 
 The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none.
 
-## To check before step 1
+## What the probe showed (finding 238, section 7, 2026-12-26)
 
-- Saving and loading a kit after a `set` with the page closed (finding 238, not run).
-- How an effect's kit value is marked as changed when no knob was turned.
-- One firmware function has no port entry yet: the one that gives the object of a parameter (finding 238, section 6).
+- Machine, stock and effect knobs are all written by **one** firmware function, `set_value`, on the object that `cf.param.fn.object_of` gives. So there is one `StoredValue`, not one per service. An effect knob uses track 16.
+- DT2, run: a value set with the page closed survives save and load, marks the project as changed, and `fx` passes it on to the DSP. DN2 and Syntakt: read from the image only; the device test of step 1 runs them.
+- The call takes three switches: record a step lock while live recording, send MIDI out, tell the page. `set` uses (0, 0, 1), so rule 1 holds during live recording too.
+- A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. With `dk_param_set` it would change the base value instead. Step 1 keeps what SHOT does today; the picker says so with a flag of its own, or Em decides otherwise.
+- **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.
 
 Size: about 2 KB in the system package and up to 1 KB in each store [estimate], against the click code that goes. **Limit: 4 KB in all per device** (Em, 2026-12-26). No value is copied, so the size does not grow with the number of parameters. Step 1 measures it; above the limit it is trimmed, or goes back to Em before the merge.
