@@ -711,7 +711,7 @@ Screens are built from a catalogue of components, one per role, following the co
 | Component | Role | Owner | Used by |
 | --- | --- | --- | --- |
 | title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view, the project screen, the track grid; hint strip: the track name hint |
-| selection row, selection block, column row | one list row; the tall block; label and value columns (and the one character mark column of the shortcuts list: `dk_column_mark_*`) | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows, the browser block and the project screen; the mark column: the SHORTCUTS page (its own PR) |
+| selection row, selection block, column row | one list row; the tall block; label and value columns (and the one character mark column of the shortcuts list: `dk_column_mark_*`) | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows, the browser block and the project screen; the mark column: the page of `digikit/shortcut-manager` |
 | scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | INFO, browser list (through `browser_list.h`) |
 | page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view |
 | filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |

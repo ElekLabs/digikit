@@ -18,6 +18,7 @@
  *   }
  *
  * The list changes when a module comes or goes and when the user changes keys. Read it again when `dk_shortcuts_revision` gives a new number.
+ * Only the module that started a capture reads it or ends it. A capture also ends when its page is not on top any more.
  *
  * Limits: a module that makes these calls needs the `shortcuts` service. */
 #ifndef DK_PLATFORM_SHORTCUTS_H
