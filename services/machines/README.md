@@ -56,12 +56,13 @@ native_page/     the native callback pages: `PageTable`, the frame, the clipped 
                  firmware only through the traits `View`, `Surface`, `Stock` and `Content` (fake_firmware.rs)
   source_pages.rs  the page count of the source view (finding 220)
   source_knob.rs   the parameter code of a source view's knob
+  machine_type.rs  which machine the page shows: asked of the firmware, or read from the selected sound
   track_machine.rs what a page may do on a track past the machine tracks
 ```
 
 Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `contract.rs` (the shared service suite), the cases of one part
 (`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `state.rs` (the owner), `file.rs`
-(the file's code over the cell), `records.rs`, `build.rs`, `assign.rs`, `carry.rs`, `guard.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
+(the file's code over the cell), `records.rs`, `build.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
 `roundtrip`, `rows` and `voice`.
 
 Three tables stay named statics of the crate, each with its reader:
@@ -108,8 +109,7 @@ src/source_pages.rs  the source view's live page count over the firmware, and th
 src/playhead.rs      the playhead follower of the visible native page; clock.rs the block clock
 src/builder.rs       the two builder exports that take a callback; gen_exports.rs (generated) lists all exports
 src/glyph.rs         the knob method of the Sound class (a patch of four bytes)
-src/guard.rs         `call_if_bound`: a firmware function whose address is missing is skipped with a neutral answer
-tests/               image.rs (the registry words and the assembler offsets), guard.rs
+tests/               image.rs (the registry words and the assembler offsets)
 ```
 
 The hooks are listed once, in `dks/module.toml` `[[hook]]`; `devices` says where a hook installs. `patchkit gen` writes `gen_hooks.rs`: one extern entry for each distinct `entry` (an empty function
@@ -119,7 +119,7 @@ has its own `hook_words()` with the hooks that are for `st`; the other has the h
 The page hooks call `dks_native_draw`, `dks_native_overlay`, `dks_native_code`, `dks_native_page_count` and `dks_native_descriptor`, which look the page up in the owner and clone it out before its
 callbacks run (a callback may call back into the file). A page's descriptor holds the address of its own name, so the table stays where the owner is made and is never moved once it has pages.
 The clipped bitmap is a static (6.8 KiB, too big for a UI stack). The machine type of the selected sound comes from the copy of the stock type reader when the image has one (`rows_info` word
-`READER_REAL`), else from the firmware's current-track type function.
+`READER_REAL`), else from the firmware's current-track type function (`native_page/machine_type.rs`, both ways behind one trait).
 
 The image keeps the type reservation and the dispatch of a type, and the remembered machine selection view. The machine list getter is replaced by the service's (`mf_list_getter`), which builds the
 list from the stock order and the rows; `selection_view` builds the list again at `reload_done` and at `stop`.

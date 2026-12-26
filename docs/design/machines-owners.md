@@ -1,6 +1,6 @@
 # `machines`: owners for the numbers and the voice rows
 
-Status: agreed with Em 2026-12-25; all three steps built; the device runs under "Proof" passed at 45934d8cf4. Two notes from the build: the host tests of the runtime core also read and seed voice rows, so `VoiceRows` has `image`/`load` under the `test-support` feature; a suite case dropped a second service before it asks the first. Second `machines` PR; follows [machines-structure](machines-structure.md) steps 1 to 4. No change of behaviour, sound, saved data or exports.
+Status: **built** (#1530). Agreed with Em 2026-12-25; all three steps built; the device runs under "Proof" passed at 45934d8cf4. Two notes from the build: the host tests of the runtime core also read and seed voice rows, so `VoiceRows` has `image`/`load` under the `test-support` feature; a suite case dropped a second service before it asks the first. Second `machines` PR; follows [machines-structure](machines-structure.md) steps 1 to 4. No change of behaviour, sound, saved data or exports.
 
 ## Today
 
