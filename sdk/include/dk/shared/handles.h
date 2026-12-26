@@ -132,8 +132,8 @@ typedef void dk_ui_choice_fn(void *arg, int32_t index);
     YES and 0 for NO. When another dialog is open, the question does not show, and this function
     runs on the next UI pass with `yes` 0. */
 typedef void dk_ui_confirm_fn(void *arg, int32_t yes);
-/** The action of the SETTINGS row of a module (`dk_ui_settings_row`). It runs in the UI task
-    when the user presses YES on the row. */
+/** The action of a row in SETTINGS (`dk_ui_settings_row`, which `dk_module_menu_row` replaces).
+    It runs in the UI task when the user presses YES on the row. */
 typedef void dk_ui_settings_open_fn(void *arg);
 /** A timer of the UI task (`dk_ui_tick`). It runs between key events, so it must be short and
     must not wait. */
