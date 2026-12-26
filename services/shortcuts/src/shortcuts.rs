@@ -109,6 +109,14 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
+    /// End a capture whose page is no longer on top: a page that closed, or whose module was unloaded. A key press asks too (`on_key`), so no key is ever taken for a page that is gone.
+    fn end_capture_off_page<C: CoreApi>(&mut self, core: &C) {
+        if self.chords.has_capture() {
+            let top = R::top_page(core);
+            self.chords.keep_capture_on(top.as_ref());
+        }
+    }
+
     /// Calls waiting for `run_pending`.
     pub fn pending(&self) -> usize {
         self.len
@@ -222,10 +230,11 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
 }
 
 impl<C: CoreApi, R: KeyRoutine> Ticker<C> for Shortcuts<R> {
-    /// The UI pass, early phase only: read the table again when the core's list moved, then make the calls the key hook queued, in order.
+    /// The UI pass, early phase only: read the table again when the core's list moved, end a capture whose page is gone, then make the calls the key hook queued, in order.
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
             self.refresh(core);
+            self.end_capture_off_page(core);
             self.run_pending(core);
         }
     }

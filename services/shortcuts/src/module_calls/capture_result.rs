@@ -46,6 +46,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     ) -> Result<(), Status> {
         on_ui_task(core)?;
         sized(out)?;
+        self.caller_owns_capture(core)?;
         let now = CaptureNow::of(core, self);
         let mut result = CaptureResult {
             size: core::mem::size_of::<CaptureResult>() as u32,

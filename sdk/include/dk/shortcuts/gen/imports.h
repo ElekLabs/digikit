@@ -49,18 +49,21 @@ uint32_t dk_shortcuts_revision(void);
 int32_t dk_shortcuts_capture(uint32_t module, uint32_t action);
 
 /**
- * Gives the state of the capture and the keys that it took. The call does not end the capture.
+ * Gives the state of the capture and the keys that it took. The call does not end the capture. Only
+ * the module that started the capture can read it.
  *
  * @param out receives a `dk_shortcut_capture` (\<dk/platform/shortcuts.h\>). Set its `size`
  * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTRACT: `size` is wrong.
- * DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy.
+ * DK_E_CONTEXT: not the UI task, or a different module started the capture. DK_E_BUSY: the service
+ * is busy.
  * @since shortcuts 0.13.2
  * @note Context: ui.
  */
 int32_t dk_shortcuts_capture_result(void *out);
 
 /**
- * Ends the capture. A second call does nothing.
+ * Ends the capture that your module started. For a capture of a different module, the call does
+ * nothing. A second call does nothing.
  *
  * @since shortcuts 0.13.2
  * @note Context: ui.

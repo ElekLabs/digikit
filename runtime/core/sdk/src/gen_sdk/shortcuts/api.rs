@@ -12,8 +12,8 @@ pub type DkShortcutsRevisionFn = unsafe extern "C" fn() -> u32;
 /// `dk_shortcuts_capture`: Takes the next keys that the user presses for an action. The keys do not operate anything. Your page must be on top. The capture stops when your page is not on top.
 pub type DkShortcutsCaptureFn = unsafe extern "C" fn(module: u32, action: u32) -> i32;
 
-/// `dk_shortcuts_capture_result`: Gives the state of the capture and the keys that it took. The call does not end the capture.
+/// `dk_shortcuts_capture_result`: Gives the state of the capture and the keys that it took. The call does not end the capture. Only the module that started the capture can read it.
 pub type DkShortcutsCaptureResultFn = unsafe extern "C" fn(out: *mut u8) -> i32;
 
-/// `dk_shortcuts_capture_cancel`: Ends the capture. A second call does nothing.
+/// `dk_shortcuts_capture_cancel`: Ends the capture that your module started. For a capture of a different module, the call does nothing. A second call does nothing.
 pub type DkShortcutsCaptureCancelFn = unsafe extern "C" fn();

@@ -1,5 +1,5 @@
 //! `dk_shortcuts_capture` and `dk_shortcuts_capture_cancel`. A capture is for the module whose page is on top: the module that runs now (`CoreApi::current_source`, which core/ui
-//! sets for a view's callbacks) must own that page.
+//! sets for a view's callbacks) must own that page. Only that module reads the capture (`capture_into`) and ends it.
 use super::on_ui_task;
 use crate::core_lists::actions;
 use crate::shortcuts::Shortcuts;
@@ -29,10 +29,18 @@ impl<R: KeyRoutine> Shortcuts<R> {
         Ok(())
     }
 
-    /// End the capture and forget its result. Nothing is done from another task.
+    /// End the capture and forget its result. Nothing is done from another task, or for a module that did not start it.
     pub fn cancel_by_module<C: CoreApi>(&mut self, core: &C) {
-        if on_ui_task(core).is_ok() {
+        if on_ui_task(core).is_ok() && self.caller_owns_capture(core).is_ok() {
             self.chords_mut().cancel_capture();
+        }
+    }
+
+    /// `Ok` when no capture is in progress or kept, or it is the calling module's; else `E_CONTEXT`.
+    pub(super) fn caller_owns_capture<C: CoreApi>(&self, core: &C) -> Result<(), Status> {
+        match self.chords().capture().owner() {
+            Some(owner) if owner != core.current_source() => Err(E_CONTEXT),
+            _ => Ok(()),
         }
     }
 }

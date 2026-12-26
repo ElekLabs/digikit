@@ -2,7 +2,8 @@
 mod support;
 
 use dkrt_abi::binding::{layer, TargetId};
-use dkrt_abi::provider::name_hash;
+use dkrt_abi::provider::{name_hash, Ticker};
+use dkrt_abi::service::tick_phase;
 use dkrt_sdk::keys::{TRK, YES};
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_shortcuts::module_calls::{
@@ -184,6 +185,49 @@ fn only_the_module_whose_page_is_on_top_captures() {
     assert_eq!(result(&s, &core).phase, waiting);
     s.cancel_by_module(&core);
     s.cancel_by_module(&core);
+    assert_eq!(result(&s, &core).phase, 0);
+}
+
+#[test]
+fn another_module_neither_reads_nor_ends_a_capture() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _) = started(&[(1, &[act("a", TRK, YES)]), (2, &[])]);
+    core.source.set(2);
+    page_of(2);
+    assert_eq!(s.capture_by_module(&core, target(1, "a")), Ok(()));
+    for source in [0, 1] {
+        core.source.set(source);
+        let mut out = CaptureResult {
+            size: core::mem::size_of::<CaptureResult>() as u32,
+            phase: 0xff,
+            flags: 0,
+            press_count: 0,
+            pad: 0,
+            hold: 0,
+            press: 0,
+            source: [0; 4],
+            stock_name: [0; 16],
+        };
+        assert_eq!(unsafe { s.capture_into(&core, &mut out) }, Err(E_CONTEXT));
+        assert_eq!(out.phase, 0xff);
+        s.cancel_by_module(&core);
+    }
+    core.source.set(2);
+    assert_eq!(result(&s, &core).phase, 1);
+}
+
+/// A page that closes, or goes with its unloaded module, ends its capture at the next UI pass, with no key pressed.
+#[test]
+fn a_capture_ends_when_its_page_is_gone() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _) = started(&[(1, &[act("a", TRK, YES)]), (2, &[])]);
+    core.source.set(2);
+    page_of(2);
+    assert_eq!(s.capture_by_module(&core, target(1, "a")), Ok(()));
+    Ticker::tick(&mut *s, &core, tick_phase::EARLY);
+    assert_eq!(result(&s, &core).phase, 1);
+    FakeRoutine::answer(None);
+    Ticker::tick(&mut *s, &core, tick_phase::EARLY);
     assert_eq!(result(&s, &core).phase, 0);
 }
 
