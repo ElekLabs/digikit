@@ -208,6 +208,9 @@ impl ProviderHandle {
         ((*self.lifecycle).can_stop)(self.instance, core)
     }
     /// `Provider::can_leave`; `false` for a service with no leave part.
+    ///
+    /// # Safety
+    /// `core` is the core the service was started with, and the call is made on its task.
     pub unsafe fn can_leave(&self, core: *const c_void) -> bool {
         self.leave
             .as_ref()
