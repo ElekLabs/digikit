@@ -272,24 +272,25 @@ Decided 2026-12-26, not built.
 | --- | --- | --- | --- |
 | a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
 | a | Project load | the same | the loader bits, then `installed` |
-| b | Load preset, track sound reload | that track keeps the amount that it had (as today) | preset: `DKRT_FXP_NSOUND` moves and `DKRT_FXP_NLOAD` does not |
-| c | Load Kit from elsewhere | no own amounts: the start value | `DKRT_FXP_NLOAD` moves, `DKRT_FXP_LAST_LOAD` is not a project kit, no kit bit |
+| b | Load preset | that track keeps the amount that it had (as today) | `DKRT_FXP_NSOUND` moves and `DKRT_FXP_NLOAD` does not |
+| b | Track sound reload | the same | `DKRT_FXP_NLOAD` moves, no kit bit, and the caller of the kit loader is not `MmcFs::vfunc_28` |
+| c | Load Kit from elsewhere | no own amounts: the start value | `DKRT_FXP_NLOAD` moves, no kit bit, and the caller of the kit loader is `MmcFs::vfunc_28` |
 
-**[O]** The signals cannot tell a track sound reload from a Load Kit. Both run `sound_load_exit` x16 and `fxp_load` once on a scratch kit, and neither names a destination. In RAM, a Load Kit makes 16 tracks zero and a track reload makes one track zero. This does not separate them when the other 15 amounts are already zero. The smallest check: on the emulator, record with a temporary probe the caller of the loader in `fxp_load` for the two operations, on both devices. If the callers differ, that separates b from c. **[O]** Kit manager LOAD TO PATTERN was not run; its destination can be a kit that is not live.
+The caller separates b from c (measured on both devices, finding 243). The hook `fxp_load` reads it as the return address of the kit loader, 52 bytes above the stack pointer at the hook. This is no new hook. The two addresses of `MmcFs::vfunc_28` become port data. **[O]** Kit manager LOAD TO PATTERN, import and SysEx receive were not run: their callers and destinations are not known.
 
 #### Start value
 
 Decided 2026-12-26, not built. fx does not use the current slot, so the project service gets no new export.
 
-- A kit that stock built by init (`fxp_init`: a new project, a clear) starts at zero.
-- A kit that stock loaded (`fxp_load`) and that has no entry starts at the device-wide amount.
 - A project that holds an entry for the effect: a kit with no line holds the defaults of the entry.
+- No entry, and the project is **new**: zero. The project is new only with positive evidence, when `installed` arrives: stock's init ran since the last `installed` (`DKRT_FXP_NINIT` moved), and the loader ran on no kit (`DKRT_FXP_NLOAD` did not move).
+- No entry, in all other cases: the device-wide amount. When fx is not sure, it takes the device-wide amount, so that an old project does not go silent.
 
-The measured order agrees for a project load and for CREATE NEW: all loads, or the init, come before `installed` (finding 243). At CREATE NEW `fxp_init` runs once, not once for each kit; the other kits are copies. So the sign of a new project is that the loader ran on no kit before `installed`.
+Measured on both devices (finding 243): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. So that project counts as existing.
+
+**[O]** One measured case breaks the rule. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change. By the rule that project is new, and its kits with no own amount start at zero. Em decides before the build.
 
 Each save writes the entry of each placed send effect, also when no kit has a line. The defaults of the entry keep the start value. Without this, a new project would get the device-wide amounts after its first save and load.
-
-**[O]** At power-on the stock decode runs before the services attach, so `fxp_load` does not run (finding 235, not measured again). An existing project with no entry then has no loader bit and looks like a new project: it would start at zero, not at the device-wide amount. The smallest check: on a device, power on with a saved project and read `DKRT_FXP_NLOAD` and `DKRT_FXP_NINIT`.
 
 **Edge cases.**
 
@@ -298,6 +299,8 @@ Each save writes the entry of each placed send effect, also when no kit has a li
 | A project that stock saved, or an older build saved, loaded with no entry | device-wide amounts |
 | An effect added to a project that was saved without it, then loaded again | device-wide amounts |
 | A new project, saved by this build | the entry holds zero |
+| Power-on with a new project that was never saved | device-wide amounts: nothing shows that it is new |
+| A kit reload or a Load Kit, then CREATE NEW | device-wide amounts: the loader counter moved since the last `installed` |
 | A device with no `fx/send` setting | zero in all cases |
 | A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
 | Save as a second slot | the entry goes with the file |

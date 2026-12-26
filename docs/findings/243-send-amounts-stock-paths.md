@@ -43,8 +43,33 @@ Emulator, DSP mode `link`, `dk:dev` with a kept daemon. The card held `core/serv
 - FUNC+PLAY on the main screen clears the sequence (`Cleared 1 sequence!`), not the pattern.
 - Finding 236 section 7 (G2) says that the initialiser runs for every kit at CREATE NEW. The `fxp_init` hook ran once with an array, and every kit read held zero amounts.
 
+## A new project against a power-on **[D]**
+
+Counters of fx read when the project service reports `installed`, on both devices, with the same kind of temporary probe. `NINIT` counts `fxp_init`, `NLOAD` counts `fxp_load`. The values are the change since the last `installed`.
+
+| Case | `NINIT` | `NLOAD` |
+| --- | --- | --- |
+| Restart that boots a saved project (no send entry) | 0 | 0 |
+| CREATE NEW, also after a clear kit, a save-as and a clear of the slot in the same session | moved (a clear kit since the last `installed` adds to it) | 0 |
+| MANAGE PROJECTS > CLEAR of the current slot | moved by 1 (more after a clear kit) | 0 |
+| A clear kit, then a save or a save-as | no `installed` | |
+
+- The restart is the runtime's `dkrt_restart` with `DKRT_SAVE_MODE` 3 (the arena goes into the boot record), the emulator's soft reset and a cold boot. It is not a hardware power cut. The project came back: a stock halfword written before the save of the record was there, and the slot was the same. The stock decode runs before the services attach (finding 235), so no hook sees it.
+- CLEAR of the current slot writes "NEW PROJECT" into the slot. The kits in RAM did not change: the marked amounts stayed.
+
+## The caller of the kit loader **[D]**
+
+A temporary probe copied the stack at `fxp_load`. The return address of the kit loader is 52 bytes above the stack pointer at the hook, for both operations on both devices. Both run the loader on a scratch kit.
+
+| Operation | DT2 1.17 | DN2 1.12 |
+| --- | --- | --- |
+| Track sound reload | `0x400485c4` (in `0x400484dc`) | `0x400447a8` (in `0x400446c2`) |
+| Load Kit from the +Drive | `0x401331e0` (in `MmcFs::vfunc_28`) | `0x401315c6` (in `MmcFs::vfunc_28`) |
+
+On DN2 the loader also ran two more times between a Save Kit and the Load Kit list. Which step ran it is not known.
+
 ## Not measured **[O]**
 
 - An undo of SETTINGS > PATTERN > CLEAR: none was found (the same menu command clears again).
 - A command that copies one kit onto another without its pattern: none was found. The kit manager works on +Drive files.
-- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, power-on.
+- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, a hardware power cut.
