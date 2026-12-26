@@ -22,8 +22,9 @@ export interface Ink {
   /** The first and last lit column. */
   first: number;
   last: number;
-  /** The lit pixels. */
+  /** The lit pixels, and all pixels. */
   count: number;
+  size: number;
 }
 
 export interface Comparison {
@@ -46,7 +47,14 @@ export const readBoxes = (device: string, name: string): Rect[] =>
     ([x, y, w, h]) => ({ x: x!, y: y!, w: w!, h: h! }),
   );
 
-const inkOf = (): Ink => ({ lit: new Set(), dark: new Set(), first: Infinity, last: -Infinity, count: 0 });
+const inkOf = (): Ink => ({
+  lit: new Set(),
+  dark: new Set(),
+  first: Infinity,
+  last: -Infinity,
+  count: 0,
+  size: 0,
+});
 
 /**
  * Compare `area` of the screen `frame` with the golden. Each box is one or more rectangles, in the coordinates of the area. Positions in the result are the area's too.
@@ -59,6 +67,7 @@ export function compareToGolden(
 ): Comparison {
   const result: Comparison = { different: 0, boxes: boxes.map(() => ({ golden: inkOf(), device: inkOf() })) };
   const note = (ink: Ink, on: boolean, x: number, y: number) => {
+    ink.size++;
     (on ? ink.lit : ink.dark).add(y);
     if (!on) return;
     ink.count++;
@@ -85,12 +94,19 @@ export function compareToGolden(
   return result;
 }
 
-/** The ink rows and columns of a box as text: equal texts are a text at the same place. */
-export const inkShape = (ink: Ink): string =>
-  `lit ${[...ink.lit].toSorted((a, b) => a - b).join(',')} dark ${[...ink.dark].toSorted((a, b) => a - b).join(',')} columns ${ink.first}..${ink.last}`;
+/** Dark letters on a lit ground (the cursor's row, a title bar): most of the box is lit. */
+const inverted = (ink: Ink) => 2 * ink.count > ink.size;
 
 /**
- * The strict rule over a comparison: no pixel differs outside the boxes, and each box has the same ink rows and the same first and last lit column as the golden. A text a row or a
+ * The rows of the letters and the lit columns of a box as text: equal texts are a text at the same place. The rows of the ground are left out: where a box holds one letter, a corner
+ * pixel that only one of the fonts has fills its row.
+ */
+export const inkShape = (ink: Ink): string =>
+  `${inverted(ink) ? 'dark' : 'lit'} letters in rows ${[...(inverted(ink) ? ink.dark : ink.lit)].toSorted((a, b) => a - b).join(',')} columns ${ink.first}..${ink.last}`;
+
+/**
+ * The strict rule over a comparison: no pixel differs outside the boxes, and each box has its letters in the same rows, on the same ground, and the same first and last lit column as
+ * the golden. A text a row or a
  * column off, or another text of another width, fails; a corner pixel of a letter does not.
  */
 export function mismatchesOf({ different, within, boxes }: Comparison): string[] {
