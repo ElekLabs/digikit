@@ -250,7 +250,7 @@ impl RecordSink {
     }
 }
 
-/// What the loader gives `module_commit`: where the module is loaded, its keys table, the sink for its records and what its declaration tables are read from (`declared`).
+/// What the loader gives `module_commit`: where the module is loaded, its keys table, the sink for its records and how many entries its declaration tables have.
 #[repr(C)]
 pub struct ModuleCommitCtx<'a> {
     /// A `commit_phase`.
@@ -263,15 +263,10 @@ pub struct ModuleCommitCtx<'a> {
     pub sink: *mut RecordSink,
     /// The entries of the module's declaration tables, which a service reads through `CoreApi` (`crate::declared`); all 0 for a module without tables.
     pub declared: DeclaredCounts,
-    /// The placed image (code, data and bss: `len` bytes) and the `EXPORTS` items of the header table (`export_bytes` bytes). Null and 0: no tables to read.
-    image: *const u8,
-    len: u32,
-    exports: *const u8,
-    export_bytes: usize,
 }
 
 impl<'a> ModuleCommitCtx<'a> {
-    /// A context with no tables declared and no image to read declaration tables from.
+    /// A context with no tables declared.
     pub fn new(
         phase: u32,
         base: u32,
@@ -286,41 +281,6 @@ impl<'a> ModuleCommitCtx<'a> {
             keys,
             sink,
             declared: DeclaredCounts::default(),
-            image: core::ptr::null(),
-            len: 0,
-            exports: core::ptr::null(),
-            export_bytes: 0,
-        }
-    }
-
-    /// The same context with the module's placed image, `len` bytes with its bss, and its `EXPORTS` items. No items: nothing to read.
-    ///
-    /// # Safety
-    /// The `len` bytes at `image` are the module placed at `base`, and they and `exports` are readable for as long as the context is used.
-    pub unsafe fn with_image(
-        mut self,
-        image: core::ptr::NonNull<u8>,
-        len: u32,
-        exports: &'a [u8],
-    ) -> ModuleCommitCtx<'a> {
-        if !exports.is_empty() {
-            self.image = image.as_ptr();
-            self.len = len;
-            self.exports = exports.as_ptr();
-            self.export_bytes = exports.len();
-        }
-        self
-    }
-
-    /// The reader of the module's declaration tables, within the bounds the loader gave; `None` for a module that exports nothing.
-    pub fn declared(&self) -> Option<module_tables::DeclaredModule<'_>> {
-        let image = core::ptr::NonNull::new(self.image.cast_mut())?;
-        // SAFETY: `with_image` was given `len` readable bytes at `image` and the `export_bytes` bytes of the items
-        unsafe {
-            let exports = core::slice::from_raw_parts(self.exports, self.export_bytes);
-            Some(module_tables::DeclaredModule::placed(
-                image, self.base, self.len, exports,
-            ))
         }
     }
 }

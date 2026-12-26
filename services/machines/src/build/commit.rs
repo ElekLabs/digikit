@@ -25,11 +25,6 @@ impl Builder {
         if self.build.err != 0 {
             return self.build.err;
         }
-        if let Some(module) = c.declared() {
-            if let Err(e) = self.build.take_tables(&module) {
-                return e;
-            }
-        }
         let b = &self.build;
         if b.is_empty() {
             self.end();

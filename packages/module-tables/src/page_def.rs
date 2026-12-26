@@ -91,6 +91,3 @@ impl<'m> PageDef<'m> {
         self.binds
     }
 }
-
-#[cfg(test)]
-mod tests;

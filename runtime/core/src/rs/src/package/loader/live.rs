@@ -366,7 +366,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             }
             Err(_) => return E_NOT_FOUND,
         }
-        // the shortcut tables, judged now: the load would refuse damaged ones, or a file past the limits, when the old module is gone already
+        // the shortcut tables and the declaration tables, judged now: the load would refuse damaged ones, or a file past the limits, when the old module is gone already
         let exports = new
             .items(dkheader::tag::EXPORTS)
             .map_or(&[][..], |(_, items)| items);
@@ -379,13 +379,19 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             &c.head,
             exports,
         );
-        if let Err(refusal) = tables {
-            self.refusal.set(RefusalDetail::new(
-                RULE_FILE,
-                k as u8,
-                refusal.status() as u32,
-            ));
-            return refusal.status();
+        let tables = tables.map_err(|refusal| refusal.status()).and_then(|()| {
+            crate::package::declarations::would_admit(
+                &crate::package::core_api::REAL_CORE,
+                rec,
+                c.f,
+                &c.head,
+                exports,
+            )
+        });
+        if let Err(status) = tables {
+            self.refusal
+                .set(RefusalDetail::new(RULE_FILE, k as u8, status as u32));
+            return status;
         }
         self.live_plan(
             k,

@@ -123,3 +123,15 @@ message BindingsRefused {
   uint32 reason = 4;
   uint32 limit = 5;
 }
+
+// the loader refused a content module because one of its declaration tables is damaged (error level, once for the load, before `init` runs, or before a reload takes the old
+// module down): the module's record index + 1, the table (1 `dk_module_machines`, 2 `dk_module_effects`, 3 `dk_module_parameters`, 4 `dk_module_pages`), the index of the entry
+// that is wrong (0xffffffff: the table as a whole) and why (1 table not whole in the image, 2 count over the limit, 3 stride, 4 a field does not read, 5 a text longer than
+// its field, 6 a glyph or a draw function that is missing or outside the image, 7 a unit, an `above` or a bind that names no entry of the module).
+message DeclarationRefused {
+  option (dk.log_id) = 86;
+  uint32 module = 1;
+  uint32 table = 2;
+  uint32 entry = 3;
+  uint32 reason = 4;
+}

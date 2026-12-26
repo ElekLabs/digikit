@@ -30,6 +30,7 @@ use std::vec::Vec;
 
 mod bindings;
 mod block_clock;
+mod declarations;
 mod inferred_needs;
 mod lfo_closure_reload;
 mod lfo_shape_capacity;
@@ -126,6 +127,31 @@ fn sdk_decl() -> toml::Table {
         .unwrap_or_else(|e| panic!("{e}; run `git checkout sdk/decl`"))
         .parse()
         .unwrap()
+}
+
+/// The count word exported as `count` in the packed file is set to 99: the table the packer wrote is damaged afterwards, past the limit.
+pub(super) fn damage_count(file: &mut Vec<u8>, count: &str) {
+    let table = table_of(file);
+    let at = PackageHeader::parse(&table)
+        .unwrap()
+        .exports()
+        .find(|p| p.a == name_hash(count))
+        .unwrap()
+        .b as usize;
+    let image = be(file, dkheader::H_IMAGE_OFF) as usize;
+    file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
+    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
+    let n = file.len() as u32;
+    let mut sha = dkrt_abi::sha256::Sha::new();
+    let mut got = [0u8; 32];
+    let h = dkheader::H_SHA;
+    unsafe {
+        sha.update(file.as_ptr(), h);
+        sha.update_zeros(32);
+        sha.update(file.as_ptr().add(h as usize + 32), n - (h + 32));
+        sha.finish(got.as_mut_ptr());
+    }
+    file[h as usize..h as usize + 32].copy_from_slice(&got);
 }
 
 // ---- the artifacts ------------------------------------------------------------------------------------------------------------
