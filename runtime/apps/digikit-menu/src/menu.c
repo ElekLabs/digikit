@@ -60,7 +60,8 @@ static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checke
     out->category = store_row(i)->category;
     out->unmet =
         (store_row(i)->flags & DKRT_SCAN_NEEDS) && (store_row(i)->flags & DKRT_SCAN_NEED_UNMET);
-    out->too_big = NOK[i] || wont((int)i);
+    out->incompatible = NOK[i];
+    out->too_big = wont((int)i);
     DkrtModule mod;
     out->settings = settings_module((int)i, &mod) >= 0;
     *checked = (uint8_t)entry_state((int)i, out);

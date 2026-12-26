@@ -1,6 +1,7 @@
 extern crate std;
 
 use super::*;
+use dkrt_sdk::SCAN_NEED_UNMET;
 use std::vec::Vec;
 
 fn text(b: &[u8]) -> &str {
@@ -174,4 +175,84 @@ fn a_listing_fills_the_needs_and_the_identity_of_an_entry() {
         (0x0001_0203, module_type::LFO_SHAPE, category::LFO, "tom")
     );
     assert_eq!(text(&e.name), "LFO Shapes 1");
+}
+
+/// A module file of `runtime` with a table that names it, and a DSP section of `dsp_device` when one is given.
+fn card_file(runtime: u32, dsp_device: Option<u32>) -> [u8; 512] {
+    use dkheader::{write_table, DisplayName, Identity, Table};
+    let mut f = [0u8; 512];
+    let mut put =
+        |at: u32, v: u32| f[at as usize..at as usize + 4].copy_from_slice(&v.to_be_bytes());
+    let table = 0x100;
+    for (at, v) in [
+        (dkheader::H_MAGIC, dkheader::MAGIC),
+        (dkheader::H_RUNTIME, runtime),
+    ] {
+        put(at, v);
+    }
+    if let Some(device) = dsp_device {
+        put(dkheader::H_DSP_OFF, 0x180);
+        put(dkheader::H_DSP_SIZE, 0x40);
+        put(0x180 + dkheader::DSP_H_DEVICE, device);
+    }
+    let t = Table {
+        identity: Identity::new(dkheader::module_type::FX, dkheader::category::FX, "digikit"),
+        display_name: DisplayName::new("Ascend"),
+        ..Table::default()
+    };
+    write_table(&t, &mut f[table..table + 0x80]).unwrap();
+    f
+}
+
+/// The listing of a file is the same whether it loads or not (`listing_of` reads it, tested in dkheader); this fills an entry with one of these facts.
+fn scanned(f: &[u8], device: u32) -> (Option<Refusal>, DkrtScan) {
+    let word = |at: u32| {
+        f.get(at as usize..at as usize + 4)
+            .map(|b| u32::from_be_bytes(b.try_into().unwrap()))
+    };
+    let refusal = Refusal::of(word, device, |needs| needs == 0x0015_01);
+    let mut needs = Needs::default();
+    needs.arena = 4096;
+    let listing = Listing {
+        needs,
+        identity: dkheader::Identity::new(
+            dkheader::module_type::FX,
+            dkheader::category::FX,
+            "digikit",
+        )
+        .unwrap(),
+        name: dkheader::DisplayName::new("Ascend").unwrap(),
+        version: 1,
+        hard_needs: Default::default(),
+    };
+    let mut e = entry(0, 0, 0);
+    e.flags = 0;
+    set_scan_file(&mut e, refusal, Some(&listing), |_| true);
+    (refusal, e)
+}
+
+#[test]
+fn a_file_of_an_older_runtime_or_another_device_is_not_compatible_and_still_says_what_it_is() {
+    for (f, expected) in [
+        (card_file(0x0013_00, None), Refusal::Runtime(0x0013_00)),
+        (card_file(0x0015_01, Some(2)), Refusal::Device),
+    ] {
+        let (refusal, e) = scanned(&f, 1);
+        assert_eq!(refusal, Some(expected));
+        // no SCAN_COMPAT, and never hidden for a need that nothing meets
+        assert_eq!(e.flags & (SCAN_COMPAT | SCAN_NEED_UNMET), 0);
+        assert_eq!(e.flags & SCAN_NEEDS, SCAN_NEEDS);
+        assert_eq!(e.category, dkheader::category::FX);
+        assert_eq!(text(&e.name), "Ascend");
+    }
+}
+
+#[test]
+fn a_file_that_loads_is_compatible_and_takes_the_verdict_of_its_needs() {
+    let (refusal, e) = scanned(&card_file(0x0015_01, Some(1)), 1);
+    assert_eq!(refusal, None);
+    assert_eq!(
+        e.flags & (SCAN_COMPAT | SCAN_NEED_UNMET),
+        SCAN_COMPAT | SCAN_NEED_UNMET
+    );
 }

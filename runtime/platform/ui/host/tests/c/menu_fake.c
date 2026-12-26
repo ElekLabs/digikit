@@ -433,6 +433,7 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 {
     (void)first;
     out->version = 0x000100; /* version 0.1.0 */
+    out->needs_runtime = 0x001300;
     return DKRT_OK;
 }
 

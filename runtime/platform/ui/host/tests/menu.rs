@@ -385,6 +385,16 @@ fn a_module_is_named_by_its_header_and_else_by_its_file() {
 }
 
 #[test]
+fn a_module_this_runtime_does_not_load_reads_not_compatible_and_keeps_its_kind() {
+    let _g = digikit();
+    add("modules/fx/digikit-old.dkm", NEEDS, 100, 1, 0);
+    open_modules();
+    assert!(drew("NOT COMPATIBLE"), "the status of the block");
+    assert!(!drew("TOO BIG"));
+    assert!(drew("FX"), "its kind");
+}
+
+#[test]
 fn fit_counts_what_is_checked_already() {
     let _g = digikit();
     add("modules/a.dkm", OK, 300, 0, 1);

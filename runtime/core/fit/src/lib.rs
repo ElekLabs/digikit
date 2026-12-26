@@ -622,7 +622,11 @@ pub fn fit_set(
     load
 }
 
+mod refusal;
+mod scan_file;
 #[cfg(test)]
 mod scan_tests;
+pub use refusal::Refusal;
+pub use scan_file::set_scan_file;
 #[cfg(test)]
 mod tests;

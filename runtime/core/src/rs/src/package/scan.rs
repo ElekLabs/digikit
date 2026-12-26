@@ -78,33 +78,23 @@ pub unsafe fn module_header(first: u32, out: *mut DkrtModuleHeader) -> i32 {
         return E_FORMAT;
     }
     (*out).version = rd(dkheader::H_VERSION as usize);
+    let needs = rd(dkheader::H_RUNTIME as usize);
+    (*out).needs_runtime = if dkrt_abi::runtime_state::runtime_accepts(needs) {
+        0
+    } else {
+        needs & !dkrt_abi::runtime_state::FLAG_TRACE
+    };
     OK
 }
 
-/// Whether the file at store sector `first` can be loaded by this runtime on this device, judged from its header: the runtime version the module
-/// needs (header word 0x30, the loader's rule `runtime_accepts`), and the device of its DSP section (a module without one runs on either device).
-/// A file that is not a `.dkm` or cannot be read passes: the runtime then names the real reason at boot.
-unsafe fn compatible(first: u32, device: u32) -> bool {
-    match file_word(first, dkheader::H_MAGIC) {
-        Some(DKM_MAGIC) => {}
-        _ => return true,
-    }
-    if !file_word(first, dkheader::H_RUNTIME).is_none_or(dkrt_abi::runtime_state::runtime_accepts) {
-        return false;
-    }
-    let (Some(off), Some(size)) = (
-        file_word(first, dkheader::H_DSP_OFF),
-        file_word(first, dkheader::H_DSP_SIZE),
-    ) else {
-        return true;
-    };
-    if size == 0 {
-        return true;
-    }
-    match file_word(first, off.wrapping_add(dkheader::DSP_H_DEVICE)) {
-        Some(d) => d == device || device == 0,
-        None => true,
-    }
+/// Why this runtime and device do not load the file at store sector `first`, judged from its header: the runtime version the module needs (header word
+/// 0x30, the loader's rule `runtime_accepts`), and the device of its DSP section (a module without one runs on either device).
+unsafe fn refusal(first: u32, device: u32) -> Option<fit::Refusal> {
+    fit::Refusal::of(
+        |off| file_word(first, off),
+        device,
+        dkrt_abi::runtime_state::runtime_accepts,
+    )
 }
 
 /// Is the file at store sector `first` a `.dkm` packed with `--trace` (bit 31 of the word at 0x30, which the loader ignores)?
@@ -211,20 +201,16 @@ pub unsafe extern "C" fn dkrt_scan(out: *mut DkrtScan, max: u32) -> i32 {
         if traced(le.first) {
             o.flags |= SCAN_TRACE;
         }
-        if compatible(le.first, dev) {
-            o.flags |= SCAN_COMPAT;
-            let mut f = CardFile {
-                first: le.first,
-                size: le.size,
-                held: u32::MAX,
-            };
-            if let Ok(listing) = listing_of(&mut f) {
-                fit::set_scan_listing(o, &listing);
-                if providers.leaves_unmet(&listing.hard_needs, core.apis()) {
-                    o.flags |= SCAN_NEED_UNMET;
-                }
-            }
-        }
+        let refused = refusal(le.first, dev);
+        let mut f = CardFile {
+            first: le.first,
+            size: le.size,
+            held: u32::MAX,
+        };
+        let listing = listing_of(&mut f).ok();
+        fit::set_scan_file(o, refused, listing.as_ref(), |hard| {
+            providers.leaves_unmet(hard, core.apis())
+        });
         count += 1;
     }
     // loaded: the runtime's modules, matched by the store path they came from

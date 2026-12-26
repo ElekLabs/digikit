@@ -149,7 +149,7 @@
 #define DKRT_SCAN_LOADING 8
 /* DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it. */
 #define DKRT_SCAN_TRACE 16
-/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. */
+/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service. */
 #define DKRT_SCAN_NEED_UNMET 32
 /* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
 #define DKRT_SCAN_AUTHOR 16
@@ -562,6 +562,7 @@ typedef struct DkrtDiag {
 /* dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end. */
 typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
+    uint32_t needs_runtime;                      /* the runtime version the file needs, when this runtime does not load it; 0 else */
 } DkrtModuleHeader;
 
 /* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
@@ -772,8 +773,9 @@ _Static_assert(offsetof(DkrtDiag, ram_kept) == 64, "DkrtDiag.ram_kept");
 _Static_assert(offsetof(DkrtDiag, dsp_crumb) == 68, "DkrtDiag.dsp_crumb");
 _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
-_Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
+_Static_assert(sizeof(DkrtModuleHeader) == 8, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
+_Static_assert(offsetof(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
 _Static_assert(sizeof(DkrtScan) == 240, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");

@@ -144,7 +144,7 @@ pub const SCAN_LOADED: u32 = 4;
 pub const SCAN_LOADING: u32 = 8;
 /// DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it.
 pub const SCAN_TRACE: u32 = 16;
-/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set.
+/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service.
 pub const SCAN_NEED_UNMET: u32 = 32;
 /// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
 pub const SCAN_AUTHOR: usize = 16;
@@ -732,9 +732,12 @@ const _: () = assert!(offset_of!(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_te
 pub struct DkrtModuleHeader {
     /// the module's version, major << 16 | minor << 8 | patch
     pub version: u32,
+    /// the runtime version the file needs, when this runtime does not load it; 0 else
+    pub needs_runtime: u32,
 }
-const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
+const _: () = assert!(size_of::<DkrtModuleHeader>() == 8, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
+const _: () = assert!(offset_of!(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
 
 /// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
 #[repr(C)]

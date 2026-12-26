@@ -443,7 +443,7 @@ doc = "DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 
 name = "SCAN_NEED_UNMET"
 type = "u32"
 value = 32
-doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set."
+doc = "DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service."
 
 [[const]]
 name = "SCAN_AUTHOR"
@@ -723,6 +723,7 @@ name = "DkrtModuleHeader"
 doc = "dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end."
 fields = [
     "u32 version // the module's version, major << 16 | minor << 8 | patch",
+    "u32 needs_runtime // the runtime version the file needs, when this runtime does not load it; 0 else",
 ]
 
 [[struct]]
