@@ -81,6 +81,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             shortcuts(sdk),
         ),
         file(
+            "ui",
+            "menu_row",
+            "The `dk_menu_row_def` a file exports for its DIGIKIT menu row (`[limits.module_menu_row]`): the layout.",
+            menu_row(sdk),
+        ),
+        file(
             "settings",
             "settings",
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
@@ -107,6 +113,7 @@ fn barrel() -> String {
         ("pub ", "load", SHARED, "load"),
         ("pub ", "input", "input", "input"),
         ("pub ", "logk", SHARED, "logk"),
+        ("pub ", "menu_row_consts", "ui", "menu_row"),
         ("", "optional", SHARED, "optional"),
         ("pub ", "proto", SHARED, "proto"),
         ("pub ", "records", SHARED, "records"),
@@ -310,6 +317,15 @@ fn load(sdk: &Sdk) -> String {
     }
     for (n, st) in by_value(&states_of(sdk)) {
         let _ = writeln!(s, "pub const STATE_{n}: u8 = {st};");
+    }
+    s
+}
+
+/// The menu row's layout (`[limits.module_menu_row]`): `u32` byte offsets.
+fn menu_row(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (n, v) in menu_row_limits(sdk) {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
     s
 }
