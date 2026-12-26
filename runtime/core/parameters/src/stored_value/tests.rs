@@ -3,6 +3,7 @@ use super::*;
 use crate::write_gate::{Moment, WriteGate};
 use dkrt_abi::parameter::{ParameterInfo, TrackLimits, SCOPE_TRACK};
 use dkrt_abi::profiles;
+use dkrt_sdk::E_MISSING;
 
 fn admitted(track: u32) -> AdmittedTrack {
     let moment = Moment::new(true, TrackLimits::of(profiles::DT2.id), || false);

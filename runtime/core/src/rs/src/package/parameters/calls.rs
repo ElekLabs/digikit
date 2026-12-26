@@ -112,3 +112,6 @@ pub extern "C" fn dk_param_set(p: TargetId, track: u32, value: i32) -> i32 {
             .set(&stores(), &Firmware, &moment(), p, Track(track), value),
     )
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,10 @@
 //! What the firmware gives the parameter store, through the resident table. A function the device does not have is `None` there: a value of it is "not available".
 use crate::package::resident;
 use dkrt_abi::parameter::{RowCode, Track};
+use dkrt_abi::provider::Status;
 use dkrt_parameters::{ParameterFirmware, Screen};
+use dkrt_sdk::proto::E_SET_NO_PROJECT;
+use dkrt_sdk::E_MISSING;
 
 /// The vtable slot of a parameter object that reads a value: `i32 (object, code)`, as the stock page reads it.
 #[cfg(target_arch = "m68k")]
@@ -11,20 +14,28 @@ const VT_OBJECT_VALUE: usize = 0x28;
 pub(super) struct Firmware;
 
 impl ParameterFirmware for Firmware {
-    fn object_of(&self, code: RowCode, track: Track) -> Option<usize> {
+    fn object_of(&self, code: RowCode, track: Track) -> Result<usize, Status> {
         let fns = resident::parameters::fns();
         // the setter too: a value that could be read and not written is not offered
         let (Some(project), Some(object_of), Some(_)) = (fns.project, fns.object_of, fns.set_value)
         else {
-            return None;
+            return Err(E_MISSING);
         };
-        fns.key_down?;
-        // SAFETY: the project singleton and the stock function the pages reach their objects by; the caller admitted the track
+        if fns.key_down.is_none() {
+            return Err(E_MISSING);
+        }
+        // SAFETY: the project singleton, a read
+        let project = unsafe { project() };
+        // the object function reads through the project: it is not called before there is one
+        if project == 0 {
+            return Err(E_SET_NO_PROJECT);
+        }
+        // SAFETY: the stock function the pages reach their objects by; the caller admitted the track
         let object = unsafe {
-            let project = dkrt_abi::dev_addr::DevAddr::new(project()).ptr::<u8>();
+            let project = dkrt_abi::dev_addr::DevAddr::new(project).ptr::<u8>();
             object_of(project, code.0, track.0)
         };
-        Some(dkrt_abi::dev_addr::DevAddr::of_abi_addr(object).get() as usize)
+        Ok(dkrt_abi::dev_addr::DevAddr::of_abi_addr(object).get() as usize)
     }
 
     fn value(&self, object: usize, code: RowCode) -> i32 {

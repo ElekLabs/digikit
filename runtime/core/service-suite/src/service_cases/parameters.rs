@@ -6,6 +6,7 @@ use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::parameter::{ParameterInfo, RowCode, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
+use dkrt_abi::provider::Status;
 use dkrt_abi::service::ServiceTable;
 use dkrt_parameters::{Moment, ParameterFirmware, Parameters, Stores};
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE, OK};
@@ -29,9 +30,9 @@ impl Firmware {
 }
 
 impl ParameterFirmware for Firmware {
-    fn object_of(&self, _: RowCode, track: Track) -> Option<usize> {
+    fn object_of(&self, _: RowCode, track: Track) -> Result<usize, Status> {
         self.called();
-        Some(1 + track.0 as usize)
+        Ok(1 + track.0 as usize)
     }
     fn value(&self, object: usize, code: RowCode) -> i32 {
         self.called();

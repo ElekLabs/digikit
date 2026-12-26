@@ -101,6 +101,7 @@ The system package links only through the resident table, so the firmware's func
 
 - An image with an older table refuses the package by name (`Reason::Minor`) and runs the core alone. The package calls nothing there.
 - A function that a device does not have is `None`. Without the project, the object function, the setter or the key state, `get` and `set` answer `DK_E_MISSING`. Without `invalidate`, a value is set and the page is drawn at its next redraw.
+- Before the firmware has made the project, `get` and `set` answer `DK_E_SET_NO_PROJECT` and call nothing further.
 
 Only `StoredValue` calls the object function and the setter (ast-grep rule `parameter-firmware-owner`). The click path of `machines` (`dk_machine_param_set`) still calls the setter until it goes (step 1).
 

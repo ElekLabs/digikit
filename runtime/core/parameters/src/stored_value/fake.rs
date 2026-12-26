@@ -2,6 +2,8 @@
 use super::ParameterFirmware;
 use core::cell::RefCell;
 use dkrt_abi::parameter::{RowCode, Track};
+use dkrt_abi::provider::Status;
+use dkrt_sdk::E_MISSING;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,14 +44,14 @@ impl FakeFirmware {
 }
 
 impl ParameterFirmware for FakeFirmware {
-    fn object_of(&self, code: RowCode, track: Track) -> Option<usize> {
+    fn object_of(&self, code: RowCode, track: Track) -> Result<usize, Status> {
         if self.no_functions {
-            return None;
+            return Err(E_MISSING);
         }
         self.calls
             .borrow_mut()
             .push(Call::ObjectOf(code.0, track.0));
-        Some(if self.no_object {
+        Ok(if self.no_object {
             0
         } else {
             0x1000 + track.0 as usize
