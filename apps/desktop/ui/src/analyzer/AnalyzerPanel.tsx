@@ -1,12 +1,11 @@
-import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy, on } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { dbfs, frequencyAt } from '@digi/signal';
-import type { AnalyzerMode } from './AnalyzerPlot';
+import AnalyzerPlot, { type AnalyzerMode } from './AnalyzerPlot';
 import { FFT_SIZE, MIN_PITCH_CYCLES, SPECTRUM_FLOOR, type AnalyzerResult } from './frame';
 import type { AnalyzerFeed } from './analyzer-feed';
 import './analyzer-panel.css';
 
-const AnalyzerPlot = lazy(() => import('./AnalyzerPlot'));
 const CHANNELS = [0, 1] as const;
 
 function formatDb(value: number) {
@@ -136,15 +135,13 @@ export default function AnalyzerPanel(props: { feed: AnalyzerFeed; mode: Analyze
               setCursor(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)));
             }}
           >
-            <Suspense fallback={<span class="analyzer-plot-status">Loading plot…</span>}>
-              <AnalyzerPlot
-                frame={frame() ?? null}
-                mode={mode()}
-                cursor={traces() ? cursor() : null}
-                showHold={feed.hold() && result()?.holdRevision === feed.heldRevision()}
-                unavailable={setRenderError}
-              />
-            </Suspense>
+            <AnalyzerPlot
+              frame={frame() ?? null}
+              mode={mode()}
+              cursor={traces() ? cursor() : null}
+              showHold={feed.hold() && result()?.holdRevision === feed.heldRevision()}
+              unavailable={setRenderError}
+            />
             <Show when={renderError()}>
               {(message) => (
                 <span class="analyzer-plot-status" role="status" title={message()}>
