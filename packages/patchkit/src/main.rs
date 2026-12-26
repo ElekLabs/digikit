@@ -892,24 +892,7 @@ plan.json {}",
             let dev = flag(rest, "--device").ok_or_else(|| Error(USAGE.into()))?;
             let out = flag(rest, "-o").ok_or_else(|| Error(USAGE.into()))?;
             let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
-            // a spec with machines packs the object of the fixture synth-decl (built when stale)
-            let decl_id = patchkit::dkmsynth::DECL_MODULE.to_string();
-            let decl = if spec.machines > 0 {
-                let lib = selected_library(
-                    &a.root,
-                    &selected_source(rest)?,
-                    false,
-                    std::slice::from_ref(&decl_id),
-                    std::slice::from_ref(&decl_id),
-                )?;
-                let m = lib
-                    .get(&decl_id)
-                    .ok_or_else(|| Error(format!("no module {decl_id}")))?;
-                m.objects.iter().find(|o| o.arch == "cf").cloned()
-            } else {
-                None
-            };
-            let file = patchkit::dkmsynth::synth(&spec, &dev, &models, decl.as_ref())?;
+            let file = patchkit::dkmsynth::synth(&spec, &dev, &models)?;
             if rest.iter().any(|a| a == "--size") {
                 let d = patchkit::dkm::Dkm::parse(&file)?;
                 println!(
