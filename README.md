@@ -138,6 +138,14 @@ mise run dk:store -- --port Digitakt ls                         # the files of t
 
 ### Run the emulator
 
+`emu:ready` reads the DSP's register reset values from Analog Devices' manual, which is not in the repository. Once, download the [ADSP-2156x hardware reference](https://www.analog.com/media/en/dsp-documentation/processor-manuals/adsp-2156x_hwr.pdf), save it as `docs/refs/adsp-2156x-hwr.pdf` (with a hyphen before `hwr`; the download has an underscore) and extract its text (needs `pdftotext` from poppler):
+
+```sh
+uv run --with pymupdf python -m tools.devtools.refstext docs/refs/adsp-2156x-hwr.pdf
+```
+
+Then:
+
 ```sh
 mise run emu:ready -- dt2 --syx firmware/Digitakt_II_OS1.17.syx   # once: boot the firmware and save its state (about 2 minutes)
 mise run workbench -- firmware/Digitakt_II_OS1.17.syx   # the stock firmware
