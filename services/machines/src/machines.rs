@@ -136,7 +136,20 @@ impl Machines {
         let mut bindings = [[0u32; 3]; crate::native_page::ENCODERS];
         bindings[0] = [1, code, 3];
         self.pages
-            .register(0, 0, 1, 0, b"T", 1, 1, &bindings, &[], 0, false)
+            .register(
+                0,
+                0,
+                1,
+                0,
+                b"T",
+                1,
+                1,
+                &bindings,
+                &[],
+                0,
+                false,
+                Default::default(),
+            )
             .expect("register");
     }
 

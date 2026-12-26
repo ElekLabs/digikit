@@ -2,6 +2,7 @@ import { createComponent, type Component } from 'solid-js';
 import { render, type MountableElement } from 'solid-js/web';
 import type { ModuleChannel } from './module-channel.ts';
 import { createModuleClient, type ModuleClient } from './module-client.ts';
+import { LiveContext } from './use-query.ts';
 
 /** What Workbench gives a module page: the client bound to the loaded module instance the page shows. */
 export interface ModulePageProps {
@@ -28,10 +29,20 @@ export interface ModulePageDefinition {
 export type ModulePageSource = Omit<ModulePageDefinition, 'mount'>;
 
 export function definePage(page: ModulePageSource): ModulePageDefinition {
+  // the page's reads (`useQuery`) are the client's: a page that closes takes them with it
+  const Page: Component<ModulePageProps> = (props) =>
+    createComponent(LiveContext.Provider, {
+      get value() {
+        return props.client.live;
+      },
+      get children() {
+        return createComponent(page.Page, props);
+      },
+    });
   return {
     ...page,
-    mount: (element, channel) =>
-      render(() => createComponent(page.Page, { client: createModuleClient(channel) }), element),
+    Page,
+    mount: (element, channel) => render(() => createComponent(Page, { client: createModuleClient(channel) }), element),
   };
 }
 

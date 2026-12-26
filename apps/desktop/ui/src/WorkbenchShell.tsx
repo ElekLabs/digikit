@@ -12,7 +12,6 @@ import {
   Match,
   Show,
   Switch,
-  lazy,
   Suspense,
   createEffect,
   createMemo,
@@ -67,6 +66,7 @@ import { createTargetHealth } from './target/target-health';
 import type { SpanRecording } from './profile/span-recording';
 import type { PerformanceView } from './profile/PerformancePanel';
 import { createSavedPerformance } from './profile/saved-performance';
+import Reading from './profile/Reading';
 import { createUtilizationHistory, type UtilizationPoint } from './profile/utilization-history';
 import { percent } from './target/device-health';
 import type { Page } from './page-core';
@@ -86,6 +86,7 @@ import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './l
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
+import { deferredView } from './layout/deferred-view';
 import { PAGE_MIN_PX } from './layout/dock-core';
 import { createAnalyzerFeed } from './analyzer/analyzer-feed';
 import { bindWorkspaceLayout } from './workspace/workspace-layout';
@@ -127,9 +128,6 @@ import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
 import { errorText } from '@digi/error-text';
-
-const PerformancePanel = lazy(() => import('./profile/PerformancePanel'));
-const AnalyzerPanel = lazy(() => import('./analyzer/AnalyzerPanel'));
 
 export interface WorkbenchShellOptions {
   /** The channel of a loaded module instance. The default is the device's; the preview simulates one. */
@@ -193,6 +191,9 @@ export default function WorkbenchShell(
   const setFirmwareError = (text: string, cause?: unknown) =>
     text ? notices.post({ key: 'firmware', tone: 'error', text }, cause) : notices.clear('firmware');
   const savedPerformance = createSavedPerformance();
+  // the dock's views with code of their own: the shell holds each load, for the dock moves a view from side to side while it loads
+  const PerformancePanel = deferredView(() => import('./profile/PerformancePanel'), 'Opening performance history…');
+  const AnalyzerPanel = deferredView(() => import('./analyzer/AnalyzerPanel'), 'Opening analyzer…');
   // the preview starts with a dock of this height
   if (props.initialDockHeight) layout.setHeight(props.initialDockHeight);
   const { emulatorSession, lastMidiPort, lastMidiSession, target } = app.target;
@@ -473,6 +474,7 @@ export default function WorkbenchShell(
     const current = target();
     cardRefresh();
     inventoryConnected();
+    app.changes.count();
     if (
       page() === 'transfer' ||
       busy('target') ||
@@ -483,14 +485,9 @@ export default function WorkbenchShell(
       untrack(connectionState) === 'noruntime'
     )
       return;
-    const binding = app.target.bindSession();
-    void app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
+    void app.backend.refreshInventory();
   });
+  onCleanup(app.changes.watch());
   const pollAudio = async () => {
     try {
       const a = await runtime()?.nativeAudio?.();
@@ -817,38 +814,34 @@ export default function WorkbenchShell(
         <p class="note">The emulator is not running.</p>
       </Show>
       <dl>
-        <dt>Firmware</dt>
-        <dd>{status() ? `${status()!.device} ${status()!.version} · ${phase()}` : '—'}</dd>
-        <dt>Instructions</dt>
-        <dd>{status()?.icount.toLocaleString() ?? '—'}</dd>
-        <dt>{audioProcessor()}</dt>
-        <dd>{dspLine(info()?.dsp, audioProcessor())}</dd>
-        <dt>Audio output</dt>
-        <dd>{audio()?.output_device ?? (audio()?.setup_needed ? 'no audio for this firmware' : '—')}</dd>
-        <dt>Speed</dt>
-        <dd>{rate() !== undefined ? `${rate()!.toFixed(2)}× real time (recent)` : '—'}</dd>
-        <dt>Underruns</dt>
-        <dd classList={{ warn: (sink()?.underrun_events ?? 0) > 0 }}>{sink()?.underrun_events ?? 0}</dd>
-        <dt>DSP cost</dt>
-        <dd>
+        <Reading name="Firmware">{status() ? `${status()!.device} ${status()!.version} · ${phase()}` : '—'}</Reading>
+        <Reading name="Instructions">{status()?.icount.toLocaleString() ?? '—'}</Reading>
+        <Reading name={audioProcessor()}>{dspLine(info()?.dsp, audioProcessor())}</Reading>
+        <Reading name="Audio output">
+          {audio()?.output_device ?? (audio()?.setup_needed ? 'no audio for this firmware' : '—')}
+        </Reading>
+        <Reading name="Speed">{rate() !== undefined ? `${rate()!.toFixed(2)}× real time (recent)` : '—'}</Reading>
+        <Reading name="Underruns" warn={(sink()?.underrun_events ?? 0) > 0}>
+          {sink()?.underrun_events ?? 0}
+        </Reading>
+        <Reading name="DSP cost">
           {typeof audio()?.dsp_tiers?.dsp_cpu_per_audio_s === 'number'
             ? `${audio()!.dsp_tiers!.dsp_cpu_per_audio_s!.toFixed(2)} CPU s / audio s`
             : '—'}
-        </dd>
-        <dt>Produced</dt>
-        <dd>{audio() ? `${audio()!.source_audio_seconds.toFixed(2)} s` : '—'}</dd>
-        <dt>CF load</dt>
-        <dd>{load_() ? `${Math.round(load_()!.cf.real_pct)} %` : '—'}</dd>
-        <dt title="Estimated load of the real chip. The model figure counts one cycle per instruction.">
-          DSP load (est.)
-        </dt>
-        <dd>
+        </Reading>
+        <Reading name="Produced">{audio() ? `${audio()!.source_audio_seconds.toFixed(2)} s` : '—'}</Reading>
+        <Reading name="CF load">{load_() ? `${Math.round(load_()!.cf.real_pct)} %` : '—'}</Reading>
+        <Reading
+          name="DSP load (est.)"
+          title="Estimated load of the real chip. The model figure counts one cycle per instruction."
+        >
           {load_()?.dsp
             ? `${Math.round(load_()!.dsp!.real_pct)} % est. (worst ${Math.round(load_()!.dsp!.real_high_pct)} %), model ${Math.round(load_()!.dsp!.model_pct)} %`
             : '—'}
-        </dd>
-        <dt title="Highest estimated DSP load since the meter reset.">DSP window peak</dt>
-        <dd>{load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}</dd>
+        </Reading>
+        <Reading name="DSP window peak" title="Highest estimated DSP load since the meter reset.">
+          {load_()?.dsp?.peak_pct !== undefined ? `${Math.round(load_()!.dsp!.peak_pct!)} % est.` : '—'}
+        </Reading>
       </dl>
       <Show when={statusMessage.text()}>
         <p class="note">{statusMessage.text()}</p>
@@ -862,14 +855,12 @@ export default function WorkbenchShell(
     ) : (
       <div class="card-body metrics">
         <dl>
-          <dt>CF load</dt>
-          <dd>{percent(remoteHealth()?.cpu)}</dd>
-          <dt>DSP load</dt>
-          <dd>{percent(remoteHealth()?.dsp)}</dd>
-          <dt>DSP peak</dt>
-          <dd>{percent(remoteHealth()?.peak)}</dd>
-          <dt>Last sample received</dt>
-          <dd>{remoteHealth() ? new Date(remoteHealth()!.received).toLocaleTimeString() : '—'}</dd>
+          <Reading name="CF load">{percent(remoteHealth()?.cpu)}</Reading>
+          <Reading name="DSP load">{percent(remoteHealth()?.dsp)}</Reading>
+          <Reading name="DSP peak">{percent(remoteHealth()?.peak)}</Reading>
+          <Reading name="Last sample received">
+            {remoteHealth() ? new Date(remoteHealth()!.received).toLocaleTimeString() : '—'}
+          </Reading>
         </dl>
       </div>
     );
@@ -1225,30 +1216,26 @@ export default function WorkbenchShell(
                 </div>
               </Match>
               <Match when={instrument === 'Performance'}>
-                <Suspense fallback={<p role="status">Opening performance history…</p>}>
-                  <PerformancePanel
-                    points={utilization().points()}
-                    now={now()}
-                    estimated={isEmulator()}
-                    view={performanceView()}
-                    setView={setPerformanceView}
-                    showProfile={showProfile}
-                    recording={spanRecording()}
-                    savedPerformance={savedPerformance}
-                    activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
-                    metrics={readings()}
-                  />
-                </Suspense>
+                <PerformancePanel
+                  points={utilization().points()}
+                  now={now()}
+                  estimated={isEmulator()}
+                  view={performanceView()}
+                  setView={setPerformanceView}
+                  showProfile={showProfile}
+                  recording={spanRecording()}
+                  savedPerformance={savedPerformance}
+                  activeTarget={selected().target.kind !== 'none' && (!isEmulator() || emulatorLoaded())}
+                  metrics={readings()}
+                />
               </Match>
               <Match when={analyzerFeed}>
                 {(feed) => (
-                  <Suspense fallback={<p role="status">Opening analyzer…</p>}>
-                    <AnalyzerPanel
-                      feed={feed()}
-                      mode={instrument === 'Spectrum' ? 'Spectrum' : 'Scope'}
-                      target={selected().target}
-                    />
-                  </Suspense>
+                  <AnalyzerPanel
+                    feed={feed()}
+                    mode={instrument === 'Spectrum' ? 'Spectrum' : 'Scope'}
+                    target={selected().target}
+                  />
                 )}
               </Match>
             </Switch>

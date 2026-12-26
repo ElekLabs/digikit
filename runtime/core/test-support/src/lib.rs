@@ -262,6 +262,8 @@ pub struct FakeCore {
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
+    /// The callbacks `CoreApi::call_module_args` was asked to run, in order: (owner, the function's address, the words).
+    pub module_args_calls: RefCell<Vec<(u8, usize, Vec<usize>)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
     module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
@@ -516,6 +518,7 @@ impl FakeCore {
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
             module_calls: RefCell::new(Vec::new()),
+            module_args_calls: RefCell::new(Vec::new()),
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
@@ -1181,6 +1184,47 @@ impl CoreApi for FakeCore {
         }
         let prev = self.source.replace(owner);
         f(arg, index);
+        self.source.set(prev);
+        dkrt_sdk::OK
+    }
+    /// As `call_module`, for a callback of two or three words: the call is recorded in `module_args_calls`, and runs unless the module code is fake.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        if !(2..=3).contains(&args.len()) {
+            return dkrt_sdk::E_RANGE;
+        }
+        let at = usize::from(owner).wrapping_sub(1);
+        let loaded = self
+            .loaded
+            .borrow()
+            .get(at)
+            .is_some_and(|(id, _)| !id.is_empty());
+        if !loaded || self.load_generation(owner) != generation {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        self.module_args_calls.borrow_mut().push((
+            owner,
+            f.addr(),
+            args.iter().map(|a| a.addr()).collect(),
+        ));
+        if self.module_code_is_fake.get() {
+            return dkrt_sdk::OK;
+        }
+        let prev = self.source.replace(owner);
+        if let [a, b, c] = *args {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8, *const u8) = core::mem::transmute(f);
+            f(a, b, c);
+        } else {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8) = core::mem::transmute(f);
+            f(args[0], args[1]);
+        }
         self.source.set(prev);
         dkrt_sdk::OK
     }

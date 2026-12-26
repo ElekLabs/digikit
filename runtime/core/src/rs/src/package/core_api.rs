@@ -265,6 +265,15 @@ impl CoreApi for RealCore {
         dlog::call_module(usize::from(owner) - 1, f, arg, index);
         dkrt_sdk::OK
     }
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        args_call::call(self, owner, generation, f, args)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -342,5 +351,6 @@ pub use dkrt_test_support::{FakeCore, ServiceCall};
 #[cfg(test)]
 pub(crate) use crate::test_lock::LOCK as TEST_LOCK;
 
+mod args_call;
 #[cfg(test)]
 mod tests;

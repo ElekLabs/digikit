@@ -1,7 +1,8 @@
-import { For, Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 import type { ModuleClient } from '@digi/module-ui';
 import { Button, StatusChip } from '@digi/module-ui/ui';
 import { ProjectManager, type ListReply } from './gen/project_manager_pb.js';
+import { createPages } from './paged';
 import { projectTitle, queryErrorText } from './project-text';
 
 type Items = ListReply['items'];
@@ -22,32 +23,29 @@ export default function ProjectList(props: {
 }) {
   // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
   const service = props.client.service(ProjectManager);
-  const [items, setItems] = createSignal<Items>([]);
-  const [next, setNext] = createSignal(0);
-  const [error, setError] = createSignal('');
-  const [busy, setBusy] = createSignal(false);
-  let open = true;
-  onCleanup(() => {
-    open = false;
-  });
-
-  async function load(first: number) {
-    setBusy(true);
-    const result = await service.list({ firstSlot: first });
-    if (!open) return;
-    setBusy(false);
-    if (!result.ok) {
-      setError(queryErrorText(result.error));
-      return;
-    }
-    setError('');
-    setItems((have) => [...have, ...result.value.items]);
-    setNext(result.value.next);
-  }
-  void load(0);
+  // the first slot of each page asked for
+  const [firsts, setFirsts] = createSignal([0]);
+  const pages = createPages<ListReply>();
+  const items = createMemo(() => firsts().flatMap((first) => pages.get(first)?.reply?.items ?? []));
+  const last = () => pages.get(firsts()[firsts().length - 1]!);
+  const next = () => last()?.reply?.next ?? 0;
+  const failed = () =>
+    firsts()
+      .map((first) => pages.get(first))
+      .find((page) => page?.failure);
 
   return (
     <section class="pm-list" aria-label="Projects">
+      <For each={firsts()}>
+        {(first) => {
+          pages.usePage(
+            first,
+            () => service.list({ firstSlot: first }),
+            (result) => (result.ok ? '' : queryErrorText(result.error)),
+          );
+          return null;
+        }}
+      </For>
       <div class="pm-list-head">
         <h3 class="pm-title">Projects</h3>
         <Button disabled={props.checked.size === 0 || props.saving}
@@ -98,16 +96,15 @@ export default function ProjectList(props: {
           </For>
         </ul>
       </Show>
-      <Show when={error()}>
-        <p class="pm-error" role="alert">
-          {error()}{' '}
-          <Button onClick={() => void load(next())} disabled={busy()}>
-            Try again
-          </Button>
-        </p>
+      <Show when={failed()}>
+        {(page) => (
+          <p class="pm-error" role="alert">
+            {page().failure} <Button onClick={() => page().retry()}>Try again</Button>
+          </p>
+        )}
       </Show>
-      <Show when={!error() && next() > 0}>
-        <Button class="pm-more" onClick={() => void load(next())} disabled={busy()}>
+      <Show when={!failed() && next() > 0}>
+        <Button class="pm-more" onClick={() => setFirsts((now) => [...now, next()])}>
           More projects
         </Button>
       </Show>

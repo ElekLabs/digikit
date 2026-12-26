@@ -235,6 +235,21 @@ pub mod shims {
         REAL_CORE.call_module(owner, generation, f, arg, index)
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_call_module_args(
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: *const *const u8,
+        count: u32,
+    ) -> i32 {
+        REAL_CORE.call_module_args(
+            owner,
+            generation,
+            f,
+            core::slice::from_raw_parts(args, count as usize),
+        )
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_job_post(
         owner: u8,
         step: Option<JobStepFn>,

@@ -57,4 +57,35 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
     expect(cold.after, 'the press changes the frame').not.toBe(cold.before);
     expect(await pressed('snapshot'), 'a restore takes the input as the cold boot did').toEqual(cold);
   }, 900_000);
+
+  test('the NO that closes the boot dialog is let go in time, and the snapshot of the boot holds no key', async () => {
+    const card = await ownCard(h, 'auto-no-card');
+    await h.boot(card);
+    await h.ready();
+    const { session } = h.runtime;
+    const NO = session.key('NO');
+    const HOLD = 2_000_000; // NO_HOLD of the engine
+    const irqs = async () => Number((await session.status()).cf.input_irqs);
+    /** A press of NO reaches the firmware: a key that is down already sends nothing. */
+    const pressReaches = async () => {
+      const before = await irqs();
+      await rpc(session, 'input.button', { code: NO, down: true });
+      await run(session, 1_000_000);
+      return (await irqs()) > before;
+    };
+
+    await reach(session, card, 'cold', true);
+    await run(session, HOLD + 1_000_000);
+    expect(await atCounts(session), 'pressed at ready, let go one hold later').toEqual([0, HOLD]);
+    expect(await pressReaches(), 'the first NO of the user after a cold boot').toBe(true);
+
+    await reach(session, card, 'snapshot');
+    expect(await pressReaches(), 'the first NO after a restore, with no press by the daemon').toBe(true);
+
+    // a load that asks for the NO and is replaced before it runs: the next load did not ask, so nothing is pressed
+    await reach(session, card, 'snapshot', true);
+    await reach(session, card, 'cold');
+    await run(session, HOLD + 1_000_000);
+    expect(await atCounts(session), 'the NO of the load before is not pressed').toEqual([]);
+  }, 900_000);
 });

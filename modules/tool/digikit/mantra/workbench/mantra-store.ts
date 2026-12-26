@@ -1,5 +1,5 @@
 import type { Accessor } from 'solid-js';
-import type { QueryError } from '@digi/module-ui';
+import type { LiveHandle, LiveQueries, QueryOutcome } from '@digi/module-ui';
 import { cell } from './cell';
 import type { Clock } from './clock';
 import { queryErrorText } from './device-text';
@@ -13,10 +13,8 @@ import { MAX_LENGTH } from './steps';
 export type { Field, Notice };
 export type { MantraService };
 
-/** How often the open page asks the device for its small state. */
+/** How often the open page asks the device for its small state: the masks in force move with the passes, and its revision says when to read the tracks. */
 export const POLL_MS = 250;
-/** How long to wait before asking again for a preview that failed (an error: a preview with no length is asked for again when the state says the length changed). */
-const PREVIEW_RETRY_MS = 1000;
 /** The next passes the page shows. */
 export const PASSES_SHOWN = 8;
 
@@ -33,13 +31,20 @@ export interface TrackView extends Shown {
 
 export type Status = 'loading' | 'ready' | 'failed';
 
+/** Every track, and the revision of all the settings they were read at. */
+interface Tracks {
+  revision: number;
+  tracks: Track[];
+}
+
 /**
- * The state of the Mantra page and the one owner of its conversation with the device for reading: the generators, the tracks, a poll a few times a second and the preview of the selected track. The user's edits are
- * `TrackEdits`; the store lays them over what it read. The client and clock come in; the components read the accessors and call the verbs. `open` starts it and `close` ends it.
+ * The state of the Mantra page and the one owner of its conversation with the device for reading: the generators (read once: they are the loaded module's), then the
+ * small state and the preview of the selected track, which the page's live queries keep as the device has them, and the tracks, read again when the state names
+ * another revision. The user's edits are `TrackEdits`; the store lays them over what
+ * it read. The client, the live queries and the clock come in; the components read the accessors and call the verbs. `open` starts it and `close` ends it.
  */
 export class MantraStore {
   readonly #service: MantraService;
-  readonly #clock: Clock;
   readonly #queue: RequestQueue;
   readonly #edits: TrackEdits;
 
@@ -54,20 +59,17 @@ export class MantraStore {
   /** The length each track had when the device last said (0 is not known). */
   readonly #lengths = cell<ReadonlyMap<number, number>>(new Map());
 
-  #revision = 0;
-  #opened = false;
-  #closed = false;
-  #visible = true;
-  #fetching: Promise<void> | undefined;
-  #fetchAgain = false;
-  #pollTimer: (() => void) | undefined;
-  #polling = false;
-  #previewSig: string | undefined;
-  #previewRetry: (() => void) | undefined;
+  /** The revision the shown tracks were read at. */
+  #tracksRevision = 0;
 
-  constructor(deps: { service: MantraService; clock: Clock; retryMs?: number }) {
+  readonly #live: LiveQueries;
+
+  #closed = false;
+  #reads: { tracks: LiveHandle; state: LiveHandle; preview: LiveHandle } | undefined;
+
+  constructor(deps: { service: MantraService; clock: Clock; live: LiveQueries; retryMs?: number }) {
     this.#service = deps.service;
-    this.#clock = deps.clock;
+    this.#live = deps.live;
     this.#queue = new RequestQueue(deps.clock, { retryMs: deps.retryMs });
     this.#edits = new TrackEdits({
       service: deps.service,
@@ -75,12 +77,17 @@ export class MantraStore {
       host: {
         device: (track) => this.#device.get().find((t) => t.track === track),
         revision: (track) => this.#device.get().find((t) => t.track === track)?.revision ?? 0,
-        wrote: (revision, track) => {
-          this.#revision = revision;
+        wrote: (_revision, track) => {
           if (track) this.#putDevice(track);
+          // an answer of before the write must not replace it
+          this.#reads?.tracks.refresh();
         },
-        reread: () => this.#refetch(),
-        settled: () => this.#refreshPreview(),
+        reread: async () => {
+          const out = await this.#readTracks();
+          if (out.ok && !this.#isClosed()) this.#putTracks(out.value);
+          this.#reads?.tracks.refresh();
+        },
+        settled: () => this.#reads?.preview.refresh(),
       },
     });
   }
@@ -132,7 +139,7 @@ export class MantraStore {
   /** Starts reading. Safe to call again after a failure: it reads again. */
   async open() {
     if (this.#isClosed()) return;
-    this.#opened = true;
+    this.#stopReads();
     this.#status.set('loading');
     const failure = await this.#load();
     if (this.#isClosed()) return;
@@ -142,8 +149,7 @@ export class MantraStore {
       return;
     }
     this.#status.set('ready');
-    this.#poll();
-    this.#refreshPreview();
+    this.#keep();
   }
 
   /** Asked again after each wait: the page can close while a request is out. */
@@ -156,27 +162,12 @@ export class MantraStore {
     this.#closed = true;
     this.#edits.close();
     this.#queue.close();
-    this.#pollTimer?.();
-    this.#pollTimer = undefined;
-    this.#previewRetry?.();
-    this.#previewRetry = undefined;
-  }
-
-  /** The page is shown or hidden: a hidden page stops polling and picks it up again when shown. */
-  setVisible(visible: boolean) {
-    if (this.#visible === visible) return;
-    this.#visible = visible;
-    if (!visible) {
-      this.#pollTimer?.();
-      this.#pollTimer = undefined;
-    } else if (this.#opened && this.#status.get() === 'ready') {
-      this.#poll();
-    }
+    this.#stopReads();
   }
 
   select(track: number) {
     this.#selected.set(track);
-    this.#refreshPreview();
+    this.#reads?.preview.refresh();
   }
 
   setOn(track: number, on: boolean) {
@@ -230,20 +221,22 @@ export class MantraStore {
     if (this.#isClosed()) return undefined;
     if (!declared.ok) return queryErrorText(declared.error);
     this.#generators.set(declared.value);
-    const error = await this.#readTracks();
-    if (error) return queryErrorText(error);
-    // the state too, so the first thing the page shows already has the steps that play; a poll that fails here is the poll's business
+    const tracks = await this.#readTracks();
+    if (this.#isClosed()) return undefined;
+    if (!tracks.ok) return queryErrorText(tracks.error);
+    this.#putTracks(tracks.value);
+    // the state too, so the first thing the page shows already has the steps that play; a read that fails here is the live query's business
     const state = await this.#read(() => this.#service.getState({}));
     if (state.ok && !this.#isClosed()) this.#state.set(state.value);
     return undefined;
   }
 
-  #read<T>(run: () => Promise<{ ok: true; value: T } | { ok: false; error: QueryError }>) {
+  #read<T>(run: () => Promise<QueryOutcome<T>>) {
     return this.#queue.submit(PRIORITY.read, undefined, run);
   }
 
-  /** Reads every page of tracks; a revision that moves between pages starts again. */
-  async #readTracks(): Promise<QueryError | undefined> {
+  /** Every page of tracks as one answer; a revision that moves between pages starts again, and one that keeps moving is asked later. */
+  async #readTracks(): Promise<QueryOutcome<Tracks>> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const tracks: Track[] = [];
       let revision = 0;
@@ -251,8 +244,7 @@ export class MantraStore {
       let moved = false;
       for (;;) {
         const out = await this.#read(() => this.#service.getTracks({ firstTrack: first }));
-        if (this.#isClosed()) return undefined;
-        if (!out.ok) return out.error;
+        if (!out.ok) return out;
         if (tracks.length === 0) revision = out.value.revision;
         if (out.value.revision !== revision) {
           moved = true;
@@ -262,96 +254,59 @@ export class MantraStore {
         if (out.value.next === 0 || out.value.tracks.length === 0) break;
         first = out.value.next;
       }
-      if (moved) continue;
-      this.#device.set(tracks);
-      this.#revision = revision;
-      if (this.#selected.get() >= tracks.length) this.#selected.set(0);
-      return undefined;
+      if (!moved) return { ok: true, value: { revision, tracks } };
     }
-    return undefined;
+    return { ok: false, error: { kind: 'busy' } };
   }
 
-  /** Whether a read was asked for while one was going, and forgets it. */
-  #takeFetchAgain() {
-    const again = this.#fetchAgain;
-    this.#fetchAgain = false;
-    return again;
+  #putTracks({ revision, tracks }: Tracks) {
+    this.#tracksRevision = revision;
+    this.#device.set(tracks);
+    if (this.#selected.get() >= tracks.length) this.#selected.set(0);
   }
 
-  /** Reads the tracks again; asks while one read is going just make it run once more. */
-  #refetch(): Promise<void> {
-    if (this.#fetching) {
-      this.#fetchAgain = true;
-      return this.#fetching;
-    }
-    const run = (async () => {
-      do await this.#readTracks();
-      while (this.#takeFetchAgain() && !this.#isClosed());
-    })().finally(() => {
-      this.#fetching = undefined;
-      if (!this.#isClosed()) this.#refreshPreview();
+  /** The reads the open page keeps up with the device. A change made anywhere shows; a lost state read says the device is silent. */
+  #keep() {
+    const tracks = this.#live.add(
+      () => this.#readTracks(),
+      {
+        value: (out) => {
+          if (out.ok) this.#putTracks(out.value);
+        },
+      },
+      // several requests: asked only while the state names another revision than the one shown
+      { paused: () => (this.#state.get()?.revision ?? this.#tracksRevision) === this.#tracksRevision },
+    );
+    const state = this.#live.add(
+      () => this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({})),
+      {
+        value: (out) => {
+          if (out.ok) this.#state.set(out.value);
+        },
+        lost: (lost) => this.#lost.set(lost),
+      },
+      { everyMs: POLL_MS },
+    );
+    const preview = this.#live.add(() => this.#readPreview(), {
+      value: (out) => {
+        if (!out.ok) return;
+        const { track, reply } = out.value;
+        this.#preview.set({ track, reply });
+        this.#lengths.set((now) => new Map(now).set(track, reply.length));
+      },
     });
-    this.#fetching = run;
-    return run;
+    this.#reads = { tracks, state, preview };
   }
 
-  // Polling: one small request, then the next after the pause, so they never pile up.
-
-  #poll() {
-    if (this.#isClosed() || !this.#visible || this.#polling || this.#pollTimer) return;
-    this.#polling = true;
-    void (async () => {
-      const out = await this.#queue.submit(PRIORITY.poll, 'state', () => this.#service.getState({}));
-      this.#polling = false;
-      if (this.#isClosed()) return;
-      if (out.ok) {
-        this.#lost.set(false);
-        this.#state.set(out.value);
-        if (out.value.revision !== this.#revision) void this.#refetch();
-        this.#refreshPreview();
-      } else {
-        this.#lost.set(true);
-      }
-      if (this.#visible) {
-        this.#pollTimer = this.#clock.after(POLL_MS, () => {
-          this.#pollTimer = undefined;
-          this.#poll();
-        });
-      }
-    })();
-  }
-
-  #refreshPreview() {
-    if (this.#isClosed() || this.#status.get() !== 'ready') return;
+  async #readPreview(): Promise<QueryOutcome<{ track: number; reply: PreviewReply }>> {
     const track = this.#selected.get();
-    const device = this.#device.get().find((t) => t.track === track);
-    if (!device) {
-      this.#previewSig = undefined;
-      this.#preview.set(undefined);
-      return;
-    }
-    // a track that is off or has no generator has no passes to show, but the device still says its length, which the page draws the ranges to
-    const plays = device.on && !device.gone;
-    const driven = this.#driven(track);
-    // the length is in it: a length that appears or changes (also with the transport stopped) is the one thing that makes a preview with no length worth asking for again
-    const sig = [track, plays, device.generator, device.values.join(','), driven?.pass, driven?.heard, driven?.length].join('|');
-    if (sig === this.#previewSig) return;
-    this.#previewSig = sig;
-    void (async () => {
-      const out = await this.#queue.submit(PRIORITY.preview, 'preview', () => this.#service.preview({ track, passes: PASSES_SHOWN }));
-      if (this.#isClosed() || this.#previewSig !== sig) return;
-      if (out.ok) {
-        this.#preview.set({ track, reply: out.value });
-        this.#lengths.set((now) => new Map(now).set(track, out.value.length));
-        return;
-      }
-      // the request failed: ask again later
-      this.#previewRetry?.();
-      this.#previewRetry = this.#clock.after(PREVIEW_RETRY_MS, () => {
-        this.#previewRetry = undefined;
-        if (this.#previewSig === sig) this.#previewSig = undefined;
-        this.#refreshPreview();
-      });
-    })();
+    const out = await this.#queue.submit(PRIORITY.preview, 'preview', () => this.#service.preview({ track, passes: PASSES_SHOWN }));
+    return out.ok ? { ok: true, value: { track, reply: out.value } } : out;
+  }
+
+  #stopReads() {
+    const reads = this.#reads;
+    this.#reads = undefined;
+    for (const read of reads ? [reads.tracks, reads.state, reads.preview] : []) read.stop();
   }
 }

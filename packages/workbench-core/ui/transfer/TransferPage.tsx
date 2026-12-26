@@ -15,6 +15,7 @@ import {
   createMemo,
   createSignal,
   on,
+  onCleanup,
   onMount,
   untrack,
   type JSX,
@@ -95,6 +96,10 @@ export default function TransferPage(props: {
       { defer: true },
     ),
   );
+
+  // the device changed by itself (a module loaded or unloaded in its menu, a reboot): read it again
+  onCleanup(app.changes.watch());
+  createEffect(on(app.changes.count, autoRead, { defer: true }));
 
   // A write reads at its end. An unfinished first Samples listing may have been interrupted while away.
   onMount(() => {

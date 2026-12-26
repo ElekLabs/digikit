@@ -8,7 +8,7 @@ import type { TransferApp } from '../transfer/app.ts';
 
 /** The factory of a real target: settings over the module's session endpoint, files over its data directory. */
 export function createDeviceChannelFactory(
-  app: Pick<TransferApp, 'target'>,
+  app: Pick<TransferApp, 'target' | 'changes'>,
   /** The host's save of files into a folder the user picks; the app object passes it in. */
   saveFiles?: (files: SaveFile[]) => Promise<SaveResult>,
 ): ModuleChannelFactory {
@@ -24,6 +24,7 @@ export function createDeviceChannelFactory(
         uiInstance ? async () => (await binding.session()).moduleQueries(index, uiInstance, current) : undefined,
       ),
       files: bindModuleFiles(module.name, binding, current),
+      live: app.changes,
       saveFiles,
     });
   };

@@ -92,3 +92,22 @@ fn a_trap_outside_the_arena_takes_the_cpu_fault_path() {
         );
     }
 }
+
+/// A CPU fault at `pc` as the exception hook takes it, for a test whose module code faults: the record's module index, phase and module name. The reset the handler ends in is
+/// caught here, so it can be taken inside a callback that returns.
+pub(crate) fn fault_record_at(pc: u32) -> (u32, u32, [u8; 16]) {
+    assert_eq!(run_exc(2, pc), Err("soft reset".into()));
+    let r = rec();
+    unsafe {
+        write_volatile(addr_of_mut!(IN_EXC), 0);
+        let mut name = [0u8; 4 * NAME_WORDS];
+        for (k, word) in name.chunks_exact_mut(4).enumerate() {
+            word.copy_from_slice(&read_volatile(r.add(W_NAME + k)).to_be_bytes());
+        }
+        (
+            read_volatile(r.add(W_MODULE)),
+            read_volatile(r.add(W_PHASE)),
+            name,
+        )
+    }
+}
