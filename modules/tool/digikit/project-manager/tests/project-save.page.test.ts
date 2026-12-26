@@ -162,6 +162,24 @@ describe('the Raw tab', () => {
     view.dispose();
   });
 
+  it('reads the file again when the project was saved on the device', async () => {
+    let counter = 5;
+    let bytes = new Uint8Array([1, 2]);
+    const view = open({
+      get: ({ slot }) => ({ found: true, slot, name: names.get(slot), counter, modules: [] }),
+      readFile: () => ({ found: true, data: bytes, total: bytes.length }),
+    });
+    await vi.waitFor(() => expect(view.rows()).toHaveLength(2));
+    view.row(1).click();
+    await vi.waitFor(() => expect(view.button('Raw')).toBeDefined());
+    view.button('Raw')!.click();
+    await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-byte')).toHaveLength(2));
+    bytes = new Uint8Array([1, 2, 3]);
+    counter = 6;
+    await vi.waitFor(() => expect(view.host.querySelectorAll('.pm-byte')).toHaveLength(3), { timeout: 3000 });
+    view.dispose();
+  });
+
   it('shows Loading… and asks again while the device reads the file, and a failure in words', async () => {
     let calls = 0;
     const view = open({ readFile: () => (++calls < 3 ? { loading: true } : { found: true, data: new Uint8Array([1, 2]), total: 2 }) });
@@ -177,6 +195,32 @@ describe('the Raw tab', () => {
 });
 
 describe('selecting projects and saving them', () => {
+  // the device keeps one thing it loaded from the card: a read of another project would drop what the save is reading
+  it('asks nothing else while it reads the files to save, and reads again after', async () => {
+    const asked: string[] = [];
+    let loading = 5;
+    const view = open({
+      get: ({ slot }) => (asked.push('get'), { found: true, slot, name: names.get(slot), counter: 5, modules: [] }),
+      readFile: ({ slot }) => {
+        asked.push('file');
+        if (loading-- > 0) return { loading: true };
+        return { found: true, data: files.get(slot)!, total: files.get(slot)!.length };
+      },
+    });
+    await vi.waitFor(() => expect(view.boxes()).toHaveLength(2));
+    view.row(1).click();
+    await vi.waitFor(() => expect(asked).toContain('get'));
+    view.box(1).click();
+    view.button('Save selected')!.click();
+    await vi.waitFor(() => expect(view.inspect.saved).toHaveLength(1), { timeout: 3000 });
+    const reading = asked.slice(asked.indexOf('file'), asked.lastIndexOf('file'));
+    // the save's own summary read is the one `get` of its loop, before the first file page
+    expect(reading.filter((what) => what !== 'file')).toEqual([]);
+    const done = asked.length;
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(done), { timeout: 2000 });
+    view.dispose();
+  });
+
   it('disables Save selected until a project is ticked, and ticking does not select the row', async () => {
     const view = open();
     await vi.waitFor(() => expect(view.boxes()).toHaveLength(2));

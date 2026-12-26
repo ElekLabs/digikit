@@ -6,7 +6,7 @@ import type { Options } from './generator.ts';
 
 export const USAGE = `usage: mise run module:new -- ${MODULE_KINDS.join('|')} AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--no-build]
   service NAME        a service crate of the runtime (services/NAME); it takes no --title or --short
-  --dir DIR           write DIR/NAME instead of modules/KIND/AUTHOR/NAME or services/NAME
+  --dir DIR           write DIR/NAME instead of modules/TYPE/AUTHOR/NAME or services/NAME
   --title T           display name (default: the name in Title Case)
   --short S           short name, 3 to 6 characters of A-Z and 0-9 (default: from the name)
   --no-build          do not build the new module`;

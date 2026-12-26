@@ -18,8 +18,21 @@ fn fill(t: &mut PageTable) {
     second[1] = [2, 9, 6];
     second[2] = [1, 42, 7];
     let reg = |t: &mut PageTable, index, flags, b: &[[u32; 3]; 8]| {
-        t.register(MODULE as u32, index, 2, flags, b"T", 1, 1, b, &[], 0, false)
-            .unwrap()
+        t.register(
+            MODULE as u32,
+            index,
+            2,
+            flags,
+            b"T",
+            1,
+            1,
+            b,
+            &[],
+            0,
+            false,
+            Default::default(),
+        )
+        .unwrap()
     };
     reg(t, 0, FLAG_STOCK_OVERLAY, &first);
     reg(t, 1, FLAG_WIDE_CANVAS, &second);

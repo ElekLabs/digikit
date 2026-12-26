@@ -399,6 +399,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         }
         crate::package::files::ready(rec);
         crate::package::menu_rows::publish(rec);
+        self.changes = self.changes.wrapping_add(1);
         if module {
             s.loads = s.loads.wrapping_add(1);
             crate::package::resident::intro::commit(rec);

@@ -106,11 +106,6 @@ impl Engine {
         self.job.as_ref().map(|j| j.label)
     }
 
-    /// `card.load {auto_no}`: press NO once the card's runtime is ready.
-    pub fn set_auto_no(&mut self, on: bool) {
-        self.auto_no = on;
-    }
-
     /// The runtime and firmware go away (the webview stopped the session).
     pub fn unload(&mut self) {
         self.runtime = None;
@@ -140,6 +135,8 @@ impl Engine {
         error: Option<CardReadError>,
     ) -> Snapshot {
         self.loaded = Some(Loaded::stock(bytes, image));
+        // the webview asks for no NO: what a cancelled card or load wanted ends here
+        self.want_auto_no(false);
         self.install(runtime, error);
         let snapshot = self.runtime.as_mut().expect("new runtime").snapshot();
         self.startup_snapshot = Some(snapshot.clone());
@@ -161,6 +158,7 @@ impl Engine {
             l.current_analysis = None;
             l
         });
+        self.want_auto_no(false);
         self.install(runtime, error);
         self.runtime.as_mut().expect("restarted runtime").snapshot()
     }

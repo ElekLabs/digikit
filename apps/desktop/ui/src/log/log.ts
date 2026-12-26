@@ -12,13 +12,13 @@ const SHOW_KEY = 'digikit.logShow';
 
 /** The part of the dock the log uses. */
 export interface LogView {
-  /** A pane shows the Log now: only then is an error seen. */
+  /** The Log is on screen now: only then is an error seen. */
   shown(): boolean;
-  /** Show the Log in a pane. */
+  /** Show the Log on the side it lives on. */
   show(): void;
 }
 
-/** The view of a dock: the Log is shown when a pane has it. */
+/** The view of a dock: the Log is shown when a side shows it. */
 export function createLogView(dock: { shows(instrument: 'Log'): boolean; show(instrument: 'Log'): void }): LogView {
   return { shown: () => dock.shows('Log'), show: () => dock.show('Log') };
 }

@@ -36,6 +36,9 @@ describe('the names of a new module', () => {
     expect(
       generate({ kind: 'tool', id: 'alice/drone' }).tree.read('modules/tool/alice/drone/module.toml', 'utf8'),
     ).toContain('id = "alice/drone"');
+    expect(
+      generate({ kind: 'lfo-shape', id: 'alice/wobble' }).tree.read('modules/tool/alice/wobble/module.toml', 'utf8'),
+    ).toContain('type = "tool"');
     expect(generate({ kind: 'service', id: 'midi' }).tree.exists('services/midi/src/midi.rs')).toBe(true);
     expect(generate({ kind: 'fx', id: 'alice/drone', dir: 'mine' }).tree.exists('mine/drone/module.toml')).toBe(true);
   });

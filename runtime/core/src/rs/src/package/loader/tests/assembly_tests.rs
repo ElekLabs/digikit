@@ -37,6 +37,7 @@ mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
 mod menu_rows;
+mod page_calls;
 mod payloads;
 mod platform_tables;
 mod processor;
