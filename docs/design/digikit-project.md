@@ -282,15 +282,17 @@ The caller separates b from c (measured on both devices, finding 243). The hook 
 
 Decided 2026-12-26, not built. fx does not use the current slot, so the project service gets no new export.
 
-- A project that holds an entry for the effect: a kit with no line holds the defaults of the entry.
-- No entry, and the project is **new**: zero. The project is new only with positive evidence, when `installed` arrives: stock's init ran since the last `installed` (`DKRT_FXP_NINIT` moved), and the loader ran on no kit (`DKRT_FXP_NLOAD` did not move).
-- No entry, in all other cases: the device-wide amount. When fx is not sure, it takes the device-wide amount, so that an old project does not go silent.
+What fx does at `installed` depends on what stock did since the last `installed`:
 
-Measured on both devices (finding 243): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. So that project counts as existing.
+- The loader ran (`DKRT_FXP_NLOAD` moved): fx writes the amounts of each loaded kit. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
+- Init ran (`DKRT_FXP_NINIT` moved) and the loader did not: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were, and the kits sound the same as before.
+- Neither ran (power-on: the stock decode is before the services attach): the project counts as existing. fx writes as after a load.
 
-**[O]** One measured case breaks the rule. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change. By the rule that project is new, and its kits with no own amount start at zero. Em decides before the build.
+So fx never has to decide that a project is new, and it never sets an amount to zero itself.
 
-Each save writes the entry of each placed send effect, also when no kit has a line. The defaults of the entry keep the start value. Without this, a new project would get the device-wide amounts after its first save and load.
+Measured on both devices (finding 243): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
+
+Each save writes the entry of each placed send effect, also when no kit has a line. The defaults of the entry are the 16 amounts that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
 
 **Edge cases.**
 
@@ -298,10 +300,11 @@ Each save writes the entry of each placed send effect, also when no kit has a li
 | --- | --- |
 | A project that stock saved, or an older build saved, loaded with no entry | device-wide amounts |
 | An effect added to a project that was saved without it, then loaded again | device-wide amounts |
-| A new project, saved by this build | the entry holds zero |
-| Power-on with a new project that was never saved | device-wide amounts: nothing shows that it is new |
+| A new project, saved by this build | the save reads zero from RAM, and the entry keeps it |
+| Power-on with a new project that was never saved | device-wide amounts: fx writes as after a load |
 | A kit reload or a Load Kit, then CREATE NEW | device-wide amounts: the loader counter moved since the last `installed` |
-| A device with no `fx/send` setting | zero in all cases |
+| CLEAR of the current slot | the amounts are unchanged in RAM; the next save writes them |
+| A device with no `fx/send` setting | the device-wide amount is zero |
 | A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
 | Save as a second slot | the entry goes with the file |
 | The part cannot take the entry | refusal; the part stays as it was |
@@ -462,7 +465,7 @@ What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuff
 
 Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, reserve for the rows as above. The limit of the part is 12 KiB (decided 2026-12-26, not built; it was 11 KiB).
 
-**[O]** The table above counts the placed effects only. It leaves 2415 bytes (DT2) and 4741 bytes (DN2) for the settings. If absent entries fill the part to 12 KiB, `16384 - 42 - 1152 - 12288 - 120 - 1024 = 1758` bytes are left on both devices.
+**[O]** The table above counts the placed effects only. It leaves 2415 bytes (DT2) and 4741 bytes (DN2) for the settings. With the 12 KiB limit, the worst case is that entries of absent effects fill the part. Then `16384 - 42 - 1152 - 12288 - 120 - 1024 = 1758` bytes are left for settings on both devices. A setting that does not fit is refused, as today.
 
 ### Stock paths that rebuild a kit
 
