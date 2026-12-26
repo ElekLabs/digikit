@@ -331,12 +331,30 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
 
-**Services that stay small** (Em, 2026-12-26). A module should bring only the code it needs. A service is the *contract* a module uses; what is behind it can be moved or split without the module noticing.
+**Load only what is needed, and nothing twice** (Em, 2026-12-26). A user installs a minimal system and the modules they want. Each module brings the code it needs, and no more.
 
-- **Shared work goes down into the system, once.** Two services that do the same job are the sign. Reading a module's tables was the first case: linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file, so the system reads them once. Reading and setting parameters (3e) is the second. **Drawing a module's page is the third, not built:** `machines` and `fx` each have their own.
-- **A service that does two unrelated jobs is split,** but only when the parts share no state, different modules want different parts, and the unused part is large. Parts never need each other sideways.
-- **A module file should name the calls it needs, not the service file that has them today.** In the source that is so already: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so a split means rebuilding every module. Design to Em, for the same SDK break as the end of the builder calls.
-- **Measure first:** for each module, what it brings and how much of that it uses. The review at the end of Phase 3 looks at `machines` (126 KB on the Digitakt II), `project` (96 KB) and `fx` (92 KB) with that table.
+```text
+module          the user chooses it
+service         only if a module needs it          the contract a module uses
+shared part     only if a service needs it         one copy, no user ever sees it
+minimal system  always                             load, unload, save, reach a parameter
+```
+
+Needs go down, never sideways: a service needs no other service, a part needs no other part.
+
+| Who needs it | Where it goes |
+| --- | --- |
+| loading and unloading itself, or almost every module | the minimal system |
+| two or more services, but not every install | a shared part, loaded on demand |
+| one service | that service |
+
+- **A shared part is a file like a service,** loaded through the need of the file above it, which the loader does already for a hard need between services. It offers calls to services only, owns no firmware concept and has no records of modules. New: the role in the manifest and the check that needs only go down. Design to Em before the first one.
+- **First candidate: drawing a module's page.** `machines` and `fx` each have their own.
+- **Reading a module's tables** is in the system, because the loader reads the shortcut tables there before `init`. Linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. It stays separate enough to move, and moves if its size asks for it.
+- **The system package has the same test.** The menu and the screen components are in it today; what does a minimal install need of them? Its file is about 540 KB on the card; the loaded size is to be measured.
+- **A service that does two unrelated jobs is split,** when the jobs share no state, different modules want different ones, and the unused one is large.
+- **A module file should name the calls it needs, not the file that has them today.** In the source that is so already: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so a split means rebuilding every module. Design to Em, for the same SDK break as the end of the builder calls.
+- **Measure first:** for each module, what it brings and how much of that it uses; for an empty install, what is loaded. The review at the end of Phase 3 looks at the system package, `machines` (126 KB on the Digitakt II), `project` (96 KB) and `fx` (92 KB) with that table.
 
 ### 4.6 The standard service
 
