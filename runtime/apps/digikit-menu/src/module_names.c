@@ -1,4 +1,4 @@
-/* A module's file name out of its store path: cut for a title, and matched against the boot's names (module_names.h). */
+/* A module's names: cut for a title, and matched against the boot's names (module_names.h). */
 #include <stdint.h>
 #include "module_names.h"
 
@@ -42,11 +42,12 @@ int stem_len(const uint8_t *p)
 }
 
 /* Short titles keep both ends of the module name. */
-void path_name(const uint8_t *p, int max, txt *t)
+void short_name(const uint8_t *name, int len, int max, txt *t)
 {
     txt full;
     t_init(&full);
-    name_of(p, stem_len(p), 63, 1, &full);
+    for (int k = 0; k < len && k < 63; k++) /* a `/` in a header name is part of it */
+        t_c(&full, upper((char)name[k]));
     if (full.n <= max) {
         t_s(t, full.b);
         return;

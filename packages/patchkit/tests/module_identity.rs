@@ -1,13 +1,14 @@
 //! The pack to scan seam: a packed module's `IDENTITY` entry and version reach the listing the runtime's module scan builds (`dkheader::listing_of`, the reader `dkrt_scan`
-//! calls over the card's sectors), and a file packed without the entry still lists with the identity its claims suggest. No firmware, no card.
+//! calls over the card's sectors), so does its `NAME` entry, and a file packed without the entry still lists with the identity its claims suggest. No firmware, no card.
 
-use dkheader::{Identity, category, listing_of, module_type, write_keys};
+use dkheader::{DisplayName, Identity, category, listing_of, module_type, write_keys};
 use patchkit::dkm::{Options, pack_keys};
 
 fn options(identity: Option<Identity>) -> Options {
     Options {
         payloads: vec![],
         identity,
+        display_name: identity.and(DisplayName::new("Frequency shifter")),
         name: "test/identity".into(),
         version: 0x0001_0203,
         trace: false,
@@ -30,6 +31,7 @@ fn a_scan_lists_the_identity_and_version_the_packer_wrote() {
     let listing = listing_of(&mut &pack(Some(id))[..]).unwrap();
     assert_eq!(listing.identity, id);
     assert_eq!(listing.version, 0x0001_0203);
+    assert_eq!(listing.name.text(), "Frequency shifter");
 }
 
 #[test]
@@ -43,5 +45,6 @@ fn a_file_packed_without_the_entry_lists_with_the_identity_its_claims_suggest() 
         ),
         (module_type::MACHINE, category::MACHINES, "")
     );
+    assert_eq!(listing.name.text(), "");
     assert_eq!(listing.version, 0x0001_0203);
 }

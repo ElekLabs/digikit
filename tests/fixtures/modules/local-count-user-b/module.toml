@@ -1,7 +1,7 @@
 [module]
 id = "test/local-count-user-b"
 version = "0.1.0"
-name = "Local count client B"
+name = "Count client B"
 category = "test"
 type = "raw"
 author = "digikit"

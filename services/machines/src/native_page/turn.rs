@@ -45,13 +45,15 @@ pub fn turn_page<S: Surface>(
                 return 0;
             }
             let state = State::read(view, page, view.track());
-            content.input(
+            let ran = content.input(
                 page,
                 &state,
                 &InputEvent::encoder(b[1], event.delta, event.coarse, event.func),
             );
-            view.invalidate();
-            return 1;
+            if ran {
+                view.invalidate();
+            }
+            return u32::from(ran);
         }
     }
     1

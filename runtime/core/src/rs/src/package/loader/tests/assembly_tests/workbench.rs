@@ -352,8 +352,8 @@ fn the_packed_settings_fixture_registers_its_query_table_in_init() {
     }
 }
 
-// V1, name "Project service user" (test/project-user), no settings.
-const USER_DESCRIPTOR: &[u8] = b"\x01\x14Project service user\x00";
+// V1, name "Project user" (test/project-user), no settings.
+const USER_DESCRIPTOR: &[u8] = b"\x01\x0cProject user\x00";
 
 /// What Workbench discovery reads: the MODULES record carries a UI instance, DESCRIBE of that instance returns the descriptor, and the query table is registered.
 unsafe fn assert_discoverable(dev: Dev, leaf: &str, descriptor: &[u8], queries: usize) {

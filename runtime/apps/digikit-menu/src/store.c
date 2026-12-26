@@ -128,6 +128,38 @@ static uint32_t needs_unread(void *ctx, uint32_t i)
     return (g_ent[i].flags & (DKRT_SCAN_COMPAT | DKRT_SCAN_NEEDS)) == DKRT_SCAN_COMPAT;
 }
 
+/* The file name of a path without the folder and the .dkm. */
+static const uint8_t *file_name(const uint8_t *path, int *len)
+{
+    int end = stem_len(path), start = 0;
+    for (int k = 0; k < end; k++)
+        if (path[k] == '/')
+            start = k + 1;
+    *len = end - start;
+    return path + start;
+}
+
+const uint8_t *store_name(int i, int *len)
+{
+    const DkrtScan *e = &g_ent[i];
+    if (!e->name[0])
+        return file_name(e->path, len);
+    *len = path_len(e->name, DKRT_SCAN_NAME);
+    return e->name;
+}
+
+void store_title_name(const uint8_t *path, int max, txt *t)
+{
+    const uint8_t *name = 0;
+    int len = 0;
+    for (uint32_t i = 0; i < NENT && !name; i++)
+        if (same_text(g_ent[i].path, path, 63))
+            name = store_name((int)i, &len);
+    if (!name) /* no row of the last scan: the file is gone from the store */
+        name = file_name(path, &len);
+    short_name(name, len, max, t);
+}
+
 /* Scans the store: the runtime lists the .dkm files under modules/ with their header verdict, needs and loaded state. The pending selection starts again from the saved one. */
 void scan_store(void)
 {
@@ -204,11 +236,6 @@ int wont(int i)
     return g_fit.rows[i].wont != 0;
 }
 
-static void row_name(int i, int max, txt *t)
-{
-    path_name(g_ent[i].path, max, t);
-}
-
 /* What the selection says of module i. */
 uint32_t entry_state(int i, dkm_entry *e)
 {
@@ -221,7 +248,7 @@ static void refuse(int row, const char *what, const char *why)
 {
     txt title;
     t_init(&title);
-    row_name(row, 10, &title);
+    store_title_name(g_ent[row].path, 10, &title);
     t_c(&title, ' ');
     t_s(&title, what);
     say(title.b, why, 0);
