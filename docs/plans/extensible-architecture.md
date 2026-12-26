@@ -893,14 +893,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 
 **`fx` without `project`** (Em, 2026-12-26)
 
-`fx` saves its knob values as settings with project scope, as its sends and routes will be from 2b-2 on. It knows what a value means, settings know where it belongs, and `project` writes the file. After 2b-2, before the first feature that saves data in a project (MIDI mappings, snapshots). Design to Em first, because it touches saved data.
-
-1. Settings tell whoever asks: "the project is about to be saved" and "a project was loaded". Today only `project` knows both moments, and `fx` is called by it.
-2. The values are split into blocks of kits, because one setting holds 1024 bytes and one effect may need 2.3 KB.
-3. A project saved since #1524 is read and keeps its values. Tested with a file of that version.
-4. The record part calls of `project` go, with the hard need. `service-check` then refuses a service that needs another one.
-
-To settle in the design: with no `project` loaded, the save is refused by name and the effects play on (a normal setting would give kit A01 of every project the same values); what happens to turned knobs when `project` is loaded later; whether the other hard needs between modules and services stay as they are (a module needs its service).
+Design: [project parts](../design/project-parts.md). The place where a service registers its part of the project file moves from `project` to the system. `fx` registers there, and `project` carries the parts when it is loaded. The file and its layout stay, so nothing is converted. Before the first feature that saves data in a project (MIDI mappings, snapshots). `service-check` then refuses a service that needs another one.
 
 ### Features: after Phase 3
 
