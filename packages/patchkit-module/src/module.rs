@@ -1399,7 +1399,7 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
-    /// The committed ids of the declaration tables (`build/gen/declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
+    /// The committed ids of the declaration tables (`declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
     pub id_list: Option<String>,
 }
 
