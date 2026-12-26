@@ -13,23 +13,23 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
             entry: i,
             rule,
         };
-        if units::find(declaration, page.unit)? != Some(TableKind::Machines) {
+        if units::find(declaration, page.unit())? != Some(TableKind::Machines) {
             return Err(refused(Rule::UnknownUnit));
         }
-        words::text(page.label, layout::PAGE_LABEL_BYTES).map_err(refused)?;
-        words::text(page.short_label, layout::PAGE_LABEL_BYTES).map_err(refused)?;
+        words::text(page.label(), layout::PAGE_LABEL_BYTES).map_err(refused)?;
+        words::text(page.short_label(), layout::PAGE_LABEL_BYTES).map_err(refused)?;
         // an overlay is the first page and a wide canvas the second
         let both = layout::PAGE_FLAG_STOCK_OVERLAY | layout::PAGE_FLAG_WIDE_CANVAS;
-        if page.flags & !layout::PAGE_FLAGS_ALL != 0 || page.flags & both == both {
+        if page.flags() & !layout::PAGE_FLAGS_ALL != 0 || page.flags() & both == both {
             return Err(refused(Rule::BadValue("flags")));
         }
-        if page.draw.is_none_or(|at| at & 1 != 0) {
+        if page.draw().is_none_or(|at| at & 1 != 0) {
             return Err(refused(Rule::BadPointer("draw")));
         }
-        if page.input.is_none_or(|at| at & 1 != 0) {
+        if page.input().is_none_or(|at| at & 1 != 0) {
             return Err(refused(Rule::BadPointer("input")));
         }
-        for bind in page.binds {
+        for bind in page.binds() {
             if bind.reserved != [0; 2] {
                 return Err(refused(Rule::Reserved));
             }
@@ -38,7 +38,7 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
                 layout::BIND_LOCAL => true,
                 layout::BIND_PARAM => {
                     u32::from(bind.index) < declaration.count(TableKind::Parameters)
-                        && declaration.parameter(u32::from(bind.index))?.unit == Some(page.unit)
+                        && declaration.parameter(u32::from(bind.index))?.unit() == Some(page.unit())
                 }
                 _ => false,
             };
@@ -47,7 +47,7 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
             }
         }
         if page
-            .binds
+            .binds()
             .iter()
             .all(|bind| u32::from(bind.kind) == layout::BIND_NONE)
         {
@@ -62,18 +62,18 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
 fn places<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), Problem> {
     let pages = declaration.count(TableKind::Pages);
     for i in 0..pages {
-        let unit = declaration.page(i)?.unit;
+        let unit = declaration.page(i)?.unit();
         let mut of_unit = 0;
         for other in 0..pages {
-            of_unit += u32::from(declaration.page(other)?.unit == unit);
+            of_unit += u32::from(declaration.page(other)?.unit() == unit);
         }
         let mut taken = 0;
         for earlier in 0..=i {
             let page = declaration.page(earlier)?;
-            if page.unit != unit {
+            if page.unit() != unit {
                 continue;
             }
-            let slot = canvas_page_slot(page.flags, of_unit == 1 && page.flags == 0, taken);
+            let slot = canvas_page_slot(page.flags(), of_unit == 1 && page.flags() == 0, taken);
             if taken & (1 << slot) != 0 {
                 return Err(Problem {
                     table: TableKind::Pages,
@@ -93,7 +93,7 @@ fn count<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), Problem> {
     for n in 0..declaration.count(TableKind::Machines) {
         let id = declaration.machine(n)?.identity().id();
         for i in 0..declaration.count(TableKind::Parameters) {
-            if declaration.parameter(i)?.unit == Some(id) {
+            if declaration.parameter(i)?.unit() == Some(id) {
                 pages += 1;
                 break;
             }

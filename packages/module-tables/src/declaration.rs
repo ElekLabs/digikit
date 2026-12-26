@@ -1,12 +1,20 @@
 //! [`Declaration`]: the four declaration tables of one module, read on demand from its image. Nothing is copied and no module code runs.
 
+use crate::row::{Field, Row};
+use crate::{effect_def, machine_def, page_def, parameter_def};
 use crate::{
-    EffectDef, Entry, Fault, MachineDef, Memory, PageDef, ParameterDef, Problem, Rule, Table,
-    TableKind,
+    EffectDef, Identity, MachineDef, Memory, PageDef, ParameterDef, Problem, Rule, Table, TableKind,
 };
 
-/// How one entry of a table is decoded: the value, or the field that does not read and why.
-type Decode<'m, M, T> = fn(&'m M, &Entry) -> Result<T, (u32, Fault)>;
+/// The fields of an entry of the table of `kind`.
+pub(crate) fn fields(kind: TableKind) -> &'static [Field] {
+    match kind {
+        TableKind::Machines => &machine_def::FIELDS,
+        TableKind::Effects => &effect_def::FIELDS,
+        TableKind::Parameters => &parameter_def::FIELDS,
+        TableKind::Pages => &page_def::FIELDS,
+    }
+}
 
 pub struct Declaration<'m, M: Memory> {
     memory: &'m M,
@@ -44,20 +52,22 @@ impl<'m, M: Memory> Declaration<'m, M> {
         self.table(kind).count()
     }
 
-    pub fn machine(&self, i: u32) -> Result<MachineDef<'m>, Problem> {
-        self.read(TableKind::Machines, i, MachineDef::read)
+    pub fn machine(&self, i: u32) -> Result<MachineDef<'m, M>, Problem> {
+        let row = self.row(TableKind::Machines, i)?;
+        Ok(MachineDef(Identity(row)))
     }
 
-    pub fn effect(&self, i: u32) -> Result<EffectDef<'m>, Problem> {
-        self.read(TableKind::Effects, i, EffectDef::read)
+    pub fn effect(&self, i: u32) -> Result<EffectDef<'m, M>, Problem> {
+        let row = self.row(TableKind::Effects, i)?;
+        Ok(EffectDef(Identity(row)))
     }
 
-    pub fn parameter(&self, i: u32) -> Result<ParameterDef<'m>, Problem> {
-        self.read(TableKind::Parameters, i, ParameterDef::read)
+    pub fn parameter(&self, i: u32) -> Result<ParameterDef<'m, M>, Problem> {
+        self.row(TableKind::Parameters, i).map(ParameterDef)
     }
 
-    pub fn page(&self, i: u32) -> Result<PageDef<'m>, Problem> {
-        self.read(TableKind::Pages, i, PageDef::read)
+    pub fn page(&self, i: u32) -> Result<PageDef<'m, M>, Problem> {
+        self.row(TableKind::Pages, i).map(PageDef)
     }
 
     pub(crate) fn memory(&self) -> &'m M {
@@ -73,12 +83,14 @@ impl<'m, M: Memory> Declaration<'m, M> {
         }
     }
 
-    /// Entry `i` (under the count) of the table of `kind`, decoded by `decode`.
-    fn read<T>(&self, kind: TableKind, i: u32, decode: Decode<'m, M, T>) -> Result<T, Problem> {
-        decode(self.memory, &self.table(kind).entry(i)).map_err(|(field, fault)| Problem {
-            table: kind,
-            entry: i,
-            rule: Rule::Unreadable(field, fault),
-        })
+    /// Entry `i` (under the count) of the table of `kind`.
+    fn row(&self, kind: TableKind, i: u32) -> Result<Row<'m, M>, Problem> {
+        Row::read(self.memory, &self.table(kind).entry(i), fields(kind)).map_err(
+            |(field, fault)| Problem {
+                table: kind,
+                entry: i,
+                rule: Rule::Unreadable(field, fault),
+            },
+        )
     }
 }

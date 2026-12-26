@@ -26,14 +26,14 @@ pub(super) fn find<'m, M: Memory>(
 fn identity<'m, M: Memory>(
     declaration: &Declaration<'m, M>,
     n: u32,
-) -> Result<(TableKind, u32, Identity<'m>), Problem> {
+) -> Result<(TableKind, u32, Identity<'m, M>), Problem> {
     let machines = declaration.count(TableKind::Machines);
     Ok(if n < machines {
         let machine = declaration.machine(n)?;
-        (TableKind::Machines, n, *machine.identity())
+        (TableKind::Machines, n, machine.0)
     } else {
         let effect = declaration.effect(n - machines)?;
-        (TableKind::Effects, n - machines, *effect.identity())
+        (TableKind::Effects, n - machines, effect.0)
     })
 }
 

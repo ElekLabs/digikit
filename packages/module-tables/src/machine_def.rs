@@ -1,20 +1,13 @@
 //! [`MachineDef`]: one `dk_machine_def`.
 
-use crate::{Entry, Fault, Identity, Memory};
+use crate::{identity, Identity, Memory};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct MachineDef<'m> {
-    identity: Identity<'m>,
-}
+pub(crate) use identity::FIELDS;
 
-impl<'m> MachineDef<'m> {
-    pub(crate) fn read<M: Memory>(memory: &'m M, entry: &Entry) -> Result<Self, (u32, Fault)> {
-        Ok(MachineDef {
-            identity: Identity::read(memory, entry)?,
-        })
-    }
+pub struct MachineDef<'m, M: Memory>(pub(crate) Identity<'m, M>);
 
-    pub fn identity(&self) -> &Identity<'m> {
-        &self.identity
+impl<'m, M: Memory> MachineDef<'m, M> {
+    pub fn identity(&self) -> &Identity<'m, M> {
+        &self.0
     }
 }
