@@ -10,7 +10,7 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
-import { patternLength, playBars, setPatternLength } from '@digi/regression/runtime/sequencer-song.ts';
+import { playBars, setPatternLength, setTrackLengths } from '@digi/regression/runtime/sequencer-song.ts';
 import { guestByte, hasTrig, isMuted, patternFlags, selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -29,6 +29,8 @@ const RECORD_SIZE = 'cf.sequencer.value.track_record_size';
 const FIXTURE = 'test/sequencer-trig-edit';
 /** The steps of the longest track where it is not 128 (a Syntakt track has 64). */
 const MAX_STEPS: Partial<Record<string, number>> = { st: 64 };
+/** The tracks a module can own where they are not 16 (the Syntakt has 12). */
+const TRACKS: Partial<Record<string, number>> = { st: 12 };
 /** Devices whose device file has no `[ui] current_slot_byte`, which the project menu helpers read: the save and load is not driven there. */
 const NO_SAVE_FLOW = new Set(['st']);
 const WITHIN = { withinMs: 60_000, intervalMs: 20 } as const;
@@ -205,44 +207,47 @@ cardRigs('sequencer: the trig edit', { devices: devicesOf((d) => portHasAnchor(d
     expect((await bootInfo(rt.session, h.plan)).results.slice(0, 1), 'the fixture loads').toEqual([0]);
     const led = (name: string) => panelLedIndex(h.device, name);
     const ledValue = async (index: number): Promise<number> => parseInt((await rt.session.leds()).leds.slice(2 * index, 2 * index + 2), 16);
-    // the length the track plays: the track's own word when the pattern mode byte is not 0 (the Syntakt's default), else the pattern's word
     const track = 1;
-    const lengthWas = await patternLength(rt, h.device, track);
     const longest = MAX_STEPS[h.device] ?? 128;
     const all = Array.from({ length: longest }, (_, s) => s);
     await rt.ui.tap('PLAY', { until: { state: () => ledValue(led('PLAY')), done: (v) => v !== OFF, what: 'PLAY lit' } });
-    try {
-      const ms = (r: Served) => (r.hz ? (r.ticks * 1000) / r.hz : 0);
-      const timings: Record<string, number> = {};
-      // the pattern is 16 steps long: a pass of any track is short, and the fixture serves a request at each. Then the pattern's length word is made 128 for the long edits (one pass is then 8 bars).
-      for (const n of [1, 16]) {
-        const first = all.slice(0, n);
-        for (const [op, name] of [['set', 'set'], ['mute', 'mute'], ['clear', 'clear']] as const) {
-          const r = await serve(rt, 'e', track, { [op]: first });
-          expect(r.edit, `${name} ${n}`).toBe(0);
-          timings[`${name} ${n}`] = ms(r);
-        }
+    // an edit past step 16 in the mode the device starts in: DT2 and DN2 give the whole pattern one length, and that length bounds the setters then
+    const late = [16, 31];
+    await setPatternLength(rt, h.device, 32, track);
+    expect((await serve(rt, 'e', track, { set: late })).edit, 'an edit past step 16').toBe(0);
+    const early = await flags(rt, track);
+    expect(late.every((s) => trig(early[s]!)), 'both trigs are in the pattern').toBe(true);
+    expect((await serve(rt, 'e', track, { clear: late })).edit, 'and are cleared again').toBe(0);
+    // the fixture serves a request whenever a track begins a pass: every track but the edited one stays at 16 steps, so a request waits 2 s at most, not the 16 s of a 128 step pass
+    await setTrackLengths(rt, h.device, TRACKS[h.device] ?? 16, 16);
+    const ms = (r: Served) => (r.hz ? (r.ticks * 1000) / r.hz : 0);
+    const timings: Record<string, number> = {};
+    // the edited track is 16 steps long too for the short edits; then its own length is made 128 for the long ones
+    for (const n of [1, 16]) {
+      const first = all.slice(0, n);
+      for (const [op, name] of [['set', 'set'], ['mute', 'mute'], ['clear', 'clear']] as const) {
+        const r = await serve(rt, 'e', track, { [op]: first });
+        expect(r.edit, `${name} ${n}`).toBe(0);
+        timings[`${name} ${n}`] = ms(r);
       }
-      await setPatternLength(rt, h.device, longest, track);
-      for (const [op, name] of [['set', 'set'], ['mute', 'mute']] as const) {
-        const r = await serve(rt, 'e', track, { [op]: all });
-        expect(r.edit, `${name} ${longest}`).toBe(0);
-        timings[`${name} ${longest}`] = ms(r);
-      }
-      // 128 mutes: every trig is muted at the end, none lost
-      const state = await serve(rt, 'r', track);
-      expect(state.trigs.length, 'every step has its trig').toBe(longest);
-      expect(state.muted.length, 'and every trig is muted: no mute was lost').toBe(longest);
-      const words = await flags(rt, track, undefined, longest);
-      expect(words.every(muted), 'the pattern data says the same').toBe(true);
-      const cleared = await serve(rt, 'e', track, { clear: all });
-      timings[`clear ${longest}`] = ms(cleared);
-      await rt.session.expectNoFault('128 mutes');
-      console.info(`trig-edit timings ms ${h.device} ${JSON.stringify(timings)}`);
-      record(h.artifacts, 'sequencer-trig-edit-cost', { device: h.device, timings });
-    } finally {
-      await setPatternLength(rt, h.device, lengthWas, track);
     }
+    await setPatternLength(rt, h.device, longest, track);
+    for (const [op, name] of [['set', 'set'], ['mute', 'mute']] as const) {
+      const r = await serve(rt, 'e', track, { [op]: all });
+      expect(r.edit, `${name} ${longest}`).toBe(0);
+      timings[`${name} ${longest}`] = ms(r);
+    }
+    // 128 mutes: every trig is muted at the end, none lost
+    const state = await serve(rt, 'r', track);
+    expect(state.trigs.length, 'every step has its trig').toBe(longest);
+    expect(state.muted.length, 'and every trig is muted: no mute was lost').toBe(longest);
+    const words = await flags(rt, track, undefined, longest);
+    expect(words.every(muted), 'the pattern data says the same').toBe(true);
+    const cleared = await serve(rt, 'e', track, { clear: all });
+    timings[`clear ${longest}`] = ms(cleared);
+    await rt.session.expectNoFault('128 mutes');
+    console.info(`trig-edit timings ms ${h.device} ${JSON.stringify(timings)}`);
+    record(h.artifacts, 'sequencer-trig-edit-cost', { device: h.device, timings });
   });
 
   test('an edit lands in the pattern the track plays, after boot, after a pattern change', async () => {
