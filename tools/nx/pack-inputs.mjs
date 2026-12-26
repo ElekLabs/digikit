@@ -44,6 +44,13 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
   return [...found].toSorted().map((file) => `{workspaceRoot}/${file}`);
 };
 
+const GLYPH_SET_INPUTS = ['{workspaceRoot}/sdk/design/**/*.mjs', '{workspaceRoot}/packages/dkglyph/{cli,src}/**/*'];
+
+const drawsGlyphs = (workspaceRoot, dir) =>
+  globSync('src/**/*.{c,h}', { cwd: join(workspaceRoot, dir) }).some((file) =>
+    readFileSync(join(workspaceRoot, dir, file), 'utf8').includes('<dk_glyphs.h>'),
+  );
+
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
 // surfaces still feed pack and the real conformance run, and are exercised in the gate by the runtime fixtures.
 // `own` (a module id) is a pack's target: `patchkit pack` builds only the objects of that module, and only a content module's (a core module's
@@ -164,6 +171,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     // `generate.c` into its wrapper, with `generators/` on the include path (packages/patchkit-build/src/build/mod.rs `cf_include_dirs`).
     if (globSync('generators/*/generator.toml', { cwd: join(workspaceRoot, dirname(module.file)) }).length)
       paths.add(`{workspaceRoot}/${dirname(module.file)}/generators/**/*`);
+    // A module that includes the generated <dk_glyphs.h>: patchkit renders the default glyph set with packages/dkglyph and hashes the pixels into
+    // the object's sources (packages/patchkit-build/src/build/glyphs.rs). The module's own `glyphs/` folder is in its project.
+    if (drawsGlyphs(workspaceRoot, dirname(module.file))) for (const input of GLYPH_SET_INPUTS) paths.add(input);
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);
