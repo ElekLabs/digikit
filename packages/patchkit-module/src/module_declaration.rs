@@ -4,7 +4,7 @@
 mod against_manifest;
 mod refusal;
 
-pub(crate) use against_manifest::ID_LIST;
+pub use against_manifest::ID_LIST;
 
 use crate::error::*;
 use crate::image_reader::ImageReader;

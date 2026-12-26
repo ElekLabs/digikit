@@ -366,11 +366,7 @@ fn library(dko: &Dko) -> patchkit::module::Library {
     let json = serde_json::to_string(&file).unwrap();
     patchkit::module::Library {
         modules: vec![
-            patchkit::module::Module::from_parts(manifest, &|path| match path.ends_with(".json") {
-                true => Ok(json.clone()),
-                false => Err(patchkit::error::Error(format!("no {path}"))),
-            })
-            .unwrap(),
+            patchkit::module::Module::from_parts(manifest, &|_| Ok(json.clone())).unwrap(),
         ],
     }
 }

@@ -1,6 +1,6 @@
 //! What a declaration must agree with outside its image: the rows of `[uses]`, the ids of module.toml and the committed list. The rules of the tables are `module_tables::check`'s.
 
-use super::{ID_LIST, ModuleDeclaration, Unit};
+use super::{ModuleDeclaration, Unit};
 use crate::module::Module;
 
 const HEAD: &str = "[module]\nid = \"test/m\"\nversion = \"0.1.0\"\nname = \"M\"\ncategory = \"test\"\ntype = \"machine\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n[[machine]]\nid = \"pluck\"\n[[fx]]\nid = \"ascend\"\n";
@@ -24,11 +24,12 @@ fn declared() -> ModuleDeclaration {
 }
 
 fn module(uses: &str, list: Option<&str>) -> Module {
-    Module::from_parts(&format!("{HEAD}{uses}"), &|path| match list {
-        Some(list) if path == ID_LIST => Ok(list.to_string()),
-        _ => Err(crate::error::Error(format!("no {path}"))),
+    let mut module = Module::from_parts(&format!("{HEAD}{uses}"), &|path| {
+        Err(crate::error::Error(format!("no {path}")))
     })
-    .unwrap()
+    .unwrap();
+    module.id_list = list.map(str::to_string);
+    module
 }
 
 fn refusal(uses: &str, list: Option<&str>, device: &str) -> Option<String> {

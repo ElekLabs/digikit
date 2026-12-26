@@ -7,7 +7,7 @@ use dkrt_sdk::declaration as layout;
 use module_tables::{DeclaredId, IdChange, IdKind, id_change};
 
 /// Where a module commits its ids, from its folder.
-pub(crate) const ID_LIST: &str = "build/gen/declared_ids.txt";
+pub const ID_LIST: &str = "build/gen/declared_ids.txt";
 
 /// The rows the tables of a module take on one device.
 struct Rows {

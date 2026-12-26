@@ -713,11 +713,7 @@ mod tests {
                 .map(|(a, _)| *a)
                 .unwrap()
         };
-        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
-            true => Ok(dko(arch_of(p))),
-            false => Err(Error(format!("no {p}"))),
-        })
-        .unwrap();
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
         Library { modules: vec![m] }
     }
 
@@ -788,11 +784,7 @@ mod tests {
             "cf.dko.json" => "cf",
             p => objects[p[1..p.find('.').unwrap()].parse::<usize>().unwrap()].0,
         };
-        let m = Module::from_parts(&text, &|p| match p.ends_with(".json") {
-            true => Ok(dko(arch_of(p))),
-            false => Err(Error(format!("no {p}"))),
-        })
-        .unwrap();
+        let m = Module::from_parts(&text, &|p| Ok(dko(arch_of(p)))).unwrap();
         Library { modules: vec![m] }
     }
 
@@ -863,13 +855,7 @@ mod tests {
             let text =
                 format!("{head}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
             Library {
-                modules: vec![
-                    Module::from_parts(&text, &|p| match p.ends_with(".json") {
-                        true => Ok(json.clone()),
-                        false => Err(Error(format!("no {p}"))),
-                    })
-                    .unwrap(),
-                ],
+                modules: vec![Module::from_parts(&text, &|_| Ok(json.clone())).unwrap()],
             }
         };
         let e = refused(&build(HEAD), None);
@@ -884,13 +870,7 @@ mod tests {
         let json2 = serde_json::to_string(&o2).unwrap();
         let text2 = format!("{HEAD}[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n");
         let lib2 = Library {
-            modules: vec![
-                Module::from_parts(&text2, &|p| match p.ends_with(".json") {
-                    true => Ok(json2.clone()),
-                    false => Err(Error(format!("no {p}"))),
-                })
-                .unwrap(),
-            ],
+            modules: vec![Module::from_parts(&text2, &|_| Ok(json2.clone())).unwrap()],
         };
         let e = refused(&lib2, None);
         assert!(

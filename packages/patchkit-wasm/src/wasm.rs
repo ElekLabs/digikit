@@ -57,7 +57,9 @@ fn load(bundle: &[u8]) -> Result<(Registry, Library)> {
                 .cloned()
                 .ok_or_else(|| Error(format!("bundle: missing file {p}")))
         };
-        modules.push(Module::from_parts(&m.manifest, &read)?);
+        let mut module = Module::from_parts(&m.manifest, &read)?;
+        module.id_list = m.files.get(crate::module_declaration::ID_LIST).cloned();
+        modules.push(module);
     }
     let mut lib = Library { modules };
     lib.lower(&Models::from_texts(b.devices.iter().map(|s| s.as_str()))?)?;
