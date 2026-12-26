@@ -48,7 +48,7 @@ impl Script {
         if ready && self.ready_at.is_none() {
             self.ready_at = Some(icount);
             println!("ready_at={icount}");
-            emu.button(12, true).unwrap();
+            emu.button(emu.no_button().unwrap(), true).unwrap();
             self.stage = 1;
             became_ready = true;
         }
@@ -65,7 +65,7 @@ impl Script {
         for (stage, when, action) in steps {
             if self.stage == stage && elapsed >= when {
                 match action {
-                    Some(down) => emu.button(12, down).unwrap(),
+                    Some(down) => emu.button(emu.no_button().unwrap(), down).unwrap(),
                     None => emu.turn(1, 1).unwrap(),
                 }
                 self.stage = stage + 1;

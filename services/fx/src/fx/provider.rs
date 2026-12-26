@@ -20,24 +20,43 @@ use dkrt_sdk::fault::DIAG_WORDS;
 use dkrt_sdk::*;
 
 impl<C: CoreApi> Provider<C> for Fx {
-    /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts, the parameter blocks of `rows_info` and the firmware words of the
-    /// hooks), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
+    /// The file's `init`, before its hooks are installed: the table of the effect pages is bound (the device facts and the parameter blocks of `rows_info`), or the file is refused (`E_NO_REGISTRY`: no `rows_info` with the blocks, or no effect pages on this device).
     fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Fx>) -> Result<(), Status> {
         // the platform tables are opened first: a refusal here has changed nothing, and the bind below is the last step that can fail
         // SAFETY: inside `start_in`, where the core issues the table handles
         let tables = unsafe { image::open_rows(core) }?;
         // a second start (a reload of the file) keeps the live table (`bind` does not make it again over it)
-        // SAFETY: the table is this crate's static; the words are the file's own data (none on a host)
-        let r = unsafe { image::PageTable.bind(core, image::firmware()) };
+        // SAFETY: the table is this crate's static;
+        let r = unsafe { image::PageTable.bind(core) };
         if r != dkrt_sdk::OK {
             return Err(r);
         }
+        // the project service takes the registration of the part from `init` only; a refusal refuses the start, so no effect is placed whose values nothing keeps
+        let status = crate::knobs::register(core, Fx::initial_link());
+        if status != OK {
+            return Err(status);
+        }
         Fx::make_in(slot, route_menu::attach(), tables);
+        // SAFETY: `make_in` wrote every field
+        unsafe { slot.assume_init_mut() }.knobs.note_registered();
         Ok(())
     }
 
+    /// The file goes (a reload of fx, or of the project service, which takes fx down first): the values of every row go into the project's part, or the next start would install the
+    /// part's older bytes over them. The effect modules are down by then: their rows hold their values parked.
+    fn stop(&mut self, core: &C) {
+        // No view lists an effect page here, and none did while the loader put the sites of fx back (also over several passes, when a restore answers busy): the loader
+        // takes every effect module down before fx, and its `detach` takes the page out of the views first. `drop_pages` repeats that and writes nothing then. A start
+        // that fails after its hooks went in has placed no effect, so it changed no view.
+        // SAFETY: the UI task runs `stop`
+        unsafe {
+            self.drop_pages(core);
+            self.knobs.save(core, self.project);
+        }
+    }
+
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
-    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page, list, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
+    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page row, views, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
     // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`pages::apply`).
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.builder.end();
@@ -54,7 +73,13 @@ impl<C: CoreApi> Ticker<C> for Fx {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::LATE {
             // SAFETY: the UI task runs the tick; the pages and the send cells are this crate's tables
-            unsafe { self.tick_values(core) };
+            unsafe {
+                self.tick_values(core);
+                // a main screen that was built since the last pass gets the pages here
+                if self.view_pages.has_new_screen(core) {
+                    self.place_pages(core);
+                }
+            }
             // the end of the reload a pick queued
             route_menu::poll(&mut self.route_change, core, self.ui);
         }

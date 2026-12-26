@@ -94,12 +94,9 @@ struct FxDoc {
     template_percent: u64,
     template_bipolar: u64,
     template_mix: u64,
-    /// Where the kit's storage keeps the effect values (persistence): the byte offset of the first spare halfword in the storage record of the effect value
-    /// array, and the number of spare halfwords. The values (one halfword for each of `value_indices`) come first, then one effect ID for each effect row.
-    store_off: u64,
-    store_halfwords: u64,
-    /// An array index nothing uses (not one of `value_indices`): the mark that an effect row holds values (the fx service).
-    mark_index: u64,
+    /// How far into the kit object the address of the port anchor `cf.project.value.kit_base` lies (the anchor is the start of the Sound objects on a device whose reload
+    /// counts from there): kit `k` is at `data + kit_base - kit_skew + k * kit_stride`.
+    kit_skew: u64,
     /// The byte offset of the u32 after the array's halfwords (the stock loader and saver move it with `move.l (0x98,record),(tail,array)`).
     tail_off: u64,
     /// The send page (FX routing): the stock page it copies its title and level slot from, the address of the table of the 16 Sound object pointers, the stock send row
@@ -768,8 +765,7 @@ struct FxF {
     template_percent: u64,
     template_bipolar: u64,
     template_mix: u64,
-    store_off: u64,
-    mark_index: u64,
+    kit_skew: u64,
     tail_off: u64,
     track_page: u64,
     sound_off: u64,
@@ -1288,22 +1284,9 @@ fn fx_facts(short: &str, f: Option<FxDoc>, fx_slots: u64, send_slots: u64) -> Re
             "{short}: [fx] page_first is 1 to 255, array_off is even and kit_ptr a multiple of 4"
         ));
     }
-    // the storage: the values, then one ID for each effect row, in halfwords the stock firmware ignores
-    if f.store_off & 1 != 0 || f.store_off > 0xffff || (n + n / 8) as u64 > f.store_halfwords {
+    if f.tail_off & 1 != 0 || f.tail_off > 0xffff || f.kit_skew > 0xffff {
         return Err(err!(
-            "{short}: [fx] store_off is even and store_halfwords holds the {n} values and {} effect IDs ({} halfwords)",
-            n / 8,
-            n + n / 8
-        ));
-    }
-    if f.tail_off & 1 != 0 || f.tail_off > 0xffff || f.mark_index * 2 + 2 > f.tail_off {
-        return Err(err!(
-            "{short}: [fx] tail_off is even and behind the halfword of mark_index"
-        ));
-    }
-    if f.mark_index > 255 || f.value_indices.contains(&f.mark_index) {
-        return Err(err!(
-            "{short}: [fx] mark_index is an array index below 256 that is not one of value_indices"
+            "{short}: [fx] tail_off is even and kit_skew is a byte offset in the kit object"
         ));
     }
     for (name, t) in [
@@ -1323,8 +1306,7 @@ fn fx_facts(short: &str, f: Option<FxDoc>, fx_slots: u64, send_slots: u64) -> Re
         template_percent: f.template_percent,
         template_bipolar: f.template_bipolar,
         template_mix: f.template_mix,
-        store_off: f.store_off,
-        mark_index: f.mark_index,
+        kit_skew: f.kit_skew,
         tail_off: f.tail_off,
         track_page: f.track_page,
         sound_off: f.sound_off,
@@ -2407,14 +2389,9 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "[fx] template_mix (the level slot: MIX)",
         ),
         (
-            "FX_STORE_OFF",
-            fx.store_off,
-            "[fx] store_off (the first spare halfword of the kit storage's effect value record, bytes from its start)",
-        ),
-        (
-            "FX_MARK_INDEX",
-            fx.mark_index,
-            "[fx] mark_index (the array index that holds the mark: an effect row has its values)",
+            "FX_KIT_SKEW",
+            fx.kit_skew,
+            "[fx] kit_skew (bytes from the kit object to the address the port anchor kit_base gives)",
         ),
         (
             "FX_TAIL_OFF",
@@ -3082,6 +3059,20 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         s,
         "\n/// The most voice types a peer device's voice host installs (`[adapter.peer_audio] voice_types`, the host table's `types_max`): the sample pools a peer backing has to hold, one for each type.\npub const PEER_VOICE_TYPES_MAX: usize = {peer_types};"
     );
+    // the client slots of the standard sample backing: what the pool `samples.clients` allows on a device without a sample store
+    let card_clients = facts
+        .docs
+        .iter()
+        .filter(|(_, e)| e.peer_layout.is_none())
+        .filter_map(|(dev, _)| values.iter().find(|(short, _)| short == dev))
+        .filter_map(|(_, keys)| keys.iter().find(|(k, _)| k == "sample_clients"))
+        .map(|(_, v)| *v)
+        .max()
+        .unwrap_or(0);
+    let _ = writeln!(
+        s,
+        "\n/// The most clients of the standard sample backing (`[limits] sample_clients` of the devices without a sample store): the size of its tables.\npub const CARD_SAMPLE_CLIENTS_MAX: usize = {card_clients};"
+    );
     Ok(s)
 }
 
@@ -3172,7 +3163,7 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
             .collect::<Result<_>>()?;
         let _ = writeln!(
             body,
-            "    DeviceFacts {{\n        device: {},\n        page_first: {},\n        slots: {},\n        array_off: {:#x},\n        values_n: {},\n        template_percent: {:#x},\n        template_bipolar: {:#x},\n        template_mix: {:#x},\n        kit_ptr: {:#x},\n        mark_index: {},\n        send_cells: {},\n        send_index: [{}, {}],\n        send_template: {:#x},\n        sound_off: {:#x},\n        sound_stride: {:#x},\n        track_page: {},\n        tail_off: {:#x},\n        store_off: {:#x},\n        knob_block: {},\n        send_block: {},\n        tracks: {},\n        value_indices: [{}],\n    }},",
+            "    DeviceFacts {{\n        device: {},\n        page_first: {},\n        slots: {},\n        array_off: {:#x},\n        values_n: {},\n        template_percent: {:#x},\n        template_bipolar: {:#x},\n        template_mix: {:#x},\n        kit_ptr: {:#x},\n        kit_skew: {:#x},\n        send_cells: {},\n        send_index: [{}, {}],\n        send_template: {:#x},\n        sound_off: {:#x},\n        sound_stride: {:#x},\n        track_page: {},\n        tail_off: {:#x},\n        knob_block: {},\n        send_block: {},\n        tracks: {},\n        value_indices: [{}],\n    }},",
             v("DEVICE_ID")?,
             v("FX_PAGE_FIRST")?,
             v("LIMIT_FX_SLOTS")?,
@@ -3182,7 +3173,7 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
             v("FX_TPL_BIPOLAR")?,
             v("FX_TPL_MIX")?,
             v("FX_KIT_PTR")?,
-            v("FX_MARK_INDEX")?,
+            v("FX_KIT_SKEW")?,
             v("LIMIT_SEND_SLOTS")?,
             v("FX_SEND_IDX_0")?,
             v("FX_SEND_IDX_1")?,
@@ -3191,7 +3182,6 @@ fn rust_fx_tables(module: &str, per_dev: &[(String, Vec<C>)]) -> Result<String> 
             v("FX_SOUND_STRIDE")?,
             v("FX_TRACK_PAGE")?,
             v("FX_TAIL_OFF")?,
-            v("FX_STORE_OFF")?,
             v("ROWS_B2_OWNER")?,
             v("ROWS_B3_OWNER")?,
             v("TRACKS")?,

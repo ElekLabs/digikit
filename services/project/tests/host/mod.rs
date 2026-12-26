@@ -48,7 +48,7 @@ impl Env for TestHost {
     }
     fn irq_restore(&self, _: u32) {}
     fn slot_record(&self, slot: u32) -> Option<SlotRecord> {
-        (slot == 3).then_some(SlotRecord {
+        (slot == 3 || slot == 0x80).then_some(SlotRecord {
             name: *b"CONTRACT\0\0\0\0\0\0\0\0",
             stamp: 7,
         })
@@ -159,6 +159,7 @@ pub fn hook_slot(slot: u32) {
             &dkrt_svc_project::Pending {
                 slot_val: slot,
                 slot_flag: 1,
+                slot_stamp: 1,
                 ..dkrt_svc_project::Pending::new()
             },
         )

@@ -9,7 +9,7 @@ use core::ptr::{addr_of, read_volatile};
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_scope::Scope;
-use dkrt_svc_project::dkp::Ignore;
+use dkrt_svc_project::dkp::{Ignore, TOAST_PART_NOT_SAVED, TOAST_SAVE_FAILED};
 use dkrt_svc_project::{
     Env, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning, SlotRecord,
 };
@@ -152,8 +152,12 @@ impl Env for DkHost {
         // one short line for a file that is not used (docs/design/digikit-project.md section 6); the facts are in the log (PROJECT_IGNORED)
         show(
             self.ui,
-            &[if reason == Ignore::Store as u32 {
+            &[if reason == TOAST_PART_NOT_SAVED {
+                b"FX DATA NOT SAVED"
+            } else if reason == Ignore::Store as u32 {
                 b"PROJECT DATA NOT READ"
+            } else if reason == TOAST_SAVE_FAILED {
+                b"PROJECT DATA NOT SAVED"
             } else {
                 b"PROJECT DATA IGNORED"
             }],

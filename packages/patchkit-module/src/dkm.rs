@@ -8,7 +8,7 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
-use crate::module_shortcuts::ModuleShortcuts;
+use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -289,7 +289,9 @@ fn table_with_needs(
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
+    display_name: Option<dkheader::DisplayName>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -388,6 +390,7 @@ fn table_with_needs(
     resources.extend_from_slice(pools);
     label_items.extend_from_slice(labels);
     claims.extend_from_slice(uses);
+    claims.extend_from_slice(derived);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -414,6 +417,7 @@ fn table_with_needs(
     let t = Table {
         payloads: &places,
         identity,
+        display_name,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -464,6 +468,8 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
     /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
     pub identity: Option<dkheader::Identity>,
+    /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
+    pub display_name: Option<dkheader::DisplayName>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -673,6 +679,8 @@ pub(crate) struct Declared<'a> {
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
     pub runtime_floor: u32,
+    /// The claims the packer itself derives, besides those of the keys table (`sample_client`).
+    pub claims: &'a [dkheader::Claim],
     /// The ids of the platform modules the manifest `requires` (`core/usb-bulk`): each is a hard platform need (`NEEDS` bit 1), met by the image's `platform_set`.
     pub platform_requires: &'a [String],
 }
@@ -806,6 +814,7 @@ fn pack_inner(
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }],
         relocs: vec![],
     };
@@ -919,7 +928,14 @@ fn pack_inner(
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        ModuleShortcuts::extract(&image, &relocs, &sym)?
+        let size = |n: &str| {
+            obj.symbols
+                .iter()
+                .find(|s| s.name == n && s.section.is_some())
+                .and_then(|s| u32::try_from(s.size).ok())
+                .filter(|&bytes| bytes != 0)
+        };
+        ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
@@ -1119,6 +1135,7 @@ fn pack_inner(
             .any(|s| s.name.contains("DK_SVC_COMMAND")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
+        module_bindings: !shortcuts.bindings().is_empty(),
     }
     .runtime();
     let table = table_with_needs(
@@ -1137,7 +1154,9 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
         &shortcuts,
+        declared.claims,
         o.identity,
+        o.display_name,
     )?;
     // the boot planner captures the table of every package up to that size: a module with a larger table would not load
     if table.len() > dkheader::table::BOOT_TABLE_MAX {
@@ -1466,6 +1485,7 @@ pub(crate) mod tests {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
     fn rel(section: &str, offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {
@@ -1524,6 +1544,7 @@ pub(crate) mod tests {
         Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1706,6 +1727,7 @@ pub(crate) mod tests {
         let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
         let o = Options {
             identity: Some(id),
+            display_name: None,
             version: 0x0001_0203,
             ..opts()
         };

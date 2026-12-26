@@ -246,6 +246,7 @@ mod tests {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
     fn rel(section: &str, offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {

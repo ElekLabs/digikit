@@ -49,7 +49,10 @@ async function run(ids: string[]) {
 test('only the ticked source modules are compiled; the rest of the library is left as listed', async () => {
   const { library, failed, read, events } = await run(['em/a', 'em/built']);
   assert.deepEqual(read, ['em/a.dkm']);
-  assert.deepEqual(events, [{ event: 'build', id: 'em/a' }]);
+  assert.deepEqual(events, [
+    { event: 'build', id: 'em/a' },
+    { event: 'built', id: 'em/a', done: 1, total: 1 },
+  ]);
   assert.deepEqual(failed, []);
   const byId = new Map(library.map((m) => [m.id, m]));
   assert.ok(byId.get('em/a')!.bytes.length > 0 && !byId.get('em/a')!.uncompiled, 'the ticked one has its .dkm');
@@ -63,7 +66,9 @@ test('a module that does not compile is told with its log and left out, and the 
   assert.deepEqual(events, [
     { event: 'build', id: 'em/b' },
     { event: 'build', id: 'em/bad' },
-    { event: 'compile-failed', id: 'em/bad', log: 'x.c:1: error: bad' },
+    // the one that fails ends first: the other one still reads its .dkm header
+    { event: 'compile-failed', id: 'em/bad', log: 'x.c:1: error: bad', done: 1, total: 2 },
+    { event: 'built', id: 'em/b', done: 2, total: 2 },
   ]);
   assert.ok(library.find((m) => m.id === 'em/b')!.bytes.length > 0);
   assert.ok(library.find((m) => m.id === 'em/bad')!.uncompiled);
@@ -82,6 +87,60 @@ test('an error that is not a compile error is thrown', async () => {
       () => {},
     ),
     /the worker died/,
+  );
+});
+
+/** A compile of both modules whose reads the test ends by hand; a read fails when its signal aborts. */
+function held(signal?: AbortSignal) {
+  const reads = new Map<string, { end(): void; fail(e: Error): void }>();
+  const events: TransferEvent[] = [];
+  const out = compileTicked(
+    [uncompiledModule(source('em/a')), uncompiledModule(source('em/b'))],
+    files,
+    ['em/a', 'em/b'],
+    (path, stop) =>
+      new Promise((resolve, reject) => {
+        stop.addEventListener('abort', () => reject(stop.reason), { once: true });
+        reads.set(path, { end: () => resolve(dkm(path.replace('.dkm', ''))), fail: reject });
+      }),
+    headers,
+    () => null,
+    (e) => events.push(e),
+    signal,
+  );
+  return { out, reads, events };
+}
+
+test('all compiles are asked at once; the listed order is kept when they end in reverse', async () => {
+  const { out, reads, events } = held();
+  assert.equal(reads.size, 2);
+  reads.get('em/b.dkm')!.end();
+  reads.get('em/a.dkm')!.end();
+  assert.deepEqual(
+    (await out).library.map((m) => m.id),
+    ['em/a', 'em/b'],
+  );
+  assert.deepEqual(
+    events.filter((e) => e.event === 'built').map((e) => [e.id, e.done, e.total]),
+    [
+      ['em/b', 1, 2],
+      ['em/a', 2, 2],
+    ],
+  );
+});
+
+test('an abort, and an error of one compile, end the others and are thrown', async () => {
+  const stop = new AbortController();
+  const stopped = held(stop.signal);
+  stop.abort(new Error('stopped'));
+  await assert.rejects(stopped.out, /stopped/);
+
+  const broken = held();
+  broken.reads.get('em/a.dkm')!.fail(new Error('the worker died'));
+  await assert.rejects(broken.out, /the worker died/);
+  assert.equal(
+    broken.events.some((e) => e.event === 'built'),
+    false,
   );
 });
 

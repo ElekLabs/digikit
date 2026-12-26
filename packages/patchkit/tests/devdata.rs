@@ -466,23 +466,16 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
                 "{file}"
             );
         }
-        // the values and the mark are indices of the array that no stock parameter uses; the u32 behind the array
+        // the values are indices of the array that no stock parameter uses; the u32 behind the array
         assert_eq!(
             t["fx"]["tail_off"].as_integer(),
             Some(2 * array_hw),
             "{file}"
         );
-        let mark = t["fx"]["mark_index"].as_integer().unwrap();
-        assert!(mark < array_hw, "{file}");
         assert!(
             idx.iter().all(|i| i.as_integer().unwrap() < array_hw),
             "{file}"
         );
-        // persistence: the kit's spare storage halfwords hold the values and one ID for each row (finding 61), inside the 0xa0-byte record, after its 46 used halfwords and before its u32 at 0x98
-        let off = t["fx"]["store_off"].as_integer().unwrap() as usize;
-        let hw = t["fx"]["store_halfwords"].as_integer().unwrap() as usize;
-        assert!(idx.len() + idx.len() / 8 <= hw, "{file}");
-        assert!(off >= 4 + 2 * 46 && off + 2 * hw <= 0x98, "{file}");
     }
 }
 

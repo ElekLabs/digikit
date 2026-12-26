@@ -1,7 +1,7 @@
 //! The commit (`Records::commit`) of the collection.
 use super::*;
-use crate::type_numbers;
-use crate::voices::dsp;
+use crate::type_numbers::TypeNumbers;
+use crate::voices::Voices;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -14,9 +14,10 @@ impl Builder {
         &mut self,
         core: &C,
         reg: &dkrt_svc_rows::rows_info::RegState,
+        numbers: &TypeNumbers,
         rec: usize,
         c: &ModuleCommitCtx,
-        declared: &mut crate::voices::voice_ranges::VoiceRanges,
+        voices: &mut Voices,
     ) -> i32 {
         let b = &self.build;
         if !b.gate.is_open_for(rec) {
@@ -39,7 +40,7 @@ impl Builder {
         }
         let p = Profile::read(inf);
         let mut plan = Plan::new();
-        let voice = voices(core, rec, b, c.keys);
+        let voice = machines_with_rows(core, numbers, voices, rec, b, c.keys);
         let sink = &mut *c.sink;
         if c.phase == commit_phase::PREPARE {
             let r = check_commit(b, &p, c.keys, &free_rows(core, reg, inf));
@@ -79,9 +80,9 @@ impl Builder {
         while m < b.nm {
             let key = machine_key(keys_of(c), &b.machines[m]);
             // the peer-CPU voice host clamps by word with these when its voice is installed
-            declared.set(key, voice_word_ranges(b, &p, &plan, m));
-            let t = type_numbers::resolve(core, key);
-            if let Some(row) = dsp::voice_row(core, rec, t) {
+            voices.set_ranges(key, voice_word_ranges(b, &p, &plan, m));
+            let t = numbers.resolve(core, key);
+            if let Some(row) = voices.row_of(rec, t) {
                 let (rng, latched) = voice_declared(b, &p, &plan, m);
                 if latched != 0 {
                     core.log(
@@ -90,7 +91,7 @@ impl Builder {
                         [core.boot_index(), m as u32, latched, 0, 0],
                     );
                 }
-                let r = dsp::set_declared(core, row, rng, latched);
+                let r = voices.set_declared(row, rng, latched);
                 if r != OK {
                     return r;
                 }

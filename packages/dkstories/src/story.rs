@@ -25,12 +25,13 @@ pub struct CGallery {
 
 extern "C" {
     fn dk_story_list(count: *mut u32) -> *const CStory;
+    fn dk_story_undrawn(n: u32) -> *const std::ffi::c_char;
     fn dk_story_run(draw: extern "C" fn(*const CCanvas), page: *const c_void, cut: *mut CClipCount);
     fn dk_gallery_list(width: u32, height: u32, count: *mut u32) -> *const CGallery;
     fn dk_gallery_run(story: *const CGallery, page: *const c_void, cut: *mut CClipCount);
 }
 
-/// How a story is drawn: a story of the tables (index.c), or a page of the Contexts gallery (host/contexts.c).
+/// How a story is drawn: a story of the tables (the index that build.rs writes), or a page of the Contexts gallery (host/contexts.c).
 #[derive(Clone, Copy)]
 pub enum Draw {
     Table(extern "C" fn(*const CCanvas)),
@@ -60,6 +61,8 @@ pub struct Story {
     pub desc: String,
     /// Drawn on the whole screen (the device's `[screen]` size) and not on the machine page canvas (`dk_story.screen`).
     pub screen: bool,
+    /// Declares that it cuts a text on purpose (`DK_STORY_CUTS_TEXT`).
+    pub cuts_text: bool,
 }
 
 impl Story {
@@ -69,10 +72,19 @@ impl Story {
     }
 }
 
+/// The screen files whose draw has not run since the start (build.rs `drawn_screens`). Read it after every story is rendered.
+pub fn undrawn_screens() -> Vec<String> {
+    (0..)
+        .map(|n| unsafe { dk_story_undrawn(n) })
+        .take_while(|p| !p.is_null())
+        .map(|p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+        .collect()
+}
+
 /// The stories of the tables and the pages of the Contexts gallery for a `width` x `height` screen.
 pub fn stories(width: u32, height: u32) -> Vec<Story> {
     let mut count = 0u32;
-    // SAFETY: the table of sdk/stories/index.c: `count` entries, static
+    // SAFETY: the table of the generated index: `count` entries, static
     let list = unsafe { std::slice::from_raw_parts(dk_story_list(&mut count), count as usize) };
     list.iter()
         .map(|s| Story {
@@ -91,7 +103,8 @@ pub fn stories(width: u32, height: u32) -> Vec<Story> {
             desc: unsafe { CStr::from_ptr(s.desc) }
                 .to_string_lossy()
                 .into_owned(),
-            screen: s.canvas != 0,
+            screen: s.canvas & 1 != 0,
+            cuts_text: s.canvas & 2 != 0,
         })
         .chain(gallery(width, height))
         .collect()
@@ -116,6 +129,7 @@ fn gallery(width: u32, height: u32) -> Vec<Story> {
                 .to_string_lossy()
                 .into_owned(),
             screen: false,
+            cuts_text: false,
         })
         .collect()
 }

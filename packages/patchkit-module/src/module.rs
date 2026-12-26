@@ -227,7 +227,7 @@ impl Manifest {
         }
         if self.shortcut_old.is_some() {
             return Err(err!(
-                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_key_bindings` (<dk/platform/actions.h>, <dk/platform/key_bindings.h>)"
+                "[[shortcut]] is no longer read: declare actions and default keys as the const tables `dk_module_actions` and `dk_module_bindings` (<dk/platform/actions.h>, <dk/platform/bindings.h>)"
             ));
         }
         Ok(())
@@ -340,6 +340,14 @@ impl Manifest {
 
     /// What a `role = "service"` module provides (`None` for any other role). SDK services keep their generated exports.
     pub fn provided_service(&self) -> Result<Option<crate::dkm::Provided>> {
+        self.provided_service_for(None)
+    }
+
+    /// [`Manifest::provided_service`] as packed for `device`, whose numbers the `device:` limits of the pools take.
+    pub fn provided_service_for(
+        &self,
+        device: Option<&str>,
+    ) -> Result<Option<crate::dkm::Provided>> {
         let id = &self.module.id;
         if self.module.role != Some(ModuleRole::Service) {
             if self.module.service.is_some()
@@ -550,7 +558,7 @@ impl Manifest {
                 dkheader::SLOTS_MAX
             ));
         }
-        let pools = crate::service_pools::lower(service, &self.service)?;
+        let pools = crate::service_pools::lower(service, &self.service, device)?;
         Ok(Some(crate::dkm::Provided {
             service: service.clone(),
             callback_order: self.module.callback_order,
@@ -573,8 +581,14 @@ impl Manifest {
 }
 
 /// The module's provided service for `pack` (see [`Manifest::provided_service`]).
-pub fn service_of(m: &Module) -> Result<Option<crate::dkm::Provided>> {
-    m.manifest.provided_service()
+pub fn service_of(m: &Module, device: Option<&str>) -> Result<Option<crate::dkm::Provided>> {
+    if device.is_none() && crate::service_pools::needs_device(&m.manifest.service) {
+        return Err(err!(
+            "{}: a pool takes its limit from the device (`device:<key>`): pack with --device",
+            m.manifest.module.id
+        ));
+    }
+    m.manifest.provided_service_for(device)
 }
 
 /// An entry of `[[export]]`: the name of an exported function.

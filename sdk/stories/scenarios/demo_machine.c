@@ -81,21 +81,23 @@ static void page_2_max(const dk_canvas *c)
 /* The key script: "turn encoder A three steps, turn encoder B one step, tap the page key SRC". It is played through the real behaviours of the parameter page (a CellPage with SRC as its page key,
    dkcontrols, the script format of script.h) at the story's block clock; the steps are the panel's own events, which the device test sends (tests/zero/demo-machine.device.test.ts). The page
    reports what it changed and the taps of its key, and the module (the page code of the fixture, src/module.c) keeps them as its selected cell and its page. */
-enum { SCENARIO_STEPS = 4, SCENARIO_CELLS = 6 };
+enum { SCENARIO_STEPS = 6, SCENARIO_CELLS = 6 };
 static const dk_story_step script_steps[SCENARIO_STEPS] = {
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 3, 0}, 0},
-    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 1, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 0, 0, 18, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 8, 0}, 0},
+    {DK_STEP_EVENT, {DK_INPUT_ENCODER, 1, 0, 6, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_PRESS, 0, 0}, 0},
     {DK_STEP_EVENT, {DK_INPUT_KEY, DK_KEY_SRC, DK_STORY_RELEASE, 0, 0}, 0}};
 
-/* the page one: the cells of the first page as the table declares them, on the digikit detent feel */
+/* the page one: the cells of the first page as the table declares them, on the stepped feel (a resting knob swallows its first event, then 6 counts are a step) */
 static void scenario_script(dk_story_script *script, dk_cell cells[SCENARIO_CELLS])
 {
     demo_view defaults;
     demo_view_defaults(&defaults);
     for (uint32_t i = 0; i < SCENARIO_CELLS; i++) {
         dk_cell cell = {0, demo_params[i].min, demo_params[i].max, defaults.value[i],
-                        DK_FEEL_DETENT};
+                        DK_FEEL_STEPPED};
         cells[i] = cell;
     }
     script->component = DK_SCRIPT_CELLS;
@@ -127,15 +129,15 @@ static void scenario_1(const dk_canvas *c)
 }
 static void scenario_2(const dk_canvas *c)
 {
-    frame(c, 1);
+    frame(c, 2);
 }
 static void scenario_3(const dk_canvas *c)
 {
-    frame(c, 2);
+    frame(c, 4);
 }
 static void scenario_4(const dk_canvas *c)
 {
-    frame(c, 4);
+    frame(c, 6);
 }
 
 static const dk_story demo_machine_stories[] = {

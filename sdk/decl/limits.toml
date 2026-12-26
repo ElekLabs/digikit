@@ -12,7 +12,8 @@ machine_rows = 8    # run-time machine types core/rows reserves (tied to its man
 stage_bytes = 131072  # the runtime's staging buffer: the largest .dkm file (patchkit refuses a larger one)
 machine_types = 64  # machine types the machines service lists (the stock types and the registry's rows): MAX_MACHINE_TYPES; an array size, no device limit
 machine_pages = 16  # pages one module declares for its machines: MAX_MACHINE_PAGES; an array size, no device limit
-shortcut_bindings = 16  # key bindings of all modules together in the shortcuts service: MAX_SHORTCUT_BINDINGS; an array size, no device limit
+shortcut_bindings = 16  # default key bindings of all loaded modules together: MAX_SHORTCUT_BINDINGS; the loader refuses the module past it, and the shortcuts service's table holds this many; no device limit
+shortcut_actions = 32   # actions of all loaded modules together: MAX_SHORTCUT_ACTIONS; the loader refuses the module past it, and the shortcuts list and page hold this many; no device limit
 lfo_waves = 32      # LFO wave numbers the lfo service holds shapes for: the array size of its store and its graphs; the device's [limits] lfo_waves (the table's capacity) is at most this
 
 [limits.format]     # format limits of the `.dkm` loader (packages/dkheader, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
@@ -29,7 +30,7 @@ dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick of
 # 8 RESOURCES (24 bytes: name hash, limit, limit_src, aggregate, scale_src, limit kind, scale, draws-from owner and name), 9 PROVIDES (service name hash, version: the services the module
 # provides), 10 BIND (site hash, address, stock length, trampoline offset, then the stock bytes padded to 4, at most 64: the firmware sites a service binds), 11 FW (the firmware identity),
 # 12 FWNAMES (hash, address, exit number, kind, flags), 13 SITES (hook hash, address, displaced length, kind, flags, check value; a `patch` site has the length of its bytes, 1, 2 or 4, and the check
-# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters), 21 IDENTITY (20 bytes, one item: u8 type, u8 category, u16 0, `module_author_bytes` bytes of author: what a content module is, from `[module]` of its `module.toml`). Which tags a file may carry is the role rule of the loader, not a version.
+# value of those stock bytes), 14 CALLBACK_ORDER, 15 SERVICE_IMPORTS, 16 PAYLOADS, 17 LABELS (pool name hash, 4 ASCII characters), 21 IDENTITY (20 bytes, one item: u8 type, u8 category, u16 0, `module_author_bytes` bytes of author: what a content module is, from `[module]` of its `module.toml`), 22 NAME (`module_display_name_bytes` bytes, one item: the `[module] name` the menu shows). Which tags a file may carry is the role rule of the loader, not a version.
 # A HOOKS item whose entry is `HOOK_ENTRY_PATCH` (the 23 offset bits all set) is a patch: its site is a `patch` SITES item and the service gives the bytes in `init` (`dk_service_declare_patch`).
 # A module that needs and keeps nothing has the 8-byte head. A file with no table, or another magic, is the format of runtime 0.7: E_CONTRACT.
 dsp_header = 64     # 0x40: the header of the DSP section
@@ -58,9 +59,10 @@ collect_bytes = 1650  # `size_of::<Collect>()` of the runtime's collect.rs on th
 record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/records/module_record.rs on the ColdFire: the record at the tail of a module's arena block, the 192 bytes of the resident core's `ModuleEntry` first (the runtime checks it at compile time; the host's pointers are wider)
 record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
+module_display_name_bytes = 20  # bytes of the `NAME` entry (tag 22): the module's `[module] name`, 1 to 19 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 
-[limits.module_shortcuts]  # the module's const tables of actions and default key bindings (sdk/include/dk/platform/actions.h and key_bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
+[limits.module_shortcuts]  # the module's const tables of actions and default bindings (sdk/include/dk/platform/actions.h and bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
                            # generated into the SDK crate (`dkrt_sdk::shortcuts`) and <dk/shared/limits.h> (`DK_NAME`). The tables are exports of the content module: the shortcuts service reads
                            # them from the loaded module, and they are no header items. `patchkit pack` reads them from the image by these offsets and the headers `_Static_assert`
                            # the same numbers against the structs, so a field cannot move on one side only. ColdFire sizes (4-byte pointers).
@@ -69,23 +71,28 @@ action_def_bytes_v1 = 40  # the size of the version 1 entry (before `scope`): th
 action_def_id = 4       # `offsetof(dk_action_def, id)`
 action_def_label = 8    # `offsetof(dk_action_def, label)`
 action_def_kind = 12    # `offsetof(dk_action_def, kind)`
-action_def_min = 16     # `offsetof(dk_action_def, min)`
-action_def_max = 20     # `offsetof(dk_action_def, max)`
+action_def_reserved_a = 16  # `offsetof(dk_action_def, reserved_a)`: was `min` of a value action; 0
+action_def_reserved_b = 20  # `offsetof(dk_action_def, reserved_b)`: was `max`; 0
 action_def_on = 24      # `offsetof(dk_action_def, on)`
 action_def_off = 28     # `offsetof(dk_action_def, off)`
-action_def_set = 32     # `offsetof(dk_action_def, set)`
+action_def_reserved_c = 32  # `offsetof(dk_action_def, reserved_c)`: was `set`; NULL
 action_def_arg = 36     # `offsetof(dk_action_def, arg)`
 action_def_scope = 40   # `offsetof(dk_action_def, scope)`: appended after version 1; the `id` of a page of the module, null for a global action
-key_binding_def_bytes = 12   # `sizeof(dk_key_binding_def)`: the entry of `dk_module_key_bindings` and its stride
-key_binding_def_action = 4   # `offsetof(dk_key_binding_def, action)`
-key_binding_def_hold = 8     # `offsetof(dk_key_binding_def, hold)`
-key_binding_def_press = 10   # `offsetof(dk_key_binding_def, press)`
+binding_def_bytes = 16       # `sizeof(dk_binding_def)`: the entry of `dk_module_bindings` and its stride
+binding_def_target = 4       # `offsetof(dk_binding_def, target)`: the `id` of an action of the module
+binding_def_source = 8       # `offsetof(dk_binding_def, source)`: one of the `binding_source_*` kinds below
+binding_def_key_hold = 12    # `offsetof(dk_binding_def, code.key.hold)`: a logical key, 0 for no hold (u16)
+binding_def_key_press = 14   # `offsetof(dk_binding_def, code.key.press)`: a logical key or a key group (u16)
+binding_def_number = 12      # `offsetof(dk_binding_def, code.midi.number)`: the CC, NRPN or note number (u16)
 # Per-module limits of those tables, refused at PACK (`patchkit pack`).
 module_actions = 16       # actions of one module: what a Transfer list and the manager can show for one module (the mantra page, its toggle and its generator values fit well within it)
-module_key_bindings = 8   # default key bindings of one module: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings`
+module_bindings = 8       # default bindings of one module, whatever their source: mantra needs page, toggle and bake (3), so 8 leaves room for a module of several pages; all modules together hold `shortcut_bindings` for keys
 action_label_bytes = 24   # bytes of an action's label field: 1 to 23 characters and the NUL
 action_kind_trigger = 1   # an action that fires (`on`, `off`): DK_ACTION_TRIGGER
-action_kind_value = 2     # an action that takes a value in a range (`set`): DK_ACTION_VALUE
+binding_source_key = 1    # a binding whose source is a key chord: DK_SOURCE_KEY
+binding_source_cc = 2     # a MIDI control change: DK_SOURCE_CC
+binding_source_nrpn = 3   # a MIDI NRPN number: DK_SOURCE_NRPN
+binding_source_note = 4   # a MIDI note: DK_SOURCE_NOTE
 
 
 # The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of

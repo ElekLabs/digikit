@@ -6,9 +6,9 @@
 == boot with a damaged module and a damaged service
 loaded modules 1
 installer calls
-  flush freed:blk2+0 200
-  flush freed:blk2+0 200
-  flush freed:blk2+4 196
+  flush freed:blk2+0 214
+  flush freed:blk2+0 214
+  flush freed:blk2+4 210
   flush freed:blk5+0 41676
   flush freed:blk5+0 41676
   mask

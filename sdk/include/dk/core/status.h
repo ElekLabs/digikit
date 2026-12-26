@@ -52,7 +52,7 @@ enum {
     DK_E_BOOT_ONLY = -45, /**< the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load) */
     DK_E_RANGE = -46, /**< a value is out of range, for example a card write outside the store, a track or a sink channel */
     DK_E_CARD_RO = -47, /**< the card's store area is not ours and not blank */
-    DK_E_CONTRACT = -48, /**< an argument is wrong, or the module needs another runtime version than this one */
+    DK_E_CONTRACT = -48, /**< an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
     DK_E_TABLE = -49, /**< the runtime's tables failed their check */
     DK_E_MISSING = -73, /**< the service is not in the image (the module that provides it is not loaded) */
     DK_E_DECL_FULL = -74, /**< init made more builder calls than the record limit allows */
@@ -72,7 +72,7 @@ enum {
     DK_E_PTR_RANGE = -93, /**< a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
     DK_E_CLAIMED = -94, /**< the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
     DK_E_PEER_NOT_READY = -95, /**< peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
-    DK_E_NO_EXECUTOR = -96, /**< a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker). DK_E_SET_NO_PROJECT has the same number */
+    DK_E_NO_EXECUTOR = -96, /**< a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
 };
 
 /** Replies of the upload commands. */
@@ -103,8 +103,8 @@ enum {
     DK_E_MODULE_UI_SCOPE = -89, /**< project settings are active; change this setting on the device */
     DK_E_MODULE_UI_METHOD = -90, /**< the module has no query with this method number */
     DK_E_MODULE_UI_TOO_BIG = -91, /**< the query reply does not fit the reply budget */
-    DK_E_SET_NO_PROJECT = -96, /**< a project setting was written with no project to hold it; the value was not saved on the device either. DK_E_NO_EXECUTOR has the same number */
     DK_E_SET_SCOPE = -97, /**< the settings scope is not 1 (project) or 2 (device), or the owner has no such scope */
+    DK_E_SET_NO_PROJECT = -98, /**< a project setting was written with no project to hold it; the value was not saved on the device either */
 };
 
 #endif /* DK_CORE_STATUS_H */

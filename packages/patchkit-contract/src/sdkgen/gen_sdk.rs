@@ -63,6 +63,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             knob_box(sdk),
         ),
         file(
+            "ui",
+            "focus",
+            "The numbers of `dk_focus` (`[focus]`): the names of <dk/ui/gen/focus_consts.h> without `DK_`.",
+            focus(sdk),
+        ),
+        file(
             "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
@@ -71,7 +77,7 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         file(
             "shortcuts",
             "shortcuts",
-            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.",
+            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_binding_def`, the limits of one module, the action kinds and the binding sources.",
             shortcuts(sdk),
         ),
         file(
@@ -94,6 +100,7 @@ fn barrel() -> String {
     let mut s = format!("// {HEADER}\n\n");
     for (vis, name, surface, file) in [
         ("pub ", "api", SHARED, "api"),
+        ("pub ", "focus", "ui", "focus"),
         ("pub ", "keys", SHARED, "keys"),
         ("pub ", "knob_box", "ui", "knob_box"),
         ("pub ", "limits", SHARED, "limits"),
@@ -168,6 +175,7 @@ fn limits(sdk: &Sdk) -> String {
         ("MACHINE_TYPES", m.machine_types),
         ("MACHINE_PAGES", m.machine_pages),
         ("SHORTCUT_BINDINGS", m.shortcut_bindings),
+        ("SHORTCUT_ACTIONS", m.shortcut_actions),
         ("LFO_WAVES", m.lfo_waves),
         ("MACHINE_ROWS", m.machine_rows),
         ("PARAM_ROWS", m.param_rows),
@@ -245,6 +253,22 @@ fn knob_box(sdk: &Sdk) -> String {
     s
 }
 
+/// The numbers of `dk_focus` (`[focus]`): `u32`, and `i32` for one below 0.
+fn focus(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    let f = &sdk.focus;
+    for c in f.consts.iter().chain(&f.kinds).chain(&f.actions) {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("a [focus] name starts with DK_");
+        let ty = if c.value < 0 { "i32" } else { "u32" };
+        let _ = writeln!(s, "/// {}", c.doc);
+        let _ = writeln!(s, "pub const {name}: {ty} = {};", c.value);
+    }
+    s
+}
+
 /// The sample pool layout (`[sample]`): word offsets of `dk_sample_pool_entry` and of one control set.
 fn sample_pool(sdk: &Sdk) -> String {
     let m = &sdk.sample;
@@ -296,7 +320,11 @@ fn shortcuts(sdk: &Sdk) -> String {
     let mut s = String::new();
     for (n, v) in shortcut_limits(sdk)
         .into_iter()
-        .filter(|(n, _)| *n != "ACTION_LABEL_BYTES" && !n.starts_with("ACTION_KIND_"))
+        .filter(|(n, _)| {
+            *n != "ACTION_LABEL_BYTES"
+                && !n.starts_with("ACTION_KIND_")
+                && !n.starts_with("BINDING_SOURCE_")
+        })
     {
         let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
@@ -309,9 +337,14 @@ fn shortcuts(sdk: &Sdk) -> String {
         "pub const ACTION_LABEL_BYTES: usize = {};",
         m.action_label_bytes
     );
-    s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
+    s.push_str("/// What an action does: it fires (`on`, `off`). A value goes through a parameter (docs/plans/extensible-architecture.md 4.4).\npub mod action_kind {\n");
     let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
-    let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);
+    s.push_str("}\n");
+    s.push_str("/// What a binding's source is: the one kind byte of `dk_binding_def`; the four bytes of the source mean what the kind says.\npub mod binding_source {\n");
+    let _ = writeln!(s, "    pub const KEY: u8 = {};", m.binding_source_key);
+    let _ = writeln!(s, "    pub const CC: u8 = {};", m.binding_source_cc);
+    let _ = writeln!(s, "    pub const NRPN: u8 = {};", m.binding_source_nrpn);
+    let _ = writeln!(s, "    pub const NOTE: u8 = {};", m.binding_source_note);
     s.push_str("}\n");
     s
 }

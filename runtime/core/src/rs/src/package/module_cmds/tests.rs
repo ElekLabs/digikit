@@ -89,7 +89,7 @@ mod sections {
 
 /// The machines service itself (the crate of the packed file, over the table that `machines_row` builds), through the encoder: a module that owns a voice row has the machines
 /// section of five words, one that owns nothing has none. The host runs no ColdFire code and loads no DSP, so no module registers a machine or a voice row here (the assembly tests
-/// cannot show it): the voice row mask is set as a DSP load would.
+/// cannot show it): the voice row is claimed as a DSP load claims it, and released as its unload does.
 #[test]
 fn the_machines_service_gives_a_section_to_a_module_with_a_voice_row_and_none_to_one_without() {
     use crate::package::fixture_provider::table;
@@ -104,7 +104,9 @@ fn the_machines_service_gives_a_section_to_a_module_with_a_voice_row_and_none_to
         ])
     };
     unsafe {
-        crate::package::handlers::test_seams::set_voice_rows(0, Some(0b1));
+        use crate::package::handlers::machines_fixture::{claim_voice_rows, release_voice_rows};
+        crate::package::handlers::machines_fixture::reset_rows();
+        claim_voice_rows(0, 1, 0);
         let sections = |owner: u8| {
             let mut buf = [0u8; 128];
             let n = put_sections(&t, owner, &mut buf).unwrap();
@@ -127,7 +129,12 @@ fn the_machines_service_gives_a_section_to_a_module_with_a_voice_row_and_none_to
             "the first is the voice rows of the module"
         );
         assert_eq!(sections(2), [0], "a module with nothing has no section");
-        crate::package::handlers::test_seams::set_voice_rows(0, None);
+        release_voice_rows(0);
+        assert_eq!(
+            sections(1),
+            [0],
+            "a module whose rows are released has none"
+        );
     }
 }
 

@@ -134,7 +134,7 @@ def test_golden_file_covers_every_expected_frame_of_the_checked_images():
     for image in ("dt2-1.16",):
         for name, expect in ps.EXPECT.items():
             if name.startswith("digikit_"):
-                continue  # scripts for a patched image: pinned in tests/golden/digikit_menu_frames.json
+                continue  # scripts for a patched image, with no pinned frames here
             for frame in expect.get("frames", []):
                 key = "%s/%s/%s" % (image, name, frame)
                 assert key in golden, key

@@ -30,7 +30,19 @@ const SHOTS = [
   {
     file: 'apps/web/public/images/device-digikit.png',
     alt: 'The DIGIKIT menu on the device',
-    caption: 'About, health, memory, modules',
+    caption: 'About, health, memory, modules, shortcuts',
+    kind: 'device',
+  },
+  {
+    file: 'apps/web/public/images/device-about.png',
+    alt: 'The ABOUT page on the device, with the digikit logo',
+    caption: 'Versions and the last boot',
+    kind: 'device',
+  },
+  {
+    file: 'apps/web/public/images/device-memory.png',
+    alt: 'The MEMORY page on the device',
+    caption: 'How full each pool is',
     kind: 'device',
   },
   {
@@ -165,9 +177,11 @@ async function main() {
 
   const cell = (s) =>
     `    <td align="center" valign="top"><a href="${s.file}"><img src="${s.thumb}" alt="${s.alt}" width="${s.kind === 'device' ? 256 : 280}"></a><br><sub>${s.caption}</sub></td>`;
-  const table = (list) => `<table>\n  <tr>\n${list.map(cell).join('\n')}\n  </tr>\n</table>`;
-  const tables = [];
-  for (let i = 0; i < SHOTS.length; i += 2) tables.push(table(SHOTS.slice(i, i + 2)));
+  const row = (list) => `  <tr>\n${list.map(cell).join('\n')}\n  </tr>`;
+  const pairs = (list) => Array.from({ length: Math.ceil(list.length / 2) }, (_, i) => list.slice(i * 2, i * 2 + 2));
+  const table = (rows) => `<table>\n${rows.map(row).join('\n')}\n</table>`;
+  // the device screens are one table, two across; each pair of workbench screens is a table of its own
+  const tables = [table(pairs(SHOTS.filter((s) => s.kind === 'device'))), ...pairs(scenes).map((p) => table([p]))];
 
   const readme = abs('README.md');
   const text = fs.readFileSync(readme, 'utf8');

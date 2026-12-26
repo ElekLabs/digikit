@@ -182,6 +182,13 @@ struct FakeJob {
     ended: Option<i32>,
 }
 
+/// What [`FakeCore::journal_start`] records.
+struct Journal {
+    lines: Vec<String>,
+    /// The words of the link's wire listed already.
+    wire_seen: usize,
+}
+
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
@@ -193,6 +200,8 @@ pub struct FakeCore {
     /// The firmware words written so far, by address.
     pub mem: mem_rows::Memory,
     pub calls: RefCell<Vec<ServiceCall>>,
+    /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
+    journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
@@ -259,10 +268,22 @@ pub struct FakeCore {
     generations: RefCell<Vec<u16>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
+    /// What `CoreApi::bindings_revision`, `bindings`, `actions`, `action` and `fire` serve: set with `set_bindings` and `set_actions`, read back with `fired`.
+    binding_list: RefCell<FakeBindings>,
     jobs: RefCell<Vec<FakeJob>>,
     next_job: Cell<u32>,
     dsp: *mut DspState,
     tables: RefCell<ServiceTables<'static, MemRows, FakeClock>>,
+}
+
+/// The directory and the binding list as a service's host test scripts them.
+#[derive(Default)]
+struct FakeBindings {
+    revision: u32,
+    rows: Vec<(u8, dkrt_abi::binding::BindingRow)>,
+    refusal: Option<i32>,
+    actions: Vec<dkrt_abi::binding::ActionRow>,
+    fired: Vec<(dkrt_abi::binding::TargetId, u32, bool)>,
 }
 
 /// At least the words of `rows_info` a reader can look at (`dkrt_svc_rows::rows_info::w::WORDS` is 120).
@@ -461,6 +482,7 @@ impl FakeCore {
             addresses,
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
+            journal: RefCell::new(None),
             source: Cell::new(0),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -497,6 +519,7 @@ impl FakeCore {
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
+            binding_list: RefCell::new(FakeBindings::default()),
             jobs: RefCell::new(Vec::new()),
             next_job: Cell::new(0),
             dsp,
@@ -507,6 +530,29 @@ impl FakeCore {
             )),
         }
     }
+    /// The bindings `CoreApi::bindings` serves, each with the source kind it is read by, and the revision `bindings_revision` answers. A `refusal` makes `bindings` fail with it.
+    pub fn set_bindings(
+        &self,
+        revision: u32,
+        rows: &[(u8, dkrt_abi::binding::BindingRow)],
+        refusal: Option<i32>,
+    ) {
+        let mut b = self.binding_list.borrow_mut();
+        b.revision = revision;
+        b.rows = rows.to_vec();
+        b.refusal = refusal;
+    }
+
+    /// The actions of the loaded modules, in load order, as `CoreApi::actions` and `action` serve them and `fire` runs them: a target not listed is gone. Replaces the actions so far.
+    pub fn set_actions(&self, rows: &[dkrt_abi::binding::ActionRow]) {
+        self.binding_list.borrow_mut().actions = rows.to_vec();
+    }
+
+    /// What `CoreApi::fire` ran, in order: the target, the index and whether it was a press.
+    pub fn fired(&self) -> Vec<(dkrt_abi::binding::TargetId, u32, bool)> {
+        self.binding_list.borrow().fired.clone()
+    }
+
     /// The image has these platform tables over `FakeRows` whose vacant byte is `vacant` (`CoreApi::table*`); the row state blocks are leaked. Replaces the tables so far.
     pub fn set_tables(&self, descs: &[TableDesc], vacant: u8) {
         let bound = descs.iter().map(|d| {
@@ -611,7 +657,53 @@ impl FakeCore {
         self.jobs.borrow().len()
     }
     fn rec(&self, c: ServiceCall) {
+        if matches!(
+            c,
+            ServiceCall::Log { .. }
+                | ServiceCall::SettingsPut(..)
+                | ServiceCall::SettingsProjectPut(..)
+                | ServiceCall::LinkForget { .. }
+        ) {
+            self.note(|| std::format!("{c:?}"));
+        }
         self.calls.borrow_mut().push(c);
+    }
+
+    /// Start a record of what reaches the DSP link, the log and the settings, in one order: each word on the wire (window, word, bytes) before the call that follows
+    /// it, each `log`, each write of a setting and each read of the settings or of the legacy state.
+    pub fn journal_start(&self) {
+        let wire_seen = self.link.borrow().t.wire.len();
+        *self.journal.borrow_mut() = Some(Journal {
+            lines: Vec::new(),
+            wire_seen,
+        });
+    }
+
+    /// The lines recorded since the last call (the words still to be listed included); empty without [`FakeCore::journal_start`].
+    pub fn journal_take(&self) -> Vec<String> {
+        self.note_wire();
+        self.journal
+            .borrow_mut()
+            .as_mut()
+            .map_or_else(Vec::new, |j| core::mem::take(&mut j.lines))
+    }
+
+    fn note_wire(&self) {
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            let link = self.link.borrow();
+            for w in &link.t.wire[j.wire_seen..] {
+                j.lines
+                    .push(std::format!("wire {} {:#x} {:02x?}", w.win, w.dst, w.bytes));
+            }
+            j.wire_seen = link.t.wire.len();
+        }
+    }
+
+    fn note(&self, line: impl FnOnce() -> String) {
+        self.note_wire();
+        if let Some(j) = self.journal.borrow_mut().as_mut() {
+            j.lines.push(line());
+        }
     }
     /// The two bytes of `v` at `a` (high byte first) into the words that hold them; one recorded call.
     fn put16(&self, a: u32, v: u32) {
@@ -712,6 +804,7 @@ fn read(value: Option<&Vec<u8>>, out: &mut [u8]) -> Result<u32, Refusal> {
 impl FakeCore {
     fn get_value(&self, owner: SettingsOwner, key: &[u8], out: &mut [u8]) -> Result<u32, Refusal> {
         let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
         if let Some(found) = self.project_entry(owner, key) {
             return read(Some(&found), out);
         }
@@ -728,6 +821,7 @@ impl FakeCore {
             return Err(Refusal::Scope);
         }
         let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
         match scope {
             Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
             Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
@@ -760,6 +854,10 @@ impl FakeCore {
                 Ok(())
             }
         }
+    }
+    /// A read of a setting in the journal, by the key the device stores.
+    fn note_read(&self, stored: &[u8]) {
+        self.note(|| std::format!("SettingsGet({stored:?})"));
     }
     fn project_entry(&self, owner: SettingsOwner, key: &[u8]) -> Option<Vec<u8>> {
         let key = filed_key(owner, key).ok()?;
@@ -910,9 +1008,11 @@ impl CoreApi for FakeCore {
         Ok(count)
     }
     fn legacy_state(&self) -> [u8; 32] {
+        self.note(|| "legacy_state".into());
         self.legacy.get()
     }
     unsafe fn legacy_state_clear(&self) -> i32 {
+        self.note(|| "legacy_state_clear".into());
         let r = self.legacy_clear_result.get();
         if r == 0 {
             self.legacy.set([0; 32]);
@@ -1119,6 +1219,70 @@ impl CoreApi for FakeCore {
             }
             None => 0,
         }
+    }
+    fn bindings_revision(&self) -> u32 {
+        self.binding_list.borrow().revision
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        let b = self.binding_list.borrow();
+        if let Some(status) = b.refusal {
+            return Err(status);
+        }
+        let rows = b
+            .rows
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .skip(from as usize);
+        let mut n = 0;
+        for (slot, (_, row)) in out.iter_mut().zip(rows) {
+            *slot = *row;
+            n += 1;
+        }
+        Ok(n)
+    }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        let b = self.binding_list.borrow();
+        let mut n = 0;
+        for (slot, row) in out.iter_mut().zip(b.actions.iter().skip(from as usize)) {
+            *slot = *row;
+            n += 1;
+        }
+        Ok(n)
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        match self
+            .binding_list
+            .borrow()
+            .actions
+            .iter()
+            .find(|a| a.target == target)
+        {
+            Some(a) => {
+                *out = dkrt_abi::binding::ActionInfo {
+                    scope: a.scope,
+                    label: a.label,
+                };
+                dkrt_sdk::OK
+            }
+            None => dkrt_sdk::E_NOT_FOUND,
+        }
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        let mut b = self.binding_list.borrow_mut();
+        if !b.actions.iter().any(|a| a.target == target) {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        b.fired.push((target, index, down));
+        dkrt_sdk::OK
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *self.dsp }

@@ -6,6 +6,7 @@ import { moduleStorePathOf } from '@digi/test-support';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { openDigikitRow } from '@digi/regression/runtime/flows/menu.ts';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { logEvents, RING_SYMBOLS } from '@digi/regression/runtime/runtime-menu.ts';
 import type { HostName } from '@digi/dk-session';
@@ -13,13 +14,13 @@ import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { packSynth } from '@digi/regression/runtime/packsynth.ts';
 
 /**
- * SETTINGS > DIGIKIT > MODULES applies a change without a restart (docs/plans/extension-model.md, E5c-2). Two code-only modules (`a`, `b`) are on the card;
- * the boot selection is `a`. The steps, each after YES on the confirm "APPLY n CHANGE(S)?" (text "NO RESTART"):
+ * SETTINGS > DIGIKIT > MODULES, the browser view, applies a change without a restart (docs/plans/extension-model.md, E5c-2). Three code-only modules (`a`, `b`, `c`) are on the card;
+ * the boot selection is `a`. First the INFO page of `a` opens and closes: its facts are gathered from the real card and loader (`info_gather`), and nothing is checked by it. Then the steps, each after YES on the
+ * confirm "APPLY n CHANGE(S)?" (text "NO RESTART"):
  * - tick `b`: the runtime loads it (LOADS says ACTIVE), the boot did not run again (the epoch and the BOOT_START events are those of the boot), the list shows `b` checked;
  * - untick `a`: the runtime unloads it (LOADS says UNLOADED), still the same boot;
- * - the transport plays, tick `a`: the dialog "A NOT APPLIED" with the text STOP PLAYBACK, then "RESTART TO APPLY?"; NO leaves the device running, `a` is not loaded;
- * - with the transport still playing, tick `c` the same way and YES on "RESTART TO APPLY?": the device restarts (the epoch rises).
- * The host cases of the batch (order, texts, refusals, the settings cache, the boot results by index) are in runtime/platform/ui/host/tests/menu.rs; the dialog texts (the confirm "APPLY 1 CHANGE?" / "NO RESTART", "NOT APPLIED" / "STOP PLAYBACK", "RESTART TO APPLY?" / "THE CHANGE IS SAVED") are asserted there (menu.rs `no_with_changes_asks_to_apply_and_runs_it_live`, `a_refused_job_shows_not_applied_and_offers_the_restart`), so this test only waits on the first line of the dialog the real runtime's result opens.
+ * - the transport plays, tick `c`: the dialog "C NOT APPLIED" with the text STOP PLAYBACK, then "RESTART TO APPLY?"; YES: the device restarts (the epoch rises).
+ * The view's keys, texts and pixels are host-tested (`runtime/platform/ui/host/tests/browser_view.rs`, `menu.rs`, the `menu-*` stories). The host cases of the batch (order, texts, refusals, the settings cache, the boot results by index) are in runtime/platform/ui/host/tests/menu.rs; the dialog texts (the confirm "APPLY 1 CHANGE?" / "NO RESTART", "NOT APPLIED" / "STOP PLAYBACK", "RESTART TO APPLY?" / "THE CHANGE IS SAVED") are asserted there (menu.rs `no_with_changes_asks_to_apply_and_runs_it_live`, `a_refused_job_shows_not_applied_and_offers_the_restart`), so this test only waits on the first line of the dialog the real runtime's result opens.
  * The menu is part of the system package: the test finds its statics through the host directory.
  * Run only with the go of the owner.
  */
@@ -70,10 +71,17 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
     const seq0 = Math.max(0, ...(await log()).map((e) => e.seq));
     expect(await state('a.dkm'), 'the boot loaded a').toBe('ACTIVE');
 
-    /** SETTINGS > DIGIKIT > MODULES, the cursor on the first row. */
+    /** A key that opens a view over the one on top. */
+    const openView = (key: string, what: string) => ui.tap(key, { until: { stack: stackChanged, what } });
+    /** SETTINGS > DIGIKIT > MODULES: the browser view, the cursor on the first row. */
     const openModules = async () => {
       await openDigikitRow(rt, 'MODULES');
-      await ui.tap('YES', { until: { state: () => peek('DK_LOAD_N'), done: (n) => n === 3, withinMs: 60_000, what: 'MODULES rows' } });
+      await openView('YES', 'the MODULES view');
+    };
+    /** A key that changes the picture: ends when the frame is another one. */
+    const tapFrame = async (key: string, what: string) => {
+      const before = await session.frameHash();
+      await ui.tap(key, { until: { state: () => session.frameHash(), done: (now: string) => now !== before, what } });
     };
     /** YES on row `row` (the cursor starts on row 0), ending when TICK is `ticked`; then NO: the question. */
     const changeRow = async (row: number, ticked: number[]) => {
@@ -84,15 +92,23 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
       await ui.tap('NO', { until: { state: popups, done: (v) => v === before + 1, what: 'APPLY n CHANGE? opened' } });
     };
 
-    // tick b: loaded live
     await openModules();
+    // INFO of the first row: RIGHT opens its actions (UNLOAD, INFO)
+    await tapFrame('RIGHT', 'the actions opened');
+    await tapFrame('DOWN', 'the cursor moved to INFO');
+    await tapFrame('YES', 'the INFO page opened');
+    await tapFrame('NO', 'NO closed the INFO page');
+    expect(await flags('TICK'), 'INFO checked nothing').toEqual([1, 0, 0]);
+    await session.expectNoFault('the INFO page of a module');
+
+    // tick b: loaded live
     await changeRow(1, [1, 1, 0]);
     await press('YES');
     await ui.wait({ state: () => state('b.dkm'), done: (s) => s === 'ACTIVE', withinMs: 60_000, what: 'b loaded' });
     expect(await epoch(), 'no new boot').toBe(epoch0);
     expect(await bootStartsAfter(seq0), 'no BOOT_START after the first').toBe(0);
 
-    // untick a: unloaded live (the list closed itself when the batch ended; the cursor is on MODULES)
+    // untick a: unloaded live (the view closed itself when the batch ended; the root's cursor is on MODULES)
     await ui.tap('YES', {
       until: {
         state: async () => [await flags('TICK'), await flags('LOADED')],
@@ -107,7 +123,7 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
     expect(await epoch(), 'no new boot').toBe(epoch0);
     expect(await bootStartsAfter(seq0), 'no BOOT_START after the first').toBe(0);
 
-    // the transport plays: tick a is refused, then the restart question; NO leaves the device running
+    // the transport plays: a tick is refused, then the restart question
     await press('NO');
     await press('NO');
     await press('NO');
@@ -120,17 +136,8 @@ cardRigs('MODULES applies live', { roots: [...RT, 'core/ui'], symbols: SYMBOLS }
       what: 'the transport plays',
     });
     await openModules();
-    await changeRow(0, [1, 1, 0]);
-    await press('YES');
-    await ui.wait({ state: dialog, done: (d) => d[0] === 'A NOT APPLIED', withinMs: 60_000, what: 'the refusal dialog' });
-    await press('YES'); // the notice, then the question
-    await ui.wait({ state: dialog, done: (d) => d[0] === 'RESTART TO APPLY?', what: 'the restart question' });
-    await press('NO');
-    expect(await state('a.dkm'), 'a stays unloaded').toBe('UNLOADED');
-    expect(await epoch(), 'no restart').toBe(epoch0);
-
-    // c, with the transport still playing: the same refusal, and YES on the question restarts the device (the list stayed open)
-    await changeRow(2, [1, 1, 1]);
+    // tick c while the transport plays: the runtime refuses, and YES on the question restarts the device (NO to it is menu.rs and ui.device.test.ts)
+    await changeRow(2, [0, 1, 1]);
     await press('YES');
     await ui.wait({ state: dialog, done: (d) => d[0] === 'C NOT APPLIED', withinMs: 60_000, what: 'the refusal dialog' });
     await press('YES');

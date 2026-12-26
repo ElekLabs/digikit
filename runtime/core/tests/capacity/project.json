@@ -11,8 +11,13 @@
     "dkrt-sdk",
     "core/services/machines",
     "core/services/fx",
+    "core/services/samples",
+    "test/sample-table",
+    "test/track-select",
+    "core/services/project",
     "dkrt-svc-machines",
-    "dkrt-svc-fx"
+    "dkrt-svc-fx",
+    "dkrt-svc-project"
   ],
   "metadata": {
     "runtimeAcceptance": [
@@ -25,12 +30,16 @@
         "modules": [
           "test/dyn-fx-gain",
           "core/services/fx",
+          "core/services/project",
           "digikit/debug",
           "digikit/probe",
           "digikit/remote",
           "test/dyn-dn2",
           "test/sine",
-          "core/services/machines"
+          "test/sample-table",
+          "test/track-select",
+          "core/services/machines",
+          "core/services/samples"
         ],
         "plusdrive": true,
         "incidental": [
@@ -49,6 +58,14 @@
           {
             "module": "core/services/machines",
             "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+          },
+          {
+            "module": "core/services/samples",
+            "reason": "loaded as the service whose pool is listed; only the row of its pool in CAPACITY is asserted"
+          },
+          {
+            "module": "test/track-select",
+            "reason": "loaded because it needs the samples service, which sample-table alone does not bring; its commands are not used here"
           }
         ]
       },
@@ -61,7 +78,8 @@
         "modules": [
           "test/commit-demo",
           "core/services/machines",
-          "core/services/fx"
+          "core/services/fx",
+          "core/services/project"
         ],
         "plusdrive": true
       }

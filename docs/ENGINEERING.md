@@ -105,7 +105,10 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | No new Python tool | `tools/lint/new-python.mjs`, part of `arch-rules`: a `.py` file added under `tools/` outside `tools/coldfire`, `tools/sharc_dev` and `tools/firmware` fails; a moved one does not ([plan](plans/typescript-tooling.md)) | 0 |
 | No `static mut` | ast-grep `no-static-mut` | 226 |
 | Generic code lives once, in the system package: no `static` function (inline or not) in a UI or sample header that has more than one statement or one that is not a `return` or an expression (a loop, a branch or a switch counts; no file is exempt, the old cases are in the baseline) | ast-grep `no-fat-inline` (`tools/lint/arch/rules`), run by the pre-commit hook on `.c` and `.h` too; the layer check `objects` fails a content module that defines a function the system package serves as an import | the cases of `no-fat-inline` in `config/arch-rules-baseline.json` |
-| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 17 |
+| A UI layer includes only the layers below it; a screen file includes no key, settings, files, focus or view header | Clang's `-fmodules-decluse` over the map of `tools/lint/ui-layers` (the `ui-layers` target, in `lint`; [design system](DESIGN-SYSTEM.md)) | 1 (an entry of `EXCEPTIONS`) |
+| A `*_screen.c` only draws: no state, no function declared by hand, no `#if` (the row above keeps it from the calls of other layers) | ast-grep `screen-draws-only` | 0 |
+| A story draws each `*_screen.c` of the menu and the modules | the story build (`packages/dkstories/build.rs`, `mise run stories:check`) | 0 |
+| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 0 |
 | No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
 | A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |
 | No fallback to a default device | ast-grep `no-default-device` | 1 |

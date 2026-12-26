@@ -27,17 +27,6 @@ impl<'a> CarryIn<'a> {
         Some(u32::from_be_bytes(self.bytes(4)?.try_into().ok()?))
     }
 
-    /// A flag and a value (see `CarryOut::opt_u32`).
-    pub(crate) fn opt_u32(&mut self) -> Option<Option<u32>> {
-        let flag = self.u8()?;
-        let v = self.u32()?;
-        match flag {
-            0 => Some(None),
-            1 => Some(Some(v)),
-            _ => None,
-        }
-    }
-
     /// A deadline written by `CarryOut::deadline`, rebased on `now`; `None` for a time left of more than `DEADLINE_MAX_MS`.
     pub(crate) fn deadline(&mut self, now: u32) -> Option<u32> {
         let left = self.u32()?;

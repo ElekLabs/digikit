@@ -46,6 +46,8 @@ into the shared git dir, so every worktree and lane runs them (by hand: `lefthoo
 - `pre-commit`: the commands CI runs, over the staged files only (`tools/nx/staged-run.mjs` routes the list). Formatters fix and re-stage (`stage_fixed`): prettier, `ruff format`, `tools/nx/rust-fmt.mjs` (rustfmt with the edition and config of the file's crate), `tools/nx/c-format.mjs --write` (clang-format, honouring `.clang-format-ignore`); `mise run fmt` runs the same fixers over the whole tree, one task per language (`fmt:js`, `fmt:py`, `fmt:rust`, `fmt:c`). Linters only check: `ruff check`, `oxlint` and the ast-grep rules judged by `tools/lint/test-contract.mjs --files` (the baseline decision of the `test-contract` target). Files a merge takes unchanged from a parent (`merge-skip.mjs`) and generated Rust (`generated-file.mjs`) are skipped. Whole-tree checks are for CI: no type check, clippy or tests; `mise run test:changed` does those.
 - No `pre-push` hook: developers never publish objects. CI builds and publishes the objects and the objects index of a commit when it merges to `main`; the sidecars are ignored build output, so a branch has none to commit or to conflict on ([objects store](LAYOUT.md#the-objects-store)). A branch that still tracks sidecars runs `tools/devtools/drop-sidecars.sh` after merging main.
 
+The UI layer check runs in `mise run lint`; alone it is `node tools/lint/ui-layers/check.mjs` (it needs `clang`). See [the design system](DESIGN-SYSTEM.md#rules-that-the-checks-enforce).
+
 ## Review DSP reports in Workbench
 
 After preparing the native rig as described in the [DSP quality guide](INSTRUMENTATION.md#report-a-modules-declarative-dsp-checks), run this from the checkout root.
@@ -569,7 +571,7 @@ mise run dk:log -- --emu card [on|off|get [--out DIR]]                   # the l
 
 ## Module loop
 
-1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx` or `tool`). Guide: docs/MODULE-AUTHORING.md.
+1. Create the module: `mise run module:new -- KIND AUTHOR/NAME [--dir DIR]` (`KIND` is `machine`, `fx`, `tool` or `lfo-shape`, the template of an LFO shape pack, which is a tool; the generator is `tools/generators/module`). It writes the template, runs `patchkit gen` and builds. Guide: docs/MODULE-AUTHORING.md.
 2. Build it: `mise run module:build -- AUTHOR/NAME [--check]` (`patchkit build`: ColdFire C, assembly and Rust, and SHARC+ with Selache as a library, all in the `patchkit` binary; an object whose sources did not change is skipped). The objects of a content module are build output in the cache `out/cache/dko/<module id>/` (not committed; `core/*` objects stay in their module); `mise run module:pack` and `dk:run` build what is stale themselves, so a module goes from source to `.dkm` in one command. `patchkit dko show FILE` prints what an object holds. `module:check` fails on a stale object.
 3. Check it with the module owner's tests: `mise run module:check -- AUTHOR/NAME [--device dt2|dn2]` (machine modules run the conformance suite, then the module's own tests, then its device tests; with 10 or more device runs it is refused at the start unless the branch is ready, [docs/TESTING.md](TESTING.md#a-big-device-run); it prints the packed size by section per device).
 4. Run it in the emulator: `mise run dk:run -- AUTHOR/NAME --emu`. An emulator must already run, not paused (`mise run workbench` or `mise run emu:serve -- --free`). See [Run a module](#run-a-module-wb-run).
@@ -609,10 +611,22 @@ module and `digikit/debug` wherever they are. An exact second copy is deleted. W
 the run stops before it writes anything and names both: remove one with `mise run dk:store`. The boot selection is read from
 the last boot, so a run after a `--no-restart` run, with no restart between them, leaves out the module that the first one added.
 
-**A service** (`services/NAME`): `mise run module:new -- service NAME` writes the layout of `sdk/templates/service`: the neutral crate
-(`Cargo.toml`, `src/lib.rs`, `records.rs`, `slots.rs`, `tests/records.rs`; add `src/dsp/` when the service has DSP parts) and the service file `dks/` (`module.toml` with
-id `core/services/NAME`, `src/lib.rs` with the `service!` call; add `src/hooks.rs` for hook assembler and `src/fw.rs` for firmware calls). It prints the steps that complete it
-(no central edit: the workspace takes the folder (`services/*`), and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule and the declarations of its file from the manifest; the record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and `[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`). `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
+**A service** (`services/NAME`): `mise run module:new -- service NAME` writes `sdk/templates/service`, runs `patchkit gen` and builds its object.
+The result is the neutral crate (`Cargo.toml`, the owner `src/NAME.rs`, the record rule `src/records.rs`, `tests/`) and the service file `dks/` (`module.toml` with id
+`core/services/NAME`, `src/lib.rs` with the `service!` call), for DT2, DN2 and Syntakt. It passes the standard suite as written, and its `README.md` says what to change:
+
+```console
+$ mise run module:new -- service midi
+created services/midi
+next: answer the questions of services/midi/README.md, then
+      mise run module:check -- service/midi
+```
+
+`nx g ./tools/generators/module:module service NAME` is the same generator through Nx, and takes `--dry-run`; a value that looks like a number is refused there.
+
+No file is edited by hand: the workspace takes the folder (`services/*`), Dependabot and the Nx cache rules cover every service, and `patchkit gen` writes the `[[service]]` row in `sdk/decl`, the record rule
+and the declarations from the manifest. Commit the generated files with the service ([design](design/service-template.md)). The record kinds and pools go in the service's own `module.toml` as `[[service.record]]` and
+`[[service.resource]]`; the rows a service takes of a shared platform table as `[[service.uses]]` with `table` and `rows`, which the packer lowers to a `USES` item the ledger counts against `table.<name>`. `mise run module:check -- service/NAME` runs `patchkit-tools service-check services/NAME`
 (the layout of both crates, the id and the role; the `[[hook]]` entries equal to the `service!` hooks per device; assembler only in `dks/src/hooks.rs`; firmware names only under `dks/`;
 at most one exported symbol, `dk_module`; no row anchor of `ports/fw` (a `[[data]]` found by the words of a table row) that lists another service in `users`; the kinds argument of the `service!` call equal to `KINDS_NAME`, the list `patchkit gen` writes from the `[[service.record]]` entries of the service's `module.toml`), then the crate's
 `rust-tests`. Example, run in the repository root:
@@ -700,8 +714,6 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept d
 cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
 ```
 
-The MODULES list A/B (stock list against the browser view, [plan](plans/digikit-menu.md) section 5) is `node tools/devtools/menu-ab.mjs --device dt2 --report FILE`: two `dk:dev` calls on one card, a table of pixel differences and row geometry per shot and the view stack after each step.
-
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([run a module](#run-a-module-wb-run)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
 
 `dk:dev` builds what changed, brings a daemon it keeps per device and request to the new objects, runs the keys from the main screen and writes the frames its `shot` steps name. How it gets there depends on what changed:
@@ -734,7 +746,18 @@ A job whose group is busy is never dropped silently: a user action waits with a 
 
 ## Agent workflow
 
-Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/restrict_readonly_bash.py`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+Project agents are in `.claude/agents/`: `lane-worker` runs an implementation lane in a named worktree; `coder`, `scout` and `reviewer` override the user-level agents of the same name. `reviewer` is limited to read-only Git by `tools/devtools/hooks/readonly-bash.mjs`. Every agent returns the report contract of AGENTS.md "Sub-agents and reports" (at most 200 words).
+
+Both Bash hooks are `.mjs` files under `tools/devtools/hooks/` and need only `node`, not `node_modules` or `.venv`. To try one, write the event to its stdin from the repository root:
+
+```sh
+echo '{"tool_name":"Bash","tool_input":{"command":"sleep 600"}}' | node tools/devtools/hooks/agent-guard.mjs
+# agent_guard: sleep 600 is over 60 s: ...   (exit 2; exit 0 and no output when the command may run)
+echo '{"tool_input":{"command":"git status"}}' | node tools/devtools/hooks/readonly-bash.mjs
+# {}   (exit 0; exit 2 and a reason when refused; `--profile architect` adds the firmware queries)
+```
+
+Their tests are `tools/devtools/tests/hook-*.test.mjs` (`pnpm exec vitest run --config vitest.host.config.ts --project devtools-wb hook-`). The hook command of a read-only agent ends in `|| exit 2`, so it also refuses when the hook cannot start.
 
 ## Repository layout
 
@@ -808,7 +831,7 @@ The title bar, the dock and the screen focus have scenes (`titlebar-*`, `dock-sp
 - `docs/images/workbench-*.png` and `-thumb.png`: the workbench screenshots, and the table between the `preview-assets` markers in README.md. The Emulator and Remote shots draw `apps/web/public/images/device-*.png` on the faceplate screen.
 - `apps/web/public/images/social-preview.png` (1280x640, under 1 MB): the social card, which doubles as the README banner. The site uses it as its `og:image` and `twitter:image` (`apps/web/src/layouts/Base.astro`, emitted when `DIGI_SITE_ORIGIN` is set). To use it on GitHub, upload it in the repository's Settings > General > Social preview.
 
-The social card is one deterministic frame: the preview opens with `?about=1&about-still=3.2,0.45` (scene seconds, board-wide pulse phase 0 to 1 or -1 for none; seeded pulses, no ticker, no fade-in), and the scene sets `data-ready` on `.about-canvas` once the frame is drawn. `mise run preview-assets -- --device` first recaptures the device screens from a booted DT2 emulator (`mise run site:shots`, about 2.5 min); the site uses the same images.
+The social card is one deterministic frame: the preview opens with `?about=1&about-still=3.2,0.45` (scene seconds, board-wide pulse phase 0 to 1 or -1 for none; seeded pulses, no ticker, no fade-in), and the scene sets `data-ready` on `.about-canvas` once the frame is drawn. `mise run preview-assets -- --device` first recaptures the device screens from a booted DT2 emulator (`apps/web/scripts/site-shots.mjs`, also `mise run site:shots`, about 2.5 min): the DIGIKIT menu, ABOUT, MEMORY and MODULES as `apps/web/public/images/device-{digikit,about,memory,modules}.png`. The four are one README table, two across; the site uses the MODULES and DIGIKIT images.
 
 The Firmware page (`?page=firmware&fwdev=dt2|dn2&fwstate=stock|runtime|noreply|none`) runs the real patchkit checks (`patchkit.wasm`) over a fake
 device that restarts after the last message. `node tools/devtools/firmware_shots.mjs --app desktop|web [--url URL] [--out DIR] [scene ...]` takes its

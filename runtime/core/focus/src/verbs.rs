@@ -10,7 +10,7 @@ use dkcontrols::{
 };
 
 /// What `dk_focus_add_cells`, `dk_focus_peeked_cell` and the like return for a refused call or nothing to report (`DK_FOCUS_NONE`).
-const NONE: i32 = -1;
+const NONE: i32 = dkrt_sdk::focus::FOCUS_NONE;
 /// `own_page_key` of `dk_focus_add_cells`: the page handles no page key (`DK_FOCUS_NO_PAGE_KEY`, the count of the page keys).
 const NO_PAGE_KEY: u32 = dkcontrols::PAGE_KEYS as u32;
 
@@ -213,6 +213,11 @@ pub unsafe fn cells_page<H: Host>(
     count: u32,
 ) -> u32 {
     cells_component(host, focus, component).map_or(0, |page| page.page(count as usize) as u32)
+}
+
+/// `dk_focus_cells_pages`: the pages `count` cells make (at least 1), the one rule of the page dots and the page.
+pub fn cells_pages(count: u32) -> u32 {
+    CellPage::pages(count as usize) as u32
 }
 
 #[cfg(test)]

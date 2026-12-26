@@ -1,7 +1,7 @@
 # Dev tooling in TypeScript
 
 Status: the decision and the scope are agreed (Em, 2026-12-23); steps 1a1 (`wb store`, #1473), 1a2 (`wb log`, #1487) and 1a3 (`wb run`, #1492) are
-merged; step 1c is in review; 1b and 2 are open. Owner: unassigned.
+merged; step 1c (#1527) is merged; step 1b is in review; 2 is open. Owner: unassigned.
 
 Em's rule: all dev tooling is TypeScript (or Rust where a crate already owns the concern). Python stays only for reverse
 engineering (RE) and firmware analysis: `tools/coldfire`, `tools/sharc_dev`, `fw.py` and the analysis tools next to them.
@@ -56,7 +56,7 @@ tools import it. "Moves to" is the named owner. "Step" says when.
 | `emulator/coupled` (1072), `coupled_matrix`, `scenario_dsl`, `native_pgo`, `pgo_workload` | `scenario:*` (:251-268), `test:quick`, `test:slow`, PGO | `wb scenario` over the Rust `coupled-run`, and `wb pgo` (exists) | 3 |
 | `devtools/perf*`, `fastcov` (483), `fast_roots` (577), `rt_matrix` (1392), `sharc_cells` (478), `sharc_matrix` (805), `sharc_regionbench` (952), `coupled_ab` (663), `dual_core_check`, `fx_tier`, `xctrace_bottleneck` | `perf*` tasks (:412-428), Nx `gate-fast-roots`, AGENTS.md "performance claims" | new `packages/bench` (Run, Pair, Matrix, Report through `dkprof`) with `tools/devtools/bench.mjs` | 3, tool by tool |
 | `devtools/py_select` (760), `test_outcomes` (522), `size_cap`, `nx_graph` | `tools/project.json:52-139`, reviewer agent, `lint:py`, `test:slow` | `tools/nx/` (selection, outcomes); one Nx target per RE folder runs pytest | 3, after python-test-triage |
-| `patchkit/patchkit` (474), `pk_modcheck` (727), `pk_new`, `pk_dev`, `pk_toolchains` (527) | `patch:*`, `module:*` tasks (:501-613), `pages.yml:54`, `toolchain-image.yml` | the Rust `patchkit` binary (`patchkitBinary()` in `test-support/src/rig/patchkit-exec.ts`); the scripts as `.mjs` under `tools/patchkit/` | 3 |
+| `patchkit/patchkit` (474), `pk_modcheck` (727), `pk_dev`, `pk_toolchains` (527) | `patch:*`, `module:*` tasks (:501-613), `pages.yml:54`, `toolchain-image.yml` | the Rust `patchkit` binary (`patchkitBinary()` in `test-support/src/rig/patchkit-exec.ts`); the scripts as `.mjs` under `tools/patchkit/` | 3 |
 | `patchkit/pk_harness`, `pk_dkrt*`, `pk_proof*`, `machine*`, `dsp_*` and others (about 10,000) | Python gates (`tools/gate/*`) | [python-test-triage.md](python-test-triage.md) and [scenario-port-map.md](scenario-port-map.md) own these | those plans |
 | `emulator/` one-off analyses and `firmware/` format code (about 13,000) | by hand; some from `tests/` | the uncalled files go in step 1c; format code that a Rust crate owns is deleted when touched | 1c, then 3 |
 
@@ -168,14 +168,18 @@ Approved by Em, 2026-12-24.
 - **Proof.** Unit tests for the filters, the choice between crash records, the target rule and the skipped log check; a recorded
   emulator crash as a fixture; both tools side by side on one emulator.
 
-### Step 1b: agent hooks (about 1 day)
+### Step 1b: agent hooks (in review; approved by Em, 2026-12-25)
 
-`agent_guard.py` and `restrict_readonly_bash.py` become `tools/devtools/hooks/agent-guard.mjs` and `readonly-bash.mjs`.
-`.claude/settings.json` calls `node`, not `.venv/bin/python`, and the reviewer agent file points at the new path. Proof: replay
-the cases the Python guard blocks (listed in its source and tests) through both; the decision cases then sit as unit tests
-beside the `.mjs`. Not a device step. It can run beside 1a.
+`agent_guard.py` and `restrict_readonly_bash.py` are now `tools/devtools/hooks/agent-guard.mjs` and `readonly-bash.mjs`, with
+the same decisions, messages and exit codes. `shell-words.mjs` is the one command splitter and gives what Python's `shlex`
+gave; `python-text.mjs` and `posix-path.mjs` hold the other places where Python and JavaScript differ. The hooks import only
+Node built-ins and their own folder. `.claude/settings.json` calls `node`, and the reviewer agent's hook command ends in
+`|| exit 2`. Proof before the switch: both versions on the same inputs (the test cases, the Bash commands of past sessions,
+generated commands, malformed events), with no difference in what is blocked, asked or allowed; the read-only filter now
+refuses where the Python one crashed and so let the command run. The decision tests are
+`tools/devtools/tests/hook-*.test.mjs`. Holes found in the rules were kept as they were; fix them in their own PR.
 
-### Step 1c: one deletion PR (in review; list checked by Em, 2026-12-25)
+### Step 1c: one deletion PR (merged, #1527; list checked by Em, 2026-12-25)
 
 A parse of every Python import, with a search in mise tasks, CI, hooks, JSON config, TypeScript, Rust, skills and guides, found 55 files (about
 11,000 lines) that nothing reaches; the 16,600 above came from a name match. A closer look kept 18 of them, which a hook, the SDK kernel tests, the

@@ -133,8 +133,8 @@ static inline void dk_scroll_text_wind(dk_scroll_text *s, int32_t ms)
 static inline uint32_t dk_scroll_text_fit_in(const dk_canvas *c, dk_font font, const char *text,
                                              int32_t room)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
-    uint32_t n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
+    char line[DK_CANVAS_TEXT_MAX + 1];
+    uint32_t n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
     return c ? dk_text_fit_in(c, font, line, n, room) : n;
 }
 
@@ -267,7 +267,7 @@ static inline uint32_t dk_scroll_text_offset(const dk_scroll_text *s, const char
 static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, const char *text,
                                           const dk_scroll_text *s)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t n, skip = dk_scroll_text_offset(s, text);
     if (!c || !c->text_in || !text)
         return;
@@ -275,8 +275,10 @@ static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, cons
         text++;
         skip--;
     }
-    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-    dk_text_fit_in(c, font, line, n, (int32_t)c->width);
+    n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
+    n = dk_text_fit_in(c, font, line, n, (int32_t)c->width);
+    if (!s)
+        dk_text_left_out(text, n);
     c->text_in(c, 0, 0, font, line);
 }
 
@@ -289,7 +291,7 @@ static inline void dk_scroll_text_draw_in(const dk_canvas *c, dk_font font, cons
 static inline void dk_scroll_text_draw(const dk_canvas *c, const char *text,
                                        const dk_scroll_text *s)
 {
-    char line[DK_SUB_TEXT_MAX + 1];
+    char line[DK_CANVAS_TEXT_MAX + 1];
     uint32_t n, skip = dk_scroll_text_offset(s, text);
     if (!c || !c->text || !text)
         return;
@@ -297,8 +299,10 @@ static inline void dk_scroll_text_draw(const dk_canvas *c, const char *text,
         text++;
         skip--;
     }
-    n = dk_text_fit_append(line, 0, DK_SUB_TEXT_MAX, text, DK_SUB_TEXT_MAX);
-    dk_text_fit(c, line, n, (int32_t)c->width);
+    n = dk_text_fit_append(line, 0, DK_CANVAS_TEXT_MAX, text, DK_CANVAS_TEXT_MAX);
+    n = dk_text_fit(c, line, n, (int32_t)c->width);
+    if (!s)
+        dk_text_left_out(text, n);
     c->text(c, 0, 0, line);
 }
 #endif

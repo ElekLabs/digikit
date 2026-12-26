@@ -28,7 +28,7 @@ A reusable list-and-browse component built on the chooser view of the system pac
 - An error from `fill` closes the flow and shows its text in a message on the page; `done` is not called.
 - The list shows a load as it goes: the view pulls the rows at every frame, with no refresh and no timer.
 
-Users: SHOT's SMP slot list now. Later, any module with slots that files are loaded into, and the DIGIKIT > MODULES list after a separate review against these rules.
+Users: SHOT's SMP slot list now. Later, any module with slots that files are loaded into, and the DIGIKIT > MODULES view after a separate review against these rules.
 
 ## SHOT: SMP pool flow
 
@@ -102,5 +102,5 @@ turn SMP           -> chooses between the loaded slots (p-lockable), as before
 
 ## Open questions
 
-1. MODULES list: review against these rules as a separate step (recommend yes, after SHOT).
+1. MODULES view (our own since 2026-12-24): review against these rules as a separate step (recommend yes, after SHOT).
 2. Show the sample name on the SMP knob (value-text hook): later step.

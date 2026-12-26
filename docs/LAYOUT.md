@@ -44,7 +44,7 @@ A host-only tools package is a workspace package named `*-tools` (today `patchki
 | `runtime/platform/*` (except `expansion`) | `adapter` | Runtime platform modules, including UI, input, health and the DSP link |
 | `runtime/apps/*` | `app` | Menus and screens on the platform API (digikit-menu) |
 | `tests/fixtures/modules/{dsp-stereo-proof,file-catalog-proof,storage-fault-proof}` | `adapter` | The three private firmware proofs, kept as fixture modules |
-| `modules/<kind>/<author>/<name>` | none | Content modules. The kind folders are `machine`, `fx`, `tool` and `lfo-shape`. |
+| `modules/<kind>/<author>/<name>` | none | Content modules. The kind folders are `machine`, `fx` and `tool`. An LFO shape pack is a tool and is in `tool`. |
 
 Python tools live in `tools/<owner>/`, one package per owner above. The repository root is the only import root: run a tool with `uv run python -m tools.<owner>.<module>` and import it with `from tools.<owner> import <module>`. `tools/coldfire/ghidra/` and `tools/sharc_dev/sharcspec/ghidra/` hold Ghidra scripts and language files, not Python packages.
 
@@ -110,11 +110,14 @@ Use the owner table to find code.
 The core `*.dko.json` objects (`runtime/**/build/`, `services/**/build/`) are large and change with every source edit, so `main` does not hold
 them, and neither does it hold their small sidecars `<name>.dko.prov.json` (`source_sha256`, the key that names the build of an object; flags).
 The sidecar is derived from the sources and the shared pins, so two branches that both touch a shared source have no right textual merge of it:
-it is build output like the object, ignored by git (`.gitignore`). The key comes from, in this order: the hash a builder computes from the sources now
+it is build output like the object, ignored by git (`.gitignore`). Every key covers the object format's `GENERATION`
+(`packages/dksharc/src/dko.rs`), so a change of the stored bytes gives new keys. The key comes from, in this order: the hash a builder computes from the sources now
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
-can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
-sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
-(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files.
+can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. Two
+files are plain committed: the sidecar of the fixture `tests/fixtures/modules/storage-fault-proof` (patchkit's objects-store tests read its object
+by it) and the fixture object `packages/dksharc/tests/fixtures/pluck-dsp.dko.json`, which has no sidecar. The store holds the objects of
+`runtime/` and `services/` only (`tools/nx/store-trees.mjs`, patchkit `is_core_object`): CI builds those, and no reader asks it for a fixture's
+object.
 
 - Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
   path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout
@@ -123,7 +126,7 @@ sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture o
 - Reader (`packages/patchkit-object/src/objstore/index.rs`, the one owner of module to key): `patchkit objects fetch`, the module library and
   every tool without a toolchain take the key from the local sidecar when a build wrote one, else from the index of the merge base.
   `patchkit objects fetch` with no arguments takes its list from the tree, not from an index: every core object the module manifests under
-  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `trackedObjects` in `tools/nx/tracked-objects.mjs`), each by
+  `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `storedObjects` in `tools/nx/tracked-objects.mjs`), each by
   the key the sources hash to, so a fresh lane fetches what the store holds even before main's index for its commit exists. A missing
   index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
   object differs since (`affects_objects`: everything but `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the
@@ -228,7 +231,6 @@ Committed generated files:
 | `runtime/core/sdk/src/gen_sdk.rs`, `gen_sdk/`, `sdk/include/dk/shared/imports.h`, `imports/` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`, `sdkgen/`) from `sdk/decl` | `patchkit gen` (`--check` reports stale files) |
 | `tools/device/dklog_kinds.py`, `sdk/include/dk/shared/log_kinds.h`, `runtime/core/sdk/src/gen_sdk/logk.rs`, `packages/dk-session/src/gen_proto/log.ts` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/proto/dk/log/*.proto` (the kinds, read by `dkdecl`) and `sdk/decl/log.toml` (the flags) | `patchkit gen` (`--check` reports stale files) |
 | `tools/device/dkproto/` (a file per family, barrel `__init__.py`; likewise `packages/dk-session/src/gen_proto/` and `packages/dkupload/src/gen_proto/`) | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` and `[load.status]` | `patchkit gen` (`--check` reports stale files) |
-| `sdk/include/dk/ui/gen/focus_words.h` | `tools/nx/check-focus-words.mjs` from `FOCUS_WORDS` in `packages/dkcontrols/src/focus.rs` | `node tools/nx/check-focus-words.mjs --write` (the `focus-words` lint target checks it) |
 | `packages/dk-session/src/gen_proto.ts` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` | `patchkit gen` (`--check` reports stale files) |
 | `packages/dkupload/src/gen_proto.rs` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[protocol]` | `patchkit gen` (`--check` reports stale files) |
 | `sdk/dsp/contract/dk_machine.inc` | `patchkit gen` (`packages/patchkit/src/sdkgen.rs`) from `sdk/decl` `[machine]` (the C view `sdk/include/dk/machines/gen/machine.h` is generated by `patchkit gen` from `sdk/decl` too) | `patchkit gen` (`--check` reports stale files) |

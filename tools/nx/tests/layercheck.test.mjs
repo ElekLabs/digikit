@@ -20,7 +20,7 @@ import { checkSelfContained } from '../layercheck/self-contained.mjs';
 import { checkServiceCrates } from '../layercheck/service-crates.mjs';
 import { checkSources } from '../layercheck/sources.mjs';
 import { checkSpans } from '../layercheck/spans.mjs';
-import { checkUiLayers } from '../layercheck/ui-layers.mjs';
+import { checkBehaviourCrate } from '../layercheck/behaviour-crate.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -572,58 +572,20 @@ describe('flashed-components', () => {
   });
 });
 
-describe('ui-layers', () => {
-  const U = 'sdk/include/dk/ui';
+describe('behaviour-crate', () => {
   const cargo = (deps) => `[package]\nname = "dkcontrols"\n\n${deps}`;
-  const clean = {
-    'packages/dkcontrols/Cargo.toml': cargo('[dependencies]\ndkrt-sdk = { path = "../../runtime/core/sdk" }\n'),
-  };
-  const hits = (files) => checkUiLayers(tree({ ...clean, ...files })).map((v) => v.where);
 
-  it('flags an input include in a drawing header, directly, through another header, and in a C source', () => {
-    expect(
-      hits({
-        [`${U}/components/a.h`]: '#include <dk/platform/input_event.h>\n',
-        [`${U}/widgets/b.h`]: '#include <dk/platform/mid.h>\n',
-        'sdk/include/dk/platform/mid.h': '#include <dk/shared/keys.h>\n',
-        'sdk/include/dk/shared/keys.h': '',
-        'runtime/apps/ui-components/src/c.c': '#include <dk/ui/controls/focus.h>\n',
-      }),
-    ).toEqual([`${U}/components/a.h:1`, `${U}/widgets/b.h:1`, 'runtime/apps/ui-components/src/c.c:1']);
-  });
-  it('passes drawing headers that include no input, and stock wrappers that take keys', () => {
-    expect(
-      hits({
-        [`${U}/components/a.h`]: '#include <dk/platform/canvas.h>\n',
-        'sdk/include/dk/platform/canvas.h': '',
-        [`${U}/stock/menu.h`]: '#include <dk/platform/input_event.h>\n',
-      }),
-    ).toEqual([]);
-  });
-  it('flags a component or dk/ui/ui.h in a basic header, also through another header', () => {
-    expect(
-      hits({
-        [`${U}/layout/a.h`]: '#include <dk/ui/components/row.h>\n',
-        [`${U}/metrics/b.h`]: '#include <dk/ui/ui.h>\n',
-        [`${U}/gen/c.h`]: '#include <dk/other.h>\n',
-        'sdk/include/dk/other.h': '#include <dk/ui/components/row.h>\n',
-        [`${U}/components/row.h`]: '',
-      }),
-    ).toEqual([`${U}/layout/a.h:1`, `${U}/metrics/b.h:1`, `${U}/gen/c.h:1`]);
-  });
-  it('passes a basic header that includes only basics', () => {
-    expect(hits({ [`${U}/widgets/a.h`]: '#include <dk/ui/metrics/m.h>\n', [`${U}/metrics/m.h`]: '' })).toEqual([]);
-  });
   it('flags every kind of dkcontrols dependency but dkrt-sdk, and ignores dev dependencies', () => {
-    const text = (deps) => checkUiLayers(tree({ 'packages/dkcontrols/Cargo.toml': cargo(deps) })).map((v) => v.message);
+    const text = (deps) =>
+      checkBehaviourCrate(tree({ 'packages/dkcontrols/Cargo.toml': cargo(deps) })).map((v) => v.message);
     expect(
       text(
         '[dependencies]\ndkrt-sdk.workspace = true\nfoo.workspace = true\nbar = "1"\n[dependencies.baz]\nversion = "1"\n[dev-dependencies]\nqux = "1"\n',
       ),
     ).toEqual([
-      'behaviour-no-drawing: the behaviour crate depends on foo',
-      'behaviour-no-drawing: the behaviour crate depends on bar',
-      'behaviour-no-drawing: the behaviour crate depends on baz',
+      'the behaviour crate depends on foo',
+      'the behaviour crate depends on bar',
+      'the behaviour crate depends on baz',
     ]);
   });
 });
@@ -712,6 +674,15 @@ describe('self-contained', () => {
     const root = tree({ ...base, ...files });
     return checkSelfContained(root, loadModules(root)).map((v) => v.where);
   };
+
+  it("lets a module's story file name its module, and no other story file", () => {
+    expect(
+      hits({
+        'sdk/stories/scenarios/b.c': '#include "../../../modules/fx/a/b/src/own.c"\n',
+        'sdk/stories/scenarios/c.c': '#include "../../../modules/fx/a/b/src/own.c"\n',
+      }),
+    ).toEqual(['sdk/stories/scenarios/c.c:1']);
+  });
 
   it('flags a name outside the own directory, except for docs, markdown, fixtures and host modules', () => {
     expect(

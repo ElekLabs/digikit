@@ -353,13 +353,15 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         trace: o.trace,
         stereo: false,
         gate: false,
-        service: crate::module::service_of(m)?,
+        service: crate::module::service_of(m, o.device.as_deref())?,
         payloads: m.payloads.clone(),
         identity: None,
+        display_name: None,
     };
     // a content module says what it is in its header; a service file has no identity
     if !service {
         opts.identity = crate::module_identity::identity_of(&m.manifest.module)?;
+        opts.display_name = crate::module_identity::display_name_of(&m.manifest.module)?;
     }
     // a DSP fill is built from the DSP object of this device and is left out of the file of the others; a ColdFire fill keeps its device mask
     opts.service = opts.service.take().map(|mut service| {
@@ -375,6 +377,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
     let mut dsp_obj = None;
+    let mut track_table = false;
     let reg = if dynamic {
         let dev = o.device.clone().ok_or_else(|| {
             Error(format!(
@@ -419,6 +422,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         };
         opts.stereo = s.stereo;
         opts.gate = s.gate;
+        track_table = s.track_table;
         dsp = s.dsp;
         s.keys
     } else {
@@ -515,6 +519,17 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     } else {
         crate::build::workbench_runtime_floor(&m.dir)?.max(queries_floor(&m.dir))
     };
+    // what the module takes of the sample pools; a service file provides them and takes none
+    let sample_client = (!service)
+        .then(|| {
+            crate::sample_client::claim(
+                o.device.as_deref().and_then(crate::devdata::by_short),
+                track_table,
+                cf.first()
+                    .is_some_and(|c| crate::sample_client::opens_a_pool(c.0)),
+            )
+        })
+        .flatten();
     let bytes = crate::dkm::pack_keys_with_declared(
         service_obj.as_ref().or(cf.first().map(|c| c.0)),
         &reg,
@@ -523,6 +538,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         &crate::dkm::Declared {
             service_imports: &m.manifest.service_imports,
             runtime_floor,
+            claims: sample_client.as_slice(),
             platform_requires: &crate::platform_needs::KnownModules::new(lib, &o.known_manifests)?
                 .platform_needs(m)?,
         },
@@ -873,12 +889,14 @@ mod tests {
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }];
         symbols.extend(undefined.iter().map(|n| DkoSymbol {
             name: (*n).into(),
             section: None,
             value: 0,
             global: true,
+            size: 0,
         }));
         Dko {
             format: FORMAT,

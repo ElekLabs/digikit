@@ -1,6 +1,7 @@
 // Rule `self-contained`: no tracked file outside a user content module's own directory (modules/<kind>/AUTHOR/NAME) names its id (`AUTHOR/NAME`)
 // or its path (`<kind>/AUTHOR/NAME`). Allowed: docs/**, any *.md, .agents/**, the fixtures (tests/fixtures/modules) and a module with `host = true`
-// in [module] (the workbench speaks its protocol).
+// in [module] (the workbench speaks its protocol). The story file of a module's screens, sdk/stories/scenarios/<module_name>.c, may name its own module:
+// it includes the module's *_screen.c (docs/DESIGN-SYSTEM.md).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +58,9 @@ function trackedFiles(root) {
   walk(root);
   return out.toSorted();
 }
+
+/** The story file of the screens of the module in `dir`: its name with `_` for `-`. */
+const storyFile = (dir) => `sdk/stories/scenarios/${dir.slice(dir.lastIndexOf('/') + 1).replaceAll('-', '_')}.c`;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -117,7 +121,7 @@ function hits(root, mods) {
     }
     const lines = splitlines(text);
     for (const [m, d, pat] of pats) {
-      if (f.startsWith(`${d}/`)) continue;
+      if (f.startsWith(`${d}/`) || f === storyFile(d)) continue;
       lines.forEach((line, i) => {
         if (pat.test(line)) out.push({ file: f, line: i + 1, module: m, dir: d });
       });

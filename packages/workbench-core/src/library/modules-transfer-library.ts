@@ -19,6 +19,7 @@ import { AlreadyInLibraryError, createLibrary, type Library } from './library.ts
 import type { LibrarySource } from './library-source.ts';
 import type { CompilerProvider } from './module-compiler.ts';
 import { transferLibrarySource } from './transfer-source.ts';
+import { unlessAborted } from '../unless-aborted.ts';
 
 export interface ModulesTransferDeps {
   /** The app's library of built files, services and port files; resolves to undefined in an edition that lists no repository modules. Asked once. */
@@ -186,14 +187,14 @@ export function modulesTransferLibrary(deps: ModulesTransferDeps): TransferLibra
       }
       return files;
     },
-    async read(device, path, note) {
+    async read(device, path, note, signal) {
       const { library, compiler } = await start();
       const entry = uncompiled.get(`${device}:${path}`);
       // the install asks for the ticked modules: compiled for the device here (the build cache answers a module built before)
       if (entry) {
         // the compiler first: it waits for a toolchain that is still building, and the versions are read from it
-        await compiler?.(note);
-        return (await library.compile(entry, { device, ...(await deps.versions(device)) }, note)).bytes;
+        await unlessAborted(Promise.resolve(compiler?.(note)), signal);
+        return (await library.compile(entry, { device, ...(await deps.versions(device)) }, note, signal)).bytes;
       }
       const have = bytes.get(`${device}:${path}`);
       if (have) return have;

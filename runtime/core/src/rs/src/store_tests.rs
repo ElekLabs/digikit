@@ -1725,7 +1725,7 @@ fn a_dn2_sample_read_goes_to_the_store_and_never_to_the_firmware_file_system() {
 // ---- one lister -----------------------------------------------------------------------------------------------------------------------
 
 /// The same folder through every lister of the table: the SysEx LIST, the runtime's `store::list` (which the module scan and the loader's provider search
-/// use), and the `Storage` listing. The module scan (`dkrt_scan`) calls `store::list` too; dkrt_scan segfaults on the host (cause not found); covered again when RS-S S2b replaces the listers with one. Files with a path that fits 63 bytes and at least one byte are what all of them give, so that is the
+/// use), and the `Storage` listing. The module scan (`dkrt_scan`) calls `store::list` too (`package/scan/list_tests.rs` runs it over a small store). Files with a path that fits 63 bytes and at least one byte are what all of them give, so that is the
 /// folder here.
 #[test]
 fn every_lister_gives_the_same_entries_for_the_same_folder() {
@@ -1870,4 +1870,91 @@ fn store_find_gives_the_error_of_a_busy_store_and_not_a_missing_file() {
     sw::unlock();
     assert_eq!(r, dkrt_sdk::E_BUSY);
     assert_eq!(find_module("a-x.dkm").0 as usize, "modules/m/a-x.dkm".len());
+}
+
+/// Header A torn or blank and header B unreadable: a card read error, not "no store". Nothing is written, and the settings store is off for this boot.
+#[test]
+fn an_unreadable_header_b_beside_an_unusable_a_is_a_read_error_and_nothing_is_written() {
+    let hb = L.first + L.header_b();
+    for a in [torn_header(), [0u8; 512]] {
+        for check in [false, true] {
+            let _f = Fixture::new();
+            card(|c| {
+                c.sectors.insert(L.first, a);
+                c.bad_reads.push(hb);
+            });
+            unsafe {
+                if check {
+                    card_gate::check();
+                }
+                let mut list = [const { unsafe { core::mem::zeroed::<DkrtStoreEntry>() } }; 4];
+                assert_eq!(
+                    crate::store::list(b"modules/\0".as_ptr(), list.as_mut_ptr(), 4),
+                    dkrt_sdk::E_READ
+                );
+                assert!(matches!(
+                    crate::store::find(b"modules/a.dkm\0".as_ptr()),
+                    Err(dkrt_sdk::E_READ)
+                ));
+                // a card with nothing of ours and a sector that cannot be read is not ours to write; before the check it is refused for its store
+                let refused = if check { p::E_INUSE } else { p::E_NOSTORE };
+                assert_eq!(
+                    begin("modules/a.dkm", 1000, slot(&pattern(1000, 3))),
+                    refused
+                );
+                *addr_of_mut!(crate::settings::DKRT_SET) = crate::settings::State::INITIAL;
+                crate::settings::load();
+                assert!(crate::settings::is_off());
+                assert_eq!(crate::settings::flush(), dkrt_sdk::proto::E_SET_OFF);
+            }
+            assert_eq!(card(|c| c.writes), 0, "nothing reached the card");
+        }
+    }
+}
+
+/// A fresh card where header B cannot be read once: the upload is refused and writes nothing, and the next try works.
+#[test]
+fn a_fresh_card_with_one_failed_read_of_header_b_refuses_one_upload_and_takes_the_next() {
+    let _f = Fixture::new();
+    unsafe { card_gate::check() };
+    let sha = slot(&pattern(1000, 3));
+    card(|c| {
+        c.bad_reads.push(L.first + L.header_b());
+        c.writes = 0;
+    });
+    assert_eq!(begin("modules/a.dkm", 1000, sha), p::E_NOSTORE);
+    assert_eq!(card(|c| c.writes), 0, "nothing reached the card");
+    card(|c| c.bad_reads.clear());
+    assert_eq!(begin("modules/a.dkm", 1000, sha), OK);
+}
+
+/// `dkm_store_has` of a NUL ended path.
+fn store_has(path: &str) -> i32 {
+    unsafe { crate::package::scan::dkm_store_has(zpath(path).as_ptr()) }
+}
+
+#[test]
+fn dkm_store_has_says_not_found_only_of_a_file_the_store_does_not_have() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert_eq!(store_has("modules/a.dkm"), OK);
+    assert_eq!(store_has("modules/b.dkm"), dkrt_sdk::E_NOT_FOUND);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_busy_store() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    assert!(sw::try_lock(), "the store lock is free");
+    let r = store_has("modules/a.dkm");
+    sw::unlock();
+    assert_eq!(r, dkrt_sdk::E_BUSY);
+}
+
+#[test]
+fn dkm_store_has_gives_the_error_of_a_card_it_cannot_read() {
+    let _f = Fixture::new();
+    assert_eq!(upload("modules/a.dkm", &pattern(600, 3)), OK);
+    card(|c| c.bad_reads = (L.first..L.first + L.sectors).collect());
+    assert_eq!(store_has("modules/a.dkm"), dkrt_sdk::E_READ);
 }

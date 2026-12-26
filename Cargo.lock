@@ -1357,9 +1357,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-focus-host"
+version = "0.1.0"
+dependencies = [
+ "dkrt-focus",
+]
+
+[[package]]
 name = "dkrt-input-keys"
 version = "0.1.0"
 dependencies = [
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 
@@ -1626,7 +1634,7 @@ dependencies = [
  "cc",
  "dkheader",
  "dkrt-abi",
- "dkrt-focus",
+ "dkrt-focus-host",
  "dkrt-input-keys",
  "dkrt-menu-list",
  "dkrt-sdk",
@@ -4016,6 +4024,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 name = "periph"
 version = "0.0.1"
 dependencies = [
+ "dkheader",
  "flate2",
  "serde",
  "serde_json",

@@ -12,7 +12,23 @@ import {
   withTick,
   type DefaultOps,
 } from '../src/firmware/default-modules-core.ts';
-import { waitForRuntime } from '../src/firmware/default-modules-session.ts';
+import { buildLibrary, waitForRuntime } from '../src/firmware/default-modules-session.ts';
+
+test('the build line counts the compiles that ended and names the oldest open one', async () => {
+  const lines: string[] = [];
+  await buildLibrary(
+    async (_ids, emit) => {
+      emit({ event: 'build', id: 'em/a' });
+      emit({ event: 'build', id: 'em/b' });
+      emit({ event: 'built', id: 'em/a', done: 1, total: 2 });
+      emit({ event: 'built', id: 'em/b', done: 2, total: 2 });
+      return { library: [], failed: [] };
+    },
+    ['em/a', 'em/b'],
+    (text) => lines.push(text),
+  );
+  assert.deepEqual(lines, ['Compiling a', 'Compiling 1 of 2: a', 'Compiling 2 of 2: b']);
+});
 
 const entries = [
   { id: 'digikit/remote', summary: 'Remote control over USB' },

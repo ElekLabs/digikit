@@ -21,3 +21,5 @@ pub(super) const O_STAMP: usize = 26;
 
 pub const TAG_MODULES: u8 = 1;
 pub const TAG_DATA: u8 = 2;
+/// The first tag of a record part (a service's own bytes); the tags below are this file's.
+pub const TAG_PART_FIRST: u8 = 3;

@@ -153,14 +153,14 @@ the PC, and the last 8 log events.
 ("Expansion region") shows that region of RAM is not referenced by the firmware, is above the bss end (the reset clear does not touch it), and that the
 128 KiB below the reset stack are a margin; patchkit's `cf.expansion` ends at `0x47fe0000`. The runtime's own bss is not usable: the reset path zeroes it.
 The record is at the start, a probe word (magic, generation, its complement) at `+0xf00`. The probe is written at every boot and read at the next: the event
-`RAM_KEEP` says whether RAM from the boot before is still there, and ABOUT shows `RAM KEPT: YES/NO`. **[O] Whether a soft reset (`RCM.RCR` = 0x80) leaves RAM
+`RAM_KEEP` says whether RAM from the boot before is still there (**[C]** 2026-12-24: ABOUT no longer shows a `RAM KEPT` row; read the `RAM_KEEP` event). **[O] Whether a soft reset (`RCM.RCR` = 0x80) leaves RAM
 alone on the device is not known.** The firmware clears DDR word 0 itself before it resets "so that a stale magic does not start the next boot in console
 mode" (finding 36), which suggests the boot code reads DDR across a reset, but the bootloader and the DDR controller after reset were not examined.
 **How we will know on the device:** do APPLY & RESTART once in SETTINGS > DIGIKIT > MODULES (any selection; it is the same reset the crash path takes) and
-open ABOUT: `RAM KEPT: YES` means the area survived (and `dklog follow` shows `RAM_KEEP kept=1`); `NO` means crash records are lost on that board and the
+run `dklog follow`: `RAM_KEEP kept=1` means the area survived (**[C]** 2026-12-24: this was ABOUT's `RAM KEPT` row, now removed); `kept=0` means crash records are lost on that board and the
 fallback has to be another place (the internal SRAM at `0x80000000`, which the boot code copies `.data` into and the reset path clears, would need a
 look at what the boot code does with it; a card write from the crash handler is not an option: it runs with interrupts masked and the eMMC transfer needs them).
-A power cycle always shows `NO`.
+A power cycle always shows `kept=0`.
 
 **Next boot** (`crash::at_boot`, in the boot hook after the card check): the record is found, cleared first (so a record that crashes the boot again is not
 found twice), logged as events 12 and 22 to 25 (`dklog crash` rebuilds it), and kept in `DKRT_CRASH` for `dkrt_diag`, INFO flag bit 4 and ABOUT (`CRASH PC

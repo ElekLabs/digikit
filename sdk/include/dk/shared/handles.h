@@ -110,6 +110,11 @@ typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_p
     turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that the
     module gave and `track` is the track of the page. */
 typedef void dk_param_click_fn(void *arg, uint32_t track);
+/** A record part event (`dk_project_part_register`). It runs in the UI task as the service that
+    registered. It runs outside the call of the project service, so it can call the
+    `dk_project_part_*` functions. `event` 0 means that a project image became current. `event` 1
+    means that a stock save is about to start. A repeat of an event must not change the state. */
+typedef void dk_project_part_fn(void *arg, uint32_t event);
 /** The pass callback of the module (`dk_sequencer_on_pass`). It runs in the UI task for each
     track that the module claimed (`dk_sequencer_shape_claim`). It runs when the runtime first
     sees the track, and each time its pass counter changes. It runs at most once for a track in

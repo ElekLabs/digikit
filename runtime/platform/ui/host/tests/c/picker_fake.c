@@ -313,8 +313,9 @@ const char *pf_last_path(void)
 
 /* ---- a toy chooser: five slots, to test the component without the sample pool ---- */
 static struct {
-    int done_calls, last_done, fill_calls, last_slot, panel_entry, with_text;
-    int fill_rc; /* < 0: fill fails with it; otherwise it returns the slot */
+    int done_calls, last_done, fill_calls, last_slot, panel_entry, with_text, panel_ran;
+    int local_labels; /* the panel callback builds its labels in one local buffer */
+    int fill_rc;      /* < 0: fill fails with it; otherwise it returns the slot */
     char last_fill[DK_CHOOSER_PATH];
     dk_chooser_desc d;
 } cf;
@@ -345,13 +346,28 @@ static void toy_error(void *arg, int32_t code, char *text)
 }
 static void toy_one(void *arg, int32_t entry)
 {
-    (void)arg;
     (void)entry;
+    cf.panel_ran = (int)(intptr_t)arg;
+}
+/* Three rows from one buffer on the stack, which holds other text before the callback returns: a text, one too long for a row, none. */
+static void toy_local_panel(int32_t entry, dk_chooser_panel *p)
+{
+    char label[32];
+    strcpy(label, "FIRST");
+    dk_chooser_panel_add(p, label, toy_one, (void *)(intptr_t)1, entry);
+    strcpy(label, "SECOND ROW, TOO LONG");
+    dk_chooser_panel_add(p, label, toy_one, (void *)(intptr_t)2, entry);
+    dk_chooser_panel_add(p, 0, toy_one, (void *)(intptr_t)3, entry);
+    strcpy(label, "GONE");
 }
 static void toy_panel(void *arg, int32_t entry, dk_chooser_panel *p)
 {
     (void)arg;
     cf.panel_entry = entry;
+    if (cf.local_labels) {
+        toy_local_panel(entry, p);
+        return;
+    }
     dk_chooser_panel_add(p, "ONE", toy_one, 0, entry);
 }
 static void toy_done(void *arg, int32_t result)
@@ -378,6 +394,14 @@ int cf_open(int current, int with_text)
                              .panel = toy_panel,
                              .done = toy_done};
     return dk_chooser_open(&cf.d, current);
+}
+void cf_local_labels(void)
+{
+    cf.local_labels = 1;
+}
+int cf_panel_ran(void)
+{
+    return cf.panel_ran;
 }
 int cf_open_without_fill(void)
 {

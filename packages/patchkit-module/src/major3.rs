@@ -19,6 +19,8 @@ pub struct Sections {
     /// The keys table of the header (`dkheader::table`).
     pub keys: Vec<u8>,
     pub dsp: Vec<u8>,
+    /// The DSP section has a sample track table.
+    pub track_table: bool,
     /// A stereo machine (a desc with `DESC_STEREO`): machine contract 1.2.
     pub stereo: bool,
     /// A machine that reads `gate`: machine contract 1.6.
@@ -251,6 +253,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
             return Ok(Sections {
                 keys: header_table(mf, device, Voice::Sharc, vec![], vec![])?,
                 dsp: vec![],
+                track_table: false,
                 stereo: false,
                 gate: false,
             });
@@ -361,6 +364,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
     Ok(Sections {
         keys,
         dsp,
+        track_table: tracks.is_some(),
         stereo,
         gate,
     })
@@ -393,6 +397,7 @@ mod tests {
             section: Some(section.into()),
             value,
             global: true,
+            size: 0,
         }
     }
 
@@ -653,6 +658,7 @@ mod tests {
         let o = crate::dkm::Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/m".into(),
             version: 0x010203,
             trace: false,

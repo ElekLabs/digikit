@@ -16,36 +16,58 @@ export interface CompiledSelection {
 
 /**
  * `listed` (the rows of the scan `files`) with the modules of `ids` that are uncompiled compiled: `read(path)` of the library gives their `.dkm` (it compiles
- * for the device and keeps the build). `build` is emitted before each compile. Anything but a `CompileError` is thrown.
+ * for the device and keeps the build). All are asked for at once; the compiler bounds how many run. `build` is emitted for each, then `built` or
+ * `compile-failed` as each ends. Anything but a `CompileError` aborts the others and is thrown once they have ended.
  */
 export async function compileTicked(
   listed: LibraryModule[],
   files: LibraryFile[],
   ids: string[],
-  read: (path: string) => Promise<Uint8Array>,
+  read: (path: string, signal: AbortSignal) => Promise<Uint8Array>,
   headers: HeaderReader,
   needsOf: (file: Uint8Array) => Needs | null,
   emit: (e: TransferEvent) => void,
+  signal?: AbortSignal,
 ): Promise<CompiledSelection> {
-  const failed: string[] = [];
-  const library: LibraryModule[] = [];
-  for (const m of listed) {
-    const file = m.uncompiled && ids.includes(m.id) ? files.find((f) => f.uncompiled?.id === m.id) : undefined;
-    if (!file) {
-      library.push(m);
-      continue;
-    }
-    emit({ event: 'build', id: m.id });
+  signal?.throwIfAborted();
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal!.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  const rows = listed.map((m) => ({
+    m,
+    file: m.uncompiled && ids.includes(m.id) ? files.find((f) => f.uncompiled?.id === m.id) : undefined,
+  }));
+  const total = rows.filter((r) => r.file).length;
+  let done = 0;
+  const failedIds = new Set<string>();
+  let thrown: { error: unknown } | undefined;
+
+  const compile = async (m: LibraryModule, path: string): Promise<LibraryModule> => {
     try {
-      const compiled = await libraryModule(headers, await read(file.path), needsOf);
+      const compiled = await libraryModule(headers, await read(path, controller.signal), needsOf);
       if (!compiled) throw new CompileError(`the compiler produced no .dkm file for ${m.id}`);
-      library.push(compiled);
+      emit({ event: 'built', id: m.id, done: ++done, total });
+      return compiled;
     } catch (e) {
-      if (!(e instanceof CompileError)) throw e;
-      emit({ event: 'compile-failed', id: m.id, log: e.message });
-      failed.push(m.id);
-      library.push(m);
+      if (e instanceof CompileError) {
+        failedIds.add(m.id);
+        emit({ event: 'compile-failed', id: m.id, log: e.message, done: ++done, total });
+      } else {
+        thrown ??= { error: e };
+        controller.abort(e);
+      }
+      return m;
     }
-  }
-  return { library, failed };
+  };
+
+  const library = await Promise.all(
+    rows.map(({ m, file }) => {
+      if (!file) return Promise.resolve(m);
+      emit({ event: 'build', id: m.id });
+      return compile(m, file.path);
+    }),
+  );
+  signal?.removeEventListener('abort', abort);
+  if (thrown) throw thrown.error;
+  return { library, failed: listed.filter((m) => failedIds.has(m.id)).map((m) => m.id) };
 }

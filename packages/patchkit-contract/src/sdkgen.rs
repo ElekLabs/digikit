@@ -63,6 +63,8 @@ pub const C_IMPORTS_OUT: &str = "sdk/include/dk/shared/imports.h";
 pub const C_INPUT_CONSTS_OUT: &str = "sdk/include/dk/input/gen/input_consts.h";
 /// The constants of `[knob_box] consts`: the public header.
 pub const C_KNOB_BOX_OUT: &str = "sdk/include/dk/ui/gen/knob_box.h";
+/// The numbers of `[focus]`: the data header that <dk/ui/controls/focus.h> includes.
+pub const C_FOCUS_CONSTS_OUT: &str = "sdk/include/dk/ui/gen/focus_consts.h";
 /// The constants of `[page] consts`: the public header.
 pub const C_PAGE_CONSTS_OUT: &str = "sdk/include/dk/page/gen/page_consts.h";
 /// The generated C header of the format limits, relative to the repository root.
@@ -139,6 +141,7 @@ struct Sdk {
     import: Vec<Import>,
     page: PageToml,
     knob_box: KnobBoxToml,
+    focus: FocusToml,
     dsp: DspToml,
     core_table: Vec<CoreTableVerb>,
 }
@@ -227,6 +230,29 @@ struct PageToml {
     /// Glyphs, display kinds and routes that builders use: written to the public header.
     consts: Vec<MachineConst>,
 }
+/// The numbers of `dk_focus`: `[focus]` of `sdk/decl`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusToml {
+    consts: Vec<FocusConst>,
+    /// `dk_component_kind`.
+    kinds: Vec<FocusConst>,
+    /// `dk_focus_action`.
+    actions: Vec<FocusConst>,
+}
+
+/// One number of `[focus]`. It may be below 0 (`DK_FOCUS_NONE`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FocusConst {
+    name: String,
+    value: i64,
+    doc: String,
+    /// A host build may define the name before the header, so it is a macro and no enumerator.
+    #[serde(default)]
+    host_override: bool,
+}
+
 /// The stock knob box: `[knob_box]` of `sdk/decl`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -482,22 +508,27 @@ struct ShortcutLimits {
     action_def_id: u32,
     action_def_label: u32,
     action_def_kind: u32,
-    action_def_min: u32,
-    action_def_max: u32,
+    action_def_reserved_a: u32,
+    action_def_reserved_b: u32,
     action_def_on: u32,
     action_def_off: u32,
-    action_def_set: u32,
+    action_def_reserved_c: u32,
     action_def_arg: u32,
     action_def_scope: u32,
-    key_binding_def_bytes: u32,
-    key_binding_def_action: u32,
-    key_binding_def_hold: u32,
-    key_binding_def_press: u32,
+    binding_def_bytes: u32,
+    binding_def_target: u32,
+    binding_def_source: u32,
+    binding_def_key_hold: u32,
+    binding_def_key_press: u32,
+    binding_def_number: u32,
     module_actions: u32,
-    module_key_bindings: u32,
+    module_bindings: u32,
     action_label_bytes: u32,
     action_kind_trigger: u32,
-    action_kind_value: u32,
+    binding_source_key: u32,
+    binding_source_cc: u32,
+    binding_source_nrpn: u32,
+    binding_source_note: u32,
 }
 /// `[format]`: the layout of the `.dkm` header and of its DSP section, as named `u32` constants.
 #[derive(Deserialize)]
@@ -526,6 +557,7 @@ struct FormatLimits {
     record_ui_bytes: u32,
     record_align: u32,
     module_author_bytes: u32,
+    module_display_name_bytes: u32,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -681,6 +713,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("RECORD_UI_BYTES", f.record_ui_bytes),
         ("RECORD_ALIGN", f.record_align),
         ("MODULE_AUTHOR_BYTES", f.module_author_bytes),
+        ("MODULE_DISPLAY_NAME_BYTES", f.module_display_name_bytes),
         ("TABLE_MAGIC", f.table_magic),
         ("TABLE_VERSION", f.table_version),
         ("PROVIDER_MAX", f.provider_max),
@@ -709,6 +742,10 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
             "MAX_SHORTCUT_BINDINGS",
             sdk.limits.max.shortcut_bindings as u32,
         ),
+        (
+            "MAX_SHORTCUT_ACTIONS",
+            sdk.limits.max.shortcut_actions as u32,
+        ),
     ]
 }
 
@@ -721,22 +758,27 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("ACTION_DEF_ID", s.action_def_id),
         ("ACTION_DEF_LABEL", s.action_def_label),
         ("ACTION_DEF_KIND", s.action_def_kind),
-        ("ACTION_DEF_MIN", s.action_def_min),
-        ("ACTION_DEF_MAX", s.action_def_max),
+        ("ACTION_DEF_RESERVED_A", s.action_def_reserved_a),
+        ("ACTION_DEF_RESERVED_B", s.action_def_reserved_b),
         ("ACTION_DEF_ON", s.action_def_on),
         ("ACTION_DEF_OFF", s.action_def_off),
-        ("ACTION_DEF_SET", s.action_def_set),
+        ("ACTION_DEF_RESERVED_C", s.action_def_reserved_c),
         ("ACTION_DEF_ARG", s.action_def_arg),
         ("ACTION_DEF_SCOPE", s.action_def_scope),
-        ("KEY_BINDING_DEF_BYTES", s.key_binding_def_bytes),
-        ("KEY_BINDING_DEF_ACTION", s.key_binding_def_action),
-        ("KEY_BINDING_DEF_HOLD", s.key_binding_def_hold),
-        ("KEY_BINDING_DEF_PRESS", s.key_binding_def_press),
+        ("BINDING_DEF_BYTES", s.binding_def_bytes),
+        ("BINDING_DEF_TARGET", s.binding_def_target),
+        ("BINDING_DEF_SOURCE", s.binding_def_source),
+        ("BINDING_DEF_KEY_HOLD", s.binding_def_key_hold),
+        ("BINDING_DEF_KEY_PRESS", s.binding_def_key_press),
+        ("BINDING_DEF_NUMBER", s.binding_def_number),
         ("MODULE_ACTIONS", s.module_actions),
-        ("MODULE_KEY_BINDINGS", s.module_key_bindings),
+        ("MODULE_BINDINGS", s.module_bindings),
         ("ACTION_LABEL_BYTES", s.action_label_bytes),
         ("ACTION_KIND_TRIGGER", s.action_kind_trigger),
-        ("ACTION_KIND_VALUE", s.action_kind_value),
+        ("BINDING_SOURCE_KEY", s.binding_source_key),
+        ("BINDING_SOURCE_CC", s.binding_source_cc),
+        ("BINDING_SOURCE_NRPN", s.binding_source_nrpn),
+        ("BINDING_SOURCE_NOTE", s.binding_source_note),
     ]
 }
 
@@ -1070,6 +1112,7 @@ pub struct LimitsMax {
     pub machine_types: u64,
     pub machine_pages: u64,
     pub shortcut_bindings: u64,
+    pub shortcut_actions: u64,
     pub lfo_waves: u64,
 }
 
@@ -1089,6 +1132,7 @@ fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
         "machine_types" => m.machine_types,
         "machine_pages" => m.machine_pages,
         "shortcut_bindings" => m.shortcut_bindings,
+        "shortcut_actions" => m.shortcut_actions,
         "lfo_waves" => m.lfo_waves,
         _ => return None,
     })
@@ -1252,6 +1296,8 @@ struct Runtime {
     command_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
+    /// The runtime version that first reads a content module's `dk_module_bindings`.
+    module_bindings: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1332,6 +1378,12 @@ pub fn command_part_runtime() -> u32 {
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
         .expect("sdk/decl [runtime] module_exports")
+}
+
+/// Minimum runtime for a content module that has default bindings.
+pub fn module_bindings_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_bindings)
+        .expect("sdk/decl [runtime] module_bindings")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1558,11 +1610,18 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_exports must be between workbench_queries and version"
         ));
     }
+    let bindings = parse_runtime(&sdk.runtime.module_bindings)?;
+    if bindings < exports || bindings > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
+        ));
+    }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
     for (name, floor) in [
         ("processor_part", processor),
         ("command_part", command),
         ("module_exports", exports),
+        ("module_bindings", bindings),
     ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
@@ -3208,6 +3267,45 @@ fn knob_box_h(sdk: &Sdk) -> String {
     s
 }
 
+/// `sdk/include/dk/ui/gen/focus_consts.h`: the numbers of `[focus]`, as enums with the names of the public API.
+fn focus_consts_h(sdk: &Sdk) -> String {
+    let mut s = format!(
+        "/**\n * @file dk/ui/gen/focus_consts.h\n *\n * These are the numbers of `dk_focus`. Include <dk/ui/controls/focus.h>, not this file. */\n/* {HEADER} */\n#ifndef DK_GEN_FOCUS_CONSTS_H\n#define DK_GEN_FOCUS_CONSTS_H\n"
+    );
+    let f = &sdk.focus;
+    for c in f.consts.iter().filter(|c| c.host_override) {
+        let _ = writeln!(
+            s,
+            "\n{}\n#ifndef {name}\n#define {name} {}\n#endif",
+            c_doc("", &c.doc),
+            c.value,
+            name = c.name
+        );
+    }
+    for (doc, tag, consts) in [
+        ("The limits and special values of the focus.", None, &f.consts),
+        ("The kind of a component, and so of the action that it reports.", Some("dk_component_kind"), &f.kinds),
+        ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
+    ] {
+        let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
+        let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));
+        for c in consts.iter().filter(|c| !c.host_override) {
+            let value = if c.value >= 0x100 {
+                format!("0x{:x}", c.value)
+            } else {
+                c.value.to_string()
+            };
+            let _ = writeln!(s, "{}\n    {} = {value},", c_doc("    ", &c.doc), c.name);
+        }
+        let _ = match tag {
+            Some(t) => writeln!(s, "}} {t};"),
+            None => writeln!(s, "}};"),
+        };
+    }
+    s.push_str("\n#endif /* DK_GEN_FOCUS_CONSTS_H */\n");
+    s
+}
+
 /// `sdk/include/dk/input/gen/input_consts.h`: the constants of `[input] consts`, as unsigned values (a bit 31 stays an `unsigned`).
 fn input_consts_h(sdk: &Sdk) -> String {
     let mut s = format!(
@@ -3303,6 +3401,7 @@ pub fn render(
         (C_MACHINE_VIEW_OUT.to_string(), machine_h(&sdk)?),
         (C_FX_VIEW_OUT.to_string(), fx_h(&sdk)?),
         (C_KNOB_BOX_OUT.to_string(), knob_box_h(&sdk)),
+        (C_FOCUS_CONSTS_OUT.to_string(), focus_consts_h(&sdk)),
         (C_PAGE_CONSTS_OUT.to_string(), page_consts_h(&sdk)),
         (C_INPUT_CONSTS_OUT.to_string(), input_consts_h(&sdk)),
         (C_RECORDS_OUT.to_string(), records_h(&sdk)),
@@ -3401,9 +3500,11 @@ pub(crate) fn abi_inputs(text: &str) -> Result<AbiInputs> {
 
 /// The files of `dkrt-abi` that a service file and the runtime share across the boundary (interfaces B and C), relative to the repository root. `gen_svc_abi.rs`
 /// itself and the other files of the crate are not in the list.
-pub const SVC_ABI_FILES: [&str; 12] = [
+pub const SVC_ABI_FILES: [&str; 13] = [
     "runtime/core/abi/src/service.rs",
     "runtime/core/abi/src/core_api.rs",
+    // the rows `CoreApi` copies out to a service
+    "runtime/core/abi/src/binding.rs",
     "runtime/core/abi/src/link.rs",
     "runtime/core/abi/src/dsp.rs",
     "runtime/core/abi/src/registry.rs",

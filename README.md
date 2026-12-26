@@ -22,7 +22,11 @@ All three devices support sample pools and playback.
 <table>
   <tr>
     <td align="center" valign="top"><a href="apps/web/public/images/device-modules.png"><img src="apps/web/public/images/device-modules.png" alt="The MODULES list on the device" width="256"></a><br><sub>Select modules to load</sub></td>
-    <td align="center" valign="top"><a href="apps/web/public/images/device-digikit.png"><img src="apps/web/public/images/device-digikit.png" alt="The DIGIKIT menu on the device" width="256"></a><br><sub>About, health, memory, modules</sub></td>
+    <td align="center" valign="top"><a href="apps/web/public/images/device-digikit.png"><img src="apps/web/public/images/device-digikit.png" alt="The DIGIKIT menu on the device" width="256"></a><br><sub>About, health, memory, modules, shortcuts</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="apps/web/public/images/device-about.png"><img src="apps/web/public/images/device-about.png" alt="The ABOUT page on the device, with the digikit logo" width="256"></a><br><sub>Versions and the last boot</sub></td>
+    <td align="center" valign="top"><a href="apps/web/public/images/device-memory.png"><img src="apps/web/public/images/device-memory.png" alt="The MEMORY page on the device" width="256"></a><br><sub>How full each pool is</sub></td>
   </tr>
 </table>
 
@@ -72,14 +76,14 @@ For the web site, you will need Chrome or Edge and your device's stock firmware 
 
 1. On the [Firmware page](https://eleklabs.github.io/digikit/firmware/), choose your stock `.syx`.
 2. Flash it to the device over USB from the same page.
-3. On the [Transfer page](https://eleklabs.github.io/digikit/transfer/), install modules and press Load: they start at once, with the services they need, and no restart. To keep them after a power cycle, tick them on the device in SETTINGS > DIGIKIT > MODULES.
+3. On the [Transfer page](https://eleklabs.github.io/digikit/transfer/), install modules and press Load: they start at once, with the services they need, and no restart. To keep them after a power cycle, open SETTINGS > DIGIKIT > MODULES on the device. A module that is loaded only until the next restart reads UNLOADS AT RESTART. Press YES on it, and it reads LOADED. Then press NO and answer YES to APPLY n CHANGES?.
 
 digikit has run on a real Syntakt, Digitakt II and Digitone II.
 
 ## If something goes wrong
 
 - If a module stops the box from starting, it starts without modules after two failed tries and shows why.
-- Hold RECORD at power-on to start without modules. Then untick the module in SETTINGS > DIGIKIT > MODULES and restart.
+- Hold RECORD at power-on to start without modules. Then open SETTINGS > DIGIKIT > MODULES, press YES on the module to take it out of the saved modules, press NO, and answer YES to APPLY & RESTART?.
 - To remove digikit, flash your stock `.syx` the same way.
 - If the device does not start at all, hold FUNC while powering on to reach the STARTUP menu, and send the stock OS over MIDI DIN ([details](docs/PATCHING.md#recovery)).
 
@@ -111,7 +115,7 @@ mise run patch -- --firmware firmware/Digitakt_II_OS1.17.syx -o out/patch/digiki
 mise run patch:preflight -- out/patch/digikit-dt2.syx      # must print PREFLIGHT OK
 ```
 
-Without `--modules`, the device's patch set from `devices/*.toml` is applied; `--set NAME` picks another. Only flash images that pass the preflight. Open Elektron Transfer, connect the device over USB, and drop the `.syx` on it while the device shows its main screen. When the transfer ends, the device asks to upgrade: press **YES**. After the restart, SETTINGS > DIGIKIT shows the runtime.
+Without `--modules`, the device's patch set from `devices/*.toml` is applied; `--set NAME` picks another. Only flash images that pass the preflight. Open Elektron Transfer, connect the device over USB, and drop the `.syx` on it while the device shows its main screen. When the transfer ends, the device asks to upgrade: press **YES**. After the restart, SETTINGS > DIGIKIT > ABOUT shows the runtime version.
 
 Some modules are patched into the image instead of loaded from the card, such as the black intro (`core/introblank`). [PATCHING.md](docs/PATCHING.md) has the details.
 
@@ -144,7 +148,7 @@ The emulator's DSP does not run in real time yet, so audio plays slower than on 
 
 ### Write a module
 
-Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
+Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `tool`, `lfo-shape`; `service NAME` for a runtime service) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
 
 ### Further reading
 
@@ -154,6 +158,7 @@ Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and
 - [Principles](docs/PRINCIPLES.md): what digikit aims to be, and what guides its decisions
 - [Engineering](docs/ENGINEERING.md): how we design, change and review code
 - [Architecture](docs/ARCHITECTURE.md): the layers, the interfaces between them, device data, profiling and the emulator boundary
+- [Design system](docs/DESIGN-SYSTEM.md): how to build a screen for the device
 - [Developing digikit](docs/DEVELOPMENT.md): [previews](docs/DEVELOPMENT.md#visible-preview), [fast iteration](docs/DEVELOPMENT.md#fast-iteration-runtime-ui-and-modules), analysis tools, repository layout
 - [Contributing](CONTRIBUTING.md)
 - Project internals: [testing](docs/TESTING.md), [releasing](docs/RELEASING.md), [research findings](docs/FINDINGS.md)
