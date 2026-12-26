@@ -347,4 +347,6 @@ mod card_providers_tests;
 #[cfg(test)]
 mod find_tests;
 #[cfg(test)]
+mod list_tests;
+#[cfg(test)]
 mod unmet_tests;
