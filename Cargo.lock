@@ -1401,6 +1401,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-parameters"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+ "dkrt-test-support",
+]
+
+[[package]]
 name = "dkrt-sdk"
 version = "0.1.0"
 dependencies = [

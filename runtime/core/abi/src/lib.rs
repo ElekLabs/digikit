@@ -46,6 +46,7 @@ pub mod module;
 pub mod module_callback;
 pub mod package;
 pub mod package_platform;
+pub mod parameter;
 pub mod plan;
 pub mod platform;
 pub mod playhead;

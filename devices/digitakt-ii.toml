@@ -177,6 +177,8 @@ id = 1
 name = "dt2"
 # The tracks of the device: what a module that draws or counts tracks reads through `dk_device_track_count()` (a Syntakt file gives its own number later; absent: 0).
 tracks = 16
+# The track the firmware's parameter functions take for an effect knob (finding 238 section 7.3). A device file without it has no effect value that a parameter call may touch.
+fx_track = 16
 # The panel key held at power-on for safe mode: RECORD (a code of [[panel.group]] "transport", tools/patchkit/pk_harness.py BUTTONS).
 safe_key = 19
 # The longest sample path the runtime accepts for a `select` or a SysEx sample transfer, in bytes, relative to the samples root: the device's own

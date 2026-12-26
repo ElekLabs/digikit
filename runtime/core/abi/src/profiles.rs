@@ -2,6 +2,7 @@
 // One DeviceProfile for each device file, from the same facts as the device objects' words.
 
 use crate::dsp_kind::DspKind;
+use crate::parameter::TrackLimits;
 use crate::platform::{DeviceProfile, KeyFlagBits, KeyGroup};
 
 /// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.
@@ -143,8 +144,27 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
+/// The tracks of each device that a parameter call may name (`TrackLimits::of`).
+pub const TRACK_LIMITS: [TrackLimits; 3] = [
+    TrackLimits {
+        device: 2,
+        sound_tracks: 16,
+        fx_track: Some(16),
+    },
+    TrackLimits {
+        device: 1,
+        sound_tracks: 16,
+        fx_track: Some(16),
+    },
+    TrackLimits {
+        device: 3,
+        sound_tracks: 8,
+        fx_track: None,
+    },
+];
+
 /// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 26] = [
+pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -159,6 +179,7 @@ pub const LIMITS_DN2: [(u32, u32); 26] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 15),
     (0xa112af54, 524256),
@@ -174,7 +195,7 @@ pub const LIMITS_DN2: [(u32, u32); 26] = [
 ];
 
 /// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 26] = [
+pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -189,6 +210,7 @@ pub const LIMITS_DT2: [(u32, u32); 26] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 174),
     (0xa112af54, 524256),

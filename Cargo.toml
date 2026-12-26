@@ -49,6 +49,8 @@ members = [
     "runtime/core/abi",
     "runtime/core/fit",
     "runtime/core/view-stack",
+    # find, read and set any parameter (no_std, host-tested); the system package links it
+    "runtime/core/parameters",
     "runtime/core/menu-list",
     "runtime/core/focus",
     "runtime/core/focus/host",

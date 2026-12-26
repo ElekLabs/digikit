@@ -24,8 +24,8 @@
 //! The files carry no firmware bytes, only numbers of the device files.
 
 use crate::error::*;
-pub use crate::module::check_needed_when;
 use crate::module::Library;
+pub use crate::module::check_needed_when;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -491,6 +491,9 @@ struct Digikit {
     /// The tracks of the device (0: not given).
     #[serde(default)]
     tracks: u64,
+    /// The track that holds the effects; absent: no effect value may be read or written.
+    #[serde(default)]
+    fx_track: Option<u64>,
     #[serde(default)]
     span_clock: u64,
     #[serde(default)]
@@ -913,6 +916,7 @@ struct DigikitF {
     samples_in_store: bool,
     peek: Vec<[u64; 2]>,
     tracks: u64,
+    fx_track: Option<u64>,
     span_clock: u64,
     span_clock_hz: u64,
 }
@@ -1088,6 +1092,7 @@ impl Facts {
                             samples_in_store,
                             peek: k.peek,
                             tracks: k.tracks,
+                            fx_track: k.fx_track,
                             span_clock: k.span_clock,
                             span_clock_hz: k.span_clock_hz,
                         },
@@ -2905,7 +2910,7 @@ const NOTE: &str =
 /// (`device.s`, `dkrt_dev`) and what the host tests' `FakePlatform` and a service (through the device id) take their facts from, so they cannot differ.
 fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     let mut s = format!(
-        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
+        "// {module}: {NOTE}.\n// One DeviceProfile for each device file, from the same facts as the device objects' words.\n\nuse crate::dsp_kind::DspKind;\nuse crate::parameter::TrackLimits;\nuse crate::platform::{{DeviceProfile, KeyFlagBits, KeyGroup}};\n\n/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.\npub const KEY_GROUP_BASE: u32 = {:#x};\n",
         crate::sdkgen::KEY_GROUP_BASE
     );
     let mut names = vec![];
@@ -3003,6 +3008,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         kinds.len(),
         kinds.join(", ")
     );
+    let _ = write!(s, "{}", rust_track_limits(facts));
     // the profile keys of each device (`profile:<key>` limits of the services' pools), by the hash of the key
     let values = crate::devdata::profile_values();
     let mut limit_names = vec![];
@@ -3076,6 +3082,35 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     Ok(s)
 }
 
+/// How many tracks of a device hold a sound that is ours to write: on a peer device the digital tracks (`[adapter.peer_audio] digital_tracks`: the others are analog and
+/// nothing of ours writes to them), else `[digikit] tracks`.
+fn sound_tracks(e: &Entry) -> u64 {
+    e.peer_layout
+        .as_ref()
+        .map_or(e.digikit.tracks, |p| u64::from(p.digital_tracks))
+}
+
+/// `dkrt_abi::profiles::TRACK_LIMITS`: the tracks a caller of the parameter store may name on each device.
+fn rust_track_limits(facts: &Facts) -> String {
+    let mut body = String::new();
+    for e in facts.docs.values() {
+        let fx = e
+            .digikit
+            .fx_track
+            .map_or_else(|| "None".to_string(), |t| format!("Some({t})"));
+        let _ = writeln!(
+            body,
+            "    TrackLimits {{\n        device: {},\n        sound_tracks: {},\n        fx_track: {fx},\n    }},",
+            e.digikit.id,
+            sound_tracks(e)
+        );
+    }
+    format!(
+        "\n/// The tracks of each device that a parameter call may name (`TrackLimits::of`).\npub const TRACK_LIMITS: [TrackLimits; {}] = [\n{body}];\n",
+        facts.docs.len()
+    )
+}
+
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
 /// The machines service's own device table (the shared device profile has no such fields): for each device the click id of encoder A (`[input.click]`; 0: none) and
@@ -3086,10 +3121,7 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
     let mut n = 0;
     for dev in devs {
         let e = &facts.docs[*dev];
-        let tracks = e
-            .peer_layout
-            .as_ref()
-            .map_or(e.digikit.tracks, |p| u64::from(p.digital_tracks));
+        let tracks = sound_tracks(e);
         if e.click_first == 0 && tracks == 0 {
             continue;
         }
