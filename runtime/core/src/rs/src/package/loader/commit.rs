@@ -11,7 +11,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         c: &crate::package::collect::Collect,
         keys: &crate::package::collect::KeysCopy,
         image_size: u32,
-        place: &PlaceArgs,
     ) -> i32 {
         use crate::package::collect as col;
         let base = records::module(rec).base;
@@ -61,20 +60,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return E_FORMAT;
         }
         // the services' part of the commit (interface B): they check what their builder calls collected and write their records
-        let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
-        // a service file declares no tables
-        let exports = if rec < PROVIDER_BASE {
-            self.module_exports(rec, &mut exports)
-        } else {
-            &[]
-        };
-        let tables = (
-            core::ptr::NonNull::new_unchecked(place.mem),
-            place.image_size + place.bss,
-            exports,
-        );
-        let (baddr, size, rows) = match self.commit_services(rec, c, keys, base, image_size, tables)
-        {
+        let (baddr, size, rows) = match self.commit_services(rec, c, keys, base, image_size) {
             Ok(v) => v,
             Err(e) => return e,
         };
@@ -129,12 +115,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         keys: &crate::package::collect::KeysCopy,
         base: u32,
         image_size: u32,
-        tables: (core::ptr::NonNull<u8>, u32, &[u8]),
     ) -> Result<(u32, u32, (u32, u32, u32)), i32> {
         use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
         let mut sink = RecordSink::measure();
-        let ctx = ModuleCommitCtx::new(commit_phase::PREPARE, base, image_size, keys, &mut sink)
-            .with_image(tables.0, tables.1, tables.2);
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::PREPARE,
+            base,
+            image_size,
+            keys,
+            sink: &mut sink,
+        };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             return Err(r);
@@ -153,8 +143,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             Some(b) => RecordSink::over(b.ptr, size),
             None => RecordSink::over(core::ptr::null_mut(), 0),
         };
-        let ctx = ModuleCommitCtx::new(commit_phase::WRITE, base, image_size, keys, &mut out)
-            .with_image(tables.0, tables.1, tables.2);
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::WRITE,
+            base,
+            image_size,
+            keys,
+            sink: &mut out,
+        };
         let r = self.r.module_commit(rec, &ctx);
         let free = |l: &mut Self| {
             if let Some(b) = blk {
@@ -184,8 +179,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return Err(r);
             }
         }
-        let ctx = ModuleCommitCtx::new(commit_phase::DECLARE, base, image_size, keys, &mut out)
-            .with_image(tables.0, tables.1, tables.2);
+        let ctx = ModuleCommitCtx {
+            phase: commit_phase::DECLARE,
+            base,
+            image_size,
+            keys,
+            sink: &mut out,
+        };
         let r = self.r.module_commit(rec, &ctx);
         if r != OK {
             free(self);

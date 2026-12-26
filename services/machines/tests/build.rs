@@ -837,7 +837,13 @@ fn commit(
     k: &KeysCopy,
     sink: &mut RecordSink,
 ) -> i32 {
-    let ctx = ModuleCommitCtx::new(phase, 0x1000, 0x4000, k, sink);
+    let ctx = ModuleCommitCtx {
+        phase,
+        base: 0x1000,
+        image_size: 0x4000,
+        keys: k,
+        sink,
+    };
     Records::commit(owner, core, 0, &ctx).err().unwrap_or(OK)
 }
 
@@ -1023,13 +1029,13 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
             .builder()
             .add_machine(&core, 8 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
     }
-    let ctx = ModuleCommitCtx::new(
-        commit_phase::PREPARE,
-        0,
-        0x4000,
-        &k,
-        &mut RecordSink::measure(),
-    );
+    let ctx = ModuleCommitCtx {
+        phase: commit_phase::PREPARE,
+        base: 0,
+        image_size: 0x4000,
+        keys: &k,
+        sink: &mut RecordSink::measure(),
+    };
     assert_eq!(
         Records::commit(&mut *owner, &core, dkrt_abi::PROVIDER_BASE, &ctx)
             .err()

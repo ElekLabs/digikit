@@ -16,7 +16,6 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-sdk",
- "module-tables",
 ]
 
 [[package]]
@@ -56,12 +55,4 @@ name = "dkrt-view-stack"
 version = "0.1.0"
 dependencies = [
  "dkfw",
-]
-
-[[package]]
-name = "module-tables"
-version = "0.1.0"
-dependencies = [
- "dkheader",
- "dkrt-sdk",
 ]

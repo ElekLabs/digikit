@@ -41,21 +41,6 @@ export const loaderFiles = (root) => {
   }
   return [...files].toSorted();
 };
-// The ids of the modules whose committed id list has a line of `kind` (`effect`, `machine`): the modules with a table of that kind. The host contract cases find
-// them by the same convention (`dkrt_test_support::declared_modules`), so their packs are made before the cases run.
-export const modulesDeclaring = (root, kind) =>
-  moduleFiles(root)
-    .filter(({ root: dir }) => {
-      const list = join(root, dir, ID_LIST);
-      return (
-        existsSync(list) &&
-        readFileSync(list, 'utf8')
-          .split('\n')
-          .some((l) => l.startsWith(`${kind} `))
-      );
-    })
-    .map(({ file }) => read(root, file).module.id)
-    .toSorted();
 // Whether module `id` has a pack for `dev` (packs follow the module's ports).
 export const packsFor = (manifests, id, dev) =>
   !!manifests.get(id) && packDevices(manifests.get(id).manifest).includes(dev);

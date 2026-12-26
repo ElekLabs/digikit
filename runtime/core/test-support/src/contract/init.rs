@@ -9,24 +9,12 @@ pub struct Init<'a> {
     pub(crate) kinds: &'static [(u32, u32)],
     pub(crate) records: Vec<(u32, Vec<u8>)>,
     pub(crate) err: i32,
-    /// The placed image of the module's declaration tables and its `EXPORTS` items (`declare`); both empty for a module of builder calls only.
-    pub(crate) image: Vec<u8>,
-    pub(crate) exports: Vec<u8>,
 }
 
 impl Init<'_> {
     /// The context pointer the module passes to its builder calls (`dk_module_ctx *`); the fake core maps any context to the running module.
     pub fn ctx(&self) -> *mut u8 {
         4 as *mut u8
-    }
-
-    /// The device address the module's image is placed at: what a pointer of its tables is relative to.
-    pub const BASE: u32 = super::lifecycle::BASE;
-
-    /// The module's declaration tables: its image placed at `Init::BASE` and the `EXPORTS` items of its header table. The services read them at the commit.
-    pub fn declare(&mut self, image: Vec<u8>, exports: Vec<u8>) {
-        self.image = image;
-        self.exports = exports;
     }
 
     /// `dk_record_add`: a generic record of one of the service's kinds. The first error is kept and refuses the commit, as the collector does.

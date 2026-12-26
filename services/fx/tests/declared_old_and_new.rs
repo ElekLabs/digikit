@@ -1,4 +1,4 @@
-//! Old against new (docs/design/parameter-table.md section 5): the same effect declared by builder calls and by tables, loaded on the Digitakt II and the Digitone II, leaves
+//! Old against new (docs/design/parameter-table.md section 5): the same effect declared by builder calls and by entries, loaded on the Digitakt II and the Digitone II, leaves
 //! the same record section, the same parameter and page rows, the same words for the DSP, the same glyphs and the same rows counted. Deleted with the builder calls.
 mod declared_effect;
 mod fixture;
@@ -106,13 +106,13 @@ fn same(device: u32, image: fn(&mut FakeCore), calls: fn(&mut Init), table: fn(&
 }
 
 #[test]
-fn ascend_gives_the_same_words_from_its_tables_as_from_its_calls() {
-    same(DT2.id, image_dt2, ascend_calls, ascend_table);
-    same(DN2.id, image_dn2, ascend_calls, ascend_table);
+fn ascend_gives_the_same_words_from_its_entries_as_from_its_calls() {
+    same(DT2.id, image_dt2, ascend_calls, ascend_entries);
+    same(DN2.id, image_dn2, ascend_calls, ascend_entries);
 }
 
 #[test]
-fn an_effect_that_declares_everything_gives_the_same_words_from_its_tables_as_from_its_calls() {
-    same(DT2.id, image_dt2, all_calls, all_table);
-    same(DN2.id, image_dn2, all_calls, all_table);
+fn an_effect_that_declares_everything_gives_the_same_words_from_its_entries_as_from_its_calls() {
+    same(DT2.id, image_dt2, all_calls, all_entries);
+    same(DN2.id, image_dn2, all_calls, all_entries);
 }

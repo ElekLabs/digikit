@@ -243,7 +243,7 @@ impl RecordSink {
     }
 }
 
-/// What the loader gives `module_commit`: where the module is loaded, its keys table, the sink for its records and what its declaration tables are read from (`declared`).
+/// What the loader gives `module_commit`: where the module is loaded, its keys table and the sink for its records.
 #[repr(C)]
 pub struct ModuleCommitCtx<'a> {
     /// A `commit_phase`.
@@ -254,65 +254,6 @@ pub struct ModuleCommitCtx<'a> {
     /// The module's header table: `[uses]` rows, machine keys and effect ids.
     pub keys: &'a crate::keys::KeysCopy,
     pub sink: *mut RecordSink,
-    /// The placed image (code, data and bss: `len` bytes) and the `EXPORTS` items of the header table (`export_bytes` bytes). Null and 0: no tables to read.
-    image: *const u8,
-    len: u32,
-    exports: *const u8,
-    export_bytes: usize,
-}
-
-impl<'a> ModuleCommitCtx<'a> {
-    /// A context with no image to read declaration tables from.
-    pub fn new(
-        phase: u32,
-        base: u32,
-        image_size: u32,
-        keys: &'a crate::keys::KeysCopy,
-        sink: *mut RecordSink,
-    ) -> ModuleCommitCtx<'a> {
-        ModuleCommitCtx {
-            phase,
-            base,
-            image_size,
-            keys,
-            sink,
-            image: core::ptr::null(),
-            len: 0,
-            exports: core::ptr::null(),
-            export_bytes: 0,
-        }
-    }
-
-    /// The same context with the module's placed image, `len` bytes with its bss, and its `EXPORTS` items. No items: nothing to read.
-    ///
-    /// # Safety
-    /// The `len` bytes at `image` are the module placed at `base`, and they and `exports` are readable for as long as the context is used.
-    pub unsafe fn with_image(
-        mut self,
-        image: core::ptr::NonNull<u8>,
-        len: u32,
-        exports: &'a [u8],
-    ) -> ModuleCommitCtx<'a> {
-        if !exports.is_empty() {
-            self.image = image.as_ptr();
-            self.len = len;
-            self.exports = exports.as_ptr();
-            self.export_bytes = exports.len();
-        }
-        self
-    }
-
-    /// The reader of the module's declaration tables, within the bounds the loader gave; `None` for a module that exports nothing.
-    pub fn declared(&self) -> Option<module_tables::DeclaredModule<'_>> {
-        let image = core::ptr::NonNull::new(self.image.cast_mut())?;
-        // SAFETY: `with_image` was given `len` readable bytes at `image` and the `export_bytes` bytes of the items
-        unsafe {
-            let exports = core::slice::from_raw_parts(self.exports, self.export_bytes);
-            Some(module_tables::DeclaredModule::placed(
-                image, self.base, self.len, exports,
-            ))
-        }
-    }
 }
 
 /// What the loader gives `settle`: the keys of each module of the boot's selection, as the key groups (service, local kind) of its header table, in selection order. A module

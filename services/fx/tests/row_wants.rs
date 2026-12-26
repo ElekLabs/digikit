@@ -109,7 +109,13 @@ fn the_declare_pass_logs_the_rows_for_module_check() {
     k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();
     let mut sink = RecordSink::measure();
     let mut declare = |fx: &mut Fx, phase| {
-        let ctx = ModuleCommitCtx::new(phase, 0, 0x4000, &k, &mut sink);
+        let ctx = ModuleCommitCtx {
+            phase,
+            base: 0,
+            image_size: 0x4000,
+            keys: &k,
+            sink: &mut sink,
+        };
         Records::commit(fx, &core, 0, &ctx)
     };
     assert_eq!(declare(&mut fx, commit_phase::PREPARE), Ok(()));

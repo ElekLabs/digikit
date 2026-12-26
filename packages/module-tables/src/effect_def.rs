@@ -33,15 +33,15 @@ impl<'m> EffectDef<'m> {
         self.routes
     }
 
-    pub fn route_def(&self) -> u32 {
+    pub(crate) fn route_def(&self) -> u32 {
         self.route_def
     }
 
-    pub fn mix_def(&self) -> u32 {
+    pub(crate) fn mix_def(&self) -> u32 {
         self.mix_def
     }
 
-    pub fn flags(&self) -> u32 {
+    pub(crate) fn flags(&self) -> u32 {
         self.flags
     }
 }

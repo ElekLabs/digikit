@@ -38,11 +38,11 @@ impl<'m> Identity<'m> {
         self.id
     }
 
-    pub fn label(&self) -> &'m [u8] {
+    pub(crate) fn label(&self) -> &'m [u8] {
         self.label
     }
 
-    pub fn short_label(&self) -> &'m [u8] {
+    pub(crate) fn short_label(&self) -> &'m [u8] {
         self.short_label
     }
 }

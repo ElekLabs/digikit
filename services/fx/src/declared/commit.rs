@@ -21,14 +21,10 @@ impl Builder {
         c: &ModuleCommitCtx,
         declare: &mut dyn FnMut(u32, Option<u32>, Option<[u32; 8]>) -> bool,
     ) -> Result<(), Status> {
+        let b = &self.build;
         if !self.gate.is_open_for(rec) {
             return Ok(()); // no `begin` for this record: nothing was collected
         }
-        // the effects a module declares with tables join the collection before its first check
-        if c.phase == commit_phase::PREPARE && rec < PROVIDER_BASE {
-            self.take_tables(c)?;
-        }
-        let b = &self.build;
         if b.err != 0 {
             return Err(b.err);
         }

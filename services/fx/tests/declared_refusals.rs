@@ -1,60 +1,60 @@
-//! What the commit refuses of a module's effect tables, and that a refused load leaves nothing behind.
-mod declared_effect;
-mod fixture;
-use declared_effect::*;
+//! What `Build::declare` refuses, and that it then leaves the collection as it was.
 use dkrt_sdk::*;
-use dkrt_test_support::contract::{locked, Init, Lifecycle};
-use dkrt_test_support::Provided;
-#[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
-use fixture::probe::*;
-use fixture::*;
+use dkrt_svc_fx::declared::{Builder, CollectionSize, EffectEntry, KnobEntry};
+use dkrt_test_support::load_scratch;
 
-/// `init` loaded as `module`: the status, with nothing left behind by a refusal.
-fn refused(module: dkrt_test_support::contract::Module) -> i32 {
-    let _g = locked();
-    let f = Box::leak(Box::new(fixture(dkrt_abi::profiles::DT2.id)));
-    let l = Lifecycle::<Provided<FxRecipe>>::new(f);
-    pass(&l);
-    let before = l.snapshot();
-    let status = l.load(0, &module);
-    pass(&l);
-    // a row a load took and gave back holds the service's free values, which the fixture names
-    let after = l.snapshot().without_kept(
-        &before,
-        &|at, value| (f.kept)(&l.core, at, value),
-        &|at, byte| (f.rows.kept)(&l.core, at, byte),
-    );
-    assert_eq!(after.diff(&before), "", "a refused load leaves nothing");
-    status
-}
+const KNOB: KnobEntry = KnobEntry {
+    label: b"Gain",
+    short_label: b"GAIN",
+    display: 1,
+    dsp: [0, 0x3f80_0000, 0],
+    glyph: 0,
+};
 
-fn a_table_and_a_call(i: &mut Init) {
-    ascend_table(i);
-    ascend_calls(i);
-}
-
-#[test]
-fn a_table_and_builder_calls_for_effects_together_are_refused() {
-    assert_eq!(refused(effect_module(a_table_and_a_call)), E_DECL_TWICE);
-}
-
-#[test]
-fn a_table_of_another_number_of_effects_than_the_keys_table_is_refused() {
-    let module = module(0, keys_four, ascend_table, 1);
-    assert_eq!(refused(module), E_DECL_ID);
-}
-
-#[test]
-fn a_declaration_the_check_does_not_accept_is_refused() {
-    fn empty_range(i: &mut Init) {
-        let (mut image, exports) = tables(&ASCEND);
-        // the first knob's `dsp_max` becomes its `dsp_min`
-        let knob = u32::from_be_bytes(exports[20..24].try_into().unwrap()) as usize;
-        let min = knob + dkrt_sdk::declaration::PARAMETER_DEF_DSP_MIN as usize;
-        let max = knob + dkrt_sdk::declaration::PARAMETER_DEF_DSP_MAX as usize;
-        image.copy_within(min..min + 4, max);
-        i.declare(image, exports);
+fn effect<'a>(knobs: &'a [KnobEntry<'a>]) -> EffectEntry<'a> {
+    EffectEntry {
+        label: b"Gain",
+        short_label: b"GAN",
+        routes: 0,
+        route_def: 0,
+        mix_def: None,
+        knobs,
     }
-    assert_eq!(refused(effect_module(empty_range)), E_FORMAT);
+}
+
+/// A collection with room for one effect.
+fn one_effect() -> Box<Builder> {
+    let size = CollectionSize {
+        fxs: 1,
+        pages: 1,
+        params: 7,
+    };
+    let mut b = Box::new(Builder::new());
+    // SAFETY: the block is leaked, `size.bytes()` long
+    unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
+    b
+}
+
+#[test]
+fn another_number_of_effects_than_the_keys_table_has_is_refused() {
+    let mut b = one_effect();
+    let two = [effect(&[KNOB]), effect(&[KNOB])];
+    assert_eq!(b.build_mut().declare(&two), Err(E_DECL_ID));
+    assert!(b.build().is_empty());
+}
+
+#[test]
+fn more_knobs_than_a_page_holds_are_refused() {
+    let mut b = one_effect();
+    let knobs = [KNOB; 8];
+    assert_eq!(b.build_mut().declare(&[effect(&knobs)]), Err(E_DECL_FULL));
+    assert!(b.build().is_empty());
+}
+
+#[test]
+fn a_collection_that_already_holds_an_effect_is_not_declared_over() {
+    let mut b = one_effect();
+    assert_eq!(b.build_mut().declare(&[effect(&[KNOB])]), Ok(()));
+    assert_eq!(b.build_mut().declare(&[effect(&[KNOB])]), Err(E_DECL_TWICE));
+    assert_eq!(b.build().nf, 1);
 }

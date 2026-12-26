@@ -41,7 +41,7 @@ const CHECK_STEPS: [&str; 8] = [
 ];
 
 /// The base address a module's image has in the host runs (any address that has room for the module).
-pub(super) const BASE: u32 = 0x4000;
+const BASE: u32 = 0x4000;
 /// The base of the DSP range: the effect claim computes program counters from it.
 const DSP_BASE: u32 = L2_BYTE_BASE + 0x1000;
 

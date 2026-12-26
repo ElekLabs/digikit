@@ -263,13 +263,13 @@ fn commit_ctx<'a>(
     keys: &'a dkrt_abi::keys::KeysCopy,
     sink: &'a mut dkrt_abi::service::RecordSink,
 ) -> dkrt_abi::service::ModuleCommitCtx<'a> {
-    dkrt_abi::service::ModuleCommitCtx::new(
-        dkrt_abi::service::commit_phase::PREPARE,
-        0x1000,
-        32,
+    dkrt_abi::service::ModuleCommitCtx {
+        phase: dkrt_abi::service::commit_phase::PREPARE,
+        base: 0x1000,
+        image_size: 32,
         keys,
         sink,
-    )
+    }
 }
 
 #[test]

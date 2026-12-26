@@ -4,7 +4,7 @@ mod declared_effect;
 mod fixture;
 use core::cell::{Cell, RefCell};
 use core::ptr::{addr_of_mut, write_volatile};
-use declared_effect::{all_calls, all_table, effect_module};
+use declared_effect::{all_calls, all_entries, effect_module};
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_OFF};
@@ -519,10 +519,10 @@ fn a_reload_takes_fx_down_and_up_and_the_new_file_finds_the_values() {
     new.l.unload(0);
 }
 
-/// The part keeps a knob's value by the place of its word (`known` and the `mask` bits of an entry), so the order of an effect's parameter table is the order of its words: a
-/// project saved while the effect was declared by builder calls gives each knob and MIX its value once the module declares a table.
+/// The part keeps a knob's value by the place of its word (`known` and the `mask` bits of an entry), so the order of an effect's declared knobs is the order of its words: a
+/// project saved while the effect was declared by builder calls gives each knob and MIX its value once the module declares it.
 #[test]
-fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_of_a_table() {
+fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_declared() {
     let _g = locked();
     // a value of its own for every word, in two kits; the second turns only some knobs, so its entry holds only their places
     let turned = |w: u32| 0x0100 + 0x111 * w as i32;
@@ -545,7 +545,7 @@ fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_o
     let r = run(fixture_with_project());
     r.project.set(&saved);
     pass(&r.l);
-    assert_eq!(r.l.load(0, &effect_module(all_table)), dkrt_sdk::OK);
+    assert_eq!(r.l.load(0, &effect_module(all_entries)), dkrt_sdk::OK);
     r.tell(INSTALLED);
     // a kit nothing turned; not the live kit, where this image's send amounts overlap the values
     let default = |w| word(&r.l.core, 1, 0, w);

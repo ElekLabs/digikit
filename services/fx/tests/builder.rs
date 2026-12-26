@@ -288,7 +288,13 @@ fn commit(
     k: &KeysCopy,
     sink: &mut RecordSink,
 ) -> Result<(), i32> {
-    let ctx = ModuleCommitCtx::new(phase, 0, 0x4000, k, sink);
+    let ctx = ModuleCommitCtx {
+        phase,
+        base: 0,
+        image_size: 0x4000,
+        keys: k,
+        sink,
+    };
     Records::commit(fx, core, rec, &ctx)
 }
 
