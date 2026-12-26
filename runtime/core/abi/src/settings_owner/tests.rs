@@ -90,7 +90,7 @@ fn no_module_name_spells_the_runtimes_fault_record() {
 
 /// Owners of every kind with keys made to meet: in each store no two (owner, key) pairs spell one stored key. The module ids have one, two and three parts, and only the ones a
 /// module can have are owners (`dkheader::valid_module_name`): `fx/route/em` with the key `x` would spell the route of the effect `em/x`. The FX routing's keys are the ones its
-/// service writes, `route/<id>` and `send/<id>`.
+/// service writes, `route/<id>` and `send/<id>`; it takes any key, so it is tried with the others' too.
 #[test]
 fn no_two_owners_spell_one_stored_key_in_either_store() {
     const IDS: [&[u8]; 13] = [
@@ -126,6 +126,7 @@ fn no_two_owners_spell_one_stored_key_in_either_store() {
         cases.extend(modules().map(|id| (Owner::module(id), key.to_vec())));
         cases.extend(SERVICES.iter().map(|n| (Owner::service(n), key.to_vec())));
     }
+    cases.extend(KEYS.iter().map(|k| (Owner::FX, k.to_vec())));
     for id in modules() {
         cases.push((Owner::FX, [&b"route/"[..], id].concat()));
         cases.push((Owner::FX, [&b"send/"[..], id].concat()));

@@ -8,7 +8,7 @@ use crate::{NAME_LEN, RESERVED_MODULE_AUTHORS, RESERVED_MODULE_NAMES};
 pub fn valid_module_name(name: &[u8]) -> bool {
     !name.is_empty()
         && name.len() < NAME_LEN as usize
-        && !reserved(name)
+        && !reserved_module_name(name)
         && name
             .iter()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'/'))
@@ -21,7 +21,8 @@ fn among(part: &[u8], words: &[&str]) -> bool {
         .any(|w| w.len() == part.len() && w.bytes().zip(part).all(|(a, b)| a == *b))
 }
 
-fn reserved(name: &[u8]) -> bool {
+/// Whether `name` is one digikit keeps for itself, whatever its characters: the refusal then says `RESERVED_MODULE_ADVICE`.
+pub fn reserved_module_name(name: &[u8]) -> bool {
     let author = name
         .iter()
         .position(|c| *c == b'/')

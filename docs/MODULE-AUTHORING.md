@@ -312,7 +312,7 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
-The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module name `dk` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
+The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module names `dk` and `fx` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
 
 ## 2. Set up
 

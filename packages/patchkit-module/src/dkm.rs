@@ -786,6 +786,18 @@ pub fn pack_data_only_max(
     )
 }
 
+/// Why `dkheader::valid_module_name` refuses `name`, and what to choose instead.
+fn bad_name(name: &str) -> String {
+    if dkheader::reserved_module_name(name.as_bytes()) {
+        format!(
+            "bad module name {name:?}: {}",
+            dkheader::RESERVED_MODULE_ADVICE
+        )
+    } else {
+        format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
+    }
+}
+
 fn pack_inner(
     obj: Option<&Dko>,
     data_only: bool,
@@ -826,10 +838,7 @@ fn pack_inner(
         ));
     }
     if !dkheader::valid_module_name(o.name.as_bytes()) {
-        return Err(err!(
-            "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /, and the author is not fx (its settings keys are the FX routing's)",
-            o.name
-        ));
+        return Err(err!("{}", bad_name(&o.name)));
     }
     let defined: BTreeSet<&str> = obj
         .symbols
@@ -1382,9 +1391,7 @@ impl Dkm {
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
         if !dkheader::valid_module_name(name.as_bytes()) {
-            return Err(err!(
-                "bad module name {name:?} (A-Z a-z 0-9 - _ . /, and the author is not fx)"
-            ));
+            return Err(err!("{}", bad_name(&name)));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
         let image = rng(get(f, H_IMAGE_OFF) as usize, image_size)?.to_vec();

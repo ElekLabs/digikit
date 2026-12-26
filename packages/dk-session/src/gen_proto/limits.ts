@@ -56,5 +56,7 @@ export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
 export const MAX_SHORTCUT_ACTIONS = 32;
 export const RESERVED_MODULE_AUTHORS: readonly string[] = ['fx'];
-export const RESERVED_MODULE_NAMES: readonly string[] = ['dk'];
+export const RESERVED_MODULE_NAMES: readonly string[] = ['dk', 'fx'];
+export const RESERVED_MODULE_ADVICE =
+  'digikit keeps its own settings under this name: choose an id AUTHOR/NAME with your own name or handle as the author';
 export const H_ROLE = 56;

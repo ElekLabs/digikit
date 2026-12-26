@@ -560,6 +560,7 @@ struct FormatLimits {
     module_display_name_bytes: u32,
     reserved_module_authors: Vec<String>,
     reserved_module_names: Vec<String>,
+    reserved_module_advice: String,
     table_magic: u32,
     table_version: u32,
     provider_max: u32,
@@ -1013,6 +1014,11 @@ fn rust_limits(sdk: &Sdk) -> String {
         let words: Vec<String> = words.iter().map(|w| format!("{w:?}")).collect();
         let _ = writeln!(s, "pub const {n}: &[&str] = &[{}];", words.join(", "));
     }
+    let _ = writeln!(
+        s,
+        "pub const RESERVED_MODULE_ADVICE: &str = {:?};",
+        sdk.limits.format.reserved_module_advice
+    );
     s.push('\n');
     for c in &sdk.format.consts {
         if let Some(d) = &c.doc {

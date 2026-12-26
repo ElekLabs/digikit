@@ -62,7 +62,9 @@ record_align = 2    # the ColdFire alignment of both: where the record and the p
 module_display_name_bytes = 20  # bytes of the `NAME` entry (tag 22): the module's `[module] name`, 1 to 19 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 # The ids no module has, because a module stores `<id>/<key>` beside the device settings of digikit itself (`dkheader::valid_module_name` at pack and load, `module:new` for the author):
 reserved_module_authors = ["fx"]  # `fx/route/<id>` and `fx/send/<id>` are the FX routing's
-reserved_module_names = ["dk"]    # `dk/fault` is the fault record of the runtime
+reserved_module_names = ["dk", "fx"]  # `dk/fault` is the fault record of the runtime; a module `fx` would file `fx/<key>` among the FX routing's
+# What pack, load and `module:new` say about a reserved name or author.
+reserved_module_advice = "digikit keeps its own settings under this name: choose an id AUTHOR/NAME with your own name or handle as the author"
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 
 [limits.module_shortcuts]  # the module's const tables of actions and default bindings (sdk/include/dk/platform/actions.h and bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)

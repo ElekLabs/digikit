@@ -61,6 +61,13 @@ fn ts_family(sdk: &Sdk, family: &str) -> String {
                 let words: Vec<String> = words.iter().map(|w| ts_str(w)).collect();
                 let _ = writeln!(s, "export const {n}: readonly string[] = [{}];", words.join(", "));
             }
+            let advice = ts_str(&sdk.limits.format.reserved_module_advice);
+            let one = format!("export const RESERVED_MODULE_ADVICE = {advice};");
+            if one.chars().count() <= TS_WIDTH {
+                let _ = writeln!(s, "{one}");
+            } else {
+                let _ = writeln!(s, "export const RESERVED_MODULE_ADVICE =\n  {advice};");
+            }
             let _ = writeln!(s, "export const H_ROLE = {};", header_const(sdk, "H_ROLE"));
         }
         "services" => {
