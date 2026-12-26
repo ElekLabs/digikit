@@ -80,6 +80,14 @@ test('the summary joins the rows for one line', () => {
   expect(f(2, 3, 4, 3, 0, 'test/dyn-fx-hang')).toBe('DSP STOP in DYN-FX-HANG, FX SEND STEP 3');
   expect(f(1, 0, 0, 0, 0x12a4f0, 'test/crash')).toBe('CPU CRASH in CRASH, PC 0012A4F0');
   expect(f(3, 0, 0, 0, 0, 'runtime')).toBe('CPU PANIC in RUNTIME');
+  // site 4 of a CPU crash: the module was running and does not hold the PC
+  expect(rowsOf(1, 4, 0, 0, 0x40010000, 'abcdefghijklmnop')).toEqual([
+    'FAULT: CPU CRASH',
+    'WHILE ABCDEFGHIJKL',
+    'WAS RUNNING',
+    'PC 40010000',
+  ]);
+  expect(f(1, 4, 0, 0, 0x40010000, 'test/gain')).toBe('CPU CRASH while GAIN was running, PC 40010000');
 });
 
 function settingsReply(status: number, body = new Uint8Array()) {
