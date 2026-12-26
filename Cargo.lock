@@ -1485,6 +1485,7 @@ dependencies = [
  "dkrt-svc-rows",
  "dkrt-svc-rt",
  "dkrt-test-support",
+ "module-tables",
 ]
 
 [[package]]
