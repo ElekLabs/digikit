@@ -484,7 +484,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
     assert_eq!(of(&d(0x20, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x28, MAX_IMPORTS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x2c, u32::MAX)), Err(Error::Dsp));
-    assert_eq!(of(&d(0x30, MAX_VOICES + 1)), Err(Error::Dsp));
+    assert_eq!(of(&d(0x30, MAX_VOICE_ROWS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, 8)), Err(Error::Dsp)); // eight voice records do not fit this section
     let v = DSP_HEADER as usize;

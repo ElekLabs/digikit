@@ -696,7 +696,8 @@ fn header_const(sdk: &Sdk, name: &str) -> u32 {
         .map_or(0, |c| c.value)
 }
 /// The format limits in file order, then the ones that come from other keys: (generated name, value).
-/// `MAX_VOICES` and `MAX_FX` are the contract maxima `machine_rows` and `fx_slots`.
+/// `MAX_VOICE_ROWS` (the voice entries, one for each run-time machine, of one DSP section) and `MAX_FX` are the contract maxima `machine_rows` and `fx_slots`.
+/// A voice row is not a voice: the voices of one machine are `DK_MAX_VOICES` of `sdk/decl/machine.toml`.
 fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
     let f = &sdk.limits.format;
     vec![
@@ -730,7 +731,7 @@ fn format_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("SLOTS_MAX", f.slots_max),
         ("INFO_MAX", f.info_max),
         ("DSP_SLOT_WORDS", sdk.dsp.slots.words),
-        ("MAX_VOICES", sdk.limits.max.machine_rows as u32),
+        ("MAX_VOICE_ROWS", sdk.limits.max.machine_rows as u32),
         ("MAX_FX", sdk.limits.max.fx_slots as u32),
         ("SEL_V1_PATHS", f.sel_v1_paths),
         ("SERVICE_RECORD_BASE", f.service_record_base),

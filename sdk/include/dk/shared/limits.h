@@ -36,7 +36,7 @@
 #define DK_SLOTS_MAX 16
 #define DK_INFO_MAX 64
 #define DK_DSP_SLOT_WORDS 16
-#define DK_MAX_VOICES 8
+#define DK_MAX_VOICE_ROWS 8
 #define DK_MAX_FX 4
 #define DK_SEL_V1_PATHS 8
 #define DK_SERVICE_RECORD_BASE 8

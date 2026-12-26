@@ -17,7 +17,8 @@ shortcut_actions = 32   # actions of all loaded modules together: MAX_SHORTCUT_A
 lfo_waves = 32      # LFO wave numbers the lfo service holds shapes for: the array size of its store and its graphs; the device's [limits] lfo_waves (the table's capacity) is at most this
 
 [limits.format]     # format limits of the `.dkm` loader (packages/dkheader, runtime/core/src/rs/src/loader.rs, dsp.rs, arena.rs); generated into every language
-                    # (`patchkit gen`: dkheader::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICES ([limits.max] machine_rows) and MAX_FX ([limits.max] fx_slots).
+                    # (`patchkit gen`: dkheader::NAME, dkproto.py, gen_proto.ts). Also generated, from other keys: MAX_VOICE_ROWS ([limits.max] machine_rows: the voice
+                    # entries of one DSP section, one for each run-time machine; not the voices of a machine, DK_MAX_VOICES of machine.toml) and MAX_FX ([limits.max] fx_slots).
 sel_v1_paths = 8    # paths of the card's selection head record (format v1): SEL_V1_PATHS; fixed by the record layout
 service_record_base = 8  # the wire index of the first service record in the old form of MODULES (services at SERVICE_RECORD_BASE + slot): SERVICE_RECORD_BASE; fixed by the old wire form
 dkm_header = 160    # 0xa0: the header of a `.dkm` (init, fini, menu and tick offsets, the keys table pair at 0x90/0x94, then the tables follow); `dkheader::HEADER`
