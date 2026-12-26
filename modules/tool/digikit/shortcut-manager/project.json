@@ -17,7 +17,8 @@
           "core/services/shortcuts",
           "core/services/project",
           "digikit/debug",
-          "test/project-user"
+          "test/project-user",
+          "test/shortcut-demo"
         ],
         "plusdrive": true,
         "incidental": [
