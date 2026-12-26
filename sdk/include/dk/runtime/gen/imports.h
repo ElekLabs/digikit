@@ -951,7 +951,7 @@ void dk_playhead_select(int32_t track);
  * Finds a parameter by the ids of its module and itself. The result holds no address: it stays
  * right when the module is reloaded, and you can save it. See \<dk/platform/parameters.h\>.
  *
- * @param module the id of the module, as in `digikit/pluck`, ended by NUL
+ * @param module the id of the module, as `<author/name>`, ended by NUL
  * @param id the id of the parameter, ended by NUL
  * @param out receives the parameter; not changed on an error
  * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter.

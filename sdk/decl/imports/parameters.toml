@@ -5,7 +5,7 @@ since = "0.21.2"
 context = "ui"
 sig = "i32 (const char *module, const char *id, dk_param_id *out)"
 doc = "Finds a parameter by the ids of its module and itself. The result holds no address: it stays right when the module is reloaded, and you can save it. See <dk/platform/parameters.h>."
-params = { module = "the id of the module, as in `digikit/pluck`, ended by NUL", id = "the id of the parameter, ended by NUL", out = "receives the parameter; not changed on an error" }
+params = { module = "the id of the module, as `<author/name>`, ended by NUL", id = "the id of the parameter, ended by NUL", out = "receives the parameter; not changed on an error" }
 returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter. DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: a pointer is NULL. DK_E_BUSY: its service is busy. Call again."
 
 [[import]]

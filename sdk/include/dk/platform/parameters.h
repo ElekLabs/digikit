@@ -7,7 +7,7 @@
  * `dk_param_info`, `dk_param_get` and `dk_param_set` (<dk/runtime/gen/imports.h>).
  *
  *   dk_param_id decay;
- *   if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
+ *   if (dk_param_find("<author/name>", "decay", &decay) == DK_OK) {
  *       int32_t now;
  *       dk_param_get(decay, track, &now);
  *       dk_param_set(decay, track, 64 << 8);     // knob steps, limited to the knob's range
