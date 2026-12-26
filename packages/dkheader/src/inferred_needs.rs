@@ -46,6 +46,11 @@ impl Needs {
         }
     }
 
+    /// What a load takes of the arena: the module's blocks and the block of its DSP image, which are in the arena together until the transfer ends.
+    pub fn arena_total(&self) -> u32 {
+        self.arena.saturating_add(self.arena_xfer)
+    }
+
     /// The claims on pools, in the order the file lists them.
     pub fn claims(&self) -> &[Claim] {
         &self.claims[..self.n_claims as usize]

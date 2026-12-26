@@ -86,10 +86,9 @@ fn a_module_with_default_bindings_needs_the_runtime_that_reads_them_not_just_one
 
 #[test]
 fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
-    // the small arena less the block header is the largest payload an older runtime could place
-    let largest = u64::from(SMALL_ARENA_BYTES - dkheader::ARENA_HDR);
-    assert!(!needs_large_arena(largest));
-    assert!(needs_large_arena(largest + 1));
+    // a load that takes the whole small arena still fits it
+    assert!(!needs_large_arena(SMALL_ARENA_BYTES));
+    assert!(needs_large_arena(SMALL_ARENA_BYTES + 1));
     let large = RegistrationFloor {
         large_arena: true,
         ..Default::default()

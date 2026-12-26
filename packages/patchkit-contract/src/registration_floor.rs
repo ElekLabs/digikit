@@ -11,12 +11,10 @@ use crate::sdkgen::{
 /// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
 const SMALL_ARENA_BYTES: u32 = 524_256;
 
-/// Does a file with `bytes` of image and bss fit no arena of a runtime before `large_arena`, even an empty one?
-pub fn needs_large_arena(bytes: u64) -> bool {
-    u32::try_from(bytes)
-        .ok()
-        .and_then(dkheader::arena_block)
-        .is_none_or(|block| block > SMALL_ARENA_BYTES)
+/// Does a load that takes `arena_total` bytes of the arena (`dkheader::Needs::arena_total`: the blocks with their headers, the number the runtime's fit compares) fit no
+/// arena of a runtime before `large_arena`, even an empty one?
+pub fn needs_large_arena(arena_total: u32) -> bool {
+    arena_total > SMALL_ARENA_BYTES
 }
 
 /// What the file uses of the header table and of the runtime's memory beyond the base.

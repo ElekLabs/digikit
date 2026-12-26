@@ -224,8 +224,7 @@ pub fn fits_now(n: &Needs, pools: &[Pool]) -> Option<Short> {
     }
     if let Some(i) = core_at(pools, CORE_POOL_ARENA) {
         let r = &pools[i].row;
-        // the module's block and the block of its DSP image are in the arena together until the transfer ends
-        let total = n.arena.saturating_add(n.arena_xfer);
+        let total = n.arena_total();
         if total > free(r) {
             return Some(short(&pools[i], total, free(r)));
         }
@@ -305,7 +304,7 @@ pub fn take(n: &Needs, pools: &mut [Pool]) {
     };
     use_(CORE_POOL_MODULES, 1);
     use_(CORE_POOL_SELECTION, 1);
-    use_(CORE_POOL_ARENA, n.arena.saturating_add(n.arena_xfer));
+    use_(CORE_POOL_ARENA, n.arena_total());
     use_(CORE_POOL_DSP_AREA, n.dsp_need());
     for c in n.claims() {
         if let Some(i) = find(pools, c.owner, c.resource) {
