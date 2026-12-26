@@ -28,7 +28,7 @@ export function browserLiveEnv(): LiveEnv {
       },
     },
     visibility: {
-      visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+      visible: () => (globalThis as { document?: Document }).document?.visibilityState !== 'hidden',
       subscribe(changed) {
         if (typeof document === 'undefined' || typeof window === 'undefined') return () => {};
         document.addEventListener('visibilitychange', changed);

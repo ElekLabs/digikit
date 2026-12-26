@@ -1,7 +1,7 @@
 // The watch on the selected target: has its module set changed, or has it booted again, since the last look? It asks for one number and the
 // block clock a few times a second; who shows something read from the device reads it again when `count` moves. No module takes part: the
 // runtime's loader keeps the number.
-import { createSignal, type Accessor } from 'solid-js';
+import { createSignal } from 'solid-js';
 import type { LiveClock, LiveVisibility } from '@digi/module-ui';
 
 /** How often the device is asked. */
@@ -98,7 +98,7 @@ export function createDeviceChanges(deps: DeviceChangesDeps) {
 
   return {
     /** Moves on each change of the device's module set and each boot seen. */
-    count: count as Accessor<number>,
+    count,
     /** Ask while the returned function has not been called. */
     watch(): () => void {
       watchers++;

@@ -28,6 +28,7 @@ export function useQuery<T>(read: () => Promise<T>, options: LiveOptions = {}): 
     setValue(undefined);
     handle.restart();
   });
+  // oxlint-disable-next-line solid/reactivity -- the read is called on a timer and tracked there (createReaction)
   const handle = useLiveQueries().add(
     () => {
       let asked!: Promise<T>;
@@ -40,6 +41,7 @@ export function useQuery<T>(read: () => Promise<T>, options: LiveOptions = {}): 
     options,
   );
   onCleanup(handle.stop);
+  // oxlint-disable-next-line solid/reactivity -- `refresh` is a verb of the handle and reads nothing
   return Object.assign(() => value(), { lost, refresh: handle.refresh });
 }
 

@@ -69,7 +69,7 @@ export class LiveQueries {
   add<T>(read: () => Promise<T>, listener: LiveListener<T>, options: LiveOptions = {}): LiveHandle {
     const entry: Entry = {
       read,
-      listener: listener as LiveListener<unknown>,
+      listener,
       options,
       due: this.#clock.now(),
       loads: false,

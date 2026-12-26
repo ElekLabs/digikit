@@ -29,7 +29,7 @@ export function createPages<T>() {
           setPages((now) => new Map(now).set(key, page));
         }),
       );
-      onCleanup(() => setPages((now) => (now.delete(key), now)));
+      onCleanup(() => setPages((now) => new Map([...now].filter(([other]) => other !== key))));
     },
   };
 }
