@@ -1,6 +1,6 @@
 # The parameter table (plan step 3d, second half)
 
-Status: agreed with Em, 2026-12-24, all four recommendations. Nothing is built. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. The device reads no table yet. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 
@@ -35,8 +35,8 @@ const dk_parameter_def dk_module_parameters[] = {
 
 **Rules the packer enforces, before anything reaches a device:**
 
-- A table or a callback at an odd address is refused at pack. Today (PR 1 keeps it) the packer accepts both and the loader refuses the module, so it packs and does not load. PR 2 adds the refusal.
-- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h`; a change that breaks saved projects fails the build. Adding at the end is allowed.
+- A table or a callback at an odd address is refused at pack. The loader refuses such a module, so it would pack and not load.
+- An id is never removed, renamed or reordered. Each module commits a list of its ids beside `module_ids.h` (`build/gen/declared_ids.txt`, one id a line in table order); a change that breaks saved projects fails the build. Adding at the end is allowed.
 - A field that makes no sense for its kind is refused (a route on a machine, a word range on an effect knob).
 - The rows a module needs (`[uses]`) are counted from the table; today they are measured by running `init` in the emulator.
 
@@ -49,7 +49,7 @@ const dk_parameter_def dk_module_parameters[] = {
 | Checking a whole declaration | one function in that crate, called by the packer |
 | Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
 
-**No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 3 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
+**No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 2 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
 
 The builder collections of both services and the packer's second decoder of action tables go.
 
@@ -57,13 +57,12 @@ The builder collections of both services and the packer's second decoder of acti
 
 | PR | Content | Proof |
 | --- | --- | --- |
-| 1 | The shared reader crate, after `feat/binding-model` is on main; the loader and the packer move onto it | no behaviour change; host tests; bytes compared |
-| 2 | Table layouts in `sdk/decl`, headers, packer checks, id lists | packs of existing modules identical |
-| 3 | `machines` and `fx` also read the tables | rows equal for the same module declared both ways, on all three devices; one device run |
-| 4 | Our modules, templates and fixtures move, each compared with its old rows | rows equal on all three devices; no device run |
-| 5 | The builder calls, their imports, code, docs and skill text go | the last device run |
+| 1 | The shared reader crate, the loader and the packer on it; the table layouts in `sdk/decl`, the header, the packer checks and the id lists | no behaviour change; host tests; packs of existing modules identical |
+| 2 | `machines` and `fx` also read the tables; all our modules, templates and fixtures move, each compared with its old rows; the reason is shown for a live module that is refused (section 7) | rows equal for the same module declared both ways, on all three devices; one device run |
+| 3 | The old way goes: the builder calls, their imports, code, docs and skill text, with `dk_machine_param_get` and `_set` | the last device run |
 
-The shortcuts session agreed (2026-12-24): PR 1 waits for its binding branch, whose loader reader is the crate's core. PRs 3 to 5 share device runs where they can; the list comes to Em first.
+PR 1 was two PRs before (the reader, then the layouts and checks); Em asked for one on 2026-12-26.
+PRs 2 and 3 share device runs where they can; the list comes to Em first.
 
 ## 5. Tests
 
@@ -82,26 +81,26 @@ module bytes -> read -> Declaration -> check -> problems
 | Unit | `lower`: ranges, roles, word order, LFO flag, per device | the three real device profiles as data |
 | Contract | what every reader of a declaration must do | one suite, run by `machines` and by `fx` over a fake core: rows appear on load and are gone after unload; a refused declaration leaves nothing behind; a second load gives the same rows; an unknown unit is refused by name |
 | Contract | what every module must fulfil | found by convention: each folder with a `module.toml` gets the same cases (its table reads, passes the check, matches its id list, lowers on each device it targets). A new module gets them with no test to write |
-| Contract | what every machine must do on `machines` (moved here from the `machines` restructure by Em, 2026-12-25) | same way of finding modules: each knob has its row, range, default and page place and is an LFO destination; the machine is listed once under its label; a second load changes nothing; a refused load leaves nothing; an unload gives everything back; a reload keeps the number. Comes with PR 3, for modules that declare a table, and covers all after PR 4. Its first subject is a small test machine, `machine-minimal`: one page, one parameter per knob position |
+| Contract | what every machine must do on `machines` (moved here from the `machines` restructure by Em, 2026-12-25) | same way of finding modules: each knob has its row, range, default and page place and is an LFO destination; the machine is listed once under its label; a second load changes nothing; a refused load leaves nothing; an unload gives everything back; a reload keeps the number. Comes with PR 2, for modules that declare a table. Its first subject is a small test machine, `machine-minimal`: one page, one parameter per knob position |
 | Integration | packer and service read the same built module the same way; the loader starts a module that has no `init` | real built files, no firmware (the runtime's assembly tests) |
 | Device | only what the firmware shows: the stock page draws a table-declared knob, a turn reaches the sound, a kit keeps it over save and load, the LFO list offers it | at most two test files per device, reusing the machine and effect tests that exist |
 
-- **Old against new.** While both ways exist, a host test lowers every module both ways on all three devices and compares every row. Equal rows mean the firmware cannot see a difference, so moving a module needs no device run of its own. The test is deleted with the builder in PR 5.
+- **Old against new.** While both ways exist, a host test lowers every module both ways on all three devices and compares every row. Equal rows mean the firmware cannot see a difference, so moving a module needs no device run of its own. The test is deleted with the builder in PR 3.
 - **Why the machine contract waits for the table:** today a row exists only after the module's `init` has run on the ColdFire. A harness to run it on the host would be thrown away with the builder.
 - **No new device test per module or per field.** A rule that the unit or contract tests can see is not repeated on a device.
-- **Device runs:** none for PR 2, and none for PR 1 if the bytes of `shortcuts` stay. One small run after PR 3 (a declared machine and a declared effect on each device that has them), one at the end of PR 5. Each list and its time go to Em first. The gate will ask for more, because the build tool changes; the byte and row comparison answers for the rest.
+- **Device runs:** none for PR 1 if the bytes of `shortcuts` stay. One small run after PR 2 (a declared machine and a declared effect on each device that has them), one at the end of PR 3. Each list and its time go to Em first. The gate will ask for more, because the build tool changes; the byte and row comparison answers for the rest.
 
 ## 6. Size
 
-On the device the reader is estimated at a few KB in each service, against the builder code that goes; measured in PR 3 and PR 5. A module gets smaller: `init` code becomes constant data. If a service ends up more than 1 KB larger after PR 5, the PR says why.
+On the device the reader is estimated at a few KB in each service, against the builder code that goes; measured in PR 2 and PR 3. A module gets smaller: `init` code becomes constant data. If a service ends up more than 1 KB larger after PR 3, the PR says why.
 
 ## 7. Risks
 
 - **`shot`** has everything unusual: click handlers, two drawn pages, knobs shared between them. The host probe covered it; it moves last, alone.
-- **A module that has both** a table and builder calls (between PR 3 and PR 5) is refused, so there is never a question which wins.
-- **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 3.
+- **A module that has both** a table and builder calls (between PR 2 and PR 3) is refused, so there is never a question which wins.
+- **A loader run with no `init`** is accepted by reading the code, not yet by running it: the first test of PR 2.
 
-- **Open, to answer before PR 3: a module that is already live and is refused later.** The packer checks every table, but on the device only `machines` or `fx` checks its own, when a module attaches. If that service is reloaded and refuses a module the user is playing, what do they see and hear? Rule to aim for: the module is taken out as if it had been unloaded, with a named reason in the list and the log, and never stays half there. First read how a failed attach is handled today; a contract case for both services pins the answer.
+- **Open, to answer in PR 2: a module that is already live and is refused later.** The packer checks every table, but on the device only `machines` or `fx` checks its own, when a module attaches. If that service is reloaded and refuses a module the user is playing, what do they see and hear? Rule to aim for: the module is taken out as if it had been unloaded, with a named reason in the list and the log, and never stays half there. First read how a failed attach is handled today; a contract case for both services pins the answer.
 
 ## 8. Not in this step
 
