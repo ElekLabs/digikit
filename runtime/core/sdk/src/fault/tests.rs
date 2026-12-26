@@ -120,6 +120,29 @@ fn a_cpu_crash_shows_the_pc_and_a_long_name_is_cut_to_the_row() {
 }
 
 #[test]
+fn a_crash_while_a_module_was_running_says_so() {
+    let f = Fault {
+        kind: KIND_CPU,
+        site: SITE_RUNNING,
+        at: 0x4001_0000,
+        name: name("abcdefghijklmnop"),
+        ..Fault::empty()
+    };
+    let mut out = [Row::new(), Row::new(), Row::new(), Row::new()];
+    assert_eq!(rows(&Fault::decode(&f.encode()).unwrap(), &mut out), 4);
+    let shown: [&str; 4] = [0, 1, 2, 3].map(|i| text(&out[i]));
+    assert_eq!(
+        shown,
+        [
+            "FAULT: CPU CRASH",
+            "WHILE ABCDEFGHIJKL",
+            "WAS RUNNING",
+            "PC 40010000"
+        ]
+    );
+}
+
+#[test]
 fn the_record_keeps_a_longer_name_than_the_about_row_shows() {
     let f = Fault {
         kind: KIND_CPU,

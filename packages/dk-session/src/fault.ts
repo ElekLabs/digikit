@@ -59,7 +59,7 @@ export async function readSettingsRecordIfPresent(dk: Pick<DkSession, 'request'>
 
 export interface Fault {
   kind: 'cpu' | 'dsp' | 'panic';
-  /** 0 unknown, 1 voice, 2 effect master, 3 effect send. */
+  /** 0 unknown, 1 voice, 2 effect master, 3 effect send, 4 (a CPU crash) the module was running and does not hold the PC. */
   site: number;
   /** The core step: 1 ENTER, 4 CALL, 5 RET. */
   stage: number;
@@ -100,17 +100,18 @@ export async function readFault(dk: Pick<DkSession, 'request'>): Promise<Fault |
 }
 
 const ROW = 18;
+const SITE_RUNNING = 4;
 const SITES = ['SITE UNKNOWN', 'VOICE', 'FX MASTER', 'FX SEND'];
 const CORE_STEPS: Record<number, string> = { 1: 'ENTER', 4: 'CALL', 5: 'RET' };
 
 /** The ABOUT rows of a fault, as the runtime's menu shows them (at most 18 characters each): `FAULT: …`, `IN <MODULE>`, and the place. */
 export function faultRows(f: Fault): string[] {
   const head = f.kind === 'cpu' ? 'FAULT: CPU CRASH' : f.kind === 'panic' ? 'FAULT: CPU PANIC' : 'FAULT: DSP STOP';
-  const name = f.module
-    .slice(f.module.lastIndexOf('/') + 1)
-    .toUpperCase()
-    .slice(0, ROW - 3);
-  const rows = [head, name ? `IN ${name}` : f.kind === 'cpu' ? 'IN FIRMWARE' : 'IN UNKNOWN'];
+  const name = f.module.slice(f.module.lastIndexOf('/') + 1).toUpperCase();
+  const none = f.kind === 'cpu' ? 'IN FIRMWARE' : 'IN UNKNOWN';
+  const rows = [head];
+  if (f.kind === 'cpu' && f.site === SITE_RUNNING && name) rows.push(`WHILE ${name.slice(0, ROW - 6)}`, 'WAS RUNNING');
+  else rows.push(name ? `IN ${name.slice(0, ROW - 3)}` : none);
   if (f.kind === 'cpu') rows.push(`PC ${f.at.toString(16).toUpperCase().padStart(8, '0')}`);
   else if (f.kind === 'dsp') {
     const site = SITES[f.site] ?? SITES[0]!;
@@ -119,10 +120,13 @@ export function faultRows(f: Fault): string[] {
   return rows.map((r) => r.slice(0, ROW));
 }
 
-/** One line for the Log: `DSP STOP in DYN-FX-HANG, FX SEND STEP 3` (the rows with the first two joined by "in"). */
+/** One line for the Log: `DSP STOP in DYN-FX-HANG, FX SEND STEP 3`, or `CPU CRASH while GAIN was running, PC …`. */
 export function faultSummary(f: Fault): string {
   const [head = '', who = '', ...place] = faultRows(f);
-  return [`${head.replace(/^FAULT: /, '')} ${who.replace(/^IN /, 'in ')}`, ...place].join(', ');
+  const running = place[0] === 'WAS RUNNING';
+  if (running) place.shift();
+  const where = running ? `${who.replace(/^WHILE /, 'while ')} was running` : who.replace(/^IN /, 'in ');
+  return [`${head.replace(/^FAULT: /, '')} ${where}`, ...place].join(', ');
 }
 
 /** Two records are the same fault (the card keeps one; a new one replaces it). */

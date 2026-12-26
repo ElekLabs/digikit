@@ -1,5 +1,6 @@
 use super::*;
 use crate::fake_platform::test_arena::TestArena;
+use crate::module_entries::tests::host_module;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// A hardware exception frame: the format/vector/status word, then the PC.
@@ -110,4 +111,34 @@ pub(crate) fn fault_record_at(pc: u32) -> (u32, u32, [u8; 16]) {
             name,
         )
     }
+}
+
+/// The record of a fault at `pc` while the source is `source` (record number + 1; 0: none): module number, site, first word of the name.
+fn named_at(pc: u32, source: u8) -> (u32, u32, [u8; 4]) {
+    crate::dlog::set_source_for_test(source);
+    let (module, _, name) = fault_record_at(pc);
+    crate::dlog::set_source_for_test(0);
+    let site = unsafe { read_volatile(rec().add(W_HSITE)) };
+    (module, site, name[..4].try_into().unwrap())
+}
+
+#[test]
+fn a_fault_outside_every_module_names_the_running_one_and_says_so() {
+    let _arena = TestArena::lock();
+    const BASE: u32 = 0x0100_0000;
+    let running = dkrt_sdk::fault::SITE_RUNNING;
+    for (rec, base, name) in [(1, BASE, b"hold"), (2, BASE + 0x100, b"runs")] {
+        let m = host_module(rec);
+        (m.used, m.base, m.size) = (1, base, 0x100);
+        m.name[..5].copy_from_slice(&[name[0], name[1], name[2], name[3], 0]);
+    }
+    // the PC holder wins over the running module
+    assert_eq!(named_at(BASE + 2, 3), (1, 0, *b"hold"));
+    assert_eq!(named_at(0x40, 3), (2, running, *b"runs"));
+    let none = (u32::MAX, 0, [0; 4]);
+    assert_eq!(named_at(0x40, 0), none, "nobody was running");
+    assert_eq!(named_at(0x40, u8::MAX), none, "a damaged source");
+    unsafe { ModuleEntries::get(2).unwrap().clear_magic() };
+    assert_eq!(named_at(0x40, 3), none, "a module that is gone");
+    host_module(1).used = 0;
 }

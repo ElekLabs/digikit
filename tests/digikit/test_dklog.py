@@ -377,8 +377,18 @@ def test_the_stored_fault_gives_the_same_rows_as_the_menu():
     assert L.fault_rows(f)[2] == "FX MASTER CALL"
     f = L.fault_value(fault_blob(1, 0, 0, 0, 0, 0x0012A4F0, "test/crash"))
     assert L.fault_rows(f) == ["FAULT: CPU CRASH", "IN CRASH", "PC 0012A4F0"]
+    # site 4 of a CPU crash: the module was running and does not hold the PC
+    f = L.fault_value(fault_blob(1, 4, 0, 0, 0, 0x40010000, "test/gain"))
+    assert L.fault_rows(f)[1:3] == ["WHILE GAIN", "WAS RUNNING"]
     assert L.fault_value(b"\0" * 40) is None
     assert L.fault_value(fault_blob(2, 3, 4, 0, 0, 0, "x")[:39]) is None
+
+
+def test_a_crash_while_a_module_was_running_says_so():
+    evs = crash_events(1)
+    evs[2] = ev(3, "CRASH_MOD", (0x100, 0x40102004, 1, 0, 4), flags=1)
+    text = L.crash_text(L.crash_record(evs))
+    assert "(index 0) was running; during" in text and "while module" in text
 
 
 def test_a_hang_record_is_read_from_its_events():
