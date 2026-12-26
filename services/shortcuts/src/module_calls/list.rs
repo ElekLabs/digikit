@@ -1,6 +1,6 @@
 //! `dk_shortcuts_list`: a window of the list of actions, into the caller's array.
+use super::listing::Listing;
 use super::{on_ui_task, sized, Entry};
-use crate::listing::Listing;
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;

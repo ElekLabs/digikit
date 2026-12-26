@@ -1,8 +1,8 @@
 //! [`Listing`]: every action of every loaded module, in module load order, with the keys it has and what is wrong with them: what `dk_shortcuts_list` gives a module (`module_calls`).
+use super::entry::{MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM};
 use crate::bindings::{Binding, MAX_BINDINGS};
 use crate::core_lists::{actions, key_bindings, key_source};
 use crate::key_pair::KeyPair;
-use crate::module_calls::{MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM};
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::binding::{ActionRow, BindingRow};

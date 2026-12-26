@@ -9,7 +9,6 @@
 //! - [`key_range::KeyRange`] and [`key_pair::KeyPair`]: the press keys of a binding (one key or a group) and the hold key with them: the one range rule.
 //! - [`chords::KeyState`]: which logical keys are held; [`chords::ChordMatcher`]: the binding a press completes and the calls it decides on; [`chords::Capture`]: the next chord, taken instead of fired; [`chords::classify_flags`]: the flags of a firmware key event.
 //! - [`bindings::KeyBindings`]: the one table derived from the core's binding list, rebuilt when its revision moved; the first owner of clashing keys keeps the binding.
-//! - `listing`: the list of actions as it is now, which the module calls give.
 //! - [`module_calls`]: the calls a module makes (`dk_shortcuts_*`), in typed structs.
 //! - [`core_lists`] and [`paged::Paged`]: the core's lists of actions and key bindings, a few rows at a time.
 //! - [`subscription`]: the service's one row of the platform's shared table `key_subscribers` (`core/input`), taken with `table_hold_free` when the service starts. The file gives
@@ -24,7 +23,6 @@ pub mod bindings;
 pub mod chords;
 pub mod core_lists;
 pub use dkrt_sdk::{key_pair, key_range};
-mod listing;
 pub mod module_calls;
 pub mod page;
 pub mod paged;

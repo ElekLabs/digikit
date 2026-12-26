@@ -1,5 +1,5 @@
 //! [`Entry`]: one listed action as a module reads it (`dk_shortcut_entry`).
-use crate::listing::Listed;
+use super::listing::Listed;
 use dkrt_abi::binding::layer;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::stock_combo;
