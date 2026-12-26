@@ -44,14 +44,14 @@ static const char *const root_long[] = {"SAMPLE SLICE EDITOR", "Slice_Edit+ (v2)
     }
 ROOT_FRAME(menu_root, 0, 0, 0, 3)
 ROOT_FRAME(menu_root_safe, 0, 0, "2 BAD BOOTS", 0)
-ROOT_FRAME(menu_root_safe_last, 0, 0, "2 BAD BOOTS", 5)
+ROOT_FRAME(menu_root_safe_last, 0, 0, "2 BAD BOOTS", 4)
 ROOT_FRAME(menu_root_rows_top, root_three, 3, 0, 0)
 ROOT_FRAME(menu_root_rows_line, root_three, 3, 0, 3)
-ROOT_FRAME(menu_root_rows_first, root_three, 3, 0, 5)
-ROOT_FRAME(menu_root_rows_last, root_three, 3, 0, 7)
+ROOT_FRAME(menu_root_rows_first, root_three, 3, 0, 4)
+ROOT_FRAME(menu_root_rows_last, root_three, 3, 0, 6)
 ROOT_FRAME(menu_root_rows_safe, root_three, 3, "2 BAD BOOTS", 5)
-ROOT_FRAME(menu_root_rows_long_cursor, root_long, 3, 0, 6)
-ROOT_FRAME(menu_root_rows_long_other, root_long, 3, 0, 7)
+ROOT_FRAME(menu_root_rows_long_cursor, root_long, 3, 0, 5)
+ROOT_FRAME(menu_root_rows_long_other, root_long, 3, 0, 6)
 
 static const dk_story menu_root_stories[] = {
     {"menu-root", menu_root, 0, "the DIGIKIT root with no module page: the fixed rows, no line",

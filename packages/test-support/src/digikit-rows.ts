@@ -2,7 +2,7 @@
  * The rows of the DIGIKIT root in order (`runtime/core/menu-list/src/root.rs`; safe mode puts a SAFE row above them, which no walk here meets): the fixed rows, then one for each loaded
  * module that has a page, by name. The root is a view of our own, not a stock menu: no state that can be read names its rows or its cursor, so a walk to a row finds it by its text here.
  */
-const FIXED_ROWS = ['ABOUT', 'HEALTH', 'MEMORY', 'MODULES', 'SHORTCUTS'];
+const FIXED_ROWS = ['ABOUT', 'HEALTH', 'MEMORY', 'MODULES'];
 
 /** The order of the module rows: by name, the case of letters aside, equal names in load order. */
 const byName = (a: string, b: string): number => {
