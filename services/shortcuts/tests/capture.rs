@@ -1,22 +1,20 @@
-//! The capture of the next chord (docs/plans/shortcuts.md 9.2): taken instead of fired, ended by one chord or a cancel, reported with its checks. Driven as a page drives it: the
-//! `Command` part starts it, key events go through `on_key`, the `Query` part reads it.
+//! The capture of the next chord (docs/plans/shortcuts.md 9.2): taken instead of fired, ended by one chord or a cancel, reported with its checks. Driven as a page drives it: its
+//! module's calls start, read and end it, and key events go through `on_key`.
 mod support;
 
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
-use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::keys;
-use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND};
-use dkrt_svc_shortcuts::bindings::Clash;
+use dkrt_sdk::{E_CONTEXT, E_NOT_FOUND};
 use dkrt_svc_shortcuts::chords::{KeyFlags, Precedence, Verdict};
-use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
 use dkrt_svc_shortcuts::key_range::KeyRange;
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE};
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
 use dkrt_test_support::FakeCore;
-use support::{act, core_with_table, unbound, Act, FakeRoutine, Modules, Owner};
+use support::{
+    act, capture, core_with_table, taken as state, unbound, Act, FakeRoutine, Modules, Owner,
+};
 
 const PAGE: &str = "colours";
 
@@ -62,13 +60,6 @@ fn started(core: &FakeCore) -> (Owner, Modules) {
     (s, m)
 }
 
-fn request(owner: u8, name: &str) -> [u8; 8] {
-    let mut r = [0u8; 8];
-    r[0] = owner;
-    r[4..].copy_from_slice(&id(name).to_be_bytes());
-    r
-}
-
 /// The page `PAGE` of module `module` is on top (core/ui's answer from now on).
 fn page_on_top(module: u8) {
     FakeRoutine::answer(Some(TopPage::new(
@@ -88,16 +79,7 @@ fn top() -> Option<TopPage> {
 /// A page asks for the next chord of an action: it is on top, as it is when it asks.
 fn start(s: &mut Owner, core: &FakeCore, owner: u8, name: &str) {
     page_on_top(owner);
-    assert_eq!(
-        s.command(core, C_CAPTURE_NEXT, &request(owner, name), &mut []),
-        Ok(0)
-    );
-}
-
-fn state(s: &Owner, core: &FakeCore) -> CaptureReply {
-    let mut reply = [0u8; 32];
-    let n = s.query(core, Q_CAPTURE, &[], &mut reply).unwrap();
-    CaptureReply::parse(&reply[..n]).unwrap()
+    assert_eq!(capture(s, core, owner, name), Ok(()));
 }
 
 fn down(s: &mut Owner, key: u8) -> Verdict {
@@ -129,14 +111,7 @@ fn the_next_chord_is_reported_and_not_fired_and_only_one_chord_is_taken() {
         (taken.hold, taken.press_first, taken.press_count),
         (u16::from(TRK), u16::from(YES), 1)
     );
-    assert_eq!(
-        taken.clash,
-        Some(Clash {
-            owner: 1,
-            action: id("bound")
-        }),
-        "the chord is the binding of another action"
-    );
+    assert!(taken.clash, "the chord is the binding of another action");
     // one chord only: the same keys fire the binding again
     up(&mut s, YES);
     up(&mut s, TRK);
@@ -156,7 +131,7 @@ fn no_cancels_the_capture_and_nothing_fires() {
     assert_eq!((ended.phase, ended.hold, ended.press_count), (3, 0, 0));
     assert_eq!(s.pending(), 0);
     // the page frees the capture; keys are the bindings' again
-    s.command(&core, C_CANCEL_CAPTURE, &[], &mut []).unwrap();
+    s.cancel_by_module(&core);
     assert_eq!(state(&s, &core).phase, 0);
     up(&mut s, NO);
     up(&mut s, TRK);
@@ -179,31 +154,23 @@ fn starting_and_cancelling_are_safe_to_repeat() {
         (2, u16::from(YES))
     );
     for _ in 0..2 {
-        assert_eq!(s.command(&core, C_CANCEL_CAPTURE, &[], &mut []), Ok(0));
+        s.cancel_by_module(&core);
         assert_eq!(state(&s, &core).phase, 0);
     }
 }
 
 #[test]
-fn a_command_that_is_refused_leaves_the_capture_as_it_was() {
+fn a_capture_that_is_refused_leaves_the_one_that_waits() {
     let core = core();
     let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     let waiting = state(&s, &core);
+    assert_eq!(capture(&mut s, &core, 2, "unknown"), Err(E_NOT_FOUND));
     assert_eq!(
-        s.command(&core, C_CAPTURE_NEXT, &request(2, "unknown"), &mut []),
-        Err(E_NOT_FOUND)
-    );
-    assert_eq!(
-        s.command(&core, C_CAPTURE_NEXT, &request(3, "wanted"), &mut []),
+        capture(&mut s, &core, 3, "wanted"),
         Err(E_NOT_FOUND),
         "another module's action"
     );
-    assert_eq!(
-        s.command(&core, C_CAPTURE_NEXT, &[0; 3], &mut []),
-        Err(E_CONTRACT)
-    );
-    assert_eq!(s.command(&core, 0x7fff, &[], &mut []), Err(E_NOT_FOUND));
     assert_eq!(state(&s, &core), waiting);
 }
 
@@ -217,7 +184,7 @@ fn the_chord_of_the_action_itself_is_no_clash_and_a_key_the_device_lacks_is_mark
     down(&mut s, TRK);
     down(&mut s, YES);
     let same = state(&s, &core);
-    assert_eq!((same.phase, same.clash, same.inactive), (2, None, false));
+    assert_eq!((same.phase, same.clash, same.inactive), (2, false, false));
     // a chord that names a key the panel does not have cannot come from the panel, so it is the check that sees it
     let mut without_yes = panel();
     without_yes.key_codes[usize::from(YES)] = 0;
@@ -255,10 +222,7 @@ fn a_capture_is_refused_when_no_page_is_on_top() {
     let core = core();
     let (mut s, _m) = started(&core);
     FakeRoutine::answer(None);
-    assert_eq!(
-        s.command(&core, C_CAPTURE_NEXT, &request(2, "wanted"), &mut []),
-        Err(E_CONTEXT)
-    );
+    assert_eq!(capture(&mut s, &core, 2, "wanted"), Err(E_CONTEXT));
     assert_eq!(state(&s, &core).phase, 0);
 }
 

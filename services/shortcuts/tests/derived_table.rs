@@ -4,22 +4,18 @@ use dkrt_abi::binding::{BindingRow, SourceKind};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
-use dkrt_abi::provider::shortcuts_wire::REVISION_REPLY_BYTES;
-use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::keys::{PAGE, TRK, YES};
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::{logk, E_CONTEXT};
 use dkrt_svc_shortcuts::chords::KeyFlags;
-use dkrt_svc_shortcuts::command::C_CAPTURE_NEXT;
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE, Q_REVISION};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
 mod support;
 use support::session::{core, key, tick};
 use support::Owner as Shortcuts;
-use support::{act, target, unbound, FakeRoutine, Modules};
+use support::{act, capture, taken, target, unbound, FakeRoutine, Modules};
 
 /// The group of the keys that select a track (`DK_KEYGROUP_TRACK`).
 const TRACK: u32 = KEY_GROUP_BASE + 1;
@@ -47,27 +43,20 @@ fn logs(core: &FakeCore) -> Vec<(u16, [u32; 5])> {
         .collect()
 }
 
-fn revision(s: &Shortcuts, core: &FakeCore) -> u32 {
-    let mut reply = [0u8; REVISION_REPLY_BYTES];
-    let n = Query::query(s, core, Q_REVISION, &[], &mut reply).unwrap();
-    assert_eq!(n, REVISION_REPLY_BYTES);
-    u32::from_be_bytes(reply)
-}
-
 #[test]
 fn a_replaced_service_answers_a_revision_an_open_page_does_not_hold() {
     let (_, core, mut old, mut m) = start();
     m.load(&core, 1, &[act("mantra", TRK, PAGE)]);
     old.refresh(&core);
-    let held = revision(&old, &core);
+    let held = old.revision();
     // a reload of the service's file takes its consumers down and up again (a module with a key binding needs the service), and the new instance has counted nothing itself
     m.unload(&core, 1);
     m.load(&core, 1, &[act("mantra", TRK, PAGE)]);
     let mut new = Shortcuts::new();
-    assert_ne!(revision(&new, &core), held, "before its first pass");
+    assert_ne!(new.revision(), held, "before its first pass");
     tick(&mut new, &core);
-    assert_eq!(revision(&new, &core), core.bindings_revision());
-    assert_ne!(revision(&new, &core), held);
+    assert_eq!(new.revision(), core.bindings_revision());
+    assert_ne!(new.revision(), held);
 }
 
 #[test]
@@ -107,14 +96,14 @@ fn b_target() -> dkrt_abi::binding::TargetId {
 #[test]
 fn a_change_reaches_the_table_at_the_next_tick_and_a_key_before_it_fires_nothing_that_went() {
     let (p, core, mut s, mut m) = start();
-    let first = revision(&s, &core);
+    let first = s.revision();
     m.load(&core, 1, &[act("old", TRK, PAGE)]);
-    assert_eq!(revision(&s, &core), first, "the table is not rebuilt yet");
+    assert_eq!(s.revision(), first, "the table is not rebuilt yet");
     tick(&mut s, &core);
-    let loaded = revision(&s, &core);
+    let loaded = s.revision();
     assert_ne!(loaded, first);
     tick(&mut s, &core);
-    assert_eq!(revision(&s, &core), loaded);
+    assert_eq!(s.revision(), loaded);
     // the module is loaded anew with another action, and the chord comes before the tick: the key walker reads nothing
     m.load(&core, 1, &[act("new", TRK, PAGE)]);
     let press = 1 << p.key_flags.press;
@@ -124,10 +113,10 @@ fn a_change_reaches_the_table_at_the_next_tick_and_a_key_before_it_fires_nothing
         Verdict::Swallow,
         "the table as it was"
     );
-    assert_eq!(revision(&s, &core), loaded);
+    assert_eq!(s.revision(), loaded);
     tick(&mut s, &core);
     assert_eq!(core.fired(), [], "the queued call was for the earlier load");
-    assert_ne!(revision(&s, &core), loaded);
+    assert_ne!(s.revision(), loaded);
     key(&mut s, &p, &core, PAGE, KeyFlags::RELEASE);
     key(&mut s, &p, &core, PAGE, 0);
     assert_eq!(core.fired(), [(target(1, "new"), 0, true)]);
@@ -250,13 +239,13 @@ fn a_list_the_core_refuses_leaves_the_table_and_is_read_again() {
     let (_, core, mut s, mut m) = start();
     m.load(&core, 1, &[act("a", TRK, PAGE)]);
     s.refresh(&core);
-    let held = revision(&s, &core);
+    let held = s.revision();
     core.set_bindings(held + 5, &[], Some(E_CONTEXT));
     s.refresh(&core);
-    assert_eq!((s.bindings().count(), revision(&s, &core)), (1, held));
+    assert_eq!((s.bindings().count(), s.revision()), (1, held));
     core.set_bindings(held + 5, &[], None);
     s.refresh(&core);
-    assert_eq!((s.bindings().count(), revision(&s, &core)), (0, held + 5));
+    assert_eq!((s.bindings().count(), s.revision()), (0, held + 5));
 }
 
 #[test]
@@ -290,22 +279,15 @@ fn a_capture_ends_when_its_module_goes_or_is_loaded_anew_and_stays_when_another_
         0,
         false,
     )));
-    let mut req = [0u8; 8];
-    req[0] = 2;
-    req[4..].copy_from_slice(&target(2, "wanted").item.0.to_be_bytes());
-    let phase = |s: &Shortcuts| {
-        let mut reply = [0u8; 32];
-        let n = s.query(&core, Q_CAPTURE, &[], &mut reply).unwrap();
-        CaptureReply::parse(&reply[..n]).unwrap().phase
-    };
-    s.command(&core, C_CAPTURE_NEXT, &req, &mut []).unwrap();
+    let phase = |s: &Shortcuts| taken(s, &core).phase;
+    capture(&mut s, &core, 2, "wanted").unwrap();
     m.load(&core, 1, &[unbound("other")]);
     s.refresh(&core);
     assert_eq!(phase(&s), 1);
     m.load(&core, 2, &[unbound("wanted")]);
     s.refresh(&core);
     assert_eq!(phase(&s), 0, "loaded anew");
-    s.command(&core, C_CAPTURE_NEXT, &req, &mut []).unwrap();
+    capture(&mut s, &core, 2, "wanted").unwrap();
     m.unload(&core, 2);
     s.refresh(&core);
     assert_eq!(phase(&s), 0, "gone");

@@ -1,16 +1,19 @@
 //! The calls a module makes (`dk_shortcuts_*`): what they fill, who may capture, and what each refusal is.
 mod support;
 
-use dkrt_abi::binding::{layer, TargetId};
+use dkrt_abi::binding::{layer, BindingRow, SourceKind, TargetId};
+use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{name_hash, Ticker};
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::keys::{TRK, YES};
+use dkrt_sdk::keys::{NO, TRK, YES};
+use dkrt_sdk::logk;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_shortcuts::module_calls::{
-    CaptureResult, Entry, CAPTURE_CLASH, MARK_CHANGED, MARK_CLASH, MARK_PAGE_ONLY, MARK_STOCK,
+    CaptureResult, Entry, CAPTURE_CLASH, MARK_CHANGED, MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM,
+    MARK_PAGE_ONLY, MARK_STOCK,
 };
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_test_support::{start_boxed, FakeCore, OwnerBox};
+use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, ServiceCall};
 use support::{
     act, core_with_table, owner, session, target, unbound, Act, FakeRoutine, Modules, Owner,
 };
@@ -253,4 +256,103 @@ fn a_captured_chord_comes_with_its_source_and_its_checks() {
     );
     assert_eq!(got.source, [0, TRK as u8, 0, YES as u8]);
     assert_eq!(got.flags & CAPTURE_CLASH, CAPTURE_CLASH);
+}
+
+/// Every action is listed, also one with no keys, with its page and the keys of a key group as they are on the device.
+#[test]
+fn an_action_is_listed_with_its_page_and_the_keys_of_its_group() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[
+        (3, &[act("pads", YES, KEY_GROUP_BASE + 1).on_page("page")]),
+        (5, &[unbound("loose")]),
+    ]);
+    let group = dkrt_abi::platform::DeviceProfile::by_id(core.device)
+        .unwrap()
+        .key_group(KEY_GROUP_BASE + 1)
+        .unwrap();
+    let rows = list(&s, &core, 0, 8);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        (rows[0].hold, rows[0].press, rows[0].press_count),
+        (YES as u16, u16::from(group.first), group.count)
+    );
+    assert_eq!(rows[0].marks & MARK_PAGE_ONLY, MARK_PAGE_ONLY);
+    assert_eq!(
+        (rows[1].module, rows[1].press_count, rows[1].marks),
+        (5, 0, 0)
+    );
+}
+
+#[test]
+fn a_clash_leaves_with_the_module_that_kept_the_keys() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, mut m) = started(&[
+        (3, &[act("first", TRK, YES)]),
+        (5, &[act("second", TRK, YES)]),
+    ]);
+    let rows = list(&s, &core, 0, 8);
+    assert_eq!(rows[0].marks & MARK_CLASH, 0);
+    assert_eq!(rows[1].marks & (MARK_CLASH | MARK_INACTIVE), MARK_CLASH);
+    m.unload(&core, 3);
+    s.refresh(&core);
+    let after = list(&s, &core, 0, 8);
+    assert_eq!(after.len(), 1, "the module that unloaded left the list");
+    assert_eq!(after[0].marks & MARK_CLASH, 0);
+}
+
+#[test]
+fn a_key_the_device_lacks_is_inactive_and_not_clashed() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[(3, &[act("lacking", TRK, KEY_GROUP_BASE + 40)])]);
+    assert_eq!(
+        list(&s, &core, 0, 8)[0].marks & (MARK_CLASH | MARK_INACTIVE),
+        MARK_INACTIVE
+    );
+}
+
+/// A module loaded after the user's bindings can declare more than the table has room for: the action past it keeps its keys and is marked, never dropped from the list unsaid.
+#[test]
+fn an_action_whose_binding_is_past_the_table_is_marked_with_its_keys() {
+    let _g = dkrt_test_support::contract::locked();
+    let mut full = act("many", TRK, 1);
+    for press in 2..=dkrt_sdk::limits::SHORTCUT_BINDINGS as u32 {
+        full = full.also(TRK, press);
+    }
+    let (core, s, _) = started(&[(3, &[full]), (5, &[act("late", TRK, NO)])]);
+    let late = list(&s, &core, 0, 8).pop().unwrap();
+    assert_eq!(late.marks & MARK_NO_ROOM, MARK_NO_ROOM);
+    assert_eq!(
+        (late.hold, late.press, late.press_count),
+        (TRK as u16, NO as u16, 1)
+    );
+}
+
+/// The user's keys alone can be more than the table holds (the values of a module that comes back, or this project's beside every project's): the same mark and log as for a default.
+#[test]
+fn a_user_binding_past_the_table_is_marked_and_logged_as_a_default_is() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s, _) = started(&[(3, &[unbound("many")]), (5, &[unbound("late")])]);
+    let row = |id, name, press: u32| {
+        (
+            SourceKind::KEY.0,
+            BindingRow {
+                source: [0, TRK as u8, 0, press as u8],
+                target: target(id, name),
+                owner: owner(id),
+                layer: layer::ALL_PROJECTS,
+            },
+        )
+    };
+    let mut saved: Vec<_> = (1..=dkrt_sdk::limits::SHORTCUT_BINDINGS as u32)
+        .map(|press| row(3, "many", press))
+        .collect();
+    saved.push(row(5, "late", NO));
+    core.set_bindings(100, &saved, None);
+    s.refresh(&core);
+    let late = list(&s, &core, 0, 8).pop().unwrap();
+    assert_eq!(late.marks & MARK_NO_ROOM, MARK_NO_ROOM);
+    let logged = core.calls().iter().any(|c| {
+        matches!(c, ServiceCall::Log { kind, args, .. } if *kind == logk::SHORTCUT_NO_ROOM && args[0] == 5)
+    });
+    assert!(logged);
 }

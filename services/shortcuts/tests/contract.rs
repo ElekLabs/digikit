@@ -44,13 +44,12 @@ impl Recipe for ShortcutsRecipe {
             !has(PART_RECORDS, RECORDS_NEWEST),
             "the service has no record kind: it reads the tables of the module"
         );
-        let b = if has(PART_TICK, TICK_NEWEST) {
+        assert!(
+            !has(PART_QUERY, QUERY_NEWEST),
+            "the service has no query: a module reads it through its calls"
+        );
+        if has(PART_TICK, TICK_NEWEST) {
             b.tick()
-        } else {
-            b
-        };
-        if has(PART_QUERY, QUERY_NEWEST) {
-            b.query()
         } else {
             b
         }
@@ -129,23 +128,23 @@ fn the_shortcuts_service_passes_the_contract_on_every_profile() {
     }
 }
 
-/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no records part.
+/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no query or records part.
 #[test]
-fn the_file_adopts_the_tick_and_query_parts_and_no_records_part() {
+fn the_file_adopts_the_tick_part_alone() {
     use dkrt_abi::provider::{
         check, PartLookup, PART_QUERY, PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST,
         TICK_NEWEST,
     };
     // SAFETY: the row is a static of this binary
     let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
-    for (tag, newest) in [(PART_TICK, TICK_NEWEST), (PART_QUERY, QUERY_NEWEST)] {
+    assert!(matches!(
+        row.part(PART_TICK, TICK_NEWEST),
+        PartLookup::Found { .. }
+    ));
+    for (tag, newest) in [(PART_QUERY, QUERY_NEWEST), (PART_RECORDS, RECORDS_NEWEST)] {
         assert!(
-            matches!(row.part(tag, newest), PartLookup::Found { .. }),
+            !matches!(row.part(tag, newest), PartLookup::Found { .. }),
             "part {tag}"
         );
     }
-    assert!(!matches!(
-        row.part(PART_RECORDS, RECORDS_NEWEST),
-        PartLookup::Found { .. }
-    ));
 }

@@ -45,10 +45,6 @@ conflicts = []
 table = "key_subscribers"
 rows = 1
 
-# The `Query` part (`Q_LIST`): the resident query entry, which the loader binds so a resident app can ask the service for its items.
-[[export]]
-name = "dk_service_query_v1"
-
 # Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/shortcuts`): the file is `shortcuts.dks`.
 [[object]]
 path = "build/shortcuts.dko.json"

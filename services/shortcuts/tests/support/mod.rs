@@ -3,8 +3,9 @@
 use core::cell::Cell;
 use dkrt_abi::binding::{ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::name_hash;
+use dkrt_abi::provider::{name_hash, Status};
 use dkrt_sdk::module_owner::ModuleOwner;
+use dkrt_svc_shortcuts::module_calls::{CaptureResult, Entry, CAPTURE_CLASH, CAPTURE_INACTIVE};
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::shortcuts::Shortcuts;
 use dkrt_svc_shortcuts::subscription::{KeyRoutine, TABLE};
@@ -208,4 +209,74 @@ pub mod session {
         tick(s, core);
         v
     }
+}
+
+/// `dk_shortcuts_capture` as the module whose page is on top makes it (no module when no page is).
+pub fn capture(s: &mut Owner, core: &FakeCore, owner: u8, name: &str) -> Result<(), Status> {
+    core.source.set(TOP.get().map_or(0, |page| page.owner()));
+    s.capture_by_module(core, target(owner, name))
+}
+
+/// What the capture is now, as its module reads it with `dk_shortcuts_capture_result`, and what it is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Taken {
+    pub phase: u8,
+    pub owner: u8,
+    pub action: u32,
+    pub hold: u16,
+    pub press_first: u16,
+    pub press_count: u8,
+    pub inactive: bool,
+    pub clash: bool,
+    pub source: [u8; 4],
+}
+
+pub fn taken(s: &Owner, core: &FakeCore) -> Taken {
+    let target = s.chords().capture().target();
+    // the module that started it asks
+    core.source
+        .set(s.chords().capture().owner().unwrap_or_default());
+    let mut out = CaptureResult {
+        size: core::mem::size_of::<CaptureResult>() as u32,
+        phase: 0xff,
+        flags: 0,
+        press_count: 0,
+        pad: 0,
+        hold: 0,
+        press: 0,
+        source: [0; 4],
+        stock_name: [0; 16],
+    };
+    unsafe { s.capture_into(core, &mut out) }.unwrap();
+    Taken {
+        phase: out.phase,
+        owner: target.map_or(0, |t| t.owner),
+        action: target.map_or(0, |t| t.target.item.0),
+        hold: out.hold,
+        press_first: out.press,
+        press_count: out.press_count,
+        inactive: out.flags & CAPTURE_INACTIVE != 0,
+        clash: out.flags & CAPTURE_CLASH != 0,
+        source: out.source,
+    }
+}
+
+/// The list as `dk_shortcuts_list` gives it.
+pub fn entries(s: &Owner, core: &FakeCore) -> Vec<Entry> {
+    let empty = Entry {
+        size: core::mem::size_of::<Entry>() as u32,
+        module: 0,
+        action: 0,
+        hold: 0,
+        press: 0,
+        press_count: 0,
+        marks: 0,
+        pad: [0; 2],
+        label: [0; 24],
+        module_id: [0; 32],
+    };
+    let mut out = vec![empty; dkrt_sdk::limits::SHORTCUT_ACTIONS];
+    let n = unsafe { s.list_into(core, 0, out.as_mut_ptr(), out.len() as u32) }.unwrap();
+    out.truncate(n);
+    out
 }

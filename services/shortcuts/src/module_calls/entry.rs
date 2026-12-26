@@ -2,7 +2,6 @@
 use crate::listing::Listed;
 use dkrt_abi::binding::layer;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::shortcuts_wire::{FLAG_CLASHED, FLAG_INACTIVE, FLAG_NO_ROOM};
 use dkrt_abi::stock_combo;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 
@@ -46,16 +45,7 @@ impl Entry {
         let keys = row.keys;
         // a row with no keys has `KeyPair::none()`, whose count is 0
         let bound = keys.press().count() != 0;
-        let mut marks = 0;
-        for (flag, mark) in [
-            (FLAG_CLASHED, MARK_CLASH),
-            (FLAG_INACTIVE, MARK_INACTIVE),
-            (FLAG_NO_ROOM, MARK_NO_ROOM),
-        ] {
-            if row.flags & flag != 0 {
-                marks |= mark;
-            }
-        }
+        let mut marks = row.marks;
         if row.action.scope != 0 {
             marks |= MARK_PAGE_ONLY;
         }

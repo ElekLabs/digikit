@@ -13,7 +13,7 @@ dkrt_svc_rt::service!(
     Owner,
     "shortcuts",
     &[],
-    parts = [Tick, Query, Command],
+    parts = [Tick],
     hooks = [],
     fills = [],
     exports = gen_exports::exports(),
