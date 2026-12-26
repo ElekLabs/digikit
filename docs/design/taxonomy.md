@@ -119,7 +119,7 @@ devices/*.toml  sdk/  packages/  tools/  apps/  tests/  docs/          unchanged
 | `devices/ports`, `devices/fw`, `modules/core/fw` | `ports/`, `ports/fw`, `ports/bindings` |
 | `modules/machines/<name>` (analog, bd, pd: id `fadedlimes/<name>`; pluck, shot: `digikit/<name>`; tb303: `tom/tb303`) | `modules/machine/<module id>` |
 | `modules/fx/freqshift` (`digikit/freqshift`) | `modules/fx/digikit/freqshift` |
-| `modules/lfo/lfo_shapes_1` (`digikit/lfo_shapes_1`) | `modules/lfo-shape/digikit/lfo_shapes_1` |
+| `modules/lfo/lfo_shapes_1` (`digikit/lfo_shapes_1`) | `modules/tool/digikit/lfo_shapes_1` |
 | `modules/tools/<name>` (debug, probe, remote, usb-fast: `digikit/<name>`; bootscreen: id `tools/bootscreen`) | `modules/tool/<module id>`; bootscreen is the one id whose first part is not its author (author `digikit`), so its folder is `modules/tool/tools/bootscreen`; its id stays |
 
 What does not move or change name: module ids, Nx project names (a module id or a crate name), crate names (the rename of crate `dkrt-svc-rows` to `dkrt-svc-rows` is a later PR with an objdiff proof, because Rust symbol names may reach the objects), the `dkrt-sdk` name, `tests/fixtures/modules`, `devices/*.toml`, the text of findings and handovers.
