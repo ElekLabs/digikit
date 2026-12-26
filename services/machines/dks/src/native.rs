@@ -5,10 +5,8 @@
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
-use core::mem::offset_of;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use dkrt_abi::dev_addr::DevAddr;
-use dkfw::view::ParameterPageView;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::device::machine_tracks;
@@ -24,11 +22,24 @@ use dkrt_svc_machines::native_page::{
 };
 use dkrt_svc_rt::{ImportCore, Outside};
 
-/// Offsets in the machine page's view (the same on every device): the selected page and the list of pages (`ParameterPageView`), then the browser's sounds, the track
-/// reference and the sounds of the kit.
-pub(crate) const VIEW_PAGE: usize = offset_of!(ParameterPageView, page_index);
-pub(crate) const VIEW_PAGES_BEGIN: usize = offset_of!(ParameterPageView, pages_begin);
-pub(crate) const VIEW_PAGES_END: usize = offset_of!(ParameterPageView, pages_end);
+/// The selected page and the list of pages of the machine page's view (`ParameterPageView`, the same on every device). A host build has no firmware view and reads
+/// neither; the owner crate's tests compile this file without the firmware's bindings.
+#[cfg(target_arch = "m68k")]
+mod page_list {
+    use core::mem::offset_of;
+    use dkfw::view::ParameterPageView;
+    pub const PAGE: usize = offset_of!(ParameterPageView, page_index);
+    pub const BEGIN: usize = offset_of!(ParameterPageView, pages_begin);
+    pub const END: usize = offset_of!(ParameterPageView, pages_end);
+}
+#[cfg(not(target_arch = "m68k"))]
+mod page_list {
+    pub const PAGE: usize = 0;
+    pub const BEGIN: usize = 0;
+    pub const END: usize = 0;
+}
+pub(crate) use page_list::{BEGIN as VIEW_PAGES_BEGIN, END as VIEW_PAGES_END, PAGE as VIEW_PAGE};
+/// The other offsets of that view: the browser's sounds, the track reference and the sounds of the kit.
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
 pub(crate) const VIEW_SOUNDS: usize = 0x78;
