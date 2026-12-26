@@ -6,6 +6,7 @@ use core::num::NonZeroU8;
 
 /// A module's owner id.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(transparent)]
 pub struct ModuleOwner(NonZeroU8);
 
 impl ModuleOwner {

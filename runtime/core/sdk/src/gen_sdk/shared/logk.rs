@@ -82,6 +82,7 @@ pub const JOB_NO_EXECUTOR: u16 = 81;
 pub const RESTART_SETTLED: u16 = 82;
 pub const VIEWPORT_REFUSED: u16 = 83;
 pub const FX_PART: u16 = 84;
+pub const BINDINGS_REFUSED: u16 = 85;
 pub const MENU_SELECT: u32 = 1;
 pub const MENU_RESTART: u32 = 2;
 pub const MENU_DEBUG: u32 = 3;

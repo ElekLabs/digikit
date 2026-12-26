@@ -473,6 +473,7 @@ mod tests {
             section: Some(section.into()),
             value,
             global: true,
+            size: 0,
         }
     }
 
@@ -499,6 +500,7 @@ mod tests {
                     section: None,
                     value: 0,
                     global: true,
+                    size: 0,
                 },
             ],
             relocs: vec![],

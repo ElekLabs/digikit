@@ -7,6 +7,10 @@ use dkrt_sdk::key_pair::KeyPair;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionId(pub u64);
 
+/// The identity of a module across rebuilds of the list, for as long as it stays loaded (a reload keeps it): its place in the runtime, not its name text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModuleKey(pub u8);
+
 /// What [`BindingSource::take_captured`] found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Captured {
@@ -26,6 +30,9 @@ pub struct Refused;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActionRow<'a> {
     pub id: ActionId,
+    /// The module that declares the action.
+    pub module_key: ModuleKey,
+    /// Its name, for the screen.
     pub module: &'a str,
     pub label: &'a str,
     pub keys: KeyPair,

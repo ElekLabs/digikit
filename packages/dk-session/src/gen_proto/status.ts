@@ -32,12 +32,12 @@ export const STATUS: [number, string, string][] = [
   [-89, 'E_MODULE_UI_SCOPE', 'project settings are active; change this setting on the device'],
   [-90, 'E_MODULE_UI_METHOD', 'the module has no query with this method number'],
   [-91, 'E_MODULE_UI_TOO_BIG', 'the query reply does not fit the reply budget'],
-  [
-    -96,
-    'E_SET_NO_PROJECT',
-    'a project setting was written with no project to hold it; the value was not saved on the device either. DK_E_NO_EXECUTOR has the same number',
-  ],
   [-97, 'E_SET_SCOPE', 'the settings scope is not 1 (project) or 2 (device), or the owner has no such scope'],
+  [
+    -98,
+    'E_SET_NO_PROJECT',
+    'a project setting was written with no project to hold it; the value was not saved on the device either',
+  ],
 ];
 
 /** [code, name, text] */
@@ -106,7 +106,11 @@ export const LOAD_STATUS: [number, string, string][] = [
   ],
   [-46, 'E_RANGE', 'a value is out of range, for example a card write outside the store, a track or a sink channel'],
   [-47, 'E_CARD_RO', "the card's store area is not ours and not blank"],
-  [-48, 'E_CONTRACT', 'an argument is wrong, or the module needs another runtime version than this one'],
+  [
+    -48,
+    'E_CONTRACT',
+    'an argument is wrong, or the module is for a different runtime version: update the module, or pack it again',
+  ],
   [-49, 'E_TABLE', "the runtime's tables failed their check"],
   [-73, 'E_MISSING', 'the service is not in the image (the module that provides it is not loaded)'],
   [-74, 'E_DECL_FULL', 'init made more builder calls than the record limit allows'],
@@ -161,7 +165,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   [
     -96,
     'E_NO_EXECUTOR',
-    "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker). DK_E_SET_NO_PROJECT has the same number",
+    "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
   ],
 ];
 

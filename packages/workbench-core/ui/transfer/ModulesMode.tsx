@@ -68,7 +68,8 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
     const p = progress();
     if (p) setProgress(applyEvent(p, e));
     setVerified(applyVerified(verified(), e));
-    if (e.event !== 'result' && e.event !== 'progress') {
+    // `built` has no line: the Log has one line per module, its `build`
+    if (e.event !== 'result' && e.event !== 'progress' && e.event !== 'built') {
       setLog((l) => [...l, eventText(e)]);
       logTransferEvent(app, e);
     }
@@ -168,7 +169,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
                 refresh={lastView}
                 prepareSend={async () => {
                   if (lastView()?.modules.find((row) => row.id === id)?.on_card === 'no') {
-                    requireInstalled(await app.backend.install([id], () => {}));
+                    requireInstalled(await app.backend.install([id], () => {}, undefined, app.state.stopSignal()));
                   }
                 }}
               />
