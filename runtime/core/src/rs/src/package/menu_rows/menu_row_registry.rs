@@ -15,7 +15,8 @@ const ROWS: usize = REC_CEIL;
 
 #[derive(Clone, Copy)]
 struct Held {
-    owner: ModuleOwner,
+    /// The id of the owning record (`ModuleOwner`).
+    owner: u8,
     /// The load generation of the owner's record, which the core checks before it runs the file.
     generation: u16,
     /// The registry's revision at the publish, which no other publish has; `None` until then.
@@ -25,6 +26,19 @@ struct Held {
 }
 
 impl Held {
+    /// An unused place. All zero, so that the registry is `.bss`: an `Option<Held>` would not be.
+    const EMPTY: Held = Held {
+        owner: 0,
+        generation: 0,
+        published: None,
+        path: 0,
+        row: MenuRow {
+            open: 0,
+            arg: 0,
+            text: TextAt::Name(0),
+        },
+    };
+
     fn key(&self) -> Option<MenuRowKey> {
         Some(MenuRowKey::new(self.path, self.published?))
     }
@@ -32,7 +46,7 @@ impl Held {
 
 pub(crate) struct MenuRowRegistry {
     /// The first `len` are held; the live ones are in the order they were published.
-    rows: [Option<Held>; ROWS],
+    rows: [Held; ROWS],
     len: usize,
     revision: u32,
 }
@@ -40,7 +54,7 @@ pub(crate) struct MenuRowRegistry {
 impl MenuRowRegistry {
     pub(crate) const fn new() -> MenuRowRegistry {
         MenuRowRegistry {
-            rows: [None; ROWS],
+            rows: [Held::EMPTY; ROWS],
             len: 0,
             revision: 0,
         }
@@ -52,7 +66,7 @@ impl MenuRowRegistry {
     }
 
     fn held(&self) -> impl Iterator<Item = &Held> {
-        self.rows[..self.len].iter().flatten()
+        self.rows[..self.len].iter()
     }
 
     fn live(&self) -> impl Iterator<Item = &Held> {
@@ -71,49 +85,49 @@ impl MenuRowRegistry {
         let Some(slot) = self.rows.get_mut(self.len) else {
             return Err(Refusal::of(Table::MenuRow, None, Reason::Full));
         };
-        *slot = Some(Held {
-            owner,
+        *slot = Held {
+            owner: owner.id(),
             generation: core.load_generation(owner.id()),
             published: None,
             path,
             row,
-        });
+        };
         self.len += 1;
         Ok(())
     }
 
     /// The place of the row of `owner` among the held.
     fn place(&self, owner: ModuleOwner) -> Option<usize> {
-        self.held().position(|h| h.owner == owner)
+        self.held().position(|h| h.owner == owner.id())
     }
 
-    /// Take the row at `i` out; the ones after it move up.
-    fn take(&mut self, i: usize) -> Option<Held> {
-        let held = self.rows.get_mut(i)?.take()?;
-        self.rows[i..self.len].rotate_left(1);
+    /// Take the row at `i` (under `len`) out; the ones after it move up.
+    fn take(&mut self, i: usize) -> Held {
+        let held = self.rows[i];
+        self.rows.copy_within(i + 1..self.len, i);
         self.len -= 1;
-        Some(held)
+        held
     }
 
     /// The file in `owner`'s record is live: its row is the newest. Nothing is done for a record with no row or a live one.
     pub(crate) fn publish(&mut self, owner: ModuleOwner) {
-        let Some(mut held) = self
+        let Some(i) = self
             .place(owner)
-            .filter(|&i| self.rows[i].is_some_and(|h| h.published.is_none()))
-            .and_then(|i| self.take(i))
+            .filter(|&i| self.rows[i].published.is_none())
         else {
             return;
         };
+        let mut held = self.take(i);
         self.revision = self.revision.wrapping_add(1);
         held.published = Some(self.revision);
-        self.rows[self.len] = Some(held);
+        self.rows[self.len] = held;
         self.len += 1;
     }
 
     /// The file in `owner`'s record is gone, or its load failed: its row is dropped.
     pub(crate) fn withdraw(&mut self, owner: ModuleOwner) {
-        if let Some(held) = self.place(owner).and_then(|i| self.take(i)) {
-            if held.published.is_some() {
+        if let Some(i) = self.place(owner) {
+            if self.take(i).published.is_some() {
                 self.revision = self.revision.wrapping_add(1);
             }
         }
@@ -152,7 +166,7 @@ impl MenuRowRegistry {
         // SAFETY: the core runs `f` only while its owner is loaded at this generation; `arg` is what the module gave.
         unsafe {
             core.call_module(
-                held.owner.id(),
+                held.owner,
                 held.generation,
                 f,
                 held.row.arg as usize as *mut u8,
