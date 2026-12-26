@@ -1,0 +1,69 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 52,
+   "section": ".text",
+   "symbol": "key_capture_state",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 28,
+   "section": ".text",
+   "symbol": "key_walk",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 66,
+   "section": ".text",
+   "symbol": "input_key_tail",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "4feffff048d7030340c002800000070066202f2f00182f2f00184eb900000000508f4a8067124cd703034fef001070014e7552b9000000004cd703034fef00104ef900000000",
+   "kind": "text",
+   "name": ".text",
+   "size": 70
+  }
+ ],
+ "symbols": [
+  {
+   "global": true,
+   "name": "input_key_tail",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "input_key_walk_hook",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_capture_state",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "key_walk",
+   "section": null,
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "19",
+  "isa_check": "a396c3735f2933849a54f8ab0e15c21abe82eb645d3edb25bef3adfd1218816e",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

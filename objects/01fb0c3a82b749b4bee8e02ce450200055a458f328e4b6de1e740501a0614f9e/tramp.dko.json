@@ -1,0 +1,92 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [
+  {
+   "addend": 0,
+   "offset": 122,
+   "section": ".text",
+   "symbol": "dkrt_dev",
+   "type": "cf.32"
+  },
+  {
+   "addend": 0,
+   "offset": 230,
+   "section": ".text",
+   "symbol": "dkrt_fw_block_write",
+   "type": "cf.32"
+  }
+ ],
+ "sections": [
+  {
+   "align": 4,
+   "hex": "206f0004222f0008200802800000000fd28020080280fffffff0204006810000000fe889670af4e841e80010538166f64e75206f0004202f000806800000000fe888671c2f022f0372007400760093c948d0020e41e80010538066f4261f241f4e75428040c046fc27004e75202f000446c04e7546fc270041f90000000022680010223c00030d4010290004080000036604538166f22268001442914e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e714e71708013c0ec09000060fe2f2f000c2f2f000c2f2f000c4eb9000000004fef000c4e75",
+   "kind": "text",
+   "name": ".text",
+   "size": 240
+  }
+ ],
+ "symbols": [
+  {
+   "global": true,
+   "name": "dkrt_dev",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_flush",
+   "section": ".text",
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_fw_block_write",
+   "section": null,
+   "value": 0
+  },
+  {
+   "global": true,
+   "name": "dkrt_irq_mask",
+   "section": ".text",
+   "value": 98
+  },
+  {
+   "global": true,
+   "name": "dkrt_irq_restore",
+   "section": ".text",
+   "value": 108
+  },
+  {
+   "global": true,
+   "name": "dkrt_raw_block_write",
+   "section": ".text",
+   "value": 216
+  },
+  {
+   "global": true,
+   "name": "dkrt_raw_write_ret",
+   "section": ".text",
+   "value": 234
+  },
+  {
+   "global": true,
+   "name": "dkrt_soft_reset",
+   "section": ".text",
+   "value": 116
+  },
+  {
+   "global": true,
+   "name": "dkrt_zero_block",
+   "section": ".text",
+   "value": 50
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "86",
+  "isa_check": "5f486b3360cc6067c6993c36567161d65efab4708e1e513ce0bf1f747346565f",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}
