@@ -4,4 +4,5 @@ pub mod check;
 pub mod parking;
 pub mod record_rules;
 pub mod records;
+pub mod row_lowering;
 pub mod unload;

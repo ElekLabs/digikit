@@ -1,0 +1,145 @@
+//! A record and the device's `rows_info` words to the row the firmware holds: parameter rows, page rows and the knob words of a machine. Nothing is written here: the firmware's
+//! words are only read (the template rows), and `apply` publishes what comes out. The records of a builder's collection and of a declaration are the same, so both take these.
+use crate::module_records::record_rules::PARAM_ROLE_AT;
+use crate::registry::{KNOBS, KNOB_PARAM};
+use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::mem::{iw, rd32};
+use dkrt_sdk::rows::ROW_SLOT;
+use dkrt_svc_rows::rows_info::w;
+use dkrt_svc_rows::{PageRow, ParamRow};
+
+/// The role whose feel the turn of a parameter record follows: stored after the texts (`KIND_PARAM_V2`); a record written before it names none, and its role is the first
+/// role that copies the stock row. `body` is the record's body.
+///
+/// # Safety
+/// `body` is a checked parameter record; `inf` is the words of `rows_info`.
+pub unsafe fn param_role(inf: *const u32, body: &[u8]) -> u32 {
+    let b = body.as_ptr();
+    if body.len() > PARAM_ROLE_AT {
+        return rd32(b.add(PARAM_ROLE_AT));
+    }
+    let mut role = 0u32;
+    // the roles below the sample slot, which copies the encoder's row
+    let mut i = ROW_SLOT;
+    while i > 0 {
+        i -= 1;
+        if iw(inf, w::P_TPL + i as usize) == rd32(b.add(4)) {
+            role = i;
+        }
+    }
+    role
+}
+
+/// The table row of a parameter record, with the registry row behind it. `name` and `short` are the addresses the row's texts are published at; `lfo` is false for a parameter
+/// that says no (`DK_PARAM_NO_LFO`).
+///
+/// # Safety
+/// As `param_role`; `core` reads the firmware's template rows.
+pub unsafe fn param_row<C: CoreApi>(
+    core: &C,
+    inf: *const u32,
+    body: &[u8],
+    (name, short): (u32, u32),
+    lfo: bool,
+) -> ParamRow {
+    let b = body.as_ptr();
+    let mut row = dkrt_svc_rows::lower_param_row(
+        core,
+        inf,
+        rd32(b.add(4)),
+        rd32(b.add(8)),
+        rd32(b.add(12)),
+        rd32(b.add(16)),
+        rd32(b.add(20)),
+        name,
+        short,
+    );
+    lfo_destination(core, inf, &mut row, lfo);
+    row
+}
+
+/// The word of a table row (+0x24) the stock LFO destination list tests (finding 237): a knob is offered when its bits cover the mask of the LFO. The default glyph's template
+/// (DT2) and the on/off template (DN2) hold 0, so a machine knob copying them is never offered. Every knob of a machine is a destination: the row takes the word of the device's
+/// fader template (what stock gives a continuous knob: 0x1e00 on the DT2 and DN2, 0xe00 on the Syntakt, which has two LFOs). Only machine rows pass here; effect and send rows keep
+/// the word of their own template. A parameter that says no (`allowed` false) holds 0: no LFO's mask is covered.
+unsafe fn lfo_destination<C: CoreApi>(
+    core: &C,
+    inf: *const u32,
+    row: &mut ParamRow,
+    allowed: bool,
+) {
+    const DEST_WORD: usize = 9;
+    const FADER: usize = 1;
+    let size = iw(inf, w::PF_SIZE);
+    if (size / 4) as usize <= DEST_WORD {
+        return;
+    }
+    let fader = iw(inf, w::P_TABLE) + iw(inf, w::P_TPL + FADER) * size;
+    let word = if allowed {
+        core.rd(fader + 4 * DEST_WORD as u32)
+    } else {
+        0
+    };
+    row.set(DEST_WORD, word);
+}
+
+/// The knob words a record names, `count` of them from `at` in its body: the code of the module's own parameter, or the stock code or value the record gives.
+///
+/// # Safety
+/// The words lie inside the checked record, and every parameter it names is one of `codes`.
+pub unsafe fn knob_fields(body: &[u8], at: usize, count: usize, codes: &[u32]) -> [u32; KNOBS] {
+    let mut fields = [0u32; KNOBS];
+    let mut j = 0;
+    while j < count && j < KNOBS {
+        let kn = rd32(body.as_ptr().add(at + 4 * j));
+        fields[j] = if kn & KNOB_PARAM != 0 {
+            codes[(kn & !KNOB_PARAM) as usize]
+        } else {
+            kn
+        };
+        j += 1;
+    }
+    fields
+}
+
+/// The page row of a page record: its knobs' codes and slots, the level code, its texts' addresses (`name`, `title`) and the machine type it belongs to.
+///
+/// # Safety
+/// As `knob_fields`, for a checked page record.
+pub unsafe fn page_row(
+    inf: *const u32,
+    body: &[u8],
+    codes: &[u32],
+    (name, title): (u32, u32),
+    machine: u32,
+) -> PageRow {
+    let b = body.as_ptr();
+    let slot_base = iw(inf, w::SLOT_BASE);
+    let mut row = PageRow::zeroed(iw(inf, w::PG_ROW_SIZE) as usize);
+    let (c0, s0) = (iw(inf, w::PGO_C) as usize, iw(inf, w::PGO_S) as usize);
+    let mut j = 0;
+    while j < KNOBS {
+        let kn = rd32(b.add(4 + 4 * j));
+        let known = kn & KNOB_PARAM != 0;
+        row.set_at(
+            c0 + 4 * j,
+            &(if known {
+                codes[(kn & !KNOB_PARAM) as usize]
+            } else {
+                0
+            })
+            .to_be_bytes(),
+        );
+        row.set_at(
+            s0 + 4 * j,
+            &(if known { slot_base + j as u32 } else { 0 }).to_be_bytes(),
+        );
+        j += 1;
+    }
+    row.set_at(c0 + 4 * KNOBS, &rd32(b.add(36)).to_be_bytes()); // the level code
+    row.set_at(iw(inf, w::PGO_NAME) as usize, &name.to_be_bytes());
+    row.set_at(iw(inf, w::PGO_TITLE) as usize, &title.to_be_bytes());
+    // the page belongs to its machine from this store on
+    row.set_at(iw(inf, w::PGO_MACH) as usize, &machine.to_be_bytes());
+    row
+}

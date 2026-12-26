@@ -7,7 +7,7 @@ use crate::build::Builder;
 use crate::controls::click_queue::ClickQueue;
 use crate::controls::knob_turns::KnobTurns;
 use crate::machine_list::{image_table, selection_view};
-use crate::module_records::apply::Applied;
+use crate::module_records::apply::{Applied, Owners};
 use crate::module_records::parking::Parking;
 use crate::module_records::unload;
 use crate::native_page::PageTable;
@@ -432,13 +432,15 @@ impl<C: CoreApi> Provider<C> for Machines {
                 consumer,
                 inf,
                 self.builder.args(),
-                &mut self.reg,
-                &self.numbers,
-                &self.voices,
-                &mut self.parking,
-                &mut self.clicks,
-                &mut self.glyphs,
-                &mut self.steps,
+                Owners {
+                    reg: &mut self.reg,
+                    numbers: &self.numbers,
+                    voices: &self.voices,
+                    parking: &mut self.parking,
+                    clicks: &mut self.clicks,
+                    glyphs: &mut self.glyphs,
+                    steps: &mut self.steps,
+                },
             )
         })
     }
