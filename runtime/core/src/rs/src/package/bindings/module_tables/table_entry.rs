@@ -3,7 +3,7 @@
 
 use super::ModuleMemory;
 
-pub(in crate::package::bindings) struct TableEntry {
+pub(in crate::package) struct TableEntry {
     at: u32,
     size: u32,
 }
@@ -14,11 +14,7 @@ impl TableEntry {
     }
 
     /// The word at `field`. `None`: it cannot be read.
-    pub(in crate::package::bindings) fn word(
-        &self,
-        memory: &ModuleMemory,
-        field: u32,
-    ) -> Option<u32> {
+    pub(in crate::package) fn word(&self, memory: &ModuleMemory, field: u32) -> Option<u32> {
         if !self.has(field) {
             return Some(0);
         }
@@ -26,11 +22,7 @@ impl TableEntry {
     }
 
     /// The pointer at `field`. `None`: it cannot be read.
-    pub(in crate::package::bindings) fn pointer(
-        &self,
-        memory: &ModuleMemory,
-        field: u32,
-    ) -> Option<u32> {
+    pub(in crate::package) fn pointer(&self, memory: &ModuleMemory, field: u32) -> Option<u32> {
         if !self.has(field) {
             return Some(0);
         }

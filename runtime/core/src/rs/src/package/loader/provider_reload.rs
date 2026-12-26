@@ -41,7 +41,27 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.check_file(path, Slot::Provider(rec), &mut c)
         });
         self.replacing = None;
-        r
+        if r != OK {
+            return r;
+        }
+        let exports = match PackageHeader::parse(core::slice::from_raw_parts(
+            c.f.add(c.reg_off as usize),
+            c.reg_size as usize,
+        )) {
+            Ok(new) => new
+                .items(dkheader::tag::EXPORTS)
+                .map_or(&[][..], |(_, items)| items),
+            Err(_) => return E_FORMAT,
+        };
+        match self.would_admit_menu_row(
+            rec,
+            &c,
+            exports,
+            crate::package::menu_rows::RowFile::Service,
+        ) {
+            Ok(()) => OK,
+            Err(status) => status,
+        }
     }
 
     /// The part of the reload before the new file loads: the rules of the check for the bytes that load (the card file can change while the consumers drain), and the file's
@@ -91,7 +111,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let mut w = 0;
         let mut dropped = old.first_missing(&new).is_some();
         while let Some(e) = old.words(dkheader::tag::EXPORTS, w) {
-            let mut kept = false;
+            // the menu row is data of the file that no consumer imports: a new file may leave it out
+            let mut kept = e.0 == dkheader::MENU_ROW_EXPORT;
             let mut i = 0;
             while let Some(n) = new.words(dkheader::tag::EXPORTS, i) {
                 kept |= n.0 == e.0;

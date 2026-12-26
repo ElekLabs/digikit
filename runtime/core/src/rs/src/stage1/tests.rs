@@ -251,7 +251,7 @@ fn a_package_newer_than_the_core_is_refused_an_older_or_equal_one_runs() {
     }
 }
 
-/// A released package (runtime 0.21.1 and older: resident table 4.x) holds the arena's size it was compiled with, 512 KiB, and this core claims 2 MiB: the core refuses it at
+/// A released package (runtime 0.21.2 and older: resident table 4.x) holds the arena's size it was compiled with, 512 KiB, and this core claims 2 MiB: the core refuses it at
 /// the header, so the boot is core-only and the workbench installs the package of this runtime.
 #[test]
 fn a_released_package_of_the_512_kib_arena_is_incompatible() {

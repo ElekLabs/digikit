@@ -32,9 +32,20 @@ uint32_t root_screen_draw(const dk_canvas *c, const root_screen *s)
     }
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, (int32_t)c->height - 1, 0);
     dk_layout_list_rows(&bar.canvas, settings.pitch, shown, row);
-    for (uint32_t i = 0; i < shown; i++)
-        dk_selection_row_draw(&row[i].canvas, 0, s->rows[first + i], first + i == s->cursor,
-                              &settings);
+    for (uint32_t i = 0; i < shown; i++) {
+        char text[ROOT_SCREEN_TEXT];
+        s->row(s->ctx, first + i, text);
+        dk_selection_row_draw(&row[i].canvas, 0, text, first + i == s->cursor, &settings);
+    }
+    /* the hint strip's dotted line, in the gap above the first module row: it moves no row and scrolls with them */
+    if (s->line > first && s->line - first < shown) {
+        dk_hint_strip_style line = dk_hint_strip_style_stock();
+        const dk_sub_canvas gap =
+            dk_canvas_sub(c, DK_SETTINGS_PANE_W, (int32_t)(s->line - first) * settings.pitch - 2,
+                          DK_LIST_SETTINGS_BAR_W, 1);
+        line.height = 1;
+        dk_hint_strip_draw(&gap.canvas, 0, &line);
+    }
     /* the settings list's scroll bar, when the rows do not all fit (finding 203 section 5): the strip at the right edge; the component draws nothing for a list that fits */
     const dk_scrollbar_style strip = dk_scrollbar_style_stock();
     const dk_sub_canvas edge =
