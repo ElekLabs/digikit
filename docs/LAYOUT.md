@@ -44,7 +44,7 @@ A host-only tools package is a workspace package named `*-tools` (today `patchki
 | `runtime/platform/*` (except `expansion`) | `adapter` | Runtime platform modules, including UI, input, health and the DSP link |
 | `runtime/apps/*` | `app` | Menus and screens on the platform API (digikit-menu) |
 | `tests/fixtures/modules/{dsp-stereo-proof,file-catalog-proof,storage-fault-proof}` | `adapter` | The three private firmware proofs, kept as fixture modules |
-| `modules/<kind>/<author>/<name>` | none | Content modules. The kind folders are `machine`, `fx`, `tool` and `lfo-shape`. |
+| `modules/<kind>/<author>/<name>` | none | Content modules. The kind folders are `machine`, `fx` and `tool`. An LFO shape pack is a tool and is in `tool`. |
 
 Python tools live in `tools/<owner>/`, one package per owner above. The repository root is the only import root: run a tool with `uv run python -m tools.<owner>.<module>` and import it with `from tools.<owner> import <module>`. `tools/coldfire/ghidra/` and `tools/sharc_dev/sharcspec/ghidra/` hold Ghidra scripts and language files, not Python packages.
 
@@ -113,11 +113,11 @@ The sidecar is derived from the sources and the shared pins, so two branches tha
 it is build output like the object, ignored by git (`.gitignore`). Every key covers the object format's `GENERATION`
 (`packages/dksharc/src/dko.rs`), so a change of the stored bytes gives new keys. The key comes from, in this order: the hash a builder computes from the sources now
 (`patchkit-build` `BuildKeys`, passed to the readers); else the **objects index** of the merge base with `origin/main`, only while no file that
-can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. The
-sidecars of the three fixtures under `tests/fixtures/modules/` and one fixture object without a sidecar
-(`packages/dksharc/tests/fixtures/pluck-dsp.dko.json`) are plain committed files. The store holds the
-objects of `runtime/` and `services/` only (`tools/nx/store-trees.mjs`, patchkit `is_core_object`): CI builds those, and no reader asks
-it for a fixture's object.
+can change an object differs from it (below); else a refusal that says to build the module. A sidecar no source hash vouches for is never used. Two
+files are plain committed: the sidecar of the fixture `tests/fixtures/modules/storage-fault-proof` (patchkit's objects-store tests read its object
+by it) and the fixture object `packages/dksharc/tests/fixtures/pluck-dsp.dko.json`, which has no sidecar. The store holds the objects of
+`runtime/` and `services/` only (`tools/nx/store-trees.mjs`, patchkit `is_core_object`): CI builds those, and no reader asks it for a fixture's
+object.
 
 - Index: main publishes, after it builds the objects of a commit, `objects/index/<commit>.json` on the `objects` branch: for every core object
   path its `source_sha256`, `cflags` and the git blob id of the object text (`object_blob`). One index per main commit, in the store's own layout

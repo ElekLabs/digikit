@@ -110,3 +110,56 @@ fn a_type_or_category_name_the_declaration_does_not_list_is_none() {
     assert_eq!(category_of("test"), Some(category::TEST));
     assert_eq!(category_of("machine"), None);
 }
+
+#[test]
+fn a_name_of_1_to_19_printable_characters_round_trips_beside_the_identity() {
+    let name = DisplayName::new("Frequency shifter").unwrap();
+    let out = written(&Table {
+        identity: Some(id()),
+        display_name: Some(name),
+        ..Table::default()
+    });
+    let header = PackageHeader::parse(&out).unwrap();
+    assert_eq!(header.display_name().unwrap().text(), "Frequency shifter");
+    assert_eq!(header.identity(), Some(id()));
+}
+
+#[test]
+fn a_table_packed_before_the_name_still_reads_and_has_none() {
+    let out = written(&Table {
+        identity: Some(id()),
+        ..Table::default()
+    });
+    let header = PackageHeader::parse(&out).unwrap();
+    assert_eq!(header.display_name(), None);
+    assert_eq!(header.identity(), Some(id()));
+}
+
+#[test]
+fn an_empty_too_long_or_unprintable_name_is_no_name() {
+    assert!(DisplayName::new("nineteen characters").is_some());
+    for bad in [
+        "",
+        "twenty characters xy",
+        "tab\there",
+        "nul\0inside",
+        "caf\u{e9}",
+    ] {
+        assert_eq!(DisplayName::new(bad), None, "{bad:?}");
+    }
+    // a stored item with no NUL, or with bytes behind it, is refused at parse
+    let out = written(&Table {
+        display_name: DisplayName::new("Ascend"),
+        ..Table::default()
+    });
+    let at = HEAD + ENTRY_HEAD;
+    for (off, v) in [(0, 0u8), (19, b'x'), (2, 0x07)] {
+        let mut bad = out.clone();
+        bad[at + off] = v;
+        assert_eq!(
+            PackageHeader::parse(&bad).err(),
+            Some(HeaderError::Count),
+            "{off} {v}"
+        );
+    }
+}
