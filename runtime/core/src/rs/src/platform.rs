@@ -178,6 +178,10 @@ impl Platform for RealPlatform {
                 stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
                     .map_or(0, |p| p.stock_machine_types),
                 tracks: dev::tracks(),
+                sound_tracks: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.sound_tracks),
+                fx_track: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .and_then(|p| p.fx_track),
                 key_codes: dev::key_codes(),
                 // a build-time fact of the device's keys file, like `stock_machine_types`: the table of profiles has it
                 key_groups: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))

@@ -1,7 +1,7 @@
 //! The shapes of the parameter store (docs/design/parameter-access.md): what a service that owns parameters says of one (`ParameterInfo`, `Row`, `RowCode`), the track of a
 //! call (`Track`) and the tracks a caller may name on each device (`TrackLimits`). A parameter is named by its `TargetId` (`binding`): its module and its id there.
 use crate::platform::DeviceProfile;
-use crate::profiles::{self, TRACK_LIMITS};
+use crate::profiles;
 
 /// The bytes of a label, with its NUL padding: the longest label of the parameter declarations (docs/design/parameter-table.md).
 pub const LABEL_BYTES: usize = 32;
@@ -61,15 +61,16 @@ pub struct Row(pub u32);
 #[repr(transparent)]
 pub struct RowCode(pub u32);
 
-/// The tracks of one device that a caller may name for a parameter, from its device file. The firmware's own functions check no track, so this is the only bound: a
-/// track that is not here (the analog tracks of a device that has them) never reaches the firmware.
+/// The tracks of one device that a caller may name for a parameter. The firmware's own functions check no track, so this is the only bound: a track that is not here (the
+/// analog tracks of a device that has them) never reaches the firmware. The facts are the device profile's (`DeviceProfile::sound_tracks`, `fx_track`), taken here at
+/// compile time, so that they come with the file that reads them and are right on any image.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TrackLimits {
     /// `[digikit] id`.
     pub device: u32,
-    /// The tracks `0 .. sound_tracks` hold a sound of their own that may be read and written (`[adapter.peer_audio] digital_tracks`, else `[digikit] tracks`).
+    /// The tracks `0 .. sound_tracks` hold a sound of their own that may be read and written.
     pub sound_tracks: u32,
-    /// The track that holds the effects (`[digikit] fx_track`); `None`: no effect value of the device may be read or written.
+    /// The track that holds the effects; `None`: no effect value of the device may be read or written.
     pub fx_track: Option<u32>,
 }
 
@@ -79,6 +80,25 @@ impl TrackLimits {
         TRACK_LIMITS.iter().copied().find(|l| l.device == device)
     }
 }
+
+const TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
+    let mut all = [TrackLimits {
+        device: 0,
+        sound_tracks: 0,
+        fx_track: None,
+    }; profiles::ALL.len()];
+    let mut i = 0;
+    while i < all.len() {
+        let p = &profiles::ALL[i];
+        all[i] = TrackLimits {
+            device: p.id,
+            sound_tracks: p.sound_tracks,
+            fx_track: p.fx_track,
+        };
+        i += 1;
+    }
+    all
+};
 
 /// The logical keys under which a parameter is not written: the stock parameter page tests them before it writes (docs/design/parameter-access.md, rule 3).
 pub const MODE_KEYS: [u32; 3] = [

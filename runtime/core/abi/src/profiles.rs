@@ -2,7 +2,6 @@
 // One DeviceProfile for each device file, from the same facts as the device objects' words.
 
 use crate::dsp_kind::DspKind;
-use crate::parameter::TrackLimits;
 use crate::platform::{DeviceProfile, KeyFlagBits, KeyGroup};
 
 /// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a press of a key binding below it is one logical key.
@@ -30,6 +29,8 @@ pub const DN2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -73,6 +74,8 @@ pub const DT2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -116,6 +119,8 @@ pub const ST: DeviceProfile = DeviceProfile {
     dyn_type_first: 64,
     dyn_types: 8,
     tracks: 12,
+    sound_tracks: 8,
+    fx_track: None,
     key_codes: [
         0, 0, 0, 21, 22, 7, 0, 0, 6, 8, 12, 14, 13, 16, 15, 17, 2, 1, 0, 9, 10, 11, 18, 3, 0, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0,
@@ -143,25 +148,6 @@ pub const ALL: [DeviceProfile; 3] = [DN2, DT2, ST];
 /// The `[capabilities] dsp` word of each device file, by device id (`DspKind::of`). Kept beside the profiles, outside the service ABI files.
 pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
-
-/// The tracks of each device that a parameter call may name (`TrackLimits::of`).
-pub const TRACK_LIMITS: [TrackLimits; 3] = [
-    TrackLimits {
-        device: 2,
-        sound_tracks: 16,
-        fx_track: Some(16),
-    },
-    TrackLimits {
-        device: 1,
-        sound_tracks: 16,
-        fx_track: Some(16),
-    },
-    TrackLimits {
-        device: 3,
-        sound_tracks: 8,
-        fx_track: None,
-    },
-];
 
 /// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
 pub const LIMITS_DN2: [(u32, u32); 27] = [
