@@ -27,6 +27,7 @@ const REFUSAL = 'runtime/core/tests/boot/module-selection.device.test.ts';
 const CAPACITY = 'runtime/core/tests/capacity/capacity.device.test.ts';
 const COMMIT = 'runtime/core/tests/capacity/commit.device.test.ts';
 const ASSEMBLY = 'runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs';
+const CHECK = 'runtime/core/src/rs/src/package/loader/tests/check.rs';
 const IMAGE_RS = 'runtime/core/abi/src/image/tests.rs';
 const SAFE = 'runtime/core/tests/boot/safe-mode.device.test.ts';
 const COLLECT = 'runtime/core/src/rs/src/package/collect/tests.rs';
@@ -56,11 +57,11 @@ export const ROWS: Record<string, Row> = {
   E_FORMAT: { fail: { file: IMAGE_RS, test: 'refuses_bad_magic_format_and_sizes' }, pass: loads },
   E_RUNTIME: { kind: 'reserved', reason: 'never returned: E_CONTRACT says a module needs another runtime' },
   E_IMPORT: { fail: { file: ASSEMBLY, test: 'an_adapter_import_resolves_only_in_an_image_with_the_adapter' }, pass: { file: ASSEMBLY, test: 'an_adapter_import_resolves_only_in_an_image_with_the_adapter' } },
-  E_NOMEM: { fail: { file: CAPACITY, test: 'arena: filled to the last byte' }, pass: { file: CAPACITY, test: 'arena: filled to the last byte' } },
+  E_NOMEM: { fail: { file: CAPACITY, test: 'arena: whole with no modules; a file of the staging buffer size loads' }, pass: { file: CAPACITY, test: 'arena: whole with no modules; a file of the staging buffer size loads' } },
   E_INIT: { fail: { file: ASSEMBLY, test: 'an_init_that_returns_non_zero_is_refused_with_e_init_and_leaves_nothing' }, pass: loads },
-  E_LOADED: { fail: { file: CAPACITY, test: 'files: a file of the staging buffer size' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
+  E_LOADED: { fail: { file: CHECK, test: 'a_provider_record_in_use_and_a_second_module_of_the_same_name_are_refused_as_loaded' }, pass: { file: CHECK, test: 'a_provider_record_in_use_and_a_second_module_of_the_same_name_are_refused_as_loaded' } },
   E_BUSY: { kind: 'not-a-load', reason: 'a task is still inside the module: only a teardown returns it, never the boot', covered: [{ file: CLEANUP, test: 'E_BUSY' }] },
-  E_TOO_BIG: { fail: { file: CAPACITY, test: 'files: a file of the staging buffer size' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
+  E_TOO_BIG: { fail: { file: CAPACITY, test: 'arena: whole with no modules; a file of the staging buffer size loads' }, pass: { file: CAPACITY, test: 'arena: whole with no modules; a file of the staging buffer size loads' } },
   E_TABLE_FULL: { kind: 'host', reason: 'the selection holds as many paths as there are module records, so the selection is refused first', covered: [{ file: CAP_RS, test: 'E_TABLE_FULL' }] },
   E_LOST: { kind: 'not-a-load', reason: 'a sample file result', covered: [{ file: SAMPLES_RS, test: 'E_LOST' }] },
   E_POOL: { kind: 'not-a-load', reason: 'a sample pool result', covered: [{ file: SAMPLES_RS, test: 'E_POOL' }] },
@@ -103,7 +104,7 @@ export const ROWS: Record<string, Row> = {
   },
   E_SEL_WRITE: { kind: 'open', reason: 'the block write of the selection record fails: needs a card that refuses writes' },
   E_CARD_BUSY: { kind: 'open', reason: 'a card transfer in flight while the selection is saved' },
-  E_SAFE_MODE: { fail: { file: SAFE, test: 'a module that resets the machine in its init' }, pass: { file: CAPACITY, test: 'files: a file of the staging buffer size' } },
+  E_SAFE_MODE: { fail: { file: SAFE, test: 'a module that resets the machine in its init' }, pass: { file: CAPACITY, test: 'arena: whole with no modules; a file of the staging buffer size loads' } },
   E_BOOT_ONLY: { kind: 'open', reason: 'a load call after the boot hook, or a live load of a service that must start at boot (menu text RESTART TO LOAD): no module or host command makes the first; the second is the live-load case of loader/tests/assembly_tests.rs' },
   E_RANGE: { kind: 'not-a-load', reason: 'a card write outside the store', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_RANGE' }] },
   E_CARD_RO: { kind: 'not-a-load', reason: 'the card area is not ours', covered: [{ file: 'runtime/core/tests/storage/card-images.device.test.ts', test: 'E_CARD_RO' }] },
