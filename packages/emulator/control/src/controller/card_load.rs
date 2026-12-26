@@ -97,7 +97,7 @@ impl Controller {
                 });
             }
             Err(error) => {
-                self.engine.set_auto_no(false);
+                self.engine.want_auto_no(false);
                 self.card_last = json!({"state": "error", "message": error, "fraction": 0.0});
                 self.emit(EngineEvent::CardError {
                     message: error.clone(),

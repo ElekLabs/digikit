@@ -81,5 +81,11 @@ cardRigs('input injection', { dsp: 'zero', roots: RT, symbols: [...CARD_SYMBOLS]
 
     await reach(session, card, 'snapshot');
     expect(await pressReaches(), 'the first NO after a restore, with no press by the daemon').toBe(true);
+
+    // a load that asks for the NO and is replaced before it runs: the next load did not ask, so nothing is pressed
+    await reach(session, card, 'snapshot', true);
+    await reach(session, card, 'cold');
+    await run(session, HOLD + 1_000_000);
+    expect(await atCounts(session), 'the NO of the load before is not pressed').toEqual([]);
   }, 900_000);
 });

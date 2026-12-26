@@ -106,11 +106,6 @@ impl Engine {
         self.job.as_ref().map(|j| j.label)
     }
 
-    /// `card.load {auto_no}`: press NO once the card's runtime is ready.
-    pub fn set_auto_no(&mut self, on: bool) {
-        self.auto_no = on;
-    }
-
     /// The runtime and firmware go away (the webview stopped the session).
     pub fn unload(&mut self) {
         self.runtime = None;
