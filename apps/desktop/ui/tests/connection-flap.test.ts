@@ -33,15 +33,7 @@ function rig() {
     ),
   );
   // what the Shell does when the connection changes: the inventory reads the target
-  const refresh = async () => {
-    const binding = app.target.bindSession();
-    await app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
-  };
+  const refresh = () => app.backend.refreshInventory();
   read.next = async () => [pm];
   return { state, app, left, refresh };
 }

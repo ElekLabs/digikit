@@ -110,7 +110,7 @@ impl Engine {
             });
         }
         if let Some(next) = self.schedule.first() {
-            budget = budget.min(runtime.instructions_until(next.at));
+            budget = budget.min(next.icount.saturating_sub(icount));
         }
         let snapshot = runtime.step_chunk(budget.max(1) as u32);
         self.watch(&snapshot.status, patch_booting, observe);

@@ -13,8 +13,10 @@
 enum { MENU_CARD_MAX = 4 };
 typedef struct menu_card_module {
     const char *path; /* NULL ends the card */
+    const char *name; /* the name of the file's header, NULL for a file without one */
     uint8_t category, saved, loaded, too_big, settings;
-    const char *needs; /* the missing module of one that did not load */
+    const char *needs;    /* the missing module of one that did not load */
+    uint8_t incompatible; /* built for another runtime */
 } menu_card_module;
 
 typedef struct menu_card {
@@ -157,10 +159,11 @@ static void menu_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
     *out = (dkm_entry){0};
     out->id = m->path;
     out->id_len = len;
-    out->name = m->path + start;
-    out->name_len = len - start - 4; /* ".dkm" */
+    out->name = m->name ? m->name : m->path + start;
+    out->name_len = m->name ? menu_len(m->name) : len - start - 4; /* ".dkm" */
     out->category = m->category;
     out->too_big = m->too_big;
+    out->incompatible = m->incompatible;
     out->settings = m->settings;
     *checked =
         (uint8_t)dkm_selection_entry(dkm_selection_get(), dkm_apply_get(), i, m->path, len, out);
@@ -169,7 +172,8 @@ static void menu_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
 static int32_t menu_fits(void *ctx, const uint8_t *ticked)
 {
     (void)ticked;
-    return !((const menu_card_module *)ctx)->too_big;
+    const menu_card_module *m = ctx;
+    return !m->too_big && !m->incompatible;
 }
 
 static void menu_toggle(void *ctx, uint32_t i)
@@ -185,13 +189,13 @@ static void menu_info(void *ctx, uint32_t i, dkm_info *out)
     (void)ctx;
     out->author = "DIGIKIT";
     out->size = "20K";
-    out->dsp = "3%";
-    out->cpu = "1%";
+    out->dsp = m->incompatible ? "" : "3%";
+    out->cpu = m->incompatible ? "" : "1%";
     out->needs = m->needs && !menu_fake.loaded[i] ? m->needs : "";
-    out->reason = m->too_big ? "CPU 900K > 412K FREE" : "";
+    out->reason = m->incompatible ? "BUILT FOR 0.19.0" : m->too_big ? "CPU 900K > 412K FREE" : "";
     out->version = 0x000100;
     out->has_version = 1;
-    out->fit = m->too_big;
+    out->fit = m->incompatible ? 2 : m->too_big;
     out->fit_unknown = (uint8_t)dkm_selection_fit_unknown(dkm_selection_get(), i);
 }
 
@@ -338,24 +342,33 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
     story_view.closed(story_view.arg); /* the pool's sweep: the view's memory is freed */
 }
 
-/* ---- the cards: ALPHA is the module under the cursor ---- */
-#define ALPHA(...) {"modules/alpha.dkm", __VA_ARGS__}
+/* ---- the cards: BOOT (the boot screen tool) is the module under the cursor ---- */
+#define BOOT(...) {"modules/tool/digikit-bootscreen.dkm", "Boot screen", __VA_ARGS__}
 #define OTHERS                                                                                     \
-    {"modules/delta.dkm", DKRT_SCAN_CAT_FX, 1, 1, 0, 0, 0},                                        \
-        {"modules/echo.dkm", DKRT_SCAN_CAT_MACHINES, 0, 0, 0, 0, 0}
+    {"modules/fx/digikit-freqshift.dkm", "Frequency shifter", DKRT_SCAN_CAT_FX, 1, 1, 0, 0, 0, 0}, \
+        {"modules/machine/digikit-pluck.dkm", "PLUCK", DKRT_SCAN_CAT_MACHINES, 0, 0, 0, 0, 0, 0}
 
-static const menu_card card_loaded = {1, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 1, 1, 0, 1, 0), OTHERS}};
-static const menu_card card_unticked = {1, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0), OTHERS}};
-static const menu_card card_too_big = {1, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 0, 0, 1, 0, 0), OTHERS}};
+static const menu_card card_loaded = {1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 1, 1, 0, 1, 0, 0), OTHERS}};
+static const menu_card card_unticked = {
+    1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0, 0), OTHERS}};
+static const menu_card card_too_big = {1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 0, 0, 1, 0, 0, 0), OTHERS}};
+static const menu_card card_incompatible = {
+    1,
+    0,
+    {{"modules/tool/digikit-bootscreen.dkm", "Boot screen", DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0, 1},
+     OTHERS}};
 static const menu_card card_not_loaded = {
-    1, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 1, 0, 0, 0, "USB-BULK"), OTHERS}};
+    1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 1, 0, 0, 0, "USB-BULK", 0), OTHERS}};
 static const menu_card card_unsaved_loaded = {
-    1, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 0, 1, 0, 0, 0), OTHERS}};
-static const menu_card card_safe = {1, 1, {ALPHA(DKRT_SCAN_CAT_TOOLS, 1, 0, 0, 0, 0), OTHERS}};
+    1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 0, 1, 0, 0, 0, 0), OTHERS}};
+static const menu_card card_safe = {1, 1, {BOOT(DKRT_SCAN_CAT_TOOLS, 1, 0, 0, 0, 0, 0), OTHERS}};
 static const menu_card card_empty = {1, 0, {{0}}};
+/* a file packed without a name shows its file name */
+static const menu_card card_unnamed = {
+    1, 0, {{"modules/tool/digikit-remote.dkm", 0, DKRT_SCAN_CAT_TOOLS, 1, 1, 0, 0, 0, 0}, OTHERS}};
 static const menu_card card_no_store = {2, 0, {{0}}};
 static const menu_card card_read_error = {
-    3, 0, {ALPHA(DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0), OTHERS}};
+    3, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0, 0), OTHERS}};
 static const menu_card card_bad_store = {4, 0, {{0}}};
 
 /* ---- the frames ---- */
@@ -368,9 +381,14 @@ static const menu_card card_bad_store = {4, 0, {{0}}};
     }
 
 MENU_FRAME(menu_loaded, card_loaded, 0)
+MENU_FRAME(menu_name_long, card_loaded, DK_KEY_DOWN)
+MENU_FRAME(menu_name_none, card_unnamed, 0)
 MENU_FRAME(menu_will_load, card_unticked, DK_KEY_YES)
 MENU_FRAME(menu_will_unload, card_loaded, DK_KEY_YES)
 MENU_FRAME(menu_too_big, card_too_big, 0)
+MENU_FRAME(menu_not_compatible, card_incompatible, 0)
+MENU_FRAME(menu_info_not_compatible, card_incompatible, DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES,
+           DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN)
 MENU_FRAME(menu_not_loaded, card_not_loaded, 0)
 MENU_FRAME(menu_unloads_at_restart, card_unsaved_loaded, 0)
 MENU_FRAME(menu_waiting, card_loaded, APPLY, MENU_TAKEN, MENU_PASS)
@@ -397,12 +415,21 @@ MENU_FRAME(menu_info_fit_unknown, card_unticked, MENU_UNREAD, DK_KEY_RIGHT, DK_K
 
 static const dk_story menu_stories[] = {
     {"menu-status-loaded", menu_loaded, 0, "MODULES: a loaded module", DK_STORY_SCREEN},
+    {"menu-name-long", menu_name_long, 0,
+     "MODULES: the longest module name (17 characters) in the block under the cursor",
+     DK_STORY_SCREEN},
+    {"menu-name-none", menu_name_none, 0, "MODULES: a file without a name shows its file name",
+     DK_STORY_SCREEN},
     {"menu-status-will-load", menu_will_load, 0, "MODULES: YES on a module that is not loaded",
      DK_STORY_SCREEN},
     {"menu-status-will-unload", menu_will_unload, 0, "MODULES: YES on a loaded module",
      DK_STORY_SCREEN},
     {"menu-status-too-big", menu_too_big, 0, "MODULES: a module that does not fit",
      DK_STORY_SCREEN},
+    {"menu-status-not-compatible", menu_not_compatible, 0,
+     "MODULES: a module built for another runtime: it keeps its name and kind", DK_STORY_SCREEN},
+    {"menu-info-not-compatible", menu_info_not_compatible, 0,
+     "MODULES: INFO of a module built for another runtime says which", DK_STORY_SCREEN},
     {"menu-status-not-loaded", menu_not_loaded, 0,
      "MODULES: a saved module this boot did not load: its check is off", DK_STORY_SCREEN},
     {"menu-status-unloads-at-restart", menu_unloads_at_restart, 0,

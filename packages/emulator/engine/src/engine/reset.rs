@@ -121,6 +121,7 @@ impl Engine {
             .and_then(|(base, bytes)| self.runtime.as_mut().map(|r| r.peek_ram(base, bytes)));
         // A reset during boot continues the original load request, as the coupled worker does.
         let boot = self.job.take();
+        self.want_auto_no(boot.is_some() && self.auto_no);
         let mut report = boot
             .as_ref()
             .map_or_else(|| json!({}), |job| job.partial.clone());

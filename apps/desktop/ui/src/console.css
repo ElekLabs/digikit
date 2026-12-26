@@ -426,7 +426,7 @@ body {
   color: var(--danger-ink);
   background: var(--bad);
 }
-/* the dock: under the page, full width, above the status bar, with one or two panes of instruments; its flex basis is the saved height, the browser keeps its floor and the page's */
+/* the dock: under the page, full width, above the status bar, with one or two sides of instruments; its flex basis is the saved height, the browser keeps its floor and the page's */
 .workbench-dock,
 .log-drawer {
   position: relative;
@@ -538,7 +538,7 @@ body {
   display: flex;
   flex-direction: column;
 }
-/* the line between two panes */
+/* the line between the two sides */
 .dock-divider {
   flex: none;
   width: 5px;

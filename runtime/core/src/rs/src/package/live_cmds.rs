@@ -39,6 +39,9 @@ pub(crate) unsafe fn cmd_unload(seq: u32, body: *const u8, blen: usize) -> i32 {
 
 /// RELOAD_STATE: `u8 phase` (0 none yet, 1 queued or running, 2 finished), `i32 result`, `u8 step`, `u8 unloaded` (1: the old module was torn down, so it is not loaded
 /// unless the result is 0 and the job loaded; 0: a refusal or an abort left it running), `u8 op` (1 load, 2 unload, 3 reload of the last job; 0 none yet). The state of the one live job, whichever operation it is. No body.
+///
+/// Then, for a host that shows the device as it is: `u32 modules`, the change number of the module set (`loader::change_number`), and `u32 blocks`, the audio block clock
+/// (1500 a second since the boot, wraps; 0 when the image has none), by which the host notices a reboot.
 pub(crate) unsafe fn cmd_reload_state(seq: u32) -> i32 {
     let s = crate::package::reload::state();
     let rb = rbody().add(1);
@@ -47,7 +50,12 @@ pub(crate) unsafe fn cmd_reload_state(seq: u32) -> i32 {
     *rb.add(5) = s.step;
     *rb.add(6) = s.torn as u8;
     *rb.add(7) = s.op;
-    reply(CMD_RELOAD_STATE, seq, OK, 8)
+    wr32(rb.add(8), crate::package::loader::change_number());
+    wr32(
+        rb.add(12),
+        crate::package::resident::platform::fw_blocks().unwrap_or(0),
+    );
+    reply(CMD_RELOAD_STATE, seq, OK, 16)
 }
 
 pub(crate) unsafe fn h_reload(seq: u32, _buf: *mut u8, body: *const u8, blen: usize) -> i32 {

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "dkrt.h"
 #include "dkm_apply.h"
+#include "text_builder.h"
 
 #define MAX_ENT DKRT_SCAN_MAX
 
@@ -20,6 +21,10 @@ void read_boot(void);
 const DkrtScan *store_row(int i);
 const DkrtFitOut *store_fit(void);
 int store_boot_index(int i);
+/* The name the menu shows for row i and its length: the name of the module's header (DkrtScan.name), else the file name without the folder and the .dkm. It points into the row, which a scan changes. */
+const uint8_t *store_name(int i, int *len);
+/* The same name of the module at store path `path` for a dialog's title: upper case, both ends kept in `max` characters. */
+void store_title_name(const uint8_t *path, int max, txt *t);
 /* Scans the store; the pending selection starts again from the saved one. */
 void scan_store(void);
 /* The runtime judges which of the rows fit next to the `ticked` ones; refit takes the selection's ticks. */

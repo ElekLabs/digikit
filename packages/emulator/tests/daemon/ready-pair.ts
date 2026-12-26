@@ -35,8 +35,16 @@ export async function digest(session: Session): Promise<string> {
   return (await rpc<{ digest: string }>(session, 'state.digest', { arch: true })).digest;
 }
 
-/** Load the card by `start` (`cold` boots, `snapshot` restores and refuses to boot) and stop paused at ready. */
-export async function reach(session: Session, card: string, start: 'cold' | 'snapshot'): Promise<Reached> {
+/**
+ * Load the card by `start` (`cold` boots, `snapshot` restores and refuses to boot) and stop paused at ready. `autoNo`: the daemon presses NO at ready, as
+ * for a user.
+ */
+export async function reach(
+  session: Session,
+  card: string,
+  start: 'cold' | 'snapshot',
+  autoNo = false,
+): Promise<Reached> {
   const prepared = session.preparedRuntimeImage;
   expect(prepared, 'a prepared runtime image').toBeDefined();
   await rpc(session, 'run.mode', { mode: 'paused' });
@@ -47,7 +55,7 @@ export async function reach(session: Session, card: string, start: 'cold' | 'sna
     replace: false,
     force: true,
     start,
-    auto_no: false,
+    auto_no: autoNo,
   });
   await rpc(session, 'run.mode', { mode: 'paused' });
   const status = await session.status();

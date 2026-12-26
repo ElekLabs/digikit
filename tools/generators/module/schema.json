@@ -16,7 +16,7 @@
     },
     "dir": {
       "anyOf": [{ "type": "string" }, { "type": "number" }],
-      "description": "Write DIR/NAME instead of modules/KIND/AUTHOR/NAME or services/NAME (list DIR in PATCHKIT_MODULES to use it)"
+      "description": "Write DIR/NAME instead of modules/TYPE/AUTHOR/NAME or services/NAME (list DIR in PATCHKIT_MODULES to use it)"
     },
     "title": { "anyOf": [{ "type": "string" }, { "type": "number" }], "description": "Display name (default: the name in Title Case)" },
     "short": { "anyOf": [{ "type": "string" }, { "type": "number" }], "description": "Short name, 3 to 6 characters of A-Z and 0-9 (default: from the name)" },

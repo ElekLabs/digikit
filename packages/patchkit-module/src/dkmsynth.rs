@@ -346,6 +346,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     let opts = Options {
         payloads: vec![],
         identity: None,
+        display_name: None,
         name: spec.name.clone(),
         version: 0x00_01_00,
         trace: false,

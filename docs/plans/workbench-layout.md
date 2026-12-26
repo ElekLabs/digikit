@@ -13,7 +13,7 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
 - **Frame:** on macOS, the title bar is drawn in the window's title area (overlay, traffic lights, drag region). On Windows and Linux, the native frame stays, the bar sits below it, and there is no native menu row. The host gives the frame type for each platform.
 - **Shortcuts:** one table, stored as Tauri accelerator strings and shown by `formatShortcut` (⇧⌘S on macOS, Ctrl+Shift+S elsewhere). The workspace commands are native menu items on macOS and in-app elsewhere. The run and panel commands are always in-app. The webview's own reload and zoom-reset keys are always blocked.
 - **Sidebar:** WORKSPACE (Device, DSP) and HARDWARE (Transfer, Files, Firmware). The instruments and inspector show only on the workspace pages.
-- **Instrument dock (phase 4):** Scope, Spectrum, Performance and Log in a bottom dock that can be resized and split into two panes. The inspector (Memory, Profile, Calibration) can be resized. The layout is saved per workspace id in page storage, with an app default.
+- **Instrument dock (phase 4):** Scope, Spectrum, Performance and Log in a bottom dock that can be resized and split into two sides; each instrument lives on one side. The inspector (Memory, Profile, Calibration) can be resized. The layout is saved per workspace id in page storage, with an app default.
 - **Screen focus:** a click on the device screen fills the stage at the largest whole-pixel scale. A click or Esc restores the faceplate.
 
 ## Phases
@@ -48,8 +48,8 @@ Make the workspace the top of the hierarchy. A workspace is a DSP development pr
    - Quit: the window close and Cmd+Q go through the page; the Rust fallback keeps the tracked document.
    - Delivered.
 4. **Dock and inspector.** Delivered.
-   - One dock owner (`dock.ts`, pure steps in `dock-layout.ts`) replaces the drawer and the side-panel state. It holds the bottom dock (open, height, one or two panes, the split) and the inspector (open, tab, width) as one plain value, `layout()`, with `apply(layout)`.
-   - The bottom dock has one or two panes with an instrument picker (Scope, Spectrum, Performance, Log), a split button and a draggable divider. ⌘J toggles it. An error that needs attention shows the Log in a pane (in the second pane when the dock is split).
+   - One dock owner (`dock.ts`, pure steps in `dock-layout.ts`) replaces the drawer and the side-panel state. It holds the bottom dock (open, height, one or two sides, the split) and the inspector (open, tab, width) as one plain value, `layout()`, with `apply(layout)`.
+   - The bottom dock has one or two sides with a draggable divider. Each instrument (Scope, Spectrum, Performance, Log) lives on one side, as a tab. Split moves the active tab to a new right side, an arrow button moves the active tab to the other side, and × on the right side ends the split. ⌘J toggles the dock. An error that needs attention shows the Log on the side where it lives. The saved layout is version 2 (`dock.sides`); version 1 (`dock.panes`) is converted when read.
    - The inspector has the tabs Memory, Profile and Calibration, a drag handle with a clamped width, and the fold to a rail.
    - The dock and the inspector show on the Device and DSP pages only. The status bar shows on every page. The Log owner is `log.ts`.
    - The status bar has no drawer buttons. The rate (`0.44× real time`), the underruns (per minute) and the CF and DSP load open Performance. The job and new errors open the Log.

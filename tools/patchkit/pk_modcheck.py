@@ -434,7 +434,8 @@ def own_device_targets(mid: str) -> list[str]:
             if (
                 "test-only" in candidate.get("tags", [])
                 and candidate.get("root", "").startswith(root + "/")
-                and "test-device" in candidate.get("targets", {})
+                and {"test-device", "test-device-full"}
+                & set(candidate.get("targets", {}))
             ):
                 owners.append(name)
     roots: dict[str, str] = {}
@@ -454,7 +455,7 @@ def device_test_names(targets: list[str], device: str | None) -> list[str]:
     from tools.devtools import nx_graph
 
     nodes = nx_graph.nx_graph()["nodes"]
-    pattern = re.compile(rf"^test-device(--.+)?--({device or 'dt2|dn2|st'})$")
+    pattern = re.compile(rf"^test-device(-full)?(--.+)?--({device or 'dt2|dn2|st'})$")
     return sorted(
         {
             name

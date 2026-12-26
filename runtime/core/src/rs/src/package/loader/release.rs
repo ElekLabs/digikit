@@ -92,5 +92,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Some(gone) = gone {
             self.keep_unloaded(rec, &gone);
         }
+        self.changes = self.changes.wrapping_add(1);
     }
 }
