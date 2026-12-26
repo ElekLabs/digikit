@@ -224,6 +224,16 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.kit_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x400a772a
+len = 6
+sha256 = "b2e39fcf7797c2bd135ebd2c5dbccf5aa98758b2672b9317483347577786d4fc"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.list_alloc.0"
 cpu = "cf"
 kind = "code"
@@ -424,6 +434,12 @@ name = "cf.machine.hook.gain_index"
 site = "cf.machine.site.gain_index"
 mode = "before"
 clobbers = ["d0"]
+
+[[hook]]
+name = "cf.machine.hook.kit_sound"
+site = "cf.machine.site.kit_sound"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 
 [[hook]]
 name = "cf.machine.hook.track_type_store"

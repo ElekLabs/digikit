@@ -511,6 +511,7 @@ fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8)
     let externs = [
         ("_ts_first", first as u64),
         ("_ts_return", TAIL as u64),
+        ("_ks_return", TAIL as u64),
         ("_gn_stock", 64),
         ("_gn_tail", TAIL as u64),
     ]
@@ -538,6 +539,86 @@ fn run_track_type_store(m: &Module, dev: &str, first: u32, track: u32, byte: u8)
     }
     assert_eq!(cpu.pc, TAIL, "{dev} track {track} byte {byte:#x}");
     (ram.read8(ARRAY + track).unwrap(), cpu.d[0])
+}
+
+/// What `mf_kit_sound` answers for a sound of `byte` on `track` when the sound loader it calls (A4, here a stub) answers `loaded`: the D0 byte the kit loader tests. The two
+/// arguments of the loader stay on the stack, as after the displaced `jsr`.
+fn run_kit_sound(m: &Module, dev: &str, first: u32, track: u32, byte: u8, loaded: u8) -> u8 {
+    const LOADER: u32 = 0x8000;
+    const SOUND: u32 = 0x8100;
+    const STORED: u32 = 0x8400;
+    let externs = [
+        ("_ts_first", first as u64),
+        ("_ts_return", TAIL as u64),
+        ("_ks_return", TAIL as u64),
+        ("_gn_stock", 64),
+        ("_gn_tail", TAIL as u64),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v))
+    .collect();
+    let l = linked(m, dev, "machine-hooks", &externs);
+    let mut ram = Ram(vec![0; 0x10000]);
+    ram.0[BASE as usize..BASE as usize + l.image.len()].copy_from_slice(&l.image);
+    // moveq #loaded,d0; rts
+    ram.0[LOADER as usize..LOADER as usize + 4].copy_from_slice(&[0x70, loaded, 0x4e, 0x75]);
+    ram.write8(SOUND + 0xa2, byte).unwrap();
+    let mut cpu = Cpu::new();
+    cpu.pc = l.symbols["mf_kit_sound"] as u32;
+    cpu.sr = 0x2700;
+    cpu.a[4] = LOADER;
+    cpu.d[2] = track;
+    cpu.d[3] = SOUND;
+    cpu.d[4] = STORED;
+    cpu.a[7] = 0xf000;
+    for _ in 0..30 {
+        if cpu.pc == TAIL {
+            break;
+        }
+        cpu.step(&mut ram).unwrap();
+        assert_eq!(cpu.last_exception, None);
+    }
+    assert_eq!(cpu.pc, TAIL, "{dev} track {track} byte {byte:#x}");
+    assert_eq!(cpu.a[7], 0xf000 - 8, "the loader's two arguments");
+    assert_eq!(
+        (
+            ram.read32(cpu.a[7]).unwrap(),
+            ram.read32(cpu.a[7] + 4).unwrap()
+        ),
+        (SOUND, STORED)
+    );
+    assert_eq!((cpu.d[2], cpu.d[3]), (track, SOUND));
+    cpu.d[0] as u8
+}
+
+#[test]
+fn a_kit_load_fails_a_run_time_type_on_a_track_that_can_hold_none() {
+    let lib = common::library::committed_repo();
+    let m = rows_module(&lib);
+    let dev = m
+        .manifest
+        .object
+        .iter()
+        .find(|o| o.path.contains("machine-hooks"))
+        .and_then(|o| o.devices.first())
+        .unwrap();
+    // (track, type byte, the loader's answer, the answer the kit loader sees): the device's 8 digital tracks take any type
+    for (track, byte, loaded, answer) in [
+        (8, 64, 1, 0),
+        (11, 71, 1, 0),
+        (8, 44, 1, 1),
+        (9, 0, 1, 1),
+        (7, 64, 1, 1),
+        (0, 71, 1, 1),
+        (3, 5, 0, 0),
+        (9, 5, 0, 0),
+    ] {
+        assert_eq!(
+            run_kit_sound(m, dev, 64, track, byte, loaded),
+            answer,
+            "track {track} byte {byte:#x} loaded {loaded}"
+        );
+    }
 }
 
 #[test]
