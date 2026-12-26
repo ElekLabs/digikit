@@ -36,7 +36,8 @@ pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem)
         Rule::BadRange => "the range needs min not above max with the default inside, and the values that the knob (`feel`) holds; an effect needs min below max".into(),
         Rule::Reserved => "a reserved byte is not 0".into(),
         Rule::NoBinds => "a canvas page binds at least one encoder".into(),
-        Rule::PageTaken => "another page of the machine has this place: a machine has a first and a second canvas page".into(),
+        Rule::PageTaken => "another page of the machine has this place: a machine has a first and a second canvas page, and one entry with the texts of its knob page".into(),
+        Rule::NoKnobPage => "a page with no draw and no input names the knob page, and the machine has no parameter".into(),
         Rule::TooManyPages => format!(
             "a module has {} pages at most, counting the knob page of each machine",
             dkrt_sdk::limits::MACHINE_PAGES

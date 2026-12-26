@@ -408,3 +408,56 @@ fn an_entry_damaged_since_the_read_is_not_given() {
         Err(Reason::Unreadable)
     );
 }
+
+/// The texts of the knob page of `unit`: a page with no draw and no input.
+fn knob_texts(m: &mut Made, unit: &str) -> Fields {
+    std::vec![
+        (layout::PAGE_DEF_UNIT, m.string(unit)),
+        (layout::PAGE_DEF_LABEL, m.string("Pluck")),
+        (layout::PAGE_DEF_SHORT_LABEL, m.string("PLUCK")),
+    ]
+}
+
+#[test]
+fn the_texts_of_a_knob_page_are_decoded_and_judged_as_the_packer_judges_them() {
+    let mut made = Made::new();
+    let mut tables = full(&mut made);
+    tables.pages.push(knob_texts(&mut made, "pluck"));
+    lay(&mut made, &tables);
+    let d = made.read().unwrap().unwrap();
+    let mut page = DeclaredPage::EMPTY;
+    d.entry(1, Wanted::Page(&mut page)).unwrap();
+    assert_eq!((page.machine, page.draw, page.input), (0, 0, 0));
+    assert_eq!(text(&page.short_label), b"PLUCK");
+
+    let refused = |change: fn(&mut Made, &mut Tables)| {
+        refusal(|m, t| {
+            let page = knob_texts(m, "pluck");
+            t.pages = std::vec![page];
+            change(m, t)
+        })
+        .map(|(table, entry, reason)| (table, entry, reason))
+    };
+    assert_eq!(refused(|_, _| {}), None);
+    let second = |m: &mut Made, t: &mut Tables| t.pages.push(knob_texts(m, "pluck"));
+    assert_eq!(refused(second), Some((4, 1, Reason::BadReference as u32)));
+    for field in [
+        (layout::PAGE_DEF_FLAGS, 1),
+        (layout::PAGE_DEF_ARG, 3),
+        (layout::PAGE_DEF_BINDS, layout::BIND_LOCAL << 24),
+    ] {
+        let got = refusal(|m, t| {
+            t.pages = std::vec![knob_texts(m, "pluck")];
+            set(&mut t.pages[0], field.0, field.1);
+        });
+        assert_eq!(got, Some((4, 0, Reason::BadReference as u32)), "{field:?}");
+    }
+    let no_knob = |_: &mut Made, t: &mut Tables| {
+        t.parameters.retain(|_| false);
+    };
+    assert_eq!(refused(no_knob), Some((4, 0, Reason::BadReference as u32)));
+    // one of the two callbacks is neither
+    let only_input =
+        |_: &mut Made, t: &mut Tables| set(&mut t.pages[0], layout::PAGE_DEF_INPUT, CODE);
+    assert_eq!(refused(only_input), Some((4, 0, Reason::BadPointer as u32)));
+}

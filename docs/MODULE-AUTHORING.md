@@ -519,6 +519,17 @@ by name (section 5.1).
 `dk_machine_add_page(m, name, short_name)` adds a page after the pages already added. `name` is the title. `short_name` is the tab label on a
 device that keeps knobs in page rows. The first page of a machine is its knob page.
 
+A module with declaration tables (`<dk/platform/declaration.h>`) needs no entry for the knob page: its title and tab are the two labels of the
+machine. To give the page other texts, add an entry to `dk_module_pages` with `unit`, `label` and `short_label` and no `draw` and no `input`:
+
+```c
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "pluck", .label = "Pluck", .short_label = "PLUCK"},
+};
+```
+
+Such an entry has no binds, flags or argument. A machine has one at most, and it must have a parameter.
+
 `dk_machine_page_add_param(page, name, short_name, def)` adds a parameter on the next knob of the page:
 
 | Argument | Meaning |

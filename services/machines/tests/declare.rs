@@ -226,7 +226,7 @@ fn made_pages() -> [Page; 2] {
             short: "FUL",
             flags: 6,
             draw: at(12),
-            input: 0,
+            input: at(13),
             arg: 0,
             binds: [
                 (0, 0),
@@ -269,7 +269,7 @@ fn made_calls() -> Box<Build> {
         b.page_bind(controls, prm, slot);
     }
     let wave = page(&mut b, full, "Full wave", "FUL");
-    b.page_canvas(wave, 6, at(12), 0, 0);
+    b.page_canvas(wave, 6, at(12), at(13), 0);
     b.page_bind(wave, start, 4);
     b.page_bind_local(wave, 3, 6);
     b.page_bind(wave, end, 7);
@@ -278,6 +278,20 @@ fn made_calls() -> Box<Build> {
     param(&mut b, knobs, "Level", "LEV", 100);
     assert_eq!(b.err, 0);
     b
+}
+
+/// The texts of the knob page of `unit`: a page with no draw and no input.
+fn knob_texts(unit: &'static str, label: &'static str, short: &'static str) -> Page {
+    Page {
+        unit,
+        label,
+        short,
+        flags: 0,
+        draw: 0,
+        input: 0,
+        arg: 0,
+        binds: [(0, 0); 8],
+    }
 }
 
 // ---- finding 226: pluck and shot -----------------------------------------------------------------------------------------------
@@ -314,7 +328,7 @@ fn pluck_tables() -> MadeModule {
         label: "Pluck",
         short: "PLK",
     };
-    MadeModule::new(&[pluck], &p, &[])
+    MadeModule::new(&[pluck], &p, &[knob_texts("pluck", "Pluck", "PLUCK")])
 }
 
 const SMP_CLICK: u32 = at(20);
@@ -483,7 +497,7 @@ fn sine_tables() -> MadeModule {
     MadeModule::new(
         &[sine],
         &[knob("sine", "level", "Level", "LEVEL", 127)],
-        &[],
+        &[knob_texts("sine", "Sine", "SINE")],
     )
 }
 
@@ -516,40 +530,21 @@ fn tb303_has_the_rows_of_its_builder_calls_on_every_device() {
     }
 }
 
-/// The one accepted difference (Em): the tab of the knob page on the Digitone II reads the machine's short name, where the calls wrote a tab of their own.
-fn same_but_for_the_tab(tables: &MadeModule, calls: &Build, tab: &[(&[u8; 4], &[u8; 4])]) {
-    let new = declared(tables);
+#[test]
+fn pluck_has_the_rows_of_its_builder_calls_on_every_device() {
+    let (new, old) = (declared(&pluck_tables()), pluck_calls());
     for (name, p) in &DEVICES {
-        let (new, mut old) = (rows(&new, p), rows(calls, p));
-        if p.pages {
-            let differ: Vec<(u32, u32)> = old
-                .records
-                .iter()
-                .zip(&new.records)
-                .filter(|(a, b)| a != b)
-                .map(|(a, b)| (*a, *b))
-                .collect();
-            let word = |t: &[u8; 4]| u32::from_be_bytes(*t);
-            let expected: Vec<(u32, u32)> = tab.iter().map(|(a, b)| (word(a), word(b))).collect();
-            assert_eq!(differ, expected, "{name}");
-            old.records = new.records.clone();
-        }
-        assert_eq!(new, old, "{name}");
+        assert_eq!(rows(&new, p), rows(&old, p), "{name}");
     }
 }
 
-/// `pluck`: "PLK" for "PLUCK".
+/// The fixture `test/sine`.
 #[test]
-fn pluck_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() {
-    let tab = [(b"PLUC", b"PLK\0"), (b"K\0\0\0", b"\0\0\0\0")];
-    same_but_for_the_tab(&pluck_tables(), &pluck_calls(), &tab);
-}
-
-/// The fixture `test/sine`: "SIN" for "SINE".
-#[test]
-fn sine_has_the_rows_of_its_builder_calls_but_for_the_tab_on_the_digitone_ii() {
-    let tab = [(b"SINE", b"SIN\0")];
-    same_but_for_the_tab(&sine_tables(), &sine_calls(), &tab);
+fn sine_has_the_rows_of_its_builder_calls_on_every_device() {
+    let (new, old) = (declared(&sine_tables()), sine_calls());
+    for (name, p) in &DEVICES {
+        assert_eq!(rows(&new, p), rows(&old, p), "{name}");
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
-//! One custom page of a machine: its callbacks and what each encoder holds.
+//! One page of a machine: the callbacks of a canvas page and what each encoder holds, or the texts of its knob page (no `draw`).
 
 use super::{put, ModuleDeclaration};
+use crate::page_kind::{page_kind, PageFault};
 use crate::{PageDef, TableKind};
 use crate::{Reason, Relocations};
 use dkrt_abi::declared::{DeclaredBind, DeclaredPage};
@@ -12,8 +13,18 @@ impl<R: Relocations> ModuleDeclaration<R> {
         out.machine = self
             .named(TableKind::Machines, page.unit())?
             .ok_or(Reason::BadReference)?;
+        page_kind(
+            i,
+            self.count(TableKind::Parameters),
+            |k| self.row(TableKind::Pages, k).map(PageDef),
+            |k| Ok(self.parameter_def(k)?.unit()),
+        )?
+        .map_err(|fault| match fault {
+            PageFault::OneCallback(_) => Reason::BadPointer,
+            _ => Reason::BadReference,
+        })?;
         out.flags = page.flags();
-        out.draw = page.draw().ok_or(Reason::BadPointer)?;
+        out.draw = page.draw().unwrap_or(0);
         out.input = page.input().unwrap_or(0);
         out.arg = page.arg().unwrap_or(0);
         for (i, to) in (0..).zip(out.binds.iter_mut()) {

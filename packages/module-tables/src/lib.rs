@@ -15,6 +15,7 @@
 //! - `declaration`: [`Declaration`], its four tables. `identity`, `machine_def`, `effect_def`, `parameter_def`, `page_def`: one entry of each.
 //! - `module_declaration` (feature `entries`): [`ModuleDeclaration`], the tables of a placed or staged module decoded into the entries of `dkrt_abi::declared`, with only the checks that protect the
 //!   device; [`Wanted`], an entry asked for; [`Parts`], what a holder keeps; [`Refusal`] and [`Reason`], what it refuses.
+//! - `page_kind`: whether an entry of the page table is a canvas page or the texts of a knob page, for the check and the device's read.
 //! - `check`: [`check`], the one judgement of a whole declaration. `problem`: [`Problem`], what it refuses.
 //! - `id_list`: [`id_change`], the ids a module committed against the ids it declares.
 
@@ -34,6 +35,7 @@ mod memory;
 mod module_declaration;
 mod packed_image;
 mod page_def;
+mod page_kind;
 mod parameter_def;
 mod problem;
 #[cfg(feature = "entries")]

@@ -48,3 +48,9 @@ const dk_parameter_def dk_module_parameters[] = {
 };
 const uint32_t dk_module_parameters_count =
     sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+
+/* the knob page, with a tab of its own */
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "pluck", .label = "Pluck", .short_label = "PLUCK"},
+};
+const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];

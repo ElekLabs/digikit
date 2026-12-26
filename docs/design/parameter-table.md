@@ -4,7 +4,7 @@ Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 
-1. **The tab of a made knob page shows the machine's short name.** On the Digitone II `pluck`'s tab changes from "PLUCK" to "PLK". Nothing else visible changes. Recommended.
+1. **The tab of a made knob page shows the machine's short name**, unless the module gives the page other texts. **[C]** The first decision changed `pluck`'s tab on the Digitone II from "PLUCK" to "PLK"; the tab now reads what it read before. A `dk_page_def` with no `draw` and no `input` names the knob page of its machine: only `label` and `short_label` count, it has no binds, flags or argument, takes no canvas place, a machine has one at most, and the machine has a parameter. A page with only one of `draw` and `input` is refused. The one rule is `page_kind` of `packages/module-tables`, for the packer and the device.
 2. **Every module must be rebuilt.** The 18 builder calls go, so a module built with the old SDK is refused with a clear message. Both ways work side by side for two PRs, only so that our own modules move in between. Recommended while there are few modules.
 3. **We do not wait for the common module test suite.** The plan wanted its steps 0 to 4 first; they are not finished. The proof used instead: every module's rows are compared, old way against new way, before its builder calls are deleted. Recommended.
 4. **An LFO may move a parameter unless the module says no.** Recommended.

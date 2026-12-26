@@ -68,6 +68,7 @@ pub(super) struct Page {
     /// two binds: (kind, index, the reserved bytes)
     pub binds: [(u8, u8, u16); 2],
     pub flags: u32,
+    pub draw: bool,
     pub input: bool,
     pub arg: u32,
 }
@@ -77,8 +78,18 @@ pub(super) fn page(unit: &'static str, first: (u8, u8), second: (u8, u8)) -> Pag
         unit,
         binds: [(first.0, first.1, 0), (second.0, second.1, 0)],
         flags: 0,
+        draw: true,
         input: true,
         arg: 0,
+    }
+}
+
+/// The texts of the knob page of `unit`.
+pub(super) fn knob_page(unit: &'static str) -> Page {
+    Page {
+        draw: false,
+        input: false,
+        ..page(unit, (0, 0), (0, 0))
     }
 }
 
@@ -215,7 +226,9 @@ pub(super) fn problem(declared: &Declared) -> Option<Problem> {
         image.text(at + layout::PAGE_DEF_LABEL as usize, "Page");
         image.text(at + layout::PAGE_DEF_SHORT_LABEL as usize, "PAGE");
         image.word(at + layout::PAGE_DEF_FLAGS as usize, p.flags);
-        image.pointer(at + layout::PAGE_DEF_DRAW as usize, code);
+        if p.draw {
+            image.pointer(at + layout::PAGE_DEF_DRAW as usize, code);
+        }
         if p.input {
             image.pointer(at + layout::PAGE_DEF_INPUT as usize, code);
         }

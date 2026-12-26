@@ -16,9 +16,9 @@ pub enum Reason {
     Unreadable = 4,
     /// A text longer than its field.
     TextTooLong = 5,
-    /// A glyph that is odd or outside the image, or a page with no draw function.
+    /// A glyph that is odd or outside the image, or a page with only one of `draw` and `input`.
     BadPointer = 6,
-    /// A `unit`, an `above` or a bind that names no entry of the module.
+    /// A `unit`, an `above` or a bind that names no entry of the module; the texts of a knob page that the machine does not have, has twice, or with a field of a canvas page.
     BadReference = 7,
 }
 

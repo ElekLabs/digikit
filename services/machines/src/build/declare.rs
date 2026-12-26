@@ -1,7 +1,8 @@
 //! `Build::declare`: the collection of a module that declares its machines in tables, filled from the entries the core gives (`CoreApi::declared_*`) as the builder calls
 //! fill it, so that both reach the rows by one lowering. The system package read and checked the tables: no module memory is read and no device fact.
 //!
-//! The order of the table is the order of the DSP words. Each machine gets its knob page, made from its parameters: the page's name and tab are the machine's two labels. Its
+//! The order of the table is the order of the DSP words. Each machine gets its knob page, made from its parameters: the page's name and tab are the machine's two labels, or the
+//! texts of its entry in the page table with no `draw`. Its
 //! canvas pages follow in table order, and each encoder of a page holds what the entry of that encoder says.
 use super::*;
 use dkrt_abi::core_api::CoreApi;
@@ -74,12 +75,18 @@ impl Build {
                     }
                 }
             }
-            // the canvas pages of this machine; an encoder's parameter is found through `at`
+            // the pages of this machine: the canvas pages, and the texts of the knob page (no `draw`). An encoder's parameter is found through `at`
+            let knobs = page;
             for i in 0..u32::from(counts.pages) {
                 if core.declared_page(owner, i, &mut def) != OK {
                     return Err(E_FORMAT);
                 }
                 if def.machine != index {
+                    continue;
+                }
+                if def.draw == 0 {
+                    (self.pages[knobs].name, self.pages[knobs].short) =
+                        (def.label, def.short_label);
                     continue;
                 }
                 let Some(page) = self.push_page(m) else {
