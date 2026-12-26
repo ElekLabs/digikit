@@ -24,7 +24,9 @@ fn a_compiled_parameter_table_is_checked_and_exported() {
     let header = dkheader::PackageHeader::parse(&dkm.register).unwrap();
     let (_, exports) = header.items(dkheader::tag::EXPORTS).unwrap();
     let named: Vec<u32> = exports
-        .chunks_exact(8)
+        .as_chunks::<8>()
+        .0
+        .iter()
         .map(|e| u32::from_be_bytes([e[0], e[1], e[2], e[3]]))
         .collect();
     for name in ["dk_module_parameters", "dk_module_parameters_count"] {
