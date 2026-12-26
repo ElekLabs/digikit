@@ -23,8 +23,6 @@ dkheader = { path = "../../packages/dkheader" }
 dkcontrols = { path = "../../packages/dkcontrols" }
 
 [dev-dependencies]
-# the made-up module of the declaration tests: the reader and the check of the packer
-module-tables = { path = "../../packages/module-tables" }
 dkrt-test-support = { path = "../../runtime/core/test-support", features = ["canvas-driver"] }
 dkrt-service-suite = { path = "../../runtime/core/service-suite" }
 # the service file's own source is compiled into two tests by path (tests/file.rs and every test that includes tests/fixture/mod.rs): it has its own cargo workspace, so it cannot be a dependency

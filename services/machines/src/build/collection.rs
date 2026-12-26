@@ -161,7 +161,8 @@ impl Build {
             return None;
         }
         let i = self.nm;
-        self.machines[i] = CMachine { index, ..M0 };
+        self.machines[i] = M0;
+        self.machines[i].index = index;
         self.nm += 1;
         Some(i)
     }
@@ -173,10 +174,8 @@ impl Build {
             return None;
         }
         let i = self.np;
-        self.pages[i] = CPage {
-            owner: owner as u8,
-            ..G0
-        };
+        self.pages[i] = G0;
+        self.pages[i].owner = owner as u8;
         self.np += 1;
         Some(i)
     }
@@ -193,10 +192,8 @@ impl Build {
             self.pages[page].nparam += 1;
         }
         let i = self.nparam;
-        self.params[i] = CParam {
-            page: page as u8,
-            ..P0
-        };
+        self.params[i] = P0;
+        self.params[i].page = page as u8;
         self.nparam += 1;
         Some(i)
     }

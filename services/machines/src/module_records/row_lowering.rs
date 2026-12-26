@@ -13,6 +13,7 @@ use dkrt_svc_rows::{PageRow, ParamRow};
 ///
 /// # Safety
 /// `body` is a checked parameter record; `inf` is the words of `rows_info`.
+#[inline(always)]
 pub unsafe fn param_role(inf: *const u32, body: &[u8]) -> u32 {
     let b = body.as_ptr();
     if body.len() > PARAM_ROLE_AT {
@@ -35,6 +36,7 @@ pub unsafe fn param_role(inf: *const u32, body: &[u8]) -> u32 {
 ///
 /// # Safety
 /// As `param_role`; `core` reads the firmware's template rows.
+#[inline(always)]
 pub unsafe fn param_row<C: CoreApi>(
     core: &C,
     inf: *const u32,
@@ -62,6 +64,7 @@ pub unsafe fn param_row<C: CoreApi>(
 /// (DT2) and the on/off template (DN2) hold 0, so a machine knob copying them is never offered. Every knob of a machine is a destination: the row takes the word of the device's
 /// fader template (what stock gives a continuous knob: 0x1e00 on the DT2 and DN2, 0xe00 on the Syntakt, which has two LFOs). Only machine rows pass here; effect and send rows keep
 /// the word of their own template. A parameter that says no (`allowed` false) holds 0: no LFO's mask is covered.
+#[inline(always)]
 unsafe fn lfo_destination<C: CoreApi>(
     core: &C,
     inf: *const u32,
@@ -87,6 +90,7 @@ unsafe fn lfo_destination<C: CoreApi>(
 ///
 /// # Safety
 /// The words lie inside the checked record, and every parameter it names is one of `codes`.
+#[inline(always)]
 pub unsafe fn knob_fields(body: &[u8], at: usize, count: usize, codes: &[u32]) -> [u32; KNOBS] {
     let mut fields = [0u32; KNOBS];
     let mut j = 0;
@@ -106,6 +110,7 @@ pub unsafe fn knob_fields(body: &[u8], at: usize, count: usize, codes: &[u32]) -
 ///
 /// # Safety
 /// As `knob_fields`, for a checked page record.
+#[inline(always)]
 pub unsafe fn page_row(
     inf: *const u32,
     body: &[u8],

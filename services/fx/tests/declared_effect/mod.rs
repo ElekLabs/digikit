@@ -47,7 +47,7 @@ const fn knob(
     }
 }
 
-/// `modules/fx/digikit/ascend/src/module.c`, and its declaration (docs/findings/226-parameter-declaration-probe.md).
+/// The send effect Ascend as its module declared it by calls, and its declaration (docs/findings/226-parameter-declaration-probe.md).
 pub static ASCEND: Effect = Effect {
     id: "ascend",
     label: "Ascend",

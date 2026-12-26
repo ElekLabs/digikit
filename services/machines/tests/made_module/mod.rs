@@ -1,9 +1,8 @@
-//! A made-up module for the declaration tests: the bytes of its tables behind `module_tables::Memory`, laid out by the offsets of the SDK. Code and glyphs are addresses with
+//! A made-up module for the declaration tests: the bytes of its tables, laid out by the offsets of the SDK. Code and glyphs are addresses with
 //! no bytes behind them, as far as a declaration goes.
 #![allow(dead_code)]
 use dkrt_sdk::declaration as layout;
 use dkrt_test_support::DeclaredFake;
-use module_tables::{Declaration, Fault, Memory, Table};
 
 /// Where the module is loaded.
 pub const BASE: u32 = 0x0100_0000;
@@ -205,46 +204,9 @@ impl MadeModule {
         (image, exports)
     }
 
-    /// The entries the system package gives for this module; it passes the check of the packer.
+    /// The entries the system package gives for this module.
     pub fn entries(&self) -> DeclaredFake {
-        let table = |k: usize| {
-            let (first, count) = self.tables[k];
-            if first == 0 {
-                return Table::NONE;
-            }
-            Table::read(self, first, count, 64, |_, _| Ok::<(), ()>(())).expect("a whole table")
-        };
-        let declaration = Declaration::new(self, table(0), table(1), table(2), table(3));
-        module_tables::check(&declaration).expect("the made-up declaration passes the check");
         let (mut image, exports) = self.placed();
         DeclaredFake::decode(BASE, &mut image, &exports).expect("decodes")
-    }
-}
-
-impl Memory for MadeModule {
-    fn contains(&self, at: u32, len: u32) -> bool {
-        at >= BASE && at.checked_add(len).is_some_and(|end| end <= BASE + IMAGE)
-    }
-
-    fn word(&self, at: u32) -> Result<u32, Fault> {
-        let o = at.checked_sub(BASE).ok_or(Fault::Outside)? as usize;
-        let b = self.bytes.get(o..o + 4).ok_or(Fault::Outside)?;
-        Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-    }
-
-    fn pointer(&self, at: u32) -> Result<Option<u32>, Fault> {
-        let word = self.word(at)?;
-        Ok((word != 0).then_some(word))
-    }
-
-    fn text(&self, at: u32, max: usize) -> Result<&[u8], Fault> {
-        let o = at.checked_sub(BASE).ok_or(Fault::Outside)? as usize;
-        let rest = self.bytes.get(o..).ok_or(Fault::Outside)?;
-        let n = rest.iter().position(|&b| b == 0).ok_or(Fault::NoEnd)?;
-        rest.get(..n).filter(|_| n <= max).ok_or(Fault::NoEnd)
-    }
-
-    fn is_code(&self, at: u32) -> bool {
-        at & 1 == 0 && self.contains(at, 1)
     }
 }

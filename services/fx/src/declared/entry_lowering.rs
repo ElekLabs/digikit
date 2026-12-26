@@ -5,11 +5,12 @@
 //! its own for an effect: the page takes the effect's label, and its tab the short label.
 use super::*;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::declared::{text, unit_kind, DeclaredCounts, DeclaredEffect, DeclaredParameter};
+use dkrt_abi::declared::{
+    text, unit_kind, DeclaredCounts, DeclaredEffect, DeclaredParameter, EFFECT_SHORT,
+};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::put_bytes;
 
 /// The MIX knob of an effect that does not set one.
 const MIX_UNSET: u32 = 127;
@@ -85,12 +86,11 @@ impl Build {
             owner: index as u8,
             ..G0
         };
-        let mut e = 0;
-        put_bytes(&mut cfx.name, text(&effect.label), &mut e);
-        put_bytes(&mut cfx.short, text(&effect.short_label), &mut e);
-        put_bytes(&mut page.name, text(&effect.label), &mut e);
-        put_bytes(&mut page.short, text(&effect.short_label), &mut e);
-        self.fail(e);
+        // the texts of an entry are NUL padded; a field of the same size is taken whole
+        cfx.name = effect.label;
+        page.name = effect.label;
+        cfx.short[..EFFECT_SHORT].copy_from_slice(&effect.short_label);
+        page.short[..EFFECT_SHORT].copy_from_slice(&effect.short_label);
         // no route declared: the effect runs on the master only, as one that never calls `dk_fx_set_routes`
         if effect.routes != 0 {
             cfx.routes_set = true;
@@ -119,10 +119,7 @@ impl Build {
             glyph: parameter.glyph,
             ..P0
         };
-        let mut e = 0;
-        put_bytes(&mut knob.name, text(&parameter.label), &mut e);
-        put_bytes(&mut knob.short, text(&parameter.short_label), &mut e);
-        self.fail(e);
+        (knob.name, knob.short) = (parameter.label, parameter.short_label);
         *self.params.get_mut(self.nparam).ok_or(E_DECL_FULL)? = knob;
         self.nparam += 1;
         Ok(())
