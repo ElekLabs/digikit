@@ -1,7 +1,7 @@
 //! One parameter: its fields, the machine or effect its `unit` names and the earlier parameter its `above` names.
 
 use super::{put, ModuleDeclaration};
-use crate::{Memory as _, ParameterDef, TableKind};
+use crate::{LoadedModule, Memory as _, ParameterDef, TableKind};
 use crate::{Reason, Relocations};
 use dkheader::name_hash_bytes;
 use dkrt_abi::declared::{unit_kind, DeclaredParameter, NONE};
@@ -9,19 +9,26 @@ use dkrt_abi::declared::{unit_kind, DeclaredParameter, NONE};
 impl<R: Relocations> ModuleDeclaration<R> {
     pub(super) fn parameter(&self, i: u32, out: &mut DeclaredParameter) -> Result<(), Reason> {
         let p = self.parameter_def(i)?;
-        (out.unit_kind, out.unit) = match p.unit() {
+        let unit = p.unit();
+        (out.unit_kind, out.unit) = match unit {
             None => (unit_kind::SETTING, NONE),
-            Some(unit) => match self.machine_named(unit)? {
+            Some(unit) => match self.named(TableKind::Machines, unit)? {
                 Some(machine) => (unit_kind::MACHINE, machine),
-                None => (unit_kind::EFFECT, self.effect_named(unit)?),
+                None => (
+                    unit_kind::EFFECT,
+                    self.named(TableKind::Effects, unit)?
+                        .ok_or(Reason::BadReference)?,
+                ),
             },
         };
         out.above = match p.above() {
             None => NONE,
-            Some(lower) => self.earlier(i, p.unit(), lower)?,
+            Some(lower) => self.earlier(i, unit, lower)?,
         };
         out.glyph = match p.glyph() {
-            Some(at) if at & 1 != 0 || !self.in_image(at) => return Err(Reason::BadPointer),
+            Some(at) if at & 1 != 0 || !self.memory.contains(at, 1) => {
+                return Err(Reason::BadPointer)
+            }
             glyph => glyph.unwrap_or(0),
         };
         out.id = name_hash_bytes(p.id());
@@ -36,42 +43,11 @@ impl<R: Relocations> ModuleDeclaration<R> {
         put(&mut out.short_label, p.short_label())
     }
 
-    pub(super) fn parameter_def(&self, i: u32) -> Result<ParameterDef<'_>, Reason> {
-        self.declaration()
-            .parameter(i)
-            .map_err(|_| Reason::Unreadable)
-    }
-
-    fn in_image(&self, at: u32) -> bool {
-        self.memory.contains(at, 1)
-    }
-
-    /// The place of the machine with `id`.
-    pub(super) fn machine_named(&self, id: &[u8]) -> Result<Option<u32>, Reason> {
-        for i in 0..self.count(TableKind::Machines) {
-            let machine = self
-                .declaration()
-                .machine(i)
-                .map_err(|_| Reason::Unreadable)?;
-            if machine.identity().id() == id {
-                return Ok(Some(i));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The place of the effect with `id`.
-    fn effect_named(&self, id: &[u8]) -> Result<u32, Reason> {
-        for i in 0..self.count(TableKind::Effects) {
-            let effect = self
-                .declaration()
-                .effect(i)
-                .map_err(|_| Reason::Unreadable)?;
-            if effect.identity().id() == id {
-                return Ok(i);
-            }
-        }
-        Err(Reason::BadReference)
+    pub(super) fn parameter_def(
+        &self,
+        i: u32,
+    ) -> Result<ParameterDef<'_, LoadedModule<R>>, Reason> {
+        self.row(TableKind::Parameters, i).map(ParameterDef)
     }
 
     /// The place of the parameter before `i` of the same `unit` with the id `id`.

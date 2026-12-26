@@ -312,6 +312,21 @@ fn a_table_that_does_not_read_is_refused_by_name() {
     assert_eq!(table(2, 0xfff0, true), whole(Reason::NotWhole));
 }
 
+/// A word is read at an even address only, so a table that starts at an odd one is none.
+#[test]
+fn a_table_at_an_odd_address_is_refused() {
+    let mut m = Made::new();
+    let first = m.take(64);
+    let count = m.take(4);
+    m.word(count, 1);
+    m.export("dk_module_machines", first + 1);
+    m.export("dk_module_machines_count", count);
+    assert_eq!(
+        m.read().unwrap_err().log_args(),
+        [1, u32::MAX, Reason::NotWhole as u32]
+    );
+}
+
 #[test]
 fn a_damaged_entry_is_refused_by_name() {
     use Reason::*;

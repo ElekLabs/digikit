@@ -11,6 +11,7 @@
 //!
 //! What a module declares (the layouts of `[limits.module_declaration]`, `dkrt_sdk::declaration`):
 //!
+//! - `row`: `Row`, the one reader of an entry's words, by the field list of its table.
 //! - `declaration`: [`Declaration`], its four tables. `identity`, `machine_def`, `effect_def`, `parameter_def`, `page_def`: one entry of each.
 //! - `module_declaration` (feature `entries`): [`ModuleDeclaration`], the tables of a placed or staged module decoded into the entries of `dkrt_abi::declared`, with only the checks that protect the
 //!   device; [`Wanted`], an entry asked for; [`Parts`], what a holder keeps; [`Refusal`] and [`Reason`], what it refuses.
@@ -38,6 +39,7 @@ mod problem;
 #[cfg(feature = "entries")]
 mod refusal;
 mod relocations;
+mod row;
 mod table;
 mod table_fault;
 

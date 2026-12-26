@@ -5,24 +5,25 @@
 //!
 //! - `tables`: where the four tables are, found by their exports.
 //! - `wanted`: [`Wanted`], which entry is asked for and where it goes. `parts`: [`Parts`], what a holder of many views keeps of one.
-//! - `machine`, `effect`, `parameter`, `page`: the decode of one entry into the `Declared*` of `dkrt_abi::declared`.
+//! - `unit` (machines and effects), `parameter`, `page`: the decode of one entry into the `Declared*` of `dkrt_abi::declared`.
 //!
 //! What is checked here protects the device from a damaged or hand-made file: every address lies inside the module, counts have their limits, texts fit their fields, a
 //! reference names an entry, every loop is bounded by a count. What only makes a wrong row (the characters of an id, an id given twice, a label that is empty, a range, a field
 //! of another kind) is the packer's (`module_tables::check`) and is not read again.
 
-mod effect;
-mod machine;
 mod page;
 mod parameter;
 mod parts;
 mod tables;
+mod unit;
 mod wanted;
 
 pub use parts::Parts;
 pub use wanted::Wanted;
 
-use crate::{Declaration, LoadedModule, Reason, Refusal, Relocations, TableKind};
+use crate::declaration::fields;
+use crate::row::Row;
+use crate::{LoadedModule, Reason, Refusal, Relocations, TableKind};
 use dkrt_abi::declared::{
     DeclaredCounts, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter,
 };
@@ -61,10 +62,13 @@ impl<R: Relocations> ModuleDeclaration<R> {
 
     /// Decode every entry once, in table order: the first that does not decode is the refusal.
     fn judge(&self) -> Result<(), Refusal> {
-        let mut machine = DeclaredMachine::EMPTY;
-        let mut effect = DeclaredEffect::EMPTY;
-        let mut parameter = DeclaredParameter::EMPTY;
-        let mut page = DeclaredPage::EMPTY;
+        // SAFETY: all four are integers and arrays of them, so all zero is a value. Each is only written: zero is shorter code than their `EMPTY`.
+        let (mut machine, mut effect, mut parameter, mut page): (
+            DeclaredMachine,
+            DeclaredEffect,
+            DeclaredParameter,
+            DeclaredPage,
+        ) = unsafe { core::mem::zeroed() };
         for table in [
             TableKind::Machines,
             TableKind::Effects,
@@ -118,18 +122,20 @@ impl<R: Relocations> ModuleDeclaration<R> {
         }
     }
 
-    /// The reader of `module-tables` over these tables.
-    fn declaration(&self) -> Declaration<'_, LoadedModule<R>> {
-        let [machines, effects, parameters, pages] = self.tables;
-        Declaration::new(&self.memory, machines, effects, parameters, pages)
+    /// Entry `i` (under the count) of the table of `kind`: the one read of this view.
+    #[inline(never)]
+    fn row(&self, kind: TableKind, i: u32) -> Result<Row<'_, LoadedModule<R>>, Reason> {
+        let entry = self.tables[kind as usize].entry(i);
+        Row::read(&self.memory, &entry, fields(kind)).map_err(|_| Reason::Unreadable)
     }
 
     fn count(&self, kind: TableKind) -> u32 {
-        self.declaration().count(kind)
+        self.tables[kind as usize].count()
     }
 }
 
 /// `text` NUL padded into `field`, which keeps room for the NUL.
+#[inline(never)]
 fn put(field: &mut [u8], text: &[u8]) -> Result<(), Reason> {
     if text.len() >= field.len() {
         return Err(Reason::TextTooLong);
