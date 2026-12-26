@@ -93,6 +93,24 @@ export async function setPatternLength(rt: TestRuntime, device: Device, steps: n
     throw new Error(`the pattern length did not read back as ${steps}`);
 }
 
+/**
+ * Every one of the first `tracks` tracks plays `steps` steps a pass by its own length word: the words first, then the mode byte (finding 196: with a mode byte that is not 0 the wrap code takes the
+ * track's own word). From then on `setPatternLength` for one track leaves the others alone. A step takes an eighth of a second at 120 BPM, so a test that waits for passes keeps them short.
+ */
+export async function setTrackLengths(rt: TestRuntime, device: Device, tracks: number, steps: number): Promise<void> {
+  const declared = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);
+  const pattern = await word(rt.session, declared(PATTERN_PTR));
+  for (let track = 0; track < tracks; track++)
+    await rpc(rt.session, 'mem.cf.write', {
+      addr: pattern + track * declared(TRACK_RECORD) + declared(TRACK_LENGTH),
+      hex: steps.toString(16).padStart(4, '0'),
+    });
+  await rpc(rt.session, 'mem.cf.write', { addr: pattern + declared(PATTERN_MODE), hex: '01' });
+  for (let track = 0; track < tracks; track++)
+    if ((await patternLength(rt, device, track)) !== steps)
+      throw new Error(`the length of track ${track + 1} did not read back as ${steps}`);
+}
+
 /** Track `track` (1 based) plays its first `count` steps as the step list: count byte, then the identity list as s16 (the layout of finding 196 section 5), written from task context as the list is followed there. The pass then wraps at `count` while the step the trig builder gets runs to the track length. Each byte is read back before it returns. Pattern activation zeroes the count, so call it after the pattern is the one that plays. */
 export async function setStepList(rt: TestRuntime, device: Device, track: number, count: number): Promise<void> {
   const declared = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);

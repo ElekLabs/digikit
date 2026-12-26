@@ -9,6 +9,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
+import { setTrackLengths } from '@digi/regression/runtime/sequencer-song.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -107,6 +108,8 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
       return { low: Math.min(...all), high: Math.max(...all) };
     };
     await selectTrackFreeAt(rt, h.device, KEYS.map((k) => k - 1));
+    // one bar a pass on every track: the Syntakt's tracks have lengths of their own, up to 64 steps, and this test waits for passes of all of them
+    await setTrackLengths(rt, h.device, TRACKS_SEEN, 16);
     // grid recording: the trigs go on; the mask of pass 0 is held already, so the keys show it before any play
     await rt.ui.tap('RECORD', { until: { state: () => ledValue(recordLed), done: (v) => v !== OFF, what: 'RECORD lit' } });
     for (const k of KEYS) {
