@@ -26,7 +26,10 @@ describe('the names of a new module', () => {
   });
 
   it('gives a service the id of a core module and no author', () => {
-    expect(templateValues('service', 'midi')).toMatchObject({ ID: 'core/services/midi', AUTHOR: 'core' });
+    expect(templateValues('service', 'midi')).toMatchObject({
+      ID: 'core/services/midi',
+      AUTHOR: 'core',
+    });
   });
 
   it('writes a module below its kind and author, a service below services, and either below --dir', () => {
@@ -46,7 +49,7 @@ describe('a refused module', () => {
     { kind: 'fx', id: 'alice/1drone' },
     { kind: 'fx', id: 'core/drone' },
     { kind: 'fx', id: 'framework/drone' },
-    { kind: 'fx', id: 'alice/a_name_that_is_longer_than_23_chars' },
+    { kind: 'fx', id: 'alice/a_name_of_20_letters' },
     { kind: 'tool', id: 'alice/ab' },
     { kind: 'tool', id: 'alice/drone', short: 'toolong7' },
     { kind: 'service', id: 'alice/sweep' },

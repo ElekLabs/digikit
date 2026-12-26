@@ -51,6 +51,21 @@ static void percent_text(txt *t, uint32_t percent)
     }
 }
 
+/* Why this runtime or device does not load a file: the runtime it was built for, else its DSP code is another device's (the two things the scan refuses by). */
+static void why_not(txt *t, uint32_t needs_runtime)
+{
+    if (!needs_runtime) {
+        t_s(t, "OTHER DEVICE");
+        return;
+    }
+    t_s(t, "BUILT FOR ");
+    t_num(t, needs_runtime >> 16);
+    t_c(t, '.');
+    t_num(t, needs_runtime >> 8 & 255);
+    t_c(t, '.');
+    t_num(t, needs_runtime & 255);
+}
+
 void info_gather(int i, info_facts *f)
 {
     const DkrtScan *e = store_row(i);
@@ -74,8 +89,9 @@ void info_gather(int i, info_facts *f)
     fit_into(only);
     uint32_t load[2];
     dkm_fit_load(load);
-    percent_text(&f->dsp, load[0]);
-    percent_text(&f->cpu, load[1]);
+    /* a module that does not load is in no plan, so it has no share to say */
+    percent_text(&f->dsp, NOK[i] ? DKM_UNKNOWN : load[0]);
+    percent_text(&f->cpu, NOK[i] ? DKM_UNKNOWN : load[1]);
     /* does it fit next to the checked ones */
     f->fit_unknown = (uint8_t)dkm_selection_fit_unknown(dkm_selection_get(), (uint32_t)i);
     const uint8_t *ticked = dkm_selection_ticked(dkm_selection_get());
@@ -85,6 +101,8 @@ void info_gather(int i, info_facts *f)
     t_init(&f->reason);
     if (NOK[i]) {
         f->fit = 2;
+        if (f->has_version)
+            why_not(&f->reason, hdr.needs_runtime);
     } else if (wont(i)) {
         f->fit = 1;
         t_b(&f->reason, store_fit()->rows[i].reason, DKRT_FIT_REASON);

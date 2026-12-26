@@ -144,10 +144,12 @@ pub const SCAN_LOADED: u32 = 4;
 pub const SCAN_LOADING: u32 = 8;
 /// DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it.
 pub const SCAN_TRACE: u32 = 16;
-/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set.
+/// DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service.
 pub const SCAN_NEED_UNMET: u32 = 32;
 /// Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time).
 pub const SCAN_AUTHOR: usize = 16;
+/// Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time).
+pub const SCAN_NAME: usize = 20;
 /// Bytes of DkrtFitOut.line, with the NUL.
 pub const FIT_LINE: usize = 24;
 /// Bytes of DkrtFitRow.reason, with the NUL.
@@ -730,11 +732,14 @@ const _: () = assert!(offset_of!(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_te
 pub struct DkrtModuleHeader {
     /// the module's version, major << 16 | minor << 8 | patch
     pub version: u32,
+    /// the runtime version the file needs, when this runtime does not load it; 0 else
+    pub needs_runtime: u32,
 }
-const _: () = assert!(size_of::<DkrtModuleHeader>() == 4, "DkrtModuleHeader size");
+const _: () = assert!(size_of::<DkrtModuleHeader>() == 8, "DkrtModuleHeader size");
 const _: () = assert!(offset_of!(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
+const _: () = assert!(offset_of!(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
 
-/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
+/// One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DkrtScan {
@@ -767,10 +772,12 @@ pub struct DkrtScan {
     pub category: u8,
     /// the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set
     pub author: [u8; SCAN_AUTHOR],
+    /// the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set
+    pub name: [u8; SCAN_NAME],
     /// 0: the struct is a multiple of 4 bytes
     pub pad: [u8; 2],
 }
-const _: () = assert!(size_of::<DkrtScan>() == 220, "DkrtScan size");
+const _: () = assert!(size_of::<DkrtScan>() == 240, "DkrtScan size");
 const _: () = assert!(offset_of!(DkrtScan, path) == 0, "DkrtScan.path");
 const _: () = assert!(offset_of!(DkrtScan, first) == 64, "DkrtScan.first");
 const _: () = assert!(offset_of!(DkrtScan, size) == 68, "DkrtScan.size");
@@ -786,7 +793,8 @@ const _: () = assert!(offset_of!(DkrtScan, version) == 196, "DkrtScan.version");
 const _: () = assert!(offset_of!(DkrtScan, kind) == 200, "DkrtScan.kind");
 const _: () = assert!(offset_of!(DkrtScan, category) == 201, "DkrtScan.category");
 const _: () = assert!(offset_of!(DkrtScan, author) == 202, "DkrtScan.author");
-const _: () = assert!(offset_of!(DkrtScan, pad) == 218, "DkrtScan.pad");
+const _: () = assert!(offset_of!(DkrtScan, name) == 218, "DkrtScan.name");
+const _: () = assert!(offset_of!(DkrtScan, pad) == 238, "DkrtScan.pad");
 
 /// The fit verdict of one DkrtScan entry. wont is 1 when the module does not fit next to the ticked ones; then short_* is the first short pool (its owner and name hashes, what the module needs and what is free) and the texts say it. mem is the memory the module takes (arena and DSP area) as text.
 #[repr(C)]

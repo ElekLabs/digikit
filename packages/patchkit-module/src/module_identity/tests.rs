@@ -52,6 +52,26 @@ fn a_framework_has_no_identity_and_a_bad_author_is_refused_with_the_module_named
 }
 
 #[test]
+fn the_name_of_the_module_table_is_refused_when_empty_too_long_or_unprintable() {
+    let named = |name: &str| {
+        let mut m = info("category = \"tools\"\ntype = \"tool\"\nauthor = \"digikit\"\n");
+        m.name = name.to_string();
+        display_name_of(&m)
+    };
+    assert_eq!(
+        named("Frequency shifter").unwrap().unwrap().text(),
+        "Frequency shifter"
+    );
+    for bad in ["", "twenty characters xy", "tab\there"] {
+        let e = named(bad).unwrap_err().to_string();
+        assert!(
+            e.contains("tools/x") && e.contains("module.toml") && e.contains("19"),
+            "{bad:?}: {e}"
+        );
+    }
+}
+
+#[test]
 fn an_unknown_category_is_refused_with_the_module_and_the_allowed_names() {
     let m = info("category = \"machine\"\ntype = \"machine\"\nauthor = \"digikit\"\n");
     let e = identity_of(&m).unwrap_err().to_string();
