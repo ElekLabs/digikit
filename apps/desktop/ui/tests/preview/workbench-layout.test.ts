@@ -3,7 +3,7 @@
 // and the close question. The pure rules behind them are host tests (menu-keys, shortcuts, dock-layout, workspace-decisions).
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { closePrompt } from '../../src/workspace/workspace-decisions';
-import { startPreview, type Preview, type PreviewPage } from './preview';
+import { byRole, startPreview, type Preview, type PreviewPage } from './preview';
 
 let preview: Preview;
 beforeAll(async () => {
@@ -45,6 +45,11 @@ const sides = (p: PreviewPage) =>
     `[...document.querySelectorAll('.dock-pane')].map((pane) => [...pane.querySelectorAll('.dock-pick')].map((b) => b.getAttribute('aria-pressed') === 'true' ? '[' + b.textContent + ']' : b.textContent).join(' '))`,
   );
 const dockButton = (label: string) => `.dock-button[aria-label="${label}"]`;
+/** What has the keyboard focus: the side it is on, its text, and whether it is that side's active tab. */
+const focused = (p: PreviewPage) =>
+  p.eval<string>(
+    `[document.activeElement.closest('section')?.getAttribute('aria-label'), document.activeElement.textContent, document.activeElement.getAttribute('aria-pressed')].join(', ')`,
+  );
 
 describe('menus', () => {
   test('the Workspace menu opens from its button and Escape returns focus to it', async () => {
@@ -251,6 +256,7 @@ describe('dock', () => {
     await p.click('.dock-button[title^="Split"]');
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
     expect(await sides(p)).toEqual(['Scope Spectrum [Performance]', '[Log]']);
+    expect(await focused(p)).toBe('Instrument pane 2, Log, true');
     await p.click(dockButton('Move Performance to the right side'));
     await p.until(`document.querySelector('${dockButton('Move Performance to the left side')}')`);
     expect(await sides(p)).toEqual(['Scope [Spectrum]', '[Performance] Log']);
@@ -278,6 +284,13 @@ describe('dock', () => {
     await p.click(dockButton('End the split'));
     await p.until("document.querySelectorAll('.dock-pane').length === 1");
     expect(await sides(p)).toEqual(['Scope [Spectrum] Performance Log']);
+
+    // the right side's only tab goes back: the split ends and the focus follows the tab
+    await p.click(byRole('button', 'Split'));
+    await p.until(`document.querySelector('[aria-label="Instrument pane 2"]')`);
+    await p.click(dockButton('Move Spectrum to the left side'));
+    await p.until(`!document.querySelector('[aria-label="Instrument pane 2"]')`);
+    expect(await focused(p)).toBe('Instrument pane 1, Spectrum, true');
   });
 });
 

@@ -208,12 +208,3 @@ export function unsplit(layout: Layout): Layout {
   const [left, right] = layout.dock.sides;
   return right ? joined(layout, left!.active) : layout;
 }
-
-/** Stop showing `instrument`: the side that shows it ends (the other keeps what it shows); when it is the only side, the dock closes. */
-export function hide(layout: Layout, instrument: Instrument): Layout {
-  const { sides } = layout.dock;
-  const at = sides.findIndex((s) => s.active === instrument);
-  if (at < 0) return layout;
-  if (sides.length < 2) return { ...layout, dock: { ...layout.dock, open: false } };
-  return joined(layout, sides[1 - at]!.active);
-}

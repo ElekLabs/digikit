@@ -7,7 +7,6 @@ import {
   builtInLayout,
   clampInspectorIn,
   inspectorMax,
-  hide,
   move,
   parseLayout,
   select,
@@ -151,14 +150,6 @@ describe('the steps', () => {
   test('ending the split gives all tabs to one side, which shows what the left showed', () => {
     expect(sidesOf(unsplit(two()))).toEqual([one('Scope')]);
     expect(unsplit(base())).toEqual(base());
-  });
-
-  test('hiding what a side shows ends that side; the only side closes the dock; a hidden tab changes nothing', () => {
-    expect(sidesOf(hide(two(), 'Scope'))).toEqual([one('Log')]);
-    expect(sidesOf(hide(two(), 'Log'))).toEqual([one('Scope')]);
-    expect(hide(two(), 'Spectrum')).toEqual(two());
-    const closed = hide(show(base(), 'Spectrum'), 'Spectrum');
-    expect(closed.dock).toMatchObject({ open: false, sides: [one('Spectrum')] });
   });
 });
 

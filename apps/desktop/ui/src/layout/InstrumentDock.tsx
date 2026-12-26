@@ -48,21 +48,33 @@ export default function Dock(props: {
   });
 
   const isSplit = () => dock.sides().length === 2;
+  // A step of the sides takes buttons away or moves them: the keyboard focus goes to the first of `targets` that is there, not to the page.
+  const keepFocus = (step: () => void, ...targets: string[]) => {
+    step();
+    targets
+      .map((target) => panes?.querySelector<HTMLElement>(target))
+      .find((found) => found)
+      ?.focus();
+  };
+  const side = (index: 0 | 1) => `section[aria-label="Instrument pane ${index + 1}"]`;
+  const arrow = (index: 0 | 1) => `${side(index)} [data-move]`;
+  const shownTab = (index: 0 | 1) => `${side(index)} .dock-picker [aria-pressed="true"]`;
   const slot = (index: 0 | 1) => (
     <Show when={dock.sides()[index]}>
-      {(side) => (
+      {(shown) => (
         <DockPane
           index={index}
-          side={side()}
+          side={shown()}
           split={isSplit()}
           canSplit={dock.canSplit(props.available)}
           available={props.available}
           onPick={(instrument) => dock.select(index, instrument)}
-          onSplit={() => dock.split(props.available)}
-          onMove={() => dock.move(index, props.available)}
-          onClose={() => (isSplit() ? dock.unsplit() : dock.setOpen(false))}
+          onSplit={() => keepFocus(() => dock.split(props.available), shownTab(1))}
+          // the split ends: the moved tab is the active one of the only side
+          onMove={() => keepFocus(() => dock.move(index, props.available), arrow(index), shownTab(0))}
+          onClose={() => (isSplit() ? keepFocus(dock.unsplit, shownTab(0)) : dock.setOpen(false))}
         >
-          <Show when={side().active} keyed>
+          <Show when={shown().active} keyed>
             {(active) => props.render(active)}
           </Show>
         </DockPane>

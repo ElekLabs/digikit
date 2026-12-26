@@ -20,22 +20,21 @@ export default function DockPane(props: {
   onClose(): void;
   children: JSX.Element;
 }) {
-  const move = () => {
-    const label = `Move ${props.side.active} to the ${props.index === 0 ? 'right' : 'left'} side`;
-    return (
-      <Show when={props.split}>
-        <button type="button" class="dock-button" title={label} aria-label={label} onClick={props.onMove}>
-          {props.index === 0 ? '→' : '←'}
-        </button>
-      </Show>
-    );
-  };
+  const move = () => `Move ${props.side.active} to the ${props.index === 0 ? 'right' : 'left'} side`;
+  // one element while the dock is split: its label follows the active tab, so it keeps the keyboard focus
+  const arrow = () => (
+    <Show when={props.split}>
+      <button type="button" class="dock-button" data-move title={move()} aria-label={move()} onClick={props.onMove}>
+        {props.index === 0 ? '→' : '←'}
+      </button>
+    </Show>
+  );
   const close = () => (props.split ? 'End the split' : 'Close the dock');
 
   return (
     <section class="dock-pane" aria-label={`Instrument pane ${props.index + 1}`}>
       <header class="dock-pane-head">
-        {props.index === 1 && move()}
+        {props.index === 1 && arrow()}
         <div class="dock-picker" role="group" aria-label="Instrument">
           <For each={props.side.tabs.filter((i) => i === props.side.active || props.available(i))}>
             {(instrument) => (
@@ -50,7 +49,7 @@ export default function DockPane(props: {
             )}
           </For>
         </div>
-        {props.index === 0 && move()}
+        {props.index === 0 && arrow()}
         <span class="sp" />
         <Show when={props.canSplit}>
           <button type="button" class="dock-button" title="Split the dock into two sides" onClick={props.onSplit}>

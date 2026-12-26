@@ -51,7 +51,7 @@ describe('Workbench log', () => {
     expect(log.unread()).toBe(0);
     logWriter.logEvent('transfer', 'error', 'Retry failed');
     expect(log.unread()).toBe(0);
-    dock.hide('Log');
+    dock.setOpen(false);
 
     logWriter.logEvent('transfer', 'error', 'Another upload failed');
     expect(log.unread()).toBe(1);

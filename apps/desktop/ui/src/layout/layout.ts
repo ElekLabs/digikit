@@ -11,7 +11,6 @@ import {
   clampHeight,
   clampInspector,
   clampSplit,
-  hide,
   move,
   parseLayout,
   select,
@@ -72,8 +71,6 @@ export function createLayout(storage: KeyValue, options: { wide?: boolean } = {}
     setOpen: (open: boolean) => dock({ open }),
     /** Show `instrument`: the dock opens, and the side it lives on shows it. */
     show: (instrument: Instrument) => edit((l) => show(l, instrument)),
-    /** Stop showing `instrument`: the side that shows it ends, and the dock closes when it was the only one. */
-    hide: (instrument: Instrument) => edit((l) => hide(l, instrument)),
     /** Side `side` shows `instrument`, one of its tabs. */
     select: (side: number, instrument: Instrument) => edit((l) => select(l, side, instrument)),
     /** `split` would change something: one side, and each of two would have an available view. */
