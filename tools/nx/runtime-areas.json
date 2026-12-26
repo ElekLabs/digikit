@@ -126,6 +126,8 @@
         "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
         "runtime/core/src/rs/src/package/{handlers,provider_rows,core_api,host_dir,module_scope}/**",
         "runtime/core/src/rs/src/package/bindings/**",
+        "runtime/core/src/rs/src/package/parameters/**",
+        "runtime/core/sdk/src/param_id.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
