@@ -150,7 +150,7 @@ Memory: no growth. Card: the same two files. Measured per PR; if a device's file
 - **#1220 changes until it merges.** Its merged version was read again before step 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
-- **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.
+- **With a step key held** a turn locks the step, and a set changes the track's base value, the sample pick that a press opens included ([parameter access](parameter-access.md), rule 1 of `set`, agreed). A set is not refused then; only TRK, FUNC and PAGE make it answer "held". Two sessions reported the pick as a fault (2026-12-24); the agreed rule keeps it.
 
 ## 8. Not in this step
 
