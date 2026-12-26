@@ -512,7 +512,7 @@ export type Verified = Record<string, 'ok' | 'failed'>;
 
 // ---- the progress of an install or a restart -----------------------------------------------------------------------------------
 
-export type StepState = 'wait' | 'build' | 'upload' | 'verify' | 'ok' | 'failed';
+export type StepState = 'wait' | 'build' | 'built' | 'upload' | 'verify' | 'ok' | 'failed';
 export interface ModuleStep {
   id: string;
   /** 'service' for a service file (those steps come first); absent: a module. */
@@ -532,6 +532,32 @@ export interface Progress {
   message: string;
   /** Modules the install refused (a service check failed): not uploaded, not steps. */
   refused?: ServiceRefusal[];
+  compiling?: Compiling;
+}
+
+/** The compiles of an install: `open` holds the ids that did not end yet, in the order they were asked for. */
+export interface Compiling {
+  open: string[];
+  done: number;
+  total: number;
+}
+
+/** The compiles after `e` (`build`, `built` or `compile-failed`); any other event changes nothing. */
+export function compilingAfter(c: Compiling | undefined, e: TransferEvent): Compiling | undefined {
+  if (e.event === 'build') {
+    const before = c ?? { open: [], done: 0, total: 0 };
+    return { ...before, open: [...before.open, String(e.id)], total: before.total + 1 };
+  }
+  if (e.event !== 'built' && e.event !== 'compile-failed') return c;
+  return c && { open: c.open.filter((id) => id !== e.id), done: Number(e.done), total: Number(e.total) };
+}
+
+/** `Compiling 5 of 17: name`, naming the oldest compile that did not end; undefined when none is left. */
+export function compilingText(c: Compiling | undefined): string | undefined {
+  const oldest = c?.open[0];
+  if (!c || oldest === undefined) return undefined;
+  const name = oldest.split('/').pop();
+  return c.total === 1 ? `Compiling ${name}` : `Compiling ${Math.min(c.done + 1, c.total)} of ${c.total}: ${name}`;
 }
 
 /** `sizes`: the file size of each module from the list, so that the bar has its weights before the uploads start. `services`: the service
@@ -565,7 +591,7 @@ const percent = (sent: number, bytes: number) => (bytes ? Math.min(100, Math.rou
  * lines are not steps: the text stays that of the last step (a `progress` line only updates the percent). */
 export function applyEvent(p: Progress, e: TransferEvent): Progress {
   const next: Progress = { ...p, modules: p.modules.map((m) => ({ ...m })) };
-  if (e.event !== 'result') next.message = eventText(e);
+  if (e.event !== 'result' && e.event !== 'built') next.message = eventText(e);
   const service = 'kind' in e && e.kind === 'service';
   const mod = (id: unknown) =>
     next.modules.find(
@@ -582,11 +608,22 @@ export function applyEvent(p: Progress, e: TransferEvent): Progress {
     case 'build': {
       const m = mod(e.id);
       if (m) m.state = 'build';
+      next.compiling = compilingAfter(p.compiling, e);
+      next.message = compilingText(next.compiling) ?? next.message;
+      break;
+    }
+    case 'built': {
+      const m = mod(e.id);
+      if (m) m.state = 'built';
+      next.compiling = compilingAfter(p.compiling, e);
+      next.message = compilingText(next.compiling) ?? next.message;
       break;
     }
     case 'compile-failed': {
       // the module is not uploaded: it leaves the steps, the others go on
       next.modules = next.modules.filter((m) => m.kind === 'service' || m.id !== e.id);
+      next.compiling = compilingAfter(p.compiling, e);
+      next.message = compilingText(next.compiling) ?? next.message;
       break;
     }
     case 'upload': {
@@ -628,7 +665,10 @@ export function applyEvent(p: Progress, e: TransferEvent): Progress {
       if (Array.isArray(e.deleted)) for (const m of next.modules) m.state = 'ok';
       break;
     case 'error': {
-      const active = next.modules.find((m) => m.state === 'build' || m.state === 'upload' || m.state === 'verify');
+      // with no step at work, the error came between the compiles and the first upload
+      const active =
+        next.modules.find((m) => m.state === 'build' || m.state === 'upload' || m.state === 'verify') ??
+        next.modules.find((m) => m.state === 'built');
       if (active) active.state = 'failed';
       else if (next.restart === 'build') next.restart = 'failed';
       break;
@@ -647,7 +687,8 @@ export function progressFraction(p: Progress): number {
   let done = 0;
   for (const m of p.modules) {
     total += 2 * FIXED_SHARE + m.bytes;
-    if (m.state === 'upload' || m.state === 'verify' || m.state === 'ok') done += FIXED_SHARE + m.sent; // the build is over
+    if (m.state === 'built' || m.state === 'upload' || m.state === 'verify' || m.state === 'ok')
+      done += FIXED_SHARE + m.sent; // the build is over
     if (m.state === 'ok') done += FIXED_SHARE;
   }
   return total ? Math.min(1, done / total) : 0;

@@ -152,6 +152,7 @@ export function createTransferBackend({
     ids: string[],
     onEvent: (e: TransferEvent) => void,
     note?: Note,
+    signal?: AbortSignal,
   ): Promise<{ library: LibraryModule[]; failed: string[]; files: LibraryFile[] }> {
     const files = await env.library.scan(device);
     const listed = await loadLibrary(device, files);
@@ -160,10 +161,11 @@ export function createTransferBackend({
       listed,
       files,
       ids,
-      (path) => env.library.read(device, path, note),
+      (path, stop) => env.library.read(device, path, note, stop),
       reader,
       (b) => reader.of(b),
       onEvent,
+      signal,
     );
     return { library, failed, files };
   }
@@ -336,7 +338,12 @@ export function createTransferBackend({
       return combineView(listing, library, await needs());
     },
     /** Upload and VERIFY the modules (the same file hash is not sent again), with the services they need when the library has them. The device's selection is not touched. */
-    async install(modules: string[], onEvent: (e: TransferEvent) => void, note?: Note): Promise<InstallResult> {
+    async install(
+      modules: string[],
+      onEvent: (e: TransferEvent) => void,
+      note?: Note,
+      signal?: AbortSignal,
+    ): Promise<InstallResult> {
       const selected = target();
       const { info } = await opened();
       // compiled and prepared before the card is held: a compiler that is still building holds no device read back
@@ -345,12 +352,14 @@ export function createTransferBackend({
         if (e.event === 'build') building.add(String(e.id));
         onEvent(e);
       };
-      const { library, failed, files } = await loadCompiled(info.port, modules, watched, note);
+      const { library, failed, files } = await loadCompiled(info.port, modules, watched, note, signal);
       const ids = modules.filter((id) => !failed.includes(id));
       const deps = ids.length ? await installDeps(info.port, files) : undefined;
       const reader = await needs();
+      signal?.throwIfAborted();
       if ([...building].some((id) => !failed.includes(id))) onEvent({ event: 'compiled' });
       return deviceReader.write(async () => {
+        signal?.throwIfAborted();
         if (ids.length === 0) return { uploaded: [], onCard: [], refused: [], failed, conflicts: [] };
         if (target() !== selected) throw new Error('The selected target changed.');
         const now = await opened();

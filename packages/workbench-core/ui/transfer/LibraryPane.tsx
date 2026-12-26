@@ -100,10 +100,15 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
       let done = DONE_ON_CARD;
       await job(
         async () => {
-          const res = await transferBackend.install(modules, onEvent, (text) => {
-            app.jobs.noteTo('target', text);
-            app.state.jobProgress(undefined, text);
-          });
+          const res = await transferBackend.install(
+            modules,
+            onEvent,
+            (text) => {
+              app.jobs.noteTo('target', text);
+              app.state.jobProgress(undefined, text);
+            },
+            app.state.stopSignal(),
+          );
           const out = installOutcome(res, DONE_ON_CARD);
           if ('nothing' in out) throw new NothingInstalledError(out.nothing);
           done = out.message;
