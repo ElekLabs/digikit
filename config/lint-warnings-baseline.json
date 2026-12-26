@@ -573,7 +573,6 @@
   "services/fx/tests/send/track-send-pcm.device.test.ts: typescript/no-unsafe-assignment": 1,
   "services/lfo/tests/shapes/lfo-report.manual.device.test.ts: eslint/no-shadow": 1,
   "services/lfo/tests/shapes/lfo-rig.ts: eslint/no-shadow": 1,
-  "services/machines/tests/roundtrip/roundtrip-suite.ts: vitest/no-conditional-expect": 3,
   "services/machines/tests/rows/machine-rows-and-source-page.device.test.ts: eslint/no-shadow": 1,
   "services/machines/tests/voice/voice-path.device.test.ts: vitest/no-conditional-expect": 3,
   "services/project/tests/project-boot.device.test.ts: typescript/no-unnecessary-condition": 1,

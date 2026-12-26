@@ -61,9 +61,8 @@ async function buildProject(
         seen.push([downs, await trackType(session, m.track)]);
         if (seen.at(-1)![1] === m.type) break;
       }
-      expect(seen.at(-1)![1], `track ${m.track} holds type ${m.type}; (downs, type) ${JSON.stringify(seen)}`).toBe(
-        m.type,
-      );
+      if (seen.at(-1)![1] !== m.type)
+        throw new Error(`track ${m.track} does not hold type ${m.type}; (downs, type) ${JSON.stringify(seen)}`);
     } else await pickSine(rt, m.hint);
     await rt.ui.tap(device === 'dt2' ? 'SRC' : 'SYN', { until: { drained: true } });
     for (const [enc, by] of [
@@ -141,7 +140,7 @@ export function defineRoundtrip(sc: Scenario, flows: ProjectFlows): void {
           const [module, machine] = spec.split(':') as [string, string];
           if (!sc.sets[set]!.includes(module)) continue;
           const got = await dynType(session, kit.plan, module, machine);
-          if (spec in known) expect(got, `set ${set}: ${spec} keeps type ${known[spec]}`).toBe(known[spec]);
+          expect(got, `set ${set}: ${spec} keeps its type`).toBe(known[spec] ?? got);
           known[spec] = got;
         }
         card = session.cardPath!;
@@ -204,18 +203,18 @@ export function defineRoundtrip(sc: Scenario, flows: ProjectFlows): void {
           d.equal,
           `project slot after set ${saves[k]!.set} (boot ${k + 1}) equals the first save (but for the header stamp) ${JSON.stringify(d)}`,
         ).toBe(true);
-        if (k >= 2) {
-          const d2 = diffSlot(imgs[1]!, imgs[k]!, device);
-          expect(
-            d2.equal,
-            `project slot after set ${saves[k]!.set} (boot ${k + 1}) is byte-identical to the second save (stamp included) ${JSON.stringify(d2)}`,
-          ).toBe(true);
-        }
         for (const want of types)
           expect(
             typesIn(imgs[k]!),
             `boot ${k + 1} (set ${saves[k]!.set}): sound records still carry type ${want}`,
           ).toContain(want);
+      }
+      for (let k = 2; k < saves.length; k++) {
+        const d = diffSlot(imgs[1]!, imgs[k]!, device);
+        expect(
+          d.equal,
+          `project slot after set ${saves[k]!.set} (boot ${k + 1}) is byte-identical to the second save (stamp included) ${JSON.stringify(d)}`,
+        ).toBe(true);
       }
       const stamps = imgs.map((img) => img.get(SLOT0)!.readUInt32BE(0x18));
       expect(
