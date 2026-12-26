@@ -4,7 +4,6 @@
 //! The order of the table is the order of the DSP words. Each machine gets its knob page, made from its parameters: the page's name and tab are the machine's two labels. Its
 //! canvas pages follow in table order, and each encoder of a page holds what the entry of that encoder says.
 use super::*;
-use crate::module_records::record_rules::KNOB_WORD_MAX;
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::{E_DECL_TWICE, E_FORMAT};
 use dkrt_svc_rows::builder::put_bytes;

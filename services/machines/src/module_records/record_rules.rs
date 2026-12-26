@@ -9,7 +9,7 @@
 //! What stays in `check`, because it needs the device, the module's image, another kind or the registry state: the device's slot base and knob count (`slot`, `template`), a
 //! knob or action that names a parameter of the file (`pi < np`), an action's code offset inside the image, a page's machine, `own_dsp` 1 on a device without page rows, two
 //! machine keys that resolve to one type number, a type number in use, the native pages and the free rows.
-use crate::build::{MAX_CLICKS, MAX_NATIVE_PAGES};
+use crate::build::{KNOB_WORD_MAX, MAX_CLICKS, MAX_NATIVE_PAGES};
 use crate::native_page::record;
 use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;
@@ -64,9 +64,6 @@ pub unsafe fn text_ok(p: *const u8, field: usize) -> bool {
     }
     true
 }
-
-/// The largest knob word: 127 units. A machine knob holds 0 to this, whatever wrote its record; the lowering of the builder calls and of a declaration keeps the same range.
-pub const KNOB_WORD_MAX: u32 = 127 << 8;
 
 /// A PARAM record's order of minimum and maximum, and its two texts.
 pub unsafe fn param_body(b: *const u8) -> bool {

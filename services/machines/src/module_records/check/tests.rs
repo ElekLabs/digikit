@@ -483,7 +483,8 @@ fn a_page_belongs_to_a_machine_of_the_same_file() {
 /// A record of a file is held to the range of the builder calls: a value outside would reach the sound of a track as it is.
 #[test]
 fn a_parameter_outside_the_knob_word_is_refused_by_name() {
-    use crate::module_records::record_rules::{what, KNOB_WORD_MAX};
+    use crate::build::KNOB_WORD_MAX;
+    use crate::module_records::record_rules::what;
     let top = KNOB_WORD_MAX;
     for (at, value) in [(12, -1i32 as u32), (16, top + 1), (20, top + 1)] {
         let mut p = good_param(0);

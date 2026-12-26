@@ -2,6 +2,9 @@
 use super::*;
 use dkrt_sdk::limits;
 
+/// The largest knob word: 127 units. A machine knob holds 0 to this, whatever wrote its record; the lowering of the builder calls and of a declaration keeps the same range.
+pub const KNOB_WORD_MAX: u32 = 127 << 8;
+
 /// The most click actions and canvas pages of one module: the room of their callback arguments. The load check refuses more (`record_rules::Acc`).
 pub const MAX_CLICKS: usize = 32;
 pub const MAX_NATIVE_PAGES: usize = 8;

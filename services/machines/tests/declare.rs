@@ -270,7 +270,7 @@ fn made_calls() -> Box<Build> {
 
 // ---- finding 226: pluck and shot -----------------------------------------------------------------------------------------------
 
-/// modules/machine/digikit/pluck/src/module.c
+/// The calls of the four-knob machine of finding 226.
 fn pluck_calls() -> Box<Build> {
     let mut b = collection();
     let m = machine(&mut b, 0, "Pluck", "PLK");
@@ -310,7 +310,7 @@ const CONTROLS_DRAW: u32 = at(21);
 const RANGE_DRAW: u32 = at(22);
 const RANGE_INPUT: u32 = at(23);
 
-/// modules/machine/digikit/shot/src/module.c
+/// The calls of the sample machine of finding 226: every kind of declaration a shipped machine uses.
 fn shot_calls() -> Box<Build> {
     let mut b = collection();
     let m = machine(&mut b, 0, "SHOT", "SHT");
