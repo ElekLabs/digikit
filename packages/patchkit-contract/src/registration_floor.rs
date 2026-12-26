@@ -3,12 +3,23 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, module_bindings_runtime, module_exports_runtime, processor_part_runtime,
+    command_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime, processor_part_runtime,
     resident_query_runtime,
     service_registration_runtime,
 };
 
-/// What the file uses of the header table beyond the base format.
+/// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
+const SMALL_ARENA_BYTES: u32 = 524_256;
+
+/// Does a file with `bytes` of image and bss fit no arena of a runtime before `large_arena`, even an empty one?
+pub fn needs_large_arena(bytes: u64) -> bool {
+    u32::try_from(bytes)
+        .ok()
+        .and_then(dkheader::arena_block)
+        .is_none_or(|block| block > SMALL_ARENA_BYTES)
+}
+
+/// What the file uses of the header table and of the runtime's memory beyond the base.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RegistrationFloor {
     /// An export marked as a resident query facet.
@@ -25,6 +36,8 @@ pub struct RegistrationFloor {
     pub module_identity: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
+    /// The file does not fit the module arena of an older runtime ([`needs_large_arena`]).
+    pub large_arena: bool,
 }
 
 impl RegistrationFloor {
@@ -58,7 +71,13 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let large = if self.large_arena {
+            large_arena_runtime()
+        } else {
+            0
+        };
         registration
+            .max(large)
             .max(processor)
             .max(command)
             .max(exports)

@@ -1271,7 +1271,7 @@ After the tests pass, `module:check` packs the module for each device. It prints
 | --- | --- | --- |
 | Modules at once | 8 | 8 |
 | Module file | 128 KiB | 128 KiB |
-| ColdFire memory, all modules | 512 KiB | 512 KiB |
+| ColdFire memory, all modules | 2 MiB | 2 MiB |
 | DSP area, all modules | 512 KiB | 320 KiB |
 | Machine types and voice rows | 8 | 8 |
 | Parameter rows | 16 | 16 |

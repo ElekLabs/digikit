@@ -26,7 +26,7 @@ Module types that load at run time today: machine (DSP), machine (data only) and
 | module records | 8 | 8 | `[limits] modules` -> `LIMIT_MODULES` (generated `device.rs`) | `MAX_MODULES` in tools/patchkit/pk_dkrt.py:59 |
 | selection paths | 8 | 8 | `SEL_MAX` in modules/core/runtime/sdk/src/lib.rs (record format) | `SEL_MAX` in pk_dkrt.py:54 and in pk_dkrt_boot.py |
 | sticky map entries | 8 | 8 | `MAP_N` in the same file, line 319 (record format: bytes 28-31 and 480-507) | none |
-| ColdFire arena | 512 KiB | 512 KiB | `[limits] arena_bytes` | `ARENA_BYTES` in pk_dkrt.py:58 |
+| ColdFire arena | 2 MiB | 2 MiB | `[limits] arena_bytes` | `ARENA_BYTES` in pk_dkrt.py:58 |
 | staging buffer, file size | 64 KiB | 64 KiB | `[limits] stage_bytes` | none |
 | machine types, machine rows, voice rows | 8 | 8 | `[limits] machine_rows`, tied to types.toml by an assert (dsp.rs ~50) | none |
 | parameter rows, page rows | 16, 8 (DN2 only) | same | count of reserved `[[entry]]` rows in modules/core/rows/module.toml; read by the runtime from the device object (`P_DYN_N`, `PG_DYN_N`, registry.rs ~388-407) | none; not in `[limits]` |

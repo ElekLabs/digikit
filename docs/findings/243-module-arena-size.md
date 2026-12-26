@@ -83,3 +83,13 @@ Services could take work memory only when used (project about 43 KB, samples 46 
 - Syntakt: an old-format load after the claim.
 - Bank copy was not driven.
 - No test was run with the larger size.
+
+## Decision (2026-12-26)
+
+The arena is 2 MiB on all three devices (`ARENA_BYTES = 2097120`, runtime 0.21.2). The sections above record the measurements taken before the change.
+
+A file whose image and bss fit no 512 KiB arena declares runtime 0.21.2 (`large_arena` in `sdk/decl/version.toml`, derived by patchkit from the file's own sizes), so an older runtime refuses it with `E_CONTRACT` and not with `E_FORMAT`. A module that fits 512 KiB by itself but not beside others gets `E_NOMEM` on an older runtime, which already names the reason.
+
+A boot whose heap has no 2 MiB block stays core-only with `CORE_MEMORY`, with no smaller second size: the measurements found a block on every device, and a fallback size would be a path that no run takes, under which the module floor, the fit sheet and CAPACITY would mean something else.
+
+`usb-fast` asks the arena first for its 1 MiB staging buffer and the firmware heap second. A 512 KiB arena could never give it; the 2 MiB arena can, and then holds it for the transfer session **[O]**.

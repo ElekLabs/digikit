@@ -9,7 +9,7 @@ use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
-use crate::registration_floor::RegistrationFloor;
+use crate::registration_floor::{RegistrationFloor, needs_large_arena};
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -1136,6 +1136,7 @@ fn pack_inner(
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
         module_bindings: !shortcuts.bindings().is_empty(),
+        large_arena: needs_large_arena(image.len() as u64 + linked.bss_size),
     }
     .runtime();
     let table = table_with_needs(
