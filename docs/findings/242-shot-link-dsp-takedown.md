@@ -1,6 +1,9 @@
-# SHOT is taken down about 55 s after a boot with DSP mode `link`
+# SHOT was taken down about 55 s after a boot with DSP mode `link` (fixed)
 
-Marks: **[D]** measured or read once. Syntakt OS 1.42 (st-1.42), emulator only.
+Marks: **[D]** measured or read once, **[C]** corrects an earlier claim. Syntakt OS 1.42 (st-1.42), emulator only.
+
+- **[C]** The limit is gone since #1525 (`ebac4f9c42`). The install stalled for two reasons: the boot wiped the model's version word, and the
+  model refused header ABI 4. A device file on `dsp: 'link'` needs no length limit. The text below is the record of the fault before the fix.
 
 - **[D]** In DSP mode `link` a model stands in for the audio peer. After `ACTIVATION_PASSES` passes (1800,
   `runtime/core/src/rs/src/package/loader/processor.rs`), about 55 s of emulated time after the boot, the runtime takes SHOT down and its page

@@ -1,10 +1,10 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 to 4** of section 4 (the generated hook list, the import loops cut, the folders and names, the standard service suite), on 2026-12-25; section 2.1 lists what the first PR leaves out. Steps 5 and 6 are not built. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: **built.** Agreed with Em, 2026-12-24; steps 5 and 6 decided smaller on 2026-12-26 (section 4). Steps 1 to 4 were built on 2026-12-25 (section 2.1 lists what that PR left out), the owners of section 2.1 in #1530, step 5 in the third PR. Step 6 is not part of this design's PRs any more: it follows the runtime 0.21.0 of the shortcuts session. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
 ## Decisions (Em, 2026-12-24: yes to all three)
 
-1. **One built file per device** (Digitakt II, Digitone II, Syntakt), as `sequencer` has. Today the first two share a file that chooses at run time. Recommended.
+1. **One built file per device** (Digitakt II, Digitone II, Syntakt), as `sequencer` has. **[C] 2026-12-26: not built** (section 4, step 5): the Digitakt II and Digitone II go on sharing one file that chooses at run time.
 2. **Calls into a module's page code go through the core** (plan decision 21), which checks that the module is still loaded. This adds one entry to the runtime interface. Recommended.
 3. **The builder and the native pages stay where they are.** The parameter table (rest of 3d) deletes the builder, and the parameter page work replaces the pages. Restructuring them first would be thrown away.
 
@@ -15,7 +15,7 @@ Status: agreed with Em, 2026-12-24, all three recommendations. **Built: steps 1 
 - 27 public modules lay flat in `src/`; nothing showed which belonged together.
 - Five import loops: owner with `records`/`apply`/`dsp`; `slots`-`records`-owner; `parking`-`unload`; `modules`-`rows`; `build`-`declared`.
 - Eleven test-only methods, one fixed `TRACKS = 16`, three safe methods that read a caller's pointer.
-- 16 firmware functions were skipped without a word when their address was missing (`call_if_bound`; still so until step 5).
+- 16 firmware functions were skipped without a word when their address was missing (`call_if_bound`; gone with step 5).
 - One file served two devices, so every device difference was a run-time check.
 
 ## 2. After
@@ -32,11 +32,9 @@ services/machines/src/
   voices/           what the DSP or the peer CPU plays: voice_rows, voice_ranges, voice_faults, dsp/, peer_voices/
   controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
   device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
-  native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine
+  native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine and, from step 5, machine_type
   build/            unchanged (decision 3)
-services/machines/dks/src/
-  device/           step 5: the per-device part, one implementation picked once
-    dt2.rs  dn2.rs  st.rs
+services/machines/dks/src/   the service over the firmware: hooks, calls, native pages
 ```
 
 The owners below are the target; `MachineList` is one already, the other two are not yet (section 2.1). Agreed on 2026-12-25: two owners, `TypeNumbers` and `Voices`, and no `Controls` wrapper over the parts in `controls/` (design: `docs/design/machines-owners.md`).
@@ -89,24 +87,9 @@ Names that assembly or tools read (`DKRT_*`), exports and log kinds do not chang
 
 ## 3. What differs by device
 
-One trait per question, no default methods, so a device without an answer does not compile:
-
-```rust
-/// The machine type of the sound selected on the machine page: the browser's sound, or else the track's.
-pub trait MachineTypeFacet { fn machine_type(page: &MachinePage) -> MachineType; }
-
-/// The pages of a machine beyond the first, where the device has room for them.
-pub trait SourcePagesFacet { fn capacity(page: &MachinePage) -> u32; }
-
-/// Where a machine's sound is made: the DSP, or the peer CPU.
-pub trait VoiceHostFacet { type Host: VoiceHost; }
-```
-
-`dks/src/device/<device>.rs` implements them; `lib.rs` picks one by the build's device feature. Then `call_if_bound` goes: a function every device has is called directly, one that only some have lives in that device's file, and a missing address stops the build (3d PR B). The 19 firmware names that nothing uses leave the manifest.
+One question has two answers: which machine the page shows. `native_page/machine_type.rs` holds both behind one trait, `MachineTypeFacet` (no default method): `Asked`, where the firmware has a function for the type of the selected sound (Digitakt II, Syntakt), and `Read`, where the service reads the selected sound, the browser's or else the track's, with the copy of the stock type reader (Digitone II). Each takes only the firmware calls its own devices have, passed in, so that host tests run both over made-up pages. `dks/src/native.rs` picks one by the image table word `READER_REAL`, and each call is direct: `call_if_bound` is gone, and a port that lacks an address one of its ways calls stops the build (`[[firmware]] devices`, 3d PR B). `MachineTypeFacet` takes the page and gives a value and holds no state, so that it can move out for the filters (plan 4.6).
 
 **The track limit is per device (#1495).** The Syntakt has 12 tracks, and only the first 8 are digital. `controls/parameter_access.rs`, `controls/row_gate.rs`, `controls/click_queue.rs` and `native_page/track_machine.rs` ask `device/machine_tracks.rs`, which refuses a track that can hold none of our machines. The count (16, 16 and 8) is in the service's own device table (`device/service_device.rs`, generated from the device files), not in `DeviceProfile`. Nothing of ours writes to an analog track (Em's rule).
-
-**Files of step 5.** The questions are traits in `services/machines/src/` (`machine_type_facet.rs`, `source_pages_facet.rs`, `voice_host_facet.rs`), beside the code that asks. The answers are in `services/machines/dks/src/device/{dt2,dn2,st}.rs`, one file per device with all its answers; `device.rs` picks one by the build's feature. `MachineTypeFacet` is written so that it can move out for the filters without a change to its callers: it takes the page and gives a value, and holds no state. How and when it moves: plan 4.6.
 
 ## 4. Pull requests
 
@@ -118,17 +101,24 @@ The steps below, in this order, in **three PRs**: steps 1 to 4 are the first (bu
 | 2 | Loops cut, `_for_test` methods gone, fields private | same bytes; host tests |
 | 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
 | 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract of section 5 moved to the parameter table (section 2.1) | tests only |
-| 5 | One file per device, the facets, `call_if_bound` gone, the three methods `unsafe` | device run |
-| 6 | Page calls through the core | device run, shared with 5 |
+| 5 | `MachineTypeFacet` with its two ways, `call_if_bound` gone, the three methods `unsafe`. **Built** | device run |
+| 6 | Page calls through the core. **Moved** after runtime 0.21.0 | device run |
+
+Decided with Em, 2026-12-26, against the first form of steps 5 and 6:
+
+- **No file per device and no third build of the service.** The Digitakt II and Digitone II differ in one question, which the image word already answers at run time; a third build would add a build and a card file to hold one branch.
+- **No `VoiceHostFacet`.** Where a machine's sound is made is already picked at build time: the cargo feature `peer-audio` gives that file its own parts.
+- **No `SourcePagesFacet`.** The live page count already runs only where the port has the capacity anchor, and the patch installs only there.
+- **Page calls through the core come later.** They add an entry to the runtime interface, so they wait for the shortcuts session's runtime 0.21.0 and do not take a version step beside it.
 
 Two fixes went ahead of these steps as PRs of their own: machine knobs are LFO destinations again (#1489, [finding 237](../findings/237-lfo-destination-list.md)), and nothing of ours writes to an analog track of the Syntakt (#1495). An LFO's depth is not scaled to a knob's range; that comes with our own LFO (Phase 4).
 
-Step 5 also adds the missing test: a machine of ours on the Digitone II, asserted in its sound. Steps 5 and 6 share one device run at the end: about 20 tests on three devices, listed exactly before it starts. No saved data changes in any step: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
+The test that was missing, a machine of ours on the Digitone II asserted in its sound, exists: `tests/voice/voice-path.device.test.ts` runs on every device and checks the pitch and level of `test/sine`. No saved data changes in any step: the machine numbers in saved projects come from `type_numbers`, whose tests pin them first.
 
 ## 5. Tests
 
 - **Unit:** each part of section 2 is built on its own with plain arguments: numbers from a list of machines and a saved map, list order from entries, a press or turn from an event. No service start, no lock, no fake core where a value will do.
-- **Contract:** the standard service suite for the lifecycle, and one suite per facet that all three device implementations run, over made-up page memory: the browser's sound wins over the track's, an unknown type has a defined answer, capacity 0 means one page.
+- **Contract:** the standard service suite for the lifecycle, and one suite for the facet that both ways run, over made-up pages: the browser's sound wins over the track's, an unknown type has a defined answer, a barred track gets nothing of ours.
 - **Integration:** the service file built for each device starts, stops and reloads in the assembly tests; every hook resolves.
 - **Machine contract (agreed with Em, 2026-12-24; moved to the parameter table, Em, 2026-12-25; not built), integration level:** what every machine must do on `machines`, written once and run for every machine module on every device it supports. The [common module suite](../plans/common-module-suite.md) already does this for the sound, on the SHARC rig; this adds the other half, which only device tests cover today. No firmware boots.
   - Cases: every declared knob gets its row, range, default and page place; every knob is an LFO destination; the machine is in the list once, under its label; a second load changes nothing; a refused load leaves nothing behind; unload gives back every row, voice and number; a reload keeps the machine's number.
@@ -138,15 +128,15 @@ Step 5 also adds the missing test: a machine of ours on the Digitone II, asserte
   - **When a device test may go:** only when the lower test runs the real code on both sides of the call. A case that runs against a fake replaces nothing. Whole files are the aim, because the boot and the image build are most of the time.
   - SHOT's device tests were sorted in step 4 (agreed with the session of the test-structure plan, 2026-12-24): none can go whole (section 2.1).
   - A module's own `tests/` holds only what is special to it (SHOT: sample picking, slices, playhead). A test there that repeats a contract case is deleted, and the PR names the case that replaces it.
-- **Device:** only what the firmware shows. The existing machine tests are enough for steps 5 and 6; the one new test is the Digitone II sound. A device test is deleted when the levels above make its assertion, so the number goes down, not up.
+- **Device:** only what the firmware shows. The existing machine tests are enough for step 5. A device test is deleted when the levels above make its assertion, so the number goes down, not up.
 
 ## 6. Size
 
-Memory: no growth. Card: three files instead of two; each should be smaller than today's shared one, because it holds one device's code. Measured per PR; if a device's file grows by more than 1 KB, the PR says why.
+Memory: no growth. Card: the same two files. Measured per PR; if a device's file grows by more than 1 KB, the PR says why.
 
 ## 7. Risks
 
-- **Page calls through the core cost time** inside a drawing hook. Step 6 measures a full page redraw before and after; if it is visible, the exception is written down instead.
+- **Page calls through the core cost time** inside a drawing hook. The PR that builds them measures a full page redraw before and after; if it is visible, the exception is written down instead.
 - **#1220 changes until it merges.** Its merged version was read again before step 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
