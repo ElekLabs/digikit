@@ -48,6 +48,8 @@ pub struct Machines {
     voices: Voices,
     parking: Parking,
     applied: Applied,
+    /// What the file published outside the owner and takes back when the service stops (`at_stop`).
+    at_stop: Option<fn()>,
     /// The type numbers of the machines, and the map a reload carried over.
     numbers: TypeNumbers,
     /// The native pages of the registered machines (`native_page/`): the hooks of the service file read it, and its descriptors are addresses of it, so it stays where the owner
@@ -71,11 +73,18 @@ impl Machines {
             voices: Voices::new(),
             parking: Parking::new(),
             applied: Applied::new(),
+            at_stop: None,
             numbers,
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
             peer_voices: crate::voices::peer_voices::PeerVoices::absent(),
         }
+    }
+
+    /// Have `undo` run when the service stops: the file takes back what it gave the runtime outside this owner, such as the playhead's selected track. The last one given
+    /// stays, so it is safe to repeat.
+    pub fn at_stop(&mut self, undo: fn()) {
+        self.at_stop = Some(undo);
     }
 
     /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
@@ -466,6 +475,9 @@ impl<C: CoreApi> Provider<C> for Machines {
     /// The loader has put the firmware's sites back (the list patches and the rank hook restored) before `stop`: the machine selection view still caches the list it built with
     /// the patched list builder, so it is built again from the stock one. Nothing to do while the view does not exist.
     fn stop(&mut self, core: &C) {
+        if let Some(undo) = self.at_stop.take() {
+            undo();
+        }
         // SAFETY: the rows are the registry's; `refresh_view` reads the image's tables through the core and calls the firmware's builder
         unsafe {
             // no module is loaded; the rows this service holds (the placeholders) were rewritten by the table when it removed the service (`remove_owner`): the lifecycle vacates

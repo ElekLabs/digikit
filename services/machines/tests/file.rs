@@ -868,3 +868,14 @@ fn a_turn_of_no_counts_stores_nothing() {
     assert!(unsafe { row_turn(|_| fw.clone(), v, t.as_ptr() as *const u8) });
     assert_eq!(fw.stored.get(), None);
 }
+
+/// The runtime keeps the selected track after the file is gone, so the stop takes it back: without that a reload left the playhead selected.
+#[test]
+fn a_stop_of_the_service_clears_the_playhead_selection() {
+    let _t = dkrt_test_support::contract::locked();
+    let started = Started::new();
+    playhead::drawn(0x40, Some(3));
+    assert_eq!(playhead::selected(), Some(3));
+    drop(started);
+    assert_eq!(playhead::selected(), None);
+}
