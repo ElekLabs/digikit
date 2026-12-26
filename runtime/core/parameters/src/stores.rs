@@ -11,10 +11,10 @@ pub struct Stores {
     table: ServiceTable,
 }
 
-/// One service that owns parameters.
+/// One service that owns parameters: its row of the table, not a copy of it.
 #[derive(Clone, Copy)]
 pub struct Store {
-    row: ProviderHandle,
+    row: &'static ProviderHandle,
     core: *const c_void,
 }
 
@@ -31,7 +31,7 @@ impl Stores {
             .rows
             .iter()
             .filter(|row| row.has_parameters())
-            .map(move |&row| Store { row, core })
+            .map(move |row| Store { row, core })
     }
 
     /// The service that owns `id` and its number there. `E_NOT_FOUND` for a parameter of no running service; a service's own refusal (it is busy) when no other one has it.
@@ -51,17 +51,21 @@ impl Stores {
 
 impl Store {
     /// The `index`th parameter of the service; `None` past the last.
+    #[inline(always)]
     pub fn id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
         // SAFETY: as in `Stores::owner_of`
         unsafe { self.row.parameter_id_at(index) }
     }
 
-    pub fn info(&self, row: Row) -> Result<ParameterInfo, Status> {
+    /// The facts of `row`, written to `out`.
+    #[inline(always)]
+    pub fn info(&self, row: Row, out: &mut ParameterInfo) -> Result<(), Status> {
         // SAFETY: as in `Stores::owner_of`
-        unsafe { self.row.parameter_info(row) }
+        unsafe { self.row.parameter_info(row, out) }
     }
 
     /// The firmware's number of the parameter on `track`, or why it has none there.
+    #[inline(always)]
     pub fn row_code(&self, row: Row, track: Track) -> Result<RowCode, Status> {
         // SAFETY: as in `Stores::owner_of`; `core` is the table's, which every call of a row gets
         unsafe { self.row.parameter_row_code(self.core, row, track) }

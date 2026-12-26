@@ -17,6 +17,8 @@ static PARAMETERS: UiTask<Parameters> = UiTask::new(Parameters::new());
 /// The most bytes read of an id a module passes; a longer one names nothing.
 const ID_MAX: usize = 64;
 
+/// The facts of this call. One copy for all the calls.
+#[inline(never)]
 fn moment() -> Moment<fn() -> bool> {
     Moment::new(
         !on_other_task(),
@@ -25,6 +27,7 @@ fn moment() -> Moment<fn() -> bool> {
     )
 }
 
+#[inline(always)]
 fn stores() -> Stores {
     Stores::new(services())
 }
@@ -36,6 +39,14 @@ unsafe fn answer<T>(out: *mut T, result: Result<T, Status>) -> i32 {
             out.write(value);
             OK
         }
+        Err(status) => status,
+    }
+}
+
+/// The status of a call that answers nothing else.
+fn code(result: Result<(), Status>) -> i32 {
+    match result {
+        Ok(()) => OK,
         Err(status) => status,
     }
 }
@@ -76,10 +87,10 @@ pub unsafe extern "C" fn dk_param_next(p: *mut TargetId) -> i32 {
 /// # Safety
 /// `out` is writable.
 pub unsafe extern "C" fn dk_param_info(p: TargetId, out: *mut ParameterInfo) -> i32 {
-    if out.is_null() {
+    let Some(out) = out.as_mut() else {
         return E_CONTRACT;
-    }
-    answer(out, PARAMETERS.get().info(&stores(), &moment(), p))
+    };
+    code(PARAMETERS.get().info(&stores(), &moment(), p, out))
 }
 
 /// # Safety
@@ -95,11 +106,9 @@ pub unsafe extern "C" fn dk_param_get(p: TargetId, track: u32, value: *mut i32) 
 }
 
 pub extern "C" fn dk_param_set(p: TargetId, track: u32, value: i32) -> i32 {
-    let set = PARAMETERS
-        .get()
-        .set(&stores(), &Firmware, &moment(), p, Track(track), value);
-    match set {
-        Ok(()) => OK,
-        Err(status) => status,
-    }
+    code(
+        PARAMETERS
+            .get()
+            .set(&stores(), &Firmware, &moment(), p, Track(track), value),
+    )
 }

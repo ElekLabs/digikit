@@ -76,12 +76,20 @@ pub struct TrackLimits {
 
 impl TrackLimits {
     /// The limits of the device `id`; `None`, which refuses every track, for a device the files do not list.
-    pub fn of(device: u32) -> Option<TrackLimits> {
-        TRACK_LIMITS.iter().copied().find(|l| l.device == device)
+    pub fn of(device: u32) -> Option<&'static TrackLimits> {
+        // a loop, not an iterator: the search over a few rows costs the image a tenth of it
+        let mut i = 0;
+        while i < TRACK_LIMITS.len() {
+            if TRACK_LIMITS[i].device == device {
+                return Some(&TRACK_LIMITS[i]);
+            }
+            i += 1;
+        }
+        None
     }
 }
 
-const TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
+static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
     let mut all = [TrackLimits {
         device: 0,
         sound_tracks: 0,

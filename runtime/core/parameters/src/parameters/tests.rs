@@ -140,7 +140,10 @@ fn every_call_is_refused_off_the_ui_task() {
     let firmware = FakeFirmware::default();
     assert_eq!(parameters.find(&stores, &off, b"a", b"b"), Err(E_CONTEXT));
     assert_eq!(parameters.next(&stores, &off, START), Err(E_CONTEXT));
-    assert_eq!(parameters.info(&stores, &off, KNOB).err(), Some(E_CONTEXT));
+    let mut info = ParameterInfo::EMPTY;
+    let told = parameters.info(&stores, &off, KNOB, &mut info);
+    assert_eq!(told, Err(E_CONTEXT));
+    assert_eq!(info, ParameterInfo::EMPTY);
     let got = parameters.get(&stores, &firmware, &off, KNOB, Track(0));
     assert_eq!(got, Err(E_CONTEXT));
     assert_eq!(firmware.calls(), []);

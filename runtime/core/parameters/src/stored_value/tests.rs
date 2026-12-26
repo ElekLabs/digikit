@@ -1,12 +1,16 @@
 use super::fake::{Call, FakeFirmware};
 use super::*;
 use crate::write_gate::{Moment, WriteGate};
-use dkrt_abi::parameter::{TrackLimits, SCOPE_TRACK};
+use dkrt_abi::parameter::{ParameterInfo, TrackLimits, SCOPE_TRACK};
 use dkrt_abi::profiles;
 
 fn admitted(track: u32) -> AdmittedTrack {
     let moment = Moment::new(true, TrackLimits::of(profiles::DT2.id), || false);
-    WriteGate::track(&moment, SCOPE_TRACK, Track(track)).unwrap()
+    let info = ParameterInfo {
+        scope: SCOPE_TRACK,
+        ..ParameterInfo::EMPTY
+    };
+    WriteGate::judge(&moment, &info, Track(track), false).unwrap()
 }
 
 #[test]

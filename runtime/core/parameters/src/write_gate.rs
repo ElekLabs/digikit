@@ -9,14 +9,14 @@ use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_HELD, E_RANGE};
 /// The facts of one call.
 pub struct Moment<H: Fn() -> bool> {
     ui_task: bool,
-    tracks: Option<TrackLimits>,
+    tracks: Option<&'static TrackLimits>,
     held: H,
 }
 
 impl<H: Fn() -> bool> Moment<H> {
     /// `ui_task`: the call runs in the UI task. `tracks`: the device's (`TrackLimits::of`). `held`: is a mode key held? Asked only for a write that passed every other
     /// rule, so that a refused track asks the firmware nothing.
-    pub fn new(ui_task: bool, tracks: Option<TrackLimits>, held: H) -> Self {
+    pub fn new(ui_task: bool, tracks: Option<&'static TrackLimits>, held: H) -> Self {
         Moment {
             ui_task,
             tracks,
@@ -50,7 +50,7 @@ impl WriteGate {
 
     /// The track for a parameter of `scope`, for a read or a write. A parameter per track takes a track with a sound of ours. A parameter of the kit takes any such
     /// track or the FX track from the caller, and the firmware is given the FX track; a device without one refuses it.
-    pub fn track<H: Fn() -> bool>(
+    fn track<H: Fn() -> bool>(
         moment: &Moment<H>,
         scope: u8,
         track: Track,
@@ -68,15 +68,16 @@ impl WriteGate {
         }
     }
 
-    /// May the parameter of `info` be written on `track` now?
+    /// May the parameter of `info` be read, or with `write` be written, on `track` now? The one decision of a call on a value.
     pub fn judge<H: Fn() -> bool>(
         moment: &Moment<H>,
         info: &ParameterInfo,
         track: Track,
+        write: bool,
     ) -> Result<AdmittedTrack, Status> {
         Self::caller(moment)?;
         let admitted = Self::track(moment, info.scope, track)?;
-        if (moment.held)() {
+        if write && (moment.held)() {
             return Err(E_HELD);
         }
         Ok(admitted)

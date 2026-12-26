@@ -5,7 +5,7 @@ use crate::service_run::ServiceRun;
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::parameter::{RowCode, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
+use dkrt_abi::parameter::{ParameterInfo, RowCode, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
 use dkrt_abi::service::ServiceTable;
 use dkrt_parameters::{Moment, ParameterFirmware, Parameters, Stores};
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE, OK};
@@ -77,7 +77,7 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
         loaded
     }
 
-    fn limits(&self) -> TrackLimits {
+    fn limits(&self) -> &'static TrackLimits {
         TrackLimits::of(self.run.f.device).expect("the device has track limits")
     }
 
@@ -232,10 +232,10 @@ pub fn the_range_limits_a_set<R: Recipe>(run: &ServiceRun) {
         s.declare_ranges();
         let moment = s.moment(true, false);
         for p in &run.parameters {
-            let info =
-                s.l.core
-                    .within(|| s.parameters.info(&s.stores, &moment, p.id))
-                    .unwrap_or_else(|e| panic!("{}: {:?} has no info: {e}", run.f.name, p.id));
+            let mut info = ParameterInfo::EMPTY;
+            s.l.core
+                .within(|| s.parameters.info(&s.stores, &moment, p.id, &mut info))
+                .unwrap_or_else(|e| panic!("{}: {:?} has no info: {e}", run.f.name, p.id));
             assert_eq!(
                 (info.min, info.max),
                 (p.min, p.max),

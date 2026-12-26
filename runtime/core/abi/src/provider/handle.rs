@@ -535,6 +535,7 @@ impl ProviderHandle {
     ///
     /// # Safety
     /// The handle's tables and instance are those of a loaded service.
+    #[inline]
     pub unsafe fn parameter_id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
         let Some(t) = self.parameters.as_ref() else {
             return Ok(None);
@@ -546,15 +547,15 @@ impl ProviderHandle {
             status => Err(status),
         }
     }
-    /// `ParameterStore::info`.
+    /// `ParameterStore::info`, written straight to `out`, which a refusal leaves as it was.
     ///
     /// # Safety
     /// The handle's tables and instance are those of a loaded service.
-    pub unsafe fn parameter_info(&self, row: Row) -> Result<ParameterInfo, Status> {
+    #[inline]
+    pub unsafe fn parameter_info(&self, row: Row, out: &mut ParameterInfo) -> Result<(), Status> {
         let t = self.parameters.as_ref().ok_or(E_MISSING)?;
-        let mut info = ParameterInfo::EMPTY;
-        match (t.info)(self.instance, row.0, &mut info) {
-            OK => Ok(info),
+        match (t.info)(self.instance, row.0, out) {
+            OK => Ok(()),
             status => Err(status),
         }
     }
@@ -562,6 +563,7 @@ impl ProviderHandle {
     ///
     /// # Safety
     /// The handle's tables and instance are those of a loaded service. `core` is the core its functions take.
+    #[inline]
     pub unsafe fn parameter_row_code(
         &self,
         core: *const c_void,

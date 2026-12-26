@@ -14,7 +14,7 @@ fn admitted(device: u32, scope: u8) -> Vec<(u32, u32)> {
     (0..64)
         .chain([0x8000_0000, u32::MAX])
         .filter_map(|t| {
-            WriteGate::judge(&moment, &info(scope), Track(t))
+            WriteGate::judge(&moment, &info(scope), Track(t), true)
                 .ok()
                 .map(|a| (t, a.track().0))
         })
@@ -73,6 +73,7 @@ fn each_rule_gives_its_own_answer_and_the_first_broken_one_wins() {
             &Moment::new(ui_task, limits, move || held),
             &info(scope),
             Track(track),
+            true,
         )
         .map(|a| a.track().0)
     };
@@ -90,9 +91,9 @@ fn the_keys_are_asked_only_for_a_write_that_passed_the_other_rules() {
         asked.set(asked.get() + 1);
         false
     });
-    assert!(WriteGate::judge(&moment, &info(SCOPE_TRACK), Track(8)).is_err());
-    assert!(WriteGate::judge(&moment, &info(SCOPE_KIT), Track(0)).is_err());
+    assert!(WriteGate::judge(&moment, &info(SCOPE_TRACK), Track(8), true).is_err());
+    assert!(WriteGate::judge(&moment, &info(SCOPE_KIT), Track(0), true).is_err());
     assert_eq!(asked.get(), 0);
-    assert!(WriteGate::judge(&moment, &info(SCOPE_TRACK), Track(0)).is_ok());
+    assert!(WriteGate::judge(&moment, &info(SCOPE_TRACK), Track(0), true).is_ok());
     assert_eq!(asked.get(), 1);
 }
