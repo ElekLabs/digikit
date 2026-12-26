@@ -49,6 +49,8 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 `stories:check` prints one line per story and device (`pass`, `fail`, `missing`, `clipped`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
 `<story>.diff.png` (a lit pixel is a difference) next to a failing one, and `out/stories/manifest.json` (the list the preview reads). `out/` is ignored.
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
+
+A screen story declared with `DK_STORY_BOXES` is one that a device test compares with its screen. `stories:update` writes the box of each text it draws beside the golden (`<story>.boxes.json`, `[x, y, width, height]` each) and `stories:check` fails one that is out of date (`boxes`). The test reads both (`tests/regression/runtime/golden-screen.ts`).
 `stories:check` is the `test-host` target of `@digi/dkstories`, so `mise run test:changed` and the gate run it when a story, an SDK header, the
 renderer, the design root or the machines canvas changes.
 

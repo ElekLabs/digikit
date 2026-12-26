@@ -24,7 +24,9 @@ typedef enum dk_story_canvas {
     DK_STORY_SCREEN = 1, /**< the whole screen of the device */
     /** Or'ed to either: the story cuts a text on purpose (a long name or label); `DK_STORY_PAGE | DK_STORY_CUTS_TEXT`. A story without it fails stories:check when a component or a box
         leaves characters out of a text. */
-    DK_STORY_CUTS_TEXT = 2
+    DK_STORY_CUTS_TEXT = 2,
+    /** Or'ed to a screen story that a device test compares with its screen: the runner writes the box of each text beside the golden (`<name>.boxes.json`, host/boxes.c). */
+    DK_STORY_BOXES = 4
 } dk_story_canvas;
 
 typedef struct dk_story {
