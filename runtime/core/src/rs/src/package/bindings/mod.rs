@@ -5,7 +5,7 @@
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
 //! - `load_order`: `LoadOrder`, the records of the live modules, the first loaded first: who keeps keys that clash.
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
-//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `unplaced`: a staged file's relocations, for the reader of `module-tables`.
+//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes.
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
 //! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
@@ -19,7 +19,6 @@ mod module_bindings;
 mod reason;
 mod source;
 mod totals;
-mod unplaced;
 
 pub(crate) use binding_list::BindingList;
 pub(crate) use directory::Directory;

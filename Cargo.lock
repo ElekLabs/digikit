@@ -3319,6 +3319,8 @@ dependencies = [
 name = "module-tables"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 

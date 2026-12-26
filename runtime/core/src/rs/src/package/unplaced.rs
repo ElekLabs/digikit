@@ -1,4 +1,5 @@
-//! `Unplaced`: the relocations a staged file still has to apply, as `module-tables` reads them.
+//! `Unplaced`: the relocations a staged file still has to apply, as `module-tables` reads them. A placed module has none left (`NONE`), so the directory and the declarations
+//! share one reader for both.
 
 use dkrt_abi::image::BaseRelocations;
 use module_tables::Relocations;
@@ -7,7 +8,7 @@ use module_tables::Relocations;
 pub(crate) struct Unplaced(BaseRelocations);
 
 impl Unplaced {
-    pub(super) fn new(relocations: BaseRelocations) -> Unplaced {
+    pub(crate) fn new(relocations: BaseRelocations) -> Unplaced {
         Unplaced(relocations)
     }
 }

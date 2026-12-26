@@ -282,11 +282,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// refused with this status, and the reason is logged (`bindings::admit`).
     unsafe fn admit_bindings(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
         let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
-        let at = u32::from(self.sel_of(rec));
-        // the module's header table is kept under its selection index; a module with none has no exports
-        let n = self
-            .header_items(at, dkheader::tag::EXPORTS, &mut exports)
-            .unwrap_or(0);
+        let exports = self.module_exports(rec, &mut exports);
         let module = records::module(rec);
         let name =
             core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
@@ -298,9 +294,38 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             core::ptr::NonNull::new_unchecked(place.mem),
             place.base,
             place.image_size + place.bss,
-            &exports[..n * 8],
+            exports,
         )
         .map_err(|refusal| refusal.status())
+    }
+
+    /// Read and check the declaration tables of the module in `rec` (`declarations::admit`): the services are given its entries from here until `fail` or `release_record`
+    /// withdraws it.
+    unsafe fn admit_declarations(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
+        let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
+        let exports = self.module_exports(rec, &mut exports);
+        // the image stays in its block until the record is released, after `fail` or `release_record` withdrew it
+        crate::package::declarations::admit(
+            &crate::package::core_api::REAL_CORE,
+            rec,
+            core::ptr::NonNull::new_unchecked(place.mem),
+            place.base,
+            place.image_size + place.bss,
+            exports,
+        )
+    }
+
+    /// The `EXPORTS` items of the header table of module record `rec`, copied into `out`: the table is kept under the selection index; a module with none has no exports.
+    unsafe fn module_exports<'a>(
+        &self,
+        rec: usize,
+        out: &'a mut [u8; dkheader::table::BOOT_TABLE_MAX],
+    ) -> &'a [u8] {
+        let at = u32::from(self.sel_of(rec));
+        let n = self
+            .header_items(at, dkheader::tag::EXPORTS, out)
+            .unwrap_or(0);
+        &out[..n * 8]
     }
 
     /// The first part of `complete`: the role's place step, `init` with the builder calls collected, then the commit. A failure undoes what was done (`fail`) and is the result.
@@ -319,9 +344,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if r != OK {
             return self.fail(rec, r);
         }
-        // a module's tables of actions and bindings are read before its code runs: a damaged table, or one the shortcuts have no room for, refuses this module and nothing else
+        // a module's tables (actions, bindings, its declaration) are read before its code runs: a damaged table, or one the shortcuts have no room for, refuses this module and nothing else
         if rec < PROVIDER_BASE {
             if let Err(status) = self.admit_bindings(rec, &place) {
+                return self.fail(rec, status);
+            }
+            if let Err(status) = self.admit_declarations(rec, &place) {
                 return self.fail(rec, status);
             }
         }
@@ -425,6 +453,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             crate::package::resident::intro::discard(rec);
             crate::package::module_ui::withdraw(rec);
             crate::package::bindings::withdraw(rec);
+            crate::package::declarations::withdraw(rec);
         }
         let held = !retire_jobs(rec);
         let m: &Module = records::module(rec);

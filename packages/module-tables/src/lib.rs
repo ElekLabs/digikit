@@ -12,6 +12,8 @@
 //! What a module declares (the layouts of `[limits.module_declaration]`, `dkrt_sdk::declaration`):
 //!
 //! - `declaration`: [`Declaration`], its four tables. `identity`, `machine_def`, `effect_def`, `parameter_def`, `page_def`: one entry of each.
+//! - `module_declaration` (feature `entries`): [`ModuleDeclaration`], the tables of a placed or staged module decoded into the entries of `dkrt_abi::declared`, with only the checks that protect the
+//!   device; [`Refusal`] and [`Reason`], what it refuses.
 //! - `check`: [`check`], the one judgement of a whole declaration. `problem`: [`Problem`], what it refuses.
 //! - `id_list`: [`id_change`], the ids a module committed against the ids it declares.
 
@@ -27,10 +29,14 @@ mod identity;
 mod loaded_module;
 mod machine_def;
 mod memory;
+#[cfg(feature = "entries")]
+mod module_declaration;
 mod packed_image;
 mod page_def;
 mod parameter_def;
 mod problem;
+#[cfg(feature = "entries")]
+mod refusal;
 mod relocations;
 mod table;
 mod table_fault;
@@ -45,10 +51,14 @@ pub use identity::Identity;
 pub use loaded_module::LoadedModule;
 pub use machine_def::MachineDef;
 pub use memory::Memory;
+#[cfg(feature = "entries")]
+pub use module_declaration::ModuleDeclaration;
 pub use packed_image::PackedImage;
 pub use page_def::{Bind, PageDef};
 pub use parameter_def::ParameterDef;
 pub use problem::{Problem, Rule, TableKind};
+#[cfg(feature = "entries")]
+pub use refusal::{Reason, Refusal};
 pub use relocations::Relocations;
 pub use table::Table;
 pub use table_fault::TableFault;

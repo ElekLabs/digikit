@@ -90,6 +90,7 @@
         "test/lfo-shape-b:pack",
         "test/shortcut-demo:pack",
         "test/action-tables:pack",
+        "test/declared-tables:pack",
         "test/svc-test-user:pack",
         "test/svc-test:pack",
         "test/syspkg:pack",
