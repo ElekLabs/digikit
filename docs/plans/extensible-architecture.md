@@ -419,6 +419,16 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 - Six or more arguments means a missing type.
 - A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
 
+**Ending work in progress** (Em, 2026-12-27). Every service with work that goes on after a call (a sample load, a save) can end it, in the same three steps:
+
+| Step | Question or order | `samples` | `project` |
+| --- | --- | --- | --- |
+| a module leaves | `detach`: end what runs for this module | cancels its loads | nothing: a save belongs to the project |
+| may it go now? | the service answers for itself | yes, `detach` cancels | not while it saves |
+| the service itself leaves | `can_stop`: is anything still running? | waits for the cancelled load | stays |
+
+Cancel or finish is the service's choice, since a load can be thrown away and a save cannot. A service without such work writes nothing. To add to the standard suite: after `detach` nothing of the service writes for that module any more, and the service stops being busy after a limited number of ticks. That test would have found the fault of 2026-12-27, where `samples` could be freed under a running load.
+
 ### 4.7 Device differences
 
 - What a device is, such as its tracks and limits, is data in `devices/*.toml`, read through the generated `DeviceProfile`. An address is data in `ports/`.
