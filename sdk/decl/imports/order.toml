@@ -261,4 +261,6 @@ order = [
     "dk_shortcuts_capture",
     "dk_shortcuts_capture_result",
     "dk_shortcuts_capture_cancel",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
 ]

@@ -794,6 +794,28 @@ returns = "the rows the box holds, or 0 when nothing was drawn"
 kind = "helper"
 
 [[import]]
+name = "dk_focus_list_shown"
+service = "runtime"
+since = "0.21.3"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tells a list how many rows your own draw shows in its box. The list keeps the cursor in these rows, and FUNC with UP or DOWN moves by this number. Use it only when your view draws the rows itself: `dk_focus_list_draw` does this for you. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows the box holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_top"
+service = "runtime"
+since = "0.21.3"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "Gives the first row that a list shows. Use it only when your view draws the rows itself: draw from this row, after `dk_focus_list_shown`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned" }
+returns = "the row, or 0 for a refused call"
+kind = "helper"
+
+[[import]]
 name = "dk_scrollbar_draw"
 service = "runtime"
 since = "0.20.4"
