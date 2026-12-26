@@ -36,6 +36,7 @@ pub use gen_sdk::api;
 pub use gen_sdk::focus;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+pub use gen_sdk::declaration;
 pub use gen_sdk::input;
 pub use gen_sdk::keys;
 pub use gen_sdk::knob_box;

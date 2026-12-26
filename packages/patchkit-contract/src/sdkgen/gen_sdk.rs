@@ -75,6 +75,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             sample_pool(sdk),
         ),
         file(
+            SHARED,
+            "declaration",
+            "The declaration tables a content module exports (`[limits.module_declaration]`): the layout of each entry, the text lengths and the flags.",
+            declaration(sdk),
+        ),
+        file(
             "shortcuts",
             "shortcuts",
             "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_binding_def`, the limits of one module, the action kinds and the binding sources.",
@@ -100,6 +106,7 @@ fn barrel() -> String {
     let mut s = format!("// {HEADER}\n\n");
     for (vis, name, surface, file) in [
         ("pub ", "api", SHARED, "api"),
+        ("pub ", "declaration", SHARED, "declaration"),
         ("pub ", "focus", "ui", "focus"),
         ("pub ", "keys", SHARED, "keys"),
         ("pub ", "knob_box", "ui", "knob_box"),
@@ -314,18 +321,29 @@ fn load(sdk: &Sdk) -> String {
     s
 }
 
+/// The declaration tables' layout (`[limits.module_declaration]`): every value as a `u32`.
+fn declaration(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (n, v) in &sdk.limits.module_declaration {
+        let _ = writeln!(s, "pub const {}: u32 = {v};", n.to_uppercase());
+    }
+    // the values a declaration's fields take (`[page] consts`: DK_ROW_*, DK_ROLE_*, the displays, DK_ROUTE_*), without the DK_
+    for c in &sdk.page.consts {
+        let name = c.name.strip_prefix("DK_").unwrap_or(&c.name);
+        let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
+    }
+    s
+}
+
 /// The shortcut tables' layout and limits (`[limits.module_shortcuts]`): `u32` byte offsets and counts, the label size and the action kinds.
 fn shortcuts(sdk: &Sdk) -> String {
     let m = &sdk.limits.module_shortcuts;
     let mut s = String::new();
-    for (n, v) in shortcut_limits(sdk)
-        .into_iter()
-        .filter(|(n, _)| {
-            *n != "ACTION_LABEL_BYTES"
-                && !n.starts_with("ACTION_KIND_")
-                && !n.starts_with("BINDING_SOURCE_")
-        })
-    {
+    for (n, v) in shortcut_limits(sdk).into_iter().filter(|(n, _)| {
+        *n != "ACTION_LABEL_BYTES"
+            && !n.starts_with("ACTION_KIND_")
+            && !n.starts_with("BINDING_SOURCE_")
+    }) {
         let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
     let _ = writeln!(

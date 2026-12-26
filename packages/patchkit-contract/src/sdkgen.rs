@@ -498,6 +498,8 @@ struct LimitsSection {
     max: LimitsMax,
     format: FormatLimits,
     module_shortcuts: ShortcutLimits,
+    /// `[limits.module_declaration]`: the layout of the declaration tables, by name (`dkrt_sdk::declaration`).
+    module_declaration: BTreeMap<String, u32>,
 }
 /// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/shared/limits.h>`).
 #[derive(Deserialize)]
@@ -1431,8 +1433,8 @@ struct Kind {
 fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile]) -> Result<Sdk> {
     for f in services {
         if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
-            d.version = parse_runtime(&f.version)
-                .map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+            d.version =
+                parse_runtime(&f.version).map_err(|e| err!("{}: [module] version: {e}", f.path))?;
         }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
@@ -1978,8 +1980,9 @@ fn c_consts(
     prefix: &str,
     structs: [(&str, &[String]); 2],
 ) -> String {
-    let mut s =
-        format!("/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n");
+    let mut s = format!(
+        "/**\n * @file {file}\n *\n * {purpose} */\n/* {HEADER} */\n#ifndef {guard}\n#define {guard}\n\n"
+    );
     let in_enum = |n: &str| enums.iter().any(|(_, f)| f(n));
     for c in consts.iter().filter(|c| !in_enum(&c.name)) {
         if let Some(d) = &c.doc {
@@ -2025,7 +2028,9 @@ fn c_consts(
 
 /// `sdk/include/dk/shared/limits.h`: the format limits as C `#define`s, `DK_` plus the generated name (`DK_ARENA_HDR`).
 fn limits_h(sdk: &Sdk) -> String {
-    let mut s = format!("/**\n * @file dk/shared/limits.h\n *\n * These are the limits and constants of the module file format. */\n/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n");
+    let mut s = format!(
+        "/**\n * @file dk/shared/limits.h\n *\n * These are the limits and constants of the module file format. */\n/* {HEADER} */\n#ifndef DK_GEN_LIMITS_H\n#define DK_GEN_LIMITS_H\n\n"
+    );
     for (n, v) in format_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
@@ -2040,6 +2045,9 @@ fn limits_h(sdk: &Sdk) -> String {
     }
     for (n, v) in shortcut_limits(sdk) {
         let _ = writeln!(s, "#define DK_{n} {v}");
+    }
+    for (n, v) in &sdk.limits.module_declaration {
+        let _ = writeln!(s, "#define DK_{} {v}", n.to_uppercase());
     }
     s.push_str("\n#endif /* DK_GEN_LIMITS_H */\n");
     s
@@ -2120,18 +2128,16 @@ fn status_name(sdk: &Sdk, protocol: bool, n: &str) -> String {
 /// (`devgen.rs`), and an enumerator of the same name would be replaced by the macro of the module that includes both; the offsets, limits and `.inc` numbers are
 /// read by the assembler or are unsigned (`0x..u`), which an enum (`int`) would change.
 fn status_h(sdk: &Sdk) -> String {
-    let mut s = format!("/**\n * @file dk/core/status.h\n *\n * The status codes are the results of loading, of module calls and of uploads. */\n/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n");
+    let mut s = format!(
+        "/**\n * @file dk/core/status.h\n *\n * The status codes are the results of loading, of module calls and of uploads. */\n/* {HEADER} */\n#ifndef DK_CORE_STATUS_H\n#define DK_CORE_STATUS_H\n"
+    );
     for (title, protocol, table) in [
         (
             "Results of loading and of module calls",
             false,
             &sdk.load.status,
         ),
-        (
-            "Replies of the upload commands",
-            true,
-            &sdk.protocol.status,
-        ),
+        ("Replies of the upload commands", true, &sdk.protocol.status),
     ] {
         let _ = writeln!(s, "\n/** {title}. */\nenum {{");
         for (n, st) in by_code(table) {
@@ -2182,7 +2188,9 @@ fn sample_checked(sdk: &Sdk) -> Result<&SampleToml> {
 /// `sdk/include/dk/sample/gen/sample.h`: the sample pool numbers as C `#define`s.
 fn sample_h(sdk: &Sdk) -> Result<String> {
     let m = sample_checked(sdk)?;
-    let mut s = format!("/**\n * @file dk/sample/gen/sample.h\n *\n * These constants are the sizes and the layout of the sample pool. */\n/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n");
+    let mut s = format!(
+        "/**\n * @file dk/sample/gen/sample.h\n *\n * These constants are the sizes and the layout of the sample pool. */\n/* {HEADER} */\n#ifndef DK_GEN_SAMPLE_H\n#define DK_GEN_SAMPLE_H\n\n"
+    );
     let _ = writeln!(s, "#define DK_SAMPLE_PEAK_BINS {}u", m.peak_bins);
     let _ = writeln!(s, "#define DK_SAMPLE_WINDOW_MAX {}u", m.window_max);
     let _ = writeln!(s, "#define DK_SAMPLE_POOL_ENTRIES {}u", m.pool_entries);
@@ -2977,7 +2985,11 @@ fn machine_h(sdk: &Sdk) -> Result<String> {
         "The machine contract, version DK_MACHINE_V1, is the data and the entry points of a machine.",
         "dk/machines/gen/machine_consts.h",
         [
-            ("dk_voice_in", "The input of one call of a machine.", &v.input),
+            (
+                "dk_voice_in",
+                "The input of one call of a machine.",
+                &v.input,
+            ),
             (
                 "dk_machine_desc",
                 "one per module in read-only data, found by the manifest's symbol",
@@ -3281,9 +3293,21 @@ fn focus_consts_h(sdk: &Sdk) -> String {
         );
     }
     for (doc, tag, consts) in [
-        ("The limits and special values of the focus.", None, &f.consts),
-        ("The kind of a component, and so of the action that it reports.", Some("dk_component_kind"), &f.kinds),
-        ("The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.", Some("dk_focus_action"), &f.actions),
+        (
+            "The limits and special values of the focus.",
+            None,
+            &f.consts,
+        ),
+        (
+            "The kind of a component, and so of the action that it reports.",
+            Some("dk_component_kind"),
+            &f.kinds,
+        ),
+        (
+            "The action that a component reports, in `dk_route.action`. The values are in `arg0` and `arg1`.",
+            Some("dk_focus_action"),
+            &f.actions,
+        ),
     ] {
         let open = tag.map_or("enum".to_string(), |t| format!("typedef enum {t}"));
         let _ = writeln!(s, "\n{}\n{open} {{", c_doc("", doc));

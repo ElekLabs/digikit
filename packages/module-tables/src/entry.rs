@@ -41,6 +41,14 @@ impl Entry {
         memory.word(self.at + field)
     }
 
+    /// The word at `field` as a number (no pointer); 0 when the entry has no such field.
+    pub fn plain<M: Memory>(&self, memory: &M, field: u32) -> Result<u32, Fault> {
+        if !self.has(field) {
+            return Ok(0);
+        }
+        memory.plain(self.at + field)
+    }
+
     /// The pointer at `field`; `None` when it is null or the entry has no such field.
     pub fn pointer<M: Memory>(&self, memory: &M, field: u32) -> Result<Option<u32>, Fault> {
         if !self.has(field) {
