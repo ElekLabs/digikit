@@ -3,7 +3,7 @@ use super::dyn_first;
 use super::probe::{reg, tagged};
 use core::ptr::addr_of;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::profiles::DN2;
+use dkrt_abi::profiles::{DN2, ST};
 use dkrt_sdk::limits;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::FakeCore;
@@ -20,6 +20,7 @@ pub const GAP_PAGE_REP: u32 = 0x50_0010;
 
 pub fn image(core: &mut FakeCore) {
     let dn2 = core.device == DN2.id;
+    let st = core.device == ST.id;
     let mut t = vec![0u32; w::WORDS];
     t[w::DEVICE] = core.device;
     t[w::M_ROWS] = 0x30_0000;
@@ -90,9 +91,15 @@ pub fn image(core: &mut FakeCore) {
     t[w::P_TUNE] = if dn2 { 0 } else { 0xca };
     t[w::P_LEVEL_CODE] = if dn2 { 0 } else { 0xd1 };
     t[w::P_LEVEL_KNOB] = if dn2 { 0 } else { 7 };
-    t[w::P_NSLOTS] = if dn2 { 8 } else { 6 };
+    t[w::P_NSLOTS] = match (dn2, st) {
+        (true, _) => 8,
+        (_, true) => 7,
+        _ => 6,
+    };
     let slots: [u32; 8] = if dn2 {
         [1, 2, 4, 5, 6, 0, 3, 7]
+    } else if st {
+        [1, 2, 3, 4, 5, 6, 7, 0]
     } else {
         [1, 2, 4, 5, 6, 7, 0, 0]
     };

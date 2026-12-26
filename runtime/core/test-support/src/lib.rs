@@ -8,6 +8,7 @@ pub mod address_map;
 pub mod canvas_driver;
 pub mod contract;
 mod declared_fake;
+pub mod declared_modules;
 pub use declared_fake::DeclaredFake;
 use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 mod driver;

@@ -61,7 +61,7 @@ native_page/     the native callback pages: `PageTable`, the frame, the clipped 
 ```
 
 Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `contract.rs` (the shared service suite), the cases of one part
-(`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `state.rs` (the owner), `file.rs`
+(`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `packed_machines.rs` (the contract of every module with a machine table, over its packed file; it reads `dist/`), `state.rs` (the owner), `file.rs`
 (the file's code over the cell), `records.rs`, `build.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
 `roundtrip`, `rows` and `voice`.
 

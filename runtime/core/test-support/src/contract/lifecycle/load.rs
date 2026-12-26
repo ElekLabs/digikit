@@ -117,6 +117,8 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 };
                 self.driver.dsp_claim(core, &mut c);
             }
+            // the core gives the tables of the module that loads now: none until its `init` puts them there
+            core.declared.borrow_mut().remove(&owner);
             core.running.set(owner);
             core.source.set(owner);
             // the loader's scratch for the services' builder calls: placed before `init`, freed after the commit (at the end of this load)
@@ -215,6 +217,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
+        core.declared.borrow_mut().remove(&(rec as u8 + 1));
         self.used.set({
             let mut m = self.used.get();
             m.remove(rec);

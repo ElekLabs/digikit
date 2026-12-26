@@ -1,0 +1,57 @@
+[module]
+id = "test/machine-minimal"
+version = "0.1.0"
+name = "MINIMAL"
+category = "test"
+type = "machine"
+author = "digikit"
+status = "experimental"
+summary = "Probe machine of the machine contract: one page with a parameter on every knob position of the device, and a voice that is silent. Only for tests."
+dynamic = true
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The machine is declared by tables (src/module.c), with a parameter for each of the 6 knob positions that every device has: a module has one list of ids for all devices.
+[[machine]]
+id = "minimal"
+dsp = "mm"
+
+[[object]]
+path = "build/machine-minimal-cf.dko.json"
+sources = ["src/module.c"]
+place = "cf.expansion"
+
+[[object]]
+path = "build/machine-minimal-dsp.dko.json"
+sources = ["src/dsp/minimal.s"]
+place = "dsp.l2"
+requires = { dsp = "sharc" }
+
+[[object]]
+path = "build/machine-minimal-peer.dko.json"
+sources = ["src/voice/peer.c"]
+place = "peer.voice"
+requires = { dsp = "peer" }
+
+[uses.dt2]
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 628
+"machines.voice_cost" = 200
+
+[uses.dn2]
+"machines.param_rows" = 6
+"machines.page_rows" = 1
+"core.arena" = 724
+"machines.voice_cost" = 200
+
+[uses.st]
+"machines.param_rows" = 6
+"machines.page_rows" = 0
+"core.arena" = 624

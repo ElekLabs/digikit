@@ -6,7 +6,7 @@
 // plugins/device-targets.mjs (shape in device-tests.mjs, cache keys in device-test-keys.mjs); the sets both read are in module-index.mjs.
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { records, packDevices, isFixture } from './module-manifests.mjs';
+import { records, packDevices, isFixture, modulesDeclaring } from './module-manifests.mjs';
 import {
   buildObjectsTarget,
   fetchObjectsTarget,
@@ -63,7 +63,11 @@ export const createNodesV2 = [
     const byId = manifestsById(ctx.workspaceRoot, files);
     const { coreManifests, coreBuilds } = coreModules(byId);
     const imageModules = imageModulesOf(ctx.workspaceRoot, byId);
-    const packable = packableModules(byId, projectFiles);
+    const packable = packableModules(
+      byId,
+      projectFiles,
+      ['effect', 'machine'].flatMap((kind) => modulesDeclaring(ctx.workspaceRoot, kind)),
+    );
     const nodes = [...byId.values()].map(({ file: f, manifest: m, objects, doc }) => {
       const root = dirname(f);
       const project = {

@@ -18,6 +18,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
+import { modulesDeclaring } from './module-manifests.mjs';
 import { hasRustTests } from './test-source.mjs';
 import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
 
@@ -506,13 +507,19 @@ export const HERMETIC = {
 export const ARTIFACT_TESTS = {
   coldfire: 'binary(native_kernels)', // out/sections
   periph: 'binary(replay_smoke)', // out/mmio-trace
-  'dkrt-svc-machines': 'test(/::real_host::/)', // dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources
+  // `real_host`: dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources; `packed_machines`: the packed file of every module with a machine table
+  'dkrt-svc-machines': 'test(/::real_host::/) | binary(packed_machines)',
+  'dkrt-svc-fx': 'binary(packed_effects)', // the packed file of every module with an effect table
 };
 
-// The packed module an artifact test reads (the producing project and its file): the test depends on the pack and holds the file as an input, so
-// it runs after the pack and a new pack selects it.
+// The packed modules an artifact test reads (the producing projects and their files): the test depends on the packs and holds the files as inputs, so
+// it runs after them and a new pack selects it.
 const ARTIFACT_PACKS = {
-  'dkrt-svc-machines': { project: 'test/sine', file: 'dist/modules/st/sine.dkm' },
+  'dkrt-svc-machines': (root) => ({
+    projects: [...new Set(['test/sine', ...modulesDeclaring(root, 'machine')])],
+    files: 'dist/modules/*/*.dkm',
+  }),
+  'dkrt-svc-fx': (root) => ({ projects: modulesDeclaring(root, 'effect'), files: 'dist/modules/*/*.dkm' }),
 };
 
 // The core objects a crate's unit tests read (the system package tests link the real runtime and package parts). They are not committed
@@ -779,17 +786,16 @@ export const createNodesV2 = [
         },
       });
       // The artifact tests of a hermetic crate (ARTIFACT_TESTS), uncached.
+      const artifactPacks = (name) => ARTIFACT_PACKS[name]?.(ctx.workspaceRoot);
       const artifactTests = (name) => ({
         executor: 'nx:run-commands',
         cache: false,
-        ...(ARTIFACT_PACKS[name] && { dependsOn: [{ projects: [ARTIFACT_PACKS[name].project], target: 'pack' }] }),
+        ...(artifactPacks(name) && { dependsOn: [{ projects: artifactPacks(name).projects, target: 'pack' }] }),
         inputs: [
           ...inputsOf(name),
           '{workspaceRoot}/tools/nx/rust-env.mjs',
           ...HERMETIC[name],
-          ...(ARTIFACT_PACKS[name]
-            ? [{ dependentTasksOutputFiles: ARTIFACT_PACKS[name].file, transitive: false }]
-            : []),
+          ...(artifactPacks(name) ? [{ dependentTasksOutputFiles: artifactPacks(name).files, transitive: false }] : []),
         ],
         options: {
           command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
