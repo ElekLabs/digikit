@@ -3,7 +3,9 @@
 //! (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tools/nx/cargo.mjs`, `ARTIFACT_TESTS`): it reads `dist/`.
 mod fixture;
 use core::cell::RefCell;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::{DN2, DT2};
+use dkrt_sdk::records::{KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_test_support::contract::{locked, Dsp, Init, Lifecycle, Module};
 use dkrt_test_support::declared_modules::{modules_declaring, DeclaredModule, PackedTables};
 use dkrt_test_support::{DeclaredFake, Provided};
@@ -23,10 +25,23 @@ fn from_file(i: &mut Init) {
     i.core.declared.borrow_mut().insert(owner, declared);
 }
 
-/// The module under the keys of the example effects: one, or four.
+/// The first two of the keys of the example module of four effects.
+fn keys_two() -> KeysCopy {
+    let mut keys = keys_four();
+    let two: Vec<u32> = keys.keys_of(SERVICE_EFFECT, KIND_EFFECT)[..2].to_vec();
+    keys = KeysCopy::empty();
+    for id in two {
+        keys.add_key(SERVICE_EFFECT, KIND_EFFECT, id)
+            .expect("a key");
+    }
+    keys
+}
+
+/// The module under the keys of the example effects: one, two or four.
 fn module_of(effects: usize) -> Module {
     let keys = match effects {
         1 => keys_a,
+        2 => keys_two,
         4 => keys_four,
         n => panic!("a keys table of {n} effects is not written yet"),
     };
