@@ -1,0 +1,58 @@
+//! One value in the firmware: the only code that asks for its object, reads it and writes it.
+use crate::write_gate::AdmittedTrack;
+use dkrt_abi::parameter::{RowCode, Track};
+use dkrt_abi::provider::Status;
+use dkrt_sdk::E_NOT_FOUND;
+
+/// The last three arguments of the firmware's setter (finding 238 section 7.1): record a step lock while live recording, send MIDI out, tell the page. A set writes the
+/// base value only, also during live recording.
+const BASE_VALUE_ONLY: [u32; 3] = [0, 0, 1];
+
+/// The firmware's functions of a parameter value. None of them checks the track.
+pub trait ParameterFirmware {
+    /// The parameter object of `code` on `track` (`cf.param.fn.object_of`); 0 for none.
+    fn object_of(&self, code: RowCode, track: Track) -> usize;
+    /// The object's value of `code` (vtable slot 10).
+    fn value(&self, object: usize, code: RowCode) -> i32;
+    /// The stock setter (`cf.param.fn.set_value`), which limits `raw` to the range of the parameter. `switches` are its last three arguments.
+    fn set_value(&self, object: usize, code: RowCode, raw: i32, track: Track, switches: [u32; 3]);
+}
+
+/// The stored value of one parameter on one track, while its object is at hand.
+pub struct StoredValue<'a, F: ParameterFirmware> {
+    firmware: &'a F,
+    object: usize,
+    code: RowCode,
+    track: Track,
+}
+
+impl<'a, F: ParameterFirmware> StoredValue<'a, F> {
+    /// The value of `code` on a track the gate admitted; `E_NOT_FOUND` when the firmware has no object for it.
+    pub fn at(firmware: &'a F, code: RowCode, admitted: AdmittedTrack) -> Result<Self, Status> {
+        let track = admitted.track();
+        match firmware.object_of(code, track) {
+            0 => Err(E_NOT_FOUND),
+            object => Ok(StoredValue {
+                firmware,
+                object,
+                code,
+                track,
+            }),
+        }
+    }
+
+    /// The raw value (unit * 256): a halfword in the firmware.
+    pub fn read(&self) -> i32 {
+        i32::from(self.firmware.value(self.object, self.code) as i16)
+    }
+
+    pub fn write(&self, raw: i32) {
+        self.firmware
+            .set_value(self.object, self.code, raw, self.track, BASE_VALUE_ONLY);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake;
+#[cfg(test)]
+mod tests;
