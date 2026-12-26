@@ -517,3 +517,68 @@ fn no_case_is_listed_twice() {
 fn unused() {
     let _ = run(Fault::None);
 }
+
+// ---- parameters
+
+const PARAMETER_CASES: [(&str, fn(&ServiceRun), Fault); 6] = [
+    (
+        "read back",
+        what_is_set_is_read_back::<ToyRecipe>,
+        Fault::SharesRowCode,
+    ),
+    (
+        "range",
+        the_range_limits_a_set::<ToyRecipe>,
+        Fault::StatesAWiderRange,
+    ),
+    (
+        "refused",
+        a_refused_set_writes_nothing::<ToyRecipe>,
+        Fault::WritesAndRefuses,
+    ),
+    (
+        "unload",
+        after_unload_the_parameter_is_gone::<ToyRecipe>,
+        Fault::KeepsParameters,
+    ),
+    (
+        "reload",
+        after_a_reload_the_same_id_works::<ToyRecipe>,
+        Fault::IdChangesOnReload,
+    ),
+    (
+        "barred",
+        a_barred_track_is_refused::<ToyRecipe>,
+        Fault::CallsATrackKit,
+    ),
+];
+
+#[test]
+fn a_store_without_a_fault_passes_every_parameter_case() {
+    for (name, case, _) in PARAMETER_CASES {
+        let run = run_shaped(Fault::None, Shape::PARAMETERS);
+        case(&run);
+        assert_eq!(run.skipped(), Vec::<String>::new(), "{name}");
+    }
+}
+
+#[test]
+fn each_parameter_case_sees_its_fault() {
+    for (name, case, fault) in PARAMETER_CASES {
+        let run = run_shaped(fault, Shape::PARAMETERS);
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| case(&run))).is_err(),
+            "{name} did not see {fault:?}"
+        );
+    }
+}
+
+#[test]
+fn a_service_without_the_part_says_that_the_cases_do_not_apply() {
+    let run = run_shaped(Fault::None, Shape::BARE);
+    what_is_set_is_read_back::<ToyRecipe>(&run);
+    assert_eq!(
+        run.skipped(),
+        ["parameters: the row has no ParameterStore part"]
+    );
+}

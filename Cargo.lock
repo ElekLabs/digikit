@@ -1424,6 +1424,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",

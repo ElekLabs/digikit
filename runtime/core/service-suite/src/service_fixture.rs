@@ -3,6 +3,7 @@
 //! device profile (`service_contract!`).
 //!
 //! An exception, such as data that outlives a module on purpose, is a method of its own with a reason in its answer. A service with no exception overrides none.
+use crate::service_declared::Declared;
 use crate::service_hooks::Hooks;
 use dkrt_abi::provider::{Provider, ProviderRow};
 use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows};
@@ -177,6 +178,18 @@ pub trait ServiceFixture: 'static {
     /// Change the state the service carries over a reload, on the old copy: `true` when it did.
     fn change_state(_: &mut Self::Service) -> bool {
         false
+    }
+
+    // ---- parameters
+
+    /// The parameters module `a` declares. A service whose row has the parameter store part says them: the parameter cases hold the store to this.
+    fn parameters() -> Vec<Declared> {
+        Vec::new()
+    }
+
+    /// A track on which module `a` has no parameter (another machine is on it); `None`: every track has them.
+    fn absent_track() -> Option<u32> {
+        None
     }
 
     // ---- hooks
