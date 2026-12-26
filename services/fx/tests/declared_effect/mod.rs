@@ -128,7 +128,7 @@ pub static ALL: Effect = Effect {
     ],
 };
 
-/// The frequency shifter as its module (`digikit/freqshift`) declared it by calls, and its declaration.
+/// The send effect Freq Shifter as its module declared it by calls, and its declaration.
 pub static FSHIFT: Effect = Effect {
     id: "fshift",
     label: "Freq Shifter",
