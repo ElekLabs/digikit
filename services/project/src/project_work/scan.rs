@@ -1,8 +1,10 @@
 //! The scan of the store's `projects/` folder for the files of one slot, and the check of what it found. UI task only.
 use super::is_busy;
+use super::save_fact::SaveFact;
 use crate::bytes_equal::bytes_equal;
 use crate::dkp::{self, Head, Ignore, Image, AREA};
 use crate::env::{Env, ListPoll, ListRow, SlotRecord};
+use crate::open_project::OpenProject;
 use crate::store_name::{self, Path, SLOTS};
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -76,8 +78,10 @@ enum ScanPhase {
 pub struct SlotScan {
     scan_for: ScanFor,
     slot: u32,
-    /// The firmware's record of `slot` when the scan began.
+    /// The firmware's record of `slot` when the scan began (not for a save: its fact has the record).
     record: Option<SlotRecord>,
+    /// A save: its fact, which owns the slot, the record and the clock of its exit.
+    save: Option<SaveFact>,
     phase: ScanPhase,
     /// Rows of the slot's own files.
     rows: [Path; SLOT_FILES_MAX],
@@ -102,6 +106,7 @@ pub struct ScanResult<'a> {
     scan_for: ScanFor,
     slot: u32,
     record: Option<SlotRecord>,
+    save: Option<SaveFact>,
     files: &'a [SlotFile],
     paste_source: Option<Path>,
 }
@@ -116,6 +121,10 @@ impl ScanResult<'_> {
     /// The firmware's record of the slot when the scan began.
     pub fn record(&self) -> Option<SlotRecord> {
         self.record
+    }
+    /// A save: the clock of its exit.
+    pub fn since(&self) -> u32 {
+        self.save.map(|fact| fact.since()).unwrap_or(0)
     }
     /// The files of the slot with their checks.
     pub fn files(&self) -> &[SlotFile] {
@@ -133,6 +142,7 @@ impl SlotScan {
             scan_for: ScanFor::Load,
             slot: 0,
             record: None,
+            save: None,
             phase: ScanPhase::Unstarted,
             rows: [Path::EMPTY; SLOT_FILES_MAX],
             row_count: 0,
@@ -152,6 +162,7 @@ impl SlotScan {
         self.scan_for = scan_for;
         self.slot = slot;
         self.record = None;
+        self.save = None;
         self.phase = ScanPhase::Unstarted;
         self.row_count = 0;
         self.file_count = 0;
@@ -159,6 +170,17 @@ impl SlotScan {
         self.want_len = 0;
         self.paste_source = None;
         self.found = [0; 16];
+    }
+
+    /// Start the scan of a save: the fact owns the slot, the record the slot gets and the clock.
+    pub fn begin_save(&mut self, fact: SaveFact) {
+        self.begin(ScanFor::Save, fact.slot());
+        self.save = Some(fact);
+    }
+
+    /// The fact of the save this scan is for (to put it back when the store refused the scan).
+    pub fn save_fact(&self) -> Option<SaveFact> {
+        self.save
     }
 
     /// Index: the slots whose file the listing saw.
@@ -174,7 +196,7 @@ impl SlotScan {
     }
 
     /// One pass of the scan: start the listing, then take the rows that are ready.
-    pub fn step<E: Env + ?Sized>(&mut self, env: &mut E) -> ScanStep {
+    pub fn step<E: Env + ?Sized>(&mut self, env: &mut E, open: &mut OpenProject) -> ScanStep {
         if let ScanPhase::Unstarted = self.phase {
             // a load and the reads for the Project Manager and the data bit read the store: they wait while a live operation stages
             if (self.scan_for == ScanFor::Load
@@ -184,7 +206,17 @@ impl SlotScan {
             {
                 return ScanStep::Waiting;
             }
-            self.record = env.slot_record(self.slot);
+            // a save has its record from its fact (the live stamp is the stamp the slot gets, finding 236 section 7; the firmware's record of the slot holds the stamp of before the
+            // save until the listing is refreshed, seconds later: a load takes the save's stamp until then, `OpenProject::load_stamp`)
+            self.record = match self.save {
+                Some(fact) => fact.record(),
+                None => env.slot_record(self.slot),
+            };
+            if self.scan_for == ScanFor::Load {
+                if let Some(record) = self.record.as_mut() {
+                    record.stamp = open.load_stamp(self.slot, record.stamp);
+                }
+            }
             if self.scan_for == ScanFor::Paste {
                 // the project that was pasted over this slot: its name is what the other slots' files must share
                 match self.record {
@@ -269,6 +301,7 @@ impl SlotScan {
             scan_for: self.scan_for,
             slot: self.slot,
             record: self.record,
+            save: self.save,
             files: &self.files[..self.file_count],
             paste_source: self.paste_source,
         })

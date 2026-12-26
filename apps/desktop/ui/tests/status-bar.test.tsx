@@ -83,14 +83,16 @@ test('the CF and DSP load open the utilization; a quiet audio path does not warn
   expect(buttons[1].classList.contains('warn')).toBe(false);
 });
 
-test('the Log button is always there, opens the Log and carries the unread error count', () => {
-  const quiet = bar({});
-  expect(quiet.root.querySelector('button.sb .badge')).toBeNull();
+const errorButtons = (root: Element) =>
+  [...root.querySelectorAll('button')].filter((b) => /error|^Log/.test(text(b) ?? ''));
+
+test('unread errors make a button that opens the Log; without them there is none', () => {
+  expect(errorButtons(bar({}).root)).toHaveLength(0);
+  expect(errorButtons(bar({ unreadErrors: 1 }).root).map(text)).toEqual(['1 error']);
   const { root, onShowLog } = bar({ unreadErrors: 2 });
-  const log = root.querySelector<HTMLButtonElement>('button.sb')!;
-  expect(text(log)).toBe('Log 2!');
-  expect(log.querySelector('.badge')!.getAttribute('aria-label')).toBe('2 new errors');
-  log.click();
+  const [button] = errorButtons(root);
+  expect(text(button)).toBe('2 errors');
+  button.click();
   expect(onShowLog).toHaveBeenCalledOnce();
 });
 

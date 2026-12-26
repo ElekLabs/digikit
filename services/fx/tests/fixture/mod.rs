@@ -9,7 +9,7 @@ use dkrt_service_suite::{
     ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_fx::fx::Fx;
-use dkrt_test_support::contract::{Fixture, Late, ParkedKnobs, Rows};
+use dkrt_test_support::contract::{Fixture, Late, Rows};
 
 pub mod device_image;
 pub mod modules;
@@ -24,16 +24,14 @@ dkrt_service_suite::service_file!();
 pub struct FxFixture;
 
 /// The hooks are assembler (`dks/src/hooks.rs`): the host runs no m68k.
-const HOOKS: [&str; 9] = [
+const HOOKS: [&str; 7] = [
     "cf.page.hook.page_desc",
     "cf.page.hook.tab_label_test",
     "cf.page.hook.filter_graph_test",
-    "cf.page.hook.fx_view_list.load",
     "cf.page.hook.fx_array.load",
-    "cf.page.hook.fx_array.save",
     "cf.page.hook.fx_array.init_exit",
-    "cf.page.hook.fx_key_list.load",
     "cf.page.hook.sound_load_exit",
+    "cf.page.hook.master_page_draw.default",
 ];
 
 impl ServiceFixture for FxFixture {
@@ -58,12 +56,16 @@ impl ServiceFixture for FxFixture {
         image(core)
     }
 
-    /// Each word is a free value of the service:
-    /// - the name and title words of a page row (offsets 0 and 4) point to the service's empty string, so no word of the row points to the effect that left;
-    /// - the entries of the page list buffer at or past the count in the count cell: the buffer is not cleared, the count says how many entries are in it.
+    /// The name and title words of a page row (offsets 0 and 4) point to the service's empty string, so no word of the row points to the effect that left.
     fn kept(core: &FakeCore, addr: u32, value: u32) -> Option<&'static str> {
         kept(core, addr, value).then_some(
-            "a page row's strings point to the empty string, and the list buffer past its count is not cleared",
+            "a page row's strings point to the empty string, and the kit hooks keep the id and defaults of a parked row",
+        )
+    }
+
+    fn parked(core: &FakeCore, addr: u32, value: u32) -> Option<&'static str> {
+        device_image::parked(core, addr, value).then_some(
+            "the kit hooks keep the id and defaults of a row that has no placed effect now",
         )
     }
 
@@ -121,10 +123,6 @@ impl ServiceFixture for FxFixture {
         true
     }
 
-    fn parked_knobs() -> Option<ParkedKnobs> {
-        Some(parked_knobs())
-    }
-
     /// The row's unload vacates its knob rows through the loader.
     const VACATES_ON_DETACH: bool = true;
 
@@ -168,13 +166,24 @@ impl Recipe for FxRecipe {
     }
 }
 
+/// The folder of this service: the fixture is also compiled into a test of another crate (`runtime/core/scenarios`, `tests/fx_project`), so it is looked for upwards from
+/// the crate that compiles it.
+fn service_dir() -> String {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = here
+        .ancestors()
+        .map(|up| up.join("services/fx"))
+        .find(|dir| dir.join("dks/module.toml").is_file())
+        .expect("services/fx above the crate");
+    dir.to_str().expect("a UTF-8 path").into()
+}
+
 /// The suite's fixture of this service on `device`, for the own tests that drive a `Lifecycle` of their own.
 ///
 /// Its `a` and `b` are the two effects that run on the master (`dyn-fx-gain`, `dyn-fx-gain-b`) and its `a2` the effect `fx_alt`, which defaults to the send bus: the own tests are about what a master effect and a send effect do differently, and name the
 /// send effects they need. The suite's `a` and `b` take a send cell as well, so that the pools of the service are claimed.
 pub fn fixture(device: u32) -> Fixture {
-    let f =
-        ServiceRun::of::<FxFixture>(&manifest_of(env!("CARGO_MANIFEST_DIR")), device, wiring()).f;
+    let f = ServiceRun::of::<FxFixture>(&manifest_of(&service_dir()), device, wiring()).f;
     Fixture {
         a: module(0, keys_a, dyn_fx_gain, 1),
         b: module(1, keys_b, dyn_fx_gain_b, 3),

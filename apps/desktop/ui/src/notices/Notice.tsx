@@ -35,9 +35,11 @@ export function Notice(props: {
       <Show when={props.notice.tone === 'error'}>
         <CopyErrorButton class="tb" text={props.notice.text} />
       </Show>
-      <button type="button" class="dismiss" aria-label="Dismiss" onClick={props.onDismiss}>
-        ×
-      </button>
+      <Show when={!props.notice.sticky}>
+        <button type="button" class="dismiss" aria-label="Dismiss" onClick={props.onDismiss}>
+          ×
+        </button>
+      </Show>
     </div>
   );
 }

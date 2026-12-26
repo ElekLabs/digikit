@@ -289,6 +289,7 @@ fn table_with_needs(
     labels: &[dkheader::Label],
     uses: &[dkheader::Claim],
     shortcuts: &ModuleShortcuts,
+    derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
@@ -388,6 +389,7 @@ fn table_with_needs(
     resources.extend_from_slice(pools);
     label_items.extend_from_slice(labels);
     claims.extend_from_slice(uses);
+    claims.extend_from_slice(derived);
     exports.extend_from_slice(exports_add);
     hooks.extend_from_slice(hooks_add);
     slots.extend_from_slice(slots_add);
@@ -673,6 +675,8 @@ pub(crate) struct Declared<'a> {
     pub service_imports: &'a [crate::module::ServiceImport],
     /// The least runtime the file needs, besides what its imports and tables need (0: none).
     pub runtime_floor: u32,
+    /// The claims the packer itself derives, besides those of the keys table (`sample_client`).
+    pub claims: &'a [dkheader::Claim],
     /// The ids of the platform modules the manifest `requires` (`core/usb-bulk`): each is a hard platform need (`NEEDS` bit 1), met by the image's `platform_set`.
     pub platform_requires: &'a [String],
 }
@@ -1113,6 +1117,10 @@ fn pack_inner(
             .sections
             .iter()
             .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+        command_part: obj
+            .sections
+            .iter()
+            .any(|s| s.name.contains("DK_SVC_COMMAND")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
     }
@@ -1133,6 +1141,7 @@ fn pack_inner(
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
         &shortcuts,
+        declared.claims,
         o.identity,
     )?;
     // the boot planner captures the table of every package up to that size: a module with a larger table would not load

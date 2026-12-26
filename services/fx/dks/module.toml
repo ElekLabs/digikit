@@ -9,7 +9,7 @@ callback_order = 300
 type = "raw"
 author = "digikit"
 status = "experimental"
-summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects and takes the nine hooks of the effect pages"
+summary = "The fx service of the runtime as a service file: effect pages, FX parameters, routes, send amounts and the kit values of run-time effects; it owns the effect record kind, exports the builder calls of the effects, keeps the page lists of the three effect views and takes the seven hooks of the effect pages"
 requires = ["core/rows", "core/dynfx"]
 conflicts = []
 
@@ -79,28 +79,20 @@ name = "cf.page.hook.filter_graph_test"
 entry = "fxp_graph"
 
 [[hook]]
-name = "cf.page.hook.fx_view_list.load"
-entry = "fxp_list"
-
-[[hook]]
 name = "cf.page.hook.fx_array.load"
 entry = "fxp_load"
-
-[[hook]]
-name = "cf.page.hook.fx_array.save"
-entry = "fxp_save"
 
 [[hook]]
 name = "cf.page.hook.fx_array.init_exit"
 entry = "fxp_init"
 
 [[hook]]
-name = "cf.page.hook.fx_key_list.load"
-entry = "fxp_keylist"
-
-[[hook]]
 name = "cf.page.hook.sound_load_exit"
 entry = "fxp_sound"
+
+[[hook]]
+name = "cf.page.hook.master_page_draw.default"
+entry = "fxp_master"
 
 # The knob method of the Fx class (finding 189): the vtable word of `ParameterSet` slot 24 of the class that the effect knobs of core/fx reach takes the address of the service's method, which draws the
 # glyph of a knob of its own table and calls the stock function for every other code. A patch of four bytes (`dk_service_declare_patch` in `init`, the stock word back before `stop`).
@@ -148,16 +140,20 @@ place = "cf.expansion"
 fx_x_acc = "hook.cf.page.hook.page_desc.exit"
 fx_ret_acc = "hook.cf.page.hook.page_desc.ret"
 fx_stock_acc = "hook.cf.page.hook.page_desc.stock"
-fx_x_list = "hook.cf.page.hook.fx_view_list.load.exit"
-fx_x_keylist = "hook.cf.page.hook.fx_key_list.load.exit"
 fx_x_sound = "hook.cf.page.hook.sound_load_exit.exit"
 fx_x_label = "hook.cf.page.hook.tab_label_test.exit"
 fx_x_label_tail = "hook.cf.page.hook.tab_label_test.exit.1"
 fx_x_graph = "hook.cf.page.hook.filter_graph_test.exit"
 fx_x_graph_skip = "hook.cf.page.hook.filter_graph_test.exit.1"
 fx_x_load = "hook.cf.page.hook.fx_array.load.exit"
-fx_x_save = "hook.cf.page.hook.fx_array.save.exit"
 fx_x_init = "hook.cf.page.hook.fx_array.init_exit.exit"
+project_kit_base = "cf.project.value.kit_base"
+project_kit_stride = "cf.project.value.kit_stride"
+project_project_ptr = "cf.project.value.project_ptr"
 fx_stock = "cf.page.data.fx_view_list"
-fx_stock_n = "cf.page.site.fx_view_list.count"
-fx_keystock = "cf.page.data.fx_key_list"
+fx_draw_page = "cf.page.fn.param_page_draw"
+fx_tab_label = "cf.page.fn.fx_tab_label"
+fx_main_screen = "cf.view.value.main_screen"
+fx_vptr_key = "cf.view.site.parameter_page_view.vptr"
+fx_vptr_send = "cf.view.site.fx_page_view.vptr"
+fx_vptr_master = "cf.view.site.master_page_view.vptr"

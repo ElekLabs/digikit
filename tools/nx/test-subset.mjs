@@ -10,6 +10,7 @@
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
 import { spawnSync } from 'node:child_process';
+import { deviceGate } from './device-ready.mjs';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +34,7 @@ import { isTestCode } from './test-source.mjs';
 import { isStripped } from './device-test-keys.mjs';
 import { sameProgram } from './device-js.mjs';
 import { manifestSettingsMoved, registryMoved } from './lock-registry.mjs';
-import { resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
+import { gainedEdge, resolutionAt, resolutionMoved } from './cargo-resolution.mjs';
 import { areaSelection, classify, loadAreas, portAreaSelection } from './runtime-areas.mjs';
 import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-device.mjs';
 import { estimateLines, medians, wallShare } from './estimate.mjs';
@@ -568,12 +569,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const runtimeAreas = loadAreas();
   // Cargo's resolution of a workspace at the base and at the head, computed once per run (cargo-resolution.mjs).
   const resolutions = new Map();
-  const resolutionMovedIn = (manifest) => {
+  const resolutionsOf = (manifest) => {
     if (!resolutions.has(manifest))
-      resolutions.set(
-        manifest,
-        resolutionMoved(resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)),
-      );
+      resolutions.set(manifest, [resolutionAt(root, base, manifest), resolutionAt(root, head ?? null, manifest)]);
     return resolutions.get(manifest);
   };
   const workspaceRoot = (file) => {
@@ -606,7 +604,9 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       )
         return false;
       const manifest = workspaceRoot(f);
-      return manifest !== null && !resolutionMovedIn(manifest);
+      if (manifest === null) return false;
+      const [was, now] = resolutionsOf(manifest);
+      return !resolutionMoved(was, now) && !(name === 'Cargo.toml' && gainedEdge(was, now, f));
     }),
   );
   for (const file of addsOnly) {
@@ -802,7 +802,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     );
     if (run || guardOnly) process.exit(2);
   }
-  if (guardOnly) process.exit(0);
   let picked = selectedPairs(projects, selection, { base, gate });
   const { fixed, basicCheck, conformance } = picked;
   const pairs = limit
@@ -812,6 +811,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(
       `test:subset: --limit ${limit}: ${pairs.length} device runs of ${picked.pairs.length} selected, no basic device check`,
     );
+  // Before anything starts: the calls below are smaller than the whole selection.
+  if (guardOnly || (run && !prebuild && !checkTasks)) {
+    const runs = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).filter((p) => p.target.startsWith('test-device'));
+    const refused = deviceGate(runs.length);
+    if (refused) {
+      console.error(`test:subset: ${refused}`);
+      process.exit(2);
+    }
+  }
+  if (guardOnly) process.exit(0);
   console.log(`test:subset: ${[...names, ...(base ? [`--base ${base}`] : [])].join(' ')}`);
   for (const note of selection.areaNotes ?? []) console.log(`  ${note}`);
   for (const { file, project } of mapped.slice(0, 20)) console.log(`  owner ${project} <- ${file}`);

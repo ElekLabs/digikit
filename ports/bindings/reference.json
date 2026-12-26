@@ -9779,58 +9779,6 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x401e0054",
-            "len": 4
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x401e0464",
-            "len": 4
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x401f7864",
-            "len": 4
-          }
-        ]
-      },
-      "bindings": {
-        "c": "dk_fw_page_fx_key_list",
-        "rust": "dkfw::page::FX_KEY_LIST"
-      },
-      "cpu": "cf",
-      "doc": "The pointer operand (4 bytes) of `move.l #list,D0` in the FX view builder: the rodata list {12} of the track FX key's one-page view. The fx service substitutes its own list.",
-      "file": "devices/fw/page.toml",
-      "kind": "data",
-      "mark": "D",
-      "name": "cf.page.data.fx_key_list",
-      "rule": {
-        "dn2": {
-          "kind": "cf_ptr",
-          "len": 4,
-          "offset": 1660
-        },
-        "dt2": {
-          "kind": "cf_ptr",
-          "len": 4,
-          "offset": 1730
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.keystock",
-        "cf.page.data.keystock"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
             "addr": "0x401e0038",
             "len": 12
           }
@@ -9853,7 +9801,7 @@
         "rust": "dkfw::page::FX_VIEW_LIST"
       },
       "cpu": "cf",
-      "doc": "The stock list itself (rodata, three page numbers) and the stock count (the byte of `moveq 3,D1` at +1): the runtime copies them in front of its pages. The stock list (rodata 0x401e0448, pages 17, 18, 19) and the stock count.",
+      "doc": "The stock page list of the FX view (rodata, three page numbers). The tab label hook of the fx service reads its first page, the number its displaced compare tests.",
       "file": "devices/fw/page.toml",
       "kind": "data",
       "mark": "D",
@@ -9937,6 +9885,60 @@
       "users": [
         "core/rows",
         "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4006fbe8",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4006fbe8",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400754c8",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_master_set_page",
+        "rust": "dkfw::page::master_set_page"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "`MasterPageView`'s override of `setPage` (vtable slot 32): the same clamp and store.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.master_set_page",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *view, u32 index)",
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
       ],
       "was": []
     },
@@ -10200,6 +10202,60 @@
       "subsystem": "page",
       "users": [
         "core/services/machines",
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40063ade",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40063ade",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x400691e2",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_page_set_page",
+        "rust": "dkfw::page::set_page"
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "`setPage(view, index)` of `ParameterPageView` (vtable slot 32, `FxPageView` too): clamps the index to the page list, stores it and refreshes the knobs. It reads `begin` and `end` of the list only to count it.",
+      "file": "devices/fw/page.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.page.fn.set_page",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        }
+      },
+      "sig": "void (u8 *view, u32 index)",
+      "subsystem": "page",
+      "users": [
         "core/services/fx"
       ],
       "was": []
@@ -10723,7 +10779,7 @@
         "dt2",
         "dn2"
       ],
-      "doc": "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook restores the effect values.",
+      "doc": "Loader of the kit's effect value array after its table loop, `move.l (0x98,A0),(FX_TAIL_OFF,A1)` (6 bytes; a0 = the storage record, a1 = the array); the hook marks the kit the loader ran on (the fx pass gives it its saved values).",
       "file": "devices/fw/page.toml",
       "kind": "hook",
       "mark": "D",
@@ -10744,98 +10800,6 @@
         ]
       },
       "site": "cf.page.site.fx_array.load",
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x400dce10"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400dcf74"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x400dafd8"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "Saver of the kit's effect value array after its table loop, `move.l (FX_TAIL_OFF,A3),(0x98,A2)` (6 bytes; a2 = the storage record, a3 = the array); the hook writes the effect values and IDs.",
-      "file": "devices/fw/page.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.page.hook.fx_array.save",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "d1",
-          "a0",
-          "a1",
-          "ccr"
-        ],
-        "in": [
-          "a2",
-          "a3"
-        ]
-      },
-      "site": "cf.page.site.fx_array.save",
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x400614ec"
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400614ec"
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40066c44"
-          }
-        ]
-      },
-      "cpu": "cf",
-      "devices": [
-        "dt2",
-        "dn2"
-      ],
-      "doc": "The track FX key's one-page view in the FX view builder, `move.l #list,D0` (6 bytes) with the count pushed before it; the hook adds the send page to the list.",
-      "file": "devices/fw/page.toml",
-      "kind": "hook",
-      "mark": "D",
-      "mode": "replace",
-      "name": "cf.page.hook.fx_key_list.load",
-      "regs": {
-        "clobbers": [
-          "d0",
-          "ccr"
-        ],
-        "in": []
-      },
-      "site": "cf.page.site.fx_key_list.load",
       "subsystem": "page",
       "users": [
         "core/services/fx"
@@ -10886,17 +10850,17 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x40061624"
+            "addr": "0x4007093e"
           }
         ],
         "dn2-1.12": [
           {
-            "addr": "0x40061624"
+            "addr": "0x4007093e"
           }
         ],
         "dt2-1.17": [
           {
-            "addr": "0x40066d7c"
+            "addr": "0x40076424"
           }
         ]
       },
@@ -10905,20 +10869,23 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The FX view builder `move.l #<list>,D0` (6 bytes) with the count pushed just before it; the hook hands the builder the run-time page list and its count.",
+      "doc": "The default draw of the master view; the hook draws the stock page and then, for an effect's page only, the tab label through `cf.page.fn.fx_tab_label`.",
       "file": "devices/fw/page.toml",
       "kind": "hook",
       "mark": "D",
       "mode": "replace",
-      "name": "cf.page.hook.fx_view_list.load",
+      "name": "cf.page.hook.master_page_draw.default",
       "regs": {
         "clobbers": [
           "d0",
+          "d1",
+          "a0",
+          "a1",
           "ccr"
         ],
         "in": []
       },
-      "site": "cf.page.site.fx_view_list.load",
+      "site": "cf.page.site.master_page_draw.default",
       "subsystem": "page",
       "users": [
         "core/services/fx"
@@ -11518,102 +11485,6 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x400dce10",
-            "len": 6
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400dcf74",
-            "len": 6
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x400dafd8",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The saver (FUN_400daf98(storage, array), called by the kit saver FUN_400dbdca): after its table loop and the clear of the 4 bytes at +0x9c, `move.l (0x8e,A3),(0x98,A2)` (6 bytes; A2 = the storage record, A3 = the array).",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.fx_array.save",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 64
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 64
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.save",
-        "cf.page.site.save"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x400614ec",
-            "len": 6
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x400614ec",
-            "len": 6
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40066c44",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The track FX key's page list (FX routing, finding 64): the same builder FUN_40066584 builds the main screen view and, for the FX key, a one-page view from the rodata list {12} (page 12: BR, OVER, SRR, SR.RT, DEL, REV, CHR, OD.RT): `move.l #list,D0` (6 bytes) with the count `moveq 1,D1` pushed before it; the stock list's address is the operand (+2).",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.fx_key_list.load",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 1658
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 1728
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.keylist",
-        "cf.page.site.keylist"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
             "addr": "0x401db8e4",
             "len": 4
           }
@@ -11654,102 +11525,6 @@
         "core/services/fx"
       ],
       "was": []
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x40061616",
-            "len": 2
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x40061616",
-            "len": 2
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40066d6e",
-            "len": 2
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The `moveq N,D1` (2 bytes) in the FX view builder that pushes the stock page count, N in the byte at +1; the fx service reads it as the stock count.",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.fx_view_list.count",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 2,
-          "offset": 1956
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 2,
-          "offset": 2026
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.stock_n",
-        "cf.page.site.stock_n"
-      ]
-    },
-    {
-      "at": {
-        "dn2-1.11": [
-          {
-            "addr": "0x40061624",
-            "len": 6
-          }
-        ],
-        "dn2-1.12": [
-          {
-            "addr": "0x40061624",
-            "len": 6
-          }
-        ],
-        "dt2-1.17": [
-          {
-            "addr": "0x40066d7c",
-            "len": 6
-          }
-        ]
-      },
-      "cpu": "cf",
-      "doc": "The FX view's builder (FUN_40066584, the constructor of the main screen view): `move.l #<list>,D0` (6 bytes) with the count `moveq 3,D1` pushed just before it. The FX view's builder (0x40060e72): `move.l #<list>,D0` with `moveq 3,D1` before it.",
-      "file": "devices/fw/page.toml",
-      "kind": "site",
-      "mark": "D",
-      "name": "cf.page.site.fx_view_list.load",
-      "rule": {
-        "dn2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 1970
-        },
-        "dt2": {
-          "kind": "cf_func",
-          "len": 6,
-          "offset": 2040
-        }
-      },
-      "subsystem": "page",
-      "users": [
-        "core/services/fx"
-      ],
-      "was": [
-        "cf.fxpages.list",
-        "cf.page.site.list"
-      ]
     },
     {
       "at": {
@@ -17360,6 +17135,47 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40040190"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40040190"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40043a30"
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001a6e6"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "A stock save of a slot 0 to 127 starts: it records the slot and the live stamp, so the project service can ask the parts before stock can load another project over the kits.",
+      "file": "devices/fw/project.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.project.hook.save_entry",
+      "regs": {
+        "clobbers": [],
+        "in": []
+      },
+      "site": "cf.project.site.save_entry",
+      "subsystem": "project",
+      "users": [
+        "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4004027e"
           }
         ],
@@ -17380,7 +17196,7 @@
         ]
       },
       "cpu": "cf",
-      "doc": "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3.",
+      "doc": "Before the rts of the save: when D0.b is nonzero and D3 is not 0x80 it records the slot D3 and the live stamp of that moment. Strict liveness leaves every register and the flags live at the return, so the routine saves D1 and the flags and keeps D0 and D3.",
       "file": "devices/fw/project.toml",
       "kind": "hook",
       "mark": "D",
@@ -17424,17 +17240,14 @@
         ]
       },
       "cpu": "cf",
-      "doc": "Records the slot the setter was called with (also a call with the current slot: the setter ignores it, so the service does) and runs the displaced `mvs.b` in the tail. D1 and the flags are written by that instruction first.",
+      "doc": "Records the slot the setter was called with and the live stamp of that moment (the setter is the last write of a load of the card, so the pair is the loaded project's; also a call with the current slot: the setter ignores it, the service decides) and runs the displaced `mvs.b` in the tail. The hook keeps every register and the flags.",
       "file": "devices/fw/project.toml",
       "kind": "hook",
       "mark": "D",
       "mode": "replace",
       "name": "cf.project.hook.slot_set",
       "regs": {
-        "clobbers": [
-          "d1",
-          "ccr"
-        ],
+        "clobbers": [],
         "in": []
       },
       "site": "cf.project.site.slot_set",
@@ -17633,6 +17446,62 @@
           "kind": "cf_call",
           "len": 8,
           "offset": 284
+        }
+      },
+      "subsystem": "project",
+      "users": [
+        "core/services/project"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40040190",
+            "len": 8
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40040190",
+            "len": 8
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40043a30",
+            "len": 8
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001a6e6",
+            "len": 8
+          }
+        ]
+      },
+      "cpu": "cf",
+      "doc": "DT2 0x40043a30, DN2 0x40040190, Syntakt 0x4001a6e6: the entry of the stock project save `int save(Project *, int slot, progress)` (slot at 8(SP); 0x80 is the live mirror): `lea -0x34(SP),SP; movem.l D2-D4/A2-A6,(SP)` (8 bytes, a plain copy).",
+      "file": "devices/fw/project.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.project.site.save_entry",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 8,
+          "offset": 0
         }
       },
       "subsystem": "project",
@@ -24313,6 +24182,114 @@
       "subsystem": "view",
       "users": [
         "core/ui"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "MainScreenViewPages",
+        "gas": "MainScreenViewPages_size",
+        "rust": "MainScreenViewPages"
+      },
+      "cpu": "cf",
+      "doc": "`MainScreenView` prefix up to the three page views of the effects: the track FX key's (`ParameterPageView`), the send effects' (`FxPageView`) and the master's (`MasterPageView`). DT2 and DN2.",
+      "fields": [
+        {
+          "name": "key_view",
+          "off": 292,
+          "type": "ptr"
+        },
+        {
+          "name": "fx_view",
+          "off": 316,
+          "type": "ptr"
+        },
+        {
+          "name": "master_view",
+          "off": 324,
+          "type": "ptr"
+        }
+      ],
+      "file": "devices/fw/view.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.view.struct.MainScreenViewPages",
+      "size": 332,
+      "subsystem": "view",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "ParameterPageView",
+        "gas": "ParameterPageView_size",
+        "rust": "ParameterPageView"
+      },
+      "cpu": "cf",
+      "doc": "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2 and DN2.",
+      "fields": [
+        {
+          "name": "vptr",
+          "off": 0,
+          "type": "ptr"
+        },
+        {
+          "name": "pages_begin",
+          "off": 124,
+          "type": "ptr"
+        },
+        {
+          "name": "pages_end",
+          "off": 128,
+          "type": "ptr"
+        },
+        {
+          "name": "pages_cap",
+          "off": 132,
+          "type": "ptr"
+        },
+        {
+          "name": "page_index",
+          "off": 144,
+          "type": "u32"
+        }
+      ],
+      "file": "devices/fw/view.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.view.struct.ParameterPageView",
+      "size": 148,
+      "subsystem": "view",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "bindings": {
+        "c": "ParameterPageViewVtable",
+        "gas": "ParameterPageViewVtable_size",
+        "rust": "ParameterPageViewVtable"
+      },
+      "cpu": "cf",
+      "doc": "Prefix of the vtable of `ParameterPageView` and its subclasses, from the address a view's vptr holds: slot 34 returns the page number the view shows (`begin[index]`; finding 241). DT2 and DN2.",
+      "fields": [
+        {
+          "name": "current_page",
+          "off": 136,
+          "type": "ptr"
+        }
+      ],
+      "file": "devices/fw/view.toml",
+      "kind": "struct",
+      "mark": "D",
+      "name": "cf.view.struct.ParameterPageViewVtable",
+      "size": 140,
+      "subsystem": "view",
+      "users": [
+        "core/services/fx"
       ],
       "was": []
     },
@@ -31426,7 +31403,7 @@
       "name": "midi"
     },
     {
-      "count": 44,
+      "count": 39,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",
@@ -31454,7 +31431,7 @@
       "name": "peer"
     },
     {
-      "count": 19,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/project.toml",
       "meaning": "the project object, kits, tracks, serialisation",
@@ -31517,7 +31494,7 @@
       "name": "usb"
     },
     {
-      "count": 18,
+      "count": 21,
       "cpu": "cf",
       "file": "devices/fw/view.toml",
       "meaning": "Brain, ViewController, View, redraw, the UI loop",

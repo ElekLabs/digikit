@@ -147,7 +147,6 @@ impl Sends {
                     // every Sound array gets the stored amounts before it is read
                     self.restore = 0xffff;
                     self.kit = 0;
-                    self.publish_count(core, inf);
                 }
                 Err(refused) => {
                     // the table refused the row: the cell is given back and the load is refused
@@ -179,7 +178,6 @@ impl Sends {
             self.shown[c][t] = -1;
             t += 1;
         }
-        self.publish_count(core, inf);
     }
 
     /// The effect row `k` is gone (its module was unloaded): its cell and its amounts. Safe to repeat.

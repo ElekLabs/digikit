@@ -98,4 +98,4 @@ Two methods stay for tests:
 | 3 | `window` with four arguments, names, the window's test-only methods gone | host tests; size |
 | 4 | The standard suite and the integration test | tests only |
 
-Device run after step 3: SHOT's waveform on each device (`wave-playhead` on the Digitakt II and Digitone II, `syntakt/wave-detail`), about 15 minutes [estimate]. No more memory; the code should shrink.
+Device run after step 3: SHOT's waveform on each device (`wave-playhead` on the Digitakt II and Digitone II, `syntakt/second-page`), about 15 minutes [estimate]. No more memory; the code should shrink.

@@ -311,7 +311,7 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
 }
 
 #[test]
-fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
+fn fx_packs_to_a_dks_that_owns_effect_and_takes_seven_hooks_by_entry() {
     if !toolchain() {
         return;
     }
@@ -330,22 +330,20 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
         len: dkheader::LEN_EFFECT | dkheader::KIND_DSP_FX,
         entry: dkm.init.unwrap(),
     }]));
-    // the nine hooks of the effect pages, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded),
+    // the seven hooks of the effect pages, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded),
     // and one patch: the knob method of the Fx class (finding 189), a `HOOKS` item with the patch entry word
     let (patches, hooks): (Vec<_>, Vec<_>) = k.hooks().partition(|p| dkheader::hook_is_patch(p.b));
-    assert_eq!(hooks.len(), 9);
+    assert_eq!(hooks.len(), 7);
     assert_eq!(patches.len(), 1);
     assert_eq!(patches[0].a, name_hash("cf.page.hook.fx_param_set.knob"));
     for name in [
         "cf.page.hook.page_desc",
         "cf.page.hook.tab_label_test",
         "cf.page.hook.filter_graph_test",
-        "cf.page.hook.fx_view_list.load",
         "cf.page.hook.fx_array.load",
-        "cf.page.hook.fx_array.save",
         "cf.page.hook.fx_array.init_exit",
-        "cf.page.hook.fx_key_list.load",
         "cf.page.hook.sound_load_exit",
+        "cf.page.hook.master_page_draw.default",
     ] {
         let h = hooks
             .iter()

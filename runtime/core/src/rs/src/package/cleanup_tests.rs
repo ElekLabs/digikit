@@ -5,7 +5,9 @@ use crate::boot;
 use crate::fake_platform::test_arena::{ScriptedArena, TestArena};
 use crate::package::core_api::{CoreApi, REAL_CORE};
 use crate::package::handlers::fx_fixture::{self, reset_rows};
-use crate::package::handlers::machines_fixture::vrows;
+use crate::package::handlers::machines_fixture::{
+    claim_voice_rows, publish_voice_row, release_voice_rows, vrows,
+};
 use crate::package::{dsp, entry};
 use crate::platform::st;
 use dkrt_abi::dev_addr::DevAddr;
@@ -44,7 +46,6 @@ impl Drop for Hold {
 fn live(a: u32) -> bool {
     unsafe { crate::arena::is_live(DevAddr::new(a)) }
 }
-const PUB_PC: u32 = 0xc000;
 static VOICE_INFO: [u32; 12] = [0x4444_5350, 0, 1, 0x20000000, 4096, 0, 4, 8, 0, 0, 0, 0];
 static FX_INFO: [u32; 8] = [0x4446_5849, 0, 1, 0, 0, 4, 0, 24];
 
@@ -307,6 +308,7 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
     *dsp::ds() = core::mem::zeroed();
     *dsp::col() = core::mem::zeroed();
     reset_rows();
+    crate::package::handlers::dks_decls::machines_start();
     *boot::info() = core::mem::zeroed();
     crate::package::loader::test_clear_torn();
     dsp::init_once();
@@ -355,11 +357,10 @@ unsafe fn seed(completion: Completion, fx: bool, published: bool, queued: bool) 
         }
         d.step = 18;
     } else {
-        vrows().row_pc[0] = PUB_PC;
-        vrows().row_owner[0] = 1;
-        vrows().row_pub[0] = u8::from(published);
-        vrows().row_owner[1] = 1;
-        vrows().mod_rows[0] = 3;
+        claim_voice_rows(0, 2, 0);
+        if published {
+            publish_voice_row(0, 0);
+        }
         d.step = 16; // the second voice row, after the latch-mask publication step
     }
     if queued {
@@ -383,9 +384,9 @@ fn voice_latch_mask_is_published_before_the_type() {
         let d = dsp::ds();
         idle_link();
         d.step = 13;
-        vrows().row_pub[0] = 0;
-        vrows().row_latched[0] = 5;
-        vrows().row_type[0] = 17;
+        // the same two rows, not published, with a latch mask
+        release_voice_rows(0);
+        claim_voice_rows(0, 2, 5);
         while LINK.events.len() < 4 {
             pass();
         }
@@ -396,7 +397,7 @@ fn voice_latch_mask_is_published_before_the_type() {
                 Event::Word(1, at + 22, 5),
                 Event::Word(1, at + 23, 0),
                 Event::Word(1, at + 10, 0),
-                Event::Word(1, at, 17)
+                Event::Word(1, at, 0) // the type word last (type 0: no profile)
             ]
         );
         assert_eq!(vrows().row_pub[0], 1);
@@ -418,7 +419,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         } else {
             vrows().row_pc[0]
         },
-        if fx { fx_fixture::CLAIM_PC } else { PUB_PC }
+        fx_fixture::CLAIM_PC
     );
     assert_eq!(d.nwait, 1);
     assert_eq!(crate::package::dsp::col().waiting[0].send_buf.get(), 0xe000);
@@ -695,7 +696,7 @@ fn on_loaded_runs_once_per_load_and_after_the_last_row() {
         idle_link();
         log().clear();
         let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        release_voice_rows(0);
         d.step = 0; // no row of module 0 in the fake's list: every row is in
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         // each service hears it once, in list order, and the load is over
@@ -723,11 +724,12 @@ fn attribution_names_the_module_of_every_site_the_watch_reports() {
     let _fx = crate::package::handlers::fx_fixture::LoadedFx::new();
     unsafe {
         seed(Completion::Ack, false, true, false);
-        vrows().row_owner[0] = 2;
-        vrows().row_type[0] = 7;
+        // record 1 alone holds a voice row (type 0: no profile)
+        release_voice_rows(0);
+        claim_voice_rows(1, 1, 0);
         fx_fixture::claim_row_at(2, 1);
         // a voice site: the module that owns the machine type
-        assert_eq!(services().attribute(SITE_VOICE, 7), Some(1));
+        assert_eq!(services().attribute(SITE_VOICE, 0), Some(1));
         assert_eq!(services().attribute(SITE_VOICE, 8), None);
         // every other site is an effect row of the chain's table, by the byte offset the DSP reports (`4 * FX_ROW_WORDS` bytes a row; first row 0 in the test table)
         let row_bytes = 4 * dkrt_abi::dsp::FX_ROW_WORDS;
@@ -1032,7 +1034,7 @@ fn a_loaded_dsp_part_makes_its_module_active() {
         seed(Completion::Ack, false, true, false);
         idle_link();
         let d = dsp::ds();
-        vrows().row_owner = [0; dsp::MAX_ROWS];
+        release_voice_rows(0);
         d.step = 0;
         dsp_loading();
         crate::package::lifecycle::get().unwrap().dsp_step(two());

@@ -16,9 +16,12 @@ fn a_save_into_a_reused_slot_archives_the_old_file_before_the_new_one_is_written
     // slot 20 held another project; it was deleted and a new one saved there (a new stamp)
     let old = file_bytes(20, b"OLD ONE", 0x0000_00aa, 3, &[(b"test/owner/k", b"old")]);
     r.f().store.insert(path(20, b"OLD ONE"), old.clone());
-    r.rec(20, b"FRESH", 0x0000_00bb);
+    r.live(b"WORK", 1);
     r.rec(7, b"WORK", 1);
     r.load(7);
+    // the save-as names the project and keeps its live stamp; the slot gets both
+    r.live(b"FRESH", 1);
+    r.rec(20, b"FRESH", 1);
     r.hook_slot(20);
     r.hook_save(20);
     r.put(b"k", b"mine");
@@ -38,14 +41,14 @@ fn a_save_into_a_reused_slot_archives_the_old_file_before_the_new_one_is_written
         "the archive copy is the old file's bytes"
     );
     let h = dkp::check(&r.f().store[&path(20, b"FRESH")], DEV).unwrap();
-    assert_eq!((h.slot, h.stamp, h.counter), (20, 0xbb, 1));
+    assert_eq!((h.slot, h.stamp, h.counter), (20, 1, 1));
     assert_eq!(r.p.slot(), 20);
 }
 
 #[test]
 fn a_stock_clear_archives_the_slots_file_and_empties_the_image_when_the_slot_is_current() {
     let mut r = Rig::new();
-    r.rec(9, b"DOOMED", 0x77);
+    r.rec_live(9, b"DOOMED", 0x77);
     let b = file_bytes(9, b"DOOMED", 0x77, 2, &[(b"test/owner/k", b"v")]);
     r.f().store.insert(path(9, b"DOOMED"), b.clone());
     r.load(9);
@@ -97,6 +100,27 @@ fn a_clear_of_several_slots_archives_each_one() {
         .any(|k| k.starts_with(b"projects/0") && !k.starts_with(b"projects/archive")));
     for s in [3u32, 40, 90] {
         assert!(r.f().store.contains_key(&archive(b"P", 100 + s)));
+    }
+}
+
+#[test]
+fn a_clear_of_ten_slots_in_one_pass_archives_all_ten() {
+    let mut r = Rig::new();
+    for s in 50..60u32 {
+        r.rec(s, b"P", 100 + s);
+        r.f().store.insert(
+            path(s, b"P"),
+            file_bytes(s as u8, b"P", 100 + s, 1, &[(b"test/owner/k", b"v")]),
+        );
+        r.hook_clear(s);
+    }
+    r.settle();
+    for s in 50..60u32 {
+        assert!(!r.f().store.contains_key(&path(s, b"P")), "slot {s}");
+        assert!(
+            r.f().store.contains_key(&archive(b"P", 100 + s)),
+            "slot {s}"
+        );
     }
 }
 

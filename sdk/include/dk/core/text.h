@@ -1,30 +1,36 @@
-/* <dk/core/text.h>: bounded text helpers for module code, without a C library. Every function that writes takes the size of the buffer
-   (NUL included), never writes outside it and leaves the text NUL-terminated, unless a function says otherwise. Shared source
-   (runtime/apps/ui-components/src/text.c): the system package serves each as an import, so a module carries no copy. */
+/**
+ * @file dk/core/text.h
+ *
+ * The text functions copy, join and format short texts without a C library.
+ *
+ * Use them to make the text of a row or a message. A function that writes text takes the buffer size, with the NUL, and ends the text with a NUL.
+ * Exceptions are the number functions, which need the buffer size that each one states.
+ */
 #ifndef DK_TEXT_H
 #define DK_TEXT_H
+/* For maintainers: shared source (runtime/apps/ui-components/src/text.c); the system package serves each function as an import. `dk_text_trunc` follows the rule of core/digikit-menu. */
 #include <stdint.h>
 
-/* Bytes before the NUL. */
+/** Returns the number of bytes before the NUL. */
 uint32_t dk_text_len(const char *s);
-/* Copies s into out of cap bytes, cut to cap - 1 bytes; cap 0 writes nothing. */
+/** Copies `s` into `out`, cut to `cap - 1` bytes. With `cap` 0 it writes nothing. */
 void dk_text_copy(char *out, uint32_t cap, const char *s);
-/* 1 when both texts are the same bytes, else 0. */
+/** Returns 1 when both texts have the same bytes, else 0. */
 int dk_text_equal(const char *a, const char *b);
-/* Appends s at out[n] (n is the current length), cut to fit cap; returns the new length. n must be below cap; cap 0 returns 0. */
+/** Adds `s` at `out[n]`, cut to fit `cap`, and returns the new length. `n` is the length of the text, below `cap`. With `cap` 0 it returns 0. */
 uint32_t dk_text_append(char *out, uint32_t cap, uint32_t n, const char *s);
-/* a then b into out of cap bytes, cut to cap - 1 bytes. out may be a, not b. */
+/** Writes `a` then `b` into `out`, cut to `cap - 1` bytes. `out` can be `a`, but not `b`. */
 void dk_text_cat(char *out, uint32_t cap, const char *a, const char *b);
 
-/* Decimal of v into out, which holds 11 bytes at least; returns the length. */
+/** Writes `v` in decimal into `out`, which holds 11 bytes or more, and returns the length. */
 uint32_t dk_text_utoa(char *out, uint32_t v);
-/* Decimal of v with a leading '-' when negative, into out, which holds 12 bytes at least; returns the length. */
+/** Writes `v` in decimal, with "-" when negative, into `out`, which holds 12 bytes or more, and returns the length. */
 uint32_t dk_text_itoa(char *out, int32_t v);
 
-/* name cut to max characters: its start, '~' and its end (the rule of core/digikit-menu). out holds max + 1 bytes. */
+/** Writes `name` cut to `max` characters into `out`, which holds `max + 1` bytes: the start, "~" and the end. */
 void dk_text_trunc(char *out, const char *name, uint32_t max);
-/* "92K" (kilobytes rounded up, to 999K), then "1.2M". out holds 8 bytes. */
+/** Writes a file size, for example "92K" (KiB, rounded up, to 999K) or "1.2M", into `out`, which holds 8 bytes. */
 void dk_text_size(char *out, uint32_t bytes);
-/* "1.2s" below 100 s, then "123s", at most "9999s" (longer sounds show 9999s). Writes 7 bytes at most; out holds 8 bytes. */
+/** Writes the length of a sample, for example "1.2s", or "123s" from 100 s, at most "9999s", into `out`, which holds 8 bytes. `rate` is in Hz; 0 gives "0.0s". */
 void dk_text_secs(char *out, uint32_t frames, uint32_t rate);
 #endif

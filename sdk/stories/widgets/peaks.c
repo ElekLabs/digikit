@@ -101,10 +101,10 @@ static const dk_story peaks_stories[] = {
     {"peaks-exact", peaks_exact, 0, "exact columns of a zoomed window, one for each column",
      DK_STORY_PAGE},
     {"peaks-held", peaks_held, 0,
-     "the window is pending: the older one is kept where it covers, the overview elsewhere",
+     "while new peaks are not ready, the older ones show where they cover, and the overview elsewhere",
      DK_STORY_PAGE},
-    {"peaks-quiet", peaks_quiet, 0, "a quiet sample is lifted by the display gain", DK_STORY_PAGE},
-    {"peaks-style", peaks_style, 0, "a custom style: no gain and a wider margin", DK_STORY_PAGE},
+    {"peaks-quiet", peaks_quiet, 0, "a quiet sample is shown larger", DK_STORY_PAGE},
+    {"peaks-style", peaks_style, 0, "a changed style: no gain and a wider margin", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_widgets_peaks(unsigned *count)

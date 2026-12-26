@@ -54,21 +54,20 @@ static void selection_block_top_long_alone(const dk_canvas *c)
 
 static const dk_story selection_block_stories[] = {
     {"selection-block-top-long", selection_block_top_long, 0,
-     "a top line longer than the block (the left text \"TAKEN BY ...\"): the right text keeps its width and the left text is cut by whole characters to the room left, with a gap, never overflowing",
-     DK_STORY_PAGE},
+     "a left text that is too long is cut by whole characters; the right text stays whole",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"selection-block-top-long-alone", selection_block_top_long_alone, 0,
-     "a long left text and no right text: it fills the top line and is cut at the block's right margin",
-     DK_STORY_PAGE},
+     "a long left text with no right text is cut at the right margin of the block",
+     DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"selection-block-showcase", selection_block_showcase, 0,
-     "the tall selected item of the preset browser: the bank and slot at the left and the category at the right of the top line in the small font, the name in the large font below",
+     "the selected item of a browser: a left and a right text in the small font, the name in the large font",
      DK_STORY_PAGE},
     {"selection-block-bare", selection_block_bare, 0,
-     "no left or right text: the top line is empty and the name does not move", DK_STORY_PAGE},
+     "no left or right text: the top line is empty and the name stays in its place", DK_STORY_PAGE},
     {"selection-block-long", selection_block_long, 0,
-     "a name wider than the block is cut by whole characters, as the stock cuts it", DK_STORY_PAGE},
+     "a name wider than the block is cut by whole characters", DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"selection-block-scrolling", selection_block_scrolling, 0,
-     "digikit's choice: the name scrolls when it does not fit; shown after 3 seconds, the start cut off",
-     DK_STORY_PAGE},
+     "the scrolling style after 3 seconds: a long name has moved to the left", DK_STORY_PAGE},
 };
 
 const dk_story *dk_stories_components_selection_block(unsigned *count)

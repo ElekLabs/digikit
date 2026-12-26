@@ -19,14 +19,15 @@ import {
   bits,
   changed,
   cstring,
-  effectPage,
+  masterEffectPage,
   expectNoPages,
   knobFloat,
   mainPage,
-  openPages,
+  openMasterPages,
   pageKit,
   pageState,
   stockPages,
+  viewPages,
 } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { trackNote } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
@@ -65,7 +66,7 @@ export interface Leg {
 export function effectPagesSuite({ legs, devices }: { legs: readonly Leg[]; devices?: readonly Device[] }): void {
 for (const device of devices ?? DEVICES) {
   for (const leg of legs) {
-  describe(`${device.toUpperCase()} ${FIRMWARE[device]} FUNC + FX effect pages${leg.dsp === 'sharc' ? `, ${leg.name}` : ''}`, () => {
+  describe(`${device.toUpperCase()} ${FIRMWARE[device]} effect pages${leg.dsp === 'sharc' ? `, ${leg.name}` : ''}`, () => {
     const audio = leg.dsp === 'sharc';
     const removalPcm = audio && leg.removalPcm === true;
     const { inventory, presets } = cardOf(leg.machines);
@@ -122,7 +123,7 @@ for (const device of devices ?? DEVICES) {
         await inspect(stock, 'stock-boot', false);
         if (!audio) await expectNoPages(stock, plan, false);
         if (sine) await selectSine(stock, profile);
-        const indices = [...profile.fx.value_indices, profile.fx.mark_index];
+        const indices = profile.fx.value_indices;
         const stockKit = pageKit(stock, profile);
         // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); the stock set is the
         // reference for the pages after the effect is removed
@@ -160,20 +161,17 @@ for (const device of devices ?? DEVICES) {
         await inspect(effect, 'effect-boot', true);
         if (sine) await selectSine(effect, profile);
         if (!audio) {
-          await openPages(effect);
+          await openMasterPages(effect);
           const hashes: string[] = [];
-          for (let page = 0; page < 4; page++) {
+          for (let page = 0; page < 6; page++) {
             if (page) await effect.ui.tap('DOWN', { until: { ms: 300, why: REDRAW } });
             hashes.push(await shot(effect.session, artifacts, `effect-page${page + 1}`));
           }
-          expect(new Set(hashes).size, 'four distinct send FX pages').toBe(4);
-          const state = await pageState(effect, plan);
-          record(artifacts, 'effect-page-state', state);
-          expect(state.count).toBe(4);
-          const listed = await Promise.all(
-            Array.from({ length: state.count }, (_, i) => word(effect.session, sym('fxp_list_buf') + 4 * i)),
-          );
-          expect(listed).toEqual([...(device === 'dt2' ? [13, 14, 15] : [17, 18, 19]), profile.fx.page_first]);
+          expect(new Set(hashes).size, 'six distinct master FX pages').toBe(6);
+          const listed = await viewPages(effect);
+          record(artifacts, 'effect-page-lists', listed);
+          expect(listed.send.length, 'a master effect is not under FUNC + FX').toBe(3);
+          expect(listed.master.slice(5)).toEqual([profile.fx.page_first]);
           const row = sym('fxp_rows');
           // the page row's codes and the knobs' parameter records are host-tested (services/fx/tests/contract.rs `a_loaded_effect_page_row_holds_its_codes_...`); the device shows the strings in firmware format
           const first = sym('params.fp0.index');
@@ -191,7 +189,7 @@ for (const device of devices ?? DEVICES) {
           expect(await rowWords(effect), 'DSP row defaults').toEqual([bits(0.5), bits(1)]);
           await mainPage(effect);
 
-          await effectPage(effect);
+          await masterEffectPage(effect);
           const quietEffect = await kit.snapshot();
           await effect.ui.wait({ ms: 300, why: SETTLE });
           const effectDrift = changed(quietEffect, await kit.snapshot());
@@ -204,14 +202,14 @@ for (const device of devices ?? DEVICES) {
             moved.filter((index) => index !== own && !effectDrift.includes(index)),
             'no stock parameter changed',
           ).toEqual([]);
-          await shot(effect.session, artifacts, 'effect-page4-gain-turned');
+          await shot(effect.session, artifacts, 'effect-page6-gain-turned');
           const gainValue = knobFloat(rawGain);
           expect(await rowWords(effect), 'float32 GAIN conversion leaves MIX at one').toEqual([bits(gainValue), bits(1)]);
           await mainPage(effect);
 
-          await effectPage(effect);
+          await masterEffectPage(effect);
           const rawMix = await kit.setRaw('LEVEL', 7, 0x4000);
-          await shot(effect.session, artifacts, 'effect-page4-mix-turned');
+          await shot(effect.session, artifacts, 'effect-page6-mix-turned');
           const mixValue = Math.fround(Math.fround(rawMix) / Math.fround(32512));
           expect(await rowWords(effect), 'float32 MIX normalization preserves GAIN').toEqual([
             bits(gainValue),
@@ -219,14 +217,14 @@ for (const device of devices ?? DEVICES) {
           ]);
           await mainPage(effect);
 
-          await effectPage(effect);
+          await masterEffectPage(effect);
           await kit.minimum('LEVEL');
           expect(await kit.raw(7)).toBe(0);
           expect((await rowWords(effect))[1]).toBe(0);
-          await shot(effect.session, artifacts, 'effect-page4-mix-zero');
+          await shot(effect.session, artifacts, 'effect-page6-mix-zero');
           await mainPage(effect);
 
-          await effectPage(effect);
+          await masterEffectPage(effect);
           await kit.maximum('LEVEL', 7);
           expect(await kit.raw(7)).toBe(0x7f00);
           expect((await rowWords(effect))[1]).toBe(bits(1));

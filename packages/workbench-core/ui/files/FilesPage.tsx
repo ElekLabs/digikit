@@ -16,8 +16,6 @@ import {
   buildTree,
   categoryOf,
   hexDump,
-  isDirEntry,
-  libraryMarks,
   orphanPaths,
   visibleRows,
   type DkmHeader,
@@ -27,14 +25,13 @@ import {
 } from '../../src/target-ops/store.ts';
 import { ListRow } from '../transfer/TransferParts.tsx';
 import { errorText } from '@digi/error-text';
+import { isFolderEntry } from '@digi/dk-session';
 import '../transfer/transfer-page.css';
 import './files-page.css';
 
 export interface FilesPageProps {
   /** The store to read; default: sessionStoreOps(() => app.target.session()), which follows the selected target. */
   store?: StoreOps;
-  /** The built modules, services and port files of the library for a device id (StoreFacts.device); default: app.loadLibraryFiles. Errors only drop the library marks. */
-  library?: (device: string) => Promise<readonly { path: string; hash: string }[]>;
   /** Read again when this value changes (desktop: cardRefresh after a Transfer job). */
   refresh?: () => unknown;
   /** Why nothing can be read now (desktop: the emulator is paused), or null. */
@@ -74,7 +71,6 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       text: `Files: ${what}`,
       detail: errorText(e),
     });
-  const library = props.library ?? ((device: string) => app.loadLibraryFiles(device));
 
   const [snap, setSnap] = createSignal<StoreSnapshot>();
   const [busy, setBusy] = createSignal(false);
@@ -141,7 +137,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
     try {
       // one at a time: SysEx replies come on one stream
       for (const e of s.entries) {
-        if (isDirEntry(e) || !isLoadable(e.path)) continue;
+        if (isFolderEntry(e) || !isLoadable(e.path)) continue;
         if (my !== gen) return;
         await ensureHeader(e.path.replace(/\/+$/, ''), e.hash, my);
       }
@@ -159,8 +155,9 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
 
   async function marksFor(s: StoreSnapshot, my: number): Promise<void> {
     try {
-      const lib = await library(s.facts.device);
-      if (my === gen) setMarks(libraryMarks(s.entries, lib));
+      await app.backend.cardMarks(s.facts.device, (found) => {
+        if (my === gen) setMarks(found);
+      });
     } catch (e) {
       note('no library marks', e);
       if (my === gen) setMarks(new Map());
@@ -202,8 +199,9 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
         ),
       );
       setOrphans(new Set<string>());
-      void marksFor(s, my);
-      void scan(s, my);
+      // no mark of an older card stays; the marks read after the header scan (SysEx replies come on one stream)
+      setMarks(new Map());
+      void scan(s, my).then(() => (my === gen ? marksFor(s, my) : undefined));
     } catch (e) {
       if (my === gen) setError(failureLine(e, targetLabel(t)));
     } finally {
@@ -330,7 +328,7 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
       );
     }
     const mark = marks().get(n.path);
-    if (mark) out.push({ text: mark, tone: mark === 'other version' ? 'warn' : 'dim' });
+    if (mark) out.push({ text: mark, tone: mark === 'not in library' ? 'dim' : 'warn' });
     if (orphans().has(n.path))
       out.push({ text: 'orphan', tone: 'warn', title: 'No module on the card owns this file.' });
     return out;
@@ -446,7 +444,13 @@ export default function FilesPage(props: FilesPageProps): JSX.Element {
             <Show when={mark()}>
               <Field
                 k="Library"
-                v={mark() === 'other version' ? 'A different build is in the library.' : 'Not in the library.'}
+                v={
+                  mark() === 'other version'
+                    ? 'A different build is in the library.'
+                    : mark() === 'second copy'
+                      ? 'Another file on the card is this module.'
+                      : 'Not in the library.'
+                }
                 plain
               />
             </Show>

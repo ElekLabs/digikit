@@ -6,7 +6,7 @@ fn decl(toml: &str) -> ServiceDecl {
 }
 
 fn lowered(toml: &str) -> Pools {
-    lower("fx", &decl(toml)).unwrap()
+    lower("fx", &decl(toml), None).unwrap()
 }
 
 #[test]
@@ -97,9 +97,36 @@ fn a_pool_that_draws_from_a_sibling_names_this_service_as_the_owner() {
     assert_eq!(p.resources[0].limit_kind, limit_kind::SLOTS);
 }
 
+/// A `device:` limit is a plain number in the file, so that an image whose profile lacks the key still has the limit.
+#[test]
+fn a_device_limit_is_the_number_of_the_device_the_file_is_packed_for() {
+    let d = decl("[[resource]]\nname = \"slots\"\nlimit = \"device:fx_slots\"\nlimit_kind = \"budget\"\n");
+    for device in ["dt2", "dn2"] {
+        let n = patchkit_firmware::devdata::profile_value(device, "fx_slots").unwrap();
+        let p = lower("fx", &d, Some(device)).unwrap();
+        assert_eq!(
+            (p.resources[0].limit_src, u64::from(p.resources[0].limit)),
+            (limit_src::NUMBER, n),
+            "{device}"
+        );
+    }
+}
+
+#[test]
+fn a_device_limit_without_the_key_in_the_device_file_does_not_pack() {
+    let d = decl("[[resource]]\nname = \"slots\"\nlimit = \"device:no_such_key\"\nlimit_kind = \"budget\"\n");
+    let e = lower("fx", &d, Some("dt2")).unwrap_err();
+    assert!(e.0.contains("no `no_such_key`"), "{e}");
+}
+
 #[test]
 fn a_pool_must_say_why_its_limit_is_what_it_is() {
-    let e = lower("fx", &decl("[[resource]]\nname = \"slots\"\nlimit = 4\n")).unwrap_err();
+    let e = lower(
+        "fx",
+        &decl("[[resource]]\nname = \"slots\"\nlimit = 4\n"),
+        None,
+    )
+    .unwrap_err();
     assert!(e.0.contains("`limit_kind` is required"), "{e}");
 }
 
@@ -108,6 +135,7 @@ fn a_limit_above_32_bits_is_refused() {
     let e = lower(
         "fx",
         &decl("[[resource]]\nname = \"a\"\nlimit = 4294967296\nlimit_kind = \"budget\"\n"),
+        None,
     )
     .unwrap_err();
     assert!(e.0.contains("over 32 bits"), "{e}");

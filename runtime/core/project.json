@@ -113,6 +113,7 @@
         "test/sequencer-skip:pack",
         "test/settings-a:pack",
         "test/track-select:pack",
+        "test/sample-table:pack",
         "test/design-stories-components:pack",
         "test/focus-page:pack",
         "test/settings-page:pack",

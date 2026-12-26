@@ -16,13 +16,16 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # A run-time module (`.dkm`), built from C. `init` loads the names (setting `names`), adds the SETTINGS row TRACK MANAGER (core/ui) and declares
-# the action `hint` ([TRK]+[YES], const tables in the module, bound by the shortcuts service when the module loads) for the hint strip. The logic in track_names.c and grid_cursor.c has host tests (tests/logic.test.ts).
+# the action `hint` ([TRK]+[YES], const tables in the module, bound by the shortcuts service when the module loads) for the hint strip.
+# The `*_screen.c` files only draw (the stories in sdk/stories/scenarios/track_manager.c draw them); the `*_view.c` files open the views and take the keys. The logic in track_names.c and grid_cursor.c has host tests (tests/logic.test.ts).
 [[object]]
 path = "build/track-manager.dko.json"
 sources = [
   "src/c/track_manager.c",
   "src/c/manager_screen.c",
-  "src/c/hint_overlay.c",
+  "src/c/manager_view.c",
+  "src/c/hint_screen.c",
+  "src/c/hint_view.c",
   "src/c/active_track.c",
   "src/c/track_names.c",
   "src/c/grid_cursor.c",

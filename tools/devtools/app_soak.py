@@ -21,6 +21,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from tools.control.digi_client import Emu  # noqa: E402
+from tools.patchkit import pk_device  # noqa: E402
 
 log, dur = sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 60
 dt2 = "--dt2" in sys.argv
@@ -60,9 +61,12 @@ def fr():
 
 if dt2:
     print("pre-NO frame", fr(), flush=True)
-    emu.button(12, True)
+    no = pk_device.panel_key(
+        "dt2", "NO"
+    )  # the device's own NO code (devices/digitakt-ii-leds.toml)
+    emu.button(no, True)
     time.sleep(0.3)
-    emu.button(12, False)
+    emu.button(no, False)
     time.sleep(3)
     print("post-NO frame", fr(), flush=True)
 pages = [1, 2, 3, 4, 5, 4, 3, 2]

@@ -17,6 +17,7 @@ pub mod effects;
 pub mod fx;
 pub mod image;
 pub mod knobs;
+pub mod page_plan;
 pub mod pages;
 pub(crate) mod placement;
 pub mod records;
@@ -28,6 +29,7 @@ pub mod route_view;
 pub mod sends;
 pub mod slots;
 pub(crate) mod text_copy;
+pub mod view_pages;
 pub use records::validate;
 #[cfg(test)]
 pub(crate) mod test_lock;

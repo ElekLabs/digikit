@@ -33,6 +33,7 @@ pub use gen_sdk::load::*;
 
 // The import names, their function types and the callback types are written by `patchkit gen` from `[[import]]` and `[handle.callbacks]` of `sdk/sdk.toml` (`gen_sdk.rs`, module `api`).
 pub use gen_sdk::api;
+pub use gen_sdk::focus;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
 pub use gen_sdk::input;
@@ -101,7 +102,7 @@ pub mod fault;
 /// Written by `patchkit gen` from `sdk/sdk.toml` (`gen_sdk.rs`), with the runtime version.
 #[rustfmt::skip]
 mod gen_sdk;
-pub use gen_sdk::{limits, logk, proto, rows, OPTIONAL_COUNT};
+pub use gen_sdk::{limits, logk, proto, rows, service_versions, OPTIONAL_COUNT};
 
 mod command;
 mod mailbox;

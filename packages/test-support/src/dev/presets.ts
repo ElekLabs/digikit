@@ -87,6 +87,6 @@ export function modulePreset(
         ])
       : TOOL_KINDS.includes(kind)
         ? settingsKeys('menu:last', 'module')
-        : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:DOWN*3,tap:YES,wait:600,shot:module';
+        : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,shot:module';
   return { id, preset: { request: { target: BASE_PATCH_SET, store: [`${id}*`], trace: false }, keys } };
 }

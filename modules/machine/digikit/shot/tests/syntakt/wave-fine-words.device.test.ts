@@ -9,9 +9,9 @@ import { ENCODER } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, device, enc, onScreen, overlay, pageTo, secondPageRig, sourceView } from './second-page-rig.ts';
 
 // A fine word of START and END (a raw word whose low byte is not zero; a word is unit * 256) must come through what the firmware does with a stored word, because the zoomed wave page leaves
-// such words in the sound object (wave-fine-turn.device.test.ts). The Syntakt's path proven here: a project save and load. Only the firmware shows what it does to a word.
-// Open [O], not proven: a p-lock and an LFO on a fine START. In GRID RECORDING a turn under the held step key changes no stored word on this device (measured on ENC B, D, E and H), and the
-// peer frame never showed another START than the base while the step played, so no lock was seen to exist; the lock lane is the stock setter's (finding 200: 0x48 words a step) and has no reader here yet.
+// such words in the sound object (the fine turn case of smp-turn.device.test.ts). The Syntakt's path proven here: a project save and load. Only the firmware shows what it does to a word.
+// Open [O], not proven: a p-lock and an LFO on a fine START. A turn under a held step key writes the live word and records the p-lock (finding 202; the SMP turn case of smp-turn shows the
+// live word on SMP), and the peer frame never showed another START than the base while the step played, so no lock was seen to play; the lock lane is the stock setter's (finding 200: 0x48 words a step) and has no reader here yet.
 // The Syntakt's LFO: whether it can reach a custom machine's START is open (a destination of the stock page, not of SHOT).
 
 const FINE_START = 0x3412;

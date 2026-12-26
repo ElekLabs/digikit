@@ -11,7 +11,7 @@ dkrt_svc_rt::service!(
     Owner,
     "shortcuts",
     &[],
-    parts = [Tick, Query],
+    parts = [Tick, Query, Command],
     hooks = [],
     fills = []
 );

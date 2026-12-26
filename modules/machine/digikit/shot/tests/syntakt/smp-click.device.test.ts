@@ -117,7 +117,7 @@ describeOn('st', 'SHOT SMP click on the Syntakt', () => {
       await quiet();
       for (let i = 0; i < 4; i++) await ui.tap('UP', tap);
       await ui.tap('DOWN', tap);
-      await ui.tap('YES', tap);
+      await ui.tap('YES', { holdMs: 40, until: closed });
       await pollEmulated(session, smpOf, (n) => n === 1, { emulatedMs: 8000, message: 'SMP follows the picked slot (finding 178: dk_param_set on st)' });
       expect(await top(), 'the picker closed to the page').toBe(base.object);
 

@@ -23,9 +23,13 @@ import {
 import { OLDER_RUNTIME_TEXT, checkCardFile, serviceRefusalOf } from '../library/compatibility.ts';
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo } from './library-module.ts';
+import { cardHeader, matchCard } from './match-card.ts';
 import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card-store.ts';
 
 export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shapes', 'Tools', 'Services'];
+
+/** The place of a group in the list; an unknown type comes last. */
+const groupRank = (group: Group | null): number => (group === null ? GROUP_ORDER.length : GROUP_ORDER.indexOf(group));
 
 /**
  * What would not fit on the target (CAPACITY): `[]` when it fits next to what is loaded now (the fit rule, fit.ts), else one line that says what is
@@ -107,6 +111,8 @@ function cardServiceRefs(
   providers: ReadonlyMap<number, Extract<CardServiceRef, { state: 'on device' }>>,
   library: Map<number, string>,
   runtime: ReadonlySet<number>,
+  /** Every service header on the card is known: only then is a service without a provider missing (else it is left out, unknown). */
+  allProvidersKnown: boolean,
 ): CardServiceRef[] {
   const out: CardServiceRef[] = [];
   const seen = new Set([nameHash(PORT_NAME), ...runtime]);
@@ -116,12 +122,12 @@ function cardServiceRefs(
       seen.add(n.hash32);
       const file = providers.get(n.hash32);
       if (file) visit(needsByPath.get(file.path) ?? []);
-      out.push(
-        file ?? {
+      if (file) out.push(file);
+      else if (allProvidersKnown)
+        out.push({
           label: library.get(n.hash32) ?? `Service 0x${n.hash32.toString(16).padStart(8, '0')}`,
           state: 'not on device',
-        },
-      );
+        });
     }
   };
   visit(needs);
@@ -143,14 +149,19 @@ export function mergeView(
   deviceRuntime?: number,
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
-  const whyNot = (path: string, isLoaded: boolean): { not_loaded?: string; load_state?: ModuleStateName } => {
+  const whyNot = (
+    path: string,
+    isLoaded: boolean,
+  ): { not_loaded?: string; load_state?: ModuleStateName; built_runtime?: number } => {
     const base = (path.split('/').pop() ?? path).slice(0, 27);
     const f = isLoaded ? undefined : states.find((x) => x.name === base);
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
     const text = f && moduleStateText(f, words, poolTitle);
-    return f && text ? { not_loaded: text, load_state: f.state } : {};
+    return f && text
+      ? { not_loaded: text, load_state: f.state, ...(built ? { built_runtime: built.version } : {}) }
+      : {};
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
   const needsByPath = new Map(sv?.card.map((file) => [file.path, file.needs]));
@@ -172,19 +183,29 @@ export function mergeView(
   }
   const libraryLabels = new Map(sv?.services.map(({ file }) => [file.hash32, file.label]));
   const runtime = new Set([...RUNTIME_SERVICE_NAMES.map(nameHash), ...(sv?.runtimeServices ?? [])]);
+  const allProvidersKnown = card.every((c) => !c.path.endsWith(SERVICE_EXT) || headers[c.path]);
   const cardServices = (path: string) => {
     const needs = path.endsWith('.dkm') ? needsByPath.get(path) : undefined;
     if (!needs?.length) return {};
-    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime);
+    const refs = cardServiceRefs(needs, needsByPath, providers, libraryLabels, runtime, allProvidersKnown);
     return refs.length ? { card_services: refs } : {};
   };
-  const seen = new Set<string>();
+  const matches = matchCard(
+    card
+      .filter((c) => c.path.endsWith('.dkm'))
+      .map((c) => ({ path: c.path, header: cardHeader(reader, headers[c.path]) })),
+    library,
+  );
+  /** The card path of each library module that the card holds, by id. */
+  const found = new Map<string, string>();
+  for (const [path, match] of matches) if (match.kind === 'module') found.set(match.module.id, path);
   const modules: TransferRow[] = library.map((m) => {
-    const have = onCard.get(m.path);
-    seen.add(m.path);
+    const cardPath = found.get(m.id);
+    const have = cardPath === undefined ? undefined : onCard.get(cardPath);
     const row: TransferRow = {
       id: m.id,
-      path: m.path,
+      ...(have ? { card_path: have.path } : {}),
+      target_path: m.path,
       ...(m.entry ? { entry: m.entry } : {}),
       name: m.name,
       label: m.label,
@@ -198,12 +219,12 @@ export function mergeView(
       needs: m.needs ?? undefined,
       on_card: !have
         ? 'no'
-        : m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
+        : m.group === null || m.uncompiled || (have.size === m.file_size && have.hash === m.hash)
           ? 'yes'
           : 'other version',
       loaded: loaded.includes(m.name),
-      ...whyNot(m.path, loaded.includes(m.name)),
-      ...cardServices(m.path),
+      ...(have ? whyNot(have.path, loaded.includes(m.name)) : {}),
+      ...(have ? cardServices(have.path) : {}),
       ...(m.uncompiled?.requires.length ? { platform_requires: m.uncompiled.requires } : {}),
     };
     const refusal = serviceRefusalOf(m.compatibility);
@@ -218,26 +239,33 @@ export function mergeView(
   });
   modules.sort(
     (a, b) =>
-      GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) ||
+      groupRank(a.group) - groupRank(b.group) ||
       Number(a.test) - Number(b.test) ||
       (a.id ?? '').localeCompare(b.id ?? ''),
   );
   const card_only: TransferRow[] = [];
   for (const c of card) {
-    if (seen.has(c.path)) continue;
+    const match = matches.get(c.path);
+    if (match?.kind === 'module') continue;
     const h = headerInfo(reader, headers[c.path] ?? new Uint8Array());
+    // another file is the module, which MODULES reports by name
+    const second = match?.kind === 'secondCopy' ? match.module : undefined;
+    const isLoaded = !!h && !second && loaded.includes(h.name);
     card_only.push({
       id: null,
-      path: c.path,
-      name: h?.name || (c.path.split('/').pop() ?? c.path),
-      group: h?.group ?? 'Tools',
+      card_path: c.path,
+      ...(match?.kind === 'notInLibrary' ? { not_in_library: true } : {}),
+      ...(second ? { second_copy: second.id, label: second.label } : {}),
+      name: h?.name || (headers[c.path] ? (c.path.split('/').pop() ?? c.path) : leafName(c.path)),
+      group: h?.group ?? null,
       known: h !== null,
       version: h?.version ?? null,
       file_size: c.size,
       test: false,
       on_card: 'yes',
-      loaded: h ? loaded.includes(h.name) : false,
-      ...whyNot(c.path, h ? loaded.includes(h.name) : false),
+      ...(headers[c.path] ? {} : { unread: true }),
+      loaded: isLoaded,
+      ...whyNot(c.path, isLoaded),
       ...cardServices(c.path),
       // a file without the header table of this runtime was built for an older one
       ...(h && checkCardFile(reader, headers[c.path]!).kind === 'refused' ? { warnings: [OLDER_RUNTIME_TEXT] } : {}),

@@ -10,7 +10,6 @@ pub struct TurnCurve {
     multiplier: i32,
     coarse_multiplier: i32,
     word_scale: i32,
-    dead_zone: bool,
     unit: ValueUnit,
 }
 
@@ -30,7 +29,6 @@ impl TurnCurve {
             multiplier,
             coarse_multiplier,
             word_scale: 1,
-            dead_zone: true,
             unit: ValueUnit::Words,
         }
     }
@@ -46,12 +44,26 @@ impl TurnCurve {
         )
     }
 
-    /// A digikit feel: whole integers, and no dead zone at rest (a resting knob answers its first detent: with a small range, or a two-state switch, the stock dead zone reads as
-    /// a dead knob).
-    const fn digikit(mut self) -> TurnCurve {
-        self.dead_zone = false;
+    /// The same class over a value kept in plain integers: the output is not scaled to words, so a step is one unit of the stock row (4 when pushed). The dead zone, the lockout and
+    /// the counts are the stock ones.
+    pub(crate) const fn in_integers(mut self) -> TurnCurve {
+        self.normal = self.normal.without_x256();
+        self.coarse = self.coarse.without_x256();
         self.unit = ValueUnit::Integer;
         self
+    }
+
+    /// One integer step for each count, four pushed, and no lockout: for the tests of behaviour that is not about the feel.
+    #[cfg(test)]
+    pub(crate) const fn per_count() -> TurnCurve {
+        TurnCurve::new(
+            true,
+            TurnStep::new(0, 1, 1, false),
+            TurnStep::new(0, 1, 4, false),
+            1,
+            1,
+        )
+        .in_integers()
     }
 
     /// The module words one output unit of the stock row is worth. The stock filter's output is in the units of the stock row's value (`TurnStep::x256` scales it to a word where the
@@ -65,35 +77,6 @@ impl TurnCurve {
     pub const fn placeholder() -> TurnCurve {
         let part = TurnStep::new(0, 1, 1, true);
         TurnCurve::new(true, part, part, 1, 1)
-    }
-
-    /// The feel of a small integer range (0 to 16): one unit per count, no velocity ratchet and no lockout, so a fast turn moves one step per detent; pushed, 4 per detent
-    /// (a digikit default, the stock roles have no small-integer feel **[O]**).
-    pub const fn detent() -> TurnCurve {
-        TurnCurve::new(
-            true,
-            TurnStep::new(0, 1, 1, false),
-            TurnStep::new(0, 1, 4, false),
-            1,
-            1,
-        )
-        .digikit()
-    }
-
-    /// The feel of a choice: one step per `counts` counts (the stepper classes of finding 201 use several), clamped, no ratchet, the same pushed (a digikit default **[O]**).
-    pub const fn choice(counts: i32) -> TurnCurve {
-        let part = TurnStep::new(0, counts, 1, false);
-        TurnCurve::new(true, part, part, 1, 1).digikit()
-    }
-
-    /// The feel of a two-state switch: one detent right is on, one left is off (`choice(1)`).
-    pub const fn switch() -> TurnCurve {
-        TurnCurve::choice(1)
-    }
-
-    /// Whether a knob at rest swallows its first counts (the stock bucket). The digikit feels turn it off.
-    pub const fn dead_zone(&self) -> bool {
-        self.dead_zone
     }
 
     /// The unit of the values this curve steps: the range, the value and the step of a cell are all in it.

@@ -123,7 +123,7 @@ With the runtime flashed and the device connected over USB:
 mise run dk:run -- digikit/pluck --port Digitakt --seconds 60
 ```
 
-This builds the module, uploads it, selects it, restarts the device and shows the log. Then pick **PLUCK** as the machine of a track. Useful while testing:
+This builds the module, installs it with the services it needs, adds it (and `digikit/debug`, for the log) to the modules the device loads, restarts the device, checks that it loaded and shows the log. Then pick **PLUCK** as the machine of a track ([more](docs/DEVELOPMENT.md#run-a-module-wb-run)). Useful while testing:
 
 ```sh
 mise run dk:log -- --port Digitakt follow                       # follow the debug log (saved under out/runs/device-logs/)
@@ -144,7 +144,7 @@ The emulator's DSP does not run in real time yet, so audio plays slower than on 
 
 ### Write a module
 
-Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
+Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `tool`, `lfo-shape`; `service NAME` for a runtime service) and follow [the module guide](docs/MODULE-AUTHORING.md). `mise run module:check ID` runs the module's conformance tests and its own tests.
 
 ### Further reading
 
@@ -154,6 +154,7 @@ Start with `mise run module:new -- machine AUTHOR/NAME` (or `fx`, `service`) and
 - [Principles](docs/PRINCIPLES.md): what digikit aims to be, and what guides its decisions
 - [Engineering](docs/ENGINEERING.md): how we design, change and review code
 - [Architecture](docs/ARCHITECTURE.md): the layers, the interfaces between them, device data, profiling and the emulator boundary
+- [Design system](docs/DESIGN-SYSTEM.md): how to build a screen for the device
 - [Developing digikit](docs/DEVELOPMENT.md): [previews](docs/DEVELOPMENT.md#visible-preview), [fast iteration](docs/DEVELOPMENT.md#fast-iteration-runtime-ui-and-modules), analysis tools, repository layout
 - [Contributing](CONTRIBUTING.md)
 - Project internals: [testing](docs/TESTING.md), [releasing](docs/RELEASING.md), [research findings](docs/FINDINGS.md)

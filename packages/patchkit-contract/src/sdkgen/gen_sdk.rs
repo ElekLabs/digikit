@@ -63,6 +63,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             knob_box(sdk),
         ),
         file(
+            "ui",
+            "focus",
+            "The numbers of `dk_focus` (`[focus]`): the names of <dk/ui/gen/focus_consts.h> without `DK_`.",
+            focus(sdk),
+        ),
+        file(
             "sample",
             "sample_pool",
             "The sample pool layout (`[sample]`): entries, word offsets of an entry and of a control set.",
@@ -94,6 +100,7 @@ fn barrel() -> String {
     let mut s = format!("// {HEADER}\n\n");
     for (vis, name, surface, file) in [
         ("pub ", "api", SHARED, "api"),
+        ("pub ", "focus", "ui", "focus"),
         ("pub ", "keys", SHARED, "keys"),
         ("pub ", "knob_box", "ui", "knob_box"),
         ("pub ", "limits", SHARED, "limits"),
@@ -106,6 +113,7 @@ fn barrel() -> String {
         ("pub ", "rows", SHARED, "rows"),
         ("", "runtime_version", SHARED, "runtime_version"),
         ("pub ", "sample_pool", "sample", "sample_pool"),
+        ("pub ", "service_versions", SHARED, "service_versions"),
         ("pub ", "settings", "settings", "settings"),
         ("pub ", "shortcuts", "shortcuts", "shortcuts"),
     ] {
@@ -240,6 +248,22 @@ fn knob_box(sdk: &Sdk) -> String {
             let _ = writeln!(s, "/// {d}");
         }
         let _ = writeln!(s, "pub const {name}: i32 = {};", c.value);
+    }
+    s
+}
+
+/// The numbers of `dk_focus` (`[focus]`): `u32`, and `i32` for one below 0.
+fn focus(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    let f = &sdk.focus;
+    for c in f.consts.iter().chain(&f.kinds).chain(&f.actions) {
+        let name = c
+            .name
+            .strip_prefix("DK_")
+            .expect("a [focus] name starts with DK_");
+        let ty = if c.value < 0 { "i32" } else { "u32" };
+        let _ = writeln!(s, "/// {}", c.doc);
+        let _ = writeln!(s, "pub const {name}: {ty} = {};", c.value);
     }
     s
 }

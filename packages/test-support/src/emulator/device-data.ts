@@ -59,9 +59,7 @@ export interface FxFacts {
   template_percent: number;
   template_bipolar: number;
   template_mix: number;
-  store_off: number;
-  store_halfwords: number;
-  mark_index: number;
+  kit_skew: number;
   tail_off: number;
   track_page: number;
   sound_off: number;

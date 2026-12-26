@@ -7,8 +7,9 @@
 #include <dk/shared/module_words.h>
 #include <dk/ui/ui.h>
 #include "../stories.h"
-#include "menu_screen.h"
-#include "../../../runtime/apps/digikit-menu/src/info_screen.c" /* the INFO page: the view and these stories draw it with this one function */
+#include "../../../runtime/apps/digikit-menu/src/dkm_pages.h"
+#include "../../../runtime/apps/digikit-menu/src/rows_screen.c" /* INFO, ABOUT, HEALTH and MEMORY: the views and these stories draw them with this one function */
+#include "../../../runtime/apps/digikit-menu/src/root_screen.c"
 #include "../../../runtime/apps/digikit-menu/src/browser_screen.c" /* the screen of the MODULES browser: the view and these stories draw it with this one function */
 
 enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
@@ -228,121 +229,214 @@ static void menu_proposed_actions(const dk_canvas *c)
     proposed_draw(c, &scene);
 }
 /* INFO of a module as a page of label and value rows: the rows the model decides (runtime/core/menu-list info.rs), drawn by the view's own function; more rows than fit show the scroll bar */
+static void proposed_copy(char *to, const char *from)
+{
+    while ((*to++ = *from++)) {
+    }
+}
 static const char *const info_labels[] = {"KIND", "VERSION", "AUTHOR", "SIZE",  "DSP",
                                           "CPU",  "NEEDS",   "FITS",   "STATUS"};
 static const char *const info_values[] = {
     "FX", "1.2.0", "DK", "212K", "12%", "1%", "DK-OSC", "NO: DSP 400K > 254K FREE", "LOADED"};
+static uint32_t proposed_info_row(void *arg, uint32_t i, dkm_row *out)
+{
+    (void)arg;
+    if (i < 9) {
+        proposed_copy(out->label, info_labels[i]);
+        proposed_copy(out->value, info_values[i]);
+        out->max = 0;
+    }
+    return 9;
+}
+static void info_page(const dk_canvas *c, uint32_t first)
+{
+    const rows_screen page = {"REVERB", 0, 0, proposed_info_row, 0, first};
+    rows_screen_draw(c, &page);
+}
 static void menu_proposed_info(const dk_canvas *c)
 {
-    const info_screen page = {"REVERB", info_labels, info_values, 9, 0};
-    info_screen_draw(c, &page);
+    info_page(c, 0);
 }
 /* the same page scrolled to its last rows */
 static void menu_proposed_info_scrolled(const dk_canvas *c)
 {
-    const info_screen page = {"REVERB", info_labels, info_values, 9, 2};
-    info_screen_draw(c, &page);
+    info_page(c, 3);
 }
+/* The pages below are the device's own screens (runtime/apps/digikit-menu/src/{root,about,gauge}_screen.c) over the rows the device's Rust decides (the `dkm_*` symbols); only the facts are
+   the story's. */
+
 /* HEALTH as value rows: a bar where the figure is a share, a number where it is a size */
+static uint32_t proposed_health_row(void *arg, uint32_t i, dkm_row *out)
+{
+    static const DkrtHealth facts = {.flags = DKRT_HEALTH_MODULE | DKRT_HEALTH_CPU |
+                                              DKRT_HEALTH_DSP | DKRT_HEALTH_STORE,
+                                     .cpu_x10 = 120,
+                                     .dsp_avg_x10 = 410,
+                                     .dsp_max_x10 = 630,
+                                     .arena_free = 412 * 1024,
+                                     .arena_largest = 300 * 1024,
+                                     .dsp_area_total = 256 * 1024,
+                                     .dsp_area_free = 96 * 1024,
+                                     .dsp_area_largest = 96 * 1024,
+                                     .card_sectors = 58000000,
+                                     .store_used = 3481,
+                                     .store_free = 29000000};
+    (void)arg;
+    return dkm_health_row(&facts, i, out);
+}
 static void menu_proposed_health(const dk_canvas *c)
 {
-    static const char *const labels[7] = {"CPU",      "DSP",  "DSP MAX", "CPU FREE",
-                                          "DSP FREE", "CARD", "STORE"};
-    static const char *const values[7] = {"12%", "41%", "63%", "412K", "96K", "29.7G", "3.4M"};
-    static const uint32_t levels[7] = {12, 41, 63, 0, 0, 0, 0};
-    static const uint32_t maxes[7] = {100, 100, 100, 0, 0, 0, 0};
-    menu_gauge_page_draw(c, "HEALTH", labels, values, levels, maxes, 7);
-}
-/* MEMORY as value rows: one bar per pool, its share beside it */
-static void menu_proposed_memory(const dk_canvas *c)
-{
-    static const char *const labels[6] = {"ARENA", "DSP", "HEAP", "COST", "MODS", "FREE"};
-    static const char *const values[6] = {"37%", "82%", "21%", "44%", "12", "412K"};
-    static const uint32_t levels[6] = {37, 82, 21, 44, 0, 0};
-    static const uint32_t maxes[6] = {100, 100, 100, 100, 0, 0};
-    menu_gauge_page_draw(c, "MEMORY", labels, values, levels, maxes, 6);
+    const rows_screen page = {"HEALTH", 0, 1, proposed_health_row, 0, 0};
+    rows_screen_draw(c, &page);
 }
 
-/* the DIGIKIT root with the logo centred in the pane under the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
+/* MEMORY as value rows: one per pool */
+static uint32_t proposed_pool_row(void *arg, uint32_t i, dkm_row *out)
+{
+    static const DkrtPool pools[] = {
+        {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 524288, 193986, 0, 0, {'C', 'P', 'U', ' '}},
+        {DKRT_OWNER_CORE, DKRT_POOL_DSP_AREA, 262144, 214958, 0, 0, {'D', 'S', 'P', ' '}},
+        {DKRT_OWNER_CORE, DKRT_POOL_HEAP, 4194304, 880803, 0, 0, {'R', 'A', 'M', ' '}},
+        {DKRT_OWNER_CORE, DKRT_POOL_DSP_COST, 100, 44, 0, 0, {'C', 'Y', 'C', ' '}},
+        {1, 1, 8, 3, 0, 0, {'M', 'A', 'C', 'H'}},
+        {1, 2, 8, 2, 0, 0, {'F', 'X', ' ', ' '}},
+        {1, 3, 128, 12, 0, DKRT_LIMIT_INTERNAL, {'M', 'O', 'D', 'S'}}};
+    (void)arg;
+    return dkm_memory_row(pools, sizeof pools / sizeof pools[0], 412 * 1024, i, out);
+}
+static void memory_page(const dk_canvas *c, uint32_t first)
+{
+    const rows_screen page = {"MEMORY", 0, 1, proposed_pool_row, 0, first};
+    rows_screen_draw(c, &page);
+}
+static void menu_proposed_memory(const dk_canvas *c)
+{
+    memory_page(c, 0);
+}
+static void menu_proposed_memory_scrolled(const dk_canvas *c)
+{
+    memory_page(c, 1);
+}
+
+static void root_page(const dk_canvas *c, const char *safe, uint32_t cursor)
+{
+    char rows[DKM_ROOT_ROWS][DKM_ROOT_TEXT];
+    const char *text[DKM_ROOT_ROWS];
+    const uint32_t count = dkm_root_rows(safe, rows);
+    for (uint32_t i = 0; i < count; i++)
+        text[i] = rows[i];
+    const root_screen page = {dk_story_glyph("brand/logo-medium"), text, count, cursor};
+    root_screen_draw(c, &page);
+}
+/* the DIGIKIT root with the logo in the pane near the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
 static void menu_proposed_root(const dk_canvas *c)
 {
-    menu_root_draw(c, dk_story_glyph("brand/logo-medium"));
+    root_page(c, 0, 3);
 }
+static void menu_proposed_root_safe_last(const dk_canvas *c)
+{
+    root_page(c, "2 BAD BOOTS", 5);
+}
+static void menu_proposed_root_safe(const dk_canvas *c)
+{
+    root_page(c, "2 BAD BOOTS", 0);
+}
+
 /* ABOUT: the digikit logo on the left, in the width of a left panel, and the facts as label and value rows on the right, as the INFO page has them */
+static uint32_t proposed_no_unlisted(const void *ctx, uint32_t k, char *name, char *result)
+{
+    (void)ctx, (void)k, (void)name, (void)result;
+    return 0;
+}
+static uint32_t proposed_about_row(void *arg, uint32_t i, dkm_row *out)
+{
+    return dkm_about_row(arg, i, out);
+}
+static void about_page(const dk_canvas *c, const char *safe, const DkrtDiag *diag, uint32_t first)
+{
+    dkm_about facts = {.version = "0.1.0",
+                       .safe = safe,
+                       .diag = diag,
+                       .unlisted = proposed_no_unlisted,
+                       .runtime = 0x001201,
+                       .boot_loaded = 3,
+                       .boot_count = 3,
+                       .modules_loaded = 3,
+                       .free = 412 * 1024};
+    const rows_screen page = {"ABOUT", dk_story_glyph("brand/logo"), 0, proposed_about_row, &facts,
+                              first};
+    rows_screen_draw(c, &page);
+}
 static void menu_proposed_about(const dk_canvas *c)
 {
-    static const char *const labels[5] = {"DIGIKIT", "RUNTIME", "BOOT", "MODULES", "FREE"};
-    static const char *const values[5] = {"0.1.0", "0.18.1", "3 OF 3 OK", "3 LOADED", "412 KB"};
-    const int32_t sizes[2] = {DK_PANEL_LEFT_W, 0};
-    const dk_glyph *logo = dk_story_glyph("brand/logo");
-    dk_sub_canvas head, body, part[2], mark;
-    menu_screen_split(c, &head, &body);
-    dk_title_bar_draw(&head.canvas, "ABOUT", 0);
-    dk_layout_cols_sized(&body.canvas, 2, 0, sizes, part);
-    if (logo) {
-        mark = dk_layout_place(&part[0].canvas, logo->w, logo->h, DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
-        if (mark.canvas.glyph)
-            mark.canvas.glyph(&mark.canvas, logo, 0, 0, 0);
-    }
-    info_rows_draw(&part[1].canvas, labels, values, 0, 5);
+    static const DkrtDiag diag = {0};
+    about_page(c, 0, &diag, 0);
+}
+static const DkrtDiag about_faulted = {
+    .dsp_stopped = 1,
+    .dsp_crumb = 4 | 2 << 8 | 9 << 16,
+    .fault_rows = 3,
+    .fault_text = {"FAULT: DSP STOP", "IN DYN-FX-HANG", "FX SEND STEP 2"}};
+static void menu_proposed_about_problems(const dk_canvas *c)
+{
+    about_page(c, "DSP STOPPED", &about_faulted, 0);
+}
+static void menu_proposed_about_scrolled(const dk_canvas *c)
+{
+    about_page(c, "DSP STOPPED", &about_faulted, 6);
 }
 
 static const dk_story menu_proposed_stories[] = {
     {"menu-proposed-modules", menu_proposed_modules, 0,
-     "proposed: MODULES in the stock preset browser's layout: the tall block shows the status in words at the left, the kind at the right and the name; compact rows show check, name and kind tag; modules only, both panels closed (questions 1, 3, 5, 8)",
+     "proposed: MODULES as a preset browser: the tall row shows status, kind and name; the other rows show check, name and kind",
      DK_STORY_SCREEN},
     {"menu-proposed-left-panel", menu_proposed_left_panel, 0,
-     "proposed: LEFT opens the panel with SORT (the row names the key in force) and FILTER in the stock order; FILTER highlighted (question 2)",
-     DK_STORY_SCREEN},
+     "proposed: LEFT opens the panel with SORT and FILTER; FILTER is selected", DK_STORY_SCREEN},
     {"menu-proposed-sort-panel", menu_proposed_sort_panel, 0,
-     "proposed: YES on SORT shows its keys NAME, KIND and LOADED as check rows, the one in force ticked (here KIND); YES on one chooses it and goes back to the first page (question 2)",
-     DK_STORY_SCREEN},
+     "proposed: the sort keys NAME, KIND and LOADED, with KIND checked", DK_STORY_SCREEN},
     {"menu-proposed-filter-multi", menu_proposed_filter_multi, 0,
-     "proposed: FILTER as a check list (stock tag filter): any number of types, <CLEAR> on top; here FX and TOOL; no SERVICE value (question 2)",
-     DK_STORY_SCREEN},
+     "proposed: the filter list, with <CLEAR> on top and FX and TOOL checked", DK_STORY_SCREEN},
     {"menu-proposed-filtered", menu_proposed_filtered, 0,
-     "proposed: an active filter shown by digikit's filter bar at the foot (it scrolls a value wider than its room, none is yet); the list ends above the bar and the browser cuts its lowest row there (question 4)",
-     DK_STORY_SCREEN},
+     "proposed: a filter is on: a bar at the bottom names it", DK_STORY_SCREEN},
     {"menu-proposed-filtered-pending", menu_proposed_filtered_pending, 0,
-     "proposed: the filter bar counts checks hidden by the filter, which stay pending (question 6)",
-     DK_STORY_SCREEN},
+     "proposed: the filter bar counts the checked modules that the filter hides", DK_STORY_SCREEN},
     {"menu-proposed-filtered-empty", menu_proposed_filtered_empty, 0,
-     "proposed: a filter that matches nothing says so in the browser's empty text, with the bar naming the filter (question 4)",
-     DK_STORY_SCREEN},
+     "proposed: no module matches the filter: a message and the filter bar", DK_STORY_SCREEN},
     {"menu-proposed-long-name", menu_proposed_long_name, 0,
-     "proposed: a module name wider than its compact row is cut where the kind tag starts",
-     DK_STORY_SCREEN},
+     "proposed: a module name that is too long is cut before the kind tag",
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
     {"menu-proposed-long-name-start", menu_proposed_long_name_start, 0,
-     "proposed: the tall block scrolls a name that does not fit (digikit's choice; the stock cuts it): at the start, where it waits 0.9 s (finding 209)",
-     DK_STORY_SCREEN},
+     "proposed: a long name in the tall row, at the start of its scroll", DK_STORY_SCREEN},
     {"menu-proposed-long-name-mid", menu_proposed_long_name_mid, 0,
-     "proposed: the same block part-way through its scroll; the kind and the status stay where they are",
-     DK_STORY_SCREEN},
+     "proposed: the long name part of the way through its scroll", DK_STORY_SCREEN},
     {"menu-proposed-long-name-end", menu_proposed_long_name_end, 0,
-     "proposed: the same block at the end of its scroll, where it waits before it turns back",
-     DK_STORY_SCREEN},
+     "proposed: the long name at the end of its scroll", DK_STORY_SCREEN},
     {"menu-proposed-search", menu_proposed_search, 0,
-     "proposed: SEARCH with the stock search bar at the foot of the list (later; question 2)",
-     DK_STORY_SCREEN},
+     "proposed: SEARCH with a search bar at the bottom of the list", DK_STORY_SCREEN},
     {"menu-proposed-actions", menu_proposed_actions, 0,
-     "proposed: the RIGHT panel offers UNLOAD or LOAD and INFO for the cursor module; SETTINGS... follows (question 5)",
-     DK_STORY_SCREEN},
+     "proposed: the RIGHT panel with UNLOAD or LOAD, and INFO", DK_STORY_SCREEN},
     {"menu-proposed-root", menu_proposed_root, 0,
-     "proposed: the DIGIKIT root with the logo centred in the left pane under the title (a digikit choice; the stock slot is at the foot)",
-     DK_STORY_SCREEN},
+     "the DIGIKIT menu with the logo at the left, near the title", DK_STORY_SCREEN},
+    {"menu-proposed-root-safe", menu_proposed_root_safe, 0,
+     "the DIGIKIT menu in safe mode: the reason is the first row", DK_STORY_SCREEN},
+    {"menu-proposed-root-safe-last", menu_proposed_root_safe_last, 0,
+     "the DIGIKIT menu in safe mode, with the cursor on the last of six rows", DK_STORY_SCREEN},
     {"menu-proposed-about", menu_proposed_about, 0,
-     "proposed: ABOUT with the digikit logo on the left (Em 2026-12-17) and label and value rows on the right: versions, boot, modules, free space",
+     "ABOUT: the logo at the left and the versions, boot, modules and free space at the right",
      DK_STORY_SCREEN},
+    {"menu-proposed-about-problems", menu_proposed_about_problems, 0,
+     "ABOUT after a DSP stop: the problem shows first", DK_STORY_SCREEN},
+    {"menu-proposed-about-scrolled", menu_proposed_about_scrolled, 0,
+     "ABOUT scrolled to the versions below the problems", DK_STORY_SCREEN},
     {"menu-proposed-info", menu_proposed_info, 0,
-     "proposed: INFO of a module as label and value rows (kind, version, author, size, DSP, CPU, needs, fit with the reason it does not fit, status); the rows are more than fit, so the scroll bar shows (question 7)",
-     DK_STORY_SCREEN},
+     "proposed: INFO of a module as rows of labels and values, with a scroll bar", DK_STORY_SCREEN},
     {"menu-proposed-info-scrolled", menu_proposed_info_scrolled, 0,
-     "proposed: the INFO page scrolled by two rows: the model's cursor moves the window, the scroll bar follows (question 7)",
-     DK_STORY_SCREEN},
-    {"menu-proposed-health", menu_proposed_health, 0,
-     "proposed: HEALTH as value rows with bars for the shares (question 1)", DK_STORY_SCREEN},
+     "proposed: the INFO page scrolled two rows", DK_STORY_SCREEN},
+    {"menu-proposed-health", menu_proposed_health, 0, "HEALTH: values with bars", DK_STORY_SCREEN},
     {"menu-proposed-memory", menu_proposed_memory, 0,
-     "proposed: MEMORY as value rows, one bar per pool (question 1)", DK_STORY_SCREEN},
+     "MEMORY: one row with a bar for each memory pool", DK_STORY_SCREEN},
+    {"menu-proposed-memory-scrolled", menu_proposed_memory_scrolled, 0, "MEMORY scrolled one row",
+     DK_STORY_SCREEN},
 };
 
 const dk_story *dk_stories_scenarios_menu_proposed(unsigned *count)

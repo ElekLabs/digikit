@@ -8,6 +8,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
+import { selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -48,6 +49,8 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
     const recordSize = at('cf.sequencer.value.track_record_size');
     const flag = async (track: number, step: number) => (await byteAt(pattern + track * recordSize + 2 * step + 1)) & 1;
     const bits = async () => Promise.all(Array.from({ length: 16 }, async (_, t) => [await flag(t, 0), await flag(t, 4), await flag(t, 12)]));
+    // the steps the test places trigs on are free on the track it selects (the Syntakt's first track holds trigs of its own)
+    await selectTrackFreeAt(rt, h.device, [0, 4, 12]);
     const before = await bits();
     // Stopped, so the keys show the first mask: it rests steps 4, 8 and 12 (keys 5, 9 and 13). Trigs on keys 1 and 5; key 13 will carry a lock and no trig.
     await rt.ui.tap('RECORD', { until: { state: async () => parseInt((await rt.session.leds()).leds.slice(2 * led('RECORD'), 2 * led('RECORD') + 2), 16), done: (v) => v !== OFF, what: 'RECORD lit' } });
@@ -103,6 +106,7 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
       const all = await Promise.all(Array.from({ length: TRACKS_SEEN }, (_, t) => word(rt.session, passAt + 4 * t)));
       return { low: Math.min(...all), high: Math.max(...all) };
     };
+    await selectTrackFreeAt(rt, h.device, KEYS.map((k) => k - 1));
     // grid recording: the trigs go on; the mask of pass 0 is held already, so the keys show it before any play
     await rt.ui.tap('RECORD', { until: { state: () => ledValue(recordLed), done: (v) => v !== OFF, what: 'RECORD lit' } });
     for (const k of KEYS) {

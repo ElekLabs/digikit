@@ -11,6 +11,8 @@
 //! assigns all numbers in load order and leaves the table `resolve` answers from. Doing it for the whole selection first is what lets the eviction rule see which
 //! map entries belong to modules that load in this boot. The map is saved at once, and only when it changed (`dirty`).
 //!
+//! `TypeNumbers` owns all of it: the table of the boot (`DKRT_ASSIGN`), the map in it and the map carried over a reload. Other parts get `&TypeNumbers` to ask.
+//!
 //! Rules of the assignment, per machine in load order (`dkrt_sdk::sticky`):
 //! 1. the map has an entry for its hash and that number is not taken in this boot: use it (sticky; logged as rule 1);
 //! 2. else the lowest number that no map entry references and this boot has not given out; record the entry (rule 0);
@@ -19,6 +21,7 @@
 //! The keys of one boot are unique: the boot planner refuses a key that two modules provide or one module provides twice (`E_PLAN_KEY`), so the assignment has no rule for a repeat.
 pub mod carry;
 pub(crate) mod type_tables;
+#[cfg(not(feature = "test-support"))]
 use core::ptr::addr_of_mut;
 use dkrt_abi::core_api::{CoreApi, LOG_INFO};
 use dkrt_abi::service::SettleCtx;
@@ -29,6 +32,8 @@ use dkrt_sdk::*;
 
 /// The settings key of the map: `MAP_N` words, big endian.
 pub const SETTING: &[u8] = dkrt_sdk::sel::MAP_KEY;
+
+use carry::Carry;
 
 /// The boot's assignment, peekable by the proof tools (`DKRT_ASSIGN`): `magic` "DKAS", `n` machines planned, `dirty` 1 when the map changed.
 #[repr(C, align(4))]
@@ -44,19 +49,52 @@ pub struct State {
     ty: [u32; STICKY_KEYS],
 }
 
-#[no_mangle]
-pub static mut DKRT_ASSIGN: State = State {
-    magic: 0,
-    n: 0,
-    dirty: 0,
-    map: [0; MAP_N],
-    idx: [0; STICKY_KEYS],
-    key: [0; STICKY_KEYS],
-    ty: [0; STICKY_KEYS],
-};
+impl State {
+    /// A table with nothing planned and an empty map.
+    #[inline(always)]
+    pub const fn new() -> State {
+        State {
+            magic: 0,
+            n: 0,
+            dirty: 0,
+            map: [0; MAP_N],
+            idx: [0; STICKY_KEYS],
+            key: [0; STICKY_KEYS],
+            ty: [0; STICKY_KEYS],
+        }
+    }
+}
 
-fn st() -> &'static mut State {
-    unsafe { &mut *addr_of_mut!(DKRT_ASSIGN) }
+impl Default for State {
+    fn default() -> State {
+        State::new()
+    }
+}
+
+/// The table at its fixed place: the proof tools read it by this name. `place` takes the reference to it.
+#[no_mangle]
+pub static mut DKRT_ASSIGN: State = State::new();
+
+/// The reference `TypeNumbers` keeps to the table of the boot: the one to `DKRT_ASSIGN`.
+///
+/// The service never has two. The file's `init` starts the owner through its cell (`Owner::start`), which refuses a second start (`E_LOADED`) without calling `start_in`
+/// while the cell holds a value, and `stop` drops that value before another start. A reload loads a new copy of the file, which has a `DKRT_ASSIGN` of its own.
+///
+/// # Safety
+/// No other reference to `DKRT_ASSIGN` is alive.
+#[cfg(not(feature = "test-support"))]
+#[inline(always)]
+unsafe fn place() -> &'static mut State {
+    &mut *addr_of_mut!(DKRT_ASSIGN)
+}
+
+/// Host tests: a table of its own for each owner. One test process starts an owner while another is alive (two cores of one suite case), which the device does not.
+///
+/// # Safety
+/// None on the host; `unsafe` as the device's `place`.
+#[cfg(feature = "test-support")]
+unsafe fn place() -> &'static mut State {
+    std::boxed::Box::leak(std::boxed::Box::new(State::new()))
 }
 
 /// The run-time machine types of the device (its profile's); a device without a profile has none (an empty range).
@@ -67,56 +105,6 @@ pub fn range<C: CoreApi>(core: &C) -> Range {
             hi: p.dyn_type_first + p.dyn_types - 1,
         },
         _ => Range { lo: 1, hi: 0 },
-    }
-}
-
-/// Entries of the sticky map in use now.
-pub fn map_used() -> u32 {
-    let mut n = 0;
-    let mut i = 0;
-    while i < MAP_N {
-        if st().map[i] != 0 {
-            n += 1;
-        }
-        i += 1;
-    }
-    n
-}
-
-/// Whether the map holds machine type number `t`: an absent module of that number keeps a MISSING placeholder (a machine row and a parked voice row) while it does.
-/// A pinned number is in no map entry.
-pub fn holds(t: u32) -> bool {
-    let mut i = 0;
-    while i < MAP_N {
-        let e = st().map[i];
-        if e != 0 && e & 0xff == t {
-            return true;
-        }
-        i += 1;
-    }
-    false
-}
-
-/// The hash of the machine that holds number `t` in the map (0: none).
-pub fn hash_of(t: u32) -> u32 {
-    let mut i = 0;
-    while i < MAP_N {
-        let e = st().map[i];
-        if e != 0 && e & 0xff == t {
-            return e >> 8;
-        }
-        i += 1;
-    }
-    0
-}
-
-/// The type number of map entry `i` (0 when the entry is empty).
-pub fn number_at(i: usize) -> u32 {
-    let e = st().map[i];
-    if e == 0 {
-        0
-    } else {
-        e & 0xff
     }
 }
 
@@ -150,81 +138,189 @@ unsafe fn save<C: CoreApi>(core: &C, map: &[u32; MAP_N]) -> bool {
     core.settings_put(SETTING, &raw) == OK
 }
 
-/// The map as it is now (the old copy's half of a reload's carry).
-pub(crate) fn map_words() -> [u32; MAP_N] {
-    st().map
+/// The type numbers of the machines: the table of this boot and the map a reload carried over.
+pub struct TypeNumbers {
+    table: &'static mut State,
+    carried: Carry,
 }
 
-/// Assign the numbers of every machine of the selected modules (`Provider::settle`). `carried` is the map the copy before a reload handed over: it replaces the stored one
-/// (a copy that did not get its settings write through must not give a number away that the open project still names) and is saved when it differs from the stored one.
-pub unsafe fn plan<C: CoreApi>(core: &C, sel: &SettleCtx, carried: Option<[u32; MAP_N]>) {
-    let a = st();
-    a.magic = 0x444b_4153; // "DKAS"
-    a.n = 0;
-    let (stored_map, stored_legacy) = stored(core);
-    let (from, legacy) = match carried {
-        Some(map) => (map, false),
-        None => (stored_map, stored_legacy),
-    };
-    let r = range(core);
-    clean(r, &from, &mut a.map);
-    // the machines of the selection, in load order
-    let mut k = 0;
-    while k < sel.count {
-        let keys = sel.keys_of(k, SERVICE_MACHINE, KIND_MACHINE);
+impl TypeNumbers {
+    /// The numbers kept in `table`, with nothing carried.
+    #[inline]
+    pub fn new(table: &'static mut State) -> TypeNumbers {
+        TypeNumbers {
+            table,
+            carried: Carry::new(),
+        }
+    }
+
+    /// The numbers kept in `DKRT_ASSIGN` (`place`): the file's owner takes them when it starts.
+    ///
+    /// # Safety
+    /// No other `TypeNumbers` of `DKRT_ASSIGN` is alive: the file has one owner at a time.
+    #[inline(always)]
+    pub unsafe fn at_its_place() -> TypeNumbers {
+        TypeNumbers::new(place())
+    }
+
+    /// `at_its_place` in place, over zero bytes (nothing carried): only the table's reference is written.
+    ///
+    /// # Safety
+    /// `at` points to zero bytes of a `TypeNumbers`; as `at_its_place`.
+    #[inline(always)]
+    pub(crate) unsafe fn init_in(at: *mut TypeNumbers) {
+        core::ptr::addr_of_mut!((*at).table).write(place());
+    }
+
+    /// Entries of the sticky map in use now.
+    pub fn map_used(&self) -> u32 {
+        let mut n = 0;
         let mut i = 0;
-        while i < keys.len() && a.n < STICKY_KEYS {
-            a.idx[a.n] = k as u32;
-            a.key[a.n] = keys[i];
-            a.ty[a.n] = 0;
-            a.n += 1;
+        while i < MAP_N {
+            if self.table.map[i] != 0 {
+                n += 1;
+            }
             i += 1;
         }
-        k += 1;
+        n
     }
-    let n = a.n;
-    a.dirty = assign(
-        r,
-        &from,
-        &mut a.map,
-        &a.key,
-        &mut a.ty,
-        n,
-        &mut |ev: &Event| {
-            let flags = if ev.error { logk::F_ERROR } else { LOG_INFO };
-            core.log(ev.kind, flags, ev.args);
-        },
-    );
-    // Save when the map changed or still comes from the old place. A refused write leaves `dirty` set and the old place as it is: the next boot reads the same map, assigns the
-    // same numbers and tries again. Once the key holds the map the old bytes are zeroed, so that a later erase of the key cannot bring back a stale map; a refused zeroing
-    // is tried again at every boot while the old bytes are not 0.
-    if a.dirty != 0 || (legacy && from != [0; MAP_N]) || (carried.is_some() && from != stored_map) {
-        if save(core, &a.map) {
-            a.dirty = 0;
+
+    /// Whether the map holds machine type number `t`: an absent module of that number keeps a MISSING placeholder (a machine row and a parked voice row) while it does.
+    /// A pinned number is in no map entry.
+    #[inline(always)]
+    pub fn holds(&self, t: u32) -> bool {
+        let mut i = 0;
+        while i < MAP_N {
+            let e = self.table.map[i];
+            if e != 0 && e & 0xff == t {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// The hash of the machine that holds number `t` in the map (0: none).
+    #[inline(always)]
+    pub fn hash_of(&self, t: u32) -> u32 {
+        let mut i = 0;
+        while i < MAP_N {
+            let e = self.table.map[i];
+            if e != 0 && e & 0xff == t {
+                return e >> 8;
+            }
+            i += 1;
+        }
+        0
+    }
+
+    /// The type number of map entry `i` (0 when the entry is empty).
+    #[inline(always)]
+    pub fn number_at(&self, i: usize) -> u32 {
+        let e = self.table.map[i];
+        if e == 0 {
+            0
         } else {
-            a.dirty = 1;
-            return;
+            e & 0xff
         }
     }
-    if core.legacy_state() != [0u8; 32] {
-        core.legacy_state_clear();
+
+    /// The map as it is now (the old copy's half of a reload's carry).
+    #[inline(always)]
+    pub(crate) fn map_words(&self) -> [u32; MAP_N] {
+        self.table.map
+    }
+
+    /// Keep the map the copy before a reload handed over for the next plan of numbers.
+    #[inline(always)]
+    pub(crate) fn carry(&mut self, map: [u32; MAP_N]) {
+        self.carried.keep(map);
+    }
+
+    /// The carried map, once: the plan that takes it is the one that numbers the modules of the reload; later plans read the settings key.
+    #[inline(always)]
+    fn take_carried(&mut self) -> Option<[u32; MAP_N]> {
+        self.carried.take()
+    }
+
+    /// Assign the numbers of every machine of the selected modules (`Provider::settle`). The map the copy before a reload handed over (`carry`) replaces the stored one
+    /// (a copy that did not get its settings write through must not give a number away that the open project still names) and is saved when it differs from the stored one.
+    pub unsafe fn plan<C: CoreApi>(&mut self, core: &C, sel: &SettleCtx) {
+        let carried = self.take_carried();
+        let a = &mut *self.table;
+        a.magic = 0x444b_4153; // "DKAS"
+        a.n = 0;
+        let (stored_map, stored_legacy) = stored(core);
+        let (from, legacy) = match carried {
+            Some(map) => (map, false),
+            None => (stored_map, stored_legacy),
+        };
+        let r = range(core);
+        clean(r, &from, &mut a.map);
+        // the machines of the selection, in load order
+        let mut k = 0;
+        while k < sel.count {
+            let keys = sel.keys_of(k, SERVICE_MACHINE, KIND_MACHINE);
+            let mut i = 0;
+            while i < keys.len() && a.n < STICKY_KEYS {
+                a.idx[a.n] = k as u32;
+                a.key[a.n] = keys[i];
+                a.ty[a.n] = 0;
+                a.n += 1;
+                i += 1;
+            }
+            k += 1;
+        }
+        let n = a.n;
+        a.dirty = assign(
+            r,
+            &from,
+            &mut a.map,
+            &a.key,
+            &mut a.ty,
+            n,
+            &mut |ev: &Event| {
+                let flags = if ev.error { logk::F_ERROR } else { LOG_INFO };
+                core.log(ev.kind, flags, ev.args);
+            },
+        );
+        // Save when the map changed or still comes from the old place. A refused write leaves `dirty` set and the old place as it is: the next boot reads the same map, assigns the
+        // same numbers and tries again. Once the key holds the map the old bytes are zeroed, so that a later erase of the key cannot bring back a stale map; a refused zeroing
+        // is tried again at every boot while the old bytes are not 0.
+        if a.dirty != 0
+            || (legacy && from != [0; MAP_N])
+            || (carried.is_some() && from != stored_map)
+        {
+            if save(core, &a.map) {
+                a.dirty = 0;
+            } else {
+                a.dirty = 1;
+                return;
+            }
+        }
+        if core.legacy_state() != [0u8; 32] {
+            core.legacy_state_clear();
+        }
+    }
+
+    /// The type number for machine key `key` of the module being loaded (the selection index `CoreApi::boot_index`): the number `plan` assigned, a pinned number as it is
+    /// (when it is in the run-time range), 0 when there is none.
+    pub fn resolve<C: CoreApi>(&self, core: &C, key: u32) -> u32 {
+        if key >> 8 == 0 {
+            return if in_range(range(core), key) { key } else { 0 }; // a pinned number (0: none)
+        }
+        let a = &*self.table;
+        let at = core.boot_index();
+        let mut i = 0;
+        while i < a.n {
+            if a.key[i] == key && a.idx[i] == at {
+                return a.ty[i];
+            }
+            i += 1;
+        }
+        0
     }
 }
 
-/// The type number for machine key `key` of the module being loaded (the selection index `CoreApi::boot_index`): the number `plan` assigned, a pinned number as it is
-/// (when it is in the run-time range), 0 when there is none.
-pub unsafe fn resolve<C: CoreApi>(core: &C, key: u32) -> u32 {
-    if key >> 8 == 0 {
-        return if in_range(range(core), key) { key } else { 0 }; // a pinned number (0: none)
-    }
-    let a = st();
-    let at = core.boot_index();
-    let mut i = 0;
-    while i < a.n {
-        if a.key[i] == key && a.idx[i] == at {
-            return a.ty[i];
-        }
-        i += 1;
-    }
-    0
-}
+#[cfg(test)]
+mod tests;

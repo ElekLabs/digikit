@@ -32,7 +32,8 @@ static dk_file_entry g_entry;
 enum { PANEL_MAX = DK_CHOOSER_PANEL_ROWS };
 struct dk_chooser_panel {
     uint32_t n;
-    const char *label[PANEL_MAX];
+    char label[PANEL_MAX]
+              [DK_CHOOSER_PANEL_TEXT]; /* copies: a module's text need not outlive its call */
     void (*fn[PANEL_MAX])(void *arg, int32_t slot);
     void *arg[PANEL_MAX];
     int32_t slot[PANEL_MAX];
@@ -116,7 +117,7 @@ void dk_chooser_panel_add(dk_chooser_panel *p, const char *label,
 {
     if (!p || p->n >= PANEL_MAX)
         return;
-    p->label[p->n] = label;
+    dk_text_copy(p->label[p->n], sizeof p->label[p->n], label ? label : "");
     p->fn[p->n] = fn;
     p->arg[p->n] = arg;
     p->slot[p->n] = slot;
@@ -126,7 +127,11 @@ void dk_chooser_panel_add(dk_chooser_panel *p, const char *label,
 /* The screen shows the panel the flow made. */
 static void show_panel(void)
 {
-    dk_chooser_screen_set_panel(g_panel.label, g_panel.n);
+    const char *texts[PANEL_MAX];
+    uint32_t i;
+    for (i = 0; i < g_panel.n; i++)
+        texts[i] = g_panel.label[i];
+    dk_chooser_screen_set_panel(texts, g_panel.n);
 }
 
 static void panel_action(void *arg, uint32_t row, uint32_t item)

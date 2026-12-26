@@ -23,6 +23,13 @@ changes (the renderer's output is in the terminal), and a golden change reloads 
 The page is a catalogue by tier, with an index of the sections and their components beside it. Per story it shows one image, the current one, at the chosen scale; the golden and a difference image (blue lit only in the golden,
 red lit only in the current image) appear beside it when the story differs from its golden or has none, or for every story with the "compare" button. Buttons: device, scale, "changed only" (stories that differ), "compare".
 
+### Adding a story file
+
+Nothing is registered by hand. `packages/dkstories/build.rs` compiles every `.c` under `sdk/stories` and `runtime/apps/ui-components/stories` and writes the index from the same list:
+`sdk/stories/<tier>/<name>.c` exports `dk_stories_<tier>_<name>`, and `runtime/apps/ui-components/stories/<name>.c` exports `dk_stories_components_<name>` (a file without its function does not
+link). The contract stories come first, then the others by tier and name. A `.c` at the root of `sdk/stories` is one of the runner's helpers, named in `ROOT_HELPERS` of `build.rs`; any other fails the build. So does a component without a story file, named: `sdk/include/dk/ui/{widgets,components}/<name>.h`,
+or a `.c` or `.h` of the package's own in `runtime/apps/ui-components/{src,focus}`, whose story is its own or the SDK's of that name. An exception is one line with its reason in `NO_STORY` of `build.rs` (a source that draws nothing, or one another story draws).
+
 ### Sections
 
 The sections are, in order: Foundation (the glyph sheets and the text specimens; the metrics follow), Widgets, Components, Layout, Contexts, Scenarios. A story is a static snapshot; a scenario is a flow (screen sequences driven by key scripts, routed through the real behaviours: [Key-script stories](#key-script-stories)). `sdk/stories/scenarios/<fixture>.c` holds one per demo fixture: it includes the fixture's own page sources, so its stories are the module's pages; the first is `test/demo-machine` (`tests/fixtures/modules/demo-machine`, its README). A scenario's frames are stories named `<fixture>-scenario-<n>-<key>`, the key in the caption. Nothing is listed by hand; `cli/components.mjs` derives them from the tree
@@ -30,7 +37,7 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 
 - A story's component is the leading component name of the story name (`title-bar-long` is `title_bar`; the longest match wins). The components are the headers `sdk/include/dk/ui/{widgets,components,layout}/<name>.h`
   by base name, and the section is the header's tier folder.
-- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/text.c` is the text subsection of Foundation.
+- A story whose name starts with no header (`text-*`) takes the place of its source: `sdk/stories/foundation/text.c` is the text subsection of Foundation.
 - **Contexts** is generated, not declared: `sdk/stories/host/contexts.c` (host only: not a contract story, not in the device viewer, outside `check-stories`'s source list) lays out a few standard contexts (a parameter cell, a list row, a settings row, a title bar, a hint strip) as tiny layouts over the stock styles, each with a slot for a widget. The samples come from the glyph set (the first value glyph and the first states glyph of each category, the first icon family of three or more glyphs for `choice_icon`, a status glyph for `indicator`, the slot and the zoom). A sample goes into a context when its extent (the glyph's size; the slot and zoom from their metrics) is not larger than the context's slot, so nothing is declared by the widgets and a context whose slot is too small for every sample (the 7 row title bar, the 8 row hint strip with 9x9 glyphs) has no page. Pages are `contexts-<context>-<n>` (as many as the tiles need) with goldens per device; each is held to the clip guard like a showcase.
 - **Glyphs are not stories.** The Glyphs section is generated from the glyph set (`sdk/design/sets/digikit`): `cli/glyph_set.mjs` serves the set as the glyph tool's own export (`packages/dkglyph` `setJson`: kind, size, frames) in `stories.json`, and
   the preview draws each glyph as its own tile per category, crisp at the page's scale (`preview/glyph-tile.ts`, drawing with the glyph preview's `bitmap.ts`). At rest a glyph shows its default frame (the middle value frame of a value glyph, else the first);
@@ -48,7 +55,7 @@ renderer, the design root or the machines canvas changes.
 ## Manifest
 
 `mise run stories` and the checks read the renderer's own list; the SDK docs read the stories' facts as data: `node packages/dkstories/cli/stories.mjs manifest` (the `manifest` Nx target) writes `dist/stories/manifest.json` (`STORIES_MANIFEST` in
-`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices, and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
+`cli/manifest.mjs`) from the tree and the committed goldens, with no render: the devices (id, screen size and `page`, the box of the screen that a page story draws in, read from the machines canvas), and per story its name, component, section, caption (the `desc`), `contract`, `showcase`, `canvas` (`page` or `screen`) and the golden path per device.
 
 ## Reference canvas
 
@@ -77,7 +84,7 @@ is a value or a text, never geometry (docs/design/design-system.md "Composition"
 - Names are the header's base name with hyphens, then the state (letters, digits, '-').
 
 Then `mise run stories:update` and look at the new PNGs. A story gets a glyph with `dk_story_glyph("widget/knob")` (any glyph of the default set on the host). The device viewer links only the glyphs its sources name, so a
-glyph a story draws needs a row in the table of `dk_story_glyph_list` in the `section.c` of its section, and a new contract file is listed in the `module.toml` of its section (`tests/fixtures/modules/design-stories-<tier>`: the section compiles the tier's contract files, its `contracts.c`, `run.c` and `gather.c` only), its glyphs in that section's `section.c`, and in the tier's `contracts.c`, any other new story file in `index.c`; `tools/nx/check-stories.mjs`
+glyph a story draws needs a row in the table of `dk_story_glyph_list` in the `section.c` of its section, and a new contract file is listed in the `module.toml` of its section (`tests/fixtures/modules/design-stories-<tier>`: the section compiles the tier's contract files, its `contracts.c`, `run.c` and `gather.c` only), its glyphs in that section's `section.c`, and in the tier's `contracts.c`; `tools/nx/check-stories.mjs`
 fails (the cross-file rules: one contract file and one contract story per component, the viewer's sources and the lists equal to the files, a glyph row that is missing or that no contract story draws) a missing row, file, showcase or contract, and an empty caption. `check` also fails on a `--story` that names no story, on a golden whose story is gone, and on an image of another size than its golden.
 
 ### Guards
@@ -86,16 +93,23 @@ fails (the cross-file rules: one contract file and one contract story per compon
   or glyph outside it, and the visible characters of a text it leaves out (a text is cut by whole characters, or dropped by whole lines; a line cut by the screen bitmap's own edge is let through and not counted, as the firmware cuts it); a box made inside a counted box counts into the same record, and the page edge is the outermost box. A
   showcase story with any pixel or character counted fails `stories:check` (`clipped` in the output; `clipped` and `showcase` are in `out/stories/manifest.json`); edge-case stories may clip. The stories are built as one C translation unit
   (`build.rs`), because a box finds its parent's count by the address of the box functions.
+- **Cut text.** A story also fails (`cuts-text`) when a text loses characters: a box that leaves them out, or a component that cuts before it draws and says so with `dk_text_left_out` (`sdk/include/dk/ui/layout/text_fit.h`; the story build defines `DK_TEXT_CUT_COUNTED`, on the device the call does nothing). A text that scrolls is not cut. A story that cuts on purpose declares it: `DK_STORY_PAGE | DK_STORY_CUTS_TEXT` (or `DK_STORY_SCREEN | ...`) as its canvas. A story that declares a cut and has none fails (`no-cut`). A component that shortens a text calls `dk_text_left_out`.
 - **Geometry rule.** The ast-grep rule `tools/lint/rules/stories-showcase-no-geometry.yml` fails an integer literal, also nested in an expression (`x + 3`), and a local capitals constant in the arguments of `dk_canvas_sub`, `dk_layout_place`,
   `dk_layout_place_at` or a canvas call (`fill_rect`, `text`, `glyph`, ...) inside a `*_showcase` function. Literals stay allowed in the other layout calls (margins, gaps) and style initialisers; the rule file lists what it still misses.
 
 ## Key-script stories
+
+A screen file (`*_screen.c` of the menu or of a module) is proven by its stories: the build fails a screen file that no story includes, and the check fails one whose draw, `<file name>_draw`, no story calls. The folders that hold screen files are in `tools/lint/ui-layers/screen-dirs.txt` ([design system](../../docs/DESIGN-SYSTEM.md)).
+
+The DIGIKIT menu's stories are the device's own screens (`runtime/apps/digikit-menu/src/{browser_view,browser_screen,root_screen,rows_screen}.c`) over the rows its Rust decides (`dkrt-menu-list`): `scenarios/menu.c` drives the MODULES view by keys over a fake card (a status word without a picture does not compile), and `scenarios/menu_proposed.c` draws the other pages from facts the story states.
 
 A key-script story proves an interaction on the host: a script of `dk_input_event` values and clock advances is routed through the real behaviours of the `dkcontrols` crate (a parameter page of cells and a side panel through the `Focus` route that `dk_focus` serves; the browser through the device's own `Browser` of `dkrt-menu-list`, driven through the C entry points the MODULES view calls, so its rows on screen, sensitivity, stock list feel and sort are the device's), with the story's own block clock under them, and the real component draws the state after each named step into a golden. A change to a component or a behaviour is then proven by `stories:check`, with no device run. This is the format of every scenario, there is no second one: the demo machine and the demo effect scenarios (`scenarios/demo_machine.c`, `demo_fx.c`) played their own step lists that only changed the view the way the module does; they now route the same turns and page keys through the real parameter page behaviour (the old per-file step structs and `play` functions are gone, their goldens unchanged). Interaction is a scenario: the files are `sdk/stories/scenarios/<fixture>.c`, the frames `<fixture>-scenario-<n>-<key>` (a name must not start with a component header's name, or the story goes to that component's section).
 
 What it proves: the behaviours and the model (what a key or a turn does, over time) and the drawing of the state. It does not prove the C view's own wiring of keys to the behaviour, which still needs its device test.
 
 Layers: the script and the frame functions are C (`sdk/stories/script.h`); the player is Rust (`packages/dkstories/src/script/`): `Player` (one `Focus` over the component the script declares, or the `Browser` of `list_browser.rs`; the cells a page reads, the clock reading), `dk_story_script_play` (the one C entry), `story_clock.rs` (`dk_time_blocks`: 0 at the start of every story, moved by the player, put back by the runner). `dkcontrols::control_event` is the one map from the fields of a `dk_input_event` to the behaviours' event. A frame replays the first n steps on a fresh player, so a frame is a pure function of the script.
+
+A SHORTCUTS script (`scenarios/shortcuts.c`) drives the DIGIKIT > SHORTCUTS page model of `dkrt-menu-list` over its fake source (`shortcuts::fake`, made-up modules and keys); `DK_STEP_CAPTURE` plays the other side of the source, the chord the user completes while the page waits for one (`blocks` indexes the script's `chords`), and `DK_STEP_ANSWER` the user's answer to the stock confirm the page asked for (the firmware's dialog; the frame does not draw it). The frame draws the page with the one draw function of the view (`runtime/apps/digikit-menu/src/shortcuts_draw.c`) over the page that `dk_story_shortcuts_page()` returns after the play.
 
 A script (`scenarios/cells.c` has the value peek and the page change, `browser.c` the list, `panel.c` the side panel, `demo_machine.c` and `demo_fx.c` the module pages):
 
@@ -123,7 +137,7 @@ static void frame(const dk_canvas *c, const dk_story_script *script, uint32_t n)
 }
 ```
 
-Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), add the file's list to `index.c` and `stories.h`, then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feels of a script are `DK_FEEL_DETENT`, `DK_FEEL_CHOICE` and `DK_FEEL_SWITCH`, resolved by `dkcontrols::curve_of_feel` (the one map; the demo scenarios use the detent feel, one step a count, not the stock role feel of the device, so their values follow the counts); a stock role needs the device's feel tables and panics the runner. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
+Declare one `dk_story` per frame (`"cells-peek-scenario-2-turn"`, a caption that names the key), export the file's list as `dk_stories_scenarios_<file>` (nothing else registers it), then `mise run stories:update`. Unity build: file statics and enumerators are prefixed with the file's name. The cell feel of a script is `DK_FEEL_STEPPED` or a `DK_ROW_*` role, resolved by `dkcontrols::curve_of_feel` (the one map). Both are stock feels: a resting knob swallows its first event, so a script turns a knob once to wake it (8 counts) and then 6 counts for each stepped step. The player handles the browser, a page of cells and a side panel; a component with no behaviour in `dkcontrols` has none to script.
 
 ## On the device
 
