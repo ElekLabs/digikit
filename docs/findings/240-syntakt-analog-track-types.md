@@ -6,7 +6,7 @@ Marks: **[V]** verified against image bytes by a second agent, **[D]** measured 
 
 - **[D]** By a project load, yes: type 64 reaches the type byte of an analog track's sound object (+0xa2). It does not reach the engine's type array (0x80002f50 + track).
 - **[D]** With that type on track 9, nothing of ours wrote to the track in the steps below. All changes came from stock code.
-- **[D]** No block at loading is needed for the rule "nothing of ours writes to an analog track". A check at loading would only repair the inconsistent track that such a project leaves (see "State after the load").
+- **[C]** The rule agreed since is that no machine type of ours is ever on tracks 9 to 12. A load and a paste can each bring one there, and both are now checked: see "Every way a sound reaches an analog track". The earlier line here (no block at loading is needed) is superseded.
 
 ## The kit load guard
 
@@ -18,6 +18,32 @@ Marks: **[V]** verified against image bytes by a second agent, **[D]** measured 
 - **[D]** The default types of the tracks 9 to 12 (words 8 to 11 of the table, read from the image) are 8, 15, 20 and 30: the factory project's track 9 holds another one (20), so the track takes its default, not what it held before.
 - **[D]** Device test on the emulator (`modules/machine/digikit/shot/tests/syntakt/kit-load.device.test.ts`): a saved project with SHOT (64) on track 9 loads with type 8 and, on every parameter word, the values INIT TRACK SOUND gives; tracks 1 and 8 keep SHOT and their values; the next save writes no run-time type on tracks 9 to 12 in any stored kit.
 
+## Every way a sound reaches an analog track
+
+Static reading of the image (Ghidra dumps of st-1.42: every `memcpy` of 0x123 bytes, `FUN_4011613c`, and every one of 0x1618, a kit), unless a row says measured. "Permit" is `FUN_400a64f2(type, class of the track)`, which refuses a run-time type on tracks 9 to 12. No emulator run of the unpatched paste paths is claimed beyond the one row that says so.
+
+| Path | Function | Permit or patched loader | Type of 64 or more on tracks 9 to 12 |
+| --- | --- | --- | --- |
+| Sound paste onto a synth or analog track | `FUN_4002572e` | permit; refused: type and machine words kept | no, **[D]** measured above |
+| Sound paste onto a MIDI track | `FUN_400459fe`, copy at 0x40045b30 | none | was yes; checked by `cf.machine.hook.paste_sound`, **[D]** emulator |
+| Undo of a sound paste on a MIDI track | `FUN_400455ba`, copy at 0x40045670 | none | was yes; checked by `cf.machine.hook.paste_sound_undo`; **[O]** not reached on the panel |
+| Undo of a sound paste or clear on a synth or analog track, sound load from the library | `FUN_40025976` | permit | no, **[D]** |
+| Clear sound (keys, remote command 0x42/4, `FUN_40064424`) | `FUN_40025a7e` | writes the default sound of the type that track already has | no, **[D]** |
+| MIDI preset paste and its undo | `FUN_40045866`, `FUN_40045510` | type set to 35 (MIDI); copies the 0x94 byte preset, no sound | no, **[D]** |
+| Machine page paste | `FUN_4001ca90` | the setter `FUN_40025594`, permit | no, **[D]** |
+| Sound browser, pool or +Drive sound to a track (keys, remote command 0x43) | `KitActive` vfunc 5 and 30, `FUN_4000ebe0` | permit | no, **[D]** |
+| Sound lock | `FUN_4008b8fa` | permit; nothing stored | no, **[D]** |
+| Kit load: project load, kit reload and track reload from the temporary save, +Drive kit load, SysEx receive of a kit or of a pattern with its kit | `FUN_400a78a0` to `FUN_400a76a8` (callers 0x400ae1e2, `FUN_4001b070`, `FUN_4001e412`, `FUN_4001e798`, `FUN_400aee6a`, `FUN_400af12e`) | patched loader (`cf.machine.hook.kit_sound`) | no, **[D]** project load measured |
+| SysEx receive of a sound | `FUN_40106fba` to `FUN_400af66a` | writes a pool slot, never a track | no, **[D]**; pool to track is the permit row above |
+| Pattern copy, paste and undo; pattern change with its kit | `FUN_4001e2a8`, `FUN_4001fa0e`, `FUN_4001ad70` | whole kits, track n to track n | no: it keeps what the source kit holds, and no kit in RAM holds one |
+| Kit temporary save | `FUN_4001a458` | writes from the kit, not to it | no, **[D]** |
+| New project, clear kit | `FUN_400b39f4`, `FUN_400b3384` | stock default sounds | no, **[D]** |
+| Machine type written to a kit that is not the active one | `FUN_4000f8d6` (called from 0x40030038) | permit on the active kit only | **[O]** the origin of the type on the other branch was not traced; it copies no sound |
+
+**[O]** A copy made by an inline loop instead of `memcpy`, or through an indirect call Ghidra does not list, would not show in this table.
+
+The two checks and the kit loader's use one test (`mf_barred` in `runtime/platform/rows/src/cf/st/hooks.s`): a barred sound is not copied, and the track takes the firmware's default sound (`FUN_400b3db2`). Nothing of ours writes to the sound. Cost: two hook sites of 6 bytes.
+
 ## Two places hold a type
 
 The sound object holds the type byte at +0xa2; the pages, the knobs and MIDI read it. The engine has its own array at 0x80002f50. `mf_track_type_store` (finding 177) guards the array only.
@@ -26,7 +52,7 @@ The sound object holds the type byte at +0xa2; the pages, the knobs and MIDI rea
 
 | Route | Type 64 in the sound | Type 64 in the array | Source |
 | --- | --- | --- | --- |
-| Project load (`FUN_400a6ff6`, patched to keep types below 72, no track check) | yes | no | **[D]** measured |
+| Project load (`FUN_400a6ff6`, patched to keep types below 72, no track check) | **[C]** no: the kit loader is hooked (`cf.machine.hook.kit_sound`); before the hook it was yes | no | **[D]** measured |
 | Sound paste (`FUN_4002572e`) | no, the track keeps its type | no | **[D]** measured and read |
 | Sound load from the library (`FUN_40025976`) | no, nothing is copied when the permit fails | no | **[D]** read only |
 | Sound lock (`FUN_4008b8fa`) | not stored; the lock is ignored when the permit fails | no | **[D]** read only |
