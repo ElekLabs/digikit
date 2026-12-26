@@ -118,14 +118,20 @@ void open_settings(int row)
     if (k < 0)
         return;
     if (!g_set[k]) {
-        /* the title is the module's name without its author (digikit/remote: REMOTE); the wide title bar holds 28 characters; the stock bar cuts a longer one at the start with '..' */
-        int from = 0;
-        for (int c = 0; c < 32 && mod.name[c]; c++)
-            if (mod.name[c] == '/')
-                from = c + 1;
+        /* the title is the module's name of its header; for a file without one, its id without the author (digikit/remote: REMOTE). The wide title bar holds 28 characters; the stock bar cuts a longer one at the start with '..' */
+        const uint8_t *name = store_row(row)->name;
+        int len = path_len(name, DKRT_SCAN_NAME);
+        if (!len) {
+            int from = 0;
+            for (int c = 0; c < 32 && mod.name[c]; c++)
+                if (mod.name[c] == '/')
+                    from = c + 1;
+            name = mod.name + from;
+            len = path_len(name, NAME_ROW - 1);
+        }
         copy_text((uint8_t *)g_set_title[k], NAME_ROW, "");
-        for (int c = 0; c < NAME_ROW - 1 && mod.name[from + c]; c++)
-            g_set_title[k][c] = upper((char)mod.name[from + c]);
+        for (int c = 0; c < len; c++)
+            g_set_title[k][c] = upper((char)name[c]);
         g_set_desc[k].name = "DigikitModuleMenu";
         g_set_desc[k].title = g_set_title[k];
         g_set_desc[k].flags = DK_UI_WIDE;

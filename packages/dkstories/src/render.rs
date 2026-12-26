@@ -43,11 +43,14 @@ impl<'a> Content<HostSurface<'a>> for StoryContent {
         _page: &NativePage,
         _state: &State,
         canvas: &mut Canvas<'_, HostSurface<'a>>,
-    ) {
+    ) -> bool {
         let story = self.story;
         self.cut = run(canvas, |page, cut| story.run(page, cut));
+        true
     }
-    fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) {}
+    fn input(&mut self, _page: &NativePage, _state: &State, _event: &InputEvent) -> bool {
+        true
+    }
 }
 
 /// A screen story: the production canvas over a surface of the screen's size (at most 64 rows), read back as an image. Rows count from the bottom in the plane.
@@ -118,6 +121,7 @@ pub fn render(
             &[],
             0,
             false,
+            Default::default(),
         )
         .map_err(|()| "the story page was refused".to_string())?;
     let view = StoryView;

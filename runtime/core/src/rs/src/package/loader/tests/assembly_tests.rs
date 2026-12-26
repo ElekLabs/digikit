@@ -36,6 +36,7 @@ mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod page_calls;
 mod payloads;
 mod platform_tables;
 mod processor;
@@ -4020,7 +4021,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         let mut older = since.clone();
         for n in import_names(&file) {
             if let Some(v) = older.get_mut(&n) {
-                *v = table + 1;
+                *v = word + 1;
             }
         }
         assert!(

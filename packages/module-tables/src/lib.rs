@@ -12,6 +12,7 @@
 //! What a module declares (the layouts of `[limits.module_declaration]`, `dkrt_sdk::declaration`):
 //!
 //! - `declaration`: [`Declaration`], its four tables. `identity`, `machine_def`, `effect_def`, `parameter_def`, `page_def`: one entry of each.
+//! - `declared_module`: [`DeclaredModule`], a placed module with its exports, as a service reads it at a commit; `declared_table`: where a table of one kind is in it.
 //! - `check`: [`check`], the one judgement of a whole declaration. `problem`: [`Problem`], what it refuses.
 //! - `id_list`: [`id_change`], the ids a module committed against the ids it declares.
 
@@ -19,6 +20,8 @@
 
 mod check;
 mod declaration;
+mod declared_module;
+mod declared_table;
 mod effect_def;
 mod entry;
 mod fault;
@@ -37,6 +40,7 @@ mod table_fault;
 
 pub use check::check;
 pub use declaration::Declaration;
+pub use declared_module::DeclaredModule;
 pub use effect_def::EffectDef;
 pub use entry::Entry;
 pub use fault::Fault;
@@ -49,6 +53,6 @@ pub use packed_image::PackedImage;
 pub use page_def::{Bind, PageDef};
 pub use parameter_def::ParameterDef;
 pub use problem::{Problem, Rule, TableKind};
-pub use relocations::Relocations;
+pub use relocations::{Placed, Relocations};
 pub use table::Table;
 pub use table_fault::TableFault;

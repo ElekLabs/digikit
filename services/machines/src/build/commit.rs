@@ -19,13 +19,18 @@ impl Builder {
         c: &ModuleCommitCtx,
         voices: &mut Voices,
     ) -> i32 {
-        let b = &self.build;
-        if !b.gate.is_open_for(rec) {
+        if !self.build.gate.is_open_for(rec) {
             return OK; // no `module_begin` for this record: nothing was collected
         }
-        if b.err != 0 {
-            return b.err;
+        if self.build.err != 0 {
+            return self.build.err;
         }
+        if let Some(module) = c.declared() {
+            if let Err(e) = self.build.take_tables(&module) {
+                return e;
+            }
+        }
+        let b = &self.build;
         if b.is_empty() {
             self.end();
             return OK;

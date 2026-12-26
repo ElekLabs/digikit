@@ -3,12 +3,14 @@
 //! file order, so the two cannot differ.
 //!
 //! The accumulator covers: the number of rows per kind (parameters, machines and pages as many as the registry has, at most 32 actions); the size of each body; a parameter's
-//! index equal to its position, minimum not above maximum, and printable names; a page's level and printable texts; a machine's fixed fields (position 255, `own_dsp` 0 or 1,
-//! level) and printable texts; a machine key at most once; an action naming a parameter number below 32, at most one action per parameter.
+//! index equal to its position, minimum not above maximum, minimum, maximum and default in 0 to 0x7f00, and printable names; a page's level and printable texts; a machine's fixed fields (position 255, `own_dsp` 0 or 1,
+//! level) and printable texts; a machine key at most once; an action naming a parameter number below 32, at most one action per parameter and 32 in all; at most 8 native page records.
 //!
 //! What stays in `check`, because it needs the device, the module's image, another kind or the registry state: the device's slot base and knob count (`slot`, `template`), a
 //! knob or action that names a parameter of the file (`pi < np`), an action's code offset inside the image, a page's machine, `own_dsp` 1 on a device without page rows, two
 //! machine keys that resolve to one type number, a type number in use, the native pages and the free rows.
+use crate::build::{KNOB_WORD_MAX, MAX_CLICKS, MAX_NATIVE_PAGES};
+use crate::native_page::record;
 use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;
 use dkrt_abi::service::Problem;
@@ -24,7 +26,9 @@ pub mod what {
     pub const COUNT: &str = "more records of this kind than the registry has rows";
     pub const SIZE: &str = "the body has the wrong size";
     pub const PARAM: &str =
-        "a parameter has minimum above maximum, a range outside the stored word (-128 to 127 units), or a name that is not printable ASCII";
+        "a parameter has minimum above maximum, or a name that is not printable ASCII";
+    pub const PARAM_RANGE: &str =
+        "a parameter has a minimum, maximum or default outside the knob word, 0 to 0x7f00";
     pub const PARAM_INDEX: &str = "the parameter index is not its position";
     pub const PARAM_ROLE: &str =
         "a parameter's role is not a row template of the registry (0 to 6)";
@@ -36,6 +40,8 @@ pub mod what {
     pub const MACHINE_KEY_TWICE: &str = "same machine key as an earlier machine";
     pub const ACTION: &str = "an action names a parameter number of 32 or more";
     pub const ACTION_TWICE: &str = "a parameter has one action at most";
+    pub const ACTION_COUNT: &str = "more than 32 click actions";
+    pub const NATIVE_COUNT: &str = "more than 8 canvas pages";
 }
 
 /// A NUL-terminated printable-ASCII text of exactly `field` bytes, 1 to `field - 1` characters.
@@ -59,15 +65,21 @@ pub unsafe fn text_ok(p: *const u8, field: usize) -> bool {
     true
 }
 
-/// A PARAM record's minimum and maximum, and its two texts.
+/// A PARAM record's order of minimum and maximum, and its two texts.
 pub unsafe fn param_body(b: *const u8) -> bool {
     let (min, max) = (rd32(b.add(12)) as i32, rd32(b.add(16)) as i32);
-    // the stored word is a signed halfword: a wider range would wrap in the word the turn and the page read
-    min <= max
-        && min >= i16::MIN as i32
-        && max <= i16::MAX as i32
-        && text_ok(b.add(24), 32)
-        && text_ok(b.add(56), 16)
+    min <= max && text_ok(b.add(24), 32) && text_ok(b.add(56), 16)
+}
+
+/// A PARAM record's minimum, maximum and default: each a knob word, 0 to [`KNOB_WORD_MAX`] (a negative one reads as larger). A value outside would reach the sound of a track and
+/// the DSP as it is, on a Syntakt too.
+///
+/// # Safety
+/// `b` points at the body of a parameter record.
+pub unsafe fn param_range(b: *const u8) -> bool {
+    [12, 16, 20]
+        .iter()
+        .all(|&at| rd32(b.add(at)) <= KNOB_WORD_MAX)
 }
 
 /// Is `kind` a parameter record: the first kind, or the one with the role after the texts (`KIND_PARAM_V2`)?
@@ -129,7 +141,7 @@ fn rows(kind: u32) -> usize {
     } else if kind == KIND_PAGE {
         limits::PAGE_ROWS
     } else {
-        32
+        MAX_CLICKS
     }
 }
 
@@ -157,6 +169,8 @@ pub struct Acc {
     acted: u32,
     /// The record kind of the first parameter (0: none yet): the parameters of a file are of one kind, so that file order is the order of one kind's records.
     param_kind: u32,
+    /// Native page records seen so far, of both kinds.
+    native: usize,
 }
 
 impl Acc {
@@ -166,11 +180,20 @@ impl Acc {
             keys: [None; limits::MACHINE_ROWS],
             acted: 0,
             param_kind: 0,
+            native: 0,
         }
     }
 
-    /// Checks the next record of `kind` (its body, after the 8-byte header) and reports each problem. A kind this rule does not cover is not looked at.
+    /// Checks the next record of `kind` (its body, after the 8-byte header) and reports each problem. A native page is only counted; a kind this rule does not cover is not looked at.
     pub fn record(&mut self, kind: u32, body: &[u8], report: &mut dyn FnMut(Problem)) {
+        if record::is_kind(kind) {
+            // the fields of a native page are `record::check`'s: only the count of both kinds is kept here
+            if self.native == MAX_NATIVE_PAGES {
+                report(Problem::set(kind, E_FORMAT, what::NATIVE_COUNT));
+            }
+            self.native += 1;
+            return;
+        }
         let Some(len) = body_len(kind) else {
             return;
         };
@@ -180,7 +203,12 @@ impl Acc {
             *n += 1;
         }
         if index == rows(kind) {
-            report(Problem::set(kind, E_FORMAT, what::COUNT));
+            let what = if kind == KIND_ACTION {
+                what::ACTION_COUNT
+            } else {
+                what::COUNT
+            };
+            report(Problem::set(kind, E_FORMAT, what));
         }
         if body.len() != len {
             report(Problem::record(kind, index, E_FORMAT, what::SIZE));
@@ -208,6 +236,9 @@ impl Acc {
                 }
                 if !param_body(p) {
                     report(Problem::record(kind, index, E_FORMAT, what::PARAM));
+                }
+                if !param_range(p) {
+                    report(Problem::record(kind, index, E_FORMAT, what::PARAM_RANGE));
                 }
             } else if kind == KIND_PAGE {
                 if !page_body(p) {

@@ -2,10 +2,10 @@
 //! its native pages.
 
 use crate::build::ApplyArgs;
-use crate::controls::click_queue::ClickQueue;
+use crate::controls::click_queue::{ClickAction, ClickQueue};
 use crate::controls::knob_turns::KnobTurns;
 use crate::module_records::parking::Parking;
-use crate::module_records::record_rules::PARAM_ROLE_AT;
+use crate::module_records::row_lowering;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::registry::Glyphs;
@@ -15,6 +15,7 @@ use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{iw, rd32};
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_abi::provider::Consumer;
 use dkrt_sdk::records::{
     KIND_ACTION, KIND_MACHINE, KIND_PAGE, KIND_PARAM, KIND_PARAM_V2, SERVICE_ACTION,
@@ -23,23 +24,15 @@ use dkrt_sdk::records::{
 use dkrt_sdk::*;
 use dkrt_svc_rows::rows_info::{w, RegState, MACH_TEXT};
 
-/// The word of a table row (+0x24) the stock LFO destination list tests (finding 237): a knob is offered when its bits cover the mask of the LFO. The default glyph's template
-/// (DT2) and the on/off template (DN2) hold 0, so a machine knob copying them is never offered. Every knob of a machine is a destination: the row takes the word of the device's
-/// fader template (what stock gives a continuous knob: 0x1e00 on the DT2 and DN2, 0xe00 on the Syntakt, which has two LFOs). Only machine rows pass here; effect and send rows keep
-/// the word of their own template.
-unsafe fn lfo_destination<C: CoreApi>(
-    core: &C,
-    inf: *const u32,
-    row: &mut dkrt_svc_rows::ParamRow,
-) {
-    const DEST_WORD: usize = 9;
-    const FADER: usize = 1;
-    let size = iw(inf, w::PF_SIZE);
-    if (size / 4) as usize <= DEST_WORD {
-        return;
-    }
-    let fader = iw(inf, w::P_TABLE) + iw(inf, w::P_TPL + FADER) * size;
-    row.set(DEST_WORD, core.rd(fader + 4 * DEST_WORD as u32));
+/// The owners `fill_rows` publishes into.
+pub(crate) struct Owners<'a> {
+    pub(crate) reg: &'a mut RegState,
+    pub(crate) numbers: &'a TypeNumbers,
+    pub(crate) voices: &'a Voices,
+    pub(crate) parking: &'a mut Parking,
+    pub(crate) clicks: &'a mut ClickQueue,
+    pub(crate) glyphs: &'a mut Glyphs,
+    pub(crate) steps: &'a mut KnobTurns,
 }
 
 /// The parameter codes of the records `fill_rows` has written and the native pages seen so far: the state between `attach` and the per-record `apply` of one section (the
@@ -85,14 +78,17 @@ impl Applied {
         consumer: &Consumer<'_>,
         inf: *const u32,
         args: Option<&ApplyArgs>,
-        s: &mut RegState,
-        numbers: &TypeNumbers,
-        voices: &Voices,
-        parking: &mut Parking,
-        slots: &mut ClickQueue,
-        glyphs: &mut Glyphs,
-        steps: &mut KnobTurns,
+        owners: Owners<'_>,
     ) -> i32 {
+        let Owners {
+            reg: s,
+            numbers,
+            voices,
+            parking,
+            clicks: slots,
+            glyphs,
+            steps,
+        } = owners;
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
         // indexed by the number
@@ -138,28 +134,10 @@ impl Applied {
                 DevAddr::of_ptr(s.s.param_name[k].as_ptr()).get(),
                 DevAddr::of_ptr(s.s.param_short[k].as_ptr()).get(),
             );
-            let (tpl, slot, min, max, def) = (
-                rd32(b.add(4)),
-                rd32(b.add(8)),
-                rd32(b.add(12)),
-                rd32(b.add(16)),
-                rd32(b.add(20)),
-            );
-            // the role whose feel the turn follows: stored in the record (`KIND_PARAM_V2`); a record written before it names none, and its role is the first role that copies the stock row
-            let mut role = 0u32;
-            if body.len() > PARAM_ROLE_AT {
-                role = rd32(b.add(PARAM_ROLE_AT));
-            } else {
-                let mut i = 6u32;
-                while i > 0 {
-                    i -= 1;
-                    if iw(inf, w::P_TPL + i as usize) == tpl {
-                        role = i;
-                    }
-                }
-            }
+            let (min, max) = (rd32(b.add(12)), rd32(b.add(16)));
             // the range the turn of the row steps by, and the curve of its role on this device: a device or role without feel data refuses the module (`patchkit gen` refuses it
             // first), before a row is written
+            let role = row_lowering::param_role(inf, body);
             if steps
                 .set(k, min as i32, max as i32, core.device_id(), role)
                 .is_err()
@@ -167,9 +145,8 @@ impl Applied {
                 return E_FORMAT;
             }
             // the table row, with the registry row of core/rows as its second column (published last)
-            let mut row =
-                dkrt_svc_rows::lower_param_row(core, inf, tpl, slot, min, max, def, name, short);
-            lfo_destination(core, inf, &mut row);
+            let lfo = !args.is_some_and(|a| a.no_lfo.get(np) == Some(&true));
+            let row = row_lowering::param_row(core, inf, body, (name, short), lfo);
             // the key of a module's parameter is the module and its place in the file
             if let Err(e) =
                 s.params
@@ -207,14 +184,16 @@ impl Applied {
         let mut ai = 0usize;
         for body in consumer.records(SERVICE_ACTION, KIND_ACTION) {
             let b = body.as_ptr();
-            slots.set(rows[rd32(b) as usize], base + rd32(b.add(4)));
-            if let Some(a) = args {
-                slots.set_arg(rows[rd32(b) as usize], a.click[ai % 32]);
-            }
+            let arg = args.and_then(|a| a.click.get(ai).copied()).unwrap_or(0);
+            let action = ClickAction {
+                module: ModuleInstance::of(core, owner),
+                callback: base + rd32(b.add(4)),
+                arg,
+            };
+            slots.set(rows[rd32(b) as usize], Some(action));
             ai += 1;
         }
         // pages (on a device whose machine pages register before their machine): the machine is published below, so they sit unused until then
-        let slot_base = iw(inf, w::SLOT_BASE);
         for body in consumer.records(SERVICE_PAGE, KIND_PAGE) {
             let b = body.as_ptr();
             // the first free row of the table: the strings of the row are the service's buffers of that place, so the place is chosen before the row is written
@@ -242,35 +221,8 @@ impl Applied {
                 s.s.page_title[k].as_ptr(),
                 false,
             );
-            let mut row = dkrt_svc_rows::PageRow::zeroed(iw(inf, w::PG_ROW_SIZE) as usize);
-            let (c0, s0) = (iw(inf, w::PGO_C) as usize, iw(inf, w::PGO_S) as usize);
-            let mut j = 0;
-            while j < KNOBS {
-                let kn = rd32(b.add(4 + 4 * j));
-                let known = kn & KNOB_PARAM != 0;
-                row.set_at(
-                    c0 + 4 * j,
-                    &(if known {
-                        codes[(kn & !KNOB_PARAM) as usize]
-                    } else {
-                        0
-                    })
-                    .to_be_bytes(),
-                );
-                row.set_at(
-                    s0 + 4 * j,
-                    &(if known { slot_base + j as u32 } else { 0 }).to_be_bytes(),
-                );
-                j += 1;
-            }
-            row.set_at(c0 + 4 * KNOBS, &rd32(b.add(36)).to_be_bytes()); // the level code
-            row.set_at(iw(inf, w::PGO_NAME) as usize, &name.to_be_bytes());
-            row.set_at(iw(inf, w::PGO_TITLE) as usize, &title.to_be_bytes());
-            // the page belongs to its machine from this store on
-            row.set_at(
-                iw(inf, w::PGO_MACH) as usize,
-                &numbers.resolve(core, rd32(b)).to_be_bytes(),
-            );
+            let machine = numbers.resolve(core, rd32(b));
+            let row = row_lowering::page_row(inf, body, &codes, (name, title), machine);
             if let Err(e) = s.pages.add_at(
                 core,
                 first + k as u32,
@@ -287,18 +239,7 @@ impl Applied {
             let b = body.as_ptr();
             let t = numbers.resolve(core, rd32(b));
             let k = (t - iw(inf, w::M_DYN0)) as usize;
-            // the machine's knob words: the code of its own parameter, or the stock code or value the record names
-            let mut fields = [0u32; KNOBS];
-            let mut j = 0;
-            while j < knobs && j < KNOBS {
-                let kn = rd32(b.add(20 + 4 * j));
-                fields[j] = if kn & KNOB_PARAM != 0 {
-                    codes[(kn & !KNOB_PARAM) as usize]
-                } else {
-                    kn
-                };
-                j += 1;
-            }
+            let fields = row_lowering::knob_fields(body, 20, knobs, &codes);
             // strings
             let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);
             let (name, sname) = (
@@ -398,7 +339,8 @@ impl Applied {
                 base,
                 codes,
                 &words[..count],
-                args.map(|a| a.native[ni % 8]),
+                args.and_then(|a| a.native.get(ni).copied()),
+                consumer.id().get(),
             );
             if rc == OK {
                 // a tune-role word carries its step in the page frame (the page is registered, so it is found)

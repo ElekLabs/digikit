@@ -778,6 +778,23 @@ fn a_listing_carries_the_declared_identity_and_the_version_of_the_header() {
 }
 
 #[test]
+fn a_listing_carries_the_name_of_a_file_that_has_one_and_an_empty_one_else() {
+    for name in [DisplayName::new("Frequency shifter"), None] {
+        let mut keys = [0u8; 256];
+        let size = write_table(
+            &Table {
+                display_name: name,
+                ..Table::default()
+            },
+            &mut keys,
+        )
+        .unwrap();
+        let l = listing_of(&mut &dkm(4, 0, &keys[..size], &[])[..]).unwrap();
+        assert_eq!(l.name, name.unwrap_or_default());
+    }
+}
+
+#[test]
 fn a_listing_of_a_file_without_the_entry_infers_the_identity_from_the_claims() {
     let t = {
         let mut t = [0u8; 256];

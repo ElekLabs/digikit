@@ -183,6 +183,16 @@ impl CoreApi for ImportCore {
     ) -> i32 {
         dkc_call_module(owner, generation, f, arg, index)
     }
+    #[inline(always)]
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        dkc_call_module_args(owner, generation, f, args.as_ptr(), args.len() as u32)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,

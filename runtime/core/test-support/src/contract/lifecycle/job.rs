@@ -65,13 +65,14 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
     pub(crate) unsafe fn stage(&self, rec: usize, m: &Module, init: &Init) -> Result<Vec<u8>, i32> {
         let core = &self.core;
         let keys = (m.keys)();
-        let sink_ctx = |phase: u32, sink: *mut RecordSink, keys: &KeysCopy| ModuleCommitCtx {
-            phase,
-            base: BASE,
-            image_size: 0x4000,
-            keys: unsafe { &*(keys as *const KeysCopy) },
-            sink,
-            declared: Default::default(),
+        let sink_ctx = |phase: u32, sink: *mut RecordSink, keys: &KeysCopy| {
+            ModuleCommitCtx::new(
+                phase,
+                BASE,
+                0x4000,
+                unsafe { &*(keys as *const KeysCopy) },
+                sink,
+            )
         };
         let generic = |o: &mut RecordSink| {
             for (kind, body) in &init.records {

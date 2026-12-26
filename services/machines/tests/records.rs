@@ -260,7 +260,7 @@ fn the_records_of_a_good_section_pass_every_check_step() {
     let core = core();
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 0, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     for step in [
@@ -365,13 +365,13 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the parameters sit in the first free rows, with their ranges and the owner
     assert_eq!(row_words(&core, P_DYN0), [0, 255, 17]);
-    assert_eq!(row_words(&core, P_DYN0 + 1), [-64i32 as u32, 63, 0]);
+    assert_eq!(row_words(&core, P_DYN0 + 1), [4, 124, 64]);
     assert_eq!(
         owner.reg().params.consumers::<_, 3>(&core),
         [OWNER, OWNER, 0]
@@ -420,7 +420,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
     let mut args = dkrt_svc_machines::build::ApplyArgs {
         click: [0; 32],
@@ -428,6 +428,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
     owner.builder().set_args_for_test(args);
@@ -441,7 +442,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let e = g
         .find(P_DYN0 + 1)
         .expect("the second parameter has a glyph");
-    assert_eq!((e.glyph, e.min, e.max), (0x7000, -64, 63));
+    assert_eq!((e.glyph, e.min, e.max), (0x7000, 4, 124));
     // the module goes: no entry may point into its image
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
     assert!(owner.glyphs().is_empty());
@@ -660,7 +661,7 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let strings = DevAddr::of_ptr(core::ptr::addr_of!(owner.reg().s)).get();
@@ -832,6 +833,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.bound[0] = (2, 16);
     owner.builder().set_args_for_test(args);
@@ -893,6 +895,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
             glyph: [0; limits::PARAM_ROWS],
             tune: [0; limits::PARAM_ROWS],
             bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
         });
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the machine page draws again before it is turned
@@ -951,12 +954,24 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
                 (id, body)
             })
             .collect();
+        // one declared knob says no (`DK_PARAM_NO_LFO`): no LFO's mask covers its word
+        const NO: u32 = 1;
+        let mut args = dkrt_svc_machines::build::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
+        };
+        args.no_lfo[NO as usize] = true;
+        owner.builder().set_args_for_test(args);
         assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
         for k in 0..kinds.len() as u32 {
             let at = P_TABLE + (P_DYN0 + k) * size + 0x24;
             assert_eq!(
                 unsafe { core.rd(at) },
-                want,
+                if k == NO { 0 } else { want },
                 "device {device}, knob kind {}",
                 kinds[k as usize]
             );

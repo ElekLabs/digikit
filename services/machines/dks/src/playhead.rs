@@ -81,11 +81,20 @@ pub fn drawn(view: usize, asks: Option<u32>) {
     // the top view is read only for a page that asks: a page that does not costs nothing
     let owner = if asks.is_some() { top_view() } else { 0 };
     following(|f| f.drawn(view, owner, asks, &mut RuntimeVoice));
+    if asks.is_some() {
+        // the selection is the runtime's: it stays after this file unless the stop clears it
+        crate::DK_SVC_OWNER.with(|m| m.at_stop(stop));
+    }
 }
 
 /// One pass of the service tick at block clock `blocks`.
 pub fn tick(blocks: u32) {
     following(|f| f.tick(blocks, &mut RuntimeVoice, &mut FwScreen));
+}
+
+/// The track whose position is published now (the host test of the stop).
+pub fn selected() -> Option<u32> {
+    FOLLOW.get().get().track()
 }
 
 /// The service goes: nothing is published.

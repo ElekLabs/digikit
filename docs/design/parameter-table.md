@@ -1,6 +1,6 @@
 # The parameter table (plan step 3d, second half)
 
-Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. The device reads no table yet. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. PR 2 is in progress: `machines` reads the tables of a module at its commit (`build/declare.rs`), with the old-against-new host test `services/machines/tests/declare.rs`; the machine contract of section 5 and `machine-minimal` are not built, and no module has moved. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 
@@ -50,6 +50,29 @@ const dk_parameter_def dk_module_parameters[] = {
 | Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
 
 **No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 2 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
+
+### The words of a machine's parameter row
+
+A row is built from the `[rows] recipe` of the device file (`lower_param_row`), then `machines` sets the LFO word. A declared parameter and one added by builder calls take the same path (`machines`, `build/declare.rs` fills the same collection), so every row word below is the same for both. **Template** is the stock row of the knob's kind (`feel`, `[modules.templates]`). **[O]** marks a copy whose reason is not traced or not wanted: today's value is kept.
+
+| Word | Offset | What it is | What sets it | Why, when it is the template |
+| --- | --- | --- | --- | --- |
+| 0 | +0x00 | owner type | template | the CC and NRPN owner test and the group of the LFO list read it (findings 237, 239); a stock owner passes both. **[O]** the owner is the template's (on the Digitakt II a sample machine's), not our machine |
+| 1 | +0x04 | mirror index | device profile: the knob position, which the declaration order and `param_slots` give | |
+| 2, 3 | +0x08, +0x0c | minimum, maximum | declaration (`min`, `max`); on the tune slot the template's range | the stock TUNE knob keeps its stock range |
+| 4 | +0x10 | default | declaration (`def`), held in the range | |
+| 5 | +0x14 | flag of the value formatter | template | how a knob of this kind shows its value |
+| 6 | +0x18 | CC, and the second CC | Digitakt II: the knob position (high), template (low). Digitone II, Syntakt: template | **[O]** every knob there sends the template's CC (finding 239) |
+| 7 | +0x1c | NRPN | Digitakt II: the knob position. Digitone II, Syntakt: template | **[O]** as word 6 |
+| 8 | +0x20 | not traced | template | **[O]** read by no MIDI code; no reader found |
+| 9 | +0x24 | which LFOs may move it | device profile: the word of the fader template (finding 237); 0 when the declaration says `DK_PARAM_NO_LFO` | |
+| 10 | +0x28 | name | declaration (`label`) | |
+| 11 | +0x2c | owner name | template | **[O]** the template's text ("Sample", ...), not the machine's name; where it shows is not traced |
+| 12 | +0x30 | short name | declaration (`short_label`) | |
+| 13 | +0x34 | value formatter | template | the number format of the knob's kind (not on the Syntakt, whose row ends at word 12) |
+| 14 | +0x38 | constant in every stock row | template | **[O]** meaning not traced (not on the Syntakt) |
+
+The registry column behind the row holds the two names, the template, the slot and the range. The **template decides the value class**, and the value class decides whether a step can lock the knob (finding 200): that copy is on purpose, the knob kind's own class. **[O]** a p-lock of a machine knob has not been run.
 
 The builder collections of both services and the packer's second decoder of action tables go.
 

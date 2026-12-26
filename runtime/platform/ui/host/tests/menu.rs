@@ -9,6 +9,7 @@ extern "C" {
     fn fk_reset();
     fn bf_draw();
     fn fk_add(path: *const c_char, flags: u32, arena: u32, fx_slots: u32, machines: u32);
+    fn fk_name(name: *const c_char);
     fn fk_select(path: *const c_char);
     fn fk_scan_result(r: c_int);
     fn fk_full(full: u32);
@@ -366,6 +367,42 @@ fn a_store_with_more_modules_than_the_list_holds_opens_and_says_so() {
     assert_eq!(unsafe { fk_tick(0) }, 0);
     assert!(dialog().is_none());
     assert!(drew("MAY NOT SHOW ALL"), "the bar at the foot");
+}
+
+#[test]
+fn a_module_is_named_by_its_header_and_else_by_its_file() {
+    let _g = digikit();
+    add("modules/fx/digikit-huge.dkm", OK, 600, 0, 1);
+    let name = CString::new("Huge echo").unwrap();
+    unsafe { fk_name(name.as_ptr()) };
+    add("modules/fx/digikit-old.dkm", OK, 600, 0, 1);
+    open_modules();
+    yes_on("HUGE ECHO");
+    assert_eq!(dialog().expect("a dialog").1, "HUGE ECHO DOES NOT FIT");
+    dismiss_message();
+    yes_on("DIGIKIT-OLD");
+    assert_eq!(dialog().expect("a dialog").1, "DIGIK~-OLD DOES NOT FIT");
+}
+
+#[test]
+fn a_header_name_with_a_slash_is_one_name_in_the_dialogs() {
+    let _g = digikit();
+    add("modules/fx/digikit-huge.dkm", OK, 600, 0, 1);
+    let name = CString::new("Dry/Wet").unwrap();
+    unsafe { fk_name(name.as_ptr()) };
+    open_modules();
+    yes_on("DRY/WET");
+    assert_eq!(dialog().expect("a dialog").1, "DRY/WET DOES NOT FIT");
+}
+
+#[test]
+fn a_module_this_runtime_does_not_load_reads_not_compatible_and_keeps_its_kind() {
+    let _g = digikit();
+    add("modules/fx/digikit-old.dkm", NEEDS, 100, 1, 0);
+    open_modules();
+    assert!(drew("NOT COMPATIBLE"), "the status of the block");
+    assert!(!drew("TOO BIG"));
+    assert!(drew("FX"), "its kind");
 }
 
 #[test]

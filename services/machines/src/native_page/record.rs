@@ -6,6 +6,7 @@
 use super::{PageTable, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_sdk::*;
 
 pub const KIND: u32 = records::KIND_NATIVE_PAGE;
@@ -120,7 +121,7 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
     }
 }
 
-/// Registers the checked record in `pages`. `arg`: Some for a page (`dk_machine_page_set_canvas`): its callbacks are `draw(arg, canvas, state)` and `input(arg, event, state)`. The table refuses a page
+/// Registers the checked record in `pages` as a page of the module in record `owner - 1`. `arg`: Some for a page (`dk_machine_page_set_canvas`): its callbacks are `draw(arg, canvas, state)` and `input(arg, event, state)`. The table refuses a page
 /// twice, another type bound or a mode that mixes (`E_FORMAT`); `check` has refused every record that could come to that.
 pub unsafe fn apply<C: CoreApi>(
     core: &C,
@@ -132,6 +133,7 @@ pub unsafe fn apply<C: CoreApi>(
     codes: &[u32],
     words: &[u32],
     arg: Option<u32>,
+    owner: u8,
 ) -> i32 {
     if words.len() > BINDINGS {
         return E_FORMAT;
@@ -171,6 +173,7 @@ pub unsafe fn apply<C: CoreApi>(
         words,
         arg.unwrap_or(0),
         arg.is_some(),
+        ModuleInstance::of(core, owner),
     );
     match result {
         Ok(()) => OK,

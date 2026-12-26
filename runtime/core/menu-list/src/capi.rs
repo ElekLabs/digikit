@@ -35,6 +35,8 @@ pub struct CEntry {
     pub busy: u8,
     /// 1 for a loaded module with a settings page.
     pub settings: u8,
+    /// 1 when this runtime or device does not load the file.
+    pub incompatible: u8,
 }
 
 /// The text of `len` bytes at `p`, or empty when it is not text.
@@ -72,6 +74,7 @@ impl CEntry {
         e.settings = self.settings != 0;
         e.unmet = self.unmet != 0;
         e.too_big = self.too_big != 0;
+        e.incompatible = self.incompatible != 0;
         e
     }
 }
