@@ -1044,7 +1044,7 @@ pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
     nx: "test/shortcut-demo",
 };
 /// A module that calls `dk_sample_pool_open` and the pool calls without owning a table: a user of the samples service file, no DSP section.
-const TRACK_SELECT: Fixture = Fixture {
+pub(super) const TRACK_SELECT: Fixture = Fixture {
     leaf: "track-select",
     nx: "test/track-select",
 };

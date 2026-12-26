@@ -27,6 +27,8 @@
 #define DKRT_LIVE_LOAD 1
 /* dkrt_live op: unload the loaded content module that came from a store path. */
 #define DKRT_LIVE_UNLOAD 2
+/* dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet. */
+#define DKRT_LIVE_MORE 128
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
 /* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
@@ -816,7 +818,7 @@ void dkrt_status(DkrtStatus *out);
 /* Load the module at store path (NUL-terminated). Only at boot: after it, E_BOOT_ONLY. */
 int32_t dkrt_load(const uint8_t *path);
 
-/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
+/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it the job ends by taking down the services nothing needs that may leave), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
 int32_t dkrt_live(uint32_t op, const uint8_t *path);
 
 /* Fill out: the phase, result and step of the live job and whether the module was torn down. */

@@ -72,6 +72,14 @@ fn started(core: &FakeCore) -> Result<OwnerBox<Machines>, dkrt_abi::provider::St
 }
 
 #[test]
+fn it_does_not_leave_with_its_last_machine_since_it_keeps_the_missing_ones_silent() {
+    let _t = dkrt_test_support::contract::locked();
+    let core = core_with(Some(table(2)), 2);
+    let owner = started(&core).expect("starts");
+    assert!(!dkrt_abi::provider::Provider::can_leave(&*owner, &core));
+}
+
+#[test]
 fn start_refuses_an_image_without_a_usable_table_and_binds_a_good_one() {
     let _t = dkrt_test_support::contract::locked();
     // no table, another device's table, no machine rows

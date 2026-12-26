@@ -34,6 +34,8 @@ pub const PART_PAYLOADS: u32 = 8;
 pub const PART_PROCESSOR: u32 = 9;
 /// The changes a resident app asks of a service (`Command`, `CommandV1`).
 pub const PART_COMMAND: u32 = 10;
+/// Whether the service may go when nothing needs it (`Provider::can_leave`, `LeaveV1`).
+pub const PART_LEAVE: u32 = 11;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///

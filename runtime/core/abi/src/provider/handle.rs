@@ -2,8 +2,8 @@ use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
 use super::{callback_status, Step};
 use super::{
-    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
-    PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
+    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LEAVE, PART_LIFECYCLE,
+    PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
@@ -33,6 +33,7 @@ pub struct ProviderHandle {
     describe: *const DescribeV1,
     state: *const StateV1,
     payloads: *const PayloadsV1,
+    leave: *const LeaveV1,
 }
 
 /// The table of a part that is inside `extent` and aligned, or the refusal.
@@ -68,6 +69,7 @@ impl ProviderHandle {
         describe: core::ptr::null(),
         state: core::ptr::null(),
         payloads: core::ptr::null(),
+        leave: core::ptr::null(),
     };
 
     /// Resolve `row` (read from a package that lies in `extent`) for `instance`. `E_FORMAT` for a row, a table or a record kinds array outside `extent` or a null instance, `E_SVC_ABI` for a
@@ -127,6 +129,7 @@ impl ProviderHandle {
             describe: table_of(row.part(PART_DESCRIBE, DESCRIBE_NEWEST), &extent)?,
             state: table_of(row.part(PART_STATE, STATE_NEWEST), &extent)?,
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
+            leave: table_of(row.part(PART_LEAVE, LEAVE_NEWEST), &extent)?,
         })
     }
 
@@ -203,6 +206,12 @@ impl ProviderHandle {
     /// `Provider::can_stop`.
     pub unsafe fn can_stop(&self, core: *const c_void) -> i32 {
         ((*self.lifecycle).can_stop)(self.instance, core)
+    }
+    /// `Provider::can_leave`; `false` for a service with no leave part.
+    pub unsafe fn can_leave(&self, core: *const c_void) -> bool {
+        self.leave
+            .as_ref()
+            .is_some_and(|t| (t.can_leave)(self.instance, core) != 0)
     }
     pub unsafe fn settle(&self, core: *const c_void, s: &SettleCtx) {
         ((*self.lifecycle).settle)(self.instance, core, s)

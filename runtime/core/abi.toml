@@ -74,6 +74,12 @@ value = 2
 doc = "dkrt_live op: unload the loaded content module that came from a store path."
 
 [[const]]
+name = "LIVE_MORE"
+type = "u32"
+value = 0x80
+doc = "dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet."
+
+[[const]]
 name = "LIVE_RELOAD"
 type = "u32"
 value = 3
@@ -833,7 +839,7 @@ at = "api"
 [[fn]]
 name = "dkrt_live"
 sig = "i32 dkrt_live(u32 op, const u8 *path)"
-doc = "Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded)."
+doc = "Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it the job ends by taking down the services nothing needs that may leave), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded)."
 at = "menu_exports"
 
 [[fn]]

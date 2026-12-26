@@ -49,6 +49,8 @@ pub trait Ops {
     unsafe fn begin_load(&mut self, k: usize);
     /// `Loader::reload_load` of a reload (into record `rec`), `Loader::live_load` of a load (into a free record at index `k`), and the boot record's account of the result.
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32;
+    /// `Rt::sweep`: the end of a change takes down the services nothing needs that may leave. `E_BUSY` while it must be asked again.
+    unsafe fn sweep(&mut self) -> i32;
     /// The end state of an unload: the index is free again (`Loader::retire_index`) and the module's record says UNLOADED (the row of the image-less record `Loader::keep_unloaded` keeps).
     unsafe fn unloaded(&mut self, k: usize);
     /// The end state of a load that failed: the index is free again and its row says why (`boot::account_load`, `RealOps::load`: a failed load that replaced the record of the index keeps one for the row).
@@ -121,6 +123,10 @@ pub struct Job {
     progress: u32,
     /// The refusals before the file's own checks passed (`check` runs them once; a busy answer of the checks asks again on a later pass).
     pre: bool,
+    /// The queued op carried `LIVE_MORE`: the end of this job is not the end of the change.
+    more: bool,
+    /// The job's own work ended and it waits for the services that leave.
+    sweeping: bool,
     /// Why the job was refused (`RefusalDetail::word`), 0 for a job that was not; the events of the refusal carry it.
     detail: u32,
     /// Which step the log has a begin of ([`JobTrace`]).
@@ -182,6 +188,8 @@ impl Job {
             passes: 0,
             progress: 0,
             pre: false,
+            more: false,
+            sweeping: false,
             detail: 0,
             trace: JobTrace::new(),
         }
@@ -195,6 +203,8 @@ impl Job {
         if self.phase == 1 {
             return E_BUSY;
         }
+        let more = op & LIVE_MORE != 0;
+        let op = op & !LIVE_MORE;
         if op != LIVE_LOAD && op != LIVE_UNLOAD && op != LIVE_RELOAD {
             return dkrt_sdk::proto::E_MSG;
         }
@@ -235,6 +245,8 @@ impl Job {
         self.passes = 0;
         self.start = None;
         self.pre = false;
+        self.more = more;
+        self.sweeping = false;
         self.detail = 0;
         self.trace.queued(o.next_op());
         OK
@@ -279,8 +291,26 @@ impl Job {
         o.finish(ok, self.torn);
         o.phase(0);
         self.result = result;
+        if is_reload(self.op) || self.more {
+            return self.done();
+        }
+        // the change is over: the services that nothing needs now may leave, and the job ends when they have
+        self.sweeping = true;
+        self.wait_restart(o);
+        self.sweep(o);
+    }
+
+    fn done(&mut self) {
+        self.sweeping = false;
         self.step = step::DONE;
         self.phase = 2;
+    }
+
+    /// A refused, failed or busy take-down does not change the job's result: after the wait's limit the job ends and the manager goes on alone.
+    unsafe fn sweep<O: Ops>(&mut self, o: &mut O) {
+        if o.sweep() != E_BUSY || self.busy(o) {
+            self.done();
+        }
     }
 
     /// The first step: nothing changes before the refusals and the checks pass, and a refusal ends the job with everything as it was. The path is looked up again (the module may
@@ -373,7 +403,9 @@ impl Job {
 
     unsafe fn poll_step<O: Ops>(&mut self, o: &mut O) {
         let path = self.path.as_ptr();
-        if self.step == step::CHECK {
+        if self.sweeping {
+            self.sweep(o);
+        } else if self.step == step::CHECK {
             self.check(o);
         } else if self.step == step::QUIESCE {
             let r = o.quiesce(self.rec);

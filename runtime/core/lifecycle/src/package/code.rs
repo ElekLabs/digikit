@@ -46,6 +46,11 @@ pub trait PackageCode {
     /// Whether `package` may go down now (the service's `can_stop`).
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status>;
 
+    /// Whether the service `package` may go when nothing needs it (`Provider::can_leave`).
+    fn can_leave(&mut self, _package: PackageId) -> bool {
+        true
+    }
+
     /// A reload of `package` is about to stop it: its entries are restored and nothing enters the service any more, so its state is final. The host takes the
     /// service's state aside for the new copy (`PackageCode::import_state`). Called only for a reload, once for each package of the reload's take-down (also after
     /// a busy restore was retried), never for an unload or the take-down of a failed bring-up. The default does nothing.

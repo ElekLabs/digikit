@@ -116,6 +116,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
         }
     }
 
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        let rec = package.0 as usize;
+        // a SETTINGS page of the file points into its code, so it stays; the port file has no row and stays
+        rec >= dkrt_abi::PROVIDER_BASE
+            && !unsafe { crate::package::records::menus_held(rec) }
+            && ServiceCopy::of(rec).is_some_and(|c| unsafe { c.can_leave() })
+    }
+
     fn export_state(&mut self, package: PackageId) {
         unsafe {
             let (s, _) = self.0.get();

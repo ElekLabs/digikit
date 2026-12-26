@@ -38,8 +38,8 @@ pub use parts::{
 };
 pub use row::{
     check, name_hash, CheckedRow, PartLookup, PartRef, ProviderRow, PART_COMMAND, PART_DESCRIBE,
-    PART_DSP, PART_LIFECYCLE, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE,
-    PART_TICK, PROVIDER_ABI,
+    PART_DSP, PART_LEAVE, PART_LIFECYCLE, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS,
+    PART_STATE, PART_TICK, PROVIDER_ABI,
 };
 pub(crate) use status::code;
 pub use status::{callback_status, Status};

@@ -2,7 +2,7 @@
 
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
 /// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Processor`, `Tick`, `Query`,
-/// `Command`, `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
+/// `Command`, `Describe`, `State`, `Payloads`; the lifecycle and leave parts are always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
 /// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part (`Command` has no entry of the file: the core reaches its table through the service's row).
 ///
@@ -99,6 +99,8 @@ macro_rules! service {
 
         static DK_SVC_LIFECYCLE: $crate::dkrt_abi::provider::LifecycleV1 =
             $crate::dkrt_abi::provider::LifecycleV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LEAVE: $crate::dkrt_abi::provider::LeaveV1 =
+            $crate::dkrt_abi::provider::LeaveV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         $($crate::service!(@part_table $part, $svc, DK_SVC_KINDS);)*
 
         static DK_SVC_PARTS: &[$crate::dkrt_abi::provider::PartRef] = &$crate::service!(@part_refs [
@@ -106,6 +108,11 @@ macro_rules! service {
                 $crate::dkrt_abi::provider::PART_LIFECYCLE,
                 $crate::dkrt_abi::provider::LIFECYCLE_NEWEST,
                 &DK_SVC_LIFECYCLE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LEAVE,
+                $crate::dkrt_abi::provider::LEAVE_NEWEST,
+                &DK_SVC_LEAVE as *const _ as *const (),
             ),
         ] [$($part),*]);
         static DK_SVC_ROW: $crate::dkrt_abi::provider::ProviderRow =

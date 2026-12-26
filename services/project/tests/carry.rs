@@ -127,6 +127,10 @@ fn can_stop_is_busy_while_a_stage_runs_or_a_job_is_posted() {
     // SAFETY: as above
     let p = unsafe { slot.assume_init_mut() };
     assert_eq!(Provider::can_stop(p, &core), Ok(()));
+    assert!(
+        !Provider::can_leave(p, &core),
+        "the settings of the projects have it up with no module"
+    );
     // one pass starts one piece of work: a clear and a load recorded together leave the load waiting after the pass
     let mut clear = [0u8; 16];
     clear[1] = 1;

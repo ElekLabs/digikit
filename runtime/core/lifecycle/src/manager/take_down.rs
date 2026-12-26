@@ -39,6 +39,32 @@ where
         self.run_pending_take_down()
     }
 
+    /// The services nothing needs that say they may go (`can_leave` and `can_stop`); one that refuses stays, with the services it needs. Nothing is touched.
+    pub fn unneeded(&mut self) -> Steps {
+        let host = &mut self.host;
+        self.graph.unneeded(&self.live, |p| {
+            host.can_leave(p) && host.can_stop(p).is_ok()
+        })
+    }
+
+    /// Takes down [`PackageManager::unneeded`], once at the end of a change. A busy restore keeps the rest pending and [`PackageManager::step`] goes on with it.
+    pub fn take_down_unneeded(&mut self) -> Result<OperationReport, LifecycleError> {
+        self.refuse_while_pending()?;
+        let order = self.unneeded();
+        if order.is_empty() {
+            return Ok(OperationReport::default());
+        }
+        self.pending_take_down = Some(PendingTakeDown {
+            op: Op::Unload,
+            todo: order,
+            rebuild: Steps::new(),
+            down: Steps::new(),
+            retained: Steps::new(),
+            by_manager: true,
+        });
+        self.run_pending_take_down()
+    }
+
     /// Finishes the pending take-down whatever package is busy: the packages left, in order (for a reload then the bring-up again). The report holds
     /// everything the take-down brought down, including what earlier attempts finished. A restore that is busy or fails again stops it again with the
     /// same error and keeps the rest pending. Refused with [`LifecycleError::NothingPending`] when no take-down waits.

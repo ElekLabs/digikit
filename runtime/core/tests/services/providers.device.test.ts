@@ -164,7 +164,7 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(await siteBytes(safe, bound.site), 'safe mode leaves the site stock').toEqual(STOCK_SITE);
   });
 
-  test('a service with a patch writes its bytes at the site when it loads; the live unload of its user keeps them and a safe boot leaves the site stock', async () => {
+  test('a service with a patch writes its bytes at the site when it loads; the live unload of its user takes the service with it, so the site is stock again, and a safe boot leaves it stock', async () => {
     const { debug } = modules();
     const client = h.mod('test/local-patch-user', 'local-patch-user');
     const file = moduleArtifact(h.device, 'test/local-patch');
@@ -190,11 +190,10 @@ cardRigs('service providers', { dsp: 'zero', roots: RT, symbols: CARD_SYMBOLS },
     expect(await halfwordAt(rt, site), 'the bytes the service computed are at the site').toBe(PATCHED_BOUND);
     await rt.session.expectNoFault('patched site');
 
-    // the live job takes a module down and leaves the services up (a service is taken down by the package manager's unload, which the host assembly test runs: the site is stock after
-    // `pm.unload`): so the patch stays after the user unloads, and a safe boot (no provider loads, the installers stay disarmed) leaves the site stock
+    // the end of the change: nothing needs the service any more, so it leaves and the firmware's bytes are back (only the firmware shows the bytes)
     const end = await h.usb(rt, (dk) => dk.unloadAndWait(client.name));
     expect(end, 'the unload of the user').toEqual({ result: 0, unloaded: true });
-    expect(await halfwordAt(rt, site), 'the service stays up for the next user, so its patch stays').toBe(PATCHED_BOUND);
+    expect(await halfwordAt(rt, site), 'the service left with its last user, and the site is stock').toBe(STOCK_BOUND);
     const selection = [debug.name, client.name];
     const safe = await h.boot(await h.card({ modules: [debug, client, provider, port], selection, flags: 1 }));
     expect(await h.ready(true), 'safe mode by the flag').toMatchObject({ safe: 1, loaded: 0 });

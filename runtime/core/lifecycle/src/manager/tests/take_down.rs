@@ -325,3 +325,47 @@ fn check_stop_asks_the_closure_and_touches_nothing() {
     );
     assert_eq!(live(&pm, &[1, 2]), [1, 2]);
 }
+
+#[test]
+fn a_change_that_leaves_one_user_of_a_service_keeps_it_and_the_last_one_takes_it() {
+    let (mut pm, _) = world(&[reference(), user(2), user(3)]);
+    pm.load(id(2)).unwrap();
+    // the change of a switch: the modules go and come before anything is asked
+    pm.take_down_closure(id(2)).unwrap();
+    pm.load(id(3)).unwrap();
+    assert!(pm.unneeded().is_empty());
+    pm.take_down_closure(id(3)).unwrap();
+    assert_eq!(taken(&pm.take_down_unneeded().unwrap()), ids(&[1]));
+    assert!(pm.live().is_empty());
+    // and a later load brings it up again
+    pm.load(id(2)).unwrap();
+    assert_eq!(live(&pm, &[1, 2]), [1, 2]);
+}
+
+#[test]
+fn a_service_that_stays_or_cannot_stop_is_kept_with_what_it_needs_and_nothing_fails() {
+    let top = || Pkg::service(4, "top", V1).needs("ref", V1);
+    let (mut pm, probe) = world(&[reference(), top(), Pkg::module(5).needs("top", V1)]);
+    pm.load(id(5)).unwrap();
+    pm.take_down_closure(id(5)).unwrap();
+    probe.fail(CanStop(id(4)), E_BUSY);
+    assert!(pm.take_down_unneeded().unwrap().taken_down().is_empty());
+    assert_eq!(live(&pm, &[1, 4]), [1, 4]);
+    probe.stays(id(4));
+    assert!(pm.take_down_unneeded().unwrap().taken_down().is_empty());
+    assert_eq!(live(&pm, &[1, 4]), [1, 4]);
+}
+
+#[test]
+fn a_busy_restore_of_a_leaving_service_is_finished_by_the_step() {
+    let (mut pm, probe) = world(&[reference(), user(2)]);
+    pm.load(id(2)).unwrap();
+    pm.take_down_closure(id(2)).unwrap();
+    probe.busy_restore(id(1), 1);
+    assert!(matches!(
+        pm.take_down_unneeded(),
+        Err(LifecycleError::Busy { .. })
+    ));
+    pm.step();
+    assert!(pm.live().is_empty());
+}

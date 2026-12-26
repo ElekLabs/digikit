@@ -443,6 +443,12 @@ impl<C: CoreApi> Provider<C> for Machines {
         })
     }
 
+    /// Never once it is up: it keeps the silent placeholders of the machines that are missing. A track still set to one of its numbers would reach stock code with a type
+    /// that stock does not know.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
+    }
+
     // A machines module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the voice row parked as a placeholder while the number is held)
     // and `detach` (the machine, page and parameter rows) are the teardown.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {

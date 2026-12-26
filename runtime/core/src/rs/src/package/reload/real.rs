@@ -222,6 +222,9 @@ impl Ops for RealOps {
         );
         r
     }
+    unsafe fn sweep(&mut self) -> i32 {
+        crate::package::lifecycle::get().map_or(dkrt_sdk::OK, |rt| rt.sweep())
+    }
     unsafe fn unloaded(&mut self, k: usize) {
         // the row went UNLOADED when the module's block was freed (`Loader::keep_unloaded`)
         crate::package::loader::retire_index(k);

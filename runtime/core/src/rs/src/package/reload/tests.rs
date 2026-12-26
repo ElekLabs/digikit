@@ -52,6 +52,8 @@ struct Script {
     service_result: i32,
     /// `retain_unload` finds an irreversible processor retirement already sent.
     retains: bool,
+    sweeps: u32,
+    sweep_busy: u32,
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
@@ -90,6 +92,8 @@ impl Script {
             ops_made: 0,
             op_now: 0,
             retains: false,
+            sweeps: 0,
+            sweep_busy: 0,
         }
     }
 }
@@ -185,6 +189,15 @@ impl Ops for Script {
             OK
         } else {
             self.unload_busy -= 1;
+            E_BUSY
+        }
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        self.sweeps += 1;
+        if self.sweep_busy == 0 {
+            OK
+        } else {
+            self.sweep_busy -= 1;
             E_BUSY
         }
     }
@@ -386,5 +399,31 @@ fn a_job_runs_as_its_own_operation_and_leaves_it_at_its_end() {
         }
         assert_eq!(a.phase, 2);
         assert_eq!(s.op_now, 0, "the job's end leaves its operation");
+    }
+}
+
+#[test]
+fn services_are_swept_once_at_the_end_of_a_change_and_never_in_a_reload() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        for (op, sweeps) in [
+            (LIVE_UNLOAD | LIVE_MORE, 0),
+            (LIVE_RELOAD, 0),
+            (LIVE_UNLOAD, 1),
+        ] {
+            assert_eq!(job.queue(&mut o, op, b"mods/a.dkm\0".as_ptr()), OK);
+            while job.phase == 1 {
+                job.poll(&mut o);
+            }
+            assert_eq!((job.result, o.sweeps), (OK, sweeps), "op {op:#x}");
+        }
+        // a busy take-down holds the job, and its result stays that of the unload
+        o.sweep_busy = 2;
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, b"mods/a.dkm\0".as_ptr()), OK);
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        assert_eq!((job.result, o.sweeps), (OK, 4));
     }
 }

@@ -73,7 +73,7 @@ Deferred, each as-is meanwhile:
 | # | Deferred | Meanwhile |
 | --- | --- | --- |
 | X1 | DSP section v6, DSP part v2, DSP rows in a table owner. When taken up: one `DspHost` owns placement, linking, quarantine and the idle rule, with thin per-kind adapters (voice, fx, Syntakt peer) | today's section, `DspPart` and `DspState.phase`; a closure with a DSP part refuses reload (`runtime/core/src/rs/src/package/lifecycle/reload.rs:34-41`, `:70-72`); a new service with SHARC entries needs a core edit |
-| X2 | Orphan take-down (RC2c): a service stopping when no loaded module needs it. Service live reload (closure reload: consumers down, service replaced, consumers up, `provider_reload.rs`) and live provider search exist today and the plan keeps them working, under its row rules | an unneeded service stays up until a restart; the job does not unload a service |
+| X2 | Done 2026-12-27: a service that nothing needs leaves at the end of a live change if it answers `can_leave` and `can_stop` ([ARCHITECTURE](../ARCHITECTURE.md) "Package lifecycle"); `machines` stays until it can tell that no kit of the project holds a type of ours | `project` and `machines` stay up |
 | X3 | Project-event tables and page tables (fx page data, DT2 type-page data) | service hooks; built at the second consumer |
 | X4 | Folding `ProcessorPart` (`parts.rs:191-212`) into `Payloads` | `ProcessorPart` stays |
 

@@ -30,6 +30,11 @@ impl<C: CoreApi, H: Host> Provider<C> for ProjectService<H> {
         }
     }
 
+    /// Never: it is the provider of the settings of projects, for modules that declare no need of it, and it keeps the project's data with every stock save.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
+    }
+
     /// The file's `fini`: the runtime holds no table of this file after it.
     fn stop(&mut self, core: &C) {
         // SAFETY: null takes the table away.

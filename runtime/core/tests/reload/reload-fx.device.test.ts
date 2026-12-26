@@ -13,7 +13,6 @@ import { peakWithin } from '@digi/signal';
 import { readFloatWav } from '@digi/regression/runtime/pcm-files.ts';
 import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { kitMenu, kitSlotOne } from '@digi/regression/runtime/fx-track-ui.ts';
-import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
 import { leaveMasterPages, masterEffectPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
@@ -47,8 +46,8 @@ import { needPool } from '@digi/dk-session';
  *   level of a new note after the swap is the level before within 5% (the user's value survives the reload and reaches the DSP row). An unload and a load keep it too, as long as no kit was loaded in
  *   between.
  *
- * - a kit load while the module is gone (the KIT menu, LOAD of a saved slot, between an `UNLOAD` and a `LOAD`): the service's counter of kit loads moves although no row holds an effect, and the level after
- *   the `LOAD` is the default level `wet` within 5%, not the turned one.
+ * - a kit load while the module is gone (the KIT menu, LOAD of a saved slot, between an `UNLOAD` and a `LOAD`): the fx service left with its last effect and did not see it, and the level after
+ *   the `LOAD` is the one of the loaded kit's value within 5%.
  * - the FX page of the effect is open during an `UNLOAD`: no fault, the frame holds still (the page shows the empty row of the unloaded effect, the state of a failed effect load), and after leaving the page and
  *   a `LOAD` the page shows the effect again. Whether the view should instead be put back to the stock list is open (docs/plans/extension-model.md, E5b item 2: no predicate says which view is on top).
  *
@@ -86,8 +85,14 @@ async function job(rt: TestRuntime, _plan: RuntimePlan, op: Op, fxId: string, fi
   await events?.until('MODULE_COMMIT', (e) => Number(e.fields.name_hash) === commitNameHash(fxId), { withinMs: 5000 });
   expect(await epochOf(rt), `${why}: a boot happened`).toBe(epoch);
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), `${why}: a table check failed`).toEqual([]);
+  if (op === 'unload') {
+    // the effect was the last user of fx: the service leaves with it, and its pools with it
+    const services = ((await rt.dk.loaded()).services ?? []).map((s) => s.name);
+    expect(services, `${why}: the fx service left with its last effect`).not.toContain('fx');
+    return;
+  }
   // MODULE_COMMIT is not the claim of the cells: wait on the firmware's capacity until it shows the expected slots (the log of the run goes to the test output on a miss)
-  const want = op === 'unload' ? { fx: 0, send: 0 } : { fx: 1, send };
+  const want = { fx: 1, send };
   const slots = async () => {
     const cap = await rt.dk.capacity();
     return { fx: needPool(cap, 'fx.slots')?.used, send: needPool(cap, 'fx.send_slots')?.used };
@@ -213,18 +218,14 @@ async function expectFxMaster(rt: TestRuntime): Promise<void> {
   expect(await stableFrameHash(rt), 'the page shows the effect again after the load').toBe(shown);
   await leaveMasterPages(rt);
 
-  // a kit load while the module is gone: the parked values are not the new kit's, so the load gives the defaults (the real kit-load hook of the fx service counts the load
-  // although no row holds an effect: `fxp_load` in services/fx/dks/src/hooks.rs bumps DKRT_FXP_NLOAD before it looks at any row)
-  await createFxKitUi(rt, plan, profile, artifacts).saveKit(2, 'other-kit'); // the kit holds the turned value now, in a slot to load back
+  // a kit load while the module and fx are gone: the loaded kit's own value is what the effect plays after the load (the kit saved here holds the turned one)
+  await createFxKitUi(rt, plan, profile, artifacts).saveKit(2, 'other-kit');
   await job(rt, plan, 'unload', MASTER_ID, MASTER_PATH, 'unload before a kit load', epoch, 0);
-  const nload = await serviceSymbol(rt, plan, 'fx', 'DKRT_FXP_NLOAD');
-  const loads = await word(rt.session, nload);
   await loadKitSlot(rt, 2);
-  expect(await word(rt.session, nload), 'the firmware kit loader ran (the service counted it with no effect loaded)').toBeGreaterThan(loads);
   await job(rt, plan, 'load', MASTER_ID, MASTER_PATH, 'load after a kit load', epoch, 0);
   await rt.ui.wait({ ms: 200, why: 'the UI loop sends the knob to the new DSP row (no observable state of the transfer)' });
   const afterKit = await level('after-kit-load');
-  expect(Math.abs(afterKit / wet - 1), `a kit was loaded while the module was gone: the default level (${afterKit.toFixed(4)} against ${wet.toFixed(4)}), not the turned one (${half.toFixed(4)})`).toBeLessThan(0.05);
+  expect(Math.abs(afterKit / half - 1), `after a kit load with fx gone (${afterKit.toFixed(4)}) the level is the kit's (${half.toFixed(4)}, default ${wet.toFixed(4)})`).toBeLessThan(0.05);
 }
 
 /** The KIT menu's LOAD of kit slot `n` with the held YES key, as `createFxKitUi.loadKit` does it, without the DSP row watch. */

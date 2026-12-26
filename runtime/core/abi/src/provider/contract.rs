@@ -29,6 +29,12 @@ pub trait Provider<C: CoreApi>: Sized {
         Ok(())
     }
 
+    /// Whether this service may be taken down because no module needs it any more, asked once at the end of a live change (`can_stop` is asked too). `false` for a
+    /// service that does something with no module loaded. A service file built before this question stays up.
+    fn can_leave(&self, _core: &C) -> bool {
+        true
+    }
+
     /// The file's `fini`: last call before the core restores entries and frees the package. The instance is dropped where it lives right after (it is not moved).
     fn stop(&mut self, _core: &C) {}
 
