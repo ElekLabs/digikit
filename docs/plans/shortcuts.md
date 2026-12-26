@@ -752,7 +752,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 **[C]** The SHORTCUTS page leaves the system package. It becomes the module `digikit/shortcut-manager`, like `digikit/project-manager` and `digikit/track-manager`. This replaces decision 7 of 9.1 and b.3 where they place the page in the package.
 
-**One place for the menu rows of all modules:** the DIGIKIT menu. First ABOUT, HEALTH, MEMORY and MODULES, then one row for each loaded module that has a page, by name. There is no separator between the fixed rows and the rows of the modules. A name of 19 capitals fits beside the logo on dt2, dn2 and st (stories in lane digikit-root-rows). The stock SETTINGS list keeps only the DIGIKIT row. The settings of a module (`dk_module_def.menu`) stay under MODULES.
+**One place for the menu rows of all modules:** the DIGIKIT menu. First ABOUT, HEALTH, MEMORY and MODULES, then one row for each loaded module that has a page, by name. A dotted line in the row gap separates the fixed rows from the rows of the modules. It shows only when there is a row of a module. A name of 19 capitals fits beside the logo on dt2, dn2 and st (stories in lane digikit-root-rows). The stock SETTINGS list keeps only the DIGIKIT row. The settings of a module (`dk_module_def.menu`) stay under MODULES.
 
 - A module declares its row as an exported constant, `dk_module_menu_row` (`size`, `open`, `arg`), in the way of `dk_module_actions`. It names no place. The text is `[module] name`. A service file may give its own text (FX ROUTING).
 - The package holds the rows of the loaded modules with a revision. The loader publishes and withdraws a row with its module. The DIGIKIT root reads the rows again when the revision moved.
