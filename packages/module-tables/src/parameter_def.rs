@@ -75,4 +75,63 @@ impl<'m> ParameterDef<'m> {
     pub fn unit(&self) -> Option<&'m [u8]> {
         self.unit
     }
+
+    pub fn label(&self) -> &'m [u8] {
+        self.label
+    }
+
+    pub fn short_label(&self) -> &'m [u8] {
+        self.short_label
+    }
+
+    /// The address of its `dk_glyph`.
+    pub fn glyph(&self) -> Option<u32> {
+        self.glyph
+    }
+
+    /// The lowest knob word (step x 256).
+    pub fn min(&self) -> i32 {
+        self.min
+    }
+
+    pub fn max(&self) -> i32 {
+        self.max
+    }
+
+    pub fn def(&self) -> i32 {
+        self.def
+    }
+
+    /// `DK_ROW_*`.
+    pub fn feel(&self) -> u16 {
+        self.feel
+    }
+
+    /// `DK_ROLE_*`.
+    pub fn role(&self) -> u8 {
+        self.role
+    }
+
+    /// `DK_PARAM_*`.
+    pub fn flags(&self) -> u16 {
+        self.flags
+    }
+
+    /// The id of the parameter this one stays above.
+    pub fn above(&self) -> Option<&'m [u8]> {
+        self.above
+    }
+
+    pub fn min_gap(&self) -> u32 {
+        self.min_gap
+    }
+
+    pub fn on_click(&self) -> Option<u32> {
+        self.on_click
+    }
+
+    /// The argument of `on_click`.
+    pub fn arg(&self) -> Option<u32> {
+        self.arg
+    }
 }
