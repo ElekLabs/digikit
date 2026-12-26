@@ -385,6 +385,17 @@ fn a_module_is_named_by_its_header_and_else_by_its_file() {
 }
 
 #[test]
+fn a_header_name_with_a_slash_is_one_name_in_the_dialogs() {
+    let _g = digikit();
+    add("modules/fx/digikit-huge.dkm", OK, 600, 0, 1);
+    let name = CString::new("Dry/Wet").unwrap();
+    unsafe { fk_name(name.as_ptr()) };
+    open_modules();
+    yes_on("DRY/WET");
+    assert_eq!(dialog().expect("a dialog").1, "DRY/WET DOES NOT FIT");
+}
+
+#[test]
 fn a_module_this_runtime_does_not_load_reads_not_compatible_and_keeps_its_kind() {
     let _g = digikit();
     add("modules/fx/digikit-old.dkm", NEEDS, 100, 1, 0);

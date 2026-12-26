@@ -46,7 +46,8 @@ void short_name(const uint8_t *name, int len, int max, txt *t)
 {
     txt full;
     t_init(&full);
-    name_of(name, len, 63, 1, &full);
+    for (int k = 0; k < len && k < 63; k++) /* a `/` in a header name is part of it */
+        t_c(&full, upper((char)name[k]));
     if (full.n <= max) {
         t_s(t, full.b);
         return;
