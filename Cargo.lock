@@ -1475,6 +1475,7 @@ name = "dkrt-svc-machines"
 version = "0.1.0"
 dependencies = [
  "dkcontrols",
+ "dkfw",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",

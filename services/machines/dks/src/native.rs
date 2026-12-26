@@ -5,8 +5,10 @@
 //! One UI task draws and turns, so the clipped bitmap, its header and the canvas the content draws on are statics (as in the image's adapter: the planes are 6.8 KiB, too big
 //! for a UI stack). A host build has no firmware: the firmware calls are no-ops.
 use crate::fw::DkFw;
+use core::mem::offset_of;
 use core::ptr::{addr_of, addr_of_mut, read_volatile};
 use dkrt_abi::dev_addr::DevAddr;
+use dkfw::view::ParameterPageView;
 use dkrt_abi::fw::Fw;
 use dkrt_svc_bitmap::glyph::{BitmapStock, Blit, BlitFn, Stock as GlyphStock};
 use dkrt_svc_machines::device::machine_tracks;
@@ -22,10 +24,11 @@ use dkrt_svc_machines::native_page::{
 };
 use dkrt_svc_rt::{ImportCore, Outside};
 
-/// Offsets in the machine page's view (the same on both devices): the selected page, the browser's sounds, the track reference and the sounds of the kit.
-pub(crate) const VIEW_PAGE: usize = 0x90;
-pub(crate) const VIEW_PAGES_BEGIN: usize = 0x7c;
-pub(crate) const VIEW_PAGES_END: usize = 0x80;
+/// Offsets in the machine page's view (the same on every device): the selected page and the list of pages (`ParameterPageView`), then the browser's sounds, the track
+/// reference and the sounds of the kit.
+pub(crate) const VIEW_PAGE: usize = offset_of!(ParameterPageView, page_index);
+pub(crate) const VIEW_PAGES_BEGIN: usize = offset_of!(ParameterPageView, pages_begin);
+pub(crate) const VIEW_PAGES_END: usize = offset_of!(ParameterPageView, pages_end);
 const VIEW_LIBRARY: usize = 0x68;
 const VIEW_TRACK_REF: usize = 0x74;
 pub(crate) const VIEW_SOUNDS: usize = 0x78;
