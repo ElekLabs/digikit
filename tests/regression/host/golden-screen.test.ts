@@ -40,6 +40,14 @@ test.each([false, true])('a narrower text is not (inverted: %s)', (inverted) => 
   expect(mismatches(lit(OURS, inverted), lit(narrow, inverted))).toHaveLength(1);
 });
 
+test('a filled row of a letter counts, a filled row beside the highlight does not', () => {
+  const slanted = ['###', '..#', '.#.', '.#.', '.#.'];
+  const straight = ['###', '..#', '..#', '..#', '..#'];
+  expect(mismatches(lit(slanted, true), lit(straight, true))).toEqual([]);
+  const beside = (letter: string[]) => lit(letter, true).with(AREA.h - 1, [false, false, false]);
+  expect(mismatches(beside(OURS), beside(OURS.map((row) => `${row.slice(0, 1)}..`)))).toHaveLength(1);
+});
+
 test('a letter a row lower, or on the other ground, is not', () => {
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, false, 1))).toHaveLength(1);
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, true))).toHaveLength(1);

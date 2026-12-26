@@ -22,7 +22,7 @@ export interface Ink {
   inverted: boolean;
   /** The rows holding a pixel of the letters, ascending. */
   rows: number[];
-  /** The first and last column of the letters. A row with no pixel of the ground is no evidence: it can lie beside the highlight. */
+  /** The first and last column of the letters. */
   first: number;
   last: number;
 }
@@ -56,9 +56,12 @@ interface Pixel {
 function inkOf(pixels: readonly Pixel[]): Ink {
   const count = pixels.filter((p) => p.on).length;
   const inverted = 2 * count > pixels.length;
-  const letters = pixels.filter((p) => p.on !== inverted);
-  const grounded = new Set(pixels.filter((p) => p.on === inverted).map((p) => p.y));
-  const columns = letters.filter((p) => grounded.has(p.y)).map((p) => p.x);
+  const ys = pixels.map((p) => p.y);
+  const edges = [Math.min(...ys), Math.max(...ys)];
+  // the highlight can be a row shorter than the box: an edge row with no pixel of the ground is beside it
+  const beside = inverted ? edges.filter((y) => !pixels.some((p) => p.y === y && p.on)) : [];
+  const letters = pixels.filter((p) => p.on !== inverted && !beside.includes(p.y));
+  const columns = letters.map((p) => p.x);
   return {
     count,
     inverted,
