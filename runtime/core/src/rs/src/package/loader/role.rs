@@ -561,7 +561,7 @@ unsafe fn port_place<P: PackagePlatform, M: Images, R: Registry>(
 }
 
 /// The table of the loaded service file `rec` that its place step kept, and the record's copy of what it keeps; `None` when it kept none (no hooks, exports or slots).
-unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
+pub(super) unsafe fn kept_table<P: PackagePlatform, M: Images, R: Registry>(
     l: &Loader<P, M, R>,
     rec: usize,
 ) -> Result<Option<(PackageHeader<'static>, ProvRec)>, i32> {
@@ -595,6 +595,8 @@ pub(super) unsafe fn service_publish<P: PackagePlatform, M: Images, R: Registry>
         let addr = base.wrapping_add(w.1 & !dkheader::EXPORT_FLAGS);
         if w.1 & dkheader::EXPORT_QUERY != 0 {
             query_v1 = addr;
+        } else if w.0 == crate::package::menu_rows::EXPORT {
+            // data of this file (`menu_rows`), never linked: every file with a row exports the same name
         } else if let Err(e) = l.exports.publish_with_scope(rec, w.0, addr, bound) {
             return Err(e);
         }
