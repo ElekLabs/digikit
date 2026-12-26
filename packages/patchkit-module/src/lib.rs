@@ -19,8 +19,6 @@ pub mod module;
 pub mod module_identity;
 pub mod module_shortcuts;
 pub mod module_summary;
-#[cfg(test)]
-mod old_shortcuts;
 pub mod pack;
 pub mod peer_voice;
 pub mod platform_needs;

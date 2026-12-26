@@ -16,8 +16,6 @@ mod binding_list;
 mod directory;
 mod load_order;
 mod module_bindings;
-#[cfg(test)]
-mod old_reader;
 mod reason;
 mod source;
 mod totals;
