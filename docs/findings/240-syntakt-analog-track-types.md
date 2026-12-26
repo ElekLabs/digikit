@@ -8,6 +8,16 @@ Marks: **[V]** verified against image bytes by a second agent, **[D]** measured 
 - **[D]** With that type on track 9, nothing of ours wrote to the track in the steps below. All changes came from stock code.
 - **[D]** No block at loading is needed for the rule "nothing of ours writes to an analog track". A check at loading would only repair the inconsistent track that such a project leaves (see "State after the load").
 
+## The kit load guard
+
+**[C]** A check at loading is in place (`cf.machine.hook.kit_sound`, core/rows, `mf_kit_sound`), so the "Project load" rows below describe the image before it: with a load, tracks 9 to 12 now get their stock sound where the file has a type of 64 or more.
+
+- **[D]** `FUN_400a76a8` (the kit loader, called only by `FUN_400a78a0`) loads the 12 track sounds with `FUN_400a6ff6` in a loop (0x400a772a to 0x400a7750; D2 = track 0 to 11, D3 = sound). Of the four calls of `FUN_400a6ff6` this is the only one for track sounds: the others fill the sound pool (`FUN_400a7328`, the project load `FUN_400ae070`) and read one sound file (`FUN_400af66a`).
+- **[D]** When the loader answers 0, the loop calls `FUN_400b3db2(sound, track)`: `FUN_400b3cb0` with the track's default type (`FUN_400a6522`, table 0x4022cb78). It writes that one sound only (name, type, every parameter word, the LFO and the sound settings), not the kit and not the engine.
+- **[D]** The hook runs the stock call and answers 0 for a sound with a type of 64 or more on a track that can hold no machine of ours (`MACHINE_TRACKS` of the device file: 8). 36 bytes of code and a 6-byte jump at the site.
+- **[D]** The default types of the tracks 9 to 12 (words 8 to 11 of the table, read from the image) are 8, 15, 20 and 30: the factory project's track 9 holds another one (20), so the track takes its default, not what it held before.
+- **[D]** Device test on the emulator (`modules/machine/digikit/shot/tests/syntakt/kit-load.device.test.ts`): a saved project with SHOT (64) on track 9 loads with type 8 and, on every parameter word, the values INIT TRACK SOUND gives; tracks 1 and 8 keep SHOT and their values; the next save writes no run-time type on tracks 9 to 12 in any stored kit.
+
 ## Two places hold a type
 
 The sound object holds the type byte at +0xa2; the pages, the knobs and MIDI read it. The engine has its own array at 0x80002f50. `mf_track_type_store` (finding 177) guards the array only.

@@ -42,6 +42,7 @@ export { enc };
 /** Pool slots 0 and 1 name the store file. */
 export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'cold' = 'link') {
   let dir: string | undefined;
+  let card: string | undefined;
   afterAll(() => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
     handle.runtime.session.keepDiagnostics();
@@ -62,7 +63,8 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
         // pool slots 0 and 1 name the store file, so the wave page has a sample to draw
         const hex = Buffer.from('second-page-fixture').toString('hex');
         seedSettingsCard(made.card, device, [0, 1].map((i) => [`${shot}/pool.${i}`, hex] as [string, string]));
-        return made.card;
+        card = made.card;
+        return card;
       },
     },
   }).fresh();
@@ -106,7 +108,7 @@ export function secondPageRig(name: string, wav?: Uint8Array, dsp: 'link' | 'col
     for (const m of await dk.modules()) if (m.faults !== 0) throw new Error(`${m.name} has ${m.faults} faults`);
     await session.expectNoFault(name);
   }
-  return { handle, withShot };
+  return { handle, withShot, card: () => card! };
 }
 
 /**
