@@ -8,8 +8,8 @@ const AREA = { x: 0, y: 0, w: 3, h: 8 };
 
 /** The letter one row below the top of the box, or `down` rows lower, dark on a lit ground when `inverted`. */
 const lit = (letter: string[], inverted: boolean, down = 0) =>
-  Array.from({ length: AREA.h }, (_, y) =>
-    Array.from({ length: AREA.w }, (_, x) => (letter[y - 1 - down]?.[x] === '#') !== inverted),
+  [...Array(AREA.h).keys()].map((y) =>
+    [...Array(AREA.w).keys()].map((x) => (letter[y - 1 - down]?.[x] === '#') !== inverted),
   );
 
 function frameOf(rows: boolean[][]): Uint8Array {
