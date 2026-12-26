@@ -6,8 +6,7 @@ use dkheader::name_hash_bytes;
 use dkrt_abi::declared::DeclaredEffect;
 
 impl<R: Relocations> ModuleDeclaration<R> {
-    /// Effect `i` of the table, decoded into `out`.
-    pub fn effect(&self, i: u32, out: &mut DeclaredEffect) -> Result<(), Reason> {
+    pub(super) fn effect(&self, i: u32, out: &mut DeclaredEffect) -> Result<(), Reason> {
         let effect = self
             .declaration()
             .effect(i)

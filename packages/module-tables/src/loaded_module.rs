@@ -77,6 +77,23 @@ impl<R: Relocations> LoadedModule<R> {
             })
     }
 
+    /// The image, its device address and its bytes with bss.
+    #[cfg(feature = "entries")]
+    pub(crate) fn image(&self) -> NonNull<u8> {
+        // SAFETY: `placed` and `staged` were given a non-null pointer.
+        unsafe { NonNull::new_unchecked(self.image.cast_mut()) }
+    }
+
+    #[cfg(feature = "entries")]
+    pub(crate) fn base(&self) -> u32 {
+        self.base
+    }
+
+    #[cfg(feature = "entries")]
+    pub(crate) fn len(&self) -> u32 {
+        self.len
+    }
+
     /// The bytes held at `image`. A byte of the image past them is bss.
     fn held(&self) -> &[u8] {
         // SAFETY: `placed` and `staged` were given `held` bytes that are readable while this value is read.

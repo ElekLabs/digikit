@@ -45,10 +45,12 @@ const dk_parameter_def dk_module_parameters[] = {
 | Piece | Owner |
 | --- | --- |
 | Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
-| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), used by the system package and the packer; no service links it |
-| Giving a service the declaration | the system package: it reads and checks the tables once, at the load, and hands out finished entries (`CoreApi::declared_*`, `dkrt_abi::declared`); a module's commit gets the counts |
+| Reading a table from a module, every access checked, no module code run | the crate `packages/module-tables` (`no_std`), used by the loader and the packer |
+| The declaration of each loaded module, read and checked once before `init` | the system package (`package/declarations`), with the decode `module_tables::ModuleDeclaration`; a service asks for one entry at a time (`CoreApi::declared_*`, `dkrt_abi::declared`) and learns the counts with the module's commit |
 | Checking a whole declaration | one function in that crate, called by the packer |
 | Building rows | `machines` and `fx`, from the entries: one file in each (`build/declare.rs`, `declared/entry_lowering.rs`) fills the collection of the builder calls, so both ways reach the rows by one lowering; the row bytes as today. A table and builder calls of one kind is `E_DECL_TWICE`, refused there |
+
+The services do not read module memory: with the reader and the check linked into `machines.dks` it was about 21 KB larger and past the 128 KiB of a service file. The device checks only what protects it from a damaged or hand-made file: a table's count, its limit, its stride and that it lies whole in the image; every string, function and glyph inside the image; a text that fits its field; a `unit`, an `above` and a bind that name an entry; a draw function for a page. What only makes a wrong row (an id's characters, an id given twice, an empty label, a range, a field of another kind, the routes) is the packer's check and is not repeated.
 
 **No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 2 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
 

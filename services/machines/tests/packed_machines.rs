@@ -21,7 +21,7 @@ use dkrt_test_support::contract::{
     a_refused_commit_leaves_nothing, leaves_no_residue, locked, reload_equivalence,
     reload_ten_times, Dsp, Init, Lifecycle, Module,
 };
-use dkrt_test_support::declared_modules::{modules_declaring, packed_declaration};
+use dkrt_test_support::declared_modules::{modules_declaring, DeclaredModule, PackedTables};
 use dkrt_test_support::{DeclaredFake, Provided};
 pub use fixture::file::*;
 use fixture::*;
@@ -173,6 +173,22 @@ fn each_knob_has_its_row(device: u32, what: &str) {
     }
 }
 
+/// Where a packed module's image is taken to lie: the base of the contract suite's modules.
+const PLACED_AT: u32 = 0x4000;
+
+/// The entries of the packed file of `found` for `device`, as the device decodes them; their ids are those of the committed list.
+fn declared(found: &DeclaredModule, device: &str) -> DeclaredFake {
+    let declared = PackedTables::read(found, device, PLACED_AT).declared(PLACED_AT);
+    let ids: Vec<u32> = declared.machines.iter().map(|e| e.id).collect();
+    let committed: Vec<u32> = found.ids.iter().map(|id| dkheader::name_hash(id)).collect();
+    assert_eq!(
+        ids, committed,
+        "{} on {device}: the committed id list",
+        found.leaf
+    );
+    declared
+}
+
 #[test]
 fn every_module_with_a_machine_table_fulfils_the_contract_of_a_machine() {
     let modules = modules_declaring("machine");
@@ -190,7 +206,7 @@ fn every_module_with_a_machine_table_fulfils_the_contract_of_a_machine() {
                 .iter()
                 .find(|p| p.name.to_be_bytes().starts_with(device.as_bytes()))
                 .unwrap_or_else(|| panic!("{what}: no profile"));
-            DECLARED.set(packed_declaration(found, device, "machine"));
+            DECLARED.set(declared(found, device));
 
             let _g = locked();
             each_knob_has_its_row(profile.id, &what);

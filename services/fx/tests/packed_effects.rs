@@ -5,7 +5,7 @@ mod fixture;
 use core::cell::RefCell;
 use dkrt_abi::profiles::{DN2, DT2};
 use dkrt_test_support::contract::{locked, Dsp, Init, Lifecycle, Module};
-use dkrt_test_support::declared_modules::{modules_declaring, packed_declaration};
+use dkrt_test_support::declared_modules::{modules_declaring, DeclaredModule, PackedTables};
 use dkrt_test_support::{DeclaredFake, Provided};
 #[allow(unused_imports)]
 pub use fixture::file::{builder, DK_SVC_OWNER};
@@ -40,6 +40,22 @@ fn module_of(effects: usize) -> Module {
     }
 }
 
+/// Where a packed module's image is taken to lie: the base of the contract suite's modules.
+const PLACED_AT: u32 = 0x4000;
+
+/// The entries of the packed file of `found` for `device`, as the device decodes them; their ids are those of the committed list.
+fn declared(found: &DeclaredModule, device: &str) -> DeclaredFake {
+    let declared = PackedTables::read(found, device, PLACED_AT).declared(PLACED_AT);
+    let ids: Vec<u32> = declared.effects.iter().map(|e| e.id).collect();
+    let committed: Vec<u32> = found.ids.iter().map(|id| dkheader::name_hash(id)).collect();
+    assert_eq!(
+        ids, committed,
+        "{} on {device}: the committed id list",
+        found.leaf
+    );
+    declared
+}
+
 #[test]
 fn every_module_with_an_effect_table_loads_from_its_packed_file() {
     let modules = modules_declaring("effect");
@@ -52,7 +68,7 @@ fn every_module_with_an_effect_table_loads_from_its_packed_file() {
                 "dn2" => DN2.id,
                 other => panic!("{what}: no profile for {other}"),
             };
-            DECLARED.set(packed_declaration(found, device, "effect"));
+            DECLARED.set(declared(found, device));
 
             let _g = locked();
             let f = Box::leak(Box::new(fixture(id)));

@@ -6,8 +6,7 @@ use dkheader::name_hash_bytes;
 use dkrt_abi::declared::DeclaredMachine;
 
 impl<R: Relocations> ModuleDeclaration<R> {
-    /// Machine `i` of the table, decoded into `out`.
-    pub fn machine(&self, i: u32, out: &mut DeclaredMachine) -> Result<(), Reason> {
+    pub(super) fn machine(&self, i: u32, out: &mut DeclaredMachine) -> Result<(), Reason> {
         let machine = self
             .declaration()
             .machine(i)

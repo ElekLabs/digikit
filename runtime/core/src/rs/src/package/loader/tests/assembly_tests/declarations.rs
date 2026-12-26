@@ -4,6 +4,7 @@ use crate::package::lifecycle::Rt;
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::declared::{text, unit_kind, DeclaredCounts, DeclaredParameter};
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
+use module_tables::Wanted;
 
 /// A compiled module with two settings in its parameter table and no `init`.
 const DECLARED_TABLES: Fixture = Fixture {
@@ -13,7 +14,7 @@ const DECLARED_TABLES: Fixture = Fixture {
 
 fn parameter(owner: u8, i: u32) -> Result<DeclaredParameter, i32> {
     let mut out = DeclaredParameter::EMPTY;
-    match declarations::parameter(owner, i, &mut out) {
+    match declarations::entry(owner, i, Wanted::Parameter(&mut out)) {
         OK => Ok(out),
         status => Err(status),
     }

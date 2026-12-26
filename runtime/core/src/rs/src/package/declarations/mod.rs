@@ -3,8 +3,7 @@
 //!
 //! This folder is the whole of it, behind the functions below: nothing else in the package reaches in, and it reaches for nothing of the package but the core's log and task
 //! check, so that it can move into a part that loads on demand. The loader calls `admit` (after placement, before `init`: a refusal is the load's `E_FORMAT`), `would_admit`
-//! (a reload's check before the old module goes), `withdraw` (the load failed or the module is gone) and `counts`; the core's calls read `machine`, `effect`, `parameter` and
-//! `page`.
+//! (a reload's check before the old module goes), `withdraw` (the load failed or the module is gone) and `counts`; the core's calls read `entry`.
 //!
 //! - `declarations`: [`Declarations`], the view of each module record.
 //! - The view itself, what it checks and the decode of an entry are `module_tables::ModuleDeclaration`, which the tests of the services use too.
@@ -22,13 +21,11 @@ use core::cell::RefCell;
 use core::ptr::NonNull;
 use declarations::Declarations;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::declared::{
-    DeclaredCounts, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter,
-};
+use dkrt_abi::declared::DeclaredCounts;
 use dkrt_abi::image::{BaseRelocations, Head};
 use dkrt_abi::ui_task::UiTask;
 use dkrt_sdk::{E_CONTEXT, E_FORMAT, E_NOT_FOUND, OK};
-use module_tables::{LoadedModule, ModuleDeclaration, Reason, Refusal};
+use module_tables::{LoadedModule, ModuleDeclaration, Refusal, Wanted};
 
 /// All zero is empty, so it is `.bss`.
 static DECLARATIONS: UiTask<RefCell<Declarations>> = UiTask::new(RefCell::new(Declarations::new()));
@@ -46,8 +43,13 @@ pub(crate) unsafe fn admit<C: CoreApi>(
     len: u32,
     exports: &[u8],
 ) -> Result<(), i32> {
-    let read = ModuleDeclaration::read(LoadedModule::placed(image, base, len), exports);
-    let held = read.map(|declaration| DECLARATIONS.get().borrow_mut().hold(rec, declaration));
+    let read = ModuleDeclaration::read(LoadedModule::<Unplaced>::placed(image, base, len), exports);
+    let held = read.map(|declaration| {
+        DECLARATIONS
+            .get()
+            .borrow_mut()
+            .hold(rec, declaration.map(|d| d.parts()))
+    });
     logged(core, rec, held)
 }
 
@@ -100,49 +102,29 @@ pub(crate) fn reset() {
     *DECLARATIONS.get().borrow_mut() = Declarations::new()
 }
 
-/// What the commit of the module in record `rec` is told; all 0 for a module without tables.
-pub(crate) fn counts(rec: usize) -> DeclaredCounts {
-    let held = DECLARATIONS.get().borrow();
-    held.of(rec)
-        .map_or_else(DeclaredCounts::default, ModuleDeclaration::counts)
+/// The view of the module in record `rec`, rebuilt from what is held.
+fn view(rec: usize) -> Option<ModuleDeclaration<Unplaced>> {
+    let parts = DECLARATIONS.get().borrow().of(rec)?;
+    // SAFETY: the parts of a view `admit` read, whose image is there until `withdraw`, which no call runs beside.
+    Some(unsafe { ModuleDeclaration::from_parts(parts) })
 }
 
-/// One entry of the module `owner` (record index + 1), copied out by `read`.
-fn entry(
-    owner: u8,
-    index: u32,
-    count: impl FnOnce(DeclaredCounts) -> u16,
-    read: impl FnOnce(&ModuleDeclaration<Unplaced>) -> Result<(), Reason>,
-) -> i32 {
+/// What the commit of the module in record `rec` is told; all 0 for a module without tables.
+pub(crate) fn counts(rec: usize) -> DeclaredCounts {
+    view(rec).map_or_else(DeclaredCounts::default, |d| d.counts())
+}
+
+/// Entry `index` of the module `owner` (record index + 1), copied into `out`.
+pub(crate) fn entry(owner: u8, index: u32, out: Wanted<'_>) -> i32 {
     if on_other_task() {
         return E_CONTEXT;
     }
-    let held = DECLARATIONS.get().borrow();
-    let found = usize::from(owner)
-        .checked_sub(1)
-        .and_then(|rec| held.of(rec))
-        .filter(|d| index < u32::from(count(d.counts())));
-    match found.map(read) {
+    let found = usize::from(owner).checked_sub(1).and_then(view);
+    match found.map(|d| d.entry(index, out)) {
         Some(Ok(())) => OK,
-        // gone, never declared, or damaged by its module since the load
+        // gone, never declared, past the count, or damaged by its module since the load
         _ => E_NOT_FOUND,
     }
-}
-
-pub(crate) fn machine(owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
-    entry(owner, index, |c| c.machines, |d| d.machine(index, out))
-}
-
-pub(crate) fn effect(owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
-    entry(owner, index, |c| c.effects, |d| d.effect(index, out))
-}
-
-pub(crate) fn parameter(owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
-    entry(owner, index, |c| c.parameters, |d| d.parameter(index, out))
-}
-
-pub(crate) fn page(owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
-    entry(owner, index, |c| c.pages, |d| d.page(index, out))
 }
 
 #[cfg(test)]

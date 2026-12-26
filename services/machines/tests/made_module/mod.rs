@@ -2,6 +2,7 @@
 //! no bytes behind them, as far as a declaration goes.
 #![allow(dead_code)]
 use dkrt_sdk::declaration as layout;
+use dkrt_test_support::declared_modules::PackedTables;
 use dkrt_test_support::DeclaredFake;
 
 /// Where the module is loaded.
@@ -206,7 +207,7 @@ impl MadeModule {
 
     /// The entries the system package gives for this module.
     pub fn entries(&self) -> DeclaredFake {
-        let (mut image, exports) = self.placed();
-        DeclaredFake::decode(BASE, &mut image, &exports).expect("decodes")
+        let (image, exports) = self.placed();
+        PackedTables { image, exports }.declared(BASE)
     }
 }

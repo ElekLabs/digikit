@@ -13,7 +13,7 @@
 //!
 //! - `declaration`: [`Declaration`], its four tables. `identity`, `machine_def`, `effect_def`, `parameter_def`, `page_def`: one entry of each.
 //! - `module_declaration` (feature `entries`): [`ModuleDeclaration`], the tables of a placed or staged module decoded into the entries of `dkrt_abi::declared`, with only the checks that protect the
-//!   device; [`Refusal`] and [`Reason`], what it refuses.
+//!   device; [`Wanted`], an entry asked for; [`Parts`], what a holder keeps; [`Refusal`] and [`Reason`], what it refuses.
 //! - `check`: [`check`], the one judgement of a whole declaration. `problem`: [`Problem`], what it refuses.
 //! - `id_list`: [`id_change`], the ids a module committed against the ids it declares.
 
@@ -52,7 +52,7 @@ pub use loaded_module::LoadedModule;
 pub use machine_def::MachineDef;
 pub use memory::Memory;
 #[cfg(feature = "entries")]
-pub use module_declaration::ModuleDeclaration;
+pub use module_declaration::{ModuleDeclaration, Parts, Wanted};
 pub use packed_image::PackedImage;
 pub use page_def::{Bind, PageDef};
 pub use parameter_def::ParameterDef;

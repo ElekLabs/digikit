@@ -7,8 +7,7 @@ use dkheader::name_hash_bytes;
 use dkrt_abi::declared::{unit_kind, DeclaredParameter, NONE};
 
 impl<R: Relocations> ModuleDeclaration<R> {
-    /// Parameter `i` of the table, decoded into `out`, its references resolved.
-    pub fn parameter(&self, i: u32, out: &mut DeclaredParameter) -> Result<(), Reason> {
+    pub(super) fn parameter(&self, i: u32, out: &mut DeclaredParameter) -> Result<(), Reason> {
         let p = self.parameter_def(i)?;
         (out.unit_kind, out.unit) = match p.unit() {
             None => (unit_kind::SETTING, NONE),

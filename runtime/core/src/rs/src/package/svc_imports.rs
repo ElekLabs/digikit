@@ -17,6 +17,7 @@ pub mod shims {
     use dkrt_abi::dsp::DspState;
     use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
     use dkrt_sdk::api::{JobDoneFn, JobStepFn};
+    use module_tables::Wanted;
 
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_boot_index() -> u32 {
@@ -280,14 +281,14 @@ pub mod shims {
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32 {
-        let owner = owner as u8;
-        match kind {
-            kind::MACHINE => REAL_CORE.declared_machine(owner, index, &mut *out.cast()),
-            kind::EFFECT => REAL_CORE.declared_effect(owner, index, &mut *out.cast()),
-            kind::PARAMETER => REAL_CORE.declared_parameter(owner, index, &mut *out.cast()),
-            kind::PAGE => REAL_CORE.declared_page(owner, index, &mut *out.cast()),
-            _ => dkrt_sdk::E_NOT_FOUND,
-        }
+        let out = match kind {
+            kind::MACHINE => Wanted::Machine(&mut *out.cast()),
+            kind::EFFECT => Wanted::Effect(&mut *out.cast()),
+            kind::PARAMETER => Wanted::Parameter(&mut *out.cast()),
+            kind::PAGE => Wanted::Page(&mut *out.cast()),
+            _ => return dkrt_sdk::E_NOT_FOUND,
+        };
+        crate::package::declarations::entry(owner as u8, index, out)
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_link_set(slot: *const Slot, value: u32) {

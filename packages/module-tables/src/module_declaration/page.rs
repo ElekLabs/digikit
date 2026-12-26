@@ -7,8 +7,7 @@ use dkrt_abi::declared::{DeclaredBind, DeclaredPage};
 use dkrt_sdk::declaration as layout;
 
 impl<R: Relocations> ModuleDeclaration<R> {
-    /// Page `i` of the table, decoded into `out`, its references resolved.
-    pub fn page(&self, i: u32, out: &mut DeclaredPage) -> Result<(), Reason> {
+    pub(super) fn page(&self, i: u32, out: &mut DeclaredPage) -> Result<(), Reason> {
         let declaration = self.declaration();
         let page = declaration.page(i).map_err(|_| Reason::Unreadable)?;
         out.machine = self

@@ -17,6 +17,7 @@ use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
+use module_tables::Wanted;
 
 pub use dkrt_abi::core_api::{CoreApi, ModuleFn, JOB_E_CANCELLED, LOG_INFO};
 
@@ -297,16 +298,16 @@ impl CoreApi for RealCore {
         crate::package::bindings::fire(target, index, down)
     }
     fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
-        declarations::machine(owner, index, out)
+        declarations::entry(owner, index, Wanted::Machine(out))
     }
     fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
-        declarations::effect(owner, index, out)
+        declarations::entry(owner, index, Wanted::Effect(out))
     }
     fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
-        declarations::parameter(owner, index, out)
+        declarations::entry(owner, index, Wanted::Parameter(out))
     }
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
-        declarations::page(owner, index, out)
+        declarations::entry(owner, index, Wanted::Page(out))
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()
