@@ -18,6 +18,8 @@ export interface ModuleManifest {
   service?: string;
   /** `[[object]]`: where each object is placed. */
   objects: { place?: string }[];
+  /** The text of its row in the DIGIKIT menu (the `[module] name`), for a module whose C sources declare `dk_module_menu_row`. */
+  menuRow?: string;
 }
 
 /** Module roots of the repository, as `tools/patchkit/modroots.py` lists them (relative to the repository root). */
@@ -31,11 +33,18 @@ export const MODULE_ROOTS = [
 
 const cache = new Map<string, Map<string, ModuleManifest>>();
 
+/** Whether a C source of the module in `dir` declares its DIGIKIT menu row. */
+function declaresMenuRow(dir: string, sources: readonly string[]): boolean {
+  return sources.some(
+    (s) => s.endsWith('.c') && fs.readFileSync(path.join(dir, s), 'utf8').includes('dk_module_menu_row'),
+  );
+}
+
 /** The manifest in FILE (a `module.toml`); `undefined` when it names no module id. */
 function manifestOf(file: string): ModuleManifest | undefined {
   const doc = parse(fs.readFileSync(file, 'utf8')) as {
     module?: Record<string, unknown>;
-    object?: { place?: string }[];
+    object?: { place?: string; sources?: string[] }[];
   };
   const m = doc.module ?? {};
   const id = typeof m.id === 'string' ? m.id : '';
@@ -49,6 +58,12 @@ function manifestOf(file: string): ModuleManifest | undefined {
     service: m.service as string | undefined,
     requires: Array.isArray(m.requires) ? m.requires.map(String) : [],
     objects: (doc.object ?? []).map((o) => ({ place: o.place })),
+    menuRow: declaresMenuRow(
+      path.dirname(file),
+      (doc.object ?? []).flatMap((o) => o.sources ?? []),
+    )
+      ? (m.name as string)
+      : undefined,
   };
 }
 

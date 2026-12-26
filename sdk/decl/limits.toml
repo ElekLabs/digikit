@@ -99,6 +99,13 @@ binding_source_cc = 2     # a MIDI control change: DK_SOURCE_CC
 binding_source_nrpn = 3   # a MIDI NRPN number: DK_SOURCE_NRPN
 binding_source_note = 4   # a MIDI note: DK_SOURCE_NOTE
 
+[limits.module_menu_row]  # the module's constant `dk_module_menu_row` (sdk/include/dk/platform/menu_row.h; docs/plans/shortcuts.md 9.7): its row in the DIGIKIT menu.
+                          # Generated into the SDK crate (`dkrt_sdk::menu_row`) and <dk/shared/limits.h>, and read by `patchkit pack` and the runtime. ColdFire sizes.
+menu_row_def_bytes = 16  # `sizeof(dk_menu_row_def)`: the least `size` a reader takes; a later version appends fields
+menu_row_def_open = 4    # `offsetof(dk_menu_row_def, open)`
+menu_row_def_arg = 8     # `offsetof(dk_menu_row_def, arg)`
+menu_row_def_text = 12   # `offsetof(dk_menu_row_def, text)`
+
 
 # The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of
 # `[module] type` / `[module] category` in `module.toml`; `patchkit pack` refuses any other. `word` is what a person reads (the tall block's kind, the filter bar), `tag` the short form of a compact row

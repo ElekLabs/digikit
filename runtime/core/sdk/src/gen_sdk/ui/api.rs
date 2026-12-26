@@ -27,7 +27,7 @@ pub type DkUiToastFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8) -> i32
 /// `dk_ui_tick`: Calls `fn(arg)` in the UI task about each `period_ms` milliseconds. Use it to redraw a screen when something changes without a key. The time is exact to about 8 ms at best, and a busy task delays it: read your state and do not count calls. `fn` must be short and must not wait. The pair `fn` and `arg` names the timer: a second call changes its period. Stop the timer when you close its screen.
 pub type DkUiTickFn = unsafe extern "C" fn(ui: *mut u8, r#fn: Option<UiTickFn>, arg: *mut u8, period_ms: u32) -> i32;
 
-/// `dk_ui_settings_row`: Adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away when your module is unloaded. Call it in `init`.
+/// `dk_ui_settings_row`: Replaced: declare `dk_module_menu_row` of <dk/platform/menu_row.h>, which puts a row in the DIGIKIT menu. This function goes at the next MINOR version. It adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away when your module is unloaded. Call it in `init`.
 pub type DkUiSettingsRowFn = unsafe extern "C" fn(ui: *mut u8, text: *const u8, open: Option<UiSettingsOpenFn>, arg: *mut u8) -> i32;
 
 /// `dk_ui_view_close`: Closes a screen. A screen that is closed already does nothing.

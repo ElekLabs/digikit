@@ -11,7 +11,7 @@ mod table_at;
 mod table_entry;
 mod table_reason;
 
-pub(super) use module_memory::ModuleMemory;
-pub(super) use table_at::TableAt;
-pub(super) use table_entry::TableEntry;
-pub(super) use table_reason::TableReason;
+pub(in crate::package) use module_memory::ModuleMemory;
+pub(in crate::package) use table_at::TableAt;
+pub(in crate::package) use table_entry::TableEntry;
+pub(in crate::package) use table_reason::TableReason;
