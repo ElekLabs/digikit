@@ -49,6 +49,21 @@
         ]
       },
       {
+        "files": ["tests/shot-pair-gate.device.test.ts"],
+        "firmwareOnly": "how the stock pan stage treats the first block of a note after the pair gate the firmware wrote, against the stock sampler on the same file",
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["digikit/shot", "digikit/debug", "test/stock-pool", "test/track-select", "core/services/machines", "core/services/samples"],
+        "plusdrive": true,
+        "dksampleWasm": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
         "files": ["tests/shot-pool-unload.device.test.ts"],
         "firmwareOnly": "the audio of a held voice across an unload and a load with the sample pool, and the capacity counts of the real image",
         "devices": ["dt2"],
