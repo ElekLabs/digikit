@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { read } from './module-manifests.mjs';
+import { inObjectsStore } from './store-trees.mjs';
 
 const OBJECT = /\/build\/[^/]+\.dko\.json$/;
 
@@ -53,6 +54,9 @@ export const trackedObjects = (root) => {
   }
   return objects;
 };
+
+/** The paths of the tracked objects that the objects store holds (store-trees.mjs): what a reader of the store may ask it for. */
+export const storedObjects = (root) => [...trackedObjects(root).keys()].filter(inObjectsStore);
 
 // The manifest invokes this worker under benchlock. Each module gets a separate --out directory
 // because independently built modules can use the same relative object filenames.

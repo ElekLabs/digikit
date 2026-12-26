@@ -3,7 +3,7 @@
 
 extern crate std;
 
-use super::{ActionId, ActionRow, BindingSource, Captured, Refused};
+use super::{ActionId, ActionRow, BindingSource, Captured, ModuleKey, Refused};
 use dkrt_sdk::key_pair::KeyPair;
 use dkrt_sdk::key_range::KeyRange;
 use dkrt_sdk::keys;
@@ -11,6 +11,7 @@ use std::vec::Vec;
 
 struct Action {
     id: ActionId,
+    module_key: ModuleKey,
     module: &'static str,
     label: &'static str,
     default: KeyPair,
@@ -74,8 +75,18 @@ impl FakeSource {
         page_only: bool,
     ) -> FakeSource {
         let id = ActionId(self.actions.len() as u64 + 1);
+        // a module keeps its key when another goes
+        let module_key = self
+            .actions
+            .iter()
+            .find(|a| a.module == module)
+            .map_or_else(
+                || ModuleKey(self.actions.last().map_or(0, |a| a.module_key.0 + 1)),
+                |a| a.module_key,
+            );
         self.actions.push(Action {
             id,
+            module_key,
             module,
             label,
             default: keys,
@@ -229,6 +240,7 @@ impl BindingSource for FakeSource {
         let over = self.modules_over(index);
         ActionRow {
             id: a.id,
+            module_key: a.module_key,
             module: a.module,
             label: a.label,
             keys: a.keys,

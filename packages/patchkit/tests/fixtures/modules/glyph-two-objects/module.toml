@@ -1,7 +1,7 @@
 [module]
 id = "test/glyph-two-objects"
 version = "0.1.0"
-name = "Glyphs from two objects"
+name = "Two-object glyphs"
 category = "test"
 type = "raw"
 author = "digikit"

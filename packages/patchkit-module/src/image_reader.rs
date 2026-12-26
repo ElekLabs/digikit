@@ -28,6 +28,14 @@ impl<'a> ImageReader<'a> {
             .ok_or_else(|| err!("{what} is outside the loaded image"))
     }
 
+    /// The byte at `at`.
+    pub(crate) fn byte(&self, at: u32, what: &str) -> Result<u8> {
+        self.image
+            .get(at as usize)
+            .copied()
+            .ok_or_else(|| err!("{what} is outside the loaded image"))
+    }
+
     /// The big-endian half word at `at`.
     pub(crate) fn half(&self, at: u32, what: &str) -> Result<u16> {
         let at = at as usize;

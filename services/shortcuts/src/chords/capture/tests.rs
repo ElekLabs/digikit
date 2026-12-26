@@ -6,7 +6,8 @@ use dkrt_sdk::keys::{NO, TRIG1, TRK, YES};
 fn target(group: bool) -> CaptureTarget {
     CaptureTarget {
         owner: 1,
-        action: 7,
+        generation: 1,
+        target: dkrt_abi::binding::TargetId::new(1, 7),
         group,
     }
 }

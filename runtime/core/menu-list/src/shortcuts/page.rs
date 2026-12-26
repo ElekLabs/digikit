@@ -7,8 +7,8 @@ mod query;
 
 use super::level_list::LevelList;
 use super::{
-    module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, PageAction,
-    Refused,
+    module_count, module_of, module_span, ActionId, BindingSource, Captured, Level, ModuleKey,
+    PageAction, Refused,
 };
 use core::ops::Range;
 use dkcontrols::{ChordSink, ListCursor};
@@ -43,6 +43,8 @@ pub struct ShortcutsPage<S: BindingSource> {
     actions: LevelList,
     /// The action under the cursor of the second level as the page last saw it: the source may change before the page reads it again, and the cursor follows this action.
     anchor: Option<ActionId>,
+    /// The same for the module under the cursor of the list of modules (the open one, on the second level).
+    module_anchor: Option<ModuleKey>,
     mode: Mode,
     /// The rows the box of the list holds, as the last draw reported them ([`set_shown`](Self::set_shown)). A key can arrive before the first draw: until then it is the stock list's window.
     shown: usize,
@@ -57,6 +59,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             modules: LevelList::new(0, ListCursor::STOCK_VISIBLE),
             actions: LevelList::new(0, ListCursor::STOCK_VISIBLE),
             anchor: None,
+            module_anchor: None,
             mode: Mode::Browsing,
             shown: ListCursor::STOCK_VISIBLE,
         };
@@ -80,6 +83,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         core::ptr::addr_of_mut!((*slot).actions)
             .write(LevelList::new(0, ListCursor::STOCK_VISIBLE));
         core::ptr::addr_of_mut!((*slot).anchor).write(None);
+        core::ptr::addr_of_mut!((*slot).module_anchor).write(None);
         core::ptr::addr_of_mut!((*slot).mode).write(Mode::Browsing);
         core::ptr::addr_of_mut!((*slot).shown).write(ListCursor::STOCK_VISIBLE);
         (*slot).refresh();
@@ -116,12 +120,26 @@ impl<S: BindingSource> ShortcutsPage<S> {
         module_span(self.source.len(), self.module_name(), k)
     }
 
-    /// The source's list changed: on the second level the cursor stays on the same action, and when that action is gone the page goes back to the modules.
+    /// The module under the cursor of the list of modules (`None` on an empty list).
+    fn selected_module(&self) -> Option<ModuleKey> {
+        let span = self.span(self.modules.selected())?;
+        Some(self.source.action(span.start).module_key)
+    }
+
+    /// The source's list changed: the cursor of the modules stays on the same module, or on the nearest row when that module is gone. On the second level the cursor stays on the
+    /// same action, and when that action is gone the page goes back to the modules.
     fn refresh(&mut self) {
         self.modules
             .set_count(module_count(self.source.len(), self.module_name()));
+        let len = self.source.len();
+        if let Some(k) = self
+            .module_anchor
+            .and_then(|m| (0..len).find(|&i| self.source.action(i).module_key == m))
+            .and_then(|i| module_of(len, self.module_name(), i))
+        {
+            self.modules.select(k);
+        }
         if self.level == Level::Actions {
-            let len = self.source.len();
             let found = self
                 .anchor
                 .and_then(|id| (0..len).find(|&i| self.source.action(i).id == id));
@@ -136,6 +154,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             }
         }
         self.anchor = self.selected_action();
+        self.module_anchor = self.selected_module();
     }
 
     /// YES on a module: its actions, from the first.
@@ -144,6 +163,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
             return;
         };
         self.modules.select(module);
+        self.module_anchor = self.selected_module();
         self.actions = LevelList::new(span.len(), self.shown);
         self.level = Level::Actions;
         self.anchor = self.selected_action();

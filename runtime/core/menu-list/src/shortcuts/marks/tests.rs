@@ -1,13 +1,14 @@
 extern crate std;
 
 use super::{Mark, Marks};
-use crate::shortcuts::{ActionId, ActionRow};
+use crate::shortcuts::{ActionId, ActionRow, ModuleKey};
 use dkrt_sdk::key_pair::KeyPair;
 use std::vec::Vec;
 
 fn row() -> ActionRow<'static> {
     ActionRow {
         id: ActionId(1),
+        module_key: ModuleKey(1),
         module: "m",
         label: "l",
         keys: KeyPair::none(),

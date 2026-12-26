@@ -149,10 +149,12 @@
 #define DKRT_SCAN_LOADING 8
 /* DkrtScan.flags: the file was packed with `patchkit pack --trace` (bit 31 of the header word at 0x30). The loader does not look at it. */
 #define DKRT_SCAN_TRACE 16
-/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. */
+/* DkrtScan.flags: a hard need of the file (a service or a platform capability) is met by nothing: no runtime service or image capability, and no service file on the card (loaded or not, selected or not). The boot planner refuses the module with E_MISSING; the check is its own (PackageGraph::check_needs), judged by name (a service file's version is not read). Valid when SCAN_NEEDS is set. Set only for a file with SCAN_COMPAT: one that does not load is never hidden for a missing service. */
 #define DKRT_SCAN_NEED_UNMET 32
 /* Bytes of DkrtScan.author: the IDENTITY entry's author field (MODULE_AUTHOR_BYTES of dkheader; the runtime checks it at compile time). */
 #define DKRT_SCAN_AUTHOR 16
+/* Bytes of DkrtScan.name: the NAME entry's field (MODULE_DISPLAY_NAME_BYTES of dkheader; the runtime checks it at compile time). */
+#define DKRT_SCAN_NAME 20
 /* Bytes of DkrtFitOut.line, with the NUL. */
 #define DKRT_FIT_LINE 24
 /* Bytes of DkrtFitRow.reason, with the NUL. */
@@ -276,7 +278,7 @@
 #define DKRT_E_BOOT_ONLY (-45)           /* the module set is fixed after the boot hook: a service that must start at boot cannot load now, restart the device to load it (a reload of a loaded module is the only later load) */
 #define DKRT_E_RANGE (-46)               /* a value is out of range, for example a card write outside the store, a track or a sink channel */
 #define DKRT_E_CARD_RO (-47)             /* the card's store area is not ours and not blank */
-#define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module needs another runtime version than this one */
+#define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
 #define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
@@ -296,7 +298,7 @@
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
 #define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
-#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker). DK_E_SET_NO_PROJECT has the same number */
+#define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -560,9 +562,10 @@ typedef struct DkrtDiag {
 /* dkrt_module_header result: what the DIGIKIT menu shows of a .dkm header. The layout only grows at the end. */
 typedef struct DkrtModuleHeader {
     uint32_t version;                            /* the module's version, major << 16 | minor << 8 | patch */
+    uint32_t needs_runtime;                      /* the runtime version the file needs, when this runtime does not load it; 0 else */
 } DkrtModuleHeader;
 
-/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
+/* One .dkm file of the store as dkrt_scan found it: where it is, what its header says and the needs inferred from its contents (dkheader). The need_* fields, the claims, the identity (version, kind, category, author, name) and SCAN_NEED_UNMET are valid when SCAN_NEEDS is set. */
 typedef struct DkrtScan {
     uint8_t path[64];                            /* store path, NUL-terminated, for example modules/dyn-demo.dkm */
     uint32_t first;                              /* first sector (relative to the store) */
@@ -579,6 +582,7 @@ typedef struct DkrtScan {
     uint8_t kind;                                /* SCAN_KIND_*: the module type of its IDENTITY entry, or the one its claims suggest for a file packed without one; valid when SCAN_NEEDS is set */
     uint8_t category;                            /* SCAN_CAT_*: the display group, valid when SCAN_NEEDS is set (a file without an IDENTITY entry gets the category of its inferred type) */
     uint8_t author[DKRT_SCAN_AUTHOR];            /* the author, NUL padded; empty for a file without an IDENTITY entry, valid when SCAN_NEEDS is set */
+    uint8_t name[DKRT_SCAN_NAME];                /* the module's name as a person reads it, NUL padded; empty for a file without a NAME entry, valid when SCAN_NEEDS is set */
     uint8_t pad[2];                              /* 0: the struct is a multiple of 4 bytes */
 } DkrtScan;
 
@@ -769,9 +773,10 @@ _Static_assert(offsetof(DkrtDiag, ram_kept) == 64, "DkrtDiag.ram_kept");
 _Static_assert(offsetof(DkrtDiag, dsp_crumb) == 68, "DkrtDiag.dsp_crumb");
 _Static_assert(offsetof(DkrtDiag, fault_rows) == 72, "DkrtDiag.fault_rows");
 _Static_assert(offsetof(DkrtDiag, fault_text) == 76, "DkrtDiag.fault_text");
-_Static_assert(sizeof(DkrtModuleHeader) == 4, "DkrtModuleHeader size");
+_Static_assert(sizeof(DkrtModuleHeader) == 8, "DkrtModuleHeader size");
 _Static_assert(offsetof(DkrtModuleHeader, version) == 0, "DkrtModuleHeader.version");
-_Static_assert(sizeof(DkrtScan) == 220, "DkrtScan size");
+_Static_assert(offsetof(DkrtModuleHeader, needs_runtime) == 4, "DkrtModuleHeader.needs_runtime");
+_Static_assert(sizeof(DkrtScan) == 240, "DkrtScan size");
 _Static_assert(offsetof(DkrtScan, path) == 0, "DkrtScan.path");
 _Static_assert(offsetof(DkrtScan, first) == 64, "DkrtScan.first");
 _Static_assert(offsetof(DkrtScan, size) == 68, "DkrtScan.size");
@@ -787,7 +792,8 @@ _Static_assert(offsetof(DkrtScan, version) == 196, "DkrtScan.version");
 _Static_assert(offsetof(DkrtScan, kind) == 200, "DkrtScan.kind");
 _Static_assert(offsetof(DkrtScan, category) == 201, "DkrtScan.category");
 _Static_assert(offsetof(DkrtScan, author) == 202, "DkrtScan.author");
-_Static_assert(offsetof(DkrtScan, pad) == 218, "DkrtScan.pad");
+_Static_assert(offsetof(DkrtScan, name) == 218, "DkrtScan.name");
+_Static_assert(offsetof(DkrtScan, pad) == 238, "DkrtScan.pad");
 _Static_assert(sizeof(DkrtFitRow) == 100, "DkrtFitRow size");
 _Static_assert(offsetof(DkrtFitRow, wont) == 0, "DkrtFitRow.wont");
 _Static_assert(offsetof(DkrtFitRow, short_owner) == 4, "DkrtFitRow.short_owner");

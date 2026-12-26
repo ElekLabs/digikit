@@ -15,6 +15,7 @@ pub const RECORD_BYTES: u32 = 212;
 pub const RECORD_UI_BYTES: u32 = 2074;
 pub const RECORD_ALIGN: u32 = 2;
 pub const MODULE_AUTHOR_BYTES: u32 = 16;
+pub const MODULE_DISPLAY_NAME_BYTES: u32 = 20;
 pub const TABLE_MAGIC: u32 = 1145787458;
 pub const TABLE_VERSION: u32 = 4;
 pub const PROVIDER_MAX: u32 = 12;
@@ -39,6 +40,7 @@ pub const REC_CEIL: u32 = 64;
 pub const MAX_MACHINE_TYPES: u32 = 64;
 pub const MAX_MACHINE_PAGES: u32 = 16;
 pub const MAX_SHORTCUT_BINDINGS: u32 = 16;
+pub const MAX_SHORTCUT_ACTIONS: u32 = 32;
 
 /// Magic of a `.dkm`, "DKMF" (0x444b4d46).
 pub const MAGIC: u32 = 1145785670;

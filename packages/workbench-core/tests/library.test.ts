@@ -10,6 +10,8 @@ import { A, B, compiler, dkm, folders, headers, manifest, memory, pkg, reader } 
 import { AlreadyInLibraryError, createLibrary, type LibraryTarget } from '../src/library/library.ts';
 import type { LibrarySource } from '../src/library/library-source.ts';
 import { type RuntimeIdentity } from '../src/modules/services.ts';
+import { checkCardFile, serviceRefusalOf } from '../src/library/compatibility.ts';
+import { serviceRefusalText } from '../src/transfer/transfer-core.ts';
 
 const readOnly: LibrarySource = { id: 'ro', scan: async () => [], read: async () => new Uint8Array() };
 
@@ -77,6 +79,32 @@ test('a file without the header table of this runtime is refused as built for an
     blobs: memoryBlobStore(),
   });
   assert.deepEqual(whys(await verdict(lib, 'em/x')), ['older-runtime']);
+});
+
+test('a module built for another minor of the runtime is refused before it is installed, saying what to do', async () => {
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a', { 'x.dkm': dkm('em/x', { runtime: 0x001400 }) })],
+    blobs: memoryBlobStore(),
+  });
+  const on = (version: number) =>
+    target({ check: { identity: { ...identity, version }, services: [], ports: [], runtimeServices: new Set() } });
+  assert.deepEqual(await verdict(lib, 'em/x', on(0x001402)), { kind: 'ok' });
+  const c = await verdict(lib, 'em/x', on(0x001500));
+  const refusal = serviceRefusalOf(c);
+  assert.ok(refusal);
+  assert.equal(refusal.kind, 'runtime-build');
+  assert.match(
+    serviceRefusalText(refusal),
+    /built for runtime 0\.20\.0, device runs 0\.21\.0: repack with runtime 0\.21/,
+  );
+});
+
+test('a file on the card built for another runtime version is refused; an unknown device version judges only its table', () => {
+  const file = dkm('em/card', { runtime: 0x001400, salt: 1 });
+  assert.deepEqual(whys(checkCardFile(headers, file, 0x001500)), ['runtime-version']);
+  assert.deepEqual(checkCardFile(headers, file, 0x001400), { kind: 'ok' });
+  assert.deepEqual(checkCardFile(headers, file), { kind: 'ok' });
 });
 
 test('every declared module type has a group', () => {
