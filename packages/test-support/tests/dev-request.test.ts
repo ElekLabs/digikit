@@ -31,6 +31,13 @@ test('a request names its run directory: device, slug, mode and the key of the d
   assert.equal(slugOf(req({ target: 'a,b', store: ['synth:X:8'] })), 'a_b+store-synth_X_8');
 });
 
+test('a long store still names a directory, and another store another one', () => {
+  const store = Array.from({ length: 30 }, (_, i) => `author/module-${i}`);
+  const name = (s: string[]) => runDirName(req({ store: s }), 'sharc', 'ab12cd34');
+  assert.ok(name(store).length <= 255);
+  assert.notEqual(name(store), name([...store, 'author/one-more']));
+});
+
 test('the modes and the daemon builds have separate kept daemons', () => {
   assert.notEqual(runDirName(req(), 'zero', 'k1'), runDirName(req(), 'sharc', 'k1'));
   assert.notEqual(runDirName(req(), 'sharc', 'k1'), runDirName(req(), 'sharc', 'k2'));
