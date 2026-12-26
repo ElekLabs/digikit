@@ -46,7 +46,7 @@ const sides = (p: PreviewPage) =>
   );
 const dockButton = (label: string) => `.dock-button[aria-label="${label}"]`;
 /** What has the keyboard focus: the side it is on, its text, and whether it is that side's active tab. */
-const focused = (p: PreviewPage) =>
+const focusedTab = (p: PreviewPage) =>
   p.eval<string>(
     `[document.activeElement.closest('section')?.getAttribute('aria-label'), document.activeElement.textContent, document.activeElement.getAttribute('aria-pressed')].join(', ')`,
   );
@@ -256,7 +256,7 @@ describe('dock', () => {
     await p.click('.dock-button[title^="Split"]');
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
     expect(await sides(p)).toEqual(['Scope Spectrum [Performance]', '[Log]']);
-    expect(await focused(p)).toBe('Instrument pane 2, Log, true');
+    expect(await focusedTab(p)).toBe('Instrument pane 2, Log, true');
     await p.click(dockButton('Move Performance to the right side'));
     await p.until(`document.querySelector('${dockButton('Move Performance to the left side')}')`);
     expect(await sides(p)).toEqual(['Scope [Spectrum]', '[Performance] Log']);
@@ -290,7 +290,7 @@ describe('dock', () => {
     await p.until(`document.querySelector('[aria-label="Instrument pane 2"]')`);
     await p.click(dockButton('Move Spectrum to the left side'));
     await p.until(`!document.querySelector('[aria-label="Instrument pane 2"]')`);
-    expect(await focused(p)).toBe('Instrument pane 1, Spectrum, true');
+    expect(await focusedTab(p)).toBe('Instrument pane 1, Spectrum, true');
   });
 });
 
