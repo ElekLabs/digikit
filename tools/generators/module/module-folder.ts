@@ -1,4 +1,4 @@
-// Where a new module goes: services/NAME, modules/KIND/AUTHOR/NAME, or NAME below the folder of --dir.
+// Where a new module goes: services/NAME, modules/TYPE/AUTHOR/NAME, or NAME below the folder of --dir.
 import { join, relative, resolve } from 'node:path';
 import type { ModuleKind } from './module-kind.ts';
 import type { TemplateValues } from './template-values.ts';
@@ -14,8 +14,11 @@ export interface ModuleFolder {
   inPlace: boolean;
 }
 
+/** The kind folder of a template's module: the `type` in its module.toml. An LFO shape pack is a tool for now. */
+const typeFolder = (kind: ModuleKind): string => (kind === 'lfo-shape' ? 'tool' : kind);
+
 export function moduleFolder(root: string, kind: ModuleKind, values: TemplateValues, dir?: string): ModuleFolder {
-  const usual = kind === 'service' ? 'services' : join('modules', kind, values.AUTHOR);
+  const usual = kind === 'service' ? 'services' : join('modules', typeFolder(kind), values.AUTHOR);
   const absolute = resolve(root, dir ?? usual, values.NAME);
   const fromRoot = relative(root, absolute);
   return {

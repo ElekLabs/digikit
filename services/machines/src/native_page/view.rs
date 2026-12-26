@@ -20,8 +20,9 @@ pub trait View {
     fn invalidate(&self);
 }
 
-/// The module's callbacks of a page: draw gets the canvas and the page's state, input gets the local control event and the page's state.
+/// The module's callbacks of a page: draw gets the canvas and the page's state, input gets the local control event and the page's state. Each answers false when nothing ran
+/// because the page's module is gone: the page is then none, and the stock page takes the draw or the turn.
 pub trait Content<S: Surface> {
-    fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, S>);
-    fn input(&mut self, page: &NativePage, state: &State, event: &InputEvent);
+    fn draw(&mut self, page: &NativePage, state: &State, canvas: &mut Canvas<'_, S>) -> bool;
+    fn input(&mut self, page: &NativePage, state: &State, event: &InputEvent) -> bool;
 }

@@ -8,6 +8,8 @@ pub enum Status {
     Waiting,
     Loading,
     Unloading,
+    /// This runtime or device does not load the file: said before what the selection and the fit say of it.
+    NotCompatible,
     NotLoaded,
     UnloadsAtRestart,
     TooBig,
@@ -17,10 +19,11 @@ pub enum Status {
 }
 
 /// The words, in the order of the variants, each ended by a NUL so that C reads the same text without a copy ([`Status::word`] leaves the NUL off).
-const WORDS: [&str; 9] = [
+const WORDS: [&str; 10] = [
     "WAITING\0",
     "LOADING\0",
     "UNLOADING\0",
+    "NOT COMPATIBLE\0",
     "NOT LOADED\0",
     "UNLOADS AT RESTART\0",
     "TOO BIG\0",
@@ -31,10 +34,11 @@ const WORDS: [&str; 9] = [
 
 impl Status {
     /// Every status, in the order of the variants (the stories draw each).
-    pub const ALL: [Status; 9] = [
+    pub const ALL: [Status; 10] = [
         Status::Waiting,
         Status::Loading,
         Status::Unloading,
+        Status::NotCompatible,
         Status::NotLoaded,
         Status::UnloadsAtRestart,
         Status::TooBig,
@@ -65,6 +69,8 @@ impl ModuleEntry<'_> {
             Some(Status::Loading)
         } else if self.busy == Some(Busy::Unloading) {
             Some(Status::Unloading)
+        } else if self.incompatible {
+            Some(Status::NotCompatible)
         } else if self.mismatch == Mismatch::NotLoaded {
             Some(Status::NotLoaded)
         } else if self.mismatch == Mismatch::UnloadsAtRestart {

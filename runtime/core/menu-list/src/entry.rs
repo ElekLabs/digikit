@@ -38,6 +38,8 @@ pub struct ModuleEntry<'a> {
     /// A hard service need of the module is unmet (the scan says so only over a complete services listing): the module is not listed.
     pub unmet: bool,
     pub too_big: bool,
+    /// This runtime or device does not load the file.
+    pub incompatible: bool,
 }
 
 impl<'a> ModuleEntry<'a> {
@@ -53,6 +55,7 @@ impl<'a> ModuleEntry<'a> {
             settings: false,
             unmet: false,
             too_big: false,
+            incompatible: false,
         }
     }
 }

@@ -25,6 +25,7 @@ const KEEP: Table<'static> = Table {
     payloads: &[],
     labels: &[],
     identity: None,
+    display_name: None,
 };
 
 /// A role `role` file with `table` as it is.

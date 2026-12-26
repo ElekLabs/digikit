@@ -1,7 +1,7 @@
 [module]
 id = "test/design-stories-components"
 version = "0.1.0"
-name = "Design stories: components"
+name = "Component stories"
 category = "test"
 type = "raw"
 author = "digikit"

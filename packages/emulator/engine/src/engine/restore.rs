@@ -16,7 +16,8 @@ impl Engine {
     }
 
     /// Restore snapshot bytes into the runtime and start the session's bookkeeping over; the instruction count after.
-    /// A refusal of the bytes is `FirmwareRejected` with the runtime's reason.
+    /// Inputs that wait are dropped, as at `install`: their instruction counts belong to the run that the bytes replace. A refusal of
+    /// the bytes is `FirmwareRejected` with the runtime's reason.
     pub fn restore_state(&mut self, data: &[u8]) -> EngineResult<u64> {
         let runtime = self.runtime.as_mut().ok_or_else(EngineError::no_firmware)?;
         runtime
@@ -25,6 +26,7 @@ impl Engine {
         runtime.resume_watch();
         let icount = runtime.icount();
         self.flash_boot = None;
+        self.schedule.clear();
         self.held.clear();
         self.epoch += 1;
         Ok(icount)

@@ -292,6 +292,7 @@ fn table_with_needs(
     shortcuts: &ModuleShortcuts,
     derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
+    display_name: Option<dkheader::DisplayName>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -417,6 +418,7 @@ fn table_with_needs(
     let t = Table {
         payloads: &places,
         identity,
+        display_name,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -467,6 +469,8 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
     /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
     pub identity: Option<dkheader::Identity>,
+    /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
+    pub display_name: Option<dkheader::DisplayName>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -1170,6 +1174,7 @@ fn pack_inner(
         &shortcuts,
         declared.claims,
         o.identity,
+        o.display_name,
     )?;
     // the boot planner captures the table of every package up to that size: a module with a larger table would not load
     if table.len() > dkheader::table::BOOT_TABLE_MAX {
@@ -1555,6 +1560,7 @@ pub(crate) mod tests {
         Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1737,6 +1743,7 @@ pub(crate) mod tests {
         let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
         let o = Options {
             identity: Some(id),
+            display_name: None,
             version: 0x0001_0203,
             ..opts()
         };

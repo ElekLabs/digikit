@@ -1,5 +1,5 @@
-import { Show, createResource } from 'solid-js';
-import type { QueryError,ModulePageProps } from '@digi/module-ui';
+import { Show } from 'solid-js';
+import { useQuery, type ModulePageProps, type QueryError } from '@digi/module-ui';
 import { SettingRow, SettingsGroup, SettingValue } from '@digi/module-ui/ui';
 import { schema } from './gen/settings';
 import { SettingsA } from './gen/settings_a_pb.js';
@@ -12,10 +12,13 @@ const reason = (error: QueryError) =>
       : `The module could not answer (${error.kind}).`;
 
 export default function Panel(props: ModulePageProps) {
-  // oxlint-disable-next-line solid/reactivity -- the page reads once when it opens
-  const boot = createResource(() => props.client.settings(schema).get('boot'))[0];
-  // oxlint-disable-next-line solid/reactivity -- the page asks once when it opens
-  const atInit = createResource(() => props.client.service(SettingsA).bootAtInit({}))[0];
+  // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
+  const { client } = props;
+  const settings = client.settings(schema);
+  const service = client.service(SettingsA);
+  // each is what the device has, for as long as the page is open
+  const boot = useQuery(() => settings.get('boot'));
+  const atInit = useQuery(() => service.bootAtInit({}));
   const reading = () => {
     const read = boot();
     if (!read?.ok) return undefined;

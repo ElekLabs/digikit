@@ -6,7 +6,8 @@ use super::*;
 const NO_HOLD: u64 = 2_000_000;
 
 pub struct Scheduled {
-    pub at: u64,
+    /// The instruction count it fires at, not a time since ready: `rebase_clock` restarts that clock while inputs wait.
+    pub icount: u64,
     pub action: Action,
 }
 
@@ -78,8 +79,8 @@ impl Engine {
         Ok(budget)
     }
 
-    /// Press NO once a runtime that asked for it is ready, and fire the scheduled inputs that are due.
-    pub fn fire_due(&mut self) -> EngineResult<()> {
+    /// Press NO when the runtime asked for it and is ready.
+    pub(in crate::engine) fn press_auto_no(&mut self) -> EngineResult<()> {
         if self.auto_no && self.runtime.as_mut().is_some_and(|r| r.status().ready) {
             // Consumed first: a device without a NO key reports once, not on every pump.
             self.auto_no = false;
@@ -89,11 +90,24 @@ impl Engine {
                 self.place_input(at, action)?;
             }
         }
+        Ok(())
+    }
+
+    /// Press the NO that is waiting for a ready runtime, and fire the scheduled inputs that are due. While a boot job runs, the NO is
+    /// the job's to press when it ends (`advance`): its snapshot must not hold a key down.
+    pub fn fire_due(&mut self) -> EngineResult<()> {
+        let booting = matches!(
+            self.job.as_ref().map(|job| &job.kind),
+            Some(JobKind::Boot { .. })
+        );
+        if !booting {
+            self.press_auto_no()?;
+        }
         let Some(runtime) = self.runtime.as_mut() else {
             return Ok(());
         };
-        let elapsed = runtime.elapsed_emulated();
-        while self.schedule.first().is_some_and(|s| s.at <= elapsed) {
+        let icount = runtime.icount();
+        while self.schedule.first().is_some_and(|s| s.icount <= icount) {
             let due = self.schedule.remove(0);
             scenario::fire(runtime, due.action).map_err(EngineError::bad_params)?;
         }

@@ -198,7 +198,7 @@ impl Engine {
                 let _ = done_tx.send(result);
             })
             .map_err(|e| EngineError::io(format!("card thread: {e}")))?;
-        self.set_auto_no(auto_no);
+        self.want_auto_no(auto_no);
         Ok(CardBuild {
             status,
             done,

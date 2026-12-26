@@ -8,6 +8,7 @@ import {
   type SaveFile,
   type SaveResult,
 } from '@digi/module-ui';
+import type { DeviceChanges } from '../modules/device-changes.ts';
 import type { ModuleQueryChannel } from './device-queries.ts';
 import type { ModuleSettingsChannel } from './device-settings.ts';
 
@@ -15,11 +16,19 @@ export interface ModuleChannelParts {
   settings: ModuleSettingsChannel;
   queries: ModuleQueryChannel;
   files: ModuleFileClient;
+  /** The watch on the target: the page's repeated reads stop and start by it. */
+  live?: Pick<DeviceChanges, 'subscribe'>;
   /** The host's save of files into a folder the user picks (`FsHost.saveFiles`); an app without one refuses. */
   saveFiles?: (files: SaveFile[]) => Promise<SaveResult>;
 }
 
-export function createDeviceModuleChannel({ settings, queries, files, saveFiles }: ModuleChannelParts): ModuleChannel {
+export function createDeviceModuleChannel({
+  settings,
+  queries,
+  files,
+  live,
+  saveFiles,
+}: ModuleChannelParts): ModuleChannel {
   const listeners = new Set<(event: ModuleChannelEvent) => void>();
   return {
     describeSettings: () => settings.describeSettings(),
@@ -41,7 +50,11 @@ export function createDeviceModuleChannel({ settings, queries, files, saveFiles 
     },
     subscribe(listener) {
       listeners.add(listener);
-      return () => void listeners.delete(listener);
+      const stop = live?.subscribe((state) => listener({ kind: 'live', ...state }));
+      return () => {
+        listeners.delete(listener);
+        stop?.();
+      };
     },
   };
 }

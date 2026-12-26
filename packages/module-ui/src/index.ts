@@ -14,3 +14,7 @@ export * from './query-result.ts';
 export * from './query-service-client.ts';
 export * from './memory-query-service.ts';
 export * from './save-files.ts';
+export * from './live-env.ts';
+export * from './live-queries.ts';
+export * from './same-value.ts';
+export * from './use-query.ts';

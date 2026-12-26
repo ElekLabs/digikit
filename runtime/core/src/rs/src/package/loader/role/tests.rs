@@ -24,6 +24,7 @@ const KEEP: Table<'static> = Table {
     payloads: &[],
     labels: &[],
     identity: None,
+    display_name: None,
 };
 
 fn bytes(t: &Table) -> Vec<u8> {

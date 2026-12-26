@@ -433,6 +433,7 @@ int32_t dkrt_module_header(uint32_t first, DkrtModuleHeader *out)
 {
     (void)first;
     out->version = 0x000100; /* version 0.1.0 */
+    out->needs_runtime = 0x001300;
     return DKRT_OK;
 }
 
@@ -494,6 +495,13 @@ void fk_add(const char *path, uint32_t flags, uint32_t arena, uint32_t fx_slots,
                              : DKRT_SCAN_CAT_TOOLS;
     fk.arena[fk.n] = arena;
     fk.n++;
+}
+
+/* The NAME entry of the file added last, as the scan copies it. */
+void fk_name(const char *name)
+{
+    DkrtScan *e = &fk.e[fk.n - 1];
+    memcpy(e->name, name, strlen(name) < sizeof e->name ? strlen(name) : sizeof e->name - 1);
 }
 
 void fk_select(const char *path)

@@ -76,10 +76,7 @@ fn a_file_with_no_table_of_this_runtime_has_no_group_and_the_reason() {
     let mut old = table(&Table::default());
     old[5] = 3; // version 3
     let v = header_json(&file(ROLE_SERVICE, &old, "x/old")).unwrap();
-    assert_eq!(
-        (v["group"].is_null(), v["table"].is_null()),
-        (true, true)
-    );
+    assert_eq!((v["group"].is_null(), v["table"].is_null()), (true, true));
     assert_eq!(v["tableError"], "no header table of this runtime");
     let outside = file(0, &[], "x/short");
     let mut cut = outside.clone();

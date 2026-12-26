@@ -14,6 +14,15 @@ fn a_module_too_big_says_so_before_anything_else() {
 }
 
 #[test]
+fn a_module_that_does_not_load_says_so_before_the_fit_and_the_selection() {
+    let mut e = entry();
+    e.incompatible = true;
+    e.too_big = true;
+    e.mismatch = Mismatch::NotLoaded;
+    assert_eq!(e.status(), Some(Status::NotCompatible));
+}
+
+#[test]
 fn a_pending_change_is_said_before_loaded_and_a_plain_module_has_none() {
     let mut e = entry();
     assert_eq!(e.status(), None);
