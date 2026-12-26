@@ -121,4 +121,5 @@ export const ROWS: Record<string, Row> = {
   E_CLAIMED: { kind: 'not-a-load', reason: 'a dk_sequencer_shape_claim result', covered: [{ file: 'services/sequencer/src/shaping/track_owners/tests.rs', test: 'a_second_module_cannot_take_a_track' }] },
   E_NO_EXECUTOR: { kind: 'host', reason: 'a background job (dk_job_post) met no task to run the queue; the runtime, not a module file, causes it', covered: [{ file: 'runtime/core/src/rs/src/worker/tests.rs', test: 'a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once' }] },
   E_PEER_NOT_READY: { kind: 'host', reason: 'a wait of a voice install or sample call for the audio peer ran out (PeerLink, core/peer-audio), not a module file', covered: [{ file: 'runtime/platform/peer-audio/tests/peer-link-host.hostc.test.ts', test: 'PeerLink moves through offline' }] },
+  E_DECL_TWICE: { kind: 'open', reason: 'returned by the service that owns the kind, and none reads the declaration entries yet' },
 };
