@@ -852,6 +852,33 @@ writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`
 (the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
+### 5.8b The module page
+
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open. Read with `useQuery` of `@digi/module-ui`:
+
+```tsx
+const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first
+```
+
+The call is made at once, then repeated while the page is open and the window is shown, one read at a time, and `tracks()` changes only when the answer does. Nothing in the module or
+its page says that something changed, so write no timer, no refresh button and no visibility listener.
+
+- A read must be safe to repeat and cheap: it changes nothing on the device. A method that writes declares `idempotency_level = IDEMPOTENT` (5.8a); after it, every read of the page is
+  asked again at once. Never put such a method in `useQuery`.
+- A reply with `loading` set (the device reads its card for it) is asked again soon until it is finished, and after that only every 5 seconds and when the window gets the focus.
+- When a signal or a prop the call reads changes, the value is forgotten and read again.
+- `useLive(read, ms)` asks at its own rate, for a value that moves while it is watched (a playhead).
+- `useQuery(read, { paused: () => editing() })` does not replace a value the user is editing; the new one comes when the edit ends.
+- A change of a setting is checked against the revision of the value the user saw: keep `read.revision` with the value you show and pass it, `settings.put(id, value, revision)`.
+  Without it the last answer received counts, which may be one the page never showed.
+- A long read of your own (many requests, such as a whole file) goes in `client.live.during(() => …)`: no repeated read is asked meanwhile, and long reads run one at a time.
+  The device may keep only one thing it loaded from its card.
+- `tracks.lost()` is true while the device does not answer (the value stays), `tracks.refresh()` asks at once.
+- Outside a component (a store class), use the same thing as `client.live.add(read, { value })`; stop what it returns when the page closes.
+
+The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and runs it against its
+`workbench/preview.ts`: the page keeps asking, shows a changed answer of every read it asks again, and stops when closed. The generic settings form reads the same way.
+
 ### 5.9 Module files and `dk_intro_take`
 
 A module's own files live under `data/<module id>/` in the store, not next to the `.dkm`: the `modules/` list holds at most 32 entries. `dk_data_path` (`<dk/platform/data.h>`)

@@ -11,19 +11,9 @@ import './mantra.css';
 /** Mantra's tracks: a list on the left, the selected track's settings and its next passes on the right. */
 export default function Panel(props: ModulePageProps) {
   // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
-  const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock });
-  const shown = () => {
-    store.setVisible(!document.hidden);
-  };
-  onMount(() => {
-    document.addEventListener('visibilitychange', shown);
-    shown();
-    void store.open();
-  });
-  onCleanup(() => {
-    document.removeEventListener('visibilitychange', shown);
-    store.close();
-  });
+  const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock, live: props.client.live });
+  onMount(() => void store.open());
+  onCleanup(() => store.close());
 
   return (
     <div class="mt-page">
