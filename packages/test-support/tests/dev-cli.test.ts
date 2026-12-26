@@ -115,11 +115,12 @@ test("a machine preview opens its source row, with the device's stock rows; any 
     ).length,
     5,
   );
-  for (const kind of ['tool', 'raw'])
-    assert.match(
-      modulePreset('preview', 'dn2', sets, lib(kind)).preset.keys,
-      /menu:last,tap:YES,wait:600,shot:module$/,
-    );
+  // a tool's row is under DIGIKIT, a raw fixture's is the last of the stock list
+  assert.match(
+    modulePreset('preview', 'dn2', sets, lib('tool')).preset.keys,
+    /menu:last,tap:YES,wait:600,tap:DOWN\*8,tap:YES/,
+  );
+  assert.match(modulePreset('preview', 'dn2', sets, lib('raw')).preset.keys, /menu:last,tap:YES,wait:600,shot:module$/);
   assert.match(
     modulePreset('preview', 'dn2', sets, lib('fx')).preset.keys,
     /tap:DOWN\*3,tap:YES,wait:600,shot:module$/,

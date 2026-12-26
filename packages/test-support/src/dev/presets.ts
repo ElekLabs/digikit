@@ -23,8 +23,15 @@ export const MENU_PRESET: Preset = {
 /** The module kinds the faceplate preview can show. */
 const RUNTIME_KINDS = ['machine', 'fx', 'service'];
 
-/** Tool kinds: a module with its own SETTINGS row (`dk_ui_settings_row`), opened from the list. */
+/** Tool kinds: a module that opens a page of its own, from a menu row. */
 const TOOL_KINDS = ['tool', 'raw'];
+
+/**
+ * A tool's page: its DIGIKIT row (`dk_module_menu_row`), which is the last row of the DIGIKIT root (the preview loads one module with a row, under the fixed ones; the cursor stops at the
+ * last row). A `raw` fixture still adds a row of the stock SETTINGS list (`dk_ui_settings_row`), the last one there; so DIGIKIT is the last row for a tool, which adds none.
+ */
+const toolKeys = (kind: string) =>
+  settingsKeys(kind === 'raw' ? 'menu:last' : 'menu:last,tap:YES,wait:600,tap:DOWN*8', 'module');
 
 /** Stock machine rows to step through from the first one to the preview's row, per device (the stock rows differ). */
 const MACHINE_ROWS: Record<string, number> = { dt2: 7, dn2: 5 };
@@ -47,7 +54,7 @@ export function resolveModuleId(
 
 /**
  * The preview of one module: it goes on the card of the `emulator` image and is selected at boot. A machine is opened on its source row (the first machine
- * follows the stock rows of the device), a tool on its own SETTINGS row (the last: the firmware appends a module's row at the end of the list), anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
+ * follows the stock rows of the device), a tool on its own row (`toolKeys`), anything else in DIGIKIT, MODULES. Its dependencies must be in the base set.
  */
 export function modulePreset(
   name: string,
@@ -86,7 +93,7 @@ export function modulePreset(
           { shot: 'module' },
         ])
       : TOOL_KINDS.includes(kind)
-        ? settingsKeys('menu:last', 'module')
+        ? toolKeys(kind)
         : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,shot:module';
   return { id, preset: { request: { target: BASE_PATCH_SET, store: [`${id}*`], trace: false }, keys } };
 }

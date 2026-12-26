@@ -623,7 +623,7 @@ With the module id, the effect `id` makes the effect ID of saved kits. Never ren
 | Call | Meaning |
 | --- | --- |
 | `dk_fx_add(ctx, index, name, short_name)` | Declares the effect. `index` is `DK_FX_ID_<ID>`. |
-| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in SETTINGS > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
+| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in DIGIKIT > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
 | `dk_fx_set_mix(fx, def)` | The default of the framework's MIX knob, 0 to 127. Default: 127. |
 | `dk_fx_add_page(fx, name, short_name)` | The effect's page. `name` is the title, 1 to 23 characters (mixed case: "Freq Shifter"). `short_name` is the tab label, 1 to 3 characters. An effect with a page has its own page after CHO in FUNC + FX. A send route needs a page. |
 | `dk_fx_page_add_param(page, name, short_name, kind, min, max, def)` | A float parameter on the next knob of the page. |
@@ -695,6 +695,18 @@ Draw order, clipping and explicit opaque rectangles are the contract. Firmware c
 A tool has no `[[machine]]` or `[[fx]]`, no DSP and no declaration. It has `[module]`, `[targets]` and one `[[object]]` with `place =
 "cf.expansion"` and a C source. Its entry point is `dk_module` with `init`, `fini`, `tick` and `menu` (section 7.3). The template is
 `sdk/templates/tool`.
+
+A module with a page of its own declares one row of the DIGIKIT menu (`<dk/platform/menu_row.h>`):
+
+```c
+static void open_page(void *arg);
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def), .open = open_page};
+```
+
+The row is there while the module is loaded. Its text is the `[module] name`, and the menu lists the rows of the modules by name under its own rows. `open(arg)` runs in the UI
+task as the module; it usually opens a view (`dk_ui_view_open`). `patchkit pack` refuses a row with no `open`, a module row with a `text`, and a module with a row and no name. A
+service file is the one file that gives `text` (1 to 19 printable characters), as it has no name in its header. `dk_ui_settings_row` is replaced by this row.
 
 ### 5.7 Persistence and limits
 
@@ -1029,7 +1041,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float. An image without the effect pages (`core/dynfx` and the page hooks of the fx service) refuses a module with a page (`E_NO_REGISTRY`). The Digitone II image needs `core/dynfx` in its module list (it is in its `device` patch set).
 - Text is printable ASCII. Write titles in mixed case. The firmware font draws a capital Q like an O.
 - Routes: a send effect gets the sum of the tracks' send amounts as its input block. Its wet output times MIX is added to the FX return. The
-  user chooses the route in SETTINGS > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
+  user chooses the route in DIGIKIT > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty
