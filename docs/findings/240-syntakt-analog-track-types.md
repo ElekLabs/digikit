@@ -38,9 +38,11 @@ Static reading of the image (Ghidra dumps of st-1.42: every `memcpy` of 0x123 by
 | Pattern copy, paste and undo; pattern change with its kit | `FUN_4001e2a8`, `FUN_4001fa0e`, `FUN_4001ad70` | whole kits, track n to track n | no: it keeps what the source kit holds, and no kit in RAM holds one |
 | Kit temporary save | `FUN_4001a458` | writes from the kit, not to it | no, **[D]** |
 | New project, clear kit | `FUN_400b39f4`, `FUN_400b3384` | stock default sounds | no, **[D]** |
-| Machine type written to a kit that is not the active one | `FUN_4000f8d6` (called from 0x40030038) | permit on the active kit only | **[O]** the origin of the type on the other branch was not traced; it copies no sound |
+| Machine list closed without a choice (NO) after the active kit changed | `FUN_4000f8d6`, the revert callback `FUN_4002fff8` of `MachineListView` (registered in `FUN_40030f06`, called by `FUN_4002f346` at 0x4002f3ac) | active kit: the setter's permit; another kit: none | no, **[D]** read: the type and the track are the pair the view stored when it opened (+0x1b4, captured track), so it writes back what that track had |
 
-**[O]** A copy made by an inline loop instead of `memcpy`, or through an indirect call Ghidra does not list, would not show in this table.
+**[D]** The only stores to a type byte (+0xa2 of a sound, or +0xcc of a stored kit) found in the disassembly: the setter `FUN_40025594`, the paste restore at 0x4002588c, the sound loader `FUN_400a6ff6`, the default sound `FUN_400b3cb0` and `FUN_4000f8d6`. The other `memcpy` calls of 0x123 bytes copy out to a buffer or the clipboard, or write the sound pool or a temporary: `KitActive` vfunc 29, `SoundPool` vfunc 19 and 20, `FUN_400b3dea`, `FUN_400c26be`, 0x400c2804, `FUN_400c2978`, `FUN_400c2b5c`, `FUN_40025b8c`, 0x40112d74, `MmcFs` vfunc 12, 0x4003e576, `FUN_40045866`; `FUN_4001e412` stores a sound of a kit that the patched loader read. `FUN_4000ef0c` writes 0x14 bytes of machine parameters, not the type. `FUN_400241c4` points a sound object at other data and copies nothing.
+
+**[O]** Not excluded: an inline loop or a copy with a computed size, a store to the type byte through an indexed or computed address, and an indirect call that Ghidra does not list.
 
 The two checks and the kit loader's use one test (`mf_barred` in `runtime/platform/rows/src/cf/st/hooks.s`): a barred sound is not copied, and the track takes the firmware's default sound (`FUN_400b3db2`). Nothing of ours writes to the sound. Cost: two hook sites of 6 bytes.
 
