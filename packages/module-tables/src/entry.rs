@@ -34,6 +34,7 @@ impl Entry {
     }
 
     /// The word at `field`; 0 when the entry has no such field.
+    #[inline(never)]
     pub fn word<M: Memory>(&self, memory: &M, field: u32) -> Result<u32, Fault> {
         if !self.has(field) {
             return Ok(0);
@@ -42,6 +43,7 @@ impl Entry {
     }
 
     /// The word at `field` as a number (no pointer); 0 when the entry has no such field.
+    #[inline(never)]
     pub fn plain<M: Memory>(&self, memory: &M, field: u32) -> Result<u32, Fault> {
         if !self.has(field) {
             return Ok(0);
@@ -50,6 +52,7 @@ impl Entry {
     }
 
     /// The pointer at `field`; `None` when it is null or the entry has no such field.
+    #[inline(never)]
     pub fn pointer<M: Memory>(&self, memory: &M, field: u32) -> Result<Option<u32>, Fault> {
         if !self.has(field) {
             return Ok(None);
@@ -58,6 +61,7 @@ impl Entry {
     }
 
     /// The address of the function at `field`, checked; `None` when there is none.
+    #[inline(never)]
     pub fn code<M: Memory>(&self, memory: &M, field: u32) -> Result<Option<u32>, Fault> {
         match self.pointer(memory, field)? {
             Some(at) if !memory.is_code(at) => Err(Fault::NotCode(at)),
@@ -66,6 +70,7 @@ impl Entry {
     }
 
     /// The text the pointer at `field` points at, of at most `max` bytes; `None` when the pointer is null.
+    #[inline(never)]
     pub fn text<'m, M: Memory>(
         &self,
         memory: &'m M,

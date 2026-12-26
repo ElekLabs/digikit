@@ -5,7 +5,7 @@
 use crate::DeclaredFake;
 use core::ptr::NonNull;
 use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
-use module_tables::{LoadedModule, ModuleDeclaration, Relocations};
+use module_tables::{LoadedModule, ModuleDeclaration, Relocations, Wanted};
 use std::path::{Path, PathBuf};
 
 /// The image `PackedTables` holds is relocated already.
@@ -157,28 +157,31 @@ impl PackedTables {
             machines: each(counts.machines)
                 .map(|i| {
                     let mut out = DeclaredMachine::EMPTY;
-                    view.machine(i, &mut out).expect("read before");
+                    view.entry(i, Wanted::Machine(&mut out))
+                        .expect("read before");
                     out
                 })
                 .collect(),
             effects: each(counts.effects)
                 .map(|i| {
                     let mut out = DeclaredEffect::EMPTY;
-                    view.effect(i, &mut out).expect("read before");
+                    view.entry(i, Wanted::Effect(&mut out))
+                        .expect("read before");
                     out
                 })
                 .collect(),
             parameters: each(counts.parameters)
                 .map(|i| {
                     let mut out = DeclaredParameter::EMPTY;
-                    view.parameter(i, &mut out).expect("read before");
+                    view.entry(i, Wanted::Parameter(&mut out))
+                        .expect("read before");
                     out
                 })
                 .collect(),
             pages: each(counts.pages)
                 .map(|i| {
                     let mut out = DeclaredPage::EMPTY;
-                    view.page(i, &mut out).expect("read before");
+                    view.entry(i, Wanted::Page(&mut out)).expect("read before");
                     out
                 })
                 .collect(),

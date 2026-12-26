@@ -3,9 +3,10 @@
 use super::*;
 use crate::test_lock::LOCK;
 use dkheader::name_hash;
-use dkrt_abi::declared::text;
+use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine};
 use dkrt_sdk::declaration as layout;
 use dkrt_test_support::{FakeCore, ServiceCall};
+use module_tables::Reason;
 
 const BASE: u32 = 0x0100_0000;
 const SIZE: usize = 0x100;
@@ -52,7 +53,7 @@ impl Image {
 
 fn label(owner: u8) -> Result<Vec<u8>, i32> {
     let mut out = DeclaredMachine::EMPTY;
-    match machine(owner, 0, &mut out) {
+    match entry(owner, 0, Wanted::Machine(&mut out)) {
         OK => Ok(text(&out.label).to_vec()),
         status => Err(status),
     }
@@ -73,8 +74,9 @@ fn the_entries_of_a_record_are_given_until_its_module_goes_and_anew_after_a_relo
     assert_eq!(label(1), Err(E_NOT_FOUND));
     assert_eq!(label(0), Err(E_NOT_FOUND));
     let mut out = DeclaredMachine::EMPTY;
-    assert_eq!(machine(2, 1, &mut out), E_NOT_FOUND);
-    assert_eq!(effect(2, 0, &mut DeclaredEffect::EMPTY), E_NOT_FOUND);
+    assert_eq!(entry(2, 1, Wanted::Machine(&mut out)), E_NOT_FOUND);
+    let mut effect = DeclaredEffect::EMPTY;
+    assert_eq!(entry(2, 0, Wanted::Effect(&mut effect)), E_NOT_FOUND);
     withdraw(1);
     assert_eq!(label(2), Err(E_NOT_FOUND));
     assert_eq!(counts(1), DeclaredCounts::default());
@@ -122,9 +124,9 @@ fn a_call_from_another_task_than_the_ui_task_is_refused() {
     let answers = unsafe {
         crate::io::TEST_CURRENT = 1;
         crate::resident_query::note_ui_task();
-        let ui = machine(1, 0, &mut out);
+        let ui = entry(1, 0, Wanted::Machine(&mut out));
         crate::io::TEST_CURRENT = 2;
-        let other = machine(1, 0, &mut out);
+        let other = entry(1, 0, Wanted::Machine(&mut out));
         crate::io::TEST_CURRENT = 0;
         (ui, other)
     };

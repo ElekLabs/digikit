@@ -233,13 +233,13 @@ fn each_kind_is_decoded() {
     );
 
     let mut machine = DeclaredMachine::EMPTY;
-    d.machine(0, &mut machine).unwrap();
+    d.entry(0, Wanted::Machine(&mut machine)).unwrap();
     assert_eq!(machine.id, name_hash_bytes(b"pluck"));
     assert_eq!(text(&machine.label), b"Pluck");
     assert_eq!(text(&machine.short_label), b"PLK");
 
     let mut effect = DeclaredEffect::EMPTY;
-    d.effect(0, &mut effect).unwrap();
+    d.entry(0, Wanted::Effect(&mut effect)).unwrap();
     assert_eq!(text(&effect.short_label), b"ECH");
     assert_eq!(
         (
@@ -252,7 +252,7 @@ fn each_kind_is_decoded() {
     );
 
     let mut p = DeclaredParameter::EMPTY;
-    d.parameter(0, &mut p).unwrap();
+    d.entry(0, Wanted::Parameter(&mut p)).unwrap();
     assert_eq!(p.id, name_hash_bytes(b"decay"));
     assert_eq!(
         (p.unit_kind, p.unit, p.above),
@@ -262,19 +262,19 @@ fn each_kind_is_decoded() {
     assert_eq!((p.feel, p.role, p.flags), (5, 1, 1));
     assert_eq!((p.glyph, p.on_click, p.arg), (GLYPH, CODE, 7));
     assert_eq!(text(&p.label), b"Label");
-    d.parameter(1, &mut p).unwrap();
+    d.entry(1, Wanted::Parameter(&mut p)).unwrap();
     assert_eq!((p.above, p.min_gap, p.glyph), (0, 4, 0));
-    d.parameter(2, &mut p).unwrap();
+    d.entry(2, Wanted::Parameter(&mut p)).unwrap();
     assert_eq!((p.unit_kind, p.unit, p.display), (unit_kind::EFFECT, 0, 1));
     assert_eq!(p.dsp, [0f32.to_bits(), 2f32.to_bits(), 1f32.to_bits()]);
-    d.parameter(3, &mut p).unwrap();
+    d.entry(3, Wanted::Parameter(&mut p)).unwrap();
     assert_eq!(
         (p.unit_kind, p.unit, p.scope),
         (unit_kind::SETTING, NONE, 2)
     );
 
     let mut page = DeclaredPage::EMPTY;
-    d.page(0, &mut page).unwrap();
+    d.entry(0, Wanted::Page(&mut page)).unwrap();
     assert_eq!((page.machine, page.flags, page.arg), (0, 1, 9));
     assert_eq!((page.draw, page.input), (CODE, CODE + 2));
     assert_eq!(page.binds[0], DeclaredBind { kind: 1, index: 1 });
@@ -388,5 +388,8 @@ fn an_entry_damaged_since_the_read_is_not_given() {
     let d = m.read().unwrap().unwrap();
     m.word(machines[0] + layout::IDENTITY_DEF_LABEL, BASE + SIZE);
     let mut machine = DeclaredMachine::EMPTY;
-    assert_eq!(d.machine(0, &mut machine), Err(Reason::Unreadable));
+    assert_eq!(
+        d.entry(0, Wanted::Machine(&mut machine)),
+        Err(Reason::Unreadable)
+    );
 }

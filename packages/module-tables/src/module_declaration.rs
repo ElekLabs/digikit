@@ -4,6 +4,7 @@
 //! gives no entry, never a wild address. The view reads the image, so it lives no longer than the image.
 //!
 //! - `tables`: where the four tables are, found by their exports.
+//! - `wanted`: [`Wanted`], which entry is asked for and where it goes. `parts`: [`Parts`], what a holder of many views keeps of one.
 //! - `machine`, `effect`, `parameter`, `page`: the decode of one entry into the `Declared*` of `dkrt_abi::declared`.
 //!
 //! What is checked here protects the device from a damaged or hand-made file: every address lies inside the module, counts have their limits, texts fit their fields, a
@@ -14,7 +15,12 @@ mod effect;
 mod machine;
 mod page;
 mod parameter;
+mod parts;
 mod tables;
+mod wanted;
+
+pub use parts::Parts;
+pub use wanted::Wanted;
 
 use crate::{Declaration, LoadedModule, Reason, Refusal, Relocations, TableKind};
 use dkrt_abi::declared::{
@@ -40,31 +46,65 @@ impl<R: Relocations> ModuleDeclaration<R> {
         Ok(Some(view))
     }
 
+    /// Entry `i` of the table that `out` is of, decoded into it, its references resolved. `BadReference` past the count.
+    pub fn entry(&self, i: u32, out: Wanted<'_>) -> Result<(), Reason> {
+        if i >= self.count(out.table()) {
+            return Err(Reason::BadReference);
+        }
+        match out {
+            Wanted::Machine(out) => self.machine(i, out),
+            Wanted::Effect(out) => self.effect(i, out),
+            Wanted::Parameter(out) => self.parameter(i, out),
+            Wanted::Page(out) => self.page(i, out),
+        }
+    }
+
     /// Decode every entry once, in table order: the first that does not decode is the refusal.
     fn judge(&self) -> Result<(), Refusal> {
-        let counts = self.counts();
-        let refused = |table, i: u32| move |reason| Refusal::of(table, Some(i), reason);
         let mut machine = DeclaredMachine::EMPTY;
-        for i in 0..u32::from(counts.machines) {
-            self.machine(i, &mut machine)
-                .map_err(refused(TableKind::Machines, i))?;
-        }
         let mut effect = DeclaredEffect::EMPTY;
-        for i in 0..u32::from(counts.effects) {
-            self.effect(i, &mut effect)
-                .map_err(refused(TableKind::Effects, i))?;
-        }
         let mut parameter = DeclaredParameter::EMPTY;
-        for i in 0..u32::from(counts.parameters) {
-            self.parameter(i, &mut parameter)
-                .map_err(refused(TableKind::Parameters, i))?;
-        }
         let mut page = DeclaredPage::EMPTY;
-        for i in 0..u32::from(counts.pages) {
-            self.page(i, &mut page)
-                .map_err(refused(TableKind::Pages, i))?;
+        for table in [
+            TableKind::Machines,
+            TableKind::Effects,
+            TableKind::Parameters,
+            TableKind::Pages,
+        ] {
+            for i in 0..self.count(table) {
+                let out = match table {
+                    TableKind::Machines => Wanted::Machine(&mut machine),
+                    TableKind::Effects => Wanted::Effect(&mut effect),
+                    TableKind::Parameters => Wanted::Parameter(&mut parameter),
+                    TableKind::Pages => Wanted::Page(&mut page),
+                };
+                self.entry(i, out)
+                    .map_err(|reason| Refusal::of(table, Some(i), reason))?;
+            }
         }
         Ok(())
+    }
+
+    /// What the view is made of, for a holder of many to keep: the image, its device address, its bytes and the tables. Only for a placed image (`from_parts`).
+    pub fn parts(&self) -> Parts {
+        Parts {
+            image: self.memory.image(),
+            base: self.memory.base(),
+            len: self.memory.len(),
+            tables: self.tables,
+        }
+    }
+
+    /// The view `parts` was taken from, of a placed image; nothing is judged again.
+    ///
+    /// # Safety
+    /// `parts` came from a view that was read, and the image is still readable for as long as the value is used.
+    pub unsafe fn from_parts(parts: Parts) -> ModuleDeclaration<R> {
+        ModuleDeclaration {
+            // SAFETY: the caller's contract is this function's own
+            memory: unsafe { LoadedModule::placed(parts.image, parts.base, parts.len) },
+            tables: parts.tables,
+        }
     }
 
     /// The counts are at most `[limits.max]`, so they fit.
