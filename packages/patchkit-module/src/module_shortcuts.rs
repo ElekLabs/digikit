@@ -166,7 +166,7 @@ fn entries<T>(
     };
     // the rules of a packer on top of the reader's: a stride it could not have written, and a count that is stale
     let judge = |stride: u32, n: u32| -> Result<()> {
-        if stride < e.entry || stride % 4 != 0 || stride > MAX_STRIDE {
+        if stride < e.entry || !stride.is_multiple_of(4) || stride > MAX_STRIDE {
             return Err(err!(
                 "{}[0].size = {stride}: an entry has at least {} bytes, a multiple of 4, at most {MAX_STRIDE}",
                 e.table,
