@@ -36,6 +36,7 @@ mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod menu_rows;
 mod page_calls;
 mod payloads;
 mod platform_tables;
@@ -3134,6 +3135,8 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
             let listed: std::collections::BTreeSet<u32> = keys
                 .exports()
                 .filter(|entry| entry.b & dkheader::EXPORT_QUERY == 0)
+                // the menu row is data of the file, no import
+                .filter(|entry| entry.a != dkheader::MENU_ROW_EXPORT)
                 .map(|entry| entry.a)
                 .collect();
             let want: std::collections::BTreeSet<u32> =

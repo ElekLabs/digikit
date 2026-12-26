@@ -166,6 +166,8 @@
         "runtime/core/abi/src/{stock_combo,stock_tables}.rs",
         "runtime/core/abi/src/stock_combo/**",
         "runtime/core/src/rs/src/package/module_ui/**",
+        "runtime/core/src/rs/src/package/menu_rows/**",
+        "runtime/core/sdk/src/menu_row.rs",
         "runtime/core/src/rs/src/menu_exports.rs",
         "runtime/core/build/package.dko.json"
       ],

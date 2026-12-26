@@ -241,7 +241,9 @@ impl KeysCopy {
             let mut i = 0;
             while let Some(w) = keys.words(tg, i) {
                 // a DSP slot fill is dispatch code of the file's DSP section, not a function `init` declares: the packer wrote it from `[[fill]] space = "dsp"`
-                if !(tg == dkheader::tag::SLOTS && w.1 & dkheader::SLOT_DSP != 0) {
+                // nor is the menu row one: it is data that the runtime reads from the file
+                let row = tg == dkheader::tag::EXPORTS && w.0 == dkheader::MENU_ROW_EXPORT;
+                if !(row || tg == dkheader::tag::SLOTS && w.1 & dkheader::SLOT_DSP != 0) {
                     k.decl.add(tg, w.0, w.1, w.2);
                 }
                 i += 1;

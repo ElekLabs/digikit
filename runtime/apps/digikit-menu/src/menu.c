@@ -1,6 +1,6 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h), in safe mode with the reason above them. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
+ * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h), in safe mode with the reason above them, and under a dotted line one row for each loaded module that has a page. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
  * starts from the saved selection. RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO). The check mark is the only on/off of a module.
  * Nothing is saved until NO leaves the list with changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued and then the
  * loads (dkrt_live, one job at a time; the module of the running job reads LOADING or UNLOADING), and the store is scanned again after each job. A job the runtime refuses or that fails ends the

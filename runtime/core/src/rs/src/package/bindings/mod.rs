@@ -17,7 +17,7 @@ mod binding_list;
 mod directory;
 mod load_order;
 mod module_bindings;
-mod module_tables;
+pub(in crate::package) mod module_tables;
 mod reason;
 mod saved_bindings;
 mod source;
@@ -27,7 +27,7 @@ mod user_bindings;
 pub(crate) use binding_list::BindingList;
 pub(crate) use directory::Directory;
 pub(crate) use module_bindings::ModuleBindings;
-pub(crate) use reason::Refusal;
+pub(crate) use reason::{Reason, Refusal, Table};
 use user_bindings::{Sources, UserBindings};
 
 use crate::package::core_api::REAL_CORE;
@@ -135,8 +135,12 @@ pub(crate) unsafe fn would_admit<C: CoreApi>(
     logged(core, rec, judged)
 }
 
-/// `result`, with its refusal logged for the module in record `rec`.
-fn logged<C: CoreApi>(core: &C, rec: usize, result: Result<(), Refusal>) -> Result<(), Refusal> {
+/// `result`, with its refusal logged for the module in record `rec` (also the menu row's: `menu_rows`).
+pub(in crate::package) fn logged<C: CoreApi>(
+    core: &C,
+    rec: usize,
+    result: Result<(), Refusal>,
+) -> Result<(), Refusal> {
     if let Err(refusal) = result {
         let [table, entry, reason, limit] = refusal.log_args();
         // SAFETY: a log record of plain words.
