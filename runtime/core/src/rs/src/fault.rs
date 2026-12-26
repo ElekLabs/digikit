@@ -20,6 +20,7 @@ use crate::module_entries::ModuleEntries;
 use crate::{platform::st, platform::PLATFORM};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module::Module;
 use dkrt_abi::platform::Platform;
 use dkrt_sdk::fault::Hang;
 use dkrt_sdk::store::crc32_of;
@@ -41,7 +42,7 @@ const W_PC: usize = 5;
 const W_A7: usize = 6;
 const W_STABLE: usize = 7;
 const W_PHASE: usize = 8; // what the module code was doing: `dlog::PHASE_*` (init, tick, fini, a callback; 0: none)
-const W_MODULE: usize = 9; // index of the module whose code holds the PC, u32::MAX: none
+const W_MODULE: usize = 9; // index of the module the record names (it holds the PC, or W_HSITE says it was running), u32::MAX: none
 const W_FRAME0: usize = 10; // the first frame word as the CPU pushed it
 const W_FAULTS: usize = 11; // exceptions seen since the handler was installed (a fault inside the handler)
 const W_NAME: usize = 12; // 4 words: the first NAME_WORDS * 4 bytes of the module's name
@@ -55,7 +56,7 @@ const W_TAIL: usize = 65; // 8 events of 8 words
 pub const TAIL: usize = 8;
 // version 2: the kind and the DSP hang fields follow the last events
 const W_HKIND: usize = W_TAIL + TAIL * 8; // 1 CPU crash, 2 DSP stopped, 3 panic
-const W_HSITE: usize = W_HKIND + 1; // dsp::SITE_*
+const W_HSITE: usize = W_HKIND + 1; // dkrt_sdk::fault::SITE_*: a DSP stop's site; SITE_RUNNING or 0 for a CPU crash
 const W_HID: usize = W_HKIND + 2; // machine type (voice) or the effect table row's byte offset (effects)
 const W_HSTAGE: usize = W_HKIND + 3; // the core step: 4 CALL, 5 RET
 const W_HSTEP: usize = W_HKIND + 4; // the module step (DK_STEP), 0: none
@@ -212,7 +213,7 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
     }
     write_volatile(r.add(W_REGS + 15), a7);
     copy_stack(r, a7);
-    // the state of the runtime: boot stable, what module code was running, the module that holds the PC
+    // the state of the runtime: boot stable, what module code was running, the module that holds the PC or else was running
     write_volatile(r.add(W_STABLE), crate::boot::info().stable);
     write_volatile(r.add(W_PHASE), u32::from(dlog::current_phase()));
     write_volatile(r.add(W_MODULE), u32::MAX);
@@ -222,23 +223,19 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
         write_volatile(r.add(W_HNAME + i), 0);
         i += 1;
     }
-    let mut m = 0;
-    while m < dkrt_abi::REC_CEIL {
-        let loaded = ModuleEntries::loaded(m);
-        if let Some(md) = loaded.filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size)) {
-            write_volatile(r.add(W_MODULE), m as u32);
-            i = 0;
-            while i < NAME_WORDS {
-                write_volatile(
-                    r.add(W_NAME + i),
-                    dlog::word_of(md.name.as_ptr(), 4 * i, 32),
-                );
-                i += 1;
-            }
-            write_short_name(r, &md.name);
-            break;
-        }
-        m += 1;
+    let holder = (0..dkrt_abi::REC_CEIL).find_map(|m| {
+        ModuleEntries::loaded(m)
+            .filter(|md| pc >= md.base && pc < md.base.wrapping_add(md.size))
+            .map(|md| (m, md))
+    });
+    // a module's call into the firmware or the runtime: the PC is in no module
+    let running = if holder.is_none() {
+        running_module()
+    } else {
+        None
+    };
+    if let Some((m, md)) = holder.or(running) {
+        write_module(r, m, md);
     }
     // the last events of the log
     write_tail(r);
@@ -247,10 +244,33 @@ unsafe fn exc(frame: *const u32, saved: *const u32, on_abort: fn(u32, u32) -> !)
         write_volatile(r.add(W_HKIND + 1 + i), 0);
         i += 1;
     }
+    if running.is_some() {
+        write_volatile(r.add(W_HSITE), dkrt_sdk::fault::SITE_RUNNING);
+    }
     write_volatile(r.add(W_HKIND), dkrt_sdk::fault::KIND_CPU);
     write_volatile(r.add(W_HRT), RUNTIME_VERSION);
     seal(true);
     loop {}
+}
+
+/// The module whose code the runtime is running (`dlog::current_source`), by number: `None` outside module code, and for a source with no entry.
+unsafe fn running_module() -> Option<(usize, &'static Module)> {
+    let m = usize::from(dlog::current_source()).checked_sub(1)?;
+    ModuleEntries::named(m).map(|md| (m, md))
+}
+
+/// Name module record `m` in the record: its number, its name and the short name.
+unsafe fn write_module(r: *mut u32, m: usize, md: &Module) {
+    write_volatile(r.add(W_MODULE), m as u32);
+    let mut i = 0;
+    while i < NAME_WORDS {
+        write_volatile(
+            r.add(W_NAME + i),
+            dlog::word_of(md.name.as_ptr(), 4 * i, 32),
+        );
+        i += 1;
+    }
+    write_short_name(r, &md.name);
 }
 
 /// 32 stack words from `a7` into the record, when the pointer is in DDR and they fit (else 0).
@@ -388,19 +408,8 @@ pub unsafe fn write_hang(h: &Hang) -> ! {
     begin(dkrt_sdk::fault::KIND_DSP);
     let r = rec();
     let mut i;
-    if h.module < dkrt_abi::REC_CEIL {
-        if let Some(md) = ModuleEntries::named(h.module) {
-            write_volatile(r.add(W_MODULE), h.module as u32);
-            i = 0;
-            while i < NAME_WORDS {
-                write_volatile(
-                    r.add(W_NAME + i),
-                    dlog::word_of(md.name.as_ptr(), 4 * i, 32),
-                );
-                i += 1;
-            }
-            write_short_name(r, &md.name);
-        }
+    if let Some(md) = ModuleEntries::named(h.module) {
+        write_module(r, h.module, md);
     }
     write_volatile(r.add(W_HSITE), h.site);
     write_volatile(r.add(W_HID), h.id);
@@ -521,6 +530,7 @@ pub unsafe fn at_boot() -> bool {
         c.saved = store_fault(&f);
         return true;
     }
+    f.site = v[W_HSITE]; // SITE_RUNNING: the module was running and does not hold the PC
     c.found = 1;
     c.pc = v[W_PC];
     c.vec = v[W_VEC] & 0xff;
@@ -545,7 +555,7 @@ pub unsafe fn at_boot() -> bool {
     dlog::ev(
         logk::CRASH_MOD,
         e,
-        [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], 0],
+        [0x100, v[W_FRAME0], v[W_FAULTS], v[W_NAME + 3], f.site],
     );
     dlog::ev(logk::FAULT_FOUND, e, [kind, 0, 0, f.at, module_idx]);
     log_detail(&v);

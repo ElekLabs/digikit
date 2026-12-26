@@ -44,7 +44,7 @@ It is armed only after the first UI pass and a valid reply, never in a safe boot
 
 At the next boot (`crash::at_boot`): a hang record gives safe mode with the new reason `SAFE_DSP` (4), ahead of the boot counter rule and after the flag and the key; one stop
 is enough, even after a stable boot, and the selection stays. Both record kinds are copied into `dk/fault` and flushed at once. A hang record does not count as a crash
-for the boot counter. ABOUT shows `SAFE: DSP STOPPED` and `FAULT: DSP STOP` or `FAULT: CPU CRASH`, `IN <MODULE>`, and the site and step (or `PC` for a CPU crash). ABOUT rows are cut at about 18 characters on DT2, so the fault rows are at most 18. `dklog crash` decodes the record from the
+for the boot counter. ABOUT shows `SAFE: DSP STOPPED` and `FAULT: DSP STOP` or `FAULT: CPU CRASH`, `IN <MODULE>`, and the site and step (or `PC` for a CPU crash). A CPU crash whose PC is in no module, while a module was running (its call into the firmware or the runtime), names that module: the record's site is `SITE_RUNNING` (4) and ABOUT shows `WHILE <MODULE>`, `WAS RUNNING` (an older reader shows `IN <MODULE>`). ABOUT rows are cut at about 18 characters on DT2, so the fault rows are at most 18. `dklog crash` decodes the record from the
 events and `dk/fault` from the card.
 
 Effects that fault without stopping the DSP give `FX_FAULT` and `FX_DISABLED` events tagged with the module's source. The source is now set for slot 0 and for registered
