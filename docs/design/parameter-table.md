@@ -1,6 +1,6 @@
 # The parameter table (plan step 3d, second half)
 
-Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. PR 2 is in progress: `machines` reads the tables of a module at its commit (`build/declare.rs`), with the old-against-new host test `services/machines/tests/declare.rs`; the machine contract of section 5 and `machine-minimal` are not built, and no module has moved. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
+Status: agreed with Em, 2026-12-24, all four recommendations. PR 1 of section 4 is built: the reader, the layouts, the header, the packer's checks and the id lists. PR 2 is in progress: the system package reads a module's tables and `machines` and `fx` build their rows from the entries it gives them; the machine contract of section 5 and `machine-minimal` are built, and `digikit/pluck`, `digikit/ascend` and `test/sine` have moved. The other modules, the templates and the reason shown for a refused live module (section 7) are still to do. Model agreed in plan 4.4; proven on the host in [finding 226](../findings/226-parameter-declaration-probe.md), where the tables of `pluck`, `shot` and `ascend` gave the same rows and DSP words as the builder calls. Base: `machines` by concept ([design](machines-structure.md)) merged.
 
 ## Decisions (Em, 2026-12-24: yes to all four)
 
@@ -45,9 +45,10 @@ const dk_parameter_def dk_module_parameters[] = {
 | Piece | Owner |
 | --- | --- |
 | Layout and limits of the tables | `sdk/decl`, which generates the C asserts and the Rust constants |
-| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), taken from the reader the runtime's loader gets with the shared binding list (`feat/binding-model`); the loader, the packer, `machines` and `fx` use the same one |
+| Reading a table from a module, every access checked, no module code run | a new crate `packages/module-tables` (`no_std`), used by the system package and the packer; no service links it |
+| Giving a service the declaration | the system package: it reads and checks the tables once, at the load, and hands out finished entries (`CoreApi::declared_*`, `dkrt_abi::declared`); a module's commit gets the counts |
 | Checking a whole declaration | one function in that crate, called by the packer |
-| Building rows | `machines` and `fx`, from the declaration; the row bytes as today |
+| Building rows | `machines` and `fx`, from the entries: one file in each (`build/declare.rs`, `declared/entry_lowering.rs`) fills the collection of the builder calls, so both ways reach the rows by one lowering; the row bytes as today. A table and builder calls of one kind is `E_DECL_TWICE`, refused there |
 
 **No row word is copied from a stock template without a reason.** Issue #1464 came from such a copy: a knob's look brought another knob's LFO permission with it. PR 2 lists all 15 words of a row with what sets each: the declaration, the device profile, or the template on purpose, with the reason. Known copies to settle: the value class (which gates p-locks), +0x18 and +0x1c (CC and NRPN) and +0x20 (meaning not traced).
 
@@ -104,6 +105,23 @@ The registry row behind it holds the two names, the template, slot 0, minimum, m
 
 `DK_PARAM_NO_LFO` passes the check on an effect parameter and changes nothing: an effect's knob takes no LFO today.
 
+### Row words still open
+
+The one list of the words that are copied from a template without a known reason. Today's value is kept for each.
+
+| Row | Word | Offset | Copied | What is not known or not wanted |
+| --- | ---: | --- | --- | --- |
+| machine | 0 | +0x00 | owner type | **[O]** the owner is the template's, not our machine |
+| machine | 6 | +0x18 | CC, and the second CC | **[O]** every knob sends the template's CC on the Digitone II and the Syntakt |
+| machine | 7 | +0x1c | NRPN | **[O]** as word 6 |
+| machine | 8 | +0x20 | not traced | **[O]** no reader found |
+| machine | 11 | +0x2c | owner name | **[O]** the template's text, not the machine's name |
+| machine | 14 | +0x38 | constant of every stock row | **[O]** meaning not traced |
+| effect | 6 | +0x18 | CC and NRPN | **[O]** whether a turn sends the template's out is not measured |
+| effect | 7 | +0x1c | per-owner key | **[O]** meaning for a new row not traced |
+| effect | 8 | +0x20 | unknown | **[O]** not traced |
+| effect | 9 | +0x24 | unknown bit mask | **[O]** not traced |
+
 ## 4. Pull requests
 
 | PR | Content | Proof |
@@ -132,7 +150,7 @@ module bytes -> read -> Declaration -> check -> problems
 | Unit | `lower`: ranges, roles, word order, LFO flag, per device | the three real device profiles as data |
 | Contract | what every reader of a declaration must do | one suite, run by `machines` and by `fx` over a fake core: rows appear on load and are gone after unload; a refused declaration leaves nothing behind; a second load gives the same rows; an unknown unit is refused by name |
 | Contract | what every module must fulfil | found by convention: each folder with a `module.toml` gets the same cases (its table reads, passes the check, matches its id list, lowers on each device it targets). A new module gets them with no test to write |
-| Contract | what every machine must do on `machines` (moved here from the `machines` restructure by Em, 2026-12-25) | same way of finding modules: each knob has its row, range, default and page place and is an LFO destination; the machine is listed once under its label; a second load changes nothing; a refused load leaves nothing; an unload gives everything back; a reload keeps the number. Comes with PR 2, for modules that declare a table. Its first subject is a small test machine, `machine-minimal`: one page, one parameter per knob position |
+| Contract | what every machine must do on `machines` (moved here from the `machines` restructure by Em, 2026-12-25) | same way of finding modules: each knob has its row, range, default and page place and is an LFO destination; the machine is listed once under its label; a second load changes nothing; a refused load leaves nothing; an unload gives everything back; a reload keeps the number. Comes with PR 2, for modules that declare a table. Its first subject is a small test machine, `machine-minimal`: one page and a parameter on each of the 6 knob positions that every device has (a module has one list of ids for all devices) |
 | Integration | packer and service read the same built module the same way; the loader starts a module that has no `init` | real built files, no firmware (the runtime's assembly tests) |
 | Device | only what the firmware shows: the stock page draws a table-declared knob, a turn reaches the sound, a kit keeps it over save and load, the LFO list offers it | at most two test files per device, reusing the machine and effect tests that exist |
 
