@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The screens of a module's settings show a value another writer changed, with no action of the user.
-import type { JSX } from 'solid-js';
+import { createComponent, type Component } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -41,9 +41,19 @@ function device() {
 }
 
 let dispose: (() => void) | undefined;
-function show(page: ReturnType<typeof device>, view: () => JSX.Element) {
+/** Renders `component` inside the page's live reads. */
+function show<P extends Record<string, unknown>>(page: ReturnType<typeof device>, component: Component<P>, props: P) {
   const host = document.body.appendChild(document.createElement('div'));
-  dispose = render(() => <LiveContext.Provider value={page.client.live}>{view()}</LiveContext.Provider>, host);
+  dispose = render(
+    () =>
+      createComponent(LiveContext.Provider, {
+        value: page.client.live,
+        get children() {
+          return createComponent(component, props);
+        },
+      }),
+    host,
+  );
   return host;
 }
 
@@ -57,7 +67,7 @@ describe('a settings screen', () => {
   it('shows a text another writer stored', async () => {
     vi.useFakeTimers();
     const page = device();
-    const host = show(page, () => <SettingField field={schema.settings[0]} settings={page.settings} />);
+    const host = show(page, SettingField, { field: schema.settings[0], settings: page.settings });
     await vi.advanceTimersByTimeAsync(300);
     const input = () => host.querySelector('input')!;
     expect(input().value).toBe('');
@@ -75,9 +85,13 @@ describe('a settings screen', () => {
       { name: 'a.kit', size: 1 },
       { name: 'b.kit', size: 1 },
     ];
-    const host = show(page, () => (
-      <FileChoice ctx={ctx} id="test/form" field={schema.settings[1]} settings={page.settings} files={files} />
-    ));
+    const host = show(page, FileChoice, {
+      ctx,
+      id: 'test/form',
+      field: schema.settings[1],
+      settings: page.settings,
+      files,
+    });
     await vi.advanceTimersByTimeAsync(300);
     const select = () => host.querySelector('select')!;
     expect(select().value).toBe('');

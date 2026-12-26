@@ -37,6 +37,6 @@ function change(desc: DescMessage, message: Fields, onlyRevisions: boolean) {
 /** `reply` of the message `desc` with every field another value, or with only its revisions moved. */
 export function changedReply(desc: DescMessage, reply: Uint8Array, onlyRevisions: boolean): Uint8Array {
   const message = fromBinary(desc, reply);
-  change(desc, message as unknown as Fields, onlyRevisions);
+  change(desc, message, onlyRevisions);
   return toBinary(desc, message);
 }

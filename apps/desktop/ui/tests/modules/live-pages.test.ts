@@ -2,7 +2,7 @@
 // The contract of live module pages, over every module that ships a page (found by its folder, so a new one is covered without a list). The device
 // is the page's own preview (`workbench/preview.ts`), its answers held still: the page keeps asking for what it shows, a changed answer of any
 // read it asks again shows in the page, with no code of the module for it, and a closed page asks nothing.
-import type { DescService } from '@bufbuild/protobuf';
+import { changedReply, type DescService } from '@digi/module-ui/testing';
 import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,6 @@ import {
   type ModuleChannel,
   type SettingsSchema,
 } from '@digi/module-ui';
-import { changedReply } from '@digi/module-ui/testing';
 
 const pages = import.meta.glob(
   ['../../../../../modules/*/*/*/workbench/index.tsx', '../../../../../tests/fixtures/modules/*/workbench/index.tsx'],
@@ -42,7 +41,7 @@ function stillDevice(folder: string) {
   if (!preview) throw new Error(`${folder} has no preview.ts: a page ships one, the contract runs against it.`);
   const files = Object.entries(generated).filter(([path]) => path.startsWith(`${folder}/gen/`));
   const exported = files.flatMap(([, file]) => Object.values(file) as { kind?: string }[]);
-  const desc = exported.find((value) => value?.kind === 'service') as DescService | undefined;
+  const desc = exported.find((value) => value.kind === 'service') as DescService | undefined;
   const schema =
     preview.schema ?? (files.find(([path]) => path.endsWith('/settings.ts'))?.[1].schema as SettingsSchema);
   const { channel } = createMemoryModuleChannel(schema, { service: preview.default(() => undefined) });

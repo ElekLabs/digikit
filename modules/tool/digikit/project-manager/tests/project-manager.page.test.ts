@@ -411,7 +411,7 @@ describe('the Project Manager page', () => {
     await vi.waitFor(() => expect(view.rows()).toHaveLength(1));
     view.select('LIVE');
     const moduleRow = (id: string) =>
-      [...view.host.querySelectorAll<HTMLElement>('.pm-details li.pm-module')].find((row) => row.textContent?.includes(id));
+      [...view.host.querySelectorAll<HTMLElement>('.pm-details li.pm-module')].find((row) => row.textContent.includes(id));
     await vi.waitFor(() => expect(moduleRow('a/m0')).toBeDefined());
     [...view.host.querySelectorAll('button')].find((b) => b.textContent === 'More modules')?.click();
     await vi.waitFor(() => expect(moduleRow('a/last')?.textContent).toContain('not loaded'));
