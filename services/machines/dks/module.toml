@@ -35,11 +35,12 @@ devices = ["st"]
 name = "cf.page.site.source_pages.capacity"
 devices = ["st"]
 
-# Only the Digitakt II has them.
+# Only the Digitakt II and the Syntakt have it.
 [[firmware]]
 name = "cf.machine.fn.current_track_type"
-devices = ["dt2"]
+devices = ["dt2", "st"]
 
+# Only the Digitakt II has it.
 [[firmware]]
 name = "cf.machine.site.clone.5.alt"
 devices = ["dt2"]
