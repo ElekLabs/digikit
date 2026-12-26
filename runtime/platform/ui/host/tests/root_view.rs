@@ -15,7 +15,7 @@ extern "C" {
 
 const E_BUSY: i32 = -12;
 /// The fixed rows above the first module row: ABOUT, HEALTH, MEMORY, MODULES, SHORTCUTS.
-const FIXED: usize = 5;
+const FIXED: usize = 4;
 
 fn root_with(names: &[&str]) -> (std::sync::MutexGuard<'static, ()>, Vec<u32>) {
     let g = session();
