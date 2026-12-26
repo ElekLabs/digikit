@@ -22,6 +22,16 @@ mark = "D"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.fn.object_of"
+cpu = "cf"
+kind = "code"
+addr = 0x4001c422
+len = 4
+sha256 = "e59cdca0d536f67a27bdb308b1683f2c5d97565cb4d2dfe566afb0c8f6dae402"
+mark = "O"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"
