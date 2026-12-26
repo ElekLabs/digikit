@@ -44,3 +44,22 @@ fn the_page_name_belongs_to_the_package() {
     f.insert(PAGE.into(), b"x".to_vec());
     assert!(pack(&f, None).is_err());
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn an_export_and_an_import_carry_the_committed_id_list() {
+    let root = std::env::temp_dir().join(format!("pk-dkmod-ids-{}", std::process::id()));
+    let (source, imported) = (root.join("source"), root.join("imported"));
+    let mut of_module = files();
+    of_module.insert("declared_ids.txt".into(), b"machine pluck\n".to_vec());
+    for (path, data) in &of_module {
+        let at = source.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, data).unwrap();
+    }
+    let exported = pack(&crate::dkmod::module_files(&source).unwrap(), None).unwrap();
+    crate::dkmod::write_module(&Dkmod::read(&exported).unwrap(), &imported).unwrap();
+    let list = std::fs::read_to_string(imported.join(crate::module_declaration::ID_LIST));
+    std::fs::remove_dir_all(&root).unwrap();
+    assert_eq!(list.unwrap(), "machine pluck\n");
+}

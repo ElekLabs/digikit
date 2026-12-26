@@ -1,6 +1,6 @@
 //! What a declaration must agree with outside its image: the rows of `[uses]`, the ids of module.toml and the committed list. The rules of the tables are `module_tables::check`'s.
 
-use super::{ModuleDeclaration, Unit};
+use super::{ID_LIST, ModuleDeclaration, Unit};
 use crate::module::Module;
 
 const HEAD: &str = "[module]\nid = \"test/m\"\nversion = \"0.1.0\"\nname = \"M\"\ncategory = \"test\"\ntype = \"machine\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n[[machine]]\nid = \"pluck\"\n[[fx]]\nid = \"ascend\"\n";
@@ -34,7 +34,7 @@ fn module(uses: &str, list: Option<&str>) -> Module {
 
 fn refusal(uses: &str, list: Option<&str>, device: &str) -> Option<String> {
     declared()
-        .agrees_with(&module(uses, list), Some(device))
+        .agrees_with(&module(uses, list), Some(device), false)
         .err()
         .map(|e| e.0)
 }
@@ -68,7 +68,7 @@ fn the_tables_name_what_module_toml_names() {
     other.parameters[0].0 = "other".into();
     let list = LIST.replace("pluck", "other");
     let why = other
-        .agrees_with(&module(DN2, Some(&list)), Some("dn2"))
+        .agrees_with(&module(DN2, Some(&list)), Some("dn2"), false)
         .unwrap_err()
         .0;
     assert!(why.contains("module.toml lists"), "{why}");
@@ -77,7 +77,16 @@ fn the_tables_name_what_module_toml_names() {
 #[test]
 fn a_missing_list_an_unlisted_id_and_a_removed_one_are_refused() {
     let why = refusal(DN2, None, "dn2").unwrap();
-    assert!(why.contains(LIST.trim_end()), "{why}");
+    assert!(
+        why.contains("module:pack -- test/m --device dn2 --write-ids"),
+        "{why}"
+    );
+    // a renamed id says what is lost and how to do it on purpose
+    let why = refusal(DN2, Some(&LIST.replace("decay", "attack")), "dn2").unwrap();
+    assert!(
+        why.contains("is renamed") && why.contains("lose the value") && why.contains("--write-ids"),
+        "{why}"
+    );
     let why = refusal(DN2, Some("machine pluck\neffect ascend\n"), "dn2").unwrap();
     assert!(
         why.contains("add the line `parameter pluck decay`"),
@@ -85,8 +94,41 @@ fn a_missing_list_an_unlisted_id_and_a_removed_one_are_refused() {
     );
     // a module that lost its tables keeps its list
     let why = ModuleDeclaration::default()
-        .agrees_with(&module("", Some(LIST)), Some("dn2"))
+        .agrees_with(&module("", Some(LIST)), Some("dn2"), false)
         .unwrap_err()
         .0;
     assert!(why.contains("`machine pluck` is removed"), "{why}");
+}
+
+#[test]
+fn a_kind_that_the_tables_do_not_hold_is_left_to_its_builder_calls() {
+    let settings = ModuleDeclaration {
+        parameters: vec![("-".into(), "mode".into())],
+        ..Default::default()
+    };
+    let built = module(DN2, Some("parameter - mode\n"));
+    settings.agrees_with(&built, Some("dn2"), false).unwrap();
+}
+
+#[test]
+fn a_machine_with_more_parameters_than_the_device_has_knobs_is_refused() {
+    let mut seven = declared();
+    seven.parameters = (0..7).map(|n| ("pluck".into(), format!("p{n}"))).collect();
+    let why = seven
+        .agrees_with(&module(DN2, None), Some("dt2"), true)
+        .unwrap_err()
+        .0;
+    assert!(why.contains("has 6 at most"), "{why}");
+}
+
+#[test]
+fn the_written_list_is_the_one_that_the_next_pack_accepts() {
+    let dir = std::env::temp_dir().join(format!("pk-ids-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    declared().write_ids(&dir).unwrap();
+    let list = std::fs::read_to_string(dir.join(ID_LIST)).unwrap();
+    assert_eq!(refusal(DN2, Some(&list), "dn2"), None);
+    ModuleDeclaration::default().write_ids(&dir).unwrap();
+    assert!(!dir.join(ID_LIST).exists());
+    std::fs::remove_dir(&dir).unwrap();
 }
