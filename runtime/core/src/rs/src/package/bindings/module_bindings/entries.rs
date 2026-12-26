@@ -111,7 +111,7 @@ impl ModuleBindings {
     /// A callback word of a trigger: 0, or an even address inside the module's image.
     fn callback(&self, entry: &TableEntry, field: u32) -> Option<u32> {
         let f = entry.pointer(&self.memory, field)?;
-        if f != 0 && (f & 1 != 0 || self.memory.inside(f, 1).is_none()) {
+        if f != 0 && !self.memory.callable(f) {
             return None;
         }
         Some(f)

@@ -4,25 +4,25 @@ use super::{ModuleMemory, TableEntry, TableReason};
 
 /// The address of the first entry, the stride (the `size` of the first entry) and the count. A count of 0 is no table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::package::bindings) struct TableAt {
+pub(in crate::package) struct TableAt {
     first: u32,
     stride: u32,
     count: u32,
 }
 
 impl TableAt {
-    pub(in crate::package::bindings) const NONE: TableAt = TableAt {
+    pub(in crate::package) const NONE: TableAt = TableAt {
         first: 0,
         stride: 0,
         count: 0,
     };
 
-    pub(in crate::package::bindings) fn count(&self) -> u32 {
+    pub(in crate::package) fn count(&self) -> u32 {
         self.count
     }
 
     /// Entry `i` (under `count`).
-    pub(in crate::package::bindings) fn entry(&self, i: u32) -> TableEntry {
+    pub(in crate::package) fn entry(&self, i: u32) -> TableEntry {
         TableEntry::new(self.first + i * self.stride, self.stride)
     }
 }
@@ -30,7 +30,7 @@ impl TableAt {
 impl ModuleMemory {
     /// The table the exports `table` and `count` (name hashes) name. No export for the table, or a count of 0, is no table; a count over `limit`, a table without its count, a
     /// stride under `least` and a table that does not lie whole inside the image are refused.
-    pub(in crate::package::bindings) fn table(
+    pub(in crate::package) fn table(
         &self,
         exports: &[u8],
         (table, count): (u32, u32),
