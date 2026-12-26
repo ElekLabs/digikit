@@ -1202,8 +1202,7 @@ pub fn key_order() -> Vec<String> {
     sdk_embedded().keys.order
 }
 
-/// The first number of the key groups (`DK_KEYGROUP_BASE` of <dk/shared/keys.h>): a key number is below it.
-pub const KEY_GROUP_BASE: u32 = 0x100;
+pub use dkrt_sdk::binding_keys::KEY_GROUP_BASE;
 
 /// The key group names in the order of their numbers: group `i` is `KEY_GROUP_BASE + i + 1`.
 pub fn key_group_order() -> Vec<String> {

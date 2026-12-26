@@ -2,10 +2,11 @@
 //!
 //! The value is a version byte and then entries. An entry is a length byte (the bytes that follow it, 10 or more) and then the action id hash (u32 BE), the source kind, the state
 //! (0: the four bytes are the source; 1: the module's default) and the source. An action may have several entries. A longer entry, or a kind or state this runtime does not know,
-//! is not read and is written back as it was. A shorter length, or one past the end, makes the value damaged. An entry of an action the module no longer has is kept until its
-//! room is needed (`set`).
+//! is not read and is written back as it was. An entry whose keys are none a user can have (`source::user_keys`) is no choice either: the action reads as if the entry were not
+//! there, and a new choice for it replaces the entry. A shorter length, or one past the end, makes the value damaged. An entry of an action the module no longer has is kept
+//! until its room is needed (`set`).
 
-use super::source::Source;
+use super::source::{user_keys, Source};
 use dkrt_abi::binding::{ItemId, SourceKind};
 use dkrt_sdk::limits;
 
@@ -27,6 +28,14 @@ pub(crate) enum Choice {
 }
 
 impl Choice {
+    /// A saved key source must be keys a user can have; a source of another kind is its input service's to read.
+    fn is_usable(&self) -> bool {
+        match self {
+            Choice::Keys(source) if source.kind() == SourceKind::KEY => user_keys(source.code()),
+            _ => true,
+        }
+    }
+
     fn kind(&self) -> SourceKind {
         match self {
             Choice::Keys(source) => source.kind(),
@@ -120,7 +129,7 @@ impl SavedBindings {
             let entry = self.bytes.get(*at..end).and_then(parse);
             *at = end;
             if let Some((a, choice)) = entry {
-                if a == action && choice.kind() == kind {
+                if a == action && choice.kind() == kind && choice.is_usable() {
                     return Some(choice);
                 }
             }

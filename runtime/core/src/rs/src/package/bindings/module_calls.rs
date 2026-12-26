@@ -1,6 +1,7 @@
 //! `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores`: the list's verbs as a module calls them (`<dk/platform/bindings.h>`), served by the package. A result of
 //! 0 or more is the stores that were written (`WrittenStores::bits`); a refusal is a status, and a refused call changes nothing but for `SaveRefusal::NotHere`. UI task only.
 
+use super::source::user_keys;
 use super::{rebind, reset_keys, stores};
 use crate::package::resident::state::on_other_task;
 use dkrt_abi::binding::TargetId;
@@ -37,8 +38,8 @@ pub(crate) unsafe extern "C" fn dk_bindings_rebind(
         Err(refused) => return refused.status(),
     };
     let keys = source.cast::<[u8; 4]>().read();
-    // a hold key and a press key, each a big-endian half: keys without one of them would be saved and never fire
-    if keys[..2] == [0; 2] || keys[2..] == [0; 2] {
+    // nothing is saved that would not fire, or would fire as other keys
+    if !user_keys(keys) {
         return E_CONTRACT;
     }
     status(rebind(TargetId::new(module, action), scope, keys))

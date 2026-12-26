@@ -52,3 +52,7 @@ pub const ENC6: u32 = 46;
 pub const ENC7: u32 = 47;
 pub const ENC8: u32 = 48;
 pub const LEVEL_PUSH: u32 = 49;
+/// The number of the last logical key.
+pub const COUNT: u32 = 49;
+/// The number of key groups (`DK_KEYGROUP_*`).
+pub const GROUPS: u32 = 6;

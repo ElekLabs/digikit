@@ -152,3 +152,18 @@ fn full() -> SavedBindings {
     }
     saved
 }
+
+/// An entry with a number that names no key (0x0110 is not key 16) is no choice: the action reads as without it, and a new choice replaces it.
+#[test]
+fn an_entry_whose_keys_are_none_is_no_choice_and_gives_way_to_a_new_one() {
+    for code in [[0, 16, 0x01, 0x10], [0x01, 0x10, 0, 22], [0, 0, 0, 22]] {
+        let mut value = std::vec![1, 10, 1, 2, 3, 4, 1, 0];
+        value.extend(code);
+        let saved = of(&value);
+        assert_eq!(saved.unreadable(), None);
+        assert!(!saved.decides(A, SourceKind::KEY), "{code:?}");
+        assert!(saved.next_source(&mut 1, A, SourceKind::KEY).is_none());
+        let saved = with(saved, A, keys([0, 16, 0, 22])).unwrap();
+        assert_eq!(saved.bytes(), [1, 10, 1, 2, 3, 4, 1, 0, 0, 16, 0, 22]);
+    }
+}

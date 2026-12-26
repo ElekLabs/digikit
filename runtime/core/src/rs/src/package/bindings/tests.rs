@@ -47,6 +47,10 @@ fn a_modules_change_with_a_wrong_argument_or_task_is_refused() {
         assert_eq!(rebind(2, core::ptr::null()), dkrt_sdk::E_RANGE);
         assert_eq!(rebind(0, keys.as_ptr()), dkrt_sdk::proto::E_SET_SCOPE);
         assert_eq!(rebind(2, no_press.as_ptr()), dkrt_sdk::E_CONTRACT);
+        // a number that names no key is refused, not cut to the key of its low byte
+        for no_key in [[0u8, 16, 0x01, 0x10], [0x01, 0x10, 0, 22], [0, 0, 0, 22]] {
+            assert_eq!(rebind(2, no_key.as_ptr()), dkrt_sdk::E_CONTRACT);
+        }
         assert_eq!(rebind(2, keys.as_ptr()), dkrt_sdk::E_NOT_FOUND);
         crate::io::TEST_CURRENT = 2;
         assert_eq!(rebind(2, keys.as_ptr()), E_CONTEXT);

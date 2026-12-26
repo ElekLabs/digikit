@@ -29,7 +29,7 @@
  * - DK_E_TABLE_FULL: the loaded modules would have more keys than the shortcuts keep.
  * - DK_E_SET_OFF: the settings store did not take it (no card, or a fault).
  * - DK_E_SET_PARTIAL: all projects have the new keys, but this project keeps its own.
- * - DK_E_SET_SCOPE, DK_E_RANGE, DK_E_CONTRACT: a wrong scope, a NULL `source`, or keys without a hold key or a press key.
+ * - DK_E_SET_SCOPE, DK_E_RANGE, DK_E_CONTRACT: a wrong scope, a NULL `source`, or keys that are not a hold key and a press key or key group.
  * - DK_E_CONTEXT: not the UI task.
  *
  * Limits: a module has at most DK_MODULE_BINDINGS bindings. */
