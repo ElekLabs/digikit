@@ -293,7 +293,7 @@ pub fn lower(
         let mut j = 0;
         while j < n {
             let g = &b.pages[canvas[j]];
-            let index = canvas_page_slot(g.flags, n == 1, taken);
+            let index = canvas_page_slot(g.flags, v1, taken);
             taken |= 1 << index;
             if v1 {
                 o.head(

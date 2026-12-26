@@ -3,6 +3,7 @@
 use crate::gen_sdk::rows::{ROW_ENCODER, ROW_SLOT};
 
 /// The (min, max) knob units of row template `row`; `None` for an unknown one.
+#[inline(always)]
 pub const fn row_range(row: u32) -> Option<(i32, i32)> {
     if row == ROW_ENCODER || row == 1 || row == 2 || row == ROW_SLOT {
         Some((0, 127))

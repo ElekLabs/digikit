@@ -73,7 +73,7 @@ fn places<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), Problem> {
             if page.unit != unit {
                 continue;
             }
-            let slot = canvas_page_slot(page.flags, of_unit == 1, taken);
+            let slot = canvas_page_slot(page.flags, of_unit == 1 && page.flags == 0, taken);
             if taken & (1 << slot) != 0 {
                 return Err(Problem {
                     table: TableKind::Pages,
