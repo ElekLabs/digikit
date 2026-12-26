@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { loadPanelProject, savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { expect, test } from 'vitest';
 import { pollUntil, type Device } from '@digi/test-support';
 import { bootInfo, E_LOADING } from '@digi/regression/runtime/guest-mailbox.ts';
@@ -33,7 +32,8 @@ import { cardAfter } from '@digi/regression/runtime/write-safety.ts';
 
 export interface Scenario {
   name: string;
-  device: Device;
+  /** The one device of the file (a `devices` pin in its source, as the record declares it). */
+  devices: [Device];
   order: string[];
   /** `<module id>:<machine id>` of the sound records the saves must carry. */
   types: string[];
@@ -85,13 +85,15 @@ async function buildProject(
   await rt.ui.tap('RECORD', { until: { drained: true } });
 }
 
-// the save and the load are the shared project flows (no project service here: the write and the read end on a fixed emulated time, as no event, view change or flag shows it)
-const saveProject = (rt: Rt) => savePanelProject(rt).then(() => undefined);
-const loadProject = (rt: Rt) => loadPanelProject(rt).then(() => undefined);
+/** The shared project flows of the panel (`project-menus.ts`), passed in by the test file that imports them. */
+export interface ProjectFlows {
+  savePanelProject: (rt: Rt) => Promise<unknown>;
+  loadPanelProject: (rt: Rt) => Promise<unknown>;
+}
 
-export function defineRoundtrip(sc: Scenario): void {
-  describeOn(sc.device, `${sc.device.toUpperCase()} ${FIRMWARE[sc.device]} ${sc.name}`, () => {
-    const { device } = sc;
+export function defineRoundtrip(sc: Scenario, flows: ProjectFlows): void {
+  const [device] = sc.devices;
+  describeOn(device, `${device.toUpperCase()} ${FIRMWARE[device]} ${sc.name}`, () => {
     const modules = [...new Set(Object.values(sc.sets).flat())];
     const selectionOf = (set: string) => sc.sets[set]!.map((id) => moduleStorePath(device, id));
     // The first boot runs the DT2 filesystem check; a card the firmware saved a project on never does, so the later boots are a second daemon with the check relaxed
@@ -151,14 +153,14 @@ export function defineRoundtrip(sc: Scenario): void {
         if (step === 0) {
           machines = sc.machines.map((m) => ({ ...m, type: known[m.machine]! }));
           types = sc.types.map((t) => known[t]!);
-          await saveProject(rt);
+          await flows.savePanelProject(rt);
           const baseOverlay = await exportOverlay('base');
           baseSlots = slotSectors(baseOverlay);
           for (const s of baseSlots.keys()) touched.add(s);
           baseCardAfter = cardAfter(card, baseOverlay, path.join(kit.artifacts, `${sc.name}-base.after`));
           await buildProject(rt, device, machines);
-        } else await loadProject(rt);
-        await saveProject(rt);
+        } else await flows.loadPanelProject(rt);
+        await flows.savePanelProject(rt);
         const overlay = await exportOverlay('save');
         const slots = slotSectors(overlay);
         for (const s of slots.keys()) touched.add(s);
