@@ -25,38 +25,13 @@ enum {
 typedef enum dk_story_step_kind {
     DK_STEP_EVENT = 1,   /**< `event` goes to the focused component at the clock's reading */
     DK_STEP_ADVANCE = 2, /**< the block clock moves on by `blocks` */
-    DK_STEP_CAPTURE =
-        3, /**< SHORTCUTS: the user completes chord number `blocks` of the script's `chords`; a page that waits for a chord takes it, one that does not never sees it */
-    DK_STEP_ANSWER =
-        4, /**< SHORTCUTS: the user answers the stock confirm the page asked: YES when `blocks` is 1, NO when 0, and 2 when the confirm cannot open (the firmware's dialog, not a key of the page) */
-    DK_STEP_REFUSE =
-        5 /**< SHORTCUTS: from here on the source saves no change, for reason `blocks` (dk_story_refusal) */
 } dk_story_step_kind;
-
-/** Why the SHORTCUTS source of a script saves no change. */
-typedef enum dk_story_refusal {
-    DK_REFUSE_NO_PROJECT = 0,
-    DK_REFUSE_NO_ROOM = 1,
-    DK_REFUSE_MODULE_GONE = 2,
-    DK_REFUSE_NEWER = 3,
-    DK_REFUSE_SHORTCUTS_FULL = 4,
-    DK_REFUSE_STORE = 5,
-    DK_REFUSE_NOT_HERE = 6
-} dk_story_refusal;
-
-/** A chord of keys: a hold key and a press key, or a run of `count` consecutive press keys (`DK_KEY_TRIG1` and 16: the 16 TRIG keys). */
-typedef struct dk_story_chord {
-    uint32_t hold;  /**< a logical key of <dk/shared/keys.h>, 0 for none */
-    uint32_t press; /**< a logical key */
-    uint32_t count; /**< the keys of the press: 0 or 1 for one key */
-} dk_story_chord;
 
 /** One step of a script. */
 typedef struct dk_story_step {
     uint32_t kind;        /**< a `dk_story_step_kind` */
     dk_input_event event; /**< DK_STEP_EVENT: the event; the firmware's flag bits for a key */
-    uint32_t
-        blocks; /**< DK_STEP_ADVANCE: blocks of the block clock; DK_STEP_CAPTURE: the index of the chord in the script's `chords`; DK_STEP_ANSWER: 1 YES, 0 NO, 2 it could not open */
+    uint32_t blocks;      /**< DK_STEP_ADVANCE: blocks of the block clock */
 } dk_story_step;
 
 /** The behaviour a script drives. */
@@ -69,10 +44,6 @@ typedef enum dk_story_component {
         4, /**< a track toggle screen of `pages` pages (`on_mask`): TRIG keys switch cells, UP and DOWN change the page */
     DK_SCRIPT_SCROLL =
         5, /**< a scroll view (`scroll_rows` rows, `scroll_fit` on screen): UP and DOWN move the page, FUNC a screen, the level encoder by the list's feel, NO is taken */
-    DK_SCRIPT_SHORTCUTS =
-        6, /**< the device's SHORTCUTS page over a sample source (dkrt-menu-list `ShortcutsPage`): read it after the play with `dk_story_shortcuts_page` */
-    DK_SCRIPT_SHORTCUTS_READ_ONLY =
-        7 /**< as DK_SCRIPT_SHORTCUTS, over a source that cannot keep a change: the page offers no recording */
 } dk_story_component;
 
 /** One module of a LIST script (the browser's `id` and the label it shows). */
@@ -97,9 +68,6 @@ typedef struct dk_story_script {
     uint32_t scroll_fit;  /**< SCROLL: the rows the screen holds */
     const dk_story_step *steps;
     uint32_t step_count;
-    const dk_story_chord
-        *chords;          /**< SHORTCUTS: the chords the script's DK_STEP_CAPTURE steps complete */
-    uint32_t chord_count; /**< SHORTCUTS */
 } dk_story_script;
 
 /** What the component shows after the steps played. */
@@ -127,9 +95,6 @@ typedef void (*dk_story_observe)(void *arg, const dk_story_state *state);
     to 0 before each story). `observe` may be NULL. Fails loudly (the runner stops) on a script the behaviours refuse. */
 void dk_story_script_play(const dk_story_script *script, uint32_t steps, dk_story_observe observe,
                           void *arg, dk_story_state *out);
-
-/** The page of the last SHORTCUTS script played (the `dksp_page` of runtime/apps/digikit-menu/src/dksp_page.h), valid until the next script is played; NULL when the last script was another component. */
-const void *dk_story_shortcuts_page(void);
 
 /** The decimal text of `value` in `out` (a value text for a cell: 12 bytes hold any int32). */
 static inline void dk_story_number_text(char out[12], int32_t value)

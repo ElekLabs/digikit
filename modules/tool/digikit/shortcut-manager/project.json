@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/shortcut-manager",
+  "implicitDependencies": ["core/services/shortcuts", "dkrt-svc-shortcuts"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/shortcut-manager.device.test.ts"],
+        "modules": ["core/services/shortcuts"]
+      }
+    ]
+  }
+}
