@@ -1,6 +1,6 @@
 # The `machines` service by concept (plan step 3b)
 
-Status: **built.** Agreed with Em, 2026-12-24; steps 5 and 6 decided smaller on 2026-12-26 (section 4). Steps 1 to 4 were built on 2026-12-25 (section 2.1 lists what that PR left out), the owners of section 2.1 in #1530, step 5 in the third PR. Step 6 is not part of this design's PRs any more: it follows the runtime 0.21.0 of the shortcuts session. Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
+Status: **built.** Agreed with Em, 2026-12-24; steps 5 and 6 decided smaller on 2026-12-26 (section 4). Steps 1 to 4 were built on 2026-12-25 (section 2.1 lists what that PR left out), the owners of section 2.1 in #1530, step 5 in the third PR. Step 6 was built on 2026-12-26, after runtime 0.21.0, in a PR of its own (section 4.1). Facts were read from PR #1220 (`feat/st-second-page`), the base. Rules: plan 4.6, [architecture rules](architecture-rules.md), [firmware wiring](firmware-wiring.md).
 
 ## Decisions (Em, 2026-12-24: yes to all three)
 
@@ -102,7 +102,7 @@ The steps below, in this order, in **three PRs**: steps 1 to 4 are the first (bu
 | 3 | Moves into the folders of section 2 | same bytes; moved-lines check |
 | 4 | The standard service suite replaces the old contract tests and part of `state` and `file` tests; the machine contract of section 5 moved to the parameter table (section 2.1) | tests only |
 | 5 | `MachineTypeFacet` with its two ways, `call_if_bound` gone, the three methods `unsafe`. **Built** | device run |
-| 6 | Page calls through the core. **Moved** after runtime 0.21.0 | device run |
+| 6 | Page calls through the core (section 4.1). **Built** | device run |
 
 Decided with Em, 2026-12-26, against the first form of steps 5 and 6:
 
@@ -110,6 +110,16 @@ Decided with Em, 2026-12-26, against the first form of steps 5 and 6:
 - **No `VoiceHostFacet`.** Where a machine's sound is made is already picked at build time: the cargo feature `peer-audio` gives that file its own parts.
 - **No `SourcePagesFacet`.** The live page count already runs only where the port has the capacity anchor, and the patch installs only there.
 - **Page calls through the core come later.** They add an entry to the runtime interface, so they wait for the shortcuts session's runtime 0.21.0 and do not take a version step beside it.
+
+### 4.1 Page calls through the core (step 6, built)
+
+- **Entry:** `CoreApi::call_module_args(owner, generation, f, args)` (`dkc_call_module_args`) is `call_module` for a callback of two or three words. The system package enters it through `call_module` with a trampoline, so the resident core is unchanged and needs no flash.
+- **Record:** a page in the table keeps its module's owner and load generation (`native_page/page_module.rs`); `native_page/module_content.rs` makes both calls, `draw` and `input`.
+- **Gone module:** the core refuses the call, the draw hook answers "stock" and the turn goes to the stock edit. An unload still removes the pages first.
+- **What a page callback gains:** it runs with its module as the running source, so its log lines and a fault carry the module's name, and calls that need a running module are answered.
+- **Cost:** one redraw of the `test/native-page` page on DN2 1.12 (emulator, PC probe from the entry of `dks_native_draw` to its return) takes 99,153 instructions before and 98,913 after (median): no visible cost, so no exception. `machines.dks` grows by 240 bytes on DN2 and the system package by 228.
+- **Version:** none is due. No module import and no service's surface changed. The service ABI fingerprint moved (`gen_svc_abi.rs`), so service files and the system package ship together, as they do with 0.21.0.
+- **Not changed:** the click action of a parameter (`dk_machine_param_on_click`) is still called directly by the service (`controls/click_queue.rs`). It is no page call.
 
 Two fixes went ahead of these steps as PRs of their own: machine knobs are LFO destinations again (#1489, [finding 237](../findings/237-lfo-destination-list.md)), and nothing of ours writes to an analog track of the Syntakt (#1495). An LFO's depth is not scaled to a knob's range; that comes with our own LFO (Phase 4).
 
@@ -136,7 +146,7 @@ Memory: no growth. Card: the same two files. Measured per PR; if a device's file
 
 ## 7. Risks
 
-- **Page calls through the core cost time** inside a drawing hook. The PR that builds them measures a full page redraw before and after; if it is visible, the exception is written down instead.
+- **Page calls through the core cost time** inside a drawing hook. Measured (section 4.1): not visible.
 - **#1220 changes until it merges.** Its merged version was read again before step 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 

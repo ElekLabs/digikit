@@ -36,6 +36,7 @@ mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod page_calls;
 mod payloads;
 mod platform_tables;
 mod processor;
