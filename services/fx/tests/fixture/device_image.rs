@@ -112,6 +112,11 @@ pub fn image_no_send(core: &mut FakeCore) {
 }
 
 pub fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
+    image_of(core, rows_info(), &facts(0, cells, track_page));
+}
+
+/// The `rows_info` words of the test image.
+pub fn rows_info() -> Vec<u32> {
     let mut d = vec![0u32; 110];
     d[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x10000;
     d[dkrt_svc_rows::rows_info::w::PF_SIZE] = 0x40;
@@ -119,16 +124,16 @@ pub fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
     d[dkrt_svc_rows::rows_info::w::P_ROW_SIZE] = 0x20;
     d[dkrt_svc_rows::rows_info::w::P_FIRST] = 0;
     d[dkrt_svc_rows::rows_info::w::P_TEMPLATE_OFF] = 8;
-    core.set_rows_info(d);
+    d
+}
+
+/// The image with the words `rows` and the facts `facts`.
+pub fn image_of(core: &mut FakeCore, rows: Vec<u32>, facts: &DeviceFacts) {
+    core.set_rows_info(rows);
     core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core.set_dynfx(6, 4);
-    unsafe {
-        assert_eq!(
-            image::PageTable.bind_facts(core, &facts(0, cells, track_page)),
-            dkrt_sdk::OK
-        )
-    };
+    unsafe { assert_eq!(image::PageTable.bind_facts(core, facts), dkrt_sdk::OK) };
 }
 
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.

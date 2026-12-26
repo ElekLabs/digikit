@@ -76,6 +76,34 @@ The registry column behind the row holds the two names, the template, the slot a
 
 The builder collections of both services and the packer's second decoder of action tables go.
 
+### Words of an effect's row
+
+An effect's lowering needs no device profile: it makes the collection the builder calls make, and the profile enters when the effect is placed, as before. The page takes the effect's `label` as its title and `short_label` as its tab. An effect that cannot run on the master must name `route_def`.
+
+One knob or MIX row of `fx_param_rows`, 15 words on the Digitakt II and the Digitone II. "Template" is the stock row named by `[fx] template_percent`, `template_bipolar` (chosen by the parameter's `display`) or `template_mix` (the MIX row). Offsets are those of findings 02, 64 and 149.
+
+| Word | Offset | What it holds | Set by | Why |
+| ---: | --- | --- | --- | --- |
+| 0 | +0x00 | owner | template | the object the firmware's set and get reach: the kit's effect values |
+| 1 | +0x04 | index in that array | device profile, `value_indices` | indices no stock parameter uses |
+| 2 | +0x08 | minimum, 0 | service | the knob is a raw word; the DSP gets `dsp_min` to `dsp_max` |
+| 3 | +0x0c | maximum, 0x7f00 | service | as above |
+| 4 | +0x10 | default | declaration: `dsp_def` as a word; MIX: `mix_def` | |
+| 5 | +0x14 | flag for the formatter | template | goes with the formatter of word 13 |
+| 6 | +0x18 | CC and NRPN | template | **[O]** kept as today. A new row is in no owner map, so none comes in; whether a turn sends the template's out is not measured |
+| 7 | +0x1c | per-owner key | template | **[O]** kept as today: meaning for a new row not traced |
+| 8 | +0x20 | unknown | template | **[O]** not traced |
+| 9 | +0x24 | unknown bit mask | template | **[O]** not traced |
+| 10 | +0x28 | long name | declaration, `label` | |
+| 11 | +0x2c | owner name | template | goes with the owner of word 0 |
+| 12 | +0x30 | short name | declaration, `short_label` | |
+| 13 | +0x34 | formatter | template | the display the parameter asks for |
+| 14 | +0x38 | constant | template | the same in every stock row sampled |
+
+The registry row behind it holds the two names, the template, slot 0, minimum, maximum and default. The value class, which decides p-locks, is the template's: the Delay class of `template_percent` does not lock (finding 64); **[O]** the classes of the other two templates are not checked. The row of a send knob is the same with the owner of `send_template`, the class of `template_percent` and -1 in word 6 (finding 64), and is made by the service alone. The page row holds the tab and title of the declaration and the codes of the knobs in table order.
+
+`DK_PARAM_NO_LFO` passes the check on an effect parameter and changes nothing: an effect's knob takes no LFO today.
+
 ## 4. Pull requests
 
 | PR | Content | Proof |
