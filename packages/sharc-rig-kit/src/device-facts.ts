@@ -25,17 +25,26 @@ export interface DeviceFacts {
   fxSlots: number | null;
 }
 
-type Table = Record<string, any>; // oxlint-disable-line no-explicit-any
+/** The tables of a device file that the projection reads. */
+interface DeviceFile {
+  device?: { short: string };
+  board?: { dsp_blocks_per_second?: number };
+  modules?: { frame?: { base: number; stride: number; group?: number; gap?: number } };
+  adapter?: { machine?: { tune_slot?: number; param_slots: number[] } };
+  digikit?: object;
+  card?: { store?: unknown };
+  limits?: { fx_slots?: number };
+}
 
-function factsOf(t: Table): DeviceFacts {
+function factsOf(t: DeviceFile, short: string): DeviceFacts {
   const frame = t.modules?.frame;
   const machine = t.adapter?.machine;
   return {
-    short: t.device.short,
+    short,
     blocksPerSecond: t.board?.dsp_blocks_per_second ?? null,
     frame: frame ? { base: frame.base, stride: frame.stride, group: frame.group ?? 0, gap: frame.gap ?? 0 } : null,
     adapterMachine: machine ? { tune_slot: machine.tune_slot, param_slots: machine.param_slots } : null,
-    fxSlots: t.digikit && t.card?.store ? Number(t.limits.fx_slots) : null,
+    fxSlots: t.digikit && t.card?.store ? Number(t.limits?.fx_slots) : null,
   };
 }
 
@@ -44,9 +53,8 @@ const fromDeviceFiles = (root: string): DeviceFacts[] => {
   return readdirSync(dir)
     .filter((n) => n.endsWith('.toml'))
     .toSorted()
-    .map((n): Table => parse(readFileSync(path.join(dir, n), 'utf8')))
-    .filter((t) => t.device)
-    .map(factsOf);
+    .map((n) => parse(readFileSync(path.join(dir, n), 'utf8')) as unknown as DeviceFile)
+    .flatMap((t) => (t.device ? [factsOf(t, t.device.short)] : []));
 };
 
 const loaded = new Map<string, DeviceFacts[]>();
