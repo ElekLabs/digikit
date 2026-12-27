@@ -28,6 +28,7 @@ const MERGE_TARGETS = [
   'check',
   'build:ui',
   'rust-tests',
+  'rust-tests-compile',
   'port-verify',
   'pack',
   'device-images',
