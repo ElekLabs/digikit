@@ -211,4 +211,8 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_NO_EXECUTOR",
         "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
     ),
+    -99: (
+        "E_HELD",
+        "a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up",
+    ),
 }

@@ -58,6 +58,11 @@ pub struct DeviceProfile {
     pub stock_machine_types: u32,
     /// `[digikit] tracks`: the tracks of the device (0: the file gives none).
     pub tracks: u32,
+    /// The tracks `0 .. sound_tracks` that may be written: those that can hold one of our machines (`[adapter.peer_audio] digital_tracks`, else `[digikit] tracks`; the
+    /// others are analog). 0: none. A fact of the build (`by_id`), not a word of the device object.
+    pub sound_tracks: u32,
+    /// `[digikit] fx_track`: the track that holds the effects; `None`: no effect value of the device may be read or written. As `sound_tracks`.
+    pub fx_track: Option<u32>,
     /// `[input.keys]`: the id of each logical key (`dk_key`, `sdk/include/dk/gen/keys.h`) in the firmware's key events, indexed by the key's number; 0 where the device has no such key.
     pub key_codes: [u8; KEY_SLOTS],
     /// The logical keys of each key group on this device (`DK_KEYGROUP_*` of `sdk/include/dk/gen/keys.h`, in the order of their numbers, the first is `KEY_GROUP_BASE + 1`), from the

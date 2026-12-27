@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::imports as resident_rows;
-use crate::package::{collect, entry, playhead, viewport};
+use crate::package::{collect, entry, parameters, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -254,6 +254,11 @@ import_table! {
     ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
     ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
     ("dk_focus_cells_pages", own super::focus::dk_focus_cells_pages),
+    ("dk_param_find", own parameters::dk_param_find),
+    ("dk_param_next", own parameters::dk_param_next),
+    ("dk_param_info", own parameters::dk_param_info),
+    ("dk_param_get", own parameters::dk_param_get),
+    ("dk_param_set", own parameters::dk_param_set),
 }
 
 const _: () = assert!(
