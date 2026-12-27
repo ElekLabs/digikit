@@ -239,3 +239,27 @@ pub type DkPlayheadPositionFn = unsafe extern "C" fn(track: u32, frame: *mut u32
 
 /// `dk_playhead_select`: Selects the one track whose voice positions are published. The owner of the page on the screen calls it (the machines service). A page does not call it: it sets DK_PAGE_PLAYHEAD.
 pub type DkPlayheadSelectFn = unsafe extern "C" fn(track: i32);
+
+/// `dk_param_find`: Finds a parameter by the ids of its module and itself. The result holds no address: it stays right when the module is reloaded, and you can save it. See <dk/platform/parameters.h>.
+pub type DkParamFindFn = unsafe extern "C" fn(module: *const u8, id: *const u8, out: *mut u8) -> i32;
+
+/// `dk_param_next`: Gives the parameter after `p`, to list all of them. Set both numbers of `p` to 0 to get the first one. The order holds until a module is loaded or unloaded.
+pub type DkParamNextFn = unsafe extern "C" fn(p: *mut u8) -> i32;
+
+/// `dk_param_info`: Gives the labels, the range, the default and the scope of a parameter.
+pub type DkParamInfoFn = unsafe extern "C" fn(p: crate::dk_param_id, out: *mut u8) -> i32;
+
+/// `dk_param_get`: Reads the stored value of a parameter, not what an LFO makes of it. The value is raw: the knob value times 256.
+pub type DkParamGetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: *mut i32) -> i32;
+
+/// `dk_param_set`: Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again.
+pub type DkParamSetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
+
+/// `dk_bindings_rebind`: Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing.
+pub type DkBindingsRebindFn = unsafe extern "C" fn(module: u32, action: u32, scope: u32, source: *const u8) -> i32;
+
+/// `dk_bindings_reset`: Gives an action the keys of its module again. A second call does nothing.
+pub type DkBindingsResetFn = unsafe extern "C" fn(module: u32, action: u32) -> i32;
+
+/// `dk_bindings_stores`: Tells which stores can take a change of keys now.
+pub type DkBindingsStoresFn = unsafe extern "C" fn() -> u32;

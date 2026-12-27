@@ -1396,8 +1396,17 @@ version = "0.1.0"
 dependencies = [
  "dkcontrols",
  "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-parameters"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-test-support",
 ]
 
 [[package]]
@@ -1414,6 +1423,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",
@@ -1618,12 +1628,14 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkcontrols",
+ "dkrt-abi",
  "dkrt-focus",
  "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
+ "patchkit-contract",
  "png 0.18.1",
  "serde_json",
 ]

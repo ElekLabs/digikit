@@ -3,14 +3,11 @@
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
 use dkrt_abi::provider::name_hash;
-use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::input::{INPUT_ENCODER, INPUT_FLAG_DOWN, INPUT_FLAG_FUNC, INPUT_KEY};
 use dkrt_sdk::keys::{DOWN, FUNC, PAGE, TRIG1, TRK, YES};
 use dkrt_sdk::logk;
 use dkrt_svc_shortcuts::chords::KeyFlags;
-use dkrt_svc_shortcuts::command::C_CAPTURE_NEXT;
 use dkrt_svc_shortcuts::page::TopPage;
-use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE};
 use dkrt_svc_shortcuts::shortcuts::Verdict;
 use dkrt_test_support::{FakeCore, ServiceCall};
 
@@ -19,7 +16,7 @@ use dkrt_abi::binding::TargetId;
 use support::session::{core, key};
 use support::FakeRoutine;
 use support::Owner as Shortcuts;
-use support::{act, owner, target, Act, Modules};
+use support::{act, capture, owner, taken, target, Act, Modules};
 
 /// The device of the tests: the first profile that has the keys used.
 fn device() -> DeviceProfile {
@@ -112,7 +109,9 @@ fn both() -> (DeviceProfile, FakeCore, Shortcuts, Modules) {
     let mut m = Modules::default();
     module(&mut m, &core, 1, &[Spec("global", None, TRK, PAGE)]);
     module(&mut m, &core, 2, &[Spec("local", Some(PAGE_ID), TRK, PAGE)]);
-    (p, core, Shortcuts::new(), m)
+    let mut s = Shortcuts::new();
+    s.refresh(&core);
+    (p, core, s, m)
 }
 
 #[test]
@@ -224,18 +223,13 @@ fn a_capture_takes_the_chord_before_the_focused_control_s_chords() {
     assert!(core.fired().is_empty());
 
     // capture armed: the press is swallowed, so the list never sees it, and the page reads the chord
-    let mut request = [0u8; 8];
-    request[0] = 2; // the module in record 2
-    request[4..].copy_from_slice(&name_hash("local").to_be_bytes());
-    assert_eq!(s.command(&core, C_CAPTURE_NEXT, &request, &mut []), Ok(0));
+    assert_eq!(capture(&mut s, &core, 2, "local"), Ok(()));
     assert_eq!(key(&mut s, &p, &core, FUNC, 0), Verdict::Swallow);
     assert_eq!(
         s.dispatch(&core, p.key_code(DOWN), func_down),
         Verdict::Swallow
     );
-    let mut reply = [0u8; 32];
-    let n = s.query(&core, Q_CAPTURE, &[], &mut reply).unwrap();
-    let taken = CaptureReply::parse(&reply[..n]).unwrap();
+    let taken = taken(&s, &core);
     assert_eq!(
         (taken.phase, taken.hold, taken.press_first),
         (2, FUNC as u16, DOWN as u16)

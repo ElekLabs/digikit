@@ -9,8 +9,8 @@ installer calls
   flush freed:blk2+0 188
   flush freed:blk2+0 188
   flush freed:blk2+4 184
-  flush freed:blk5+0 41708
-  flush freed:blk5+0 41708
+  flush freed:blk5+0 41676
+  flush freed:blk5+0 41676
   mask
   write 0x4010c83c 6
   write 0x400e1b68 6

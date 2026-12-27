@@ -55,7 +55,9 @@ Running `pnpm --filter @digi/regression test:*` or Vitest directly builds nothin
   `DIGI_RUNTIME_MODULES`). Runtime cases need `input-probe`, `remote`, `svc-echo` and `debug` (the log: every cell that reads it
   selects `digikit/debug` first, `installWithDebug` in `runtime/debug-install.ts`); the load cells need every run-time module. The gate packs them itself. By hand:
   `pnpm nx:pilot run digikit/pluck:pack` (artifacts in `dist/modules/<dev>/<leaf>.dkm`).
-- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`).
+- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`). The folder is for the test
+  sounds only. All lanes share it. A patchkit cell mounts its own folder, not this one
+  ([testing](../../docs/TESTING.md) "Card folders").
 - Sample cases also need `apps/web/public/dksample.wasm`. The Nx target `dksample:wasm` builds it for records with
   `dksampleWasm: true`; by hand use `mise run wasm:dksample`.
 - plusdrive is built by the Nx target `plusdrive-format:cli` into `dist/plusdrive/plusdrive` (`DIGI_PLUSDRIVE` overrides the path).
@@ -81,7 +83,7 @@ Module device tests: `core/runtime` (`service-commands`, `samples-live` on DT2,
 fresh runtime daemon for each device case.
 
 FX route acceptance on both devices lives in `services/fx/tests/routes/route-persistence.device.test.ts`
-(the SETTINGS row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/send/track-send-*.device.test.ts`
+(the DIGIKIT menu row, the stock choice popups, a pick without a restart, its persistence across a restart and PCM; the full send bus is a host test of `services/fx`), and `services/fx/tests/send/track-send-*.device.test.ts`
 (track SEND pages, amounts, kit loads and project-byte controls). These replace the Python `fxroute` and
 `fxroutes` scenarios. Independent cases reload clean card baselines in an owned daemon; apply/restart cases
 preserve the guest's writes. Track SEND's image without the page hook closes before its image with the hook

@@ -3,7 +3,12 @@ use dkrt_abi::resident::{Header, ResidentTable, RESIDENT_MAGIC, RESIDENT_MAJOR, 
 
 /// The table every package gets: built at compile time, read only.
 pub(crate) static TABLE: ResidentTable = ResidentTable {
-    header: Header { magic: RESIDENT_MAGIC, major: RESIDENT_MAJOR, minor: RESIDENT_MINOR, size: core::mem::size_of::<ResidentTable>() as u32 },
+    header: Header {
+        magic: RESIDENT_MAGIC,
+        major: RESIDENT_MAJOR,
+        minor: RESIDENT_MINOR,
+        size: core::mem::size_of::<ResidentTable>() as u32,
+    },
     views: &super::views::VIEWS,
     platform: &super::platform::FNS,
     boot: &super::boot::FNS,
@@ -26,4 +31,5 @@ pub(crate) static TABLE: ResidentTable = ResidentTable {
     links: &super::links::ROWS,
     host_dir: &super::host_dir::FNS,
     exports: &super::exports::FNS,
+    parameters: &super::parameters::FNS,
 };

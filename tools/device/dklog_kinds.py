@@ -99,7 +99,10 @@ KINDS: dict[int, tuple[str, tuple[str, str, str, str, str]]] = {
     83: ("VIEWPORT_REFUSED", ("cause", "call", "-", "-", "-")),
     84: ("FX_PART", ("reason", "detail", "-", "-", "-")),
     85: ("BINDINGS_REFUSED", ("module", "table", "entry", "reason", "limit")),
-    86: ("DECLARATION_REFUSED", ("module", "table", "entry", "reason", "-")),
+    86: ("SHORTCUT_NO_ROOM", ("module", "key0", "key1", "-", "-")),
+    87: ("BINDINGS_DAMAGED", ("module", "scope", "version", "-", "-")),
+    88: ("BINDINGS_FORGOTTEN", ("module", "action", "-", "-", "-")),
+    89: ("DECLARATION_REFUSED", ("module", "table", "entry", "reason", "-")),
 }
 GUARD_KINDS: dict[int, str] = {1: "nonfinite", 2: "overlevel"}
 F_ERROR = 1

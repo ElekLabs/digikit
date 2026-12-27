@@ -22,6 +22,49 @@ struct Combo {
     press: String,
     action: String,
     context: String,
+    /// Presses in a row (a double press is 2).
+    #[serde(default = "one")]
+    count: u32,
+    /// What the user reads for the combination; `global_chords` needs it.
+    name: Option<String>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// The longest `name`: the confirm shows `USED BY <name>` on one line of the screen.
+const NAME_MAX: usize = 14;
+
+/// A combination that acts everywhere on stock: any key of `hold` held, a key of `press` pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StockChord {
+    pub hold: KeyRange,
+    pub press: KeyRange,
+    pub name: String,
+}
+
+/// `keys` as ranges of consecutive logical keys.
+fn ranges(mut keys: Vec<u8>) -> Vec<KeyRange> {
+    keys.sort_unstable();
+    keys.dedup();
+    let mut out: Vec<(u8, u8)> = vec![];
+    for k in keys {
+        match out.last_mut() {
+            Some((first, count)) if *first + *count == k => *count += 1,
+            _ => out.push((k, 1)),
+        }
+    }
+    out.into_iter()
+        .map(|(first, count)| KeyRange::new(first, count))
+        .collect()
+}
+
+/// Is every key of `inner` a key of `outer`?
+fn covers(outer: &KeyRange, inner: &KeyRange) -> bool {
+    (0..u32::from(inner.count()))
+        .filter_map(|i| inner.key(i))
+        .all(|k| outer.contains(u32::from(k)).is_some())
 }
 
 #[derive(Deserialize, Default)]
@@ -212,6 +255,64 @@ impl StockKeys {
         }
     }
 
+    /// The combinations of `device` that act everywhere, for the table the runtime carries: the ones of a `global` context that take one press and name logical
+    /// keys on both sides (a double press is the same keys as its single press; an encoder turn or a push is no logical key). Each needs a `name`.
+    ///
+    /// No two rows share a pair of keys, so a binding is taken by at most one. A binding has one hold key: a combination that holds several keys at once names a pair only where no
+    /// combination of one held key does (FUNC + TRIG mutes tracks; it chooses a bank only with PTN held too). Two that hold as many keys and share a pair are refused.
+    pub fn global_chords(&self, device: &str) -> Result<Vec<StockChord>> {
+        let Some(d) = self.devices.get(device) else {
+            return Ok(vec![]);
+        };
+        let mut combos: Vec<&Combo> = d
+            .combos
+            .iter()
+            .filter(|c| c.context == "global" && c.count == 1)
+            .collect();
+        // those of one held key first, each group in the order of the file
+        combos.sort_by_key(|c| c.hold.len());
+        let mut out: Vec<(StockChord, usize)> = vec![];
+        for c in combos {
+            let hold = ranges(c.hold.iter().flat_map(|h| self.keys_of(d, h)).collect());
+            let press = ranges(self.keys_of(d, &c.press));
+            if hold.is_empty() || press.is_empty() {
+                continue;
+            }
+            let name = c
+                .name
+                .as_deref()
+                .filter(|n| !n.is_empty() && n.len() <= NAME_MAX)
+                .ok_or_else(|| {
+                    err!("{device}: the global combination {:?} needs a `name` of 1 to {NAME_MAX} characters", c.action)
+                })?;
+            let held = c.hold.len();
+            for hold in &hold {
+                for press in &press {
+                    let taken = out
+                        .iter()
+                        .find(|(o, _)| o.hold.overlaps(hold) && o.press.overlaps(press));
+                    if let Some((other, fewer)) = taken {
+                        if *fewer < held && covers(&other.hold, hold) && covers(&other.press, press)
+                        {
+                            continue;
+                        }
+                        return Err(err!(
+                            "{device}: the global combinations {} and {name} share keys",
+                            other.name
+                        ));
+                    }
+                    let chord = StockChord {
+                        hold: *hold,
+                        press: *press,
+                        name: name.to_string(),
+                    };
+                    out.push((chord, held));
+                }
+            }
+        }
+        Ok(out.into_iter().map(|(chord, _)| chord).collect())
+    }
+
     /// The stock combinations of `device` that a binding with `keys` takes: a combination holds the binding's hold key (with any other keys) and presses a key of its press range.
     /// A global combination is a hard clash, a page or mode one a soft clash.
     pub fn clashes(&self, device: &str, keys: &KeyPair) -> Vec<Clash> {
@@ -354,5 +455,64 @@ context = "global"
         let clashes = stock().clashes("da", &binding("TRIG1", "YES", 1));
         assert_eq!(clashes.len(), 1);
         assert_eq!(clashes[0].stock_action, "page thing");
+    }
+
+    #[test]
+    fn the_global_chords_are_the_single_press_combinations_of_logical_keys_each_with_a_name() {
+        let file = |name: &str| {
+            format!(
+                "[[group]]\nname = \"g\"\nkeys = [\"TRIG 1\", \"TRIG 2\", \"TRIG 3\"]\n\
+                 [[combo]]\nhold = [\"NO\", \"group:g\"]\npress = \"YES\"\naction = \"a\"\ncontext = \"global\"\n{name}\
+                 [[combo]]\nhold = [\"NO\"]\npress = \"PLAY\"\ncount = 2\naction = \"double\"\ncontext = \"global\"\n\
+                 [[combo]]\nhold = [\"NO\"]\npress = \"STOP\"\naction = \"in a view\"\ncontext = \"page:FX\"\n\
+                 [[combo]]\nhold = [\"NO\"]\npress = \"turn:ENCODER A\"\naction = \"turn\"\ncontext = \"global\"\n"
+            )
+        };
+        let chords = |text: &str| {
+            StockKeys::from_texts(&[("da", 1, text)])
+                .unwrap()
+                .global_chords("da")
+        };
+        let key = |label: &str| logical_key(label).unwrap();
+        let yes = KeyRange::single(key("YES"));
+        let got: Vec<(KeyRange, KeyRange)> = chords(&file("name = \"DOES A\"\n"))
+            .unwrap()
+            .iter()
+            .map(|c| (c.hold, c.press))
+            .collect();
+        // NO alone and the three track keys as one range
+        assert_eq!(
+            got,
+            [
+                (KeyRange::single(key("NO")), yes),
+                (KeyRange::new(key("TRIG1"), 3), yes)
+            ]
+        );
+        let e = chords(&file("")).unwrap_err();
+        assert!(e.0.contains("needs a `name`"), "{}", e.0);
+    }
+
+    #[test]
+    fn a_combination_of_more_held_keys_does_not_name_a_pair_again_and_two_of_as_many_are_refused() {
+        let combo = |hold: &str, press: &str, name: &str| {
+            format!("[[combo]]\nhold = [{hold}]\npress = \"{press}\"\naction = \"a\"\ncontext = \"global\"\nname = \"{name}\"\n")
+        };
+        let chords = |text: &str| {
+            StockKeys::from_texts(&[("da", 1, text)])
+                .unwrap()
+                .global_chords("da")
+        };
+        let three = combo("\"FUNC\", \"PTN\"", "YES", "THREE KEYS");
+        let got = chords(&(three + &combo("\"FUNC\"", "YES", "TWO KEYS"))).unwrap();
+        let names: Vec<(u8, &str)> = got.iter().map(|c| (c.hold.first(), c.name.as_str())).collect();
+        assert_eq!(
+            names,
+            [
+                (logical_key("FUNC").unwrap(), "TWO KEYS"),
+                (logical_key("PTN").unwrap(), "THREE KEYS")
+            ]
+        );
+        let both = combo("\"FUNC\"", "YES", "ONE") + &combo("\"FUNC\"", "YES", "OTHER");
+        assert!(chords(&both).unwrap_err().0.contains("share keys"));
     }
 }

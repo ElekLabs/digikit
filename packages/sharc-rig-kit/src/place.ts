@@ -68,8 +68,16 @@ export interface Init {
   bss: boolean;
 }
 
-export function linkedSha256({ linked, inits }: Pick<FxBuilt, 'linked' | 'inits'>): string {
+/** The hash of what a test runs and addresses: the code and data bytes, and where each code and data symbol lands. */
+export function linkedSha256({
+  linked,
+  inits,
+  symbols,
+  data,
+}: Pick<FxBuilt, 'linked' | 'inits' | 'symbols' | 'data'>): string {
   const hash = createHash('sha256');
+  for (const [kind, map] of Object.entries({ symbols, data }))
+    for (const name of Object.keys(map).toSorted()) hash.update(`${kind}:${name}:${map[name]}\n`);
   for (const code of linked) hash.update(`code:${code.baseSw}:${code.codeBoot}\n`);
   for (const init of inits) {
     hash.update(`data:${init.address}:${init.bytes.length}:${init.bss}\n`);

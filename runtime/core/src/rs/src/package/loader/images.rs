@@ -31,6 +31,8 @@ pub trait Images {
         self.alloc(n)
     }
     unsafe fn free(&mut self, addr: DevAddr);
+    /// The size of the arena those blocks come from, as its owner says it.
+    fn arena_bytes(&self) -> u32;
     /// The address of the import `name` (NUL-terminated), 0 when the runtime has none (`import_addr`).
     unsafe fn import_addr(&mut self, name: *const u8) -> u32;
     /// The address of the service-only import `name` (`SVC_IMPORTS`: the `dkc_*` of interface C, `dk_provider_declare_row`, `dkc_panic`), 0 when there is none. The loader
@@ -113,6 +115,10 @@ impl Images for RealImages {
             })
         }
     }
+    fn arena_bytes(&self) -> u32 {
+        crate::package::resident::arena::size()
+    }
+
     unsafe fn free(&mut self, addr: DevAddr) {
         crate::package::resident::arena::free(addr);
     }

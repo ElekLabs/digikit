@@ -312,7 +312,7 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
-The author `core` is reserved for them. The author `test` is reserved for fixtures. Use your own author, or `digikit` for the project's modules.
+The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module names `dk` and `fx` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
 
 ## 2. Set up
 
@@ -422,7 +422,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | `AUTHOR/NAME`. |
+| `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
 | `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
@@ -702,6 +702,18 @@ Draw order, clipping and explicit opaque rectangles are the contract. Firmware c
 A tool has no `[[machine]]` or `[[fx]]`, no DSP and no declaration. It has `[module]`, `[targets]` and one `[[object]]` with `place =
 "cf.expansion"` and a C source. Its entry point is `dk_module` with `init`, `fini`, `tick` and `menu` (section 7.3). The template is
 `sdk/templates/tool`.
+
+A module with a page of its own declares one row of the DIGIKIT menu (`<dk/platform/menu_row.h>`):
+
+```c
+static void open_page(void *arg);
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def), .open = open_page};
+```
+
+The row is there while the module is loaded. Its text is the `[module] name`, and the menu lists the rows of the modules by name under its own rows. `open(arg)` runs in the UI
+task as the module; it usually opens a view (`dk_ui_view_open`). `patchkit pack` refuses a row with no `open`, a module row with a `text`, and a module with a row and no name. A
+service file is the one file that gives `text` (1 to 19 printable characters), as it has no name in its header. `dk_ui_settings_row` is replaced by this row.
 
 ### 5.7 Persistence and limits
 
@@ -1063,7 +1075,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float. An image without the effect pages (`core/dynfx` and the page hooks of the fx service) refuses a module with a page (`E_NO_REGISTRY`). The Digitone II image needs `core/dynfx` in its module list (it is in its `device` patch set).
 - Text is printable ASCII. Write titles in mixed case. The firmware font draws a capital Q like an O.
 - Routes: a send effect gets the sum of the tracks' send amounts as its input block. Its wet output times MIX is added to the FX return. The
-  user chooses the route in SETTINGS > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
+  user chooses the route in DIGIKIT > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty
@@ -1305,7 +1317,7 @@ After the tests pass, `module:check` packs the module for each device. It prints
 | --- | --- | --- |
 | Modules at once | 8 | 8 |
 | Module file | 128 KiB | 128 KiB |
-| ColdFire memory, all modules | 512 KiB | 512 KiB |
+| ColdFire memory, all modules | 2 MiB | 2 MiB |
 | DSP area, all modules | 512 KiB | 320 KiB |
 | Machine types and voice rows | 8 | 8 |
 | Parameter rows | 16 | 16 |

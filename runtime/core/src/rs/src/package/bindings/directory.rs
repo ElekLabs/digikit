@@ -151,7 +151,7 @@ impl Directory {
     }
 
     /// Read the live action `target` names from its module's image into `out`: the record the module is loaded in.
-    fn find(&self, target: TargetId, out: &mut Action) -> Option<ModuleOwner> {
+    pub(super) fn find(&self, target: TargetId, out: &mut Action) -> Option<ModuleOwner> {
         let (owner, held) = self.live().find(|(_, h)| h.module() == target.module)?;
         held.action(target.item, out).then_some(owner)
     }

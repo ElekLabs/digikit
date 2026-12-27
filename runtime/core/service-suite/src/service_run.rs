@@ -1,5 +1,6 @@
 //! One run of the suite: a service on one device. It holds what the cases read: the `Fixture` of the old entry, made from the `ServiceFixture` and the row, and the facts of
 //! the manifest. A service's own tests can also make one by hand (`ServiceRun::new`) to run a case over a service the macro does not drive.
+use crate::service_declared::Declared;
 use crate::service_fixture::{Changed, HeldPool, OwnerGuard, ServiceFixture, Wiring};
 use crate::service_hooks::Hooks;
 use crate::service_manifest::device_name;
@@ -27,6 +28,10 @@ pub struct ServiceRun {
     pub held: Vec<HeldPool>,
     /// The answers a full table pool gives besides the registry's own, each with its reason (`ServiceFixture::full_pool_answers`).
     pub full_answers: &'static [(&'static str, i32, &'static str)],
+    /// What the fixture declares of the parameters of module `a` (`ServiceFixture::parameters`).
+    pub parameters: Vec<Declared>,
+    /// `ServiceFixture::absent_track`.
+    pub absent_track: Option<u32>,
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
     not_applicable: RefCell<Vec<String>>,
 }
@@ -47,6 +52,8 @@ impl ServiceRun {
             judged_elsewhere: &[],
             held: Vec::new(),
             full_answers: &[],
+            parameters: Vec::new(),
+            absent_track: None,
             not_applicable: RefCell::new(Vec::new()),
         }
     }
@@ -123,6 +130,8 @@ impl ServiceRun {
         run.judged_elsewhere = F::pools_judged_elsewhere();
         run.full_answers = F::full_pool_answers();
         run.held = F::pools_held_by_the_service();
+        run.parameters = F::parameters();
+        run.absent_track = F::absent_track();
         if let Some(why) = nothing {
             run.not_applicable(
                 "a module that differs from A",

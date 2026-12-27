@@ -55,12 +55,12 @@
     "test-dsp": {
       "executor": "nx:run-commands",
       "cache": true,
-      "dependsOn": ["patchkit:cli", "sharc-rig:build"],
+      "dependsOn": ["patchkit:cli", "sharc-rig:build", "@digi/sharc-rig-kit:device-facts"],
       "inputs": [
         "jsToolchain",
-        "{projectRoot}/**/*",
-        "!{projectRoot}/**/*.md",
-        "!{projectRoot}/project.json",
+        "{projectRoot}/dsp/**/*",
+        "!{projectRoot}/dsp/**/*.md",
+        "{projectRoot}/tests/dsp/**/*",
         "dspTestTooling",
         "{workspaceRoot}/packages/sharc-rig-kit/package.json",
         "{workspaceRoot}/vitest.host.config.ts",
@@ -72,6 +72,7 @@
       "outputs": [],
       "options": {
         "forwardAllArgs": false,
+        "env": { "DIGI_DEVICE_FACTS": "dist/device-facts/rig.json" },
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-rig sdk/tests/dsp/",
         "cwd": "."
       }

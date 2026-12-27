@@ -3,7 +3,8 @@
 
 use crate::error::*;
 use crate::image_reader::ImageReader;
-use crate::sdkgen::{KEY_GROUP_BASE, key_group_order, key_order};
+use crate::sdkgen::key_order;
+use dkrt_sdk::binding_keys::{KeyFault, check};
 use dkrt_sdk::shortcuts::binding_source;
 
 /// Bytes of the version 1 entry on the ColdFire (`sizeof(dk_binding_def)`) and the offset of each field.
@@ -86,24 +87,16 @@ fn number(r: &ImageReader, at: u32, who: &str, max: u16, what: &str) -> Result<u
     Ok(n)
 }
 
-/// A hold of 0 is no hold; a hold that is set is a logical key. The press is a logical key or a key group, and not the hold.
+/// The keys are keys of the SDK (`dkrt_sdk::binding_keys`): the loader and the device's saved keys use the same rule.
 fn check_key(who: &str, hold: u16, press: u16) -> Result<()> {
-    let keys = key_order().len() as u32;
-    let groups = key_group_order().len() as u32;
-    let is_key = |v: u16| (1..=keys).contains(&u32::from(v));
-    let is_group = |v: u16| (KEY_GROUP_BASE + 1..=KEY_GROUP_BASE + groups).contains(&u32::from(v));
-    if hold != 0 && !is_key(hold) {
-        return Err(err!(
-            "{who}: hold {hold} is not a logical key (DK_KEY_*, 1 to {keys}) or 0"
-        ));
-    }
-    if !is_key(press) && !is_group(press) {
-        return Err(err!(
-            "{who}: press {press} is neither a logical key nor a key group (DK_KEYGROUP_*)"
-        ));
-    }
-    if hold == press {
-        return Err(err!("{who}: the hold key is also the press key"));
-    }
-    Ok(())
+    let keys = key_order().len();
+    check(hold, press).map_err(|fault| match fault {
+        KeyFault::Hold => {
+            err!("{who}: hold {hold} is not a logical key (DK_KEY_*, 1 to {keys}) or 0")
+        }
+        KeyFault::Press => {
+            err!("{who}: press {press} is neither a logical key nor a key group (DK_KEYGROUP_*)")
+        }
+        KeyFault::Same => err!("{who}: the hold key is also the press key"),
+    })
 }

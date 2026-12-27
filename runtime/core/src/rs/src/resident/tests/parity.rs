@@ -193,8 +193,8 @@ fn the_store_settings_and_selection_groups_give_what_the_owners_give() {
         let settings = crate::package::settings::settings();
         assert_eq!(
             dkrt_abi::settings_refusal::Refusal::status_of(settings.get(
-                dkrt_abi::settings_owner::Owner::service(b""),
-                b"no.such.key",
+                dkrt_abi::settings_owner::Owner::service(b"no"),
+                b"such.key",
                 &mut out
             )),
             crate::settings::get(b"no.such.key", &mut out)

@@ -8,9 +8,10 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
+use crate::module_menu_row::{MenuRowDecl, RowFile};
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::packed_declaration::PackedDeclaration;
-use crate::registration_floor::{RegistrationFloor, declaration_needs};
+use crate::registration_floor::{RegistrationFloor, declaration_needs, needs_large_arena};
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -788,6 +789,18 @@ pub fn pack_data_only_max(
     )
 }
 
+/// Why `dkheader::valid_module_name` refuses `name`, and what to choose instead.
+fn bad_name(name: &str) -> String {
+    if dkheader::reserved_module_name(name.as_bytes()) {
+        format!(
+            "bad module name {name:?}: {}",
+            dkheader::RESERVED_MODULE_ADVICE
+        )
+    } else {
+        format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
+    }
+}
+
 fn pack_inner(
     obj: Option<&Dko>,
     data_only: bool,
@@ -828,10 +841,7 @@ fn pack_inner(
         ));
     }
     if !dkheader::valid_module_name(o.name.as_bytes()) {
-        return Err(err!(
-            "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /",
-            o.name
-        ));
+        return Err(err!("{}", bad_name(&o.name)));
     }
     let defined: BTreeSet<&str> = obj
         .symbols
@@ -955,6 +965,27 @@ fn pack_inner(
             "a service file declares no actions or key bindings: only a content module does"
         ));
     }
+    // the row in the DIGIKIT menu, of a content module or a service file
+    let menu_row = if data_only {
+        None
+    } else {
+        let is_code = |at: u32| {
+            obj.sections.iter().any(|s| {
+                s.kind == "text"
+                    && linked
+                        .places
+                        .get(&s.name)
+                        .is_some_and(|&p| (p..p + u64::from(s.size)).contains(&u64::from(at)))
+            })
+        };
+        let file = match o.service {
+            Some(_) => RowFile::Service,
+            None => RowFile::Module {
+                named: o.display_name.is_some(),
+            },
+        };
+        MenuRowDecl::extract(&image, &relocs, &sym, &is_code, file)?
+    };
     // the ABI fingerprint of a service built with `dkrt-svc-rt`: the value of the data symbol `dk_svc_abi` (a big-endian word in the image)
     let svc_abi = match sym("dk_svc_abi")? {
         None => 0,
@@ -1132,6 +1163,14 @@ fn pack_inner(
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),
     );
+    if let Some((a, b)) = menu_row.map(|row| row.export()) {
+        if exports.iter().any(|p| p.a == a) {
+            return Err(err!(
+                "the service lists dk_module_menu_row in its exports: remove it, the packer exports the row itself"
+            ));
+        }
+        exports.push(dkheader::Pair { a, b });
+    }
     exports.sort_by_key(|p| p.a);
     let callback_order = o.service.as_ref().and_then(|s| {
         s.callback_order.map(|b| dkheader::Pair {
@@ -1139,85 +1178,100 @@ fn pack_inner(
             b,
         })
     });
-    let registration_floor = RegistrationFloor {
-        declaration_tables: !declaration.is_empty(),
-        query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
-        registers_service: !local.owners.is_empty()
-            || callback_order.is_some()
-            || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
-        processor_part: obj
-            .sections
-            .iter()
-            .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
-        command_part: obj
-            .sections
-            .iter()
-            .any(|s| s.name.contains("DK_SVC_COMMAND")),
-        module_exports: o.service.is_none() && !exports.is_empty(),
-        module_identity: o.identity.is_some(),
-        module_bindings: !shortcuts.bindings().is_empty(),
+    let write = |large_arena: bool| -> Result<Vec<u8>> {
+        let registration_floor = RegistrationFloor {
+            declaration_tables: !declaration.is_empty(),
+            query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
+            registers_service: !local.owners.is_empty()
+                || callback_order.is_some()
+                || exports.iter().any(|e| e.b & dkheader::EXPORT_BOUND != 0),
+            processor_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_PROCESSOR")),
+            command_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_COMMAND")),
+            parameters_part: obj
+                .sections
+                .iter()
+                .any(|s| s.name.contains("DK_SVC_PARAMETERS")),
+            module_exports: o.service.is_none() && !exports.is_empty(),
+            module_identity: o.identity.is_some(),
+            module_bindings: !shortcuts.bindings().is_empty(),
+            large_arena,
+            menu_row: menu_row.is_some(),
+        }
+        .runtime();
+        let floors: Vec<(&str, u32)> = declaration_needs(
+            declaration.declares_machines(),
+            declaration.declares_effects(),
+        )
+        .chain([("runtime", registration_floor)])
+        .collect();
+        let table = table_with_needs(
+            reg,
+            &imports,
+            &provides,
+            &exports,
+            &svc_hooks,
+            &svc_slots,
+            &svc_kinds,
+            callback_order,
+            &local,
+            &floors,
+            &o.payloads,
+            o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
+            o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
+            o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
+            &shortcuts,
+            declared.claims,
+            o.identity,
+            o.display_name,
+        )?;
+        // the boot planner captures the table of every package up to that size: a module with a larger table would not load
+        if table.len() > dkheader::table::BOOT_TABLE_MAX {
+            return Err(err!(
+                "the header table is {} bytes, over the boot planner's {}-byte limit: declare fewer exports, needs or claims",
+                table.len(),
+                dkheader::table::BOOT_TABLE_MAX
+            ));
+        }
+        emit(&EmitParts {
+            name: &o.name,
+            version: o.version,
+            role: if o.service.is_some() {
+                ROLE_SERVICE
+            } else {
+                ROLE_MODULE
+            },
+            // the runtime version the module needs, and the trace flag
+            runtime_word: runtime_need(
+                needed_runtime(imports.iter().copied())
+                    .max(registration_floor)
+                    .max(declared.runtime_floor),
+            ) | if o.trace { FLAG_TRACE } else { 0 },
+            svc_abi,
+            image: &image,
+            bss: linked.bss_size as u32,
+            align,
+            imports: &imports,
+            relocs: &relocs,
+            entries: [init, fini, tick, menu],
+            table: &table,
+            dsp,
+            payloads: &o.payloads,
+            max_file,
+        })
+    };
+    // what a load takes of the arena is read from the file itself, as the runtime's fit reads it; the floor adds bytes to the header table only, none to the arena
+    let file = write(false)?;
+    if needs_large_arena(needs(&file)?.arena_total()) {
+        write(true)
+    } else {
+        Ok(file)
     }
-    .runtime();
-    let floors: Vec<(&str, u32)> = declaration_needs(
-        declaration.declares_machines(),
-        declaration.declares_effects(),
-    )
-    .chain([("runtime", registration_floor)])
-    .collect();
-    let table = table_with_needs(
-        reg,
-        &imports,
-        &provides,
-        &exports,
-        &svc_hooks,
-        &svc_slots,
-        &svc_kinds,
-        callback_order,
-        &local,
-        &floors,
-        &o.payloads,
-        o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
-        o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
-        o.service.as_ref().map_or(&[][..], |s| &s.uses[..]),
-        &shortcuts,
-        declared.claims,
-        o.identity,
-        o.display_name,
-    )?;
-    // the boot planner captures the table of every package up to that size: a module with a larger table would not load
-    if table.len() > dkheader::table::BOOT_TABLE_MAX {
-        return Err(err!(
-            "the header table is {} bytes, over the boot planner's {}-byte limit: declare fewer exports, needs or claims",
-            table.len(),
-            dkheader::table::BOOT_TABLE_MAX
-        ));
-    }
-    emit(&EmitParts {
-        name: &o.name,
-        version: o.version,
-        role: if o.service.is_some() {
-            ROLE_SERVICE
-        } else {
-            ROLE_MODULE
-        },
-        // the runtime version the module needs, and the trace flag
-        runtime_word: runtime_need(
-            needed_runtime(imports.iter().copied())
-                .max(registration_floor)
-                .max(declared.runtime_floor),
-        ) | if o.trace { FLAG_TRACE } else { 0 },
-        svc_abi,
-        image: &image,
-        bss: linked.bss_size as u32,
-        align,
-        imports: &imports,
-        relocs: &relocs,
-        entries: [init, fini, tick, menu],
-        table: &table,
-        dsp,
-        payloads: &o.payloads,
-        max_file,
-    })
 }
 
 /// What [`emit`] lays out as a file.
@@ -1408,7 +1462,7 @@ impl Dkm {
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
         if !dkheader::valid_module_name(name.as_bytes()) {
-            return Err(err!("bad module name {name:?}"));
+            return Err(err!("{}", bad_name(&name)));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
         let image = rng(get(f, H_IMAGE_OFF) as usize, image_size)?.to_vec();
@@ -2110,7 +2164,7 @@ pub(crate) mod tests {
         assert_eq!(&f[H_SVC_ABI..H_SVC_ABI + 4], &[0u8; 4]);
         // no import is linked: the file needs no runtime version, any runtime of the same format loads it
         assert_eq!(get(&f, H_RUNTIME), 0);
-        let f = pack_keys(Some(&object()), &[], &[0u8; 16], &opts()).unwrap();
+        let f = pack_keys(Some(&object()), &[], &dsp_section(100, 0), &opts()).unwrap();
         assert_eq!(&f[H_ROLE..H_ROLE + 8], &[0u8; 8]);
         let traced = Options {
             trace: true,
@@ -2142,7 +2196,7 @@ pub(crate) mod tests {
     }
 
     /// A DSP section of an 8-byte image with BSS bytes of bss and one version 3 voice with `voices` states of 20 bytes (0: version 2).
-    fn dsp_section(bss: u32, voices: u32) -> Vec<u8> {
+    pub(crate) fn dsp_section(bss: u32, voices: u32) -> Vec<u8> {
         crate::dkmdsp::DspSection {
             sample_tracks: None,
             device: 1,
@@ -2164,6 +2218,26 @@ pub(crate) mod tests {
             fxs: vec![],
         }
         .encode()
+    }
+
+    /// The floor of a large file is judged on what a load takes of the arena (`Needs::arena_total`), not on image and bss: a module's block holds its record too.
+    #[test]
+    fn a_module_whose_block_fits_no_small_arena_declares_the_large_arena_floor() {
+        let packed = |bss: u32| {
+            let mut o = object();
+            o.sections[2].size = bss;
+            o.stamp_isa();
+            let f = pack(&o, &opts()).unwrap();
+            (needs(&f).unwrap(), Dkm::parse(&f).unwrap())
+        };
+        let large = crate::sdkgen::large_arena_runtime();
+        let image = packed(12).1.image.len() as u32;
+        // image and bss fill the 512 KiB arena but for one row: the record behind them does not fit
+        let (n, d) = packed(524_256 - 32 - image);
+        assert!(dkheader::arena_block(image + d.bss).unwrap() <= 524_256);
+        assert!(n.arena_total() > 524_256);
+        assert_eq!(d.runtime_min, large);
+        assert!(packed(500_000).1.runtime_min < large);
     }
 
     #[test]
@@ -2767,6 +2841,7 @@ pub(crate) mod tests {
         };
         assert!(with(&|g| put(g, 4, 2)).contains("format 2 is not supported"));
         assert!(with(&|g| g[H_NAME] = b' ').contains("bad module name"));
+        assert!(with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name"));
         assert!(with(&|g| put(g, H_ROLE, 3)).contains("role 3 is not supported"));
         // the first relocation: past the image, an unknown kind, an import that is not in the import table
         let at = get(&f, H_RELOC_OFF) as usize;

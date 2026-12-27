@@ -44,6 +44,10 @@ export const TARGET_LEVELS = {
     level: 'integration',
     note: 'type-checks the TypeScript patchkit generates from a module Workbench declaration (needs the patchkit build)',
   },
+  'rust-tests-compile': {
+    level: 'test',
+    note: 'cargo test --no-run of the runtime unit tests (core/runtime): no pack, no firmware; running them is rust-tests',
+  },
   'test-assembly': { level: 'integration', note: 'host assembly tests of the runtime (cargo nextest, assembly_tests)' },
   'test-host-integration': {
     level: 'integration',
@@ -170,8 +174,8 @@ export const PROJECT_TARGET_LEVELS = {
 export const TEST_LIKE = /test|stock|smoke|pins|^card$|fast-roots|dt2-tone|^fx|conform|tier-|^device$/;
 
 /**
- * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached` (core/runtime sets it in project.json):
- * their `rust-tests` read no firmware, generated core, out/ or dist/ data. The other crates' `rust-tests` are `integration`.
+ * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached`: their `rust-tests` read no firmware,
+ * generated core, out/ or dist/ data. The other crates' `rust-tests` are `integration`, core/runtime's too: they load built packs.
  */
 export const levelOfRust = (tags = [], target = 'rust-tests') => {
   if (target === 'rust-tests-integration') return { level: 'integration' };

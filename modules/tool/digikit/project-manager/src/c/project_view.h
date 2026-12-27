@@ -6,7 +6,7 @@
 /* Keeps the UI handle (it must outlive the module). */
 void project_view_init(dk_ui *ui);
 
-/* Opens the screen (the SETTINGS row's `open`). */
+/* Opens the screen (the menu row's `open`). */
 void project_view_open(void *arg);
 
 #endif

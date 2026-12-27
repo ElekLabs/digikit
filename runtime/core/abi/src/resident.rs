@@ -16,6 +16,8 @@
 //! - Appending an entry at the end of a group, or a group at the end of the table: `RESIDENT_MINOR` + 1. An older package keeps working; a newer package on an older
 //!   core is refused (`Refusal::Minor`, or `GroupSize`).
 //! - Removing, reordering or changing an entry (its type or meaning), or changing the layout of a shared view (below): `RESIDENT_MAJOR` + 1.
+//! - Changing a resident value that a released package holds as its own compiled copy: `RESIDENT_MAJOR` + 1. Major 5: the arena grew to 2 MiB, and a package of major 4
+//!   checks its records against 512 KiB. A package asks for such a value through the table (`ArenaFns::size`) and keeps no copy.
 //!
 //! # Shared views
 //!
@@ -45,6 +47,7 @@ mod imports;
 mod intro;
 mod io;
 mod links;
+mod parameters;
 mod platform;
 mod refusal;
 mod sdk_files;
@@ -73,6 +76,7 @@ pub use imports::ImportRows;
 pub use intro::IntroFns;
 pub use io::IoFns;
 pub use links::LinkRows;
+pub use parameters::ParameterFns;
 pub use platform::PlatformFns;
 pub use refusal::{Reason, Refusal};
 pub use sdk_files::SdkFilesFns;

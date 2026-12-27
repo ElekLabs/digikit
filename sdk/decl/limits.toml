@@ -61,6 +61,11 @@ record_bytes = 212  # `size_of::<ModuleRecord>()` of the runtime's package/recor
 record_ui_bytes = 2074  # `size_of::<Enrollment>()` of the runtime's package/module_ui/enrollment.rs on the ColdFire: the Workbench settings part behind the record, reserved only for a module that imports `dk_workbench_register` (checked at compile time)
 record_align = 2    # the ColdFire alignment of both: where the record and the part start behind the image and bss
 module_display_name_bytes = 20  # bytes of the `NAME` entry (tag 22): the module's `[module] name`, 1 to 19 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
+# The ids no module has, because a module stores `<id>/<key>` beside the device settings of digikit itself (`dkheader::valid_module_name` at pack and load, `module:new` for the author):
+reserved_module_authors = ["fx"]  # `fx/route/<id>` and `fx/send/<id>` are the FX routing's
+reserved_module_names = ["dk", "fx"]  # `dk/fault` is the fault record of the runtime; a module `fx` would file `fx/<key>` among the FX routing's
+# What pack, load and `module:new` say about a reserved name or author.
+reserved_module_advice = "digikit keeps its own settings under this name: choose an id AUTHOR/NAME with your own name or handle as the author"
 module_author_bytes = 16  # bytes of the author field of the `IDENTITY` entry (tag 21): 1 to 15 printable ASCII characters and the NUL; the DIGIKIT menu's scan entry holds the same
 
 [limits.module_shortcuts]  # the module's const tables of actions and default bindings (sdk/include/dk/platform/actions.h and bindings.h; docs/plans/shortcuts.md 8.8, 8.8a, 8.8b)
@@ -94,6 +99,13 @@ binding_source_key = 1    # a binding whose source is a key chord: DK_SOURCE_KEY
 binding_source_cc = 2     # a MIDI control change: DK_SOURCE_CC
 binding_source_nrpn = 3   # a MIDI NRPN number: DK_SOURCE_NRPN
 binding_source_note = 4   # a MIDI note: DK_SOURCE_NOTE
+
+[limits.module_menu_row]  # the module's constant `dk_module_menu_row` (sdk/include/dk/platform/menu_row.h; docs/plans/shortcuts.md 9.7): its row in the DIGIKIT menu.
+                          # Generated into the SDK crate (`dkrt_sdk::menu_row`) and <dk/shared/limits.h>, and read by `patchkit pack` and the runtime. ColdFire sizes.
+menu_row_def_bytes = 16  # `sizeof(dk_menu_row_def)`: the least `size` a reader takes; a later version appends fields
+menu_row_def_open = 4    # `offsetof(dk_menu_row_def, open)`
+menu_row_def_arg = 8     # `offsetof(dk_menu_row_def, arg)`
+menu_row_def_text = 12   # `offsetof(dk_menu_row_def, text)`
 
 
 # The `IDENTITY` entry's two enums (tag 21), and the one dictionary of their words. `type` is what a module contributes, `category` the group the DIGIKIT menu lists it under. `name` is the string of

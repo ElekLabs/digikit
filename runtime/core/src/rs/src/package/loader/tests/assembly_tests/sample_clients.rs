@@ -118,6 +118,38 @@ fn a_sample_machine_that_does_not_fit_is_refused_by_the_pool_and_leaves_nothing(
 }
 
 #[test]
+fn a_loaded_sample_machine_holds_one_client_of_the_pool() {
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let _g = clean();
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(dev, &image, &[&TRACK_SELECT, &SAMPLE_TABLE], &SERVICES);
+            let mut rows_words = image.words("rows_info");
+            rows_words.resize(128, 0);
+            let _rows = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
+            l.m.real_rows = true;
+            let _dsp = dsp_env(dev, &l, &plan);
+            let rec = boot_record(&[TRACK_SELECT.leaf, SAMPLE_TABLE.leaf]);
+            let mut rt = Box::new(Runtime::new(&mut l as *mut _));
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            assert_eq!(
+                crate::boot::rows().results[1],
+                LOADING,
+                "{}: the sample machine loads",
+                dev.name
+            );
+            let used = pools(&mut rt)
+                .iter()
+                .find(|r| r.pool().name() == name_hash("clients"))
+                .expect("the samples service declares its pool")
+                .used();
+            assert_eq!(used, 1, "{}", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+#[test]
 fn a_module_that_only_opens_a_pool_fits_with_every_client_taken() {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {

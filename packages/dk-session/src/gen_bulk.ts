@@ -57,6 +57,7 @@ export const BULK_STATUS = {
   E_MODULE_UI_TOO_BIG: -91,
   E_SET_SCOPE: -97,
   E_SET_NO_PROJECT: -98,
+  E_SET_PARTIAL: -100,
   L_E_NOT_FOUND: -1,
   L_E_BAD_STORE: -2,
   L_E_READ: -3,
@@ -122,5 +123,5 @@ export const BULK_STATUS = {
   L_E_CLAIMED: -94,
   L_E_PEER_NOT_READY: -95,
   L_E_NO_EXECUTOR: -96,
-  L_E_DECL_TWICE: -99,
+  L_E_HELD: -99,
 } as const;

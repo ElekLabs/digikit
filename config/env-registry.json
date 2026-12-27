@@ -21,6 +21,10 @@
    "owner": "typescript:packages/test-support",
    "purpose": "Set to 1: the daemon records which ColdFire instructions of the loaded code run, from boot, and each device test case writes its window as a dk.profile/1 (docs/TESTING.md Coverage); unset: off"
   },
+  "DIGI_DEVICE_FACTS": {
+   "owner": "ts:packages/sharc-rig-kit",
+   "purpose": "File of the device facts that the rig kit takes in place of devices/*.toml (the cached rig targets set it)"
+  },
   "DIGI_GATE_COVERAGE": {
    "owner": "ts:tools/nx",
    "purpose": "Set to 1 by the full gate: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"

@@ -271,6 +271,8 @@ fn main() {
         .include(&dir)
         // the components say what they cut out of a text, and the runner counts it (<dk/ui/layout/text_fit.h>)
         .define("DK_TEXT_CUT_COUNTED", None)
+        // the Rust focus of a 64-bit host is larger than the device's (focus.h): a story that keeps a dk_focus of its own, as a module does, needs the room
+        .define("DK_FOCUS_WORDS", "256")
         .warnings(true)
         .warnings_into_errors(true)
         // the hook of `drawn_screens`
