@@ -4357,7 +4357,7 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             );
             put(&mut f, item as u32 + 8, 0);
             swap_module(&mut l, 0, SINE.leaf, f);
-            // the image lists the first words of the table; the machines service reads the profile words after them, which are zero here instead of what follows the vector in memory
+            // the table as the image holds it, and zeros for a read past the end of its object instead of what follows the vector in memory
             let mut rows_words = image.words("rows_info");
             rows_words.resize(128, 0);
             let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
