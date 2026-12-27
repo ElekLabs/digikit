@@ -3,8 +3,8 @@
  *
  * These calls show the user's shortcuts: the actions of the loaded modules, the keys of each one, and the capture of new keys.
  *
- * Use them in a module that changes shortcuts. The calls are `dk_shortcuts_list`, `dk_shortcuts_revision`, `dk_shortcuts_capture`, `dk_shortcuts_capture_result` and
- * `dk_shortcuts_capture_cancel` (<dk/shortcuts/gen/imports.h>). They run in the UI task. To save new keys, use `dk_bindings_rebind` (<dk/platform/bindings.h>).
+ * Use them in a module that changes shortcuts. The calls are `dk_shortcuts_list`, `dk_shortcuts_revision`, `dk_shortcuts_capture`, `dk_shortcuts_capture_result`,
+ * `dk_shortcuts_capture_cancel` and `dk_shortcuts_check` (<dk/shortcuts/gen/imports.h>). They run in the UI task. To save new keys, use `dk_bindings_rebind` (<dk/platform/bindings.h>).
  *
  *   dk_shortcut_entry e[DK_MAX_SHORTCUT_ACTIONS];
  *   e[0].size = sizeof e[0];                                   // set it before each call
@@ -92,5 +92,22 @@ typedef struct dk_shortcut_capture {
 _Static_assert(sizeof(dk_shortcut_capture) == 32, "dk_shortcut_capture layout");
 _Static_assert(offsetof(dk_shortcut_capture, hold) == 8, "dk_shortcut_capture.hold");
 _Static_assert(offsetof(dk_shortcut_capture, stock_name) == 16, "dk_shortcut_capture.stock_name");
+
+/** What keys are for an action, from `dk_shortcuts_check`. */
+typedef struct dk_shortcut_check {
+    uint32_t size; /**< `sizeof(dk_shortcut_check)`. Set it before the call */
+    uint8_t
+        flags; /**< DK_SHORTCUT_CAPTURE_INACTIVE, DK_SHORTCUT_CAPTURE_CLASH and DK_SHORTCUT_CAPTURE_STOCK bits */
+    uint8_t
+        press_count; /**< the number of keys that `press` stands for: 1, or more for a key group */
+    uint16_t press;  /**< the first of these keys, a `DK_KEY_*` value */
+    uint32_t clash_module; /**< `module` of the action that has the keys, or 0 */
+    uint32_t clash_action; /**< `action` of that action, or 0 */
+    uint8_t source[4];     /**< the keys in the form that `dk_bindings_rebind` takes */
+    char stock_name
+        [16]; /**< what the device does with these keys, ended by NUL; empty when it does nothing */
+} dk_shortcut_check;
+_Static_assert(sizeof(dk_shortcut_check) == 36, "dk_shortcut_check layout");
+_Static_assert(offsetof(dk_shortcut_check, source) == 16, "dk_shortcut_check.source");
 
 #endif

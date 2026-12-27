@@ -70,4 +70,22 @@ int32_t dk_shortcuts_capture_result(void *out);
  */
 void dk_shortcuts_capture_cancel(void);
 
+/**
+ * Tells what a capture would find out about keys, for keys that you give. It does not start a
+ * capture and it changes nothing.
+ *
+ * @param module `module` of a `dk_shortcut_entry`, or 0 with `action` 0 to ask about the keys
+ * without an action
+ * @param action `action` of the same entry
+ * @param hold a `DK_KEY_*` value
+ * @param press a `DK_KEY_*` value or a `DK_KEYGROUP_*` value
+ * @param out receives a `dk_shortcut_check` (\<dk/platform/shortcuts.h\>). Set its `size`
+ * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTRACT: `size` is wrong, or
+ * `hold` and `press` are not a hold key and a press key or key group. DK_E_NOT_FOUND: no loaded
+ * module has this action. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy.
+ * @since shortcuts 0.13.3
+ * @note Context: ui.
+ */
+int32_t dk_shortcuts_check(uint32_t module, uint32_t action, uint32_t hold, uint32_t press, void *out);
+
 #endif /* DK_GEN_IMPORTS_SHORTCUTS_H */

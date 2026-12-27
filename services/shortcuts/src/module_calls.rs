@@ -2,15 +2,19 @@
 //! (`dks/src/glue`) turns a C pointer into the arguments here. All run in the UI task: another task is refused (`E_CONTEXT`) and nothing changes.
 mod capture;
 mod capture_result;
+mod check_result;
 mod entry;
+mod key_verdict;
 mod list;
 mod listing;
 
-pub use capture_result::{CaptureResult, CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK};
+pub use capture_result::CaptureResult;
+pub use check_result::CheckResult;
 pub use entry::{
     Entry, MARK_CHANGED, MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM, MARK_PAGE_ONLY, MARK_STOCK,
     MODULE_BYTES,
 };
+pub use key_verdict::{CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK};
 
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;

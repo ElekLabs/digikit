@@ -44,7 +44,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 266] = [
+pub const IMPORT_NAMES: [&str; 267] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -311,6 +311,7 @@ pub const IMPORT_NAMES: [&str; 266] = [
     "dk_shortcuts_capture_cancel",
     "dk_focus_list_shown",
     "dk_focus_list_top",
+    "dk_shortcuts_check",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -475,7 +476,7 @@ pub const BUILTIN_NAMES: [&str; 157] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 61] = [
+pub const PROVIDED: [(&str, &str); 62] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -537,4 +538,5 @@ pub const PROVIDED: [(&str, &str); 61] = [
     ("shortcuts", "dk_shortcuts_capture"),
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
+    ("shortcuts", "dk_shortcuts_check"),
 ];
