@@ -1,5 +1,5 @@
-//! [`Build::declare`]: the collection of a module that declares its effects in tables, filled from the entries the core gives (`CoreApi::declared_*`) as the builder calls
-//! fill it: for each entry, the effect, its page and its knobs. The system package read and checked the tables: no module memory is read.
+//! [`Build::declare`]: the collection of a module's effects, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`): for each entry, the
+//! effect and the knobs of its page. The system package read and checked the tables: no module memory is read.
 //!
 //! The order of the parameter table is the order of the effect's words, and a saved project keeps a value by that place (`knobs/part_bytes`). A declaration has no page of
 //! its own for an effect: the page takes the effect's label, and its tab the short label.
@@ -26,8 +26,8 @@ fn given(status: i32) -> Result<(), Status> {
 
 impl Build {
     /// Fill the collection from the effects the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of effects keeps
-    /// its collection; one that has the table and builder calls of the effects is `E_DECL_TWICE`, one whose table and keys table differ in length is `E_DECL_ID`, and more
-    /// knobs than a page holds is `E_DECL_FULL`. Safe to repeat: the later passes of a commit find it filled.
+    /// an empty collection; one whose table and keys table differ in length is `E_DECL_ID`, and more knobs than a page holds is `E_DECL_FULL`. Safe to repeat: the later
+    /// passes of a commit find it filled.
     pub fn declare<C: CoreApi>(
         &mut self,
         core: &C,
@@ -37,12 +37,9 @@ impl Build {
         if counts.effects == 0 || self.declared {
             return Ok(());
         }
-        if !self.is_empty() {
-            return Err(E_DECL_TWICE);
-        }
         // the collection has a place for each effect of the header's keys table, in its order
         let n = usize::from(counts.effects);
-        if n != self.fxs.len() || n > self.pages.len() {
+        if n != self.fxs.len() {
             return Err(E_DECL_ID);
         }
         for i in 0..counts.effects {
@@ -64,17 +61,13 @@ impl Build {
             }
         }
         self.declared = true;
-        match self.err {
-            0 => Ok(()),
-            e => Err(e),
-        }
+        Ok(())
     }
 
-    /// Effect `index` of the table and its page.
+    /// Effect `index` of the table.
     fn declare_effect(&mut self, index: usize, effect: &DeclaredEffect) -> Result<(), Status> {
         let mut cfx = CFx {
             index: index as u32,
-            page: index as i32,
             mix: if effect.flags & layout::EFFECT_FLAG_MIX_SET != 0 {
                 effect.mix_def
             } else {
@@ -82,18 +75,11 @@ impl Build {
             },
             ..F0
         };
-        let mut page = CPage {
-            owner: index as u8,
-            ..G0
-        };
         // the texts of an entry are NUL padded; a field of the same size is taken whole
         cfx.name = effect.label;
-        page.name = effect.label;
         cfx.short[..EFFECT_SHORT].copy_from_slice(&effect.short_label);
-        page.short[..EFFECT_SHORT].copy_from_slice(&effect.short_label);
-        // no route declared: the effect runs on the master only, as one that never calls `dk_fx_set_routes`
+        // no route declared: the effect runs on the master only
         if effect.routes != 0 {
-            cfx.routes_set = true;
             cfx.allowed = effect.routes;
             cfx.def = match effect.route_def {
                 0 => ROUTE_MASTER,
@@ -101,9 +87,7 @@ impl Build {
             };
         }
         *self.fxs.get_mut(index).ok_or(E_DECL_ID)? = cfx;
-        *self.pages.get_mut(index).ok_or(E_DECL_ID)? = page;
         self.nf += 1;
-        self.np += 1;
         Ok(())
     }
 
@@ -111,7 +95,7 @@ impl Build {
     fn declare_knob(&mut self, index: usize, parameter: &DeclaredParameter) -> Result<(), Status> {
         let [fmin, fmax, fdef] = parameter.dsp;
         let mut knob = CParam {
-            page: index as u8,
+            fx: index as u8,
             kind: u32::from(parameter.display),
             fmin,
             fmax,

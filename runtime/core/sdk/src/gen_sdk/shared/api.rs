@@ -4,8 +4,6 @@
 
 #[path = "../dsp_link/api.rs"]
 mod dsp_link;
-#[path = "../fx/api.rs"]
-mod fx;
 #[path = "../input/api.rs"]
 mod input;
 #[path = "../machines/api.rs"]
@@ -26,7 +24,6 @@ mod ui;
 mod usb_bulk;
 
 pub use dsp_link::*;
-pub use fx::*;
 pub use input::*;
 pub use machines::*;
 pub use project::*;
@@ -50,7 +47,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 238] = [
+pub const IMPORT_NAMES: [&str; 232] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -118,18 +115,12 @@ pub const IMPORT_NAMES: [&str; 238] = [
     "dk_project_read",
     "dk_machine_param_get",
     "dk_machine_param_set",
-    "dk_fx_add",
     "dk_record_add",
     "dk_service_declare_kind",
     "dk_service_declare_slot",
     "dk_service_declare_hook",
     "dk_service_declare_export",
     "dk_service_declare_resource",
-    "dk_fx_add_page",
-    "dk_fx_param_set_glyph",
-    "dk_fx_page_add_param",
-    "dk_fx_set_routes",
-    "dk_fx_set_mix",
     "dk_sample_pool_open",
     "dk_sample_pool_add",
     "dk_sample_pool_clear",
@@ -443,7 +434,7 @@ pub const BUILTIN_NAMES: [&str; 147] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 43] = [
+pub const PROVIDED: [(&str, &str); 37] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -453,12 +444,6 @@ pub const PROVIDED: [(&str, &str); 43] = [
     ("project", "dk_project_read"),
     ("machines", "dk_machine_param_get"),
     ("machines", "dk_machine_param_set"),
-    ("fx", "dk_fx_add"),
-    ("fx", "dk_fx_add_page"),
-    ("fx", "dk_fx_param_set_glyph"),
-    ("fx", "dk_fx_page_add_param"),
-    ("fx", "dk_fx_set_routes"),
-    ("fx", "dk_fx_set_mix"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),
     ("samples", "dk_sample_pool_clear"),

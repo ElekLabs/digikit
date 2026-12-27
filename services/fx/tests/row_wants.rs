@@ -1,6 +1,8 @@
-//! The rows an effect module's builder calls take (`RowWants`) and the event the commit logs for `module:check`.
+//! The rows the effects of a module take (`RowWants`) and the event the commit logs for `module:check`.
 mod claimed;
+mod declared;
 use claimed::claim_row;
+use declared::Module;
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Records;
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -14,39 +16,33 @@ use std::boxed::Box;
 
 const DK_PERCENT: u32 = 1;
 
-fn c(s: &'static [u8]) -> *const u8 {
-    assert_eq!(s.last(), Some(&0));
-    s.as_ptr()
+/// One effect of `knobs` knobs, with the routes `routes` when given.
+fn module(knobs: usize, routes: Option<(u32, u32)>) -> Module {
+    let mut d = Module::new();
+    let fx = d.effect("Echo", "ECH");
+    if let Some((allowed, def)) = routes {
+        d.routes(fx, allowed, def);
+    }
+    for _ in 0..knobs {
+        d.knob(fx, "Time", "TIME", DK_PERCENT, [0.0, 1.27, 0.5]);
+    }
+    d
 }
 
-/// One effect of `knobs` knobs on a page, with the routes `routes` when given (`dk_fx_set_routes`).
 fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<Builder> {
+    let module = module(knobs, routes);
     let core = FakeCore::new();
-    core.running.set(1);
-    core.source.set(1);
     let mut b = Box::new(Builder::new());
-    let size = CollectionSize::slots();
+    let size = CollectionSize {
+        fxs: 1,
+        params: CollectionSize::slots().params,
+    };
     // SAFETY: the block is leaked, `size.bytes()` long
     unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
-    unsafe {
-        let fx = b.add_fx(&core, 4 as *mut u8, 0, c(b"Echo\0"), c(b"ECH\0"));
-        if let Some((allowed, def)) = routes {
-            b.fx_routes(&core, fx, allowed, def);
-        }
-        let pg = b.fx_add_page(&core, fx, c(b"Echo\0"), c(b"ECH\0"));
-        for _ in 0..knobs {
-            b.page_add_fx_param(
-                &core,
-                pg,
-                c(b"Time\0"),
-                c(b"TIME\0"),
-                DK_PERCENT,
-                0.0,
-                1.27,
-                0.5,
-            );
-        }
-    }
+    core.declared.borrow_mut().insert(1, module.0.clone());
+    b.build_mut()
+        .declare(&core, 1, module.0.counts())
+        .expect("collected");
     b
 }
 
@@ -63,7 +59,7 @@ fn an_effect_takes_a_row_for_each_knob_and_one_for_mix_and_a_send_row_when_it_ma
 fn an_effect_on_the_master_only_takes_no_send_row() {
     let w = RowWants::of(effect(2, Some((ROUTE_MASTER, ROUTE_MASTER))).build());
     assert_eq!((w.param_rows(), w.send_rows()), (3, 0));
-    // without `dk_fx_set_routes` the effect runs on the master only
+    // with no route declared the effect runs on the master only
     let w = RowWants::of(effect(2, None).build());
     assert_eq!((w.param_rows(), w.send_rows()), (3, 0));
 }
@@ -81,35 +77,16 @@ fn the_declare_pass_logs_the_rows_for_module_check() {
     core.set_dynfx(6, 4);
     let mut fx = Fx::new();
     claim_row(&mut fx, &core, 0, 1);
-    unsafe {
-        let mut k = KeysCopy::empty();
-        k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();
-        let bytes = Records::scratch_bytes(&fx, &core, &k);
-        Records::begin(&mut fx, &core, 0, &k, load_scratch(bytes));
-        core.running.set(1);
-        core.source.set(1);
-        let b = fx.builder();
-        let f = b.add_fx(&core, 4 as *mut u8, 0, c(b"Echo\0"), c(b"ECH\0"));
-        b.fx_routes(&core, f, ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND);
-        let p = b.fx_add_page(&core, f, c(b"Echo\0"), c(b"ECH\0"));
-        for _ in 0..2 {
-            b.page_add_fx_param(
-                &core,
-                p,
-                c(b"Time\0"),
-                c(b"TIME\0"),
-                DK_PERCENT,
-                0.0,
-                1.27,
-                0.5,
-            );
-        }
-    }
+    let module = module(2, Some((ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND)));
     let mut k = KeysCopy::empty();
     k.add_key(SERVICE_EFFECT, KIND_EFFECT, 0x1234).unwrap();
+    let bytes = Records::scratch_bytes(&fx, &core, &k);
+    Records::begin(&mut fx, &core, 0, &k, load_scratch(bytes));
+    core.declared.borrow_mut().insert(1, module.0.clone());
     let mut sink = RecordSink::measure();
     let mut declare = |fx: &mut Fx, phase| {
-        let ctx = ModuleCommitCtx::new(phase, 0, 0x4000, &k, &mut sink);
+        let mut ctx = ModuleCommitCtx::new(phase, 0, 0x4000, &k, &mut sink);
+        ctx.declared = module.0.counts();
         Records::commit(fx, &core, 0, &ctx)
     };
     assert_eq!(declare(&mut fx, commit_phase::PREPARE), Ok(()));

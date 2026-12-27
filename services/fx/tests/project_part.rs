@@ -4,7 +4,7 @@ mod declared_effect;
 mod fixture;
 use core::cell::{Cell, RefCell};
 use core::ptr::{addr_of_mut, write_volatile};
-use declared_effect::{all_calls, all_entries, effect_module};
+use declared_effect::{all_entries, effect_module};
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_OFF};
@@ -14,7 +14,7 @@ use dkrt_svc_fx::knobs::{part_event, ProjectLink, BEFORE_FREEZE, INSTALLED};
 use dkrt_test_support::contract::{locked, Fixture, Lifecycle};
 use dkrt_test_support::{FakeCore, Provided, ServiceCall};
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::*;
 
@@ -519,31 +519,23 @@ fn a_reload_takes_fx_down_and_up_and_the_new_file_finds_the_values() {
     new.l.unload(0);
 }
 
+/// The part fx saved for the effect `ALL` while its module declared it by builder calls (fx 0.10.0), captured from that code: MIX and the seven knobs in kit 5 hold
+/// `0x0100 + 0x111 * word`; kit 6 turns only words 1, 4 and 7, to one more than that.
+const SAVED_BY_CALLS: [u8; 49] = [
+    1, 128, 146, 24, 54, 255, 2, 50, 0, 64, 0, 79, 96, 2, 171, 0, 0, 127, 0, 31, 192, 32, 0, 5,
+    255, 1, 0, 2, 17, 3, 34, 4, 51, 5, 68, 6, 85, 7, 102, 8, 119, 6, 146, 2, 18, 5, 69, 8, 120,
+];
+
 /// The part keeps a knob's value by the place of its word (`known` and the `mask` bits of an entry), so the order of an effect's declared knobs is the order of its words: a
-/// project saved while the effect was declared by builder calls gives each knob and MIX its value once the module declares it.
+/// project saved while the effect was declared by builder calls gives each knob and MIX its value now that the module declares it.
 #[test]
 fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_declared() {
     let _g = locked();
     // a value of its own for every word, in two kits; the second turns only some knobs, so its entry holds only their places
     let turned = |w: u32| 0x0100 + 0x111 * w as i32;
     let some = [1u32, 4, 7];
-    let saved = {
-        let r = run(fixture_with_project());
-        pass(&r.l);
-        assert_eq!(r.l.load(0, &effect_module(all_calls)), dkrt_sdk::OK);
-        for w in 0..8 {
-            set_word(&r.l.core, 5, 0, w, turned(w));
-        }
-        for w in some {
-            set_word(&r.l.core, 6, 0, w, turned(w) + 1);
-        }
-        r.tell(BEFORE_FREEZE);
-        let saved = r.project.bytes_now();
-        r.l.unload(0);
-        saved
-    };
     let r = run(fixture_with_project());
-    r.project.set(&saved);
+    r.project.set(&SAVED_BY_CALLS);
     pass(&r.l);
     assert_eq!(r.l.load(0, &effect_module(all_entries)), dkrt_sdk::OK);
     r.tell(INSTALLED);
@@ -561,6 +553,10 @@ fn a_project_saved_with_the_builder_effect_gives_its_values_to_the_same_effect_d
     // the live kit holds that send amount over word 0: given its default back, so the save is of the same values
     set_word(&r.l.core, 0, 0, 0, default(0));
     r.tell(BEFORE_FREEZE);
-    assert_eq!(r.project.bytes_now(), saved, "and it saves the same bytes");
+    assert_eq!(
+        r.project.bytes_now(),
+        SAVED_BY_CALLS,
+        "and it saves the same bytes"
+    );
     r.l.unload(0);
 }

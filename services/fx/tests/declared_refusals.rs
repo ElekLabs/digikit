@@ -23,11 +23,7 @@ fn module(effects: usize, knobs: usize) -> DeclaredFake {
 
 /// A collection with room for one effect.
 fn one_effect() -> Box<Builder> {
-    let size = CollectionSize {
-        fxs: 1,
-        pages: 1,
-        params: 7,
-    };
+    let size = CollectionSize { fxs: 1, params: 7 };
     let mut b = Box::new(Builder::new());
     // SAFETY: the block is leaked, `size.bytes()` long
     unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
@@ -55,12 +51,10 @@ fn more_knobs_than_a_page_holds_are_refused() {
 }
 
 #[test]
-fn a_collection_that_already_holds_an_effect_is_not_declared_over() {
+fn a_second_pass_of_a_commit_does_not_declare_again() {
     let mut b = one_effect();
     assert_eq!(declare(&mut b, module(1, 1)), Ok(()));
     // the later passes of a commit
     assert_eq!(declare(&mut b, module(1, 1)), Ok(()));
-    b.build_mut().declared = false;
-    assert_eq!(declare(&mut b, module(1, 1)), Err(E_DECL_TWICE));
-    assert_eq!(b.build().nf, 1);
+    assert_eq!((b.build().nf, b.build().nparam), (1, 1));
 }

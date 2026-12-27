@@ -22,12 +22,9 @@ impl Builder {
         declare: &mut dyn FnMut(u32, Option<u32>, Option<[u32; 8]>) -> bool,
     ) -> Result<(), Status> {
         if !self.gate.is_open_for(rec) {
-            return Ok(()); // no `begin` for this record: nothing was collected
+            return Ok(()); // no `begin` for this record: there is no collection
         }
-        if self.build.err != 0 {
-            return Err(self.build.err);
-        }
-        // a module with tables of effects made no builder call: its collection is filled here, once
+        // fill the collection from the module's tables, once
         self.build.declare(core, rec as u8 + 1, c.declared)?;
         let b = &self.build;
         // a provider adds no effect of its own
@@ -38,10 +35,6 @@ impl Builder {
         if c.phase == commit_phase::PREPARE {
             if b.is_empty() {
                 return Ok(());
-            }
-            let r = check_commit(b, c.keys);
-            if r != OK {
-                return Err(r);
             }
             return lower(b, c.keys, sink);
         }
@@ -54,16 +47,12 @@ impl Builder {
         }
         // DECLARE: the walker's check found nothing wrong
         if !b.is_empty() {
-            // the routes and defaults of each effect's row; without `dk_fx_set_routes` the effect runs on the master only (the rule of the old `routes` field)
+            // the routes and defaults of each effect's row
             let mut f = 0;
             while f < b.nf {
                 let fx = &b.fxs[f];
-                let par = if fx.page >= 0 {
-                    Some(fx_defaults(b, f))
-                } else {
-                    None
-                };
-                if !declare(fx.index, Some(fx_flags_of_decl(fx)), par) {
+                let flags = fx_flags(fx.allowed, fx.def);
+                if !declare(fx.index, Some(flags), Some(fx_defaults(b, f))) {
                     return Err(E_FORMAT); // no such effect in the module's DSP section
                 }
                 f += 1;
