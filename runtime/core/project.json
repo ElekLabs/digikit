@@ -100,6 +100,7 @@
         "test/local-ping-user:pack",
         "test/local-ping-user-b:pack",
         "test/local-ping-old-user:pack",
+        "test/native-page:pack",
         "test/local-payload:pack",
         "test/local-payload-user:pack",
         "test/local-step:pack",

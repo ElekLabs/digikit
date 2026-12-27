@@ -114,7 +114,9 @@ const dk_page_def dk_module_pages[] = {
      .short_label = "NAT",
      .draw = native_draw,
      .input = native_input,
-     .binds = {[0] = {DK_BIND_PARAM, 0}, [2] = {DK_BIND_LOCAL, 0}, [7] = {DK_BIND_PARAM, 1}}},
+     .binds = {[0] = {DK_BIND_PARAM, 0, {0}},
+               [2] = {DK_BIND_LOCAL, 0, {0}},
+               [7] = {DK_BIND_PARAM, 1, {0}}}},
 };
 const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];
 

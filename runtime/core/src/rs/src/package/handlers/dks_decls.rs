@@ -1,4 +1,4 @@
-//! The `service!` glue of the service files that the runtime's tests start as the real owner (the fx and machines files: their rows, owners and builder calls). The declarations of
+//! The `service!` glue of the service files that the runtime's tests start as the real owner (the fx and machines files: their rows and owners). The declarations of
 //! every service file, for the assembly test that compares them with the packed header table, come from the generated crate `dk-service-declarations`, not from a list here.
 
 /// The row of the fx file: what its `service!` call declares.
@@ -20,14 +20,6 @@ pub fn fx_start() -> Result<*mut u8, i32> {
 /// What the file's `fini` does: the owner is dropped (nothing when there is none).
 pub fn fx_stop() {
     dkrt_svc_fx_dks::dk_svc_stop()
-}
-
-/// The builder call `dk_fx_add` of the file, for the module whose context is `ctx`: the export that a module's `init` calls.
-///
-/// # Safety
-/// `ctx` is any pointer (the core only compares it).
-pub unsafe fn fx_add_fx(ctx: *mut u8, index: u32) {
-    dkrt_svc_fx_dks::builder::dk_fx_add(ctx, index, b"Test\0".as_ptr(), b"TST\0".as_ptr());
 }
 
 /// The row of the machines file: what its `service!` call declares.
@@ -65,18 +57,4 @@ pub fn machines_source() -> crate::package::provider_rows::RowSource<'static> {
         instance: machines_start(),
         extent: 0..usize::MAX,
     }
-}
-
-/// The builder call `dk_machine_add` of the file, for the module whose context is `ctx`: the export that a module's `init` calls (the owner is started when no one is).
-///
-/// # Safety
-/// `ctx` is any pointer (the core only compares it).
-pub unsafe fn machines_add_machine(ctx: *mut u8, index: u32) {
-    machines_start();
-    dkrt_svc_machines_dks::builder::dk_machine_add(
-        ctx,
-        index,
-        b"Test\0".as_ptr(),
-        b"TST\0".as_ptr(),
-    );
 }

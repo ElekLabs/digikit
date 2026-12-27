@@ -563,7 +563,7 @@ pub(super) struct Card {
     device: u32,
     /// The builder calls the `init` of a module makes (`replay_init`): the host runs no ColdFire code, so a case that needs a module's declarations lists them here.
     pub(super) init_calls: Vec<Builder>,
-    /// The effects and machines service files declare the row of the real service (its builder calls and commit checks), not the empty one every service file gets here.
+    /// The effects and machines service files declare the row of the real service (its commit checks), not the empty one every service file gets here.
     pub(super) real_rows: bool,
     /// `init` declares the handler of every kind 4 bytes off the one the header table carries (a service whose `init` and file disagree).
     pub(super) skew_kind_handler: bool,
@@ -585,11 +585,9 @@ pub(super) struct Card {
     imports: dkrt_test_support::address_map::AddressMap,
 }
 
-/// A call replayed during module `init`. Machines and effects use a key index, and Workbench uses descriptor bytes from the staged file.
+/// A call replayed during module `init`: Workbench uses descriptor bytes from the staged file.
 #[derive(Clone, Copy)]
 pub(super) enum Builder {
-    Machine(u32),
-    Fx(u32),
     Workbench {
         offset: usize,
         len: usize,
@@ -747,10 +745,6 @@ impl Images for Card {
             let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8; // not `ctx_arg`: the loader's host seam narrows it to 32 bits
             for call in &self.init_calls {
                 match *call {
-                    Builder::Machine(i) => {
-                        crate::package::handlers::machines_fixture::add_machine(ctx, i)
-                    }
-                    Builder::Fx(i) => crate::package::handlers::fx_fixture::add_fx(ctx, i),
                     Builder::Queries { count, methods } => {
                         let table =
                             crate::package::module_ui::stand_in_queries(&methods[..count as usize]);
@@ -1070,6 +1064,10 @@ pub(super) const SHORTCUT_DEMO: Fixture = Fixture {
     nx: "test/shortcut-demo",
 };
 /// A module that calls `dk_sample_pool_open` and the pool calls without owning a table: a user of the samples service file, no DSP section.
+const NATIVE_PAGE: Fixture = Fixture {
+    leaf: "native-page",
+    nx: "test/native-page",
+};
 const TRACK_SELECT: Fixture = Fixture {
     leaf: "track-select",
     nx: "test/track-select",
@@ -2950,7 +2948,7 @@ fn the_same_machine_key_in_two_packed_modules_is_refused_by_the_boot_plan() {
     }
 }
 
-/// The same refusal for an effect: its builder calls name the `fx` service, so a card with the machines and lfo services and no `fx.dks` refuses it.
+/// The same refusal for an effect: its effect table names the `fx` service, so a card with the machines and lfo services and no `fx.dks` refuses it.
 #[test]
 fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     let _g = clean();
@@ -3063,8 +3061,8 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
     }
 }
 
-/// The builder imports of a service (`provided = true` in sdk/decl): a module links them to the exports of the file that owns them.
-fn builders_of(service: &str) -> Vec<&'static str> {
+/// The imports a service provides (`provided = true` in sdk/decl): a module links them to the exports of the file that owns them.
+fn provided_by(service: &str) -> Vec<&'static str> {
     dkrt_sdk::api::PROVIDED
         .iter()
         .filter(|(s, _)| *s == service)
@@ -3087,14 +3085,14 @@ fn import_names(file: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// The seam of the builder calls: every builder import of a module is an export of the service file that owns it, published when that file loaded (the loader links
-/// it from the exports, not from the runtime's table). `test/sine` calls the machine builders, `test/dyn-fx-gain` the effect ones.
+/// The seam of the service imports: each import of a module that a service provides is an export of that service's file, published when the file loaded (the loader links it
+/// from the exports, not from the runtime's table). `test/native-page` reads a parameter of its machine, `test/track-select` opens a sample pool.
 #[test]
-fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns_them() {
+fn the_service_imports_of_a_module_resolve_to_the_exports_of_the_service_that_owns_them() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        for (module, service) in [(&SINE, "machines"), (&FX_GAIN, "fx")] {
-            let builders = builders_of(service);
+        for (module, service) in [(&NATIVE_PAGE, "machines"), (&TRACK_SELECT, "samples")] {
+            let provided = provided_by(service);
             let image = Image::read(*dev, "emulator");
             unsafe {
                 let (mut l, plan) = planned(*dev, &image, &[module], &SERVICES);
@@ -3103,11 +3101,11 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
                 let file = packed(*dev, module.leaf, "dkm", module.nx);
                 let used: Vec<String> = import_names(&file)
                     .into_iter()
-                    .filter(|n| builders.contains(&n.as_str()))
+                    .filter(|n| provided.contains(&n.as_str()))
                     .collect();
                 assert!(
-                    used.len() >= 3,
-                    "{} {}: the module calls {used:?} of the {service} builders",
+                    !used.is_empty(),
+                    "{} {}: the module calls nothing of {service}",
                     dev.name,
                     module.leaf
                 );
@@ -3120,15 +3118,7 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
                     );
                 }
                 // and the file that owns them lists them in its header table
-                let owner = service_file(
-                    *dev,
-                    service,
-                    if service == "fx" {
-                        "core/services/fx"
-                    } else {
-                        "core/services/machines"
-                    },
-                );
+                let owner = service_file(*dev, service, &format!("core/services/{service}"));
                 let t = table_of(&owner);
                 let keys = PackageHeader::parse(&t).unwrap();
                 let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
@@ -3141,6 +3131,42 @@ fn the_builder_calls_of_a_module_resolve_to_the_exports_of_the_service_that_owns
                         dev.name
                     );
                 }
+            }
+            let _ = clean_state();
+        }
+    }
+}
+
+/// A module packed before the builder calls went needs the machines or fx service at the MINOR it was built for: the boot refuses it with `E_CONTRACT`, which MODULES shows as
+/// `OTHER RUNTIME`, and nothing of it is left. The packer of today cannot write such a need, so the packed file has its service need set back to the old version, which is
+/// what an old file holds.
+#[test]
+fn a_module_of_an_older_sdk_is_refused_with_e_contract_and_leaves_nothing() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        for (module, service, old) in [(&SINE, "machines", 0x000d03), (&FX_GAIN, "fx", 0x000a00)] {
+            let image = Image::read(*dev, "emulator");
+            unsafe {
+                let (mut l, plan) = planned(*dev, &image, &[module], &SERVICES);
+                let mut f = without_dsp(*dev, module);
+                let (at, n) = entry_of(&f, tag::NEEDS).expect("the fixture has needs");
+                // a NEEDS item is the service, the lowest version and the flags (12 bytes)
+                let item = (0..n)
+                    .map(|k| at + 12 * k)
+                    .find(|a| be(&f, *a as u32) == name_hash(service))
+                    .expect("the fixture needs its service");
+                put(&mut f, item as u32 + 4, old);
+                swap_module(&mut l, 0, module.leaf, f);
+                let run = boot_run(&mut l, &plan, &[module], false);
+                assert_eq!(
+                    run.verdict(0).result(),
+                    E_CONTRACT,
+                    "{} {}: {:?}",
+                    dev.name,
+                    module.leaf,
+                    run.verdict(0)
+                );
+                nothing_left(&l, dev.name);
             }
             let _ = clean_state();
         }
@@ -3162,8 +3188,12 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
                 .map(|entry| entry.a)
                 .collect();
             let want: std::collections::BTreeSet<u32> =
-                builders_of(service).into_iter().map(name_hash).collect();
-            assert!(!want.is_empty(), "{service} provides nothing in sdk/decl");
+                provided_by(service).into_iter().map(name_hash).collect();
+            assert_eq!(
+                want.is_empty(),
+                service == "fx",
+                "{service}: the imports it provides in sdk/decl"
+            );
             assert_eq!(
                 listed, want,
                 "{} {service}.dks: header EXPORTS differ from the provided imports",
@@ -4277,87 +4307,8 @@ unsafe fn nothing_left(l: &Boot, what: &str) {
     );
 }
 
-/// E_DECL_ID through the real path: the packed module goes through the loader and the real effects service (its builder and its commit check); `init` declares the effect
-/// of index 1 while the module's header table has one effect id (index 0). The load is refused with E_DECL_ID, and the arena, the module records and the service rows hold
-/// nothing of the refused boot. (The host runs no module code: the builder call is listed in `Card::init_calls`; the accepted commit needs the DSP rows, a device test.)
-#[test]
-fn an_effect_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leaves_nothing() {
-    let _g = clean();
-    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        let image = Image::read(*dev, "emulator");
-        unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[&FX_GAIN], &SERVICES);
-            assert_eq!(
-                dkheader::PackageHeader::parse(&table_of(&packed(
-                    *dev,
-                    FX_GAIN.leaf,
-                    "dkm",
-                    FX_GAIN.nx
-                )))
-                .unwrap()
-                .keys_of_service(dkheader::SERVICE_EFFECT, dkheader::KIND_EFFECT)
-                .count(),
-                1,
-                "the fixture has one effect id"
-            );
-            let mut f = without_dsp(*dev, &FX_GAIN);
-            // the module has a `fini` (the host runs no code: the entry is the `init` offset)
-            let init = be(&f, dkheader::H_INIT);
-            put(&mut f, dkheader::H_FINI, init);
-            swap_module(&mut l, 0, FX_GAIN.leaf, f);
-            l.m.init_calls = std::vec![Builder::Fx(1)];
-            l.m.real_rows = true;
-            let _dsp = dsp_env(*dev, &l, &plan);
-            let run = boot_run(&mut l, &plan, &[&FX_GAIN], false);
-            assert_eq!(run.code(0), E_DECL_ID, "{}: {:?}", dev.name, run.refusal(0));
-            nothing_left(&l, dev.name);
-            // `init` returned OK and the commit refused: a content module's `fini` does not run (only a provider file's does)
-            assert!(
-                !l.m.hooks
-                    .iter()
-                    .any(|(fini, rec)| *fini && *rec < PROVIDER_BASE),
-                "{}: no fini of a content module",
-                dev.name
-            );
-        }
-        let _ = clean_state();
-    }
-}
-
-/// The same for a machine: the machines service refuses a machine index that the keys table lacks (the header table of `sine` has one machine key, index 0).
-#[test]
-fn a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leaves_nothing() {
-    let _g = clean();
-    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        let image = Image::read(*dev, "emulator");
-        unsafe {
-            let (mut l, plan) = planned(*dev, &image, &[&SINE], &SERVICES);
-            assert_eq!(
-                PackageHeader::parse(&table_of(&packed(*dev, SINE.leaf, "dkm", SINE.nx)))
-                    .unwrap()
-                    .keys_of_service(dkheader::SERVICE_MACHINE, dkheader::KIND_MACHINE)
-                    .count(),
-                1,
-                "the fixture has one machine key"
-            );
-            swap_module(&mut l, 0, SINE.leaf, without_dsp(*dev, &SINE));
-            // the machines service reads the image's registry table through the core
-            let rows_words = image.words("rows_info");
-            let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
-            l.m.init_calls = std::vec![Builder::Machine(1)];
-            l.m.real_rows = true;
-            let _dsp = dsp_env(*dev, &l, &plan);
-            let run = boot_run(&mut l, &plan, &[&SINE], false);
-            assert_eq!(run.code(0), E_DECL_ID, "{}: {:?}", dev.name, run.refusal(0));
-            nothing_left(&l, dev.name);
-        }
-        let _ = clean_state();
-    }
-}
-
 /// More rows declared than the file's `[uses]` count is refused with E_DECL_USES through the real path: the packed `sine` has its machine-row count set to 0 in the USES entry of its
-/// header table while `init` declares its machine, so the commit of the machines service refuses it. The boot is built so that the machine-row count is the only count that can
-/// trip the check: `add_machine` declares no params and the profile words after the image's listed head are zero (no page rows). The refusal is
+/// header table while the module's table declares its machine, so the commit of the machines service refuses it. The refusal is
 /// the one of the commit (`Failed` entering `Started`). The arena, the module records and the service rows hold nothing of the refused boot. (The check itself is
 /// `services/machines/tests/build.rs`; the device test of the commit keeps the accepted commit in the DSP voice row.)
 #[test]
@@ -4386,7 +4337,6 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             let mut rows_words = image.words("rows_info");
             rows_words.resize(128, 0);
             let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
-            l.m.init_calls = std::vec![Builder::Machine(0)];
             l.m.real_rows = true;
             let _dsp = dsp_env(*dev, &l, &plan);
             let run = boot_run(&mut l, &plan, &[&SINE], false);
@@ -4435,7 +4385,6 @@ fn a_module_whose_scratch_does_not_fit_is_refused_with_e_nomem_before_init_and_l
             let mut rows_words = image.words("rows_info");
             rows_words.resize(128, 0);
             let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());
-            l.m.init_calls = std::vec![Builder::Machine(0)];
             l.m.real_rows = true;
             l.m.fail_size = Some(scratch);
             let _dsp = dsp_env(*dev, &l, &plan);

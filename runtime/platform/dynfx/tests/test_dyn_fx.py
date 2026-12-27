@@ -38,7 +38,7 @@ def test_the_header_has_no_contract_pairs(packed):
     _, out = packed
     b = out.read_bytes()
     # 0x38..0x40 are reserved zero; the word at 0x30 counts only runtime-served imports (packed major << 16 | minor << 8 | patch, trace flag in the top bit).
-    # The fixture's init calls only builders served by the fx service (`provided`), so no import raises the word; the file carries the IDENTITY entry, which the runtime of
+    # The fixture declares its effect in tables and calls nothing, so no import raises the word; the file carries the IDENTITY entry, which the runtime of
     # `module_exports` first reads, so the word is that floor.
     assert bytes(b[0x38:0x40]) == bytes(8)
     imports = {i["name"]: i for i in pk_sdk_decl.imports(ROOT)}
@@ -46,8 +46,7 @@ def test_the_header_has_no_contract_pairs(packed):
     linked = {
         n for n in re.findall(r"\b(dk_\w+)\(", source) if "since" in imports.get(n, {})
     }
-    assert linked == {"dk_fx_add", "dk_fx_add_page", "dk_fx_page_add_param"}
-    assert all(imports[n].get("provided") for n in linked)
+    assert linked == set()
     major, minor, patch = map(
         int,
         pk_sdk_decl.read(ROOT, "version.toml")["runtime"]["module_exports"].split("."),
