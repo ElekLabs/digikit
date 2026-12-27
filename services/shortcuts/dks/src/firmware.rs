@@ -1,3 +1,4 @@
+//! What the file reads of the firmware: the routine's device address and, through core/ui's info table, the module page on top.
 use super::hooks::dk_shortcuts_key;
 use dkheader::name_hash;
 use dkrt_abi::core_api::CoreApi;
