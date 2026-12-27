@@ -687,6 +687,8 @@ Status (2026-12-26): parts A to D of the sequence are merged (#1303, #1336, #135
 
 ### 9.4 Milestone c: the workbench panel
 
+**[C] (Em, 2026-12-27):** the workbench page is the page of `digikit/shortcut-manager` and it changes keys ([9.8](#98-the-workbench-page-of-the-shortcut-manager-em-2026-12-27)). That replaces "read-only first" below, c.2 (the module's queries, not a session command) and c.4 (a module page, not a dock panel). c.1, c.3 and the planner warnings before an install stay open.
+
 Read-only first (Em, 2026-12-21). Two sources, one list; the link reads defaults and user changes through the same binding list.
 
 **c.1 Packed data (patchkit-wasm).** `packages/patchkit-wasm/src/wasm.rs` gets an export for a packed `.dkm` or `.dks`: the actions, the default bindings, the scope and the stock clashes. It calls the code that exists: `ModuleShortcuts::extract` (`packages/patchkit-module/src/module_shortcuts.rs:60`), `BindingKeys::of_file` (`packages/patchkit-module/src/key_binding_stock.rs:34`) and `StockKeys`. No new reader of the format. The result is JSON, as `workbench_files` is.
@@ -775,3 +777,31 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 **Order:** 0.21.0 (#1535, with the built-in page); module names; PR 2b-2 (lane settings-services); the menu rows; the module with saving (from lane save-shortcuts), which deletes the built-in page, its resident link and the page's service operations. Nothing after 0.21.0 needs a flash.
 
 **Owners:** the design-system session builds the DIGIKIT root; the shortcuts session builds the declaration, the packer, the registry, the move of the three users and the module.
+
+### 9.8 The workbench page of the shortcut manager (Em, 2026-12-27)
+
+```
+ SHORTCUTS                                      Digitone II
+ MANTRA
+   Mantra page        FUNC + PLAY   changed    [Edit] [Reset]
+                      also used by: CLEAR PATTERN
+ TRACK MANAGER
+   Track name hint    TRK + YES                [Edit]
+
+ Edit "Mantra page"
+   Hold [FUNC v]   Press [PLAY v]
+   ! The instrument uses these keys: CLEAR PATTERN
+   Save for  (o) every project   ( ) this project
+                               [Cancel] [Use anyway]
+```
+
+- The page has no rule of its own. The list, the key names, the clashes, what the instrument uses, saving and refusals come from the device through the module's queries (`workbench/shortcuts.proto`): `List`, `Keys`, `Check`, `Save`, `Reset`. `Save` and `Reset` are idempotent writes. The page follows the device by `useQuery`; it has no timer and no "changed" message.
+- It shows the actions of the loaded modules, by module. Keys are chosen from two lists (hold, press). A drawing of the instrument to click on is a later step.
+- The project choice shows only when the device says that a project can take the change. After a save that changed the project: "Save the project to keep it." Refusals have the words of the device page (9.6), in normal case.
+- **Built:** the page, on the sample data of `workbench/preview.ts`.
+
+**The device part (open; needs #1557 first).**
+
+- **[O]** The five handlers in C and their registration (`dk_workbench_register_queries`).
+- **[O]** One new service call, `dk_shortcuts_check`, which checks keys with the rule that recording uses. `Check`, and `stock_name` of a listed action, need it.
+- **[V]** A `workbench/*.proto` alone changes the pack: `shortcut-manager` on dn2 goes from 13,676 to 18,384 bytes with five unresolved imports (`shortcuts_list`, `_keys`, `_check`, `_save`, `_reset`), so the page must not merge before the handlers.
