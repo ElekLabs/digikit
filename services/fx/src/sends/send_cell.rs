@@ -1,5 +1,4 @@
 //! Register and remove the send cell of an effect row.
-use super::amounts::words_of;
 use super::send_log::{send_error, words};
 use super::Sends;
 use crate::effects::Effect;
@@ -12,16 +11,14 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
-use dkrt_abi::settings_owner::Owner;
-use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::{E_PLAN_FIT, OK};
 
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
 const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
 
 impl Sends {
-    /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route and amounts from the settings and, for an effect whose saved route is the send bus, give it a
-    /// cell of the send page and mark `effect` as running on it. The caller sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
+    /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route from the settings and, for an effect whose saved route is the send bus, give it a
+    /// cell of the send page and mark `effect` as running on it. The caller then calls `arrive` for a send effect, and sends the route and `amounts` to the DSP with the row. `OK`, or the refusal when the saved route is the send
     /// bus and no cell can be given: `E_PLAN_FIT` (the `send_slots` pool) when the image has no free cell or the ledger's pool is spent, else the table's own status for its refused row. A refusal leaves
     /// this service's state of row `k` as it was before. The caller places the effect (`Effects::place`) and publishes the route view once the page row has its owner.
     pub unsafe fn lease<C: CoreApi>(
@@ -66,23 +63,6 @@ impl Sends {
             return OK;
         }
         let want = picked == Ok(Route::Send);
-        let mut key = [0u8; KEY_MAX];
-        let mut a = [0u8; AMOUNTS];
-        let kn = effect.id().key(b"send/", &mut key);
-        let got = core.settings_get_from(Scope::Device, &Owner::FX, &key[..kn], &mut a);
-        if !got.holds(AMOUNTS) {
-            a = [0u8; AMOUNTS];
-        }
-        let mut t = 0;
-        while t < AMOUNTS {
-            if a[t] > 127 {
-                a[t] = 127;
-            }
-            t += 1;
-        }
-        self.amt[k] = a;
-        self.dsp[k] = words_of(&a);
-        self.want[k] = self.dsp[k];
         let free_to = cells.unwrap_or(0) as usize;
         let mut c = 0;
         while c < free_to && self.row[c] != 0 {
@@ -142,9 +122,6 @@ impl Sends {
             match self.rows.add_at(core, code, owner, code, &row) {
                 Ok(()) => {
                     core.wr(iw(inf, w::ROW) + 8 + 4 * c as u32, code);
-                    // every Sound array gets the stored amounts before it is read
-                    self.restore = 0xffff;
-                    self.kit = 0;
                 }
                 Err(refused) => {
                     // the table refused the row: the cell is given back and the load is refused
@@ -171,14 +148,11 @@ impl Sends {
         self.row[c] = 0;
         self.cell[k] = 0;
         core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
-        let mut t = 0;
-        while t < AMOUNTS {
-            self.shown[c][t] = -1;
-            t += 1;
-        }
+        // the amounts stay in the kits, parked under the effect
+        self.kept.leave(c);
     }
 
-    /// The effect row `k` is gone (its module was unloaded): its cell and its amounts. Safe to repeat.
+    /// The effect row `k` is gone (its module was unloaded): its cell and its DSP words. Its amounts stay in the kits. Safe to repeat.
     pub unsafe fn release<C: CoreApi>(&mut self, core: &C, k: usize) {
         if k >= dsp::MAX_FX {
             return;
@@ -190,9 +164,8 @@ impl Sends {
         self.clear_row(k);
     }
 
-    /// This service's own state of effect row `k` (amounts) back to nothing.
+    /// The DSP words of effect row `k` back to nothing.
     fn clear_row(&mut self, k: usize) {
-        self.amt[k] = [0; AMOUNTS];
         self.dsp[k] = [0; 4];
         self.want[k] = [0; 4];
     }
