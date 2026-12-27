@@ -1,5 +1,5 @@
 //! The generic part of a module's `init`: the records it adds with `dk_record_add` and the declarations of a service file (`dk_service_declare_*`), and the module's header
-//! table against them (declare-check-commit). The builder calls that name machines and effects are the exports of the services that own them (`machines.dks`, `fx.dks`);
+//! table against them (declare-check-commit). Machines and effects are declared in the module's tables, which the services that own them read (`machines.dks`, `fx.dks`);
 //! each service keeps its own collection and writes its records at the commit (`Records::commit`).
 //!
 //! During `init` every `dk_record_add` and `dk_service_declare_*` call appends to a `Collect`, one block in the module's arena share (`begin` .. `end`). A call never fails one

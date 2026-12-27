@@ -121,10 +121,10 @@ E_TYPE_USED = { code = -23, text = "the type number is in use" }
 E_PARAM_FULL = { code = -24, text = "no free reserved parameter row, or the machine has more words than the device has knob positions" }
 E_PAGE_FULL = { code = -25, text = "no free reserved page row (Digitone II)" }
 E_TYPE_IN_USE = { code = -26, text = "reserved (hot reload is archived); never returned" }
-E_DECL_ID = { code = -27, text = "a builder call names a machine or effect id that the keys table of the header lacks" }
+E_DECL_ID = { code = -27, text = "the module declares machines or effects that the keys table of the header does not list" }
 E_DECL_USES = { code = -28, text = "init declared more machine, param or page rows than the [uses] counts of the header say" }
 E_FX_ID_DUP = { code = -29, text = "reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned" }
-E_DECL_FULL = { code = -74, text = "init made more builder calls than the record limit allows" }
+E_DECL_FULL = { code = -74, text = "the module declares more than the device has rows or slots for" }
 E_PLAN_KIND = { code = -75, text = "the boot plan refused the module: a record kind of its header table has no owning service" }
 E_PLAN_OWNER = { code = -76, text = "the boot plan refused the module: another module owns the kind, slot or hook site it takes" }
 E_PLAN_KEY = { code = -77, text = "the boot plan refused the module: another module of the selection has the same key for a kind" }
@@ -161,7 +161,7 @@ E_PTR_RANGE = { code = -93, text = "a platform-table row word points into a modu
 E_CLAIMED = { code = -94, text = "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it" }
 E_NO_EXECUTOR = { code = -96, text = "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)" }
 E_PEER_NOT_READY = { code = -95, text = "peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)" }
-E_DECL_TWICE = { code = -99, text = "the module declares a kind with a table and also with builder calls in init: keep the table only" }
+E_DECL_TWICE = { code = -99, text = "reserved (a kind declared by a table and also by the builder calls, which are gone); never returned" }
 
 [load.state]        # the state of a module of the boot selection (LOADS v2, `DkrtBootInfo.states`); never renumber
 SELECTED = { code = 0, text = "in the selection, not planned yet" }

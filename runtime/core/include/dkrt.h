@@ -259,7 +259,7 @@
 #define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row, or the machine has more words than the device has knob positions */
 #define DKRT_E_PAGE_FULL (-25)           /* no free reserved page row (Digitone II) */
 #define DKRT_E_TYPE_IN_USE (-26)         /* reserved (hot reload is archived); never returned */
-#define DKRT_E_DECL_ID (-27)             /* a builder call names a machine or effect id that the keys table of the header lacks */
+#define DKRT_E_DECL_ID (-27)             /* the module declares machines or effects that the keys table of the header does not list */
 #define DKRT_E_DECL_USES (-28)           /* init declared more machine, param or page rows than the [uses] counts of the header say */
 #define DKRT_E_FX_ID_DUP (-29)           /* reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
 #define DKRT_E_NO_DSP (-30)              /* DSP code in the file, no DSP loader in the image */
@@ -281,7 +281,7 @@
 #define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
-#define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
+#define DKRT_E_DECL_FULL (-74)           /* the module declares more than the device has rows or slots for */
 #define DKRT_E_PLAN_KIND (-75)           /* the boot plan refused the module: a record kind of its header table has no owning service */
 #define DKRT_E_PLAN_OWNER (-76)          /* the boot plan refused the module: another module owns the kind, slot or hook site it takes */
 #define DKRT_E_PLAN_KEY (-77)            /* the boot plan refused the module: another module of the selection has the same key for a kind */
@@ -299,7 +299,7 @@
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
 #define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
 #define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
-#define DKRT_E_DECL_TWICE (-99)          /* the module declares a kind with a table and also with builder calls in init: keep the table only */
+#define DKRT_E_DECL_TWICE (-99)          /* reserved (a kind declared by a table and also by the builder calls, which are gone); never returned */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */

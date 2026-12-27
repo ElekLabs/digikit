@@ -736,10 +736,14 @@ fn a_peer_voice_of_abi_3_is_still_read() {
 
 #[test]
 fn a_module_that_registers_settings_takes_the_part_behind_its_record() {
-    let plain = of(&with_imports(dkm(12, 20, &[], &[]), &["dk_machine_add"])).unwrap();
+    let plain = of(&with_imports(
+        dkm(12, 20, &[], &[]),
+        &["dk_machine_param_get"],
+    ))
+    .unwrap();
     let ui = of(&with_imports(
         dkm(12, 20, &[], &[]),
-        &["dk_machine_add", "dk_workbench_register"],
+        &["dk_machine_param_get", "dk_workbench_register"],
     ))
     .unwrap();
     assert_eq!(plain.arena, in_block(32) + ARENA_HDR);

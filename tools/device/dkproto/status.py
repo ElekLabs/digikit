@@ -104,7 +104,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -26: ("E_TYPE_IN_USE", "reserved (hot reload is archived); never returned"),
     -27: (
         "E_DECL_ID",
-        "a builder call names a machine or effect id that the keys table of the header lacks",
+        "the module declares machines or effects that the keys table of the header does not list",
     ),
     -28: (
         "E_DECL_USES",
@@ -145,7 +145,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_MISSING",
         "the service is not in the image (the module that provides it is not loaded)",
     ),
-    -74: ("E_DECL_FULL", "init made more builder calls than the record limit allows"),
+    -74: (
+        "E_DECL_FULL",
+        "the module declares more than the device has rows or slots for",
+    ),
     -75: (
         "E_PLAN_KIND",
         "the boot plan refused the module: a record kind of its header table has no owning service",
@@ -213,6 +216,6 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -99: (
         "E_DECL_TWICE",
-        "the module declares a kind with a table and also with builder calls in init: keep the table only",
+        "reserved (a kind declared by a table and also by the builder calls, which are gone); never returned",
     ),
 }

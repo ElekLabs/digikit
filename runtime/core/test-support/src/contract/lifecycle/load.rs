@@ -121,7 +121,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core.declared.borrow_mut().remove(&owner);
             core.running.set(owner);
             core.source.set(owner);
-            // the loader's scratch for the services' builder calls: placed before `init`, freed after the commit (at the end of this load)
+            // the loader's scratch for the services' collections: placed before `init`, freed after the commit (at the end of this load)
             let keys = (m.keys)();
             let mut scratch_block =
                 std::vec![0u128; self.driver.scratch_bytes(core, &keys).div_ceil(16)];

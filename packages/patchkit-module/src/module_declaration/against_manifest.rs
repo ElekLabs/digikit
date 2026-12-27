@@ -29,15 +29,16 @@ impl ModuleDeclaration {
         if !write_ids {
             self.keeps_ids(module.id(), device, module.id_list.as_deref())?;
         }
-        if self.is_empty() {
-            return Ok(());
-        }
         let manifest = &module.manifest;
         let listed = |units: &[super::Unit], kind: &str, ids: Vec<&str>| {
             let declared: Vec<&str> = units.iter().map(|u| u.id.as_str()).collect();
-            // a kind the tables do not hold is still declared by builder calls
-            if declared.is_empty() || declared == ids {
+            if declared == ids {
                 Ok(())
+            } else if declared.is_empty() {
+                Err(err!(
+                    "{}: built for an older SDK: module.toml lists the {kind}s {ids:?} and the module has no {kind} table (<dk/platform/declaration.h>)",
+                    module.id()
+                ))
             } else {
                 Err(err!(
                     "the {kind} table declares {declared:?} and module.toml lists {ids:?}: the same ids in the same order"
@@ -48,6 +49,9 @@ impl ModuleDeclaration {
         listed(&self.machines, "machine", machines)?;
         let effects = manifest.fxs.iter().map(|f| f.id.as_str()).collect();
         listed(&self.effects, "effect", effects)?;
+        if self.is_empty() {
+            return Ok(());
+        }
         let Some(device) = device else {
             return Ok(());
         };
@@ -68,7 +72,7 @@ impl ModuleDeclaration {
             .is_some_and(|&rows| rows > 0);
         let rows = self.rows(page_device);
         let uses = manifest.uses.for_device(device);
-        // the rows of a kind that the tables do not hold are those of its builder calls
+        // a kind that the module does not declare is not judged
         let machines = !self.machines.is_empty();
         let effects = !self.effects.is_empty();
         for (declared, pool, counted, stated) in [

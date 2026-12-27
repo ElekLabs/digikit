@@ -131,7 +131,11 @@ fn declaration_object(spec: &Spec) -> Dko {
         }
     }
     o.table("dk_module_machines", layout::MACHINE_DEF_BYTES, machines);
-    o.table("dk_module_parameters", layout::PARAMETER_DEF_BYTES, parameters);
+    o.table(
+        "dk_module_parameters",
+        layout::PARAMETER_DEF_BYTES,
+        parameters,
+    );
     o.finish()
 }
 
@@ -517,7 +521,10 @@ mod tests {
         let spec = Spec::parse("name = \"cap/t\"\nmachines = 3\nparams = 4\n").unwrap();
         let tables = declaration_object(&spec);
         let size = |name: &str| tables.symbols.iter().find(|s| s.name == name).unwrap().size;
-        assert_eq!(size("dk_module_machines"), 3 * layout::MACHINE_DEF_BYTES as u64);
+        assert_eq!(
+            size("dk_module_machines"),
+            3 * layout::MACHINE_DEF_BYTES as u64
+        );
         assert_eq!(
             size("dk_module_parameters"),
             4 * layout::PARAMETER_DEF_BYTES as u64

@@ -668,7 +668,7 @@ pub fn pack_full_max(
 
 /// Pack an object (or none), the keys table and a DSP section (see [`crate::dkmdsp`]; empty: none). The table at the header's 0x90 pair is the
 /// keys table (`dkheader::table`, from `dkheader::write_keys`; size 0 for a module with no machine and no effect). The module declares its
-/// machines, pages and parameters with builder calls in `init`.
+/// machines, pages and parameters in its declaration tables.
 pub fn pack_keys(obj: Option<&Dko>, keys: &[u8], dsp: &[u8], o: &Options) -> Result<Vec<u8>> {
     pack_keys_with_declared(obj, keys, dsp, o, &Declared::default())
 }
@@ -2365,10 +2365,10 @@ pub(crate) mod tests {
         assert!(!table["dk_settings_open"].provided);
         assert_eq!(needed_runtime(["dk_settings_open", "memcpy"]), 0x000700);
         // an import of a service file is a need of its service, not of the runtime: it does not count
-        assert!(table["dk_machine_add"].provided);
-        assert_eq!(needed_runtime(["dk_machine_add"]), 0);
+        assert!(table["dk_machine_param_get"].provided);
+        assert_eq!(needed_runtime(["dk_machine_param_get"]), 0);
         assert_eq!(
-            needed_runtime(["dk_machine_add", "dk_settings_open"]),
+            needed_runtime(["dk_machine_param_get", "dk_settings_open"]),
             0x000700
         );
         assert!(
@@ -2388,8 +2388,9 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_add", None, 0));
-        o.relocs.push(rel(".text", 0, "cf.32", "dk_machine_add", 0));
+        o.symbols.push(sym("dk_machine_param_get", None, 0));
+        o.relocs
+            .push(rel(".text", 0, "cf.32", "dk_machine_param_get", 0));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);

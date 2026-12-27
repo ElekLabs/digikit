@@ -101,13 +101,26 @@ fn a_missing_list_an_unlisted_id_and_a_removed_one_are_refused() {
 }
 
 #[test]
-fn a_kind_that_the_tables_do_not_hold_is_left_to_its_builder_calls() {
+fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_built_for_an_older_sdk()
+{
+    let why = ModuleDeclaration::default()
+        .agrees_with(&module(DN2, None), Some("dn2"), false)
+        .unwrap_err()
+        .0;
+    assert!(
+        why.contains("built for an older SDK") && why.contains("pluck"),
+        "{why}"
+    );
+    // a module that lists no machine or effect needs no table of them
     let settings = ModuleDeclaration {
         parameters: vec![("-".into(), "mode".into())],
         ..Default::default()
     };
-    let built = module(DN2, Some("parameter - mode\n"));
-    settings.agrees_with(&built, Some("dn2"), false).unwrap();
+    let head = HEAD.split("[[machine]]").next().unwrap();
+    let mut plain =
+        Module::from_parts(head, &|path| Err(crate::error::Error(format!("no {path}")))).unwrap();
+    plain.id_list = Some("parameter - mode\n".into());
+    settings.agrees_with(&plain, Some("dn2"), false).unwrap();
 }
 
 #[test]

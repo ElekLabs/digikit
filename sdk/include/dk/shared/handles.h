@@ -42,15 +42,6 @@ typedef struct dk_dsp_link dk_dsp_link;
 typedef struct dk_sequencer dk_sequencer;
 /** The large card transfers of a module. `dk_sdhc_large_open` gives it. */
 typedef struct dk_sdhc_large dk_sdhc_large;
-/** A machine that the module declares in `init`. `dk_machine_add` gives it. */
-typedef struct dk_machine dk_machine;
-/** An effect that the module declares in `init`. `dk_fx_add` gives it. */
-typedef struct dk_fx dk_fx;
-/** A parameter page of a machine or an effect. `dk_machine_add_page` or `dk_fx_add_page` gives
-    it. */
-typedef struct dk_page dk_page;
-/** A parameter of a page. `dk_machine_page_add_param` or `dk_fx_page_add_param` gives it. */
-typedef struct dk_param dk_param;
 /** The data of a canvas page at one callback. <dk/page/page.h> defines the struct. */
 typedef struct dk_page_state dk_page_state;
 /** The drawing surface that a draw callback gets. <dk/platform/canvas.h> defines the struct. */
@@ -99,16 +90,17 @@ typedef void dk_job_done_fn(void *arg, int32_t status);
     memory of the module and call no import. Return DK_JOB_MORE (1) to run again, 0 when the job
     is complete, or a negative error. */
 typedef int32_t dk_job_step_fn(void *arg);
-/** Draws a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `canvas` is the
-    area of the page and `state` is the data of the page. Both are valid only during the call. */
+/** Draws a canvas page (`draw` of a `dk_page_def`, <dk/platform/declaration.h>). It runs in the
+    UI task. `canvas` is the area of the page and `state` is the data of the page. Both are valid
+    only during the call. */
 typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_state *state);
-/** The input of a canvas page (`dk_machine_page_set_canvas`). It runs in the UI task. `event` is
+/** The input of a canvas page (`input` of a `dk_page_def`). It runs in the UI task. `event` is
     an encoder turn, with the local control of the page in `control`. `state` is the data of the
     page. Both are valid only during the call. */
 typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_page_state *state);
-/** A click of the knob of a machine parameter (`dk_machine_param_on_click`): a release without a
-    turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that the
-    module gave and `track` is the track of the page. */
+/** A click of the knob of a machine parameter (`on_click` of its `dk_parameter_def`): a release
+    without a turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that
+    the module gave and `track` is the track of the page. */
 typedef void dk_param_click_fn(void *arg, uint32_t track);
 /** A record part event (`dk_project_part_register`). It runs in the UI task as the service that
     registered. It runs outside the call of the project service, so it can call the
