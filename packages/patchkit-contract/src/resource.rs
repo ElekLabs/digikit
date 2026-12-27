@@ -19,3 +19,6 @@ pub use image_tables::IMAGE_TABLES;
 pub(crate) use image_tables_file::image_tables_file;
 pub use limit::{Limit, Source};
 pub use limit_kind::LimitKind;
+
+#[cfg(test)]
+mod tests;
