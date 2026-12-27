@@ -54,7 +54,7 @@ export interface Param {
   latchedWord: number | null;
   /**
    * A parameter on the device's stock tune slot (`tune_slot` of `[adapter.machine]`; the page knob is the stock TUNE, whose word is folded into the pitch): the knob the VOICE reads its
-   * word from (`param_slots[word]`). The machines service declares that knob's range as the default alone (`voice_range` in `services/machines/src/build/voices.rs`), so the voice reads the
+   * word from (`param_slots[word]`). The machines service declares that knob's range as the default alone (`voice_range` in `services/machines/src/declared/voices.rs`), so the voice reads the
    * neutral word and the stock tune is the only offset. Absent for every other parameter, which the voice reads on its own `knob`.
    */
   voiceKnob?: number;
