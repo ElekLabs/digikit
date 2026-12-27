@@ -1320,6 +1320,19 @@ file as an input (`hostTests` does not hold them), so adding a project or editin
 so targets that `tools/nx/*.mjs` generate count too, and fails when a target that runs `--project NAME` lacks
 `{workspaceRoot}/vitest.host/NAME.json`, lists another project's file, or when a file has no target.
 
+### What a DSP test's cache key contains
+
+A cached SHARC rig target (`test-dsp`, `test-dsp-conformance`; `tools/nx/rig-tests.mjs`) keys on what decides the run's result, not on the trees that reach the DSP code:
+
+- The linked DSP output of its module, `dist/dsp-fingerprint/<module>.json` and `_shared.json` (the budgets), in place of the patchkit binary, `sdk/include`, `sdk/decl`, `sdk/proto` and the device files. `@digi/sharc-rig-kit:dsp-fingerprint` keeps those as its inputs: it is what notices a change.
+- The hash of the rig binary.
+- What the test process reads itself: the module's tests, manifest, gallery, DSP sources and includes, the adapters, `sdk/dsp`, `pins.toml`, the kit and its baselines, and the hash of the stock DSP section.
+- The device facts, `dist/device-facts/rig.json` (`@digi/sharc-rig-kit:device-facts`): the fields of `devices/*.toml` that `packages/sharc-rig-kit/src/device-facts.ts` projects. The kit gets device data only from there (the target names the file in `DIGI_DEVICE_FACTS`), so a field that the kit starts to use is added to the projection, and a direct read of a device file is a read-audit gap.
+
+The targets of `runtime/`, `services/`, `core/dsp-stereo-proof` and `sdk:test-dsp` link code that no fingerprint covers, so they keep the patchkit binary as an input and a patchkit change still reruns them.
+
+Both rig projects of `vitest.host/` set `readAudit`: `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run-many -t test-dsp,test-dsp-conformance --skip-nx-cache`, then `node tools/nx/read-audit.mjs <dir>`.
+
 ### What a device test's cache key contains
 
 Where the targets come from:
