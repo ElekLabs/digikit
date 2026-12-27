@@ -53,3 +53,9 @@ impl PendingCalls {
         self.len == 0
     }
 }
+
+impl Default for PendingCalls {
+    fn default() -> PendingCalls {
+        PendingCalls::new()
+    }
+}
