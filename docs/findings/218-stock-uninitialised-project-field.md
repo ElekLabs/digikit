@@ -66,5 +66,5 @@ One unit and one system package, the `device` patch set without and with the hoo
 ## Open **[O]**
 
 - Other stock objects with a field the constructor leaves out were not searched for; the hook covers them. Stack variables that stock leaves uninitialised are not covered.
-- The arena is `0x80030` bytes with its guards, which the buddy rounds to 1 MiB: 512 KiB are wasted. `ARENA_BYTES` is part of the module ABI (`runtime/core/abi.toml`, `dkrt.h`, the bss limit of a module image), so it is not changed here (issue 1321).
+- **[C]** The waste noted here (an arena of `0x80030` bytes with its guards, which the buddy rounds to 1 MiB; issue 1321) is gone: `ARENA_BYTES` is `2097120`, so the arena and its guards are exactly one 2 MiB block ([243](243-module-arena-size.md)).
 - A note for the vendor, if reported: the Project constructor leaves the recorder state uninitialised and relies on the zeroed heap of the power-on clear.

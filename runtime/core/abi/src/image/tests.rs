@@ -56,7 +56,7 @@ fn good() -> Vec<u8> {
 }
 
 fn run(v: &[u8]) -> Result<Head, i32> {
-    unsafe { head(v.as_ptr(), v.len() as u32) }
+    unsafe { head(v.as_ptr(), v.len() as u32, dkrt_sdk::ARENA_BYTES as u32) }
 }
 
 /// Change one header word, seal, and expect `code` from `head`.
@@ -208,4 +208,19 @@ fn refuses_bad_relocations() {
     );
     // the last valid offset and import index
     assert_eq!(sections_of(|v| put(v, RELOC_OFF as u32, 12)), Ok(()));
+}
+
+#[test]
+fn a_bss_over_the_arena_the_caller_names_is_refused() {
+    let mut v = good();
+    let h = dkheader::H_BSS as usize;
+    v[h..h + 4].copy_from_slice(&4097u32.to_be_bytes());
+    seal(&mut v);
+    let with = |arena| {
+        unsafe { head(v.as_ptr(), v.len() as u32, arena) }
+            .map(|_| ())
+            .err()
+    };
+    assert_eq!(with(4096), Some(E_FORMAT));
+    assert_eq!(with(8192), None);
 }

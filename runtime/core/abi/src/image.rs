@@ -32,8 +32,8 @@ pub unsafe fn in_file(off: u32, len: u32, size: u32) -> bool {
     off <= size && len <= size - off
 }
 
-/// Magic, format, sizes, sha256, runtime version, name, then the field and bounds checks, in that order. `f` points at `size` staged bytes.
-pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
+/// Magic, format, sizes, sha256, runtime version, name, then the field and bounds checks, in that order. `f` points at `size` staged bytes; `arena_bytes` is the size of the arena the module would load into.
+pub unsafe fn head(f: *const u8, size: u32, arena_bytes: u32) -> Result<Head, i32> {
     if size < HEADER
         || rd32(f) != MAGIC
         || rd32(f.add(dkheader::H_FORMAT as usize)) != dkheader::FORMAT
@@ -89,7 +89,7 @@ pub unsafe fn head(f: *const u8, size: u32) -> Result<Head, i32> {
         || align & (align - 1) != 0
         || image_size == 0
         || image_size > size
-        || bss > dkrt_sdk::ARENA_BYTES as u32
+        || bss > arena_bytes
     {
         return Err(E_FORMAT);
     }
