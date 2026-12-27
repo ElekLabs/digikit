@@ -10,7 +10,7 @@ import { selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
-import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
+import { addedFactorOf, alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { awaitFreeSlots, chordCase } from './send-bus-chord.ts';
 import { trackRouteSuite } from './track-send-support.ts';
@@ -99,7 +99,11 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await turnTo(1, 127);
     await selectTrack(runtime, 1);
     await amountsRead([0, 127, ...noTrack.slice(2)]);
-    await compare(dry, await note('other'), 1, artifacts, 'send-other', true);
+    // sample for sample from the onsets on; where the onset falls moves by whole DSP blocks from note to note (stock-parity.device.test.ts
+    // holds the timing against the untouched firmware), so only its parity is checked: an odd shift swaps left and right
+    const other = alignedCompare(readPcm(dry), readPcm(await note('other')));
+    expect(other.differ, "track 1's note is the dry one").toBe(0);
+    expect(Math.abs(other.shift! % 2)).toBe(0);
 
     await context.evidence(runtime, 'send-pcm', true);
 
