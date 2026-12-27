@@ -17,6 +17,7 @@ mod paste;
 mod read;
 mod record_part;
 mod refusals;
+mod remembered;
 mod rename;
 mod repeat;
 mod rig;

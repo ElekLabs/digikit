@@ -28,6 +28,7 @@ pub use host::Host;
 
 use crate::current_project::CurrentProject;
 use crate::dkp::Image;
+use crate::live_watch::LiveWatch;
 use crate::module_restore::ModuleRestore;
 use crate::project_browser::ProjectBrowser;
 use crate::project_work::ProjectWork;
@@ -44,6 +45,7 @@ pub struct ProjectService<H: Host> {
     current: CurrentProject,
     work: ProjectWork,
     restore: ModuleRestore,
+    watch: LiveWatch,
     browser: ProjectBrowser,
     part: RecordPart,
     host: H,
@@ -56,6 +58,7 @@ impl<H: Host> ProjectService<H> {
             current: CurrentProject::new(),
             work: ProjectWork::new(),
             restore: ModuleRestore::new(),
+            watch: LiveWatch::new(),
             browser: ProjectBrowser::new(),
             part: RecordPart::new(),
             host,

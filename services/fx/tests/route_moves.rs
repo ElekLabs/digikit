@@ -209,3 +209,33 @@ fn an_effect_with_no_cell_to_get_is_refused_by_its_load() {
     assert_eq!(queued(&r).len(), 1);
     r.l.unload(1);
 }
+
+/// The effect that was refused for want of the cell is silent: its knob values and send amounts stay in the project through saves, and it has them again when it is loaded with a
+/// free cell (the project service's restore does that).
+#[test]
+fn a_refused_effect_keeps_its_values_through_a_save_and_returns_with_them() {
+    let _g = locked();
+    let r = two_loaded(one_cell_fixture());
+    // `a` on the send bus with an amount and a knob value of its own
+    project_routes(&r, [ON_SEND, ON_MASTER]);
+    r.tell(INSTALLED);
+    assert_eq!(job(&r, 1), dkrt_sdk::OK);
+    assert_eq!(job(&r, 0), dkrt_sdk::OK);
+    turn(&r, 2, 70);
+    set_word(&r.l.core, 2, 0, 0, 0x1100);
+    r.tell(BEFORE_FREEZE);
+    // `a` is gone while `b` takes the only cell: then `a` wants it too and is refused
+    r.l.unload(0);
+    project_routes(&r, [ON_SEND, ON_SEND]);
+    r.tell(INSTALLED);
+    assert_eq!(job(&r, 1), dkrt_sdk::OK, "`b` takes the free cell");
+    assert_eq!(r.l.load(0, &effect_module(0)), dkrt_sdk::E_PLAN_FIT);
+    pass(&r.l);
+    r.tell(BEFORE_FREEZE);
+    r.l.unload(1);
+    assert_eq!(r.l.load(0, &effect_module(0)), dkrt_sdk::OK);
+    pass(&r.l);
+    assert_eq!(amount(&r, 2), 70);
+    assert_eq!(word(&r.l.core, 2, 0, 0), 0x1100);
+    r.l.unload(0);
+}

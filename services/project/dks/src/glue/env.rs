@@ -219,6 +219,8 @@ impl Env for DkHost {
             phase: job.phase,
             result: job.result,
             op: job.op,
+            serial: job.serial,
+            done_result: job.done_result,
         }
     }
     fn selection_add(&mut self, path: &ModulePath) -> i32 {

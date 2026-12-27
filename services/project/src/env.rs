@@ -1,4 +1,5 @@
 //! What the service reaches outside itself: the traits [`Env`] (UI task) and [`Files`] (I/O task) and the plain values they pass. The host tests give fakes for both.
+use crate::current_project::MODULES_MAX;
 use dkrt_abi::settings_owner::Owner;
 /// A record of the firmware's project list: the name as the listing read it (16 bytes) and the save stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +109,12 @@ pub trait Env {
     fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32;
     /// The content module loaded in the runtime's module record `record` (0 to `MODULES_MAX - 1`), `None` for a record with no module.
     fn loaded_module(&self, record: usize) -> Option<LoadedModule>;
+    /// The loaded content module with the id `id`. The ids only: no store read.
+    fn find_loaded(&self, id: &ModuleId) -> Option<LoadedModule> {
+        (0..MODULES_MAX)
+            .filter_map(|record| self.loaded_module(record))
+            .find(|module| module.id == *id)
+    }
     /// The store hash of the file at `path` (the four bytes of the table's hash slot, big-endian), 0 when the store has none.
     fn store_hash(&self, path: &[u8]) -> u32;
     /// The store path of the module file `file` (`<author>-<name>.dkm`, under `modules/` at any depth): `E_NOT_FOUND` for none, `E_BUSY` when the store cannot be listed now.

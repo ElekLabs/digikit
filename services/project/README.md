@@ -57,11 +57,12 @@ the block clock. No other service.
 src/lib.rs              docs, `mod` lines and `pub use` only; it exports what `dks/` and the tests use
 src/project.rs          `ProjectService<H>`: the one root. It holds the four parts and the host; `pass.rs` is the one UI pass and the order of its work, `provider.rs` the
                         `Provider`, `Ticker` and `State` impls, `manager.rs` the calls of the Project Manager, `carry.rs` the state over a reload, `host.rs` the `Host` trait
-src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_set.rs` is the module list of an image
+src/current_project/    `CurrentProject`: the open project's live image, its binding, its file and what is unsaved; `module_list.rs` and `module_set.rs` are the module list of the image
 src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the save as a fact (`save_fact.rs`), the loads and saves in order (`events.rs`), the queue, the listing (`scan.rs`), the plan (`plan.rs`), the tasks (`task.rs`), the busy clock, the write job
                         (`job.rs`, `writer.rs`, `buffer.rs`); `ProjectWork` itself is `project_work.rs`: one step of the work in a pass (`step.rs`, `listing.rs`, `run.rs`, `add.rs`), which says what happened (`outcome.rs`)
 src/record_part.rs      `RecordPart`: the registered part of another service and the calls due to it (`installed` after an image became current, `before_freeze` just before a stock save freezes the image); `project/part.rs` is the calls of its exports; the window into the image is `dkp/part.rs` and the size rule `dkp/room.rs`
 src/module_restore/     `ModuleRestore`: loading a project's modules live after a switch
+src/live_watch.rs       `LiveWatch`: the loaded set before a live job, so that an unload is told from a refused reload
 src/project_browser/    `ProjectBrowser`: the index of the slots that have a file, the peek cache, and the calls of the Project Manager (`list`, `get`, `modules`, `settings`, `read`)
 src/carry.rs, carry/    the reader and the writer of the bytes a reload carries
 src/env.rs, env/        what the service reaches outside itself: `Env` and `Files`, and the plain values they pass (`SlotRecord`, `ListRow`, module ids and paths, the live job)

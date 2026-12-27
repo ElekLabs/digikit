@@ -9,6 +9,9 @@
 //!   the live job shares the staging buffer. A load that ended well is added to the saved selection, as the menu saves the selection of a module it loads; a path or a selection that
 //!   cannot take it is the warning `NotKept`, and the module stays loaded. UI task only.
 //!
+//! When a live job that the restore did not queue has ended and changed what is loaded or what there is room for (`job_ended`), the list is gone through once more, quietly: what
+//! the project remembers comes back when there is room.
+//!
 //! The restore starts its loads in a tick after the one that installed the data, so the runtime's reload of the modules whose settings changed can take the live job first; a module
 //!
 //! Layout: `ModuleRestore` (here, its carry in `carry.rs`) and `event`. The types of the module list that the environment passes (`ModuleId`, `ModulePath`, `LoadedModule`, `LiveJob`,
@@ -64,6 +67,12 @@ pub struct ModuleRestore {
     /// The project change the list came from (`CurrentProject::epoch`), and the slot of the project, for the log.
     epoch: u32,
     slot: u32,
+    /// The serial of the live job of the last load the restore queued.
+    own: u32,
+    /// Room may have changed since the pass started: the list is gone through once more.
+    again: bool,
+    /// This pass tries again what an earlier one could not load: a refusal and a missing file are told in the log only.
+    quiet: bool,
 }
 
 impl ModuleRestore {
@@ -77,12 +86,23 @@ impl ModuleRestore {
             card_tries: 0,
             epoch: 0,
             slot: 0,
+            own: 0,
+            again: false,
+            quiet: false,
         }
     }
 
     /// Is a module of the list still to be looked at, or its job running? For a host test that drives the service by hand.
     pub fn busy(&self) -> bool {
-        self.at < self.total
+        self.at < self.total || self.again
+    }
+
+    /// The live job `serial` ended and changed what is loaded or what there is room for. A job of another than the restore starts one more pass over the list, after the one
+    /// that runs; the restore's own loads do not, so two entries that never fit are tried once.
+    pub fn job_ended(&mut self, serial: u32) {
+        if serial != self.own {
+            self.again = true;
+        }
     }
 
     /// One UI pass. A new project (the bound project's data was installed since the last pass) replaces the pending list with its own and starts nothing in this pass.
@@ -91,7 +111,11 @@ impl ModuleRestore {
             self.replace(bound);
             return;
         }
-        if !self.busy() {
+        if self.at >= self.total {
+            if self.again {
+                self.start_pass(bound);
+                self.quiet = true;
+            }
             return;
         }
         if let Step::Waiting { until } = self.step {
@@ -116,6 +140,12 @@ impl ModuleRestore {
     fn replace(&mut self, bound: &CurrentProject) {
         self.epoch = bound.epoch();
         self.slot = bound.slot().as_i32() as u32;
+        self.quiet = false;
+        self.start_pass(bound);
+    }
+
+    fn start_pass(&mut self, bound: &CurrentProject) {
+        self.again = false;
         self.total = crate::dkp::modules(bound.image_bytes())
             .count()
             .min(u16::MAX as usize) as u16;
@@ -165,25 +195,18 @@ impl ModuleRestore {
         );
     }
 
-    /// Is a module with this id loaded? The ids only: no store read.
-    fn is_loaded<E: Env + ?Sized>(env: &E, id: &ModuleId) -> bool {
-        let mut record = 0;
-        while record < MODULES_MAX {
-            if let Some(module) = env.loaded_module(record) {
-                if module.id == *id {
-                    return true;
-                }
-            }
-            record += 1;
+    /// The warning of a refusal or a missing file; a pass that tries again stays silent.
+    fn warn_failed<E: Env + ?Sized>(&self, env: &mut E, warning: ModuleWarning, id: &ModuleId) {
+        if !self.quiet {
+            env.warn_module(warning, id);
         }
-        false
     }
 
     /// Look at the entry: skip a module that is loaded, find the file of one that is not (the one search of the entry) and go on to queue its live load; warn for one that is not on the
     /// card or cannot be searched for. The search reads the store, so it waits while a live job stages.
     fn begin_entry<E: Env + ?Sized>(&mut self, env: &mut E) {
         let id = self.entry();
-        if Self::is_loaded(env, &id) {
+        if env.find_loaded(&id).is_some() {
             self.advance();
             return;
         }
@@ -199,13 +222,13 @@ impl ModuleRestore {
             Err(E_BUSY) => {}
             Err(E_NOT_FOUND) => {
                 self.log(env, Event::MISSING, 0);
-                env.warn_module(ModuleWarning::Missing, &id);
+                self.warn_failed(env, ModuleWarning::Missing, &id);
                 self.advance();
             }
             // the store could not be searched: the module is not known to be missing
             Err(status) => {
                 self.log(env, Event::REFUSED, status);
-                env.warn_module(ModuleWarning::Refused, &id);
+                self.warn_failed(env, ModuleWarning::Refused, &id);
                 self.advance();
             }
         }
@@ -217,6 +240,7 @@ impl ModuleRestore {
         let file = self.file;
         let queued = env.live_load(&file);
         if queued == OK {
+            self.own = env.live_job().serial;
             self.step = Step::Running;
             self.log(env, Event::QUEUED, 0);
             if !file.fits_selection() {
@@ -253,14 +277,12 @@ impl ModuleRestore {
         } else {
             self.log(env, Event::REFUSED, status);
             let fit = [E_NOMEM, E_TOO_BIG, E_POOL, E_PLAN_FIT, E_DSP_NOSPACE].contains(&status);
-            env.warn_module(
-                if fit {
-                    ModuleWarning::NoFit
-                } else {
-                    ModuleWarning::Refused
-                },
-                id,
-            );
+            let warning = if fit {
+                ModuleWarning::NoFit
+            } else {
+                ModuleWarning::Refused
+            };
+            self.warn_failed(env, warning, id);
             self.advance();
         }
     }
@@ -273,7 +295,7 @@ impl ModuleRestore {
             return;
         }
         let id = self.entry();
-        if Self::is_loaded(env, &id) {
+        if env.find_loaded(&id).is_some() {
             // a path that cannot be kept was told when the load was queued
             let selection = if self.file.fits_selection() {
                 env.selection_add(&self.file)

@@ -18,6 +18,7 @@ mod current_project;
 pub mod dkp;
 mod env;
 mod listing_layout;
+mod live_watch;
 mod module_restore;
 mod open_project;
 mod project;

@@ -1,10 +1,17 @@
 //! The fake store, firmware list and log.
 use crate::*;
 use dkrt_abi::settings_owner::Owner;
-use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, OK};
+use dkrt_sdk::{E_BUSY, E_NOT_FOUND, E_RELOAD_PLAYING, LIVE_LOAD, LIVE_RELOAD, LIVE_UNLOAD, OK};
 use dkrt_svc_project::dkp::AREA;
 use dkrt_svc_project::*;
 use std::collections::BTreeMap;
+
+/// What a queued live job does.
+pub(crate) enum Work {
+    Load(Vec<u8>),
+    Unload(Vec<u8>),
+    Reload(Vec<u8>),
+}
 
 /// The store, the firmware list and the log of the fake.
 pub(crate) struct Fake {
@@ -62,6 +69,8 @@ pub(crate) struct Fake {
     /// The runtime's live job: a queued job ends in the next pass of the rig with the next of `job_results` (`OK` when used up); `hold_jobs` keeps it running; `playing`
     /// makes every job end with the transport's refusal.
     pub(crate) job: LiveJob,
+    /// What the queued job does at its end.
+    pub(crate) work: Option<Work>,
     pub(crate) job_results: std::collections::VecDeque<i32>,
     pub(crate) hold_jobs: bool,
     pub(crate) playing: bool,
@@ -120,7 +129,10 @@ impl Fake {
                 phase: 0,
                 result: 0,
                 op: 0,
+                serial: 0,
+                done_result: 0,
             },
+            work: None,
             job_results: Default::default(),
             hold_jobs: false,
             playing: false,
@@ -138,7 +150,29 @@ impl Fake {
         let p = format!("modules/{kind}/{}.dkm", id.replace('/', "-"));
         self.store.insert(p.into_bytes(), vec![0; 16]);
     }
-    /// The runtime's job step (once per UI pass): a queued job ends, and a load that ends well leaves the module loaded.
+    /// Queue a job, as the menu, a host or a service does: it ends in the next `runtime_step`.
+    pub(crate) fn queue_job(&mut self, work: Work) {
+        assert_ne!(self.job.phase, 1, "one live job");
+        let done_result = if self.job.phase == 2 {
+            self.job.result
+        } else {
+            self.job.done_result
+        };
+        self.job = LiveJob {
+            phase: 1,
+            result: 0,
+            op: match work {
+                Work::Load(_) => LIVE_LOAD,
+                Work::Unload(_) => LIVE_UNLOAD,
+                Work::Reload(_) => LIVE_RELOAD,
+            },
+            serial: self.job.serial + 1,
+            done_result,
+        };
+        self.work = Some(work);
+    }
+    /// The runtime's job step (once per UI pass): a queued job ends. A load that ends well leaves the module loaded, an unload takes it, and a reload takes it and brings it
+    /// back only when it ends well.
     pub(crate) fn runtime_step(&mut self) {
         if self.job.phase != 1 || self.hold_jobs {
             return;
@@ -148,17 +182,29 @@ impl Fake {
         } else {
             self.job_results.pop_front().unwrap_or(OK)
         };
-        self.job = LiveJob {
-            phase: 2,
-            result,
-            op: LIVE_LOAD,
-        };
-        if result == OK {
-            let path = self.live_loads.last().unwrap().clone();
-            let file =
-                String::from_utf8(path.rsplit(|c| *c == b'/').next().unwrap().to_vec()).unwrap();
-            let id = file.trim_end_matches(".dkm").replacen('-', "/", 1);
-            self.loaded.push((id.into_bytes(), path));
+        self.job.phase = 2;
+        self.job.result = result;
+        match self.work.take().unwrap() {
+            Work::Load(path) => {
+                if result == OK {
+                    let file =
+                        String::from_utf8(path.rsplit(|c| *c == b'/').next().unwrap().to_vec())
+                            .unwrap();
+                    let id = file.trim_end_matches(".dkm").replacen('-', "/", 1);
+                    self.loaded.push((id.into_bytes(), path));
+                }
+            }
+            Work::Unload(id) => {
+                if result == OK {
+                    self.loaded.retain(|(loaded, _)| *loaded != id);
+                }
+            }
+            // a refusal of the transport changes nothing
+            Work::Reload(id) => {
+                if result != OK && !self.playing {
+                    self.loaded.retain(|(loaded, _)| *loaded != id);
+                }
+            }
         }
     }
     pub(crate) fn loaded_ids(&self) -> Vec<Vec<u8>> {
@@ -323,11 +369,7 @@ impl Env for Fake {
             self.live_answers.pop_front().unwrap_or(OK)
         };
         if answer == OK {
-            self.job = LiveJob {
-                phase: 1,
-                result: 0,
-                op: LIVE_LOAD,
-            };
+            self.queue_job(Work::Load(path.as_bytes().to_vec()));
         } else {
             self.live_loads.pop();
         }

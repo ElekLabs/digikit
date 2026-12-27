@@ -88,6 +88,8 @@ impl Env for TestHost {
             phase: LIVE_PHASE.with(|s| s.get()),
             result: 0,
             op: 0,
+            serial: 0,
+            done_result: 0,
         }
     }
     fn selection_add(&mut self, _: &ModulePath) -> i32 {
