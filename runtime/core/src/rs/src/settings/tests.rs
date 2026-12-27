@@ -186,6 +186,29 @@ pub(crate) unsafe fn setup(service: bool) {
         crate::dlog::set_source_for_test(0);
     }
 }
+/// The record of the overlay a test sets beside loaded modules: past every record one loads into.
+const LAYER_RECORD: u8 = 30;
+
+/// An empty settings record in RAM and an open project that holds nothing, beside whatever modules the test loads.
+pub(crate) unsafe fn record_and_project() {
+    let s = state();
+    *s = State::INITIAL;
+    s.loaded = 1;
+    set::init(&mut area()[..], 0);
+    ENTRIES.lock().unwrap().clear();
+    *PUT_ANSWER.lock().unwrap() = None;
+    *REMOVE_ANSWER.lock().unwrap() = None;
+    crate::dlog::set_source_for_test(LAYER_RECORD + 1);
+    settings_overlay::set(&SCOPE);
+    crate::dlog::set_source_for_test(0);
+}
+/// Another project becomes current: the layer holds its values (`entries`), and the ones of the project before are returned.
+pub(crate) fn swap_project(entries: BTreeMap<Vec<u8>, Vec<u8>>) -> BTreeMap<Vec<u8>, Vec<u8>> {
+    std::mem::replace(&mut ENTRIES.lock().unwrap(), entries)
+}
+pub(crate) unsafe fn close_project() {
+    settings_overlay::withdraw(usize::from(LAYER_RECORD));
+}
 pub(crate) unsafe fn teardown() {
     settings_overlay::withdraw(0);
     crate::module_entries::tests::host_module(0).used = 0;

@@ -114,7 +114,8 @@ message ModuleFxRows {
 // package: 1 table not whole in the image, 2 count over the limit, 3 stride, 4 string or callback outside the image, 5 kind not a trigger, 6 reserved field set, 7 id repeated or not
 // found, 8 source of a kind that is unknown, 9 another loaded module has the same module id, 10 the module exports
 // `dk_module_key_bindings`, which `dk_module_bindings` replaced: rebuild the module, 11 the shortcuts are full: the loaded modules and this one declare more actions (table 1) or key
-// bindings (table 2) than `limit`, which is 0 for every other reason, 12 an action is for a page with an empty id).
+// bindings (table 2) than `limit`, which is 0 for every other reason, 12 an action is for a page with an empty id,
+// 13 a menu row with no `open`, 14 a menu row with no text the menu can show, 15 a key binding whose hold or press is no key).
 message BindingsRefused {
   option (dk.log_id) = 85;
   uint32 module = 1;
@@ -122,4 +123,30 @@ message BindingsRefused {
   uint32 entry = 3;
   uint32 reason = 4;
   uint32 limit = 5;
+}
+
+// a key binding has no room in the shortcuts' table (warn level): the loaded modules' defaults and the user's keys are more than it holds. It does nothing until one goes. The
+// module's record index + 1, the hold key and the press key or key group (`dk_key`).
+message ShortcutNoRoom {
+  option (dk.log_id) = 86;
+  uint32 module = 1;
+  uint32 key0 = 2;
+  uint32 key1 = 3;
+}
+
+// a saved change of the user's bindings (`~b/<module id>`) is not the form of any version: it reads as unchanged and may be written over (error level): the module's record
+// index + 1, the scope (1 the project, 2 the device) and the value's version byte.
+message BindingsDamaged {
+  option (dk.log_id) = 87;
+  uint32 module = 1;
+  uint32 scope = 2;
+  uint32 version = 3;
+}
+
+// a saved change of the user's bindings gave way to a new one (error level): it was for an action its module no longer declares, and the module's value had no room for both. The
+// module's record index + 1 and the action's id hash.
+message BindingsForgotten {
+  option (dk.log_id) = 88;
+  uint32 module = 1;
+  uint32 action = 2;
 }

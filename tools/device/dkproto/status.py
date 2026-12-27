@@ -53,6 +53,10 @@ STATUS: dict[int, tuple[str, str]] = {
         "E_SET_NO_PROJECT",
         "a project setting was written with no project to hold it; the value was not saved on the device either",
     ),
+    -100: (
+        "E_SET_PARTIAL",
+        "the value was saved on the device, but the current project keeps its own",
+    ),
 }
 
 LOAD_STATUS: dict[int, tuple[str, str]] = {

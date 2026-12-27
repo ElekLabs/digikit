@@ -54,8 +54,6 @@ fn cells_script(cells: &[CCell]) -> CScript {
         scroll_fit: 0,
         steps: std::ptr::null(),
         step_count: 0,
-        chords: std::ptr::null(),
-        chord_count: 0,
     }
 }
 

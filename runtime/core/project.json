@@ -106,6 +106,7 @@
         "test/local-patch:pack",
         "test/local-patch-user:pack",
         "test/project-user:pack",
+        "test/shortcut-calls:pack",
         "test/relay-chain-first:pack",
         "test/relay-chain-second:pack",
         "test/relay-chain-user:pack",

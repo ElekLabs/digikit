@@ -7,6 +7,7 @@ use crate::package::bindings::reason::Reason;
 use crate::package::bindings::source::Source;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, SourceKind};
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::shortcuts::{
     action_kind, binding_source, ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL,
     ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_RESERVED_A, ACTION_DEF_RESERVED_B,
@@ -86,7 +87,12 @@ impl ModuleBindings {
         // the kind is the first byte of its word
         let kind = (word(BINDING_DEF_SOURCE)? >> 24) as u8;
         let code = match kind {
-            binding_source::KEY => word(BINDING_DEF_KEY_HOLD)?,
+            binding_source::KEY => {
+                let keys = word(BINDING_DEF_KEY_HOLD)?;
+                binding_keys::check((keys >> 16) as u16, keys as u16)
+                    .map_err(|_| Reason::BadKeys)?;
+                keys
+            }
             binding_source::CC | binding_source::NRPN | binding_source::NOTE => {
                 word(BINDING_DEF_NUMBER)? & 0xffff_0000
             }

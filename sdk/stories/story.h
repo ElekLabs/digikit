@@ -24,7 +24,9 @@ typedef enum dk_story_canvas {
     DK_STORY_SCREEN = 1, /**< the whole screen of the device */
     /** Or'ed to either: the story cuts a text on purpose (a long name or label); `DK_STORY_PAGE | DK_STORY_CUTS_TEXT`. A story without it fails stories:check when a component or a box
         leaves characters out of a text. */
-    DK_STORY_CUTS_TEXT = 2
+    DK_STORY_CUTS_TEXT = 2,
+    /** Or'ed to a screen story that a device test compares with its screen: the runner writes the box of each text beside the golden (`<name>.boxes.json`, host/boxes.c). */
+    DK_STORY_BOXES = 4
 } dk_story_canvas;
 
 typedef struct dk_story {
@@ -53,6 +55,10 @@ typedef struct dk_story_glyph_entry {
     const dk_glyph *glyph;
 } dk_story_glyph_entry;
 const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
+
+/* What the firmware of the device the story is drawn for does on `hold` with a press of the `count` keys from `press` (devices/<device>-keys.toml, as the shortcuts service answers
+   it on the device): 1 and the name in `name` (`max` bytes, NUL-terminated), or 0 when the keys are free. The host runner only. */
+int dk_story_stock_action(uint32_t hold, uint32_t press, uint32_t count, char *name, uint32_t max);
 
 /* Every story of the host runner and its count: written by packages/dkstories/build.rs from the story files. */
 const dk_story *dk_story_list(unsigned *count);

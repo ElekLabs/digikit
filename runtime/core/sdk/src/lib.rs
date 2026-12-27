@@ -39,6 +39,8 @@ pub use gen_sdk::api::HostCmdFn;
 mod param_id;
 pub use gen_sdk::input;
 pub use gen_sdk::keys;
+/// Which numbers are the keys of a key binding.
+pub mod binding_keys;
 pub use gen_sdk::menu_row_consts;
 /// The DIGIKIT menu row a file declares (`<dk/platform/menu_row.h>`): the layout numbers, and the struct a service written in Rust exports.
 pub mod menu_row;

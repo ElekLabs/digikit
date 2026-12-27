@@ -50,6 +50,11 @@ path = "build/gen/dkdv-{dev}.inc"
 kind = "rust-profiles"
 path = "abi/src/profiles.rs"
 
+# The stock key combinations that act everywhere, one table for each device file (devices/*-keys.toml): the SHORTCUTS page of the system package marks and confirms them.
+[[gen]]
+kind = "rust-stock-combos"
+path = "abi/src/stock_tables.rs"
+
 [[gen]]
 kind = "gas-dkdv-offsets"
 path = "build/gen/dkdv-offsets.inc"

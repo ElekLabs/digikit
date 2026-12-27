@@ -184,6 +184,26 @@ void dk_focus_list_select(dk_focus *focus, dk_component list, const struct dk_br
                           uint32_t row);
 
 /**
+ * Tells a list how many rows your own draw shows in its box. The list keeps the cursor in these rows, and FUNC with UP or DOWN moves by this number. Call it in `draw`, before `dk_focus_list_top`.
+ * Use it only when your view draws the rows itself, for example as column rows (<dk/ui/components/column_row.h>). `dk_focus_list_draw` does this for you.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @param rows the rows that the box holds
+ * @since runtime 0.21.3
+ */
+void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
+
+/**
+ * Returns the first row that a list shows. The list scrolls so that the cursor stays in the rows that you gave to `dk_focus_list_shown`.
+ * Use it only when your view draws the rows itself: draw the rows from this one. `dk_focus_list_draw` does this for you.
+ * @param focus the focus of the view
+ * @param list the list component
+ * @return the row, or 0 when the call is refused
+ * @since runtime 0.21.3
+ */
+uint32_t dk_focus_list_top(dk_focus *focus, dk_component list);
+
+/**
  * Returns the cell that shows its value instead of its label. This is the cell that the user turned last, until 4 seconds after the turn ends. Call it in `draw`.
  * @param focus the focus of the view
  * @param component the cells component

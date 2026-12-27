@@ -259,6 +259,11 @@ import_table! {
     ("dk_param_info", own parameters::dk_param_info),
     ("dk_param_get", own parameters::dk_param_get),
     ("dk_param_set", own parameters::dk_param_set),
+    ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
+    ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
+    ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
+    ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
+    ("dk_focus_list_top", own super::focus::dk_focus_list_top),
 }
 
 const _: () = assert!(
@@ -273,6 +278,9 @@ const _: dkrt_sdk::api::DkHostRegisterFn = imp_host_register;
 const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;
 const _: dkrt_sdk::api::DkModuleCtxRuntimeVersionFn = entry::dk_module_ctx_runtime_version;
 const _: dkrt_sdk::api::DkSettingsOpenFn = entry::dk_settings_open;
+const _: dkrt_sdk::api::DkBindingsRebindFn = super::bindings::module_calls::dk_bindings_rebind;
+const _: dkrt_sdk::api::DkBindingsResetFn = super::bindings::module_calls::dk_bindings_reset;
+const _: dkrt_sdk::api::DkBindingsStoresFn = super::bindings::module_calls::dk_bindings_stores;
 const _: dkrt_sdk::api::DkWorkbenchRegisterFn = super::module_ui::dk_workbench_register;
 const _: dkrt_sdk::api::DkWorkbenchRegisterQueriesFn =
     super::module_ui::dk_workbench_register_queries;
