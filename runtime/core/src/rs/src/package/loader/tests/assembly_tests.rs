@@ -379,7 +379,7 @@ impl Image {
         let text =
             String::from_utf8(read(&path, "pnpm nx:pilot run patchkit:device-images")).unwrap();
         let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
-        let entries = text
+        let entries: Vec<(String, u32, u32, u32, Vec<u32>)> = text
             .lines()
             .map(|l| {
                 let w: Vec<&str> = l.split(' ').collect();
@@ -392,6 +392,18 @@ impl Image {
                 )
             })
             .collect();
+        // the runtime reads the list by its count: a cut one reads past the words the fake platform holds
+        for (name, _, _, _, words) in &entries {
+            if name == "platform_set" {
+                assert!(
+                    words.len() > 2 * words[0] as usize,
+                    "{}: {} words of platform_set are not the list of {} modules",
+                    path.display(),
+                    words.len(),
+                    words[0]
+                );
+            }
+        }
         let tables = repo().join(format!(
             "dist/bytes/images/{}/set-{set}.tables.json",
             dev.name
@@ -4335,7 +4347,7 @@ fn a_machine_index_that_the_keys_table_lacks_is_refused_with_e_decl_id_and_leave
 
 /// More rows declared than the file's `[uses]` count is refused with E_DECL_USES through the real path: the packed `sine` has its machine-row count set to 0 in the USES entry of its
 /// header table while `init` declares its machine, so the commit of the machines service refuses it. The boot is built so that the machine-row count is the only count that can
-/// trip the check: `add_machine` declares no params and the profile words after the image's listed head are zero (no page rows). The refusal is
+/// trip the check: `add_machine` declares no params and no pages. The refusal is
 /// the one of the commit (`Failed` entering `Started`). The arena, the module records and the service rows hold nothing of the refused boot. (The check itself is
 /// `services/machines/tests/build.rs`; the device test of the commit keeps the accepted commit in the DSP voice row.)
 #[test]
@@ -4360,7 +4372,7 @@ fn a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_not
             );
             put(&mut f, item as u32 + 8, 0);
             swap_module(&mut l, 0, SINE.leaf, f);
-            // the image lists the first words of the table; the machines service reads the profile words after them, which are zero here instead of what follows the vector in memory
+            // the table as the image holds it, and zeros for a read past the end of its object instead of what follows the vector in memory
             let mut rows_words = image.words("rows_info");
             rows_words.resize(128, 0);
             let _reg = crate::package::cleanup_tests::RowsInfoGuard::set(rows_words.as_ptr());

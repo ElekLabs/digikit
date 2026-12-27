@@ -184,8 +184,9 @@ mod peer_image;
 mod tests;
 pub use anchors::{PortCheck, verify_port};
 
-/// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are up to
-/// `INFO_WORDS` big endian words at `addr` of a data entry (read from the placed object that holds it; empty when no placed object does).
+/// One entry of the image's info table (`prim::build_info_table`): `kind` is `prim::INFO_KIND_SLOT` or `prim::INFO_KIND_DATA`; `words` are the big
+/// endian words from `addr` of a data entry to the end of the placed object that holds it (empty when no placed object does). Never fewer: a data table
+/// has no declared length, and a reader of the image goes by the table's own counts and indices.
 #[derive(Clone, Debug, Serialize)]
 pub struct PlanInfo {
     pub name: String,
@@ -194,9 +195,6 @@ pub struct PlanInfo {
     pub kind: u32,
     pub words: Vec<u32>,
 }
-
-/// The most words of a data entry the plan records.
-const INFO_WORDS: usize = 16;
 
 /// The info table entry patchkit adds to every table it builds: the first 8 bytes of the SHA-256 of the stock `.syx` this image was made from (two words, a data
 /// entry). The loader finds the port file whose `FW` item equals it.
@@ -822,7 +820,7 @@ struct Chunk {
     what: String,
 }
 
-/// The words at `addr` in the ColdFire object of `chunks` that holds it (at most `INFO_WORDS`, to the end of the object's image); empty when none does.
+/// The words from `addr` to the end of the image of the ColdFire object of `chunks` that holds it; empty when none does.
 fn placed_words(chunks: &[Chunk], addr: u64) -> Vec<u32> {
     let Some(c) = chunks
         .iter()
@@ -833,7 +831,6 @@ fn placed_words(chunks: &[Chunk], addr: u64) -> Vec<u32> {
     let at = (addr - c.addr) as usize;
     c.image[at..]
         .chunks_exact(4)
-        .take(INFO_WORDS)
         .map(|w| u32::from_be_bytes([w[0], w[1], w[2], w[3]]))
         .collect()
 }
