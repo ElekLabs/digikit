@@ -81,6 +81,8 @@ DN2 1.12 and DT2 1.17, DSP mode `link`, two kit files saved, then the Load Kit l
 | left without loading | 0; **0**; 18 | 0; marks; 0 |
 | load a kit | 1 (`0x40089d1a`); 0; 25 | 1 (`0x4008fd98`); 0; 1 |
 
+A pattern reload from the temporary save (FUNC+NO), on both devices: no `vfunc_28`, no assignment, the count stays, `fxp_load` moves by 1 and the kit gets the amounts of the part (none saved here: 0).
+
 So on DN2 the return address of the loader inside `vfunc_28` is no sign of a load: `vfunc_28` is slot 4 of `KitLibrary`, which the list (`FUN_400f8082`, the kit's name), rename, tags and SysEx also call. Opening the list reset the live kit's amounts to the device amount with nothing loaded. DT2 shows names without reading the files.
 
 **The assignment.** `FUN_40031cd6` on DN2 and `FUN_40036bfc` on DT2, `f(KitActive, kit)`, copy the whole kit object over the live kit. Static callers, four on each device: the two Kit Load jobs with one kit (DN2 `0x40089bd6`, `0x400846f2`), the job that copies it to all patterns (`0x4008474c`, the assignment for the active one, a plain copy for the others) and the SysEx kit load (`0x400d72c0`, which reads the file with `vfunc_28` first). The fx hook is at its copied-path exit (`lea (0x10,SP),SP; moveq 1,D0`, DN2 `0x40031d84`, DT2 `0x40036caa`). A kit reload runs the loader in place and does not reach it.
