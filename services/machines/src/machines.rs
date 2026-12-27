@@ -84,7 +84,9 @@ impl Machines {
     /// What `start_in` takes from the image's registry, for a host that binds no image table: the row tables, the click ids and the first reserved page.
     #[cfg(any(test, feature = "test-support"))]
     pub fn open_rows<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
-        (self.reg.params, self.reg.types, self.reg.pages) = row_tables(core)?;
+        self.reg.params = RowTable::open(core, PARAM_TABLE)?;
+        self.reg.types = RowTable::open(core, TYPE_TABLE)?;
+        self.reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
         self.clicks.bind_device(core);
         // SAFETY: the registry words of the image, or none
         self.pages.set_first(unsafe { first_reserved(core) });
@@ -381,17 +383,6 @@ unsafe fn first_reserved<C: CoreApi>(core: &C) -> u32 {
     }
 }
 
-/// The row tables the owner leases from: parameter rows, machine types and page rows (closed when the image has no page rows). Their handles are issued only during the start,
-/// and each table is the owner of who leases its rows.
-#[inline(always)]
-fn row_tables<C: CoreApi>(core: &C) -> Result<(RowTable, RowTable, RowTable), Status> {
-    Ok((
-        RowTable::open(core, PARAM_TABLE)?,
-        RowTable::open(core, TYPE_TABLE)?,
-        RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED),
-    ))
-}
-
 impl<C: CoreApi> Provider<C> for Machines {
     /// `init` points page-row strings into the state, so the state must not move after it is built: it is made in the slot and stays there.
     /// The state is made where it lives: all-zero bytes are valid for every field, and the gate is closed after (`OpenCollection::init`) and the click state is written to its start
@@ -399,7 +390,9 @@ impl<C: CoreApi> Provider<C> for Machines {
     fn start_in(core: &C, slot: &mut MaybeUninit<Machines>) -> Result<(), Status> {
         // SAFETY: as in `start_in`
         status(unsafe { image_table::bind(core) })?;
-        let (params, types, pages) = row_tables(core)?;
+        // the table of the machines' parameter rows: its handle is issued only now, and the table is the owner of who leases each row
+        let params = RowTable::open(core, PARAM_TABLE)?;
+        let types = RowTable::open(core, TYPE_TABLE)?;
         // the image gives a stock order of the list and a registry that fits it (the getter's hook builds the list from the rows when it is called)
         #[cfg(not(feature = "peer-audio"))]
         if !unsafe { crate::machine_list::MachineList::bound() }.usable() {
@@ -423,7 +416,7 @@ impl<C: CoreApi> Provider<C> for Machines {
             Voices::init_in(core::ptr::addr_of_mut!((*at).voices));
             (*at).reg.params = params;
             (*at).reg.types = types;
-            (*at).reg.pages = pages;
+            (*at).reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
             // the click ids of the encoders and the mode keys are the device's, resolved once here; a device without a profile has no click
             (*at).clicks.bind_device(core);
             #[cfg(feature = "peer-audio")]
