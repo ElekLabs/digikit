@@ -18,7 +18,7 @@ Every screen of the menu is a view of our own on the design system's components;
 
 **Keys.** A view takes the keys its screen uses; the view pool gives every other key its default (an unused TRIG stops; PLAY, STOP, TRK, FUNC and TEMPO pass; a page key or SETTINGS closes the views). While an apply runs the list's keys are held and the rest pass.
 
-**Tests.** `dkrt-menu-list` unit tests; `dkui-host` (`runtime/platform/ui/host/tests/menu.rs`, `browser_view.rs`: the menu's own C over a fake runtime); the `menu-*` stories (`packages/dkstories/README.md`); device tests in `tests/`.
+**Tests.** `dkrt-menu-list` unit tests; `dkmenu-host` (`tests/host/`: the menu's own C over a fake runtime, on the fake ui of `dkui-host`); the `menu-*` stories (`packages/dkstories/README.md`); device tests in `tests/`.
 
 The SETTINGS row keeps the icon of its neighbours (`dk_ui_stock_row`, `runtime/platform/ui/include/dk_ui_core.h`). In safe mode a confirm names the reason when DIGIKIT opens for the first time.
 
