@@ -20,6 +20,7 @@ Each concept has a folder; the parts that most others read stay at the top. Why 
 machines.rs      the owner; machines/ holds its `impl` blocks: carry.rs exports and imports its state over a reload, records_part.rs the `Records` part (begin, commit, check, apply), dsp_part.rs the `DspPart`
 registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows
 published.rs     what the MODULES reply reads, published by whoever changes a machine or voice row
+parameter_store.rs  `ParameterStore`: the knobs of the modules' machines as parameters
 module_report.rs the MODULES reply: the voice rows a module owns, the guard's fault count, the types
 declared/        a module's machines as the service takes them (`OpenCollection`, `Collection`, `declare`, `lower`, the commit)
 type_numbers.rs  `TypeNumbers`, the owner of the sticky type numbers (its table is DKRT_ASSIGN); type_numbers/:

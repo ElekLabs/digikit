@@ -1,6 +1,6 @@
 # Find, read and set any parameter (plan step 3e)
 
-Status: agreed with Em 2026-12-26. Built: the crate, the package calls and their firmware functions. Not built: the stores of `machines` and `fx`. The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
+Status: agreed with Em 2026-12-26. Built: the crate, the package calls and their firmware functions, and the stores of `machines` and `fx`. Not moved: SHOT and the click calls (see "What the probe showed"). The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
 
 ## Today
 
@@ -176,3 +176,9 @@ The device tests run once, before the PR of step 1 merges. Later changes in the 
 - **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.
 
 Size: **limit 4 KB in all per device** (Em, 2026-12-26), of it at most 2.5 KB for the system package and the rest for the stores. Measured on DT2 (2026-12-26): 2,364 bytes of the package's parameter functions; the import rows are on top. No value is copied, so the size does not grow with the number of parameters.
+
+The stores (2026-12-28) add 5.0 KB resident on DT2 and DN2 (`machines.dks` 2,684, `fx.dks` 2,352, the package 56 bytes) and 2.7 KB on the Syntakt, on top of the package's part. That is over the limit; Em decides.
+
+`machines` keeps one thing the rows do not say: the place, in its module's machine table, of the machine that holds each run-time type. `row_code` reads the track's type with `CoreApi::track_type` and refuses a track without that machine.
+
+SHOT stays on `dk_machine_param_get` and `_set`. The click path differs from the new calls in three ways: in live recording the set records a step lock and it sends MIDI out (`set_value` switches 1, 1, 1 against 0, 0, 1), and the get reads the page's value, not the stored base value. The smallest way to say "as a turn would" is a second write call, `dk_param_turn`, that passes the switches 1, 1, 1.

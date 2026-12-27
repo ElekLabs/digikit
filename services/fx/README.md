@@ -22,6 +22,7 @@ src/route.rs      the route of a record: `Route` (`dkchain`'s) and `routes_of`, 
 src/placement.rs  the question to the planner (`dkchain::Planner::route`): the route an effect gets from its record, the saved route and the send cells in use; the one rule of the route
 src/route_choice.rs  `Choice`: what the FX ROUTING list asks of one effect row (its module, saved route, the routes it may be given now)
 src/route_change.rs  `RouteChange`: the rows listed, the effect chosen, the routes offered and the reload a pick waits for (`request`, `poll`, `effect_gone`)
+src/parameter_store.rs  `ParameterStore`: the knobs of the modules' effects as parameters
 src/route_view.rs the describe words of the effect rows (the MODULES reply): what another task may read of the routes
 src/route_menu.rs `RouteMenu`: the popups of FX ROUTING (the list of the effects, the routes offered and the toasts), no state of its own, over `CoreApi` and the `Ui` trait;
                   `route_menu/menu_text.rs` the lines it shows, `route_menu/ui_bridge.rs` its calls into the service file's UI (ColdFire only), `route_menu/tests.rs` FakeCore and a fake UI
