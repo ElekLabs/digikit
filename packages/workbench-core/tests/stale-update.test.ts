@@ -71,7 +71,7 @@ const OLD = 0x001f00;
 const NEW = 0x002000;
 
 /** A card of an older runtime and a library that has the builds for the new one: `a/pluck` prebuilt, `a/wash` from source. */
-function outdatedCard({ compiles = true } = {}) {
+function outdatedCard({ compiles = true, selected = ['a-pluck.dkm', 'a-wash.dkm', 'a-keep.dkm'] } = {}) {
   const headers = new FakeHeaders(true);
   const dkm = (name: string, runtime: number, size = 4096) => {
     const bytes = fakeDkm({ name, runtime, size });
@@ -107,8 +107,9 @@ function outdatedCard({ compiles = true } = {}) {
     read: async (path: string) => ({ size: files.get(path)!.length, bytes: files.get(path)! }),
     put: vi.fn(async (path: string, bytes: Uint8Array) => void files.set(path, bytes)),
     verify: async (path: string) => fileHashHex(files.get(path)!),
+    // LOADS is the resident core's: it names the boot selection also when the runtime runs without its package
+    loadStates: vi.fn(async () => selected.map((name, index) => ({ index, name }))),
     // the package's commands: the runtime runs without it here
-    loadStates: vi.fn(async () => []),
     loaded: async () => {
       throw new DkError({ error: 'Package hook unavailable', kind: 'device', status: 'E_PROTO' });
     },
@@ -162,8 +163,27 @@ describe('outdated card modules before the restart for a new system package', ()
       'services/lfo.dks',
     ]);
     expect(files.get('modules/tool/a-wash.dkm')).toBe(built.wash);
-    for (const call of [session.select, session.restart, session.delete, session.loadStates])
-      expect(call).not.toHaveBeenCalled();
+    for (const call of [session.select, session.restart, session.delete]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('rebuilds only the modules of the boot selection', async () => {
+    const { app, session, files } = outdatedCard({ selected: ['a-pluck.dkm'] });
+    const unselected = files.get('modules/tool/a-wash.dkm');
+    const events: string[] = [];
+    const out = await app.backend.replaceStaleModules('dt2', NEW, (e) => events.push(`${e.event} ${String(e.id)}`));
+    expect(out.replaced).toEqual(['a/pluck']);
+    expect(events).not.toContain('build a/wash');
+    expect(files.get('modules/tool/a-wash.dkm')).toBe(unselected);
+    expect(session.put.mock.calls.map(([path]) => path)).not.toContain('modules/tool/a-wash.dkm');
+  });
+
+  // a selected path past the record's head has no name in LOADS; a selected file that is gone cannot be mapped either
+  it.each(['', 'gone.dkm'])('replaces nothing when the boot selection cannot be read (%j)', async (name) => {
+    const { app, session } = outdatedCard({ selected: ['a-pluck.dkm', name] });
+    const out = await app.backend.replaceStaleModules('dt2', NEW, () => {});
+    expect(out.replaced).toEqual([]);
+    expect(out.unread).toBeDefined();
+    expect(session.put).not.toHaveBeenCalled();
   });
 
   it('keeps the old file of a module that does not compile and goes on with the others', async () => {

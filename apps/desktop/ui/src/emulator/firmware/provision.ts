@@ -41,7 +41,7 @@ export interface ProvisioningDeps {
       runtime: number,
       signal: AbortSignal,
       line: (text: string) => void,
-    ): Promise<{ replaced: string[]; compileSeconds?: number }>;
+    ): Promise<{ replaced: string[]; compileSeconds?: number; unread?: string }>;
   };
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   controllerStatus(): Promise<object>;
@@ -73,7 +73,12 @@ export function createProvisioning(deps: ProvisioningDeps) {
       });
       return;
     }
-    const { replaced, compileSeconds } = await cardModules.replaceStale(device, runtime, signal, line);
+    const { replaced, compileSeconds, unread } = await cardModules.replaceStale(device, runtime, signal, line);
+    if (unread)
+      log({
+        level: 'info',
+        text: `The card's boot selection could not be read, so no card module was updated before the restart: ${unread}`,
+      });
     if (compileSeconds !== undefined)
       log({ level: 'info', text: `The restart waited ${compileSeconds.toFixed(1)} s for card modules to compile.` });
     if (replaced.length)

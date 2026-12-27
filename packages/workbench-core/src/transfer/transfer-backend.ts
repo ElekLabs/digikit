@@ -394,8 +394,9 @@ export function createTransferBackend({
       });
     },
     /**
-     * Emulator only, before the restart that brings a runtime of version `runtime`: the card's modules that it would refuse as stale are built and put
-     * in place (`replaceInPlace`), so that restart already loads them. It never touches the selected target. `compileSeconds`: how long the builds took.
+     * Emulator only, before the restart that brings a runtime of version `runtime`: the selected modules that it would refuse as stale (`staleOnCard`)
+     * are built and put in place (`replaceInPlace`), so that restart already loads them. It never touches the selected target. `compileSeconds`: how
+     * long the builds took. `unread`: why the boot selection could not be read; then nothing was replaced.
      */
     async replaceStaleModules(
       device: string,
@@ -403,13 +404,13 @@ export function createTransferBackend({
       onEvent: (e: TransferEvent) => void,
       note?: Note,
       signal?: AbortSignal,
-    ): Promise<{ replaced: string[]; compileSeconds?: number }> {
+    ): Promise<{ replaced: string[]; compileSeconds?: number; unread?: string }> {
       const check = () => signal?.throwIfAborted();
       const s = await emulatorSession();
       const reader = await needs();
-      const ids = await staleOnCard(s, reader, await loadLibrary(device), runtime);
+      const { ids, unread } = await staleOnCard(s, reader, await loadLibrary(device), runtime);
       check();
-      if (ids.length === 0) return { replaced: [] };
+      if (ids.length === 0) return { replaced: [], ...(unread && { unread }) };
       const began = performance.now();
       const { library, failed, files } = await loadCompiled(device, ids, onEvent, note, signal);
       const compileSeconds = (performance.now() - began) / 1000;
