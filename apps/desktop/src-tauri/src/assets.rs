@@ -75,7 +75,11 @@ const LOG: &str = "out/native/run/wb-assets.log";
 pub enum GroupStatus {
     Ready,
     Building,
-    Failed { log: &'static str },
+    Failed {
+        log: &'static str,
+    },
+    /// Not built, and no build runs or will: the background run does not build the compiler from source.
+    Missing,
 }
 
 #[derive(serde::Serialize)]
@@ -126,6 +130,7 @@ fn group_status(checkout: &Path, group: Group) -> GroupStatus {
     };
     match state["state"].as_str() {
         Some("failed") => GroupStatus::Failed { log: LOG },
+        Some("missing") => GroupStatus::Missing,
         Some("building") if runs(&state) || runs(&state["child"]) => GroupStatus::Building,
         _ => GroupStatus::Ready,
     }

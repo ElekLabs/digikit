@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildAssets, claimBuild, startInPs } from '../wb-assets.mjs';
+import { buildAssets, claimBuild, GROUPS, planAssets, startInPs } from '../wb-assets.mjs';
 
 it('a zombie counts as dead', () => {
   expect(startInPs('Z    Thu Dec 25 10:00:00 2026\n')).toBeUndefined();
@@ -28,6 +28,19 @@ describe('buildAssets', () => {
       ['run', '@digi/desktop:wb-assets-compiler'],
       ['compiler', 'ready'],
     ]);
+  });
+});
+
+describe('planAssets', () => {
+  const plan = (foreground, sourceBuildNeeded) => {
+    const { build, missing } = planAssets(GROUPS, { foreground, sourceBuildNeeded });
+    return { build: build.map((g) => g.name), missing: missing.map((g) => g.name) };
+  };
+
+  it('never builds the compiler from source in the background, and copies it first when it can', () => {
+    expect(plan(false, () => true)).toEqual({ build: ['app'], missing: ['compiler'] });
+    expect(plan(false, () => false)).toEqual({ build: ['compiler', 'app'], missing: [] });
+    expect(plan(true, () => true)).toEqual({ build: ['app', 'compiler'], missing: [] });
   });
 });
 

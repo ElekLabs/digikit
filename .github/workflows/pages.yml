@@ -64,7 +64,7 @@ jobs:
         id: gcc-wasm
         with:
           path: .nx/cache
-          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
+          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/compiler-store.mjs', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
       - run: pnpm nx:pilot run @digi/web:gcc-wasm-public
       - if: steps.gcc-wasm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0

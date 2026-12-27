@@ -1,10 +1,11 @@
 // The status of the app's on-demand assets, which `mise run wb` builds in the background in two groups: `app` (patchkit wasm, ports, services, the
-// runtime package) and `compiler` (the module toolchain). One owner per app: it asks the host again only while a group is not ready (a failed group
+// runtime package) and `compiler` (the module toolchain). One owner per app: it asks the host again only while a group is not ready (a failed or missing group
 // becomes ready by a later `mise run wb:assets` or `wb:compiler`).
 import { createSignal, type Accessor } from 'solid-js';
 
 export type AssetGroup = 'app' | 'compiler';
-export type GroupStatus = { state: 'ready' | 'building' } | { state: 'failed'; log: string };
+/** `missing`: not built and no build runs; `mise run wb:compiler` builds it. */
+export type GroupStatus = { state: 'ready' | 'building' | 'missing' } | { state: 'failed'; log: string };
 export type AssetGroups = Record<AssetGroup, GroupStatus>;
 
 const GROUPS: readonly AssetGroup[] = ['app', 'compiler'];

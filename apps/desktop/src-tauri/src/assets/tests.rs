@@ -67,6 +67,17 @@ fn a_failed_group_reports_the_log_for_a_missing_file_only() {
 }
 
 #[test]
+fn a_missing_group_says_what_to_run() {
+    let root = scratch("missing");
+    mark(&root, "compiler", "missing", "");
+    let assets = Assets::new(None, Some(root.clone()));
+    assert_eq!(assets.status().compiler, GroupStatus::Missing);
+    let err = assets.file("gcc-wasm/cc1.wasm").unwrap_err();
+    assert!(err.contains("mise run wb:compiler"), "{err}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn a_zombie_has_no_start_time() {
     assert_eq!(start_in_ps("Z    Thu Dec 25 10:00:00 2026\n"), None);
     assert_eq!(
