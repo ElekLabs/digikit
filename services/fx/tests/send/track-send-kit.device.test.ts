@@ -17,13 +17,19 @@ import { SEEDED, sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 
-/** KIT > SAVE into the first slot of the +Drive. */
+/** The class (vtable + 8) of the Save Kit list, which the device files do not name. */
+const SAVE_KIT_LIST = { dn2: 0x401e67c4, dt2: 0x401fdbc8 } as const;
+
+/** KIT > SAVE into the first slot of the +Drive: the slot list, the name editor, and the popup that says the file is saved, which closes by itself. */
 async function saveKitToSlotOne(runtime: TestRuntime) {
+  const list: number = SAVE_KIT_LIST[runtime.session.options.device as keyof typeof SAVE_KIT_LIST];
   await kitMenu(runtime, 1);
-  await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
+  await runtime.ui.tap('YES', { until: { stack: (now) => now[0]?.vptr === list, what: 'the Save Kit list' } });
   await kitSlotOne(runtime);
-  await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
-  await runtime.ui.tap('YES', { until: { ms: 1500, why: REDRAW } });
+  await runtime.ui.tap('YES', { until: { view: 'name_editor' } });
+  await runtime.ui.tap('YES', { until: { view: 'popup' } });
+  const saved = (await runtime.ui.stack())[0]!.vptr;
+  await runtime.ui.wait({ stack: (now) => now.every((v) => v.vptr !== saved), what: 'the SAVED popup is closed' });
 }
 
 trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 'seeded'], base: false, dsp: 'link', savesProject: true }, (t) => {
@@ -39,7 +45,6 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 
       await pageTwo(runtime);
       await setAmount(runtime, profile, 'ENC A', 0, 40);
       await saveKitToSlotOne(runtime);
-      await runtime.ui.wait({ ms: 500, why: SETTLE });
       await selectTrack(runtime, 2);
       await pageTwo(runtime);
       await setAmount(runtime, profile, 'ENC A', 1, 100);
