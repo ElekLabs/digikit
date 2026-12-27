@@ -22,7 +22,7 @@ All three devices support sample pools and playback.
 <table>
   <tr>
     <td align="center" valign="top"><a href="apps/web/public/images/device-modules.png"><img src="apps/web/public/images/device-modules.png" alt="The MODULES list on the device" width="256"></a><br><sub>Select modules to load</sub></td>
-    <td align="center" valign="top"><a href="apps/web/public/images/device-digikit.png"><img src="apps/web/public/images/device-digikit.png" alt="The DIGIKIT menu on the device" width="256"></a><br><sub>About, health, memory, modules, shortcuts</sub></td>
+    <td align="center" valign="top"><a href="apps/web/public/images/device-digikit.png"><img src="apps/web/public/images/device-digikit.png" alt="The DIGIKIT menu on the device" width="256"></a><br><sub>About, health, memory, modules and module pages</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><a href="apps/web/public/images/device-about.png"><img src="apps/web/public/images/device-about.png" alt="The ABOUT page on the device, with the digikit logo" width="256"></a><br><sub>Versions and the last boot</sub></td>

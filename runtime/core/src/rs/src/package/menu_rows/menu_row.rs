@@ -1,12 +1,12 @@
 //! [`MenuRow`]: a checked view of the `dk_module_menu_row` of one loaded file, in the file's own image (parse, don't validate). The rules are the packer's
 //! (`patchkit-module`, `module_menu_row`), read again on the loaded bytes. It copies no text.
 
-use crate::package::bindings::module_tables::ModuleMemory;
 use crate::package::bindings::{Reason, Refusal, Table};
 use dkheader::{DisplayName, DISPLAY_NAME_BYTES, MENU_ROW_EXPORT};
 use dkrt_sdk::menu_row::{
     MENU_ROW_DEF_ARG, MENU_ROW_DEF_BYTES, MENU_ROW_DEF_OPEN, MENU_ROW_DEF_TEXT,
 };
+use module_tables::{Entry, Fault, LoadedModule, Memory, Relocations};
 
 /// Largest `size` read: a later version appends fields.
 const MAX_BYTES: u32 = 256;
@@ -43,8 +43,8 @@ pub(crate) struct MenuRow {
 
 impl MenuRow {
     /// The row of the file in `memory` with the `EXPORTS` items `exports`; `None` when it declares none.
-    pub(crate) fn parse(
-        memory: &ModuleMemory,
+    pub(crate) fn parse<R: Relocations>(
+        memory: &LoadedModule<R>,
         exports: &[u8],
         file: RowFile,
     ) -> Result<Option<MenuRow>, Refusal> {
@@ -52,26 +52,28 @@ impl MenuRow {
             return Ok(None);
         };
         let refused = |reason| Refusal::of(Table::MenuRow, None, reason);
-        let outside = refused(Reason::OutsideImage);
-        let size = memory.word(at).ok_or(outside)?;
+        let outside = |_: Fault| refused(Reason::OutsideImage);
+        let row = Entry::read(memory, at).map_err(outside)?;
+        let size = row.size();
         if !(MENU_ROW_DEF_BYTES..=MAX_BYTES).contains(&size) || size % 4 != 0 {
             return Err(refused(Reason::BadStride));
         }
-        memory.inside(at, size).ok_or(refused(Reason::NotWhole))?;
-        let open = memory.pointer(at + MENU_ROW_DEF_OPEN).ok_or(outside)?;
-        if open == 0 {
-            return Err(refused(Reason::NoOpen));
+        if !memory.contains(at, size) {
+            return Err(refused(Reason::NotWhole));
         }
-        if !memory.callable(open) {
-            return Err(outside);
-        }
+        let open = row
+            .code(memory, MENU_ROW_DEF_OPEN)
+            .map_err(outside)?
+            .ok_or(refused(Reason::NoOpen))?;
         // the module's own address: handed back to the module, never read here
-        let arg = memory.pointer(at + MENU_ROW_DEF_ARG).ok_or(outside)?;
+        let arg = row.pointer(memory, MENU_ROW_DEF_ARG).map_err(outside)?;
+        let arg = arg.unwrap_or(0);
         let bad_text = refused(Reason::BadText);
-        let text = match (file, memory.pointer(at + MENU_ROW_DEF_TEXT).ok_or(outside)?) {
-            (RowFile::Module { at, named: true }, 0) => TextAt::Name(at),
-            (RowFile::Service, to) if to != 0 => {
-                let text = memory.text(to, TEXT_MAX).ok_or(outside)?;
+        let to = row.pointer(memory, MENU_ROW_DEF_TEXT).map_err(outside)?;
+        let text = match (file, to) {
+            (RowFile::Module { at, named: true }, None) => TextAt::Name(at),
+            (RowFile::Service, Some(to)) => {
+                let text = memory.text(to, TEXT_MAX).map_err(outside)?;
                 core::str::from_utf8(text)
                     .ok()
                     .and_then(DisplayName::new)

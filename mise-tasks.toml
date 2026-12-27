@@ -517,7 +517,7 @@ description = "What one voice of a module costs: mise run module:cost -- <author
 
 ["module:pack"]
 run = "uv run python -m tools.patchkit.patchkit pack"
-description = "Build the stale objects and pack a run-time module as a .dkm in one command: mise run module:pack -- <author/name> --device dt2 [--trace] [-o FILE] (default out/patch/<name>-<device>.dkm; --trace defines DK_TRACE for the module's C and DSP sources and sets the trace bit)"
+description = "Build the stale objects and pack a run-time module as a .dkm in one command: mise run module:pack -- <author/name> --device dt2 [--trace] [-o FILE] [--write-ids] (default out/patch/<name>-<device>.dkm; --trace defines DK_TRACE for the module's C and DSP sources and sets the trace bit; --write-ids writes declared_ids.txt, the ids of the module's declaration tables, anew)"
 
 ["module:export"]
 usage = '''

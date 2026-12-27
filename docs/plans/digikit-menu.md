@@ -1,8 +1,8 @@
 # DIGIKIT menu on the device: build plan
 
-Status: 2026-12-26. The menu is built and merged: steps 1 to 11, 13 to 15 and 18, and the SHORTCUTS page (#1518). #1531 merged the last of them (step 5 part 2, steps 6, 11, 13, 15 and 18, and the track and project managers on the design system; runtime 0.20.10). Steps 12 and 16 are dropped. Left: step 17 (the Syntakt hardware check), the changes that wait for runtime 0.21.0, and the later steps from the chooser review (end of section 4). Section 4 lists each step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
+Status: 2026-12-27. The menu is built and merged: steps 1 to 11, 13 to 15 and 18, and the SHORTCUTS page (#1518). #1531 merged the last of them (step 5 part 2, steps 6, 11, 13, 15 and 18, and the track and project managers on the design system). After that: the root shows a row for each loaded module that has a page (#1556, runtime 0.21.2), and the SHORTCUTS page is the module `digikit/shortcut-manager` (#1562, runtime 0.21.5). The change that waited for runtime 0.21.0 is merged. Steps 12 and 16 are dropped. Left: step 17 (the Syntakt hardware check) and the later steps from the chooser review (end of section 4). Section 4 lists each step with its owner, files, design, checks, seam tests, order and status. Design source: [design-system](../design/design-system.md) "DIGIKIT menu redesign" and sections 16 and 17; Em's answers are recorded in section 2.
 
-Facts: the menu is `runtime/apps/digikit-menu` (C screens over our components; the rules are Rust in `dkrt-menu-list`). SETTINGS > DIGIKIT opens our own root view with ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS, and under a dotted line one row for each loaded module that has a page (the root and the registry of those rows are built: a module or service file declares `dk_module_menu_row`, `runtime/core/src/rs/src/package/menu_rows`; PROJECT, TRACK MANAGER and FX ROUTING moved there; SHORTCUTS stays a fixed row until its module publishes it); MODULES is the browser view, and the stock list, the stock INFO page and the stock text pages are gone. It calls `dkrt_scan` / `dkrt_fit`. The approved screens are the `menu-*` stories (`sdk/stories/scenarios/`). Dialogs stay the stock ones.
+Facts: the menu is `runtime/apps/digikit-menu` (C screens over our components; the rules are Rust in `dkrt-menu-list`). SETTINGS > DIGIKIT opens our own root view with ABOUT, HEALTH, MEMORY and MODULES, and under a dotted line one row for each loaded module that has a page, by name. A module or service file declares that row with `dk_module_menu_row` (`runtime/core/src/rs/src/package/menu_rows`). PROJECT MANAGER, TRACK MANAGER, SHORTCUT MANAGER and FX ROUTING are such rows. MODULES is the browser view, and the stock list, the stock INFO page and the stock text pages are gone. It calls `dkrt_scan` / `dkrt_fit`. The approved screens are the `menu-*` stories (`sdk/stories/scenarios/`). Dialogs stay the stock ones.
 
 ## 1. Goal and out of scope
 
@@ -87,7 +87,7 @@ The list model is plain code with effects passed in, so host tests run it over a
 | 15 | SDK doc comments | Merged (#1531) |
 | 17 | Syntakt hardware check | Left: not run |
 | 18 | Selection keeps what it cannot show; `menu.c` split | Merged (#1531) |
-| (page) | DIGIKIT > SHORTCUTS, read-only | Merged (#1518); its next steps are in [shortcuts](shortcuts.md) |
+| (page) | DIGIKIT > SHORTCUTS, read-only | Merged (#1518). Since #1562 the module `digikit/shortcut-manager` draws this page and records keys ([shortcuts](shortcuts.md) 9.6 and 9.7) |
 
 The step descriptions below are kept as they were agreed.
 

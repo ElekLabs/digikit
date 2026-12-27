@@ -35,12 +35,12 @@ struct dk_param_id {
 struct dk_param_info_t {
     char label[32];       /**< ended by NUL when shorter */
     char short_label[16]; /**< ended by NUL when shorter */
-    int32_t min;
-    int32_t max;
-    int32_t def; /**< the default */
-    uint8_t scope;
-    uint8_t flags;
-    uint8_t reserved[2];
+    int32_t min;          /**< the smallest value */
+    int32_t max;          /**< the largest value */
+    int32_t def;          /**< the default */
+    uint8_t scope;        /**< `DK_PARAM_SCOPE_TRACK` or `DK_PARAM_SCOPE_KIT` */
+    uint8_t flags;        /**< 0 or `DK_PARAM_INFO_NO_LFO` */
+    uint8_t reserved[2];  /**< 0 */
 };
 
 _Static_assert(sizeof(dk_param_id) == 8, "dk_param_id");

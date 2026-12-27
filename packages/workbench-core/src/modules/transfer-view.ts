@@ -24,6 +24,7 @@ import { checkCardFile, serviceRefusalOf, type Compatibility } from '../library/
 import type { TransferRow, CardServiceRef, TransferView, LibraryModule } from './transfer-types.ts';
 import { headerInfo } from './library-module.ts';
 import { cardHeader, matchCard } from './match-card.ts';
+import { loadsName } from './loads-name.ts';
 import { SERVICE_EXT, servicePath, PORT_EXT, isProvider, leafName } from './card-store.ts';
 
 export const GROUP_ORDER: Group[] = ['Machines', 'Effects', 'Filters', 'LFO shapes', 'Tools', 'Services'];
@@ -156,7 +157,7 @@ export function mergeView(
     path: string,
     isLoaded: boolean,
   ): { not_loaded?: string; load_state?: ModuleStateName; built_runtime?: number } => {
-    const base = (path.split('/').pop() ?? path).slice(0, 27);
+    const base = loadsName(path);
     const f = isLoaded ? undefined : states.find((x) => x.name === base);
     const head = headers[path];
     const built = head && readRuntimeWord(head);

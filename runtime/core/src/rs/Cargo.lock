@@ -114,6 +114,7 @@ dependencies = [
  "dkrt-tables",
  "dkrt-test-support",
  "dkrt-view-stack",
+ "module-tables",
  "serde_json",
  "toml",
 ]
@@ -538,6 +539,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
 ]
 
 [[package]]

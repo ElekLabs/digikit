@@ -212,6 +212,26 @@ mark = "D"
 rule = "fw/page:cf_vtable_word"
 
 [[anchor]]
+name = "cf.page.site.kit_assign.exit"
+cpu = "cf"
+kind = "code"
+addr = 0x40031d84
+len = 6
+sha256 = "fedd2804f6fecf4edd28699f0ac332a38d4584c950f2f6aaaf0c650b95de8585"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
+name = "cf.page.site.kit_load_empty.copy"
+cpu = "cf"
+kind = "code"
+addr = 0x4008482e
+len = 6
+sha256 = "e86f7cca6e9a59b754f5b883a446204d643c3f7ddde17df23d02cd37b1d82614"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.site.master_page_draw.default"
 cpu = "cf"
 kind = "code"
@@ -285,6 +305,24 @@ mode = "replace"
 len = 4
 kind = "patch"
 check = "ca745fc03ad240db"
+
+[[hook]]
+name = "cf.page.hook.kit_assign"
+site = "cf.page.site.kit_assign.exit"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "fedd2804f6fecf4e"
+
+[[hook]]
+name = "cf.page.hook.kit_load_empty"
+site = "cf.page.site.kit_load_empty.copy"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+len = 6
+kind = "raw"
+check = "e86f7cca6e9a59b7"
 
 [[hook]]
 name = "cf.page.hook.master_page_draw.default"
