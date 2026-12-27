@@ -724,8 +724,9 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523).
 - **In review or checks:** the [parameter table](../design/parameter-table.md), first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560, 3e); a service leaves with its last module (#1559); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (lane `st-paste`).
 - **Being built:** the system reads a module's tables once, `machines` and `fx` use the entries, all modules move, then the builder calls go (lane `table-services`, one PR; needs Em's yes on the size).
-- **Left of Phase 3:** `machines` and `fx` as parameter stores (3e); the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `shortcuts` on the service suite; `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
-- **Waiting on others:** `shortcuts` on the service suite, after the shortcuts session's PRs; Phase 5 filters.
+- **Left of Phase 3:** `machines` and `fx` as parameter stores (3e); the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
+- **Waiting on others:** Phase 5 filters.
+- **`shortcuts` on the service suite** (lane `shortcuts-suite`): the standard folders and the shared suite; its limits as ledger pools are left to 3c.
 - **Built, not merged:** the user's changes of the binding list ([shortcuts](shortcuts.md) 9.6).
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** the nine general tests of T3, Phases 4 to 7.
