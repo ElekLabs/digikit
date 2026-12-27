@@ -24,5 +24,4 @@ dkrt_svc_rt::service!(
     hooks = [..gen_hooks::hook_words],
     fills = [],
     patches = [("cf.page.hook.fx_param_set.knob", 4, glyph::knob_word)],
-    exports = []
 );
