@@ -17,7 +17,7 @@ import {
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
 // The send amounts of each kit in the project (docs/design/digikit-project.md section 9, "Send amounts for each kit"), on the rig of the project service's tests. The effect runs on
-// the send bus by default and the card holds no device-wide amount, so the start amount is 0. Two kits with their own amounts are saved, another project is saved beside them, a kit is cleared there and the first is loaded, and a restart and loads follow;
+// the send bus by default and the card holds no device-wide amount, so the start amount is 0. Two kits with their own amounts are saved, another project is saved beside them, a kit is cleared there and the first is loaded, and a restart and loads follow.
 // The firmware facts are the stock load, save and restart and the zeros that the loader and the initialiser write (Load Kit is in track-send-kit.device.test.ts); the
 // rules are host tests (services/fx/tests/send_amounts.rs).
 
