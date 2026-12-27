@@ -9,7 +9,9 @@ import { pollEmulated } from '@digi/regression/runtime/waits.ts';
 import type { Session } from '@digi/test-support/device';
 
 // The voice slot bus side of the send route (a device whose port names the bus: `hasSlotBus`): a release-tail chord that sounds in two slots,
-// and the capture with every slot free. send-pcm.device.test.ts runs both on the card it already loads.
+// and the capture with every slot free. send-pcm.device.test.ts runs `chordCase` on its send card.
+// The two chord captures each start on a fresh baseline and at the same DSP frame: the two key presses of a chord land on the same frames
+// only from the same state, and the dry and the full capture are compared sample for sample.
 
 /** The peak of each of the 16 voice slot buses at this moment. */
 async function slotPeaks(session: Session, slotBus: number): Promise<number[]> {
@@ -25,10 +27,19 @@ async function slotPeaks(session: Session, slotBus: number): Promise<number[]> {
   });
 }
 
+/** The session runs until every voice slot is free (its bus is silent): a capture that starts here holds no tail of an earlier note. */
+export async function awaitFreeSlots(session: Session, slotBus: number): Promise<void> {
+  await pollEmulated(
+    session,
+    () => slotPeaks(session, slotBus),
+    (peaks) => peaks.every((peak) => peak === 0),
+    { emulatedMs: 30_000, intervalMs: 100, message: 'every voice slot is free' },
+  );
+}
+
 /** TRIG 1 goes down at the trigger, up at +60 and down again at +120; at +220 both notes sound, the first in its release. */
-export async function captureChord(session: Session, slotBus: number, artifacts: string, tag: string): Promise<string> {
+async function captureChord(session: Session, slotBus: number, trigger: number, artifacts: string, tag: string): Promise<string> {
   const file = path.join(artifacts, `${tag}.wav`);
-  const { trigger } = await pausedTrigger(session);
   const press = (down: boolean) => session.client.inputButton(session.key('TRIG 1'), down);
   await captureNote(session, {
     file,
@@ -46,43 +57,64 @@ export async function captureChord(session: Session, slotBus: number, artifacts:
       expect(sounding, 'two notes of track 1 sound in at least two voice slots').toBeGreaterThanOrEqual(2);
     },
   });
-  await rpc(session, 'run.mode', { mode: 'free' });
   return file;
 }
 
-/** The send return of the full chord carries half the sum of the chord's slots. */
-export async function expectHalfOfChord(dry: string, full: string, artifacts: string): Promise<void> {
-  const factor = addedFactorOf(dry, full);
-  record(artifacts, 'chord-added-factor', { added_factor: factor });
-  expect(Math.abs(factor / 0.5 - 1), 'send return carries half the sum of the chord slots').toBeLessThan(0.001);
+/** Write the four amount words of effect row 0 (its table starts at `rows`; a byte per track) and check that the row holds them. */
+async function patchAmounts(session: Session, rows: number, words: number[], row: () => Promise<number[]>): Promise<void> {
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  await rpc(session, 'dsp.patch', {
+    text: words.map((word, i) => `DM ${(rows + 4 * (19 + i)).toString(16)} ${word.toString(16).padStart(8, '0')}\n`).join(''),
+  });
+  expect((await row()).slice(19, 23), 'amounts read back').toEqual(words);
+}
+
+export interface ChordCase {
+  /** A fresh baseline of the send card with the sine selected on track 1. */
+  boot: (tag: string) => Promise<Session>;
+  /** Effect row 0 of the session that `boot` gave last. */
+  row: () => Promise<number[]>;
+  /** The address of the effect table. */
+  rows: number;
+  slotBus: number;
+  trigger: number;
+  artifacts: string;
 }
 
 /**
- * Every track sends at full (the amounts of effect row 0, `rows` is the first word of the effect table, `row` reads that row) and every voice slot is free:
- * the capture is silent.
+ * The send return of the full chord carries half the sum of the chord's slots; then, with every track at full and every voice slot free, the
+ * capture is silent.
  */
-export async function idleCase(
-  session: Session,
-  slotBus: number,
-  row: () => Promise<number[]>,
-  rows: number,
-  artifacts: string,
-): Promise<void> {
-  await pollEmulated(
-    session,
-    () => slotPeaks(session, slotBus),
-    (peaks) => peaks.every((peak) => peak === 0),
-    { emulatedMs: 30_000, intervalMs: 100, message: 'every voice slot is free' },
-  );
-  await rpc(session, 'run.mode', { mode: 'paused' });
+export async function chordCase({ boot, row, rows, slotBus, trigger, artifacts }: ChordCase): Promise<void> {
+  const chord = async (tag: string, amount: number) => {
+    const session = await boot(tag);
+    await awaitFreeSlots(session, slotBus);
+    const words = [amount, 0, 0, 0];
+    await patchAmounts(session, rows, words, row);
+    const file = await captureChord(session, slotBus, trigger, artifacts, tag);
+    expect((await row()).slice(19, 23), 'the amounts held over the capture').toEqual(words);
+    return { session, file };
+  };
+  const dry = await chord('chord-dry', 0);
+  const full = await chord('chord-full', 0x7f);
+  const factor = addedFactorOf(dry.file, full.file);
+  record(artifacts, 'chord-added-factor', { added_factor: factor });
+  expect(Math.abs(factor / 0.5 - 1), 'send return carries half the sum of the chord slots').toBeLessThan(0.001);
+
+  const { session } = full;
+  await rpc(session, 'run.mode', { mode: 'free' });
+  await awaitFreeSlots(session, slotBus);
   const all = Array<number>(4).fill(0x7f7f7f7f);
-  await rpc(session, 'dsp.patch', {
-    text: all.map((word, i) => `DM ${(rows + 4 * (19 + i)).toString(16)} ${word.toString(16)}\n`).join(''),
-  });
-  expect((await row()).slice(19, 23), 'amounts read back').toEqual(all);
+  await patchAmounts(session, rows, all, row);
   const file = path.join(artifacts, 'idle.wav');
-  const { trigger } = await pausedTrigger(session);
-  await captureNote(session, { file, trigger, tag: 'idle', length: 750, skipStep: true, noPress: true });
+  await captureNote(session, {
+    file,
+    trigger: (await pausedTrigger(session)).trigger,
+    tag: 'idle',
+    length: 750,
+    skipStep: true,
+    noPress: true,
+  });
   expect((await row()).slice(19, 23), 'the amounts held over the capture').toEqual(all);
   const idle = pcmStats(file);
   record(artifacts, 'idle-pcm', idle);

@@ -8,7 +8,9 @@ import { startEmulator } from '@digi/test-support/device/start-emulator';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { peak } from '@digi/signal';
 import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
+import { expectNoGuardHits } from '@digi/regression/free-region-guard.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { daemonBinary, DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
@@ -105,6 +107,15 @@ for (const device of DEVICES) {
         presets: { empty: { selection: [] } },
         inventory: { modules: [], kind: 'stock-parity', pinImage: true },
         initialPreset: 'empty',
+      },
+      evidence: {
+        caseEnd: async (runtime) => {
+          const overlay = path.join(reusable.parts().artifacts, 'digikit.overlay.bin');
+          await rpc(runtime.session, 'card.overlay', { path: overlay });
+          rig.overlays.push(overlay);
+          await expectNoGuardHits(runtime.session);
+          await runtime.session.expectNoFault('stock parity');
+        },
       },
       // the sample transfer writes the +Drive, which is the firmware's own write: no card-write policy
       safety: {

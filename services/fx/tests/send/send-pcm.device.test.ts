@@ -5,18 +5,18 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasSlotBus, slotBusAddress } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { dspWords, runFrames } from '@digi/regression/runtime/dsp-state.ts';
-import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
+import { FX, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
 import { selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
 import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
-import { captureChord, expectHalfOfChord, idleCase } from './send-bus-chord.ts';
+import { awaitFreeSlots, chordCase } from './send-bus-chord.ts';
 import { trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: track-send-support.ts), PCM: one boot per device, the card with the send effect and the sine track. Every step is
-// a knob turn or a note on that one boot.
+// Track FX send page (setup: track-send-support.ts), PCM, on the card with the send effect and the sine track: knob turns and notes on one
+// boot; the chord of a device with voice slots on two more (send-bus-chord.ts).
 // What the host and the rig prove and is not repeated here: the gain is the amount squared, an amount of zero leaves the return bit for bit, the
 // slot sum and free slots on the send route (runtime/platform/fx/tests/fx-send.rig.test.ts, fx-send-slots.rig.test.ts); which effects get a
 // send cell, the send limit and the capacity refusal (services/fx/tests/builder.rs, row_wants.rs, refusals.rs). The knob words, pages and
@@ -32,7 +32,10 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(state.results).toEqual([0, 0]);
     await capacity(runtime, 1);
     await selectSine(runtime, profile);
+    const slotBus = hasSlotBus(device, FIRMWARE[device]) ? slotBusAddress(device, FIRMWARE[device]) : undefined;
     const note = async (tag: string) => {
+      // the sine's release goes on after the key on a device with voice slots
+      if (slotBus !== undefined) await awaitFreeSlots(session, slotBus);
       const file = path.join(artifacts, `${tag}.wav`);
       await captureNote(session, { file, trigger: (await pausedTrigger(session)).trigger, tag });
       await rpc(session, 'run.mode', { mode: 'free' });
@@ -45,12 +48,10 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
         message: `the send amounts ${want.join()} reach the registry row`,
       });
     };
-    const slotBus = hasSlotBus(device, FIRMWARE[device]) ? slotBusAddress(device, FIRMWARE[device]) : undefined;
 
     // every amount is zero: the reference (the rig: zero leaves the return bit for bit)
     await amountsRead(noTrack);
     const dry = await note('dry');
-    const chordDry = slotBus === undefined ? undefined : await captureChord(session, slotBus, artifacts, 'chord-dry');
 
     // a knob turn to the full amount of track 1 is heard at half the input
     await pageTwo(runtime); // the send knob is on page 2 of the FX key
@@ -74,9 +75,6 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(ran, 'send runs once per block, without a second master-chain call').toBeGreaterThanOrEqual(90);
     expect(ran).toBeLessThanOrEqual(110);
 
-    if (slotBus !== undefined)
-      await expectHalfOfChord(chordDry!, await captureChord(session, slotBus, artifacts, 'chord-full'), artifacts);
-
     // the same amount on track 2 instead: track 1's note does not reach the send bus
     await setAmount(runtime, profile, 'ENC A', 0, 0);
     await selectTrack(runtime, 2);
@@ -85,9 +83,23 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await amountsRead([0, 127, ...noTrack.slice(2)]);
     await compare(dry, await note('other'), 1, artifacts, 'send-other', true);
 
-    // every track sends at full and no voice slot sounds: the slots' buses add nothing
-    if (slotBus !== undefined)
-      await idleCase(session, slotBus, async () => (await chain(runtime))[0]!, planSymbol(plan, 'fx.rows'), artifacts);
-    await context.evidence(runtime, 'send-pcm', slotBus === undefined);
+    await context.evidence(runtime, 'send-pcm', true);
+
+    // on the device that sums the send over voice slots: a chord, and free slots
+    if (slotBus !== undefined) {
+      let chordRuntime = runtime;
+      await chordCase({
+        boot: async (tag) => {
+          chordRuntime = (await boot(tag, [SINE, FX], 'send')).runtime;
+          await selectSine(chordRuntime, profile);
+          return chordRuntime.session;
+        },
+        row: async () => (await chain(chordRuntime))[0]!,
+        rows: planSymbol(plan, 'fx.rows'),
+        slotBus,
+        trigger: triggerFrame(device),
+        artifacts,
+      });
+    }
   });
 });
