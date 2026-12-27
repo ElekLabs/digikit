@@ -20,7 +20,7 @@ mod stock_act;
 
 pub(crate) use identity::{has_word, key_of, send_key_of, Identity};
 pub(crate) use kept::{Arrival, Kept};
-pub(crate) use kit_words::{KitWords, Words};
+pub(crate) use kit_words::{KitWords, Words, PROJECT_KITS};
 pub(crate) use notices::{short_name, NAME_MAX};
 pub use notices::{Notice, Notices};
 pub(crate) use part_pass::{register, News, PartPass};

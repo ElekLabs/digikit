@@ -8,7 +8,7 @@ use crate::image::send_layout::*;
 use crate::image::{kit, send_info, WORDS};
 use crate::project_part::{
     send_key_of, short_name, Arrival, Identity, Kept, KitWords, News, Notices, PartPass,
-    ProjectKits, ProjectLink,
+    ProjectKits, ProjectLink, PROJECT_KITS,
 };
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
@@ -115,6 +115,9 @@ impl Sends {
         if let Some(read) = self.kept.project(link, news, &mut kits, !news.built) {
             pass.note_read(core, read, notices);
         }
+        if news.copied.any() {
+            self.give_start(&KitAmounts::new(core, inf), news);
+        }
         let wrote_live = if news.installed {
             !news.built
         } else {
@@ -126,6 +129,15 @@ impl Sends {
             let amounts = KitAmounts::new(core, inf);
             self.follow(&amounts, live);
             self.read(&amounts, live);
+        }
+    }
+
+    /// A kit from the +Drive copied into the kits of empty patterns has no amounts of its own: they get the device's, as the live kit does when the kit is assigned to it.
+    fn give_start<C: CoreApi>(&self, amounts: &KitAmounts<C>, news: &News) {
+        for k in (0..PROJECT_KITS).filter(|k| news.copied.has(*k)) {
+            for c in (0..SEND_MAX).filter(|c| self.kept.key(*c).is_some()) {
+                amounts.write(news.kits.object(k), c, &self.start[c]);
+            }
         }
     }
 

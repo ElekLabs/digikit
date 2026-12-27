@@ -125,6 +125,11 @@ pub fn kit_image(core: &mut FakeCore) {
     }
 }
 
+/// The hook of the copy of a loaded kit into an empty pattern: it notes kit `k`.
+pub fn copied_to(k: usize) {
+    image::DKRT_FXP_FILE_KITS[k / 8].fetch_or(1 << (k % 8), Ordering::Relaxed);
+}
+
 /// The hook of the stock loader: it notes that kit `k` was loaded in place.
 pub fn loader_ran_on(k: usize) {
     // SAFETY: the test holds the lock of the suite
@@ -198,5 +203,8 @@ pub fn reset_hooks() {
         write_volatile(addr_of_mut!(image::DKRT_FXP_NINIT), 0);
         image::DKRT_FXP_NFILE.store(0, Ordering::Relaxed);
         write_volatile(addr_of_mut!(image::DKRT_FXP_KITS), [0; 17]);
+        for byte in &image::DKRT_FXP_FILE_KITS {
+            byte.store(0, Ordering::Relaxed);
+        }
     }
 }

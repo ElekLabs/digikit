@@ -100,6 +100,18 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts."
 
+# The plain copy of a kit in the Kit Load job that loads one kit to all empty patterns (FUN_4008474c on DN2 1.12, FUN_4008e9ea on DT2 1.17): `jsr (A0); lea (0x14,SP),SP` (6 bytes), the
+# copy of the kit object into the kit of an empty pattern (D2 = the kit number). The active pattern's kit goes by the assignment above instead.
+[[site]]
+name = "cf.page.site.kit_load_empty.copy"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "1f7e7a112d4fb8c2478538751b82304b", offset = 0x150, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "dbf2f2158e1f8523aabc807223481807", offset = 0xe2, len = 6 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+doc = "The copy of a kit loaded from the +Drive into the kit of an empty pattern, `jsr (A0); lea (0x14,SP),SP` (6 bytes; DT2 0x4008eb3a, DN2 0x4008482e, finding 244; D2 = the kit number, A0 = the copy). The job is LOAD TO ALL EMPTY PATTERNS. The fx service makes the copy and marks the kit, which then gets the device-wide send amounts."
+
 # The loader of the kit's effect value array (FUN_400daf54(array, storage), called by the kit loader FUN_400db898 for Load Kit, a pattern's kit and a project load):
 # after its table loop, `move.l (0x98,A0),(0x8e,A1)` (6 bytes; A0 = the storage record, A1 = the array). The hook restores the effect values (persistence).
 # The loader of the Fx array (FUN_400dcef0): `move.l (0x98,A0),(0xca,A1)` after its table loop.
@@ -204,6 +216,18 @@ mark = "D"
 context = "task"
 users = ["core/services/fx"]
 doc = "Common exit of the effect value array initialiser `movem.l (SP),{D2 A2-A5}; lea (0x20,SP),SP` (8 bytes; a2 = the array or 0); the hook gives each effect row its defaults."
+
+[[hook]]
+name = "cf.page.hook.kit_load_empty"
+site = "cf.page.site.kit_load_empty.copy"
+cpu = "cf"
+mode = "replace"
+regs = { in = ["a0", "d2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the displaced copy call and lea are repeated
+devices = ["dt2", "dn2"]
+mark = "D"
+context = "task"
+users = ["core/services/fx"]
+doc = "The copy of a loaded kit into an empty pattern's kit `jsr (A0); lea (0x14,SP),SP` (6 bytes); the hook marks the kit."
 
 [[hook]]
 name = "cf.page.hook.kit_assign"

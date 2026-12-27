@@ -555,3 +555,29 @@ fn a_refused_save_at_stop_is_shown() {
     assert_eq!(HOST_TOASTS.load(Ordering::Relaxed) - before, 2);
     r.l.unload(0);
 }
+
+/// LOAD TO ALL EMPTY PATTERNS copies the loaded kit, which holds no amounts of its own, into the kits of the empty patterns: they get the start value, for the effects in a cell
+/// and the ones that left, and the other kits stay.
+#[test]
+fn a_kit_copied_into_empty_patterns_gets_the_start_value() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    turn(&r.l.core, LIVE, 3, 40);
+    turn(&r.l.core, 1, 3, 50);
+    pass(&r.l);
+    for left in [false, true] {
+        if left {
+            r.l.unload(0);
+        }
+        for k in [2, 127] {
+            zero_kit(&r.l.core, k);
+            copied_to(k as usize);
+        }
+        pass(&r.l);
+        for k in [2, 127] {
+            assert!((0..16).all(|t| amount(&r.l.core, k, t) == i32::from(DEVICE)));
+        }
+        assert_eq!(amount(&r.l.core, LIVE, 3), 40);
+        assert_eq!(amount(&r.l.core, 1, 3), 50);
+    }
+}

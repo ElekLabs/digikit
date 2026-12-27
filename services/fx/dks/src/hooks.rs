@@ -18,6 +18,8 @@
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
+//! - `fxp_copy`: the copy of a kit from the +Drive into an empty pattern's kit (LOAD TO ALL EMPTY PATTERNS) marks the kit (`DKRT_FXP_FILE_KITS`, bit `k`), and the next pass of fx gives
+//!   it the start amounts of the sends.
 //! - `fxp_assign`: the end of the stock assignment of a kit object to the live kit counts it (`DKRT_FXP_NFILE`, finding 244): Load Kit from the +Drive and the SysEx kit load. A read of
 //!   a kit file (the Load Kit list reads each row's) runs the loader but assigns nothing.
 //!
@@ -136,6 +138,17 @@ fxp_assign:
     lea     0x10(%sp),%sp               | the displaced instructions
     moveq   #1,%d0
     jmp     fx_x_assign
+
+    .globl fxp_copy
+fxp_copy:
+    jsr     (%a0)                       | the displaced call: the copy of the loaded kit into the kit of an empty pattern
+    move.l  %d2,%d1                     | the kit number
+    lsr.l   #3,%d1
+    lea     DKRT_FXP_FILE_KITS,%a1
+    adda.l  %d1,%a1
+    bset.b  %d2,(%a1)                   | after the copy: the pass that takes the bit writes over the copied words
+    lea     0x14(%sp),%sp               | the displaced instruction
+    jmp     fx_x_copy
 
     .globl fxp_load
 fxp_load:

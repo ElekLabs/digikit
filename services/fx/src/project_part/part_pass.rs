@@ -26,6 +26,8 @@ pub(crate) struct News {
     pub(crate) built: bool,
     /// The kits the loader ran on; the install covers them when `installed`.
     pub(crate) loaded: KitSet,
+    /// The kits that a kit from a file was copied into: they have no send amounts of their own.
+    pub(crate) copied: KitSet,
     /// A save waits: the values go into the part.
     pub(crate) freeze: bool,
 }
@@ -95,6 +97,7 @@ impl PartPass {
         let kits = ProjectKits::of(core, link)?;
         let events = take_events();
         let loaded = kits_loaded::take(core);
+        let copied = kits_loaded::take_copied(core);
         self.act
             .note(loaded.any(), read_volatile(addr_of!(DKRT_FXP_NINIT)));
         let installed = events & (1 << INSTALLED) != 0 || self.install_due;
@@ -119,6 +122,7 @@ impl PartPass {
             installed,
             built: self.act.built(),
             loaded,
+            copied,
             freeze,
         })
     }

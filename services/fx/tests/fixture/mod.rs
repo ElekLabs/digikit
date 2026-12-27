@@ -25,7 +25,7 @@ dkrt_service_suite::service_file!();
 pub struct FxFixture;
 
 /// The hooks are assembler (`dks/src/hooks.rs`): the host runs no m68k.
-const HOOKS: [&str; 8] = [
+const HOOKS: [&str; 9] = [
     "cf.page.hook.page_desc",
     "cf.page.hook.tab_label_test",
     "cf.page.hook.filter_graph_test",
@@ -33,6 +33,7 @@ const HOOKS: [&str; 8] = [
     "cf.page.hook.fx_array.init_exit",
     "cf.page.hook.sound_load_exit",
     "cf.page.hook.kit_assign",
+    "cf.page.hook.kit_load_empty",
     "cf.page.hook.master_page_draw.default",
 ];
 
