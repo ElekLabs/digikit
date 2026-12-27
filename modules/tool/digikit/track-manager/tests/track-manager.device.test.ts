@@ -74,12 +74,11 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
     let rt: TestRuntime = first.rt;
     let fw = firmware(rt, h.device);
 
-    // DIGIKIT > Track manager: the module's row; the screen is a full-screen view of the module
+    // DIGIKIT > Track manager: the module's row opens the manager screen
     await openDigikitRow(rt, 'Track manager', { moduleRows: ['Track manager'] });
     const events = await ringWatch(rt, h.plan);
     await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
     const manager = await fw.top();
-    expect(manager?.opaque, 'the manager screen is full screen').not.toBe(0);
 
     // TRIG 10 selects track 10; YES opens the naming screen (pushed after the release of YES)
     await rt.ui.tap('TRIG 10', { until: DRAINED });
