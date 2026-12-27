@@ -1087,7 +1087,7 @@ const NATIVE_PAGE: Fixture = Fixture {
     leaf: "native-page",
     nx: "test/native-page",
 };
-const TRACK_SELECT: Fixture = Fixture {
+pub(super) const TRACK_SELECT: Fixture = Fixture {
     leaf: "track-select",
     nx: "test/track-select",
 };

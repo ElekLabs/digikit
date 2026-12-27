@@ -8,6 +8,7 @@ use crate::state::State;
 use crate::steps::Steps;
 use crate::PackageId;
 use dkrt_abi::provider::Step;
+use dkrt_sdk::E_BUSY;
 
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
@@ -35,6 +36,40 @@ where
             down: Steps::new(),
             retained: Steps::new(),
             by_manager: false,
+        });
+        self.run_pending_take_down()
+    }
+
+    /// The services nothing needs that say they may go (`can_leave` and `can_stop`); one that refuses stays, with the services it needs. The flag says that one
+    /// of them refused with `E_BUSY` only: ask again later. Nothing is touched.
+    pub fn unneeded(&mut self) -> (Steps, bool) {
+        let host = &mut self.host;
+        let mut busy = false;
+        let order = self.graph.unneeded(&self.live, |p| {
+            if !host.can_leave(p) {
+                return false;
+            }
+            let answer = host.can_stop(p);
+            busy |= answer == Err(E_BUSY);
+            answer.is_ok()
+        });
+        (order, busy)
+    }
+
+    /// Takes down `order`, the list [`PackageManager::unneeded`] just gave, at the end of a change. A busy restore keeps the rest pending and
+    /// [`PackageManager::step`] goes on with it.
+    pub fn take_down_unneeded(&mut self, order: Steps) -> Result<OperationReport, LifecycleError> {
+        self.refuse_while_pending()?;
+        if order.is_empty() {
+            return Ok(OperationReport::default());
+        }
+        self.pending_take_down = Some(PendingTakeDown {
+            op: Op::Unload,
+            todo: order,
+            rebuild: Steps::new(),
+            down: Steps::new(),
+            retained: Steps::new(),
+            by_manager: true,
         });
         self.run_pending_take_down()
     }

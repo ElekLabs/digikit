@@ -174,6 +174,18 @@ impl<C: CoreApi, F: JobFile> Provider<C> for Samples<F> {
         }
         Ok(())
     }
+    /// `E_BUSY` while a load, a clear, a lease or a peak job is outstanding: each ends in a tick or writes into the service, so it
+    /// stays until then (the live job asks again).
+    fn can_stop(&self, _core: &C) -> Result<(), Status> {
+        if self.backing.busy(&self.tracks) || self.peaks.running() {
+            return Err(dkrt_sdk::E_BUSY);
+        }
+        Ok(())
+    }
+    /// Yes, also while a load is outstanding: `detach` of the module is what cancels its loads, and the service stays up.
+    fn can_detach(&self, _core: &C) -> Result<(), Status> {
+        Ok(())
+    }
     fn detach(&mut self, core: &C, consumer: dkrt_abi::provider::ConsumerId) {
         if let Some(client) = self.backing.detach(core, self.table, consumer.get()) {
             self.peaks.reset(core, client);

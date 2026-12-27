@@ -4,10 +4,11 @@
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::provider_rows::RowSource;
 use dkrt_abi::provider::{
-    name_hash, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1,
-    Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker, DESCRIBE_NEWEST,
-    DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
-    PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
+    name_hash, Describe, DescribeV1, DspPart, DspV1, LeaveV1, LifecycleV1, PartRef, Payloads,
+    PayloadsV1, Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker,
+    DESCRIBE_NEWEST, DSP_NEWEST, LEAVE_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
+    PART_LEAVE, PART_LIFECYCLE, PART_PAYLOADS, PART_RECORDS, PART_TICK, PAYLOADS_NEWEST,
+    RECORDS_NEWEST, TICK_NEWEST,
 };
 use dkrt_abi::provider::{ParameterStore, ParameterStoreV1, PARAMETERS_NEWEST, PART_PARAMETERS};
 use std::boxed::Box;
@@ -20,17 +21,28 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    /// A service called `name` over owner type `P` with the lifecycle part alone.
+    /// A service called `name` over owner type `P` with the lifecycle and leave parts, the ones every file has.
     pub(crate) fn of<P: Provider<RealCore>>(name: &'static str) -> Fixture {
         let life: &'static LifecycleV1 = Box::leak(Box::new(LifecycleV1::of::<P, RealCore>()));
+        let leave: &'static LeaveV1 = Box::leak(Box::new(LeaveV1::of::<P, RealCore>()));
         Fixture {
             name,
-            parts: std::vec![PartRef::new(
-                PART_LIFECYCLE,
-                LIFECYCLE_NEWEST,
-                life as *const _ as *const ()
-            )],
+            parts: std::vec![
+                PartRef::new(
+                    PART_LIFECYCLE,
+                    LIFECYCLE_NEWEST,
+                    life as *const _ as *const ()
+                ),
+                PartRef::new(PART_LEAVE, LEAVE_NEWEST, leave as *const _ as *const ()),
+            ],
         }
+    }
+
+    /// The row of a service file built before the leave part.
+    pub(crate) fn without_leave(mut self) -> Fixture {
+        // `of` puts it second
+        self.parts.remove(1);
+        self
     }
 
     /// The records part, owning `kinds` (kind, whole record length).

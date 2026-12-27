@@ -58,7 +58,7 @@ A service that does not follow yet is listed in `tools/lint/service-layout-basel
         parts = [Tick, Query], hooks = [...], fills = [...],
         patches = [...], exports = gen_exports::exports(), tick = f);
 
-Each optional list comes in that order. Parts are traits the owner implements: `Records`, `Dsp`, `Tick`, `Query`, `Describe`, `State`, `Payloads`, and `Reentry` (an event queue for a callback that arrives while the owner is busy). The lifecycle part (`Provider`) is always there. `Provider` is in `runtime/core/abi/src/provider/contract.rs`: `declare`, `start_in`, `attach`, `detach`, `can_stop`, `stop`, `settle`, `reload_done`.
+Each optional list comes in that order. Parts are traits the owner implements: `Records`, `Dsp`, `Tick`, `Query`, `Describe`, `State`, `Payloads`, and `Reentry` (an event queue for a callback that arrives while the owner is busy). The lifecycle part (`Provider`) is always there. `Provider` is in `runtime/core/abi/src/provider/contract.rs`: `declare`, `start_in`, `attach`, `detach`, `can_stop`, `can_leave`, `can_detach`, `stop`, `settle`, `reload_done`.
 
 Rules from `services/shortcuts/README.md`:
 
@@ -83,10 +83,10 @@ Rules from `services/shortcuts/README.md`:
 
 - **start:** `start_in` writes the state into the cell, in the file's `init`, before the declarations. Subscribe to tables and install hooks here. A refusal fails the start, so a module that needs the service is refused instead of binding things nobody delivers (shortcuts does this when the image has no key table).
 - **attach / detach:** `attach` runs for each consumer that comes up; `detach` frees what that consumer owns and must be idempotent (it also runs for a consumer attached only in part).
-- **can_stop:** answer `Err` while a take-down is unsafe (for example the transport plays). It names no consumer.
+- **can_stop:** answer `Err` while a take-down is unsafe (for example the transport plays). It names no consumer. `E_BUSY` is work in flight: answer it while anything outside the service holds a pointer into it, it holds a lease, or it reads or writes data (a queued load, a job); the live job asks again. A module's take-down asks `can_detach` of every service, which is `can_stop` unless you override it: answer yes there only when `detach` is safe while busy and ends the work (`samples`).
 - **take down / bring up:** consumers go down first, services up first (`runtime/core/lifecycle/src/manager/`: `take_down.rs`, `bring_up.rs`). A hook or `[[patch]]` has its stock bytes restored before `stop`.
 - **reload:** `PackageManager::reload` (`manager/reload.rs`) takes the service and its live consumers down and up again. Reloading a service reloads its consumers.
-- **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_stop`. Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
+- **reload refusals:** the generic ones are in `runtime/core/src/rs/src/package/reload/refusal.rs`, in order: safe mode, transport not stopped, open upload, card busy, a menu built for the module. Then each service's `can_detach` (for a module) or `can_stop` (for a service). Graph refusals (unmet, incompatible, cycle) are in `runtime/core/lifecycle/src/refusal.rs`.
 - **carried state:** the `State` part (`export_max`, `export`, `import`, `VERSION`, `ACCEPTS_FROM`) keeps state across a reload of the service. Examples: `services/project/src/project.rs`, fixture `local-ping`. `import(None)` must work: it starts clean.
 - **entry context:** a UI-task entry may touch UI-task tables. An interrupt-level entry may not take the owner's busy state or call task services. Subscribe and unsubscribe run in the UI task only (`keys/src/subscribers.rs`).
 

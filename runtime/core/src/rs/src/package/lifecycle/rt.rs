@@ -519,6 +519,41 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
+    /// The end of a live change: take down the services that nothing needs and that may leave (`PackageManager::take_down_unneeded`). `OK`, or `E_BUSY` while the job asks
+    /// again: a service that would leave has work of its own in flight, a file or I/O step of a service still runs, a restore waits for a task to park, or a service's memory is not back yet.
+    pub unsafe fn sweep(&mut self) -> i32 {
+        let Some(m) = self.mgr() else {
+            return OK;
+        };
+        if m.restore_pending().is_some() {
+            return E_BUSY;
+        }
+        let (order, busy) = m.unneeded();
+        for &p in order.as_slice() {
+            if !self.loader().package_retire_ready(p) {
+                return E_BUSY;
+            }
+        }
+        // any other failure leaves the service up: the job asks no code
+        let mut again = busy
+            | matches!(
+                m.take_down_unneeded(order),
+                Err(LifecycleError::Busy { .. })
+            );
+        for rec in PROVIDER_BASE..REC_CEIL {
+            let id = PackageId(rec as u8);
+            if self.session.retained(id) {
+                self.session.retry_free(id);
+                again |= self.session.retained(id);
+            }
+        }
+        if again {
+            E_BUSY
+        } else {
+            OK
+        }
+    }
+
     /// A live job timed out after sending an irreversible retirement request.
     /// Continue the teardown while the device waits for the peer to acknowledge.
     pub unsafe fn retain_unload(&mut self, rec: usize) -> bool {
