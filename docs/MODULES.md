@@ -141,6 +141,8 @@ If any step fails, nothing is written, the DSP reservation is undone and the mod
 
 A module built with an SDK that still had the builder calls of `init` needs an earlier 0.x minor of `machines` or `fx`, so it is refused with `E_CONTRACT` (MODULES: `OTHER RUNTIME`).
 
+A module with tables is refused the same way by what came before the tables: `patchkit pack` requires of it the runtime, and `machines` or `fx` for what it declares, at the versions of `[declaration_tables]` in `sdk/decl`.
+
 ## 6. What is static, and why
 
 Static means: needed before any module code runs. Everything else is in the tables of `src/module.c`.
