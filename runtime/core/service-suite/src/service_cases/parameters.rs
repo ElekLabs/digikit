@@ -11,7 +11,7 @@ use dkrt_abi::parameter::{
 };
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::ServiceTable;
-use dkrt_parameters::{locate, Device, Moment, ParameterFirmware, Parameters, Stores};
+use dkrt_parameters::{locate, Device, Moment, ParameterFirmware, Parameters, Stores, Write};
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, OK};
 use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::{Provided, Recipe};
@@ -24,6 +24,8 @@ struct Firmware {
     values: RefCell<BTreeMap<(u32, u32), i32>>,
     /// The calls made so far.
     calls: Cell<u32>,
+    /// The switches of the last write (`Write`).
+    switches: Cell<[u32; 3]>,
 }
 
 impl Firmware {
@@ -42,8 +44,9 @@ impl ParameterFirmware for Firmware {
         let key = (code.0, object as u32 - 1);
         self.values.borrow().get(&key).copied().unwrap_or(0)
     }
-    fn set_value(&self, _: usize, code: RowCode, raw: i32, track: Track, _: [u32; 3]) {
+    fn set_value(&self, _: usize, code: RowCode, raw: i32, track: Track, switches: [u32; 3]) {
         self.called();
+        self.switches.set(switches);
         let range = self.ranges.borrow().get(&code.0).copied();
         let limited = range.map_or(raw, |(min, max)| raw.clamp(min, max));
         self.values.borrow_mut().insert((code.0, track.0), limited);
@@ -115,6 +118,7 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
                 id,
                 Track(track),
                 value,
+                Write::Base,
             )
         })
     }
@@ -196,7 +200,7 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
 }
 
 /// The knob `id` of the module `module`, loaded in `l`'s first record from its packed file, is found by those two names through the real `Parameters`, takes `value` on
-/// track 0 and reads it back. The firmware keeps what is written.
+/// track 0, reads it back, and takes it as a turn too. The firmware keeps what is written.
 pub fn a_knob_is_set_by_name<R: Recipe>(
     l: &Lifecycle<'_, Provided<R>>,
     device: u32,
@@ -212,23 +216,17 @@ pub fn a_knob_is_set_by_name<R: Recipe>(
     });
     let (parameters, firmware) = (Parameters::new(), Firmware::default());
     let moment = Moment::new(true, TrackLimits::of(device), || false);
+    let request = Device::new(&l.core, &stores, &firmware);
     let got = l.core.within(|| {
         let p = parameters.find(&l.core, &moment, module.as_bytes(), id.as_bytes())?;
-        parameters.set(
-            &Device::new(&l.core, &stores, &firmware),
-            &moment,
-            p,
-            Track(0),
-            value,
-        )?;
-        parameters.get(
-            &Device::new(&l.core, &stores, &firmware),
-            &moment,
-            p,
-            Track(0),
-        )
+        let at = |write| parameters.set(&request, &moment, p, Track(0), value, write);
+        at(Write::Base)?;
+        let base = firmware.switches.get();
+        let read = parameters.get(&request, &moment, p, Track(0))?;
+        at(Write::Turn)?;
+        Ok::<_, i32>((read, base, firmware.switches.get()))
     });
-    assert_eq!(got, Ok(value), "{module}:{id}");
+    assert_eq!(got, Ok((value, [0, 0, 1], [1, 1, 1])), "{module}:{id}");
 }
 
 /// Run `body` with module `a` loaded, when the service has the part; say that it does not apply when it has none.

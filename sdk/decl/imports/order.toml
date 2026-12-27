@@ -239,6 +239,7 @@ order = [
     "dk_param_info",
     "dk_param_get",
     "dk_param_set",
+    "dk_param_turn",
     "dk_bindings_rebind",
     "dk_bindings_reset",
     "dk_bindings_stores",

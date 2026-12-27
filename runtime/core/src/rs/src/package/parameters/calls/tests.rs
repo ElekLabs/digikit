@@ -253,13 +253,21 @@ fn a_track_the_syntakt_bars_reaches_no_firmware_function() {
         for track in profiles::ST.sound_tracks..=16 {
             assert_eq!(get(knob(), track), E_RANGE, "track {track}");
             assert_eq!(dk_param_set(knob(), track, 0x100), E_RANGE, "track {track}");
+            assert_eq!(
+                dk_param_turn(knob(), track, 0x100),
+                E_RANGE,
+                "track {track}"
+            );
         }
         assert_eq!(get(effect(), 0), E_RANGE);
         assert_eq!(dk_param_set(effect(), 0, 0x100), E_RANGE);
+        assert_eq!(dk_param_turn(effect(), 0, 0x100), E_RANGE);
         assert_eq!(asked(), []);
         // the same wiring does reach the firmware for a digital track
         assert_eq!(dk_param_set(knob(), 0, 0x100), OK);
         assert!(asked().contains(&Asked::Set(100, 0x100, 0)));
+        assert_eq!(dk_param_turn(knob(), 0, 0x200), OK);
+        assert!(asked().contains(&Asked::Set(100, 0x200, 0)));
     });
 }
 

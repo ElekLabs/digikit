@@ -22,6 +22,6 @@ pub use declarations::{locate, Declarations};
 pub use device::Device;
 pub use page_refresh::{PageRefresh, Screen};
 pub use parameters::Parameters;
-pub use stored_value::{ParameterFirmware, StoredValue};
+pub use stored_value::{ParameterFirmware, StoredValue, Write};
 pub use stores::Stores;
 pub use write_gate::{AdmittedTrack, Moment, WriteGate};

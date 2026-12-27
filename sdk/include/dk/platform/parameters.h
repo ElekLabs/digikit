@@ -4,7 +4,7 @@
  * Find, read and set any parameter of a loaded module: a machine knob or an effect knob.
  *
  * A parameter is named by the id of its module and its own id, not by its place, so it stays right after a reload. The calls are `dk_param_find`, `dk_param_next`,
- * `dk_param_info`, `dk_param_get` and `dk_param_set` (<dk/runtime/gen/imports.h>).
+ * `dk_param_info`, `dk_param_get`, `dk_param_set` and `dk_param_turn` (<dk/runtime/gen/imports.h>).
  *
  *   dk_param_id decay;
  *   if (dk_param_find("<author/name>", "decay", &decay) == DK_OK) {

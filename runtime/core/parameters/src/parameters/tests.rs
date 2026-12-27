@@ -2,6 +2,7 @@ use super::*;
 use crate::declarations::fake::{Module, Tables, EFFECT, MACHINE};
 use crate::device::Device;
 use crate::stored_value::fake::{Call, FakeFirmware};
+use crate::stored_value::Write;
 use crate::stores::fixture::{stores, Made, OTHER_MACHINE, ROW_DEF};
 use dkrt_abi::parameter::{ParameterRange, TrackLimits};
 use dkrt_abi::profiles;
@@ -63,6 +64,7 @@ fn a_refused_set_makes_no_firmware_call_at_all_on_any_device() {
                 id,
                 Track(track),
                 1,
+                Write::Base,
             )
         };
         let ok = moment(p.id, true, false);
@@ -103,6 +105,7 @@ fn the_syntakts_analog_and_fx_tracks_are_never_read_or_written() {
                 id,
                 Track(track),
                 1,
+                Write::Base,
             );
             assert_eq!(set, Err(E_RANGE));
         }
@@ -121,6 +124,7 @@ fn what_is_set_is_read_back_on_its_track_and_the_page_is_drawn_once() {
             KNOB,
             Track(track),
             value,
+            Write::Base,
         )
     };
     let get = |track| {
@@ -150,6 +154,7 @@ fn a_kit_value_goes_to_the_fx_track_whatever_track_the_caller_names() {
         EFFECT_KNOB,
         Track(3),
         0x100,
+        Write::Base,
     );
     assert_eq!(set, Ok(()));
     assert_eq!(

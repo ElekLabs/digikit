@@ -8,7 +8,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::{ParameterInfo, Track, TrackLimits};
 use dkrt_abi::provider::Status;
 use dkrt_abi::ui_task::UiTask;
-use dkrt_parameters::{Device, Moment, Parameters, Stores};
+use dkrt_parameters::{Device, Moment, Parameters, Stores, Write};
 use dkrt_sdk::{E_CONTRACT, OK};
 
 /// The one parameter store of the device: the UI task's (a call from another task is refused before it changes anything).
@@ -114,12 +114,22 @@ pub unsafe extern "C" fn dk_param_get(p: TargetId, track: u32, value: *mut i32) 
 }
 
 pub extern "C" fn dk_param_set(p: TargetId, track: u32, value: i32) -> i32 {
+    write(p, track, value, Write::Base)
+}
+
+pub extern "C" fn dk_param_turn(p: TargetId, track: u32, value: i32) -> i32 {
+    write(p, track, value, Write::Turn)
+}
+
+#[inline(never)]
+fn write(p: TargetId, track: u32, value: i32, write: Write) -> i32 {
     code(PARAMETERS.get().set(
         &Device::new(&REAL_CORE, &stores(), &Firmware),
         &moment(),
         p,
         Track(track),
         value,
+        write,
     ))
 }
 

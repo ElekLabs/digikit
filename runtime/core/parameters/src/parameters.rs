@@ -2,7 +2,7 @@
 use crate::declarations::{locate, walk, Declarations};
 use crate::device::Device;
 use crate::page_refresh::{PageRefresh, Screen};
-use crate::stored_value::{ParameterFirmware, StoredValue};
+use crate::stored_value::{ParameterFirmware, StoredValue, Write};
 use crate::write_gate::{Moment, WriteGate};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::declared::DeclaredParameter;
@@ -87,7 +87,7 @@ impl Parameters {
         Ok(Self::place(device, moment, id, track, false)?.read())
     }
 
-    /// Write the base value, which the firmware limits to the parameter's range. A refusal writes nothing.
+    /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A refusal writes nothing.
     pub fn set(
         &self,
         device: &Device<impl Declarations, impl ParameterFirmware>,
@@ -95,8 +95,9 @@ impl Parameters {
         id: TargetId,
         track: Track,
         value: i32,
+        write: Write,
     ) -> Result<(), Status> {
-        Self::place(device, moment, id, track, true)?.write(value);
+        Self::place(device, moment, id, track, true)?.write(value, write);
         self.refresh.ask();
         Ok(())
     }
