@@ -380,7 +380,7 @@ impl Image {
         let text =
             String::from_utf8(read(&path, "pnpm nx:pilot run patchkit:device-images")).unwrap();
         let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
-        let entries = text
+        let entries: Vec<(String, u32, u32, u32, Vec<u32>)> = text
             .lines()
             .map(|l| {
                 let w: Vec<&str> = l.split(' ').collect();
@@ -393,6 +393,18 @@ impl Image {
                 )
             })
             .collect();
+        // The runtime reads the `platform_set` entry by its own count: a shorter copy is memory past the end for it.
+        for (name, _, _, _, words) in &entries {
+            if name == "platform_set" {
+                assert!(
+                    words.len() as u32 > 2 * words[0],
+                    "{} {set}: the plan records {} words of platform_set, which counts {} modules",
+                    dev.name,
+                    words.len(),
+                    words[0]
+                );
+            }
+        }
         let tables = repo().join(format!(
             "dist/bytes/images/{}/set-{set}.tables.json",
             dev.name
