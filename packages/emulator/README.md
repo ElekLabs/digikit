@@ -285,12 +285,12 @@ A firmware whose DSP section differs from the base's runs that DSP from raw rese
 - Entry: one file `dsp-init-<digest>.bin` in the snapshot store (`<run_dir>/patched`, or `DIGI_SNAPSHOT_DIR`), published with one rename. It is evicted with the ready pairs, least recently used first, under the same cap (`DIGI_SNAPSHOT_MAX_GB`).
 - The digest of the name holds exactly:
   - the entry format and the rule that ends the initialisation;
-  - the SHA-256 of the bytes of the loaded core library (not its path, and not the ready pair's core identity). The loader keeps the file open, so a file renamed over the path later is not the one hashed; it stores nothing when the file changed during the load or was rewritten in place (`sharc/src/core_lib/library_file.rs`). Hashed once per loaded library, when a changed DSP first boots: 220 to 280 ms for the 58 MB DN2 library on a busy M-series host;
+  - the SHA-256 of the bytes of the loaded core library (not its path, and not the ready pair's core identity). The loader keeps the file open, so a file renamed over the path later is not the one hashed; it stores nothing when the file at the path was replaced during the load, or when its size or modification time changed after it (`sharc/src/core_lib/library_file.rs`). Hashed once per loaded library, when a changed DSP first boots: 220 to 280 ms for the 58 MB DN2 library on a busy M-series host;
   - the SHA-256 of the sources of `sharc-peer`, `sharc`, `sharc-rt`, `sharc-fast-cl` (with their manifests and build scripts) and of `seed_tables.py`, and the target triple (`sharc-peer/build.rs`);
   - the Cranelift version the host was built with (`cranelift_codegen::VERSION`);
   - the DSP image, `cold.state` and its clock, the DSP patch and the idle loop;
   - every `SHARC_*` and `DSP_*` variable, with the content of a file its value names.
-  Not in it: the host's rustc version and build flags, and other third-party crates.
+  Not in it: the host's rustc version and build flags, other workspace crates and other third-party crates.
 - A core that is linked into the host (a `--gen` build, unit tests) has no library, so nothing is stored or reused.
 - The content is checked on read: a damaged or truncated entry is a miss and is replaced. A cancelled or failed initialisation stores nothing. A store that cannot be written only loses the reuse.
 - The load's answer has `boot.dsp_start_reused`; the `firmware.loaded` event has `dsp_start_reused`.
