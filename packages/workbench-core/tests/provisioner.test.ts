@@ -89,7 +89,10 @@ test('a failed service refresh is logged and the defaults still run', async () =
   });
   await provision(target, installer, { device: 'dt2', where: 'device', defaults: true });
   expect(target.log).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'error', text: expect.stringContaining('card busy') as string }),
+    expect.objectContaining({
+      level: 'error',
+      text: expect.stringContaining('card busy') as string,
+    }),
   );
   assert.deepEqual(order, ['defaults']);
 });
@@ -125,7 +128,11 @@ const restartDue = async (_session: unknown, _pkg: unknown, options: { beforeWri
   order.push('package');
   return true;
 };
-const bootPlan = { device: 'dt2', where: 'emulator', systemPackage: { read: async () => pkg, identity } } as const;
+const bootPlan = {
+  device: 'dt2',
+  where: 'emulator',
+  systemPackage: { read: async () => pkg, identity },
+} as const;
 
 test('with a restart due, the card modules and then the services go on the card before it', async () => {
   activate.mockImplementation(restartDue);
@@ -151,18 +158,45 @@ test('a failed card update is logged and the package is still written', async ()
   await provision(target, installer, { ...bootPlan, defaults: false });
   assert.deepEqual(order, ['services', 'package']);
   expect(target.log).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'error', text: expect.stringContaining('card busy') as string }),
+    expect.objectContaining({
+      level: 'error',
+      text: expect.stringContaining('card busy') as string,
+    }),
   );
+});
+
+test('services that fail before the restart are tried again after it', async () => {
+  activate.mockImplementation(restartDue);
+  const refreshServices = vi
+    .fn(async () => (order.push('services'), ['a.dks']))
+    .mockRejectedValueOnce(new Error('busy'));
+  const { target, installer } = setup({
+    updateCardModules: async () => void order.push('modules'),
+    refreshServices,
+  });
+  await provision(target, installer, { ...bootPlan, defaults: false, services: 'if-needed' });
+  assert.deepEqual(order, ['modules', 'package', 'services']);
+  expect(refreshServices).toHaveBeenCalledTimes(2);
 });
 
 test("'if-needed' refreshes the services only when the package changed or modules are to be installed", async () => {
   const a = setup();
-  await provision(a.target, a.installer, { device: 'dt2', where: 'emulator', defaults: false, services: 'if-needed' });
+  await provision(a.target, a.installer, {
+    device: 'dt2',
+    where: 'emulator',
+    defaults: false,
+    services: 'if-needed',
+  });
   expect(a.target.refreshServices).not.toHaveBeenCalled();
   expect(a.target.progress).not.toHaveBeenCalledWith(undefined, 'Refreshing services');
 
   const b = setup();
-  await provision(b.target, b.installer, { device: 'dt2', where: 'emulator', defaults: true, services: 'if-needed' });
+  await provision(b.target, b.installer, {
+    device: 'dt2',
+    where: 'emulator',
+    defaults: true,
+    services: 'if-needed',
+  });
   expect(b.target.refreshServices).toHaveBeenCalledOnce();
 
   const c = setup();
@@ -195,7 +229,9 @@ test('a cancel reaches the service refresh through the target signal and stops t
     refreshServices: (signal) =>
       new Promise<string[]>((_resolve, reject) => {
         seen = signal;
-        signal?.addEventListener('abort', () => reject(new Error('refresh retry loop stopped')), { once: true });
+        signal?.addEventListener('abort', () => reject(new Error('refresh retry loop stopped')), {
+          once: true,
+        });
       }),
   });
   const run = provision(target, installer, { device: 'dt2', where: 'emulator', defaults: true });

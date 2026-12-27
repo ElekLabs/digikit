@@ -69,19 +69,24 @@ export async function provision(
   const stillBooting = target.controllerStatus && bootProgress(target.controllerStatus);
   let packageChanged: boolean | undefined;
   /** `services`: they were refreshed before the package restart, so that boot loaded them and nothing is left to do after it. */
-  const before = { services: false };
-  const refresh = async (): Promise<boolean> => {
+  const before = { services: false, tried: false };
+  /** `restartDue`: the restart that loads what this writes is still to come. */
+  const refresh = async (restartDue = false): Promise<boolean> => {
     progress(undefined, 'Refreshing services');
     try {
       const replaced = await target.refreshServices(target.signal);
-      if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}` });
+      // the try before the restart failed: that boot loaded the old files
+      const late = before.tried ? '. Reload the emulator to load them' : '';
+      if (replaced.length) log({ level: 'info', text: `services replaced: ${replaced.join(', ')}${late}` });
       return true;
     } catch (e) {
       // a cancel stops the run; any other failure is logged and the defaults still run
       target.signal?.throwIfAborted();
       log({
         level: 'error',
-        text: `Services: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
+        text: restartDue
+          ? `Services: ${errorText(e)}. They are tried again after the restart.`
+          : `Services: ${errorText(e)}. The boot or flash is done; Install on the Transfer page replaces them.`,
       });
       return false;
     }
@@ -109,7 +114,8 @@ export async function provision(
             });
           }
           check();
-          before.services = await refresh();
+          before.services = await refresh(true);
+          before.tried = true;
           check();
         });
       return activateSystemPackage(await target.session(), pkg, {
