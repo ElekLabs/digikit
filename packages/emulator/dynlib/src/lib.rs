@@ -4,8 +4,9 @@
 
 #[cfg(unix)]
 mod imp {
-    use std::ffi::{CStr, CString, c_char, c_int, c_void};
-    use std::path::Path;
+    use std::ffi::{CStr, CString, OsStr, c_char, c_int, c_void};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
 
     unsafe extern "C" {
         fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
@@ -38,6 +39,40 @@ mod imp {
         }
     }
 
+    /// `Dl_info` of `dladdr`.
+    #[repr(C)]
+    struct Info {
+        file_name: *const c_char,
+        file_base: *mut c_void,
+        symbol_name: *const c_char,
+        symbol_address: *mut c_void,
+    }
+
+    unsafe extern "C" {
+        fn dladdr(address: *const c_void, info: *mut Info) -> c_int;
+    }
+
+    /// The file of the loaded image that holds `address`, as the loader names it. It can differ from the path given to
+    /// `open` (`DYLD_LIBRARY_PATH` replaces a full path by its file name).
+    ///
+    /// # Safety
+    /// `address` is an address inside a loaded image, as `symbol` returns it.
+    pub unsafe fn image_path(address: *const c_void) -> Option<PathBuf> {
+        let mut info = Info {
+            file_name: std::ptr::null(),
+            file_base: std::ptr::null_mut(),
+            symbol_name: std::ptr::null(),
+            symbol_address: std::ptr::null_mut(),
+        };
+        // SAFETY: INFO is a writable Dl_info; dladdr only reads ADDRESS as a number.
+        if unsafe { dladdr(address, &mut info) } == 0 || info.file_name.is_null() {
+            return None;
+        }
+        // SAFETY: a NUL-terminated string that lives as long as the image, which is never closed.
+        let name = unsafe { CStr::from_ptr(info.file_name) };
+        Some(PathBuf::from(OsStr::from_bytes(name.to_bytes())))
+    }
+
     /// # Safety
     /// `lib` is a live handle returned by `open` and not yet closed.
     pub unsafe fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
@@ -50,7 +85,7 @@ mod imp {
 mod imp {
     use std::ffi::{CStr, c_char, c_void};
     use std::os::windows::ffi::OsStrExt;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     unsafe extern "system" {
         fn LoadLibraryW(name: *const u16) -> *mut c_void;
@@ -78,6 +113,14 @@ mod imp {
         }
     }
 
+    /// Always none: `LoadLibraryW` with a full path loads that file.
+    ///
+    /// # Safety
+    /// `address` is an address inside a loaded image, as `symbol` returns it.
+    pub unsafe fn image_path(_address: *const c_void) -> Option<PathBuf> {
+        None
+    }
+
     /// # Safety
     /// `lib` is a live handle returned by `open` and not yet closed.
     pub unsafe fn symbol(lib: *mut c_void, name: &CStr) -> *mut c_void {
@@ -87,4 +130,4 @@ mod imp {
 }
 
 #[cfg(any(unix, windows))]
-pub use imp::{open, symbol};
+pub use imp::{image_path, open, symbol};
