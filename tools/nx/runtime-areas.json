@@ -116,7 +116,7 @@
         "core/services/machines-roundtrip-tests:*",
         "core/services/fx-routes-tests:route-persistence.device.test.ts",
         "core/services/fx-routes-tests:route-popup.device.test.ts",
-        "core/services/fx-send-tests:send-bus.device.test.ts",
+        "core/services/fx-send-tests:send-pcm.device.test.ts",
         "core/runtime-reload-tests:reload-fx.device.test.ts",
         "core/services/lfo-shape-tests:*"
       ]

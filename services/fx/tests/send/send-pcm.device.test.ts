@@ -1,0 +1,93 @@
+import path from 'node:path';
+import { expect, test } from 'vitest';
+import { pollUntil } from '@digi/test-support';
+import { record } from '@digi/regression/runtime/artifacts.ts';
+import { hasSlotBus, slotBusAddress } from '@digi/regression/runtime/device-data.ts';
+import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
+import { dspWords, runFrames } from '@digi/regression/runtime/dsp-state.ts';
+import { FX, SINE } from '@digi/regression/runtime/fixtures.ts';
+import { selectSine } from '@digi/regression/runtime/fx-session.ts';
+import { selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
+import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
+import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
+import { planSymbol } from '@digi/regression/runtime/runtime-plan.ts';
+import { captureChord, expectHalfOfChord, idleCase } from './send-bus-chord.ts';
+import { trackRouteSuite } from './track-send-support.ts';
+
+// Track FX send page (setup: track-send-support.ts), PCM: one boot per device, the card with the send effect and the sine track. Every step is
+// a knob turn or a note on that one boot.
+// What the host and the rig prove and is not repeated here: the gain is the amount squared, an amount of zero leaves the return bit for bit, the
+// slot sum and free slots on the send route (runtime/platform/fx/tests/fx-send.rig.test.ts, fx-send-slots.rig.test.ts); which effects get a
+// send cell, the send limit and the capacity refusal (services/fx/tests/builder.rs, row_wants.rs, refusals.rs). The knob words, pages and
+// settings are in track-send-knobs.device.test.ts, the second send effect in second-send-effect.device.test.ts.
+
+trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['send'], dsp: 'sharc' /* PCM compares */ }, (t) => {
+  const { device, context, chain, amounts, capacity, pageTwo } = t;
+  const boot = t.booter('send');
+  test('a send knob adds half of its own track to the sound, and another track adds nothing', async () => {
+    const { runtime, state } = await boot('send', [SINE, FX], 'send');
+    const { session } = runtime;
+    const { profile, artifacts, plan } = context;
+    expect(state.results).toEqual([0, 0]);
+    await capacity(runtime, 1);
+    await selectSine(runtime, profile);
+    const note = async (tag: string) => {
+      const file = path.join(artifacts, `${tag}.wav`);
+      await captureNote(session, { file, trigger: (await pausedTrigger(session)).trigger, tag });
+      await rpc(session, 'run.mode', { mode: 'free' });
+      return file;
+    };
+    const noTrack = Array<number>(16).fill(0);
+    const amountsRead = async (want: number[]) => {
+      await pollUntil(runtime.clock, () => amounts(runtime), (now) => now.join() === want.join(), {
+        withinMs: 5000,
+        message: `the send amounts ${want.join()} reach the registry row`,
+      });
+    };
+    const slotBus = hasSlotBus(device, FIRMWARE[device]) ? slotBusAddress(device, FIRMWARE[device]) : undefined;
+
+    // every amount is zero: the reference (the rig: zero leaves the return bit for bit)
+    await amountsRead(noTrack);
+    const dry = await note('dry');
+    const chordDry = slotBus === undefined ? undefined : await captureChord(session, slotBus, artifacts, 'chord-dry');
+
+    // a knob turn to the full amount of track 1 is heard at half the input
+    await pageTwo(runtime); // the send knob is on page 2 of the FX key
+    await setAmount(runtime, profile, 'ENC A', 0, 127);
+    await amountsRead([127, ...noTrack.slice(1)]);
+    const full = await note('full');
+    const factor = addedFactorOf(dry, full);
+    record(artifacts, 'send-added-factor', { added_factor: factor });
+    expect(Math.abs(factor / 0.5 - 1), 'a full send adds half the input').toBeLessThan(0.001);
+
+    const row = (await chain(runtime))[0]!;
+    expect(row[18], 'the effect is routed to the send bus').toBe(1);
+    expect(row[12], 'send effect ran').toBe(1);
+    expect(row[14], 'send effect remains active').toBe(0);
+    expect(row[17], 'send effect has no fault').toBe(0);
+    const calls = async () => (await dspWords(session, row[2]!, 1))[0]!;
+    const before = await calls();
+    await runFrames(session, 100);
+    const ran = (await calls()) - before;
+    await rpc(session, 'run.mode', { mode: 'free' });
+    expect(ran, 'send runs once per block, without a second master-chain call').toBeGreaterThanOrEqual(90);
+    expect(ran).toBeLessThanOrEqual(110);
+
+    if (slotBus !== undefined)
+      await expectHalfOfChord(chordDry!, await captureChord(session, slotBus, artifacts, 'chord-full'), artifacts);
+
+    // the same amount on track 2 instead: track 1's note does not reach the send bus
+    await setAmount(runtime, profile, 'ENC A', 0, 0);
+    await selectTrack(runtime, 2);
+    await setAmount(runtime, profile, 'ENC A', 1, 127);
+    await selectTrack(runtime, 1);
+    await amountsRead([0, 127, ...noTrack.slice(2)]);
+    await compare(dry, await note('other'), 1, artifacts, 'send-other', true);
+
+    // every track sends at full and no voice slot sounds: the slots' buses add nothing
+    if (slotBus !== undefined)
+      await idleCase(session, slotBus, async () => (await chain(runtime))[0]!, planSymbol(plan, 'fx.rows'), artifacts);
+    await context.evidence(runtime, 'send-pcm', slotBus === undefined);
+  });
+});

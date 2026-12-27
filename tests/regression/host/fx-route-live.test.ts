@@ -71,7 +71,7 @@ afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
 });
 
-for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) {
+for (const image of ['routes', 'track', 'plain', 'kit'] as const) {
   test(`${image} cards keep the complete inventory and exactly the selected store paths`, async () => {
     vi.resetAllMocks();
     const plain = image === 'plain' || image === 'kit';
@@ -197,7 +197,7 @@ for (const image of ['routes', 'track', 'track-base', 'plain', 'kit'] as const) 
       const expectedSymbols = [
         ...(plain
           ? ['DKRT_BOOT']
-          : image === 'track-base' || image === 'track'
+          : image === 'track'
             ? [...commonSymbols, 'rows_info']
             : [...commonSymbols, 'DKRT_HOST_DIR']),
         'DKRT_MEM',

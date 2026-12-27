@@ -1,4 +1,5 @@
 import { pollUntil, word } from '@digi/test-support';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { expect, test } from 'vitest';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX } from '@digi/regression/runtime/fixtures.ts';
@@ -9,12 +10,14 @@ import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word, the track DSP amounts in the registry row and the
-// stored settings; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible with the squared gain, and that the page shows a
-// send knob against the stock image, is the sharc leg in track-send-pcm.device.test.ts. What the host proves is listed there too.
+// stored settings; the page reads back the amount per track; a master effect leaves the stock FX1 page. Every assertion reads what the ColdFire wrote. That the send is audible is
+// the sharc leg in send-pcm.device.test.ts; that a card with no content module draws the stock pages is stock-parity.device.test.ts.
 
-trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
+trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send', 'master', 'machines'], dsp: 'link' }, (t) => {
   const { device, context, chain, amounts, capacity, settings, pageTwo, booter } = t;
   const boot = booter('send');
+  // FX1 of the send card, for the master leg
+  let sendPage1 = '';
   test('send knobs affect only their Sound word, track DSP amounts and settings', async () => {
     const { runtime, state } = await boot('send', [FX], 'send');
     const { session } = runtime;
@@ -28,6 +31,7 @@ trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'
     await capacity(runtime, 1);
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
     const page1 = await shot(session, artifacts, 'send-page1');
+    sendPage1 = page1;
     await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
     const page2 = await shot(session, artifacts, 'send-page2-track1');
     expect(page2).not.toBe(page1);
@@ -77,5 +81,23 @@ trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'
     expect(
       writes.store_sectors.some((sector) => sector === profile.settings.copy_a || sector === profile.settings.copy_b),
     ).toBe(true);
+  });
+
+  test('a master effect leaves the stock FX1 page and takes no send cell', async () => {
+    const fx1 = async (runtime: TestRuntime, tag: string) => {
+      const before = await runtime.session.frameHash();
+      await runtime.ui.tap('FX', {
+        until: { state: () => runtime.session.frameHash(), done: (now) => now !== before, what: 'the FX page is drawn' },
+      });
+      return shot(runtime.session, context.artifacts, tag);
+    };
+    // a card with no effect draws the stock page (stock-parity.device.test.ts compares it with the untouched firmware)
+    const empty = await fx1((await boot('empty', [], 'machines')).runtime, 'empty-fx1');
+    const { runtime, state } = await boot('master', [FX], 'master');
+    expect(state.results).toEqual([0]);
+    expect((await chain(runtime))[0]![0]).not.toBe(0xffffffff);
+    expect(await fx1(runtime, 'master-fx1')).toBe(empty);
+    await capacity(runtime, 0);
+    expect(sendPage1, 'the send page the hook adds is not the stock one').not.toBe(empty);
   });
 });
