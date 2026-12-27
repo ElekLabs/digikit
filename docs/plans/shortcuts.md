@@ -800,8 +800,10 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 - The project choice shows only when the device says that a project can take the change. After a save that changed the project: "Save the project to keep it." Refusals have the words of the device page (9.6), in normal case. A short note that is one phrase has no full stop. "Keys already mapped to another action" shows on the action that does not get the keys; "Keys already mapped to <module>" shows in the edit form (Em, 2026-12-27).
 - **Built:** the page, on the sample data of `workbench/preview.ts`.
 
-**The device part (open; needs #1557 first).**
+**The device part (built).**
 
-- **[O]** The five handlers in C and their registration (`dk_workbench_register_queries`).
-- **[O]** One new service call, `dk_shortcuts_check`, which checks keys with the rule that recording uses. `Check`, and `stock_name` of a listed action, need it.
-- **[V]** A `workbench/*.proto` alone changes the pack: `shortcut-manager` on dn2 goes from 13,676 to 18,384 bytes with five unresolved imports (`shortcuts_list`, `_keys`, `_check`, `_save`, `_reset`), so the page must not merge before the handlers.
+- The five handlers are in C (`shortcut_queries.c`), registered in `init`. They hold no state; a recording is left as it is.
+- `dk_shortcuts_check` (service 0.13.3) gives what recording finds out about keys, by the same rule as a capture result. A module and action of 0 ask about the keys alone: `Keys` finds with it which keys and groups the device has, and `stock_name` of a listed action comes from it, so no struct changed.
+- A single key can be held or pressed (recording takes any key); a group can only be pressed. A pair that is none (the hold key as the press key) is `Try again`, as `dk_bindings_rebind` refuses it on the device page.
+- **[O]** Recording gives a group only to an action whose default is a group; `Save` takes a group or one key for any action, as `dk_bindings_rebind` does.
+- A device test is not needed: recording, saving and the restart are proven on the device.

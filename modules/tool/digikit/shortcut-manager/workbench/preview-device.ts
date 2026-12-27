@@ -58,7 +58,7 @@ export class SampleDevice {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
       const keys = this.#pair(hold, press);
-      if (!keys) return { refusal: Refusal.USED_BY_OTHER_KEYS };
+      if (!keys) return { refusal: Refusal.TRY_AGAIN };
       const other = this.#entries.find((e) => e !== entry && overlap(this.#effective(e), keys));
       return {
         clash: !!other,
@@ -73,7 +73,7 @@ export class SampleDevice {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
       const keys = this.#pair(hold, press);
-      if (!keys) return { refusal: Refusal.USED_BY_OTHER_KEYS };
+      if (!keys) return { refusal: Refusal.TRY_AGAIN };
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
       if (scope === Scope.THIS_PROJECT && !this.project) return { refusal: Refusal.NO_PROJECT };
       const changed = !same(this.#effective(entry), keys);
