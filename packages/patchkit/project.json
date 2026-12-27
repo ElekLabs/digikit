@@ -23,7 +23,7 @@
     "gcc-wasm": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Built from source only when the recipe, the pins or the native toolchain change (tens of minutes or more on a cold work folder out/gcc-wasm); copied from the compiler store of the clone otherwise (tools/patchkit/compiler-store.mjs). Needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
+      "description": "The WebAssembly module toolchain (cc1, as, ld, nm, objcopy, gcc's headers, the ColdFire libgcc) in dist/gcc-wasm/, built from the pinned gcc and binutils sources, the pinned wasi-sdk and the native m68k toolchain (tools/patchkit/gcc_wasm_build.sh, gcc_wasm_pack.sh). Copied from the compiler store of the clone (tools/patchkit/compiler-store.mjs), else downloaded from the release pinned in tools/patchkit/gcc-wasm.release.json (compiler-release.mjs). Built from source only when neither has the recipe key (an hour or more on a cold work folder out/gcc-wasm), which needs the native toolchain: uv run python -m tools.patchkit.pk_toolchains m68k.",
       "inputs": [
         "{workspaceRoot}/tools/patchkit/gcc_wasm_build.sh",
         "{workspaceRoot}/tools/patchkit/gcc_wasm_pack.sh",
@@ -32,7 +32,7 @@
         "{workspaceRoot}/tools/patchkit/toolchain/pins.toml",
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
         "{workspaceRoot}/tools/patchkit/compiler-store.mjs",
-        { "runtime": "node tools/patchkit/compiler-store.mjs key" },
+        "{workspaceRoot}/tools/patchkit/compiler-release.mjs",
         { "externalDependencies": [] }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],

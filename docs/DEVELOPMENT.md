@@ -105,7 +105,7 @@ It needs the shared core (`mise run gen:core`). The files go to the `[acceptance
 mise run wb                       # dev loop: tauri dev, Vite on localhost:5174 with hot reload
 mise run wb -- FILE.syx           # arguments go straight to the app: load that firmware at start
 mise run wb:assets                # build the wasm, ports and services the app reads (wb runs it in the background)
-mise run wb:compiler             # the in-app module compiler: gcc-wasm and its SDK inputs (hours when the store has none)
+mise run wb:compiler             # the in-app module compiler: gcc-wasm and its SDK inputs (downloaded; hours when there is none to download)
 mise run wb:app                   # production mode: the UI is built into the binary (PGO training, timing)
 mise run wasm:dkprof              # only public/dkprof.wasm (`wb` addrmap, module and profile commands load it)
 mise run wb:app -- --cf-only --plus-drive DIR firmware/Digitakt_II_OS1.17.syx   # a +Drive folder (default: plus_drive/<device>/; --samples is the same option)
@@ -135,9 +135,9 @@ mismatched ready set reports `mise run emu:ready -- <dev>` and the load runs Col
 The assets build in the background (`tools/nx/wb-assets.mjs`; log: `out/native/run/wb-assets.log`). There are two groups.
 `app` (Nx `@digi/desktop:wb-assets-app`: patchkit wasm, ports, services, runtime package) and `compiler`
 (`@digi/desktop:wb-assets-compiler`: the module toolchain, gcc-wasm). If one group fails, the other group still builds.
-The background build never builds the toolchain from source. When the compiler store has it (see
-[the toolchain](#the-webassembly-module-toolchain)), `compiler` goes first and takes seconds; else `compiler` is not built:
-run `mise run wb:compiler` once.
+The background build never builds the toolchain from source. When the compiler store has it, or the pinned release downloads
+into the store (see [the toolchain](#the-webassembly-module-toolchain)), `compiler` goes first and takes seconds; else
+`compiler` is not built: run `mise run wb:compiler` once.
 A second `mise run wb` does not start a second build. `mise run wb:assets` and `mise run wb:compiler` use the same script,
 so a success removes a failed or missing state.
 
@@ -519,15 +519,27 @@ pnpm dev                                # the gallery at /patch: patch in the br
 
 ## The WebAssembly module toolchain
 
-The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. Nothing is published or downloaded: the toolchain is built once per recipe and then copied.
+The desktop app and the site compile an imported `.dkmod` with the module toolchain as WebAssembly ([plan](plans/module-distribution.md), [finding 160](findings/160-browser-module-compile.md)): `cc1`, `as`, `ld`, `nm` and `objcopy` as wasm32-wasip1, gcc's freestanding headers and the ColdFire libgcc. A toolchain is built once per recipe (CI publishes it, below), then copied or downloaded.
 
-- Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `node tools/patchkit/compiler-store.mjs ensure out/gcc-wasm dist/gcc-wasm`, which makes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on, and `recipe.key`) and prints `compiler-store: current`, `restored` or `built`. It needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`).
-- Compiler store: `<git common dir>/compiler-store/<recipe key>/`, shared by every worktree. The recipe key (`node tools/patchkit/compiler-store.mjs key`) hashes the recipe files, the pins, the native m68k toolchain and the host kind; an edit of `nx.json`, `.gitignore` or a `project.json` does not change it. `ensure` keeps `dist/gcc-wasm/` when it has the key, else copies the store entry, else builds from source (`gcc_wasm_build.sh`, pins in `tools/patchkit/gcc-wasm.lock.json`, then `gcc_wasm_pack.sh`) and publishes the result. Delete the folder of a key to free space or to force a source build (also delete `dist/gcc-wasm/`).
-- Source build: it takes an hour or more when cold. The work folder `out/gcc-wasm` keeps finished steps, so a stopped build resumes; a changed recipe key wipes them. After a change that must redo a step with the same key, delete that step's output there (the dependency libraries: `prefix/deps.done`). One build uses a work folder at a time; a second one fails and names the process.
+- Build: `pnpm nx:pilot run patchkit:gcc-wasm` runs `node tools/patchkit/compiler-store.mjs ensure out/gcc-wasm dist/gcc-wasm`, which makes `dist/gcc-wasm/` (the five `.wasm` tools, `include/`, `libgcc-cf54418.a`, `toolchain.json` with the version and hash the compiler keys its build cache on, and `recipe.key`) and prints `compiler-store: current`, `restored`, `downloaded` or `built`. Only a build from source needs the native m68k toolchain (`uv run python -m tools.patchkit.pk_toolchains m68k`).
+- Compiler store: `<git common dir>/compiler-store/<recipe key>/`, shared by every worktree. The recipe key (`node tools/patchkit/compiler-store.mjs key`) hashes the recipe files and the pins only, so it is the same on every host and can be computed without the native toolchain; an edit of `nx.json`, `.gitignore` or a `project.json` does not change it. `ensure` keeps `dist/gcc-wasm/` when it has the key, else copies the store entry, else downloads the pinned release into the store, else builds from source (`gcc_wasm_build.sh`, pins in `tools/patchkit/gcc-wasm.lock.json`, then `gcc_wasm_pack.sh`) and publishes the result. Delete the folder of a key to free space or to force a source build (also delete `dist/gcc-wasm/`).
+- Source build: it takes an hour or more when cold. The work folder `out/gcc-wasm` keeps finished steps, so a stopped build resumes; a changed recipe key, another host or another native toolchain wipes them. After a change that must redo a step with the same key, delete that step's output there (the dependency libraries: `prefix/deps.done`). One build uses a work folder at a time; a second one fails and names the process.
+- Download: `tools/patchkit/gcc-wasm.release.json` pins one release as `{ "recipeKey", "url", "sha256" }` (`{}`: none). It is used only when its `recipeKey` is the current recipe key. A download that fails leaves the store unchanged and says why; `wb:compiler` then builds from source (stop it with Ctrl-C to retry later). A file whose SHA-256 differs from the pin, or that is not a toolchain of the key, is refused and nothing is built. `dist/gcc-wasm/` of an older recipe stays usable until a newer one replaces it.
 - Inputs: `pnpm nx:pilot run patchkit:gcc-wasm-inputs` adds the repository's side of the build (the include folders, `sdk/src`, `sdk/dsp`, the glyph design root `sdk/design`, gcc's headers and libgcc) as `dist/gcc-wasm-inputs/inputs.bin`.
 - Desktop: `mise run wb:compiler` builds both (slow when the store has none); `@digi/desktop:workbench-inputs`, which `wb:app` runs, depends on `patchkit:gcc-wasm-inputs`; in development the app reads `dist/gcc-wasm/` and `dist/gcc-wasm-inputs/inputs.bin` of the checkout (`apps/desktop/src-tauri/src/toolchain.rs`). `pnpm --filter @digi/desktop build` merges `src-tauri/tauri.bundle.conf.json`, which builds the inputs first and bundles the files as resources under `gcc-wasm/`; the app prefers them over the checkout.
 - Proof: nothing runs it automatically (no gate, no `test:full`); run it by hand with `pnpm nx:pilot run @digi/web:test-compile`. It compiles the `.dkmod` of `test/c-demo` (its `dkmod-export` target) with `WasmModuleCompiler` in the real compile worker on `dist/gcc-wasm` and compares each device's `.dkm` byte for byte with the native `test/c-demo:pack` output (Vitest project `web-compile`, `apps/web/tests/compile/`).
-- Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe, pins or native toolchain change (the runner has no compiler store).
+- Compile: `WasmModuleCompiler` (`packages/workbench-core/src/library/wasm/`) runs the build in a worker of kind `compile` (`compile-worker.ts`) from the files its `WasmSource` names: `gcc-wasm/{cc1,as,ld,nm,objcopy}.wasm`, `gcc-wasm/inputs.bin`, `gcc-wasm/toolchain.json` and `patchkit.wasm`. The site loads the compiler only where those files exist: `pnpm nx:pilot run @digi/web:gcc-wasm-public` copies the toolchain and `inputs.bin` to `apps/web/public/gcc-wasm/` (git-ignored); the Pages workflow runs it before the site build and restores `.nx/cache` for the `gcc-wasm` step, so the toolchain is rebuilt only when its recipe or pins change (the runner's compiler store starts empty).
+
+### Publish the module compiler
+
+The `module-compiler` job of `.github/workflows/pages.yml` publishes the Linux-built toolchain to GitHub Releases on a push to `main` (or a manual run of Pages on `main`), only when the current recipe key has no release. The release is `module-compiler-<first 12 characters of the key>`, a prerelease that is not "latest": it is a build tool, not a digikit version. It holds the archive and its `.sha256`, the exact GCC, binutils, GMP, MPFR and MPC sources (checked against the pins) and the build scripts, as the GPL asks. It is a draft until every file is up; a later run deletes a leftover draft and starts again.
+
+After a change of the recipe or its pins:
+
+1. Merge it. Wait for the `module-compiler` job (manual run: `gh workflow run pages.yml --ref main`).
+2. Copy the JSON that the job prints (also in the run summary) into `tools/patchkit/gcc-wasm.release.json`, and commit it in a PR. The pin file is not part of the recipe key. A rerun of the job prints the same entry.
+
+Until the pin is merged, a checkout with no toolchain in its store builds from source.
 
 The desktop app keeps the modules the user imports (`.dkmod` and `.dkm`) in one folder, below the app data folder or one chosen under Settings, "Imported modules" (`apps/desktop/src-tauri/src/imported.rs`). The build feature `repo-modules` (on by default: the developer edition) makes Transfer list the repository's modules besides the imported ones; a packaged app builds with `--no-default-features`. The page asks `app_edition` and never a device.
 

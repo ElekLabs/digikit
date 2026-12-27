@@ -42,10 +42,10 @@ for f in "$WORK"/lock.*; do
   if [ "${f##*.}" -le "$LAST" ]; then rm -f "$f"; fi
 done
 
-# Hermetic work dir: the steps below skip what already finished, so a changed recipe or pin must not meet old intermediates. The stamp is the recipe
-# key of the compiler store (compiler-store.mjs); when it differs or is missing, every build product goes, and the new stamp is written at once, so
-# that an interrupted build resumes. dl/ stays: its archives are content-addressed (sha-verified on use).
-STAMP=$(node "$HERE/compiler-store.mjs" key "$M68K")
+# Hermetic work dir: the steps below skip what already finished, so a changed recipe or pin, another host or another native toolchain must not meet
+# old intermediates. The stamp (compiler-store.mjs stamp) starts with the recipe key of the compiler store and adds what this host builds with; when
+# it differs or is missing, every build product goes, and the new stamp is written at once, so that an interrupted build resumes. dl/ stays: its archives are content-addressed (sha-verified on use).
+STAMP=$(node "$HERE/compiler-store.mjs" stamp "$M68K")
 if [ "$(cat "$WORK/recipe.stamp" 2>/dev/null)" != "$STAMP" ]; then
   echo "gcc_wasm_build: recipe, pins or native toolchain changed (or no stamp): wiping build products in $WORK (keeping dl/)" >&2
   rm -rf "$WORK/out" "$WORK/prefix" "$WORK/bu" "$WORK/deps" "$WORK/gcc-b" "$WORK/gmp-b" "$WORK/mpfr-b" "$WORK/mpc-b" "$WORK/wasi-sdk" "$WORK/wrap" \

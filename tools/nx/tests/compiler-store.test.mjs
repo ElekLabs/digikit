@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fetchPrebuilt, publishRelease } from '../../patchkit/compiler-release.mjs';
 import { carries, CompilerStore, ensureCompiler, KEY_FILE, sourceBuildNeeded } from '../../patchkit/compiler-store.mjs';
 
 let root, dist, store, builds;
@@ -15,40 +16,73 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-/** Packs a small toolchain into `dist`, as gcc_wasm_pack.sh does. */
+/** Packs a small toolchain into `folder`, as gcc_wasm_pack.sh does. */
+function packInto(folder) {
+  fs.mkdirSync(path.join(folder, 'include'), { recursive: true });
+  const hash = createHash('sha256');
+  for (const tool of ['cc1', 'as', 'ld', 'nm', 'objcopy']) {
+    fs.writeFileSync(path.join(folder, `${tool}.wasm`), tool);
+    hash.update(tool);
+  }
+  fs.writeFileSync(path.join(folder, 'libgcc-cf54418.a'), '');
+  fs.writeFileSync(path.join(folder, 'toolchain.json'), JSON.stringify({ sha256: hash.digest('hex') }));
+}
+
 function pack(key) {
   builds++;
   fs.rmSync(dist, { recursive: true, force: true });
-  fs.mkdirSync(path.join(dist, 'include'), { recursive: true });
-  const hash = createHash('sha256');
-  for (const tool of ['cc1', 'as', 'ld', 'nm', 'objcopy']) {
-    fs.writeFileSync(path.join(dist, `${tool}.wasm`), tool);
-    hash.update(tool);
-  }
-  fs.writeFileSync(path.join(dist, 'libgcc-cf54418.a'), '');
-  fs.writeFileSync(path.join(dist, 'toolchain.json'), JSON.stringify({ sha256: hash.digest('hex') }));
+  packInto(dist);
   return key;
 }
-const ensure = (key) => ensureCompiler({ key, dist, store, build: () => pack(key) });
+
+const ARCHIVE = Buffer.from('the archive');
+const PIN = {
+  recipeKey: 'a',
+  url: 'https://host/a.tar.gz',
+  sha256: createHash('sha256').update(ARCHIVE).digest('hex'),
+};
+/** The download of `pin` for key `a`; the archive unpacks to a toolchain of key `packed`. */
+const prebuilt = ({ pin = PIN, download = async () => ARCHIVE, packed = 'a' } = {}) =>
+  fetchPrebuilt({
+    key: 'a',
+    pin,
+    store,
+    download,
+    unpack: (_archive, folder) => {
+      packInto(folder);
+      fs.writeFileSync(path.join(folder, KEY_FILE), `${packed}\n`);
+    },
+    log: () => {},
+  });
+const ensure = (key, from = async () => false) =>
+  ensureCompiler({ key, dist, store, prebuilt: from, build: () => pack(key) });
 
 describe('ensureCompiler', () => {
-  it('builds once, then reuses the folder or restores from the store', () => {
+  it('builds once, then reuses the folder or restores from the store', async () => {
     expect(sourceBuildNeeded({ key: 'a', dist, store })).toBe(true);
-    expect(ensure('a')).toBe('built');
-    expect(ensure('a')).toBe('current');
+    expect(await ensure('a')).toBe('built');
+    expect(await ensure('a')).toBe('current');
     fs.rmSync(dist, { recursive: true });
     expect(sourceBuildNeeded({ key: 'a', dist, store })).toBe(false);
-    expect(ensure('a')).toBe('restored');
+    expect(await ensure('a')).toBe('restored');
     expect(carries(dist, 'a')).toBe(true);
     expect(builds).toBe(1);
     expect(sourceBuildNeeded({ key: 'b', dist, store })).toBe(true);
   });
 
-  it('takes a half-copied folder for none and keeps it out of the store', () => {
-    ensure('a');
+  it('takes a half-copied folder for none and keeps it out of the store', async () => {
+    await ensure('a');
     fs.writeFileSync(path.join(dist, 'cc1.wasm'), 'c');
     expect(carries(dist, 'a')).toBe(false);
-    expect(ensure('a')).toBe('restored');
+    expect(await ensure('a')).toBe('restored');
+  });
+
+  it('downloads the pinned toolchain before it would build from source', async () => {
+    expect(await ensure('a', prebuilt)).toBe('downloaded');
+    expect(carries(dist, 'a')).toBe(true);
+    fs.rmSync(dist, { recursive: true });
+    expect(await ensure('a', () => expect.fail('the store has it'))).toBe('restored');
+    expect(builds).toBe(0);
   });
 
   it('publishes an entry once, and no part of a copy that fails', () => {
@@ -59,5 +93,42 @@ describe('ensureCompiler', () => {
     store.publish('a', dist);
     store.publish('a', dist);
     expect(fs.readdirSync(path.join(root, 'store'))).toEqual(['a']);
+  });
+});
+
+describe('fetchPrebuilt', () => {
+  it('leaves the store as it was without a matching pin or offline', async () => {
+    expect(await prebuilt({ pin: {} })).toBe(false);
+    expect(await prebuilt({ pin: { ...PIN, recipeKey: 'b' } })).toBe(false);
+    expect(await prebuilt({ download: async () => Promise.reject(new Error('offline')) })).toBe(false);
+    expect(store.has('a')).toBe(false);
+  });
+
+  it('refuses a wrong hash and an archive of another recipe', async () => {
+    await expect(prebuilt({ download: async () => Buffer.from('other') })).rejects.toThrow('refused');
+    await expect(prebuilt({ packed: 'b' })).rejects.toThrow('refused');
+    expect(store.has('a')).toBe(false);
+  });
+});
+
+describe('publishRelease', () => {
+  const run = (found) => {
+    const done = [];
+    const releases = {
+      find: () => found,
+      remove: (id) => done.push(`remove ${id}`),
+      createDraft: () => done.push('draft'),
+      publish: () => done.push('publish'),
+      read: () => 'sum  name\n',
+      url: () => 'url',
+    };
+    publishRelease({ key: 'a', releases, assets: () => [] });
+    return done;
+  };
+
+  it('publishes a key once, and starts again after a publish that stopped', () => {
+    expect(run([])).toEqual(['draft', 'publish']);
+    expect(run([{ id: '7', draft: true }])).toEqual(['remove 7', 'draft', 'publish']);
+    expect(run([{ id: '7', draft: false }])).toEqual([]);
   });
 });

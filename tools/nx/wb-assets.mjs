@@ -2,13 +2,15 @@
 // groups, `app` then `compiler` by default; a failure of one does not stop the other. The state of a group is out/native/run/wb-assets-<group>.json:
 // {"state": "building" | "failed" | "missing", "pid", "started", "child"?}, where pid and started (`LC_ALL=C ps -o lstart=`) name the builder and child the
 // running build's process. A group that is ready has no file. The reader is apps/desktop/src-tauri/src/assets.rs.
-// In the background the compiler is never built from source: when the compiler store (tools/patchkit/compiler-store.mjs) says only that would give it,
-// its group is `missing`; else it is copied, and goes first because that takes seconds.
+// In the background the compiler is never built from source: when neither dist/gcc-wasm nor the compiler store (tools/patchkit/compiler-store.mjs) has
+// it, the pinned release (tools/patchkit/compiler-release.mjs) is downloaded into the store; without that its group is `missing`. Else it is copied,
+// and goes first because that takes seconds.
 // SIGINT, SIGTERM, SIGHUP and, in the background, the end of the parent (`wb` itself) stop the build.
 import { execFileSync, spawn } from 'node:child_process';
 import { linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchPrebuilt, readPin } from '../patchkit/compiler-release.mjs';
 import { cloneStore, recipeKey, sourceBuildNeeded } from '../patchkit/compiler-store.mjs';
 
 export const GROUPS = [
@@ -61,15 +63,16 @@ export function claimBuild(dir, me, startOf) {
 
 /**
  * The groups to build, in order, and the group that stays unbuilt. A foreground run builds all. In the background the compiler is left out when it
- * would have to be built from source (`sourceBuildNeeded`, which may throw: then too), and else goes first.
+ * would have to be built from source: the store lacks it (`sourceBuildNeeded`) and `download` did not put it there. Either may throw: then too. Else
+ * it goes first.
  */
-export function planAssets(groups, { foreground, sourceBuildNeeded: needed }) {
+export async function planAssets(groups, { foreground, sourceBuildNeeded: needed, download }) {
   const compiler = groups.find((g) => g.name === 'compiler');
   if (foreground || !compiler) return { build: groups, missing: [] };
   const others = groups.filter((g) => g !== compiler);
   let fromSource = true;
   try {
-    fromSource = needed();
+    fromSource = needed() && !(await download());
   } catch (e) {
     console.error(e.message);
   }
@@ -126,8 +129,10 @@ async function main(args) {
   const output = foreground ? 'inherit' : openSync(LOG, 'w');
   let child;
   let stopping = false;
+  const aborted = new AbortController();
   const stop = () => {
     stopping = true;
+    aborted.abort(new Error('the build was stopped'));
     try {
       // the whole process group of the build
       if (child) process.kill(-child.pid, 'SIGTERM');
@@ -144,11 +149,22 @@ async function main(args) {
     writeFileSync(`${file}.tmp`, JSON.stringify(state));
     renameSync(`${file}.tmp`, file);
   };
-  const { build, missing } = planAssets(groups, {
+  const clear = (group) => rmSync(join(dir, `wb-assets-${group}.json`), { force: true });
+  // a download takes a while: the app must not call the compiler absent meanwhile
+  if (!foreground && groups.some((g) => g.name === 'compiler')) write('compiler', { state: 'building', ...me });
+  const { build, missing } = await planAssets(groups, {
     foreground,
     sourceBuildNeeded: () => sourceBuildNeeded({ key: recipeKey(), dist: 'dist/gcc-wasm', store: cloneStore() }),
+    download: () => {
+      const key = recipeKey();
+      return fetchPrebuilt({ key, pin: readPin(), store: cloneStore(), signal: aborted.signal });
+    },
   });
   for (const g of missing) {
+    if (aborted.signal.aborted) {
+      clear(g.name);
+      continue;
+    }
     write(g.name, { state: 'missing', ...me });
     console.log(`the module compiler is not built: run \`mise run wb:compiler\``);
   }
@@ -168,10 +184,14 @@ async function main(args) {
         });
         // for a builder that is killed with no chance to stop it
         if (child.pid)
-          write(group, { state: 'building', ...me, child: { pid: child.pid, started: startOf(child.pid) } });
+          write(group, {
+            state: 'building',
+            ...me,
+            child: { pid: child.pid, started: startOf(child.pid) },
+          });
       }),
     record: (group, state) => {
-      if (state === 'ready') return rmSync(join(dir, `wb-assets-${group}.json`), { force: true });
+      if (state === 'ready') return clear(group);
       write(group, { state, ...me });
     },
   });
