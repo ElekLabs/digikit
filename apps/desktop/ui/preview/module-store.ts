@@ -13,7 +13,7 @@ import {
   readRuntimeWord,
 } from '@digi/dk-session';
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
-import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
+import { registry, type DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
 import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
@@ -340,7 +340,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
           cap('core.selection', 8, selected.size, 0),
           cap(
             'core.arena',
-            512 * KiB,
+            registry.get(profile.short).limits.arena_bytes ?? 0,
             modules.reduce((total, module) => total + module.cf_size, 0),
           ),
           cap('core.stage', 256 * KiB),
