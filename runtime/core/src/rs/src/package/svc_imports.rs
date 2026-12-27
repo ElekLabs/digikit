@@ -317,6 +317,10 @@ pub mod shims {
         }
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_track_type(track: u32) -> i32 {
+        REAL_CORE.track_type(track)
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32 {
         let out = match kind {
             kind::MACHINE => Wanted::Machine(&mut *out.cast()),

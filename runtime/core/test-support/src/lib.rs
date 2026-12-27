@@ -209,6 +209,8 @@ pub struct FakeCore {
     /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
     journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
+    /// What `track_type` answers, by track; -1 for a track a test set none of.
+    pub track_types: RefCell<std::collections::BTreeMap<u32, i32>>,
     /// The test runs on another task than the UI task: the binding reads are refused.
     pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
@@ -495,6 +497,7 @@ impl FakeCore {
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
             source: Cell::new(0),
+            track_types: Default::default(),
             other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -1177,6 +1180,9 @@ impl CoreApi for FakeCore {
     }
     fn current_source(&self) -> u8 {
         self.source.get()
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        self.track_types.borrow().get(&track).copied().unwrap_or(-1)
     }
     fn load_generation(&self, owner: u8) -> u16 {
         let at = usize::from(owner).wrapping_sub(1);
