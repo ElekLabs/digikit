@@ -161,7 +161,7 @@ async function main(args) {
     },
   });
   for (const g of missing) {
-    if (stopping) {
+    if (aborted.signal.aborted) {
       clear(g.name);
       continue;
     }

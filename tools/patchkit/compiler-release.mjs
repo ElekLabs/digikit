@@ -128,7 +128,7 @@ function sourcePins() {
 }
 
 /** Every file of the release, written into `folder`; the sources are fetched and checked here. */
-async function releaseAssets(key, dist, folder) {
+function releaseAssets(key, dist, folder) {
   const archive = join(folder, archiveName(key));
   packArchive(dist, ['.'], archive);
   writeFileSync(`${archive}.sha256`, `${sha256(readFileSync(archive))}  ${basename(archive)}\n`);
@@ -137,10 +137,10 @@ async function releaseAssets(key, dist, folder) {
   packArchive(ROOT, recipe, scripts);
   const sources = [];
   for (const [url, sum] of sourcePins()) {
-    const bytes = await httpGet(url);
-    if (sha256(bytes) !== sum) throw new Error(`${url}: sha256 differs from its pin`);
     const file = join(folder, basename(url));
-    writeFileSync(file, bytes);
+    // curl resumes and retries: ftp.gnu.org can take long, and the job's timeout bounds it
+    execFileSync('curl', ['-fsSL', '--retry', '5', '-o', file, url], { stdio: 'inherit' });
+    if (sha256(readFileSync(file)) !== sum) throw new Error(`${url}: sha256 differs from its pin`);
     sources.push(file);
   }
   return [archive, `${archive}.sha256`, scripts, ...sources];
@@ -203,7 +203,7 @@ async function main([command, dist]) {
   const temp = mkdtempSync(join(tmpdir(), 'module-compiler-release-'));
   try {
     const exists = releases.find(releaseTag(key)).some((r) => !r.draft);
-    const files = exists ? [] : await releaseAssets(key, resolve(dist), temp);
+    const files = exists ? [] : releaseAssets(key, resolve(dist), temp);
     const { how, pin } = publishRelease({ key, releases, assets: () => files });
     const text = JSON.stringify(pin, null, 2);
     console.log(`compiler-release: ${how} ${releaseTag(key)}; the content of ${PIN_FILE}:\n${text}`);
