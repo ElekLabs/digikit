@@ -1,7 +1,7 @@
 //! The `Builder`: the collection of the module that loads and the record it is open for.
 use super::*;
 use dkrt_abi::dsp::MAX_FX;
-use dkrt_svc_rows::builder::Gate;
+use dkrt_svc_rows::gate::Gate;
 use dkrt_svc_rows::Carver;
 
 /// The collection of the module that loads and the record it is open for: the part of the owner `Fx` that the passes of a commit reach (`Fx::builder`).

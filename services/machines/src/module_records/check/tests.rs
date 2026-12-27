@@ -160,7 +160,7 @@ fn a_section_may_hold_the_most_rows_of_each_kind_the_registry_has_and_native_pag
     assert_eq!(check(ck_counts, &[], true), OK);
 }
 
-/// The callback arguments of clicks and canvas pages have a fixed room (`build::apply_args`): one more is refused by name, so that no callback gets another's argument.
+/// The callback arguments of clicks and canvas pages have a fixed room (`declared::apply_args`): one more is refused by name, so that no callback gets another's argument.
 #[test]
 fn more_than_eight_canvas_pages_or_thirty_two_clicks_are_refused_by_name() {
     use crate::module_records::record_rules::{what, Acc};
@@ -483,7 +483,7 @@ fn a_page_belongs_to_a_machine_of_the_same_file() {
 /// A record of a file is held to the knob range a declaration has: a value outside would reach the sound of a track as it is.
 #[test]
 fn a_parameter_outside_the_knob_word_is_refused_by_name() {
-    use crate::build::KNOB_WORD_MAX;
+    use crate::declared::KNOB_WORD_MAX;
     use crate::module_records::record_rules::what;
     let top = KNOB_WORD_MAX;
     for (at, value) in [(12, -1i32 as u32), (16, top + 1), (20, top + 1)] {

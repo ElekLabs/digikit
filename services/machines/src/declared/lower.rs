@@ -9,7 +9,7 @@ use dkrt_sdk::records::{
     SERVICE_PARAM,
 };
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::len_of;
+use dkrt_svc_rows::text_field::len_of;
 
 // ---- lowering to records -----------------------------------------------------------------------------------------------------
 

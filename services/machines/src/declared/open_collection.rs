@@ -1,7 +1,7 @@
 //! The `Builder` of the owner: the collection of the module that loads (with the record it is open for) and the callback arguments the last commit wrote.
 use super::*;
 use core::ptr::addr_of_mut;
-use dkrt_svc_rows::builder::Gate;
+use dkrt_svc_rows::gate::Gate;
 use dkrt_svc_rows::Carver;
 
 /// One module loads at a time: the collection, the gate that tells which record it is open for and the callback arguments of the section the last

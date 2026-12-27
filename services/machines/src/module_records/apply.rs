@@ -1,9 +1,9 @@
 //! `Provider::attach` and `Records::apply` of the machines: fill the reserved parameter, action, page and machine rows from the checked records of a module, then register
 //! its native pages.
 
-use crate::build::ApplyArgs;
 use crate::controls::click_queue::{ClickAction, ClickQueue};
 use crate::controls::knob_turns::KnobTurns;
+use crate::declared::ApplyArgs;
 use crate::module_records::parking::Parking;
 use crate::module_records::row_lowering;
 use crate::native_page::record;

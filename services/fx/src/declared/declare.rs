@@ -11,7 +11,7 @@ use dkrt_abi::declared::{
 use dkrt_abi::provider::Status;
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::given;
+use dkrt_svc_rows::declared_entry::given;
 
 /// The MIX knob of an effect that does not set one.
 const MIX_UNSET: u32 = 127;

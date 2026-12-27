@@ -4,7 +4,7 @@
 use dkrt_abi::declared::{
     unit_kind, DeclaredBind, DeclaredMachine, DeclaredPage, DeclaredParameter,
 };
-use dkrt_svc_machines::build::{Build, CollectionSize};
+use dkrt_svc_machines::declared::{Build, CollectionSize};
 use dkrt_svc_rows::Carver;
 use dkrt_test_support::{load_scratch, DeclaredFake, FakeCore};
 

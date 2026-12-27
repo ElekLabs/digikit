@@ -9,7 +9,7 @@
 //! What stays in `check`, because it needs the device, the module's image, another kind or the registry state: the device's slot base and knob count (`slot`, `template`), a
 //! knob or action that names a parameter of the file (`pi < np`), an action's code offset inside the image, a page's machine, `own_dsp` 1 on a device without page rows, two
 //! machine keys that resolve to one type number, a type number in use, the native pages and the free rows.
-use crate::build::{KNOB_WORD_MAX, MAX_CLICKS, MAX_NATIVE_PAGES};
+use crate::declared::{KNOB_WORD_MAX, MAX_CLICKS, MAX_NATIVE_PAGES};
 use crate::native_page::record;
 use dkrt_abi::mem::cstr_len;
 use dkrt_abi::mem::rd32;

@@ -21,7 +21,7 @@ machines.rs      the owner; machines/ holds its `impl` blocks: carry.rs exports 
 registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows
 published.rs     what the MODULES reply reads, published by whoever changes a machine or voice row
 module_report.rs the MODULES reply: the voice rows a module owns, the guard's fault count, the types
-build.rs         a module's machines as the service takes them (build/: `Builder`, the collection `Build`, `declare`, `lower`, the commit)
+declared/        a module's machines as the service takes them (`Builder`, the collection `Build`, `declare`, `lower`, the commit)
 type_numbers.rs  `TypeNumbers`, the owner of the sticky type numbers (its table is DKRT_ASSIGN); type_numbers/:
   carry.rs         the bytes a reload hands to the next copy
   type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it
@@ -63,7 +63,7 @@ native_page/     the native callback pages: `PageTable`, the frame, the clipped 
 
 Unit tests sit beside the code (`<file>/tests.rs`). `tests/` holds the tests that cross the crate: `contract.rs` (the shared service suite), the cases of one part
 (`dsp_checks.rs`, `list_rebuild.rs`, `native_pages.rs`, `page_rows.rs`, `parking.rs`, `placeholder.rs`) with their example machines and images in `fixture/`, `packed_machines.rs` (the contract of every module with a machine table, over its packed file; it reads `dist/`), `state.rs` (the owner), `file.rs`
-(the file's code over the cell), `records.rs`, `build.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
+(the file's code over the cell), `records.rs`, `collection.rs`, `assign.rs`, `carry.rs`, `key_capture.rs`, and the device tests in `device`, `ext-facts`, `lifecycle`, `native-page`,
 `roundtrip`, `rows` and `voice`.
 
 Three tables stay named statics of the crate, each with its reader:

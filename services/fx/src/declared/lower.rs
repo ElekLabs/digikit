@@ -6,7 +6,7 @@ use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::RecordSink;
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::len_of;
+use dkrt_svc_rows::text_field::len_of;
 
 /// The id of an effect of the collection: the keys table row at its index.
 pub fn fx_id(keys: &KeysCopy, f: &CFx) -> u32 {

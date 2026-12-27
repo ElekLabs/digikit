@@ -11,7 +11,7 @@ use dkrt_abi::declared::{
 };
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::E_FORMAT;
-use dkrt_svc_rows::builder::given;
+use dkrt_svc_rows::declared_entry::given;
 
 /// No place in the collection.
 const NONE: u8 = u8::MAX;

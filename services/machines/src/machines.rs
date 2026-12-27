@@ -3,9 +3,9 @@
 //! the field `reg` (`RegState`); the guard's memory is a table the service keeps by name (`voice_faults::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
-use crate::build::Builder;
 use crate::controls::click_queue::ClickQueue;
 use crate::controls::knob_turns::KnobTurns;
+use crate::declared::Builder;
 use crate::machine_list::{image_table, selection_view};
 use crate::module_records::apply::{Applied, Owners};
 use crate::module_records::parking::Parking;

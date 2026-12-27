@@ -12,7 +12,7 @@ use dkrt_sdk::records::{
     SERVICE_MACHINE,
 };
 use dkrt_sdk::*;
-use dkrt_svc_machines::build::*;
+use dkrt_svc_machines::declared::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::locked;

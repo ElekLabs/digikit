@@ -10,13 +10,13 @@
 //! `type_numbers` (sticky numbers, their carry over a reload, the rows of the firmware tables), `machine_list` (the list, the image table, the selection view), `module_records`
 //! (records in: `check`, `record_rules`, `apply`; out: `unload`, `parking`), `voices` (voice rows, declared ranges, faults, `dsp/`, the peer voice host), `controls` (click
 //! queue, held keys, key capture, knob turns, parameter access, row gate), `device` (profile, service device, machine tracks), `native_page/` (the native pages, the source
-//! view's pages and knobs, `track_machine`) and `build/` (the collection of a module's entries, its lowering and its commit). Tests that cross the crate are in `tests/`.
+//! view's pages and knobs, `track_machine`) and `declared/` (the collection of a module's entries, its lowering and its commit). Tests that cross the crate are in `tests/`.
 #![no_std]
 #[cfg(any(test, feature = "test-support"))]
 extern crate std;
 
-pub mod build;
 pub mod controls;
+pub mod declared;
 pub mod device;
 pub mod machine_list;
 pub mod machines;

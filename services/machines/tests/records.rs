@@ -422,7 +422,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
         param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
-    let mut args = dkrt_svc_machines::build::ApplyArgs {
+    let mut args = dkrt_svc_machines::declared::ApplyArgs {
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
@@ -827,7 +827,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
         param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
     ]);
-    let mut args = dkrt_svc_machines::build::ApplyArgs {
+    let mut args = dkrt_svc_machines::declared::ApplyArgs {
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
@@ -889,7 +889,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
     owner
         .builder()
-        .set_args_for_test(dkrt_svc_machines::build::ApplyArgs {
+        .set_args_for_test(dkrt_svc_machines::declared::ApplyArgs {
             click: [0; 32],
             native: [0; 8],
             glyph: [0; limits::PARAM_ROWS],
@@ -956,7 +956,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
             .collect();
         // one declared knob says no (`DK_PARAM_NO_LFO`): no LFO's mask covers its word
         const NO: u32 = 1;
-        let mut args = dkrt_svc_machines::build::ApplyArgs {
+        let mut args = dkrt_svc_machines::declared::ApplyArgs {
             click: [0; 32],
             native: [0; 8],
             glyph: [0; limits::PARAM_ROWS],

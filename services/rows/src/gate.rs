@@ -1,26 +1,5 @@
-//! What the collections of the machines and fx services share (docs/plans/sdk.md 6.3): the length of a text field, and the gate that says which module
-//! record the collection is open for. Each service owns its collection and its gate; this crate owns the rules.
+//! `Gate`: which module record a collection is open for (docs/plans/sdk.md 6.3). The machines and fx services each own one beside their collection.
 use core::ptr::{read_volatile, write_volatile};
-use dkrt_sdk::{E_FORMAT, OK};
-
-/// The status of a read of a declaration entry (`CoreApi::declared_*`): one the core could not give, as the module damaged it since its load, is `E_FORMAT`.
-#[inline(always)]
-pub fn given(status: i32) -> Result<(), i32> {
-    if status == OK {
-        Ok(())
-    } else {
-        Err(E_FORMAT)
-    }
-}
-
-/// The length of the NUL-terminated text in a field.
-pub fn len_of(s: &[u8]) -> usize {
-    let mut n = 0;
-    while n < s.len() && s[n] != 0 {
-        n += 1;
-    }
-    n
-}
 
 /// Which module record a collection is open for. A service has one for its collection: `begin` at `Records::begin`, `end` when its commit is over or the module is removed.
 pub struct Gate {
