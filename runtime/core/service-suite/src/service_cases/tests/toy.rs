@@ -284,14 +284,14 @@ impl Toy {
 }
 
 impl<C: CoreApi> ParameterStore<C> for Toy {
-    fn find(&self, id: TargetId) -> Option<Row> {
+    fn find(&self, _: &C, id: TargetId) -> Option<Row> {
         let at = self.ids().iter().position(|&i| i == id)?;
         Some(Row(at as u32))
     }
-    fn id_at(&self, index: u32) -> Option<TargetId> {
+    fn id_at(&self, _: &C, index: u32) -> Option<TargetId> {
         self.ids().get(index as usize).copied()
     }
-    fn info(&self, _: Row) -> ParameterInfo {
+    fn info(&self, _: &C, _: Row) -> ParameterInfo {
         ParameterInfo {
             min: RANGE.0,
             max: RANGE.1 + i32::from(fault() == Fault::StatesAWiderRange),

@@ -13,9 +13,9 @@ pub const PARAMETERS_NEWEST: u16 = 1;
 /// no refusal.
 #[repr(C)]
 pub struct ParameterStoreV1 {
-    pub find: unsafe extern "C" fn(*mut c_void, u32, u32, *mut u32) -> i32,
-    pub id_at: unsafe extern "C" fn(*mut c_void, u32, *mut TargetId) -> i32,
-    pub info: unsafe extern "C" fn(*mut c_void, u32, *mut ParameterInfo) -> i32,
+    pub find: unsafe extern "C" fn(*mut c_void, *const c_void, u32, u32, *mut u32) -> i32,
+    pub id_at: unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut TargetId) -> i32,
+    pub info: unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut ParameterInfo) -> i32,
     pub row_code: unsafe extern "C" fn(*mut c_void, *const c_void, u32, u32, *mut u32) -> i32,
 }
 
@@ -59,29 +59,33 @@ unsafe fn found<P, T, G: Enter<P>>(
 
 unsafe extern "C" fn find<C: CoreApi, P: Provider<C> + ParameterStore<C>, G: Enter<P>>(
     inst: *mut c_void,
+    core: *const c_void,
     module: u32,
     item: u32,
     out: *mut u32,
 ) -> i32 {
     found::<P, u32, G>(inst, out, |p| {
-        p.find(TargetId::new(module, item)).map(|row| row.0)
+        p.find(&*(core as *const C), TargetId::new(module, item))
+            .map(|row| row.0)
     })
 }
 
 unsafe extern "C" fn id_at<C: CoreApi, P: Provider<C> + ParameterStore<C>, G: Enter<P>>(
     inst: *mut c_void,
+    core: *const c_void,
     index: u32,
     out: *mut TargetId,
 ) -> i32 {
-    found::<P, TargetId, G>(inst, out, |p| p.id_at(index))
+    found::<P, TargetId, G>(inst, out, |p| p.id_at(&*(core as *const C), index))
 }
 
 unsafe extern "C" fn info<C: CoreApi, P: Provider<C> + ParameterStore<C>, G: Enter<P>>(
     inst: *mut c_void,
+    core: *const c_void,
     row: u32,
     out: *mut ParameterInfo,
 ) -> i32 {
-    found::<P, ParameterInfo, G>(inst, out, |p| Some(p.info(Row(row))))
+    found::<P, ParameterInfo, G>(inst, out, |p| Some(p.info(&*(core as *const C), Row(row))))
 }
 
 unsafe extern "C" fn row_code<C: CoreApi, P: Provider<C> + ParameterStore<C>, G: Enter<P>>(

@@ -39,7 +39,7 @@ impl Stores {
         let mut refused = E_NOT_FOUND;
         for store in self.each() {
             // SAFETY: a row of the table: its tables and instance are those of a loaded service
-            match unsafe { store.row.parameter_find(id) } {
+            match unsafe { store.row.parameter_find(self.table.core, id) } {
                 Ok(Some(row)) => return Ok((store, row)),
                 Ok(None) => {}
                 Err(status) => refused = status,
@@ -54,14 +54,14 @@ impl Store {
     #[inline(always)]
     pub fn id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
         // SAFETY: as in `Stores::owner_of`
-        unsafe { self.row.parameter_id_at(index) }
+        unsafe { self.row.parameter_id_at(self.core, index) }
     }
 
     /// The facts of `row`, written to `out`.
     #[inline(always)]
     pub fn info(&self, row: Row, out: &mut ParameterInfo) -> Result<(), Status> {
         // SAFETY: as in `Stores::owner_of`
-        unsafe { self.row.parameter_info(row, out) }
+        unsafe { self.row.parameter_info(self.core, row, out) }
     }
 
     /// The firmware's number of the parameter on `track`, or why it has none there.

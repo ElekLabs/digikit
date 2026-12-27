@@ -34,14 +34,14 @@ impl<C: CoreApi> Provider<C> for Store {
 }
 
 impl<C: CoreApi> ParameterStore<C> for Store {
-    fn find(&self, id: TargetId) -> Option<Row> {
+    fn find(&self, _: &C, id: TargetId) -> Option<Row> {
         let at = self.0.iter().position(|p| TargetId::new(p.0, p.1) == id)?;
         Some(Row(at as u32))
     }
-    fn id_at(&self, index: u32) -> Option<TargetId> {
+    fn id_at(&self, _: &C, index: u32) -> Option<TargetId> {
         self.0.get(index as usize).map(|p| TargetId::new(p.0, p.1))
     }
-    fn info(&self, row: Row) -> ParameterInfo {
+    fn info(&self, _: &C, row: Row) -> ParameterInfo {
         ParameterInfo {
             max: 0x7f00,
             scope: self.0[row.0 as usize].3,

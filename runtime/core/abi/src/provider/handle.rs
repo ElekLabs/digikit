@@ -519,13 +519,17 @@ impl ProviderHandle {
     /// `ParameterStore::find`: `None` when the service has no such parameter, or no part.
     ///
     /// # Safety
-    /// The handle's tables and instance are those of a loaded service.
-    pub unsafe fn parameter_find(&self, id: TargetId) -> Result<Option<Row>, Status> {
+    /// The handle's tables and instance are those of a loaded service. `core` is the core its functions take.
+    pub unsafe fn parameter_find(
+        &self,
+        core: *const c_void,
+        id: TargetId,
+    ) -> Result<Option<Row>, Status> {
         let Some(t) = self.parameters.as_ref() else {
             return Ok(None);
         };
         let mut row = 0;
-        match (t.find)(self.instance, id.module.0, id.item.0, &mut row) {
+        match (t.find)(self.instance, core, id.module.0, id.item.0, &mut row) {
             OK => Ok(Some(Row(row))),
             E_NOT_FOUND => Ok(None),
             status => Err(status),
@@ -536,12 +540,16 @@ impl ProviderHandle {
     /// # Safety
     /// The handle's tables and instance are those of a loaded service.
     #[inline]
-    pub unsafe fn parameter_id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
+    pub unsafe fn parameter_id_at(
+        &self,
+        core: *const c_void,
+        index: u32,
+    ) -> Result<Option<TargetId>, Status> {
         let Some(t) = self.parameters.as_ref() else {
             return Ok(None);
         };
         let mut id = TargetId::new(0, 0);
-        match (t.id_at)(self.instance, index, &mut id) {
+        match (t.id_at)(self.instance, core, index, &mut id) {
             OK => Ok(Some(id)),
             E_NOT_FOUND => Ok(None),
             status => Err(status),
@@ -552,9 +560,14 @@ impl ProviderHandle {
     /// # Safety
     /// The handle's tables and instance are those of a loaded service.
     #[inline]
-    pub unsafe fn parameter_info(&self, row: Row, out: &mut ParameterInfo) -> Result<(), Status> {
+    pub unsafe fn parameter_info(
+        &self,
+        core: *const c_void,
+        row: Row,
+        out: &mut ParameterInfo,
+    ) -> Result<(), Status> {
         let t = self.parameters.as_ref().ok_or(E_MISSING)?;
-        match (t.info)(self.instance, row.0, out) {
+        match (t.info)(self.instance, core, row.0, out) {
             OK => Ok(()),
             status => Err(status),
         }

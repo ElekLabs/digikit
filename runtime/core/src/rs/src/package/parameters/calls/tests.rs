@@ -87,16 +87,16 @@ impl<C: CoreApi> Provider<C> for Knobs {
 }
 
 impl<C: CoreApi> ParameterStore<C> for Knobs {
-    fn find(&self, id: TargetId) -> Option<Row> {
+    fn find(&self, _: &C, id: TargetId) -> Option<Row> {
         [KNOB, EFFECT]
             .iter()
             .position(|&p| p == id)
             .map(|at| Row(at as u32))
     }
-    fn id_at(&self, index: u32) -> Option<TargetId> {
+    fn id_at(&self, _: &C, index: u32) -> Option<TargetId> {
         [KNOB, EFFECT].get(index as usize).copied()
     }
-    fn info(&self, row: Row) -> ParameterInfo {
+    fn info(&self, _: &C, row: Row) -> ParameterInfo {
         ParameterInfo {
             max: 0x7f00,
             scope: if row.0 == 0 { SCOPE_TRACK } else { SCOPE_KIT },
