@@ -13,7 +13,7 @@ use dkrt_test_support::hook_context::HookContext;
 #[path = "../dks/src/lib.rs"]
 pub mod file;
 use file::key_routine::dk_shortcuts_key;
-pub use file::DK_SVC_OWNER;
+pub use file::{glue, DK_SVC_OWNER};
 
 /// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;

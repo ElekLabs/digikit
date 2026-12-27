@@ -113,6 +113,13 @@ const modulesReady = async (p) => {
     await p.wait(100);
   }
 };
+/** The sidebar's MODULES section is there: the pages of the loaded modules are built after the inventory and their settings are read. */
+const moduleSection = (p) =>
+  p.until(
+    "[...document.querySelectorAll('.side-group')].some((e) => e.textContent === 'Modules')",
+    'The sidebar has no Modules section',
+  );
+
 /** Page helpers: `p.eval(js)`, `p.click(text)`, `p.tick(labelRegexSource)`, `p.hover(selector)`, `p.wait(ms)`. */
 /** Show `name` (Scope, Spectrum, Performance or Log) in the instrument dock: open the dock from the title bar's Instruments toggle when it
  * is closed, then pick the tab on the side where the instrument lives. */
@@ -2230,7 +2237,10 @@ const SCENES = [
     name: 'readme-emulator',
     q: 'page=emulator&card=dn2&frame=device-modules',
     size: WIDE,
-    steps: async (p) => p.wait(700),
+    steps: async (p) => {
+      await moduleSection(p);
+      await p.wait(700);
+    },
   },
   {
     // the Scope on the emulator's output (the preview's harmonic source) with the Metrics of Performance beside it, in the split dock
@@ -2238,6 +2248,7 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&seed=1',
     size: WIDE,
     steps: async (p) => {
+      await moduleSection(p);
       await splitDock(p, 'Scope', 'Performance');
       await waitForAnalyzer(
         p,
@@ -2259,6 +2270,7 @@ const SCENES = [
     q: 'page=emulator&card=dn2&frame=device-modules&perfHistory=60&seed=1',
     size: WIDE,
     steps: async (p) => {
+      await moduleSection(p);
       await openInstrument(p, 'Performance');
       await p.until(
         "document.querySelector('.performance-cf dd')?.textContent?.endsWith('%') && document.querySelector('.performance-dsp dd')?.textContent?.endsWith('%')",
@@ -2277,6 +2289,7 @@ const SCENES = [
     q: 'mode=modules&lib=site',
     size: WIDE,
     steps: async (p) => {
+      await moduleSection(p);
       await p.wait(500);
       // tick the first two library rows that can be installed
       await p.eval(

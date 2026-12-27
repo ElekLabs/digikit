@@ -4,5 +4,4 @@ mod c_types;
 mod export;
 mod list_browser;
 mod player;
-mod shortcuts_page;
 mod story_cells;

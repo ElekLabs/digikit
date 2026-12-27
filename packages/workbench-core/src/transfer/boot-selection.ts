@@ -3,6 +3,7 @@
 // (a live LOAD ends -73 or -45).
 import { SEL_CEIL, type DkModule, type DkSession, type ModuleState } from '@digi/dk-session';
 import { MODULES_FOLDER, restartDevice, type Emit } from '../modules/dktransfer.ts';
+import { loadsName } from '../modules/loads-name.ts';
 import { liveReason } from './live-ops.ts';
 
 /** Codes of a live LOAD that only a boot can fix: a needed service is not loaded (-73), the module loads at boot only (-45). */
@@ -19,22 +20,16 @@ export interface BootSelectionResult {
   modules: DkModule[];
 }
 
-/** LOADS keeps 27 characters of the file name at most. */
-const NAME_MAX = 27;
-
 /**
  * The paths of the current selection. No command returns the selection record's paths, so each LOADS name is mapped to the one file under `modules/` (kind subfolders included)
- * whose base name is the name, or starts with it when the name is cut at 27 characters. A name that cannot be mapped exactly refuses (nothing is selected).
+ * whose name as LOADS gives it (`loadsName`) is that name. A name that does not fit exactly one file refuses (nothing is selected).
  */
 export async function currentSelection(s: Pick<DkSession, 'loadStates' | 'list'>): Promise<string[]> {
   const states = await s.loadStates();
   if (states.length === 0) return [];
   const card = (await s.list(MODULES_FOLDER)).map((e) => e.path);
   return states.map((m) => {
-    const hits = card.filter((c) => {
-      const base = c.slice(c.lastIndexOf('/') + 1);
-      return base === m.name || (m.name.length >= NAME_MAX && base.startsWith(m.name));
-    });
+    const hits = card.filter((c) => loadsName(c) === loadsName(m.name));
     if (hits.length !== 1) throw new Error(`can't read the boot selection exactly: ${m.name}`);
     return hits[0]!;
   });
@@ -68,7 +63,9 @@ export async function addToBootSelection(
   const states = await s.loadStates();
   const failed = paths.flatMap((path) => {
     const name = path.slice(path.lastIndexOf('/') + 1);
-    const st = states.find((m) => m.name === name);
+    // two files can share a cut name: one that did not load is never hidden by the other
+    const named = states.filter((m) => loadsName(m.name) === loadsName(path));
+    const st = named.find((m) => m.result < 0) ?? named[0];
     if (st && st.result >= 0) return [];
     return [
       {

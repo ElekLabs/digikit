@@ -164,7 +164,7 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 
 | Command | What runs |
 | --- | --- |
-| `mise run test` | Level `test` (`gate.mjs --level test`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `python-checks`, `test-host`, `test-host-c` and `python-tests`, then `check-wasm` (a `cargo check` for wasm32 of the crates the browser builds (listed in `tools/nx/wasm-crates.mjs`), one cargo call per group as in `tools/nx/wasm.mjs`: `patchkit-wasm`, `dkupload` and `dksample` on `patchkit`, `dkprof`, `digi-wasm-core` without its `sharc` features, and `dkcontrols`), then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed). About 25 s uncached. Runs no module build, no firmware, no emulator; `objects-check`, `catalog-check` and `repo-check` are level `integration`. |
+| `mise run test` | Level `test` (`gate.mjs --level test`): `nx affected` against `DIGI_GATE_BASE` (default `origin/main`) over `lint`, `fmt-check`, `rust-fmt`, `typecheck`, `python-checks`, `test-host`, `test-host-c` and `python-tests`, `rust-tests-compile` (`cargo test --no-run` of the runtime's unit tests, which CI would otherwise never compile: `core/runtime:rust-tests` loads built packs and is level `integration`), then `check-wasm` (a `cargo check` for wasm32 of the crates the browser builds (listed in `tools/nx/wasm-crates.mjs`), one cargo call per group as in `tools/nx/wasm.mjs`: `patchkit-wasm`, `dkupload` and `dksample` on `patchkit`, `dkprof`, `digi-wasm-core` without its `sharc` features, and `dkcontrols`), then the cached Rust unit tests (`rust-tests` of the projects tagged `rust-cached`: the `HERMETIC` crates and patchkit's library tests; a replay unless an input changed). About 25 s uncached. Runs no module build, no firmware, no emulator; `objects-check`, `catalog-check` and `repo-check` are level `integration`. |
 | `mise run test:integration` | Level `integration`: `nx affected` over `test-assembly`, `test-wasm`, `test-host-integration`, `test-dsp`, `test-dsp-conformance`, `rust-tests-integration`, `python-tests-integration`, `python-tests-integration-selected`, `workbench-ts-check` and the patchkit checks `objects-check`, `catalog-check` and `repo-check` (a stale committed `.dko.json` fails `objects-check`). |
 | `mise run test:e2e` | Level `e2e`: the device tests of the changed areas (ownership selection) plus `gate-device-check-basic` and the affected `stock`, `fx`, `pins`, `smoke`, `card`, `fast-roots`, `dt2-tone` and tier targets; `-- --all` runs every e2e target on every project. |
 | `pnpm test:host` | The Vitest projects of `vitest.host/*.json` except `web-wasm` (the Nx `test-host` set): control-client, test-support, dk-session, web-transfer, desktop-host, regression-host, module-tests, sdk-host, dkbs, module-ui. One worker by default; `-- --maxWorkers N` changes it. |
@@ -663,7 +663,7 @@ Device suites (`test:stock`, `test:fx*`, the Nx `test-device` and `test-conforma
 - Module artifacts for the device targets: `dist/modules/<device>/<leaf>.dkm`, built by the Nx `pack` and `pack-aliases` targets.
   `DIGI_RUNTIME_MODULES` (optional) overrides the directory. The gate packs the fixtures of the selected records and the modules named in `DIGI_CONFORMANCE_MODULES` with one `nx run-many`.
 - `DIGI_PATCHKIT` (optional) names the patchkit binary. The Nx targets and the gate use `dist/patchkit/patchkit`; without it the tests build patchkit once through `patchkit.py bin`.
-- DT2 card samples at `out/runs/patchkit/samples`.
+- DT2 card samples at `out/runs/patchkit/samples` ("Card folders" below).
 - plusdrive: `test-device` builds it through `plusdrive-format:cli` (`dist/plusdrive/plusdrive`, also `DIGI_PLUSDRIVE`). The gate builds it before samples-live.
 
 FX route and track SEND acceptance runs in the device tests of the owning modules
@@ -677,6 +677,20 @@ All device suites share `tests/regression/vitest.config.ts` with the projects `s
 import helpers as `@digi/regression/<path under tests/regression>` and packages as `@digi/test-support`,
 `@digi/dk-session` and `@digi/control-client`; the config and `tsconfig.json` resolve them for files
 under `modules/` and `tests/conformance/`.
+
+### Card folders
+
+`out/` is one folder that all lanes share. Two folders of `out/runs/patchkit` matter for cards:
+
+- `samples/` holds the three DT2 test sounds (`card_check.make_samples`). It writes a file only when the file is missing or
+  wrong, and it puts the whole file in place with one rename. The TypeScript card builder and the device test keys read this
+  folder. A `digikit/` folder in it comes from an older lane: nothing new writes it.
+- `card-content/` holds the folders that patchkit cells and `dkprobe` mount (`cell_card_folder`): the sounds of the device, if
+  it has a sample card, and the system package of this checkout. The name of a folder is a hash of its contents. A folder is
+  built beside its place, moved there with one rename, and never changed. So two lanes with equal content use one folder, and
+  two lanes with different software never use the same one. The owner is `CardFolders` in `tools/emulator/card_check.py`.
+
+`clean_runs --runs-days N` removes an entry of `card-content/` that no run has used for N days ([lanes](LANES.md)).
 
 ## Layout
 
@@ -852,6 +866,7 @@ reuses a fixture before it adds one. Layers: **host** (Vitest or pytest, no devi
 | `lfo-shape-b` | A second shape (name STEP) under another module id, so another shape key: two shapes in one boot (numbers 7 and 8), a gap below the highest number; wrapper of the code of `lfo-shape` | device |
 | `shortcut-demo` | A module with a hard NEED on the `shortcuts` service: the action `hint` and its default keys (hold [TRK], press [YES]) as the const tables `dk_module_actions` and `dk_module_bindings` (the exports of the module, the callbacks in the module's entry, the card without the service) | host, assembly |
 | `action-tables` | The const tables `dk_module_actions` and `dk_module_bindings` as the ColdFire compiler lays them out (a trigger with `off`, a value, a binding of a key group): the proof that `patchkit pack` reads the structs at the offsets of `[limits.module_shortcuts]`; no behaviour | assembly (`packages/patchkit/tests/module_shortcuts.rs`) |
+| `declared-tables` | A parameter table (`dk_module_parameters`) as the ColdFire compiler lays it out: the layout checks of `<dk/platform/declaration.h>` compile, and `patchkit pack` reads, checks and exports it; no behaviour | assembly (`packages/patchkit/tests/module_declaration.rs`) |
 | `entry-demo` | The module entry point: `dk_module` with `init`, `tick`, `fini`, `menu`, settings, log, time, an absent optional service; the module that owns a menu object (its `menu` function builds a submenu with `dk_ui_menu_new`, a reload detaches it) | host, device |
 | `ui-views` | The module screens of core/ui: a content module that adds two SETTINGS rows (`dk_ui_settings_row`), opens a full-screen view (frame, text, key handling), the stock text input (`dk_ui_text_input`) and an overlay; an unload closes its view and rows | device (`runtime/platform/ui/tests/ui-views/`) |
 | `dyn-demo` | A raw module loaded from the card store with a counter in its `tick`: load, unload, store format, names | host, assembly, device |
@@ -1319,6 +1334,19 @@ file as an input (`hostTests` does not hold them), so adding a project or editin
 `node tools/nx/check-vitest-host.mjs` (the Nx target `workspace:vitest-host`, a dependency of `lint`) reads the resolved project graph,
 so targets that `tools/nx/*.mjs` generate count too, and fails when a target that runs `--project NAME` lacks
 `{workspaceRoot}/vitest.host/NAME.json`, lists another project's file, or when a file has no target.
+
+### What a DSP test's cache key contains
+
+A cached SHARC rig target (`test-dsp`, `test-dsp-conformance`; `tools/nx/rig-tests.mjs`) keys on what decides the run's result, not on the trees that reach the DSP code:
+
+- The linked DSP output of its module, `dist/dsp-fingerprint/<module>.json` and `_shared.json` (the budgets), in place of the patchkit binary, `sdk/include`, `sdk/decl`, `sdk/proto` and the device files. `@digi/sharc-rig-kit:dsp-fingerprint` keeps those as its inputs: it is what notices a change.
+- The hash of the rig binary.
+- What the test process reads itself: the module's tests, manifest, gallery, DSP sources and includes, the adapters, `sdk/dsp`, `pins.toml`, the kit and its baselines, and the hash of the stock DSP section.
+- The device facts, `dist/device-facts/rig.json` (`@digi/sharc-rig-kit:device-facts`): the fields of `devices/*.toml` that `packages/sharc-rig-kit/src/device-facts.ts` projects. The kit gets device data only from there (the target names the file in `DIGI_DEVICE_FACTS`), so a field that the kit starts to use is added to the projection, and a direct read of a device file is a read-audit gap.
+
+The targets of `runtime/`, `services/`, `core/dsp-stereo-proof` and `sdk:test-dsp` link code that no fingerprint covers, so they keep the patchkit binary as an input and a patchkit change still reruns them.
+
+Both rig projects of `vitest.host/` set `readAudit`: `DIGI_READ_AUDIT=<dir> pnpm nx:pilot run-many -t test-dsp,test-dsp-conformance --skip-nx-cache`, then `node tools/nx/read-audit.mjs <dir>`.
 
 ### What a device test's cache key contains
 

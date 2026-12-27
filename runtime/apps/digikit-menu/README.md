@@ -1,6 +1,6 @@
 # core/digikit-menu
 
-Adds **SETTINGS > DIGIKIT** (the ninth row, after SYSTEM). Written in C on `<dk/platform/ui.h>` (`sdk/include/dk/platform/ui.h`) and the design system's components. It is **part of the system package** (`digikit/system.dksp` on the card), not of the flashed image: `patchkit syspkg build --part` links its object into the package, which defines the `dkrt_*` and `dk_ui_*` symbols it calls (`runtime/core/src/rs/src/package/menu_link.rs`). With no package (a core-only boot) there is no DIGIKIT row. Emulator only: nothing here has run on a device.
+Adds **SETTINGS > DIGIKIT** (the row after the stock rows of the device). Written in C on `<dk/platform/ui.h>` (`sdk/include/dk/platform/ui.h`) and the design system's components. It is **part of the system package** (`digikit/system.dksp` on the card), not of the flashed image: `patchkit syspkg build --part` links its object into the package, which defines the `dkrt_*` and `dk_ui_*` symbols it calls (`runtime/core/src/rs/src/package/menu_link.rs`). With no package (a core-only boot) there is no DIGIKIT row. Emulator only: nothing here has run on a device.
 
 The DIGIKIT menu has the rows ABOUT, HEALTH, MEMORY, and MODULES (a safe-mode row `SAFE: <reason>` comes first in safe mode). There is no DEBUG row: the debug log is on while `digikit/debug` is loaded. The check mark of a MODULES row is the only on/off of a module (there is no REMOTE switch).
 

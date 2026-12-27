@@ -29,6 +29,7 @@ import { longPathOf, resolveModules } from './install-plan.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
 import { systemPackageReads } from '../runtime/system-package.ts';
+import { loadsName } from './loads-name.ts';
 
 /** The most `progress` events one file's upload emits, plus the one at 100 %. */
 export const PROGRESS_EVENTS = 10;
@@ -68,7 +69,7 @@ async function warnAboutKeys(
   // the selected files of the card, matched by the id in their header
   const files: CardFile[] = [];
   for (const { path } of have.values()) {
-    if (!selected.has(path.split('/').pop()!.slice(0, 27))) continue;
+    if (!selected.has(loadsName(path))) continue;
     const bytes = await headerWithKeys(s, path).catch(() => null);
     files.push({ path, header: cardHeader(reader, bytes) });
   }

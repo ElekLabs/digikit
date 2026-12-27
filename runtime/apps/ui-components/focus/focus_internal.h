@@ -6,10 +6,7 @@
 #include "../src/ui_components.h"
 #include <dk/ui/controls/focus.h>
 
-/** The rows the box of a list holds, which the focus keeps for the page of a FUNC move: called by the list's draw on every frame. */
-void dk_focus_list_shown(dk_focus *focus, dk_component list, uint32_t rows);
-/** The window start of a list, the cursor and the window of a panel and the page of a scroll component: read and reported by the draws of the package. */
-uint32_t dk_focus_list_top(dk_focus *focus, dk_component list);
+/** The cursor and the window of a panel and the page of a scroll component: read and reported by the draws of the package (a list's are the public calls of focus.h). */
 uint32_t dk_focus_panel_top(dk_focus *focus, dk_component panel);
 uint32_t dk_focus_panel_selected(dk_focus *focus, dk_component panel);
 void dk_focus_panel_shown(dk_focus *focus, dk_component panel, uint32_t rows);

@@ -80,6 +80,15 @@ const PROXIES = [
       ),
   },
   {
+    category: 'proxy:stock-section',
+    kinds: ['reads'],
+    // The extracted stock DSP section that the stock-image rig suites load: `node tools/nx/stock-section-hash.mjs`, a `runtime` input of
+    // the `test-dsp` targets, prints its sha256.
+    match: (path, inputs) =>
+      /^out\/sections\/[^/]+\/section_7_BLOB\.bin$/.test(path) &&
+      (inputs.runtime ?? []).some((command) => command.includes('stock-section-hash.mjs')),
+  },
+  {
     category: 'proxy:images',
     kinds: ['reads'],
     // The patched images. `patchkit:device-images` (tools/nx/device-images.mjs) runs `patchkit apply` per image job and writes one line per job with the
@@ -264,7 +273,10 @@ export function uncovered(audit, inputs, ignored = IGNORED) {
     ignored.some((prefix) => path.startsWith(prefix)) ||
     known.has(path) ||
     // a built file the lane has not built is no entry of `depOutputs`: the target's own input pattern covers it
-    (inputs.patterns ?? []).some((pattern) => matchesGlob(path, pattern)) ||
+    // `**/*` (every output of the dependencies) names no repository file: it covers only what a build writes
+    (inputs.patterns ?? []).some(
+      (pattern) => (pattern !== '**/*' || path.startsWith('dist/')) && matchesGlob(path, pattern),
+    ) ||
     (path.endsWith('/') && list.some((input) => input.startsWith(path)));
   const excluded = {};
   const miss = (paths, kind) =>

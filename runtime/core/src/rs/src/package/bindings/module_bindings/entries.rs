@@ -2,17 +2,18 @@
 //! a `Refusal` to the parse and no entry to an accessor.
 
 use super::{Action, BindingEntry, ModuleBindings};
-use crate::package::bindings::module_tables::TableEntry;
 use crate::package::bindings::reason::Reason;
 use crate::package::bindings::source::Source;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, SourceKind};
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::shortcuts::{
     action_kind, binding_source, ACTION_DEF_ARG, ACTION_DEF_ID, ACTION_DEF_KIND, ACTION_DEF_LABEL,
     ACTION_DEF_OFF, ACTION_DEF_ON, ACTION_DEF_RESERVED_A, ACTION_DEF_RESERVED_B,
     ACTION_DEF_RESERVED_C, ACTION_DEF_SCOPE, ACTION_LABEL_BYTES, BINDING_DEF_KEY_HOLD,
     BINDING_DEF_KEY_PRESS, BINDING_DEF_NUMBER, BINDING_DEF_SOURCE, BINDING_DEF_TARGET,
 };
+use module_tables::{Entry, Memory};
 
 /// The most characters of an action's id or of the action a binding names (patchkit refuses a longer one).
 const NAME_MAX: usize = 64;
@@ -37,7 +38,7 @@ impl ModuleBindings {
     ) -> Result<(), Reason> {
         let entry = self.actions.entry(i);
         let outside = Reason::OutsideImage;
-        let word = |field| entry.word(&self.memory, field).ok_or(outside);
+        let word = |field| entry.word(&self.memory, field).map_err(|_| outside);
         out.item = self.action_id(i).ok_or(outside)?;
         let label = self.string_of(&entry, ACTION_DEF_LABEL, ACTION_LABEL_BYTES - 1);
         let label = label.ok_or(outside)?;
@@ -57,21 +58,18 @@ impl ModuleBindings {
                 return Err(Reason::ReservedSet);
             }
         }
-        out.scope = match entry
-            .pointer(&self.memory, ACTION_DEF_SCOPE)
-            .ok_or(outside)?
-        {
-            0 => 0,
-            page => match self.memory.text(page, NAME_MAX).ok_or(outside)? {
-                // an empty page id names nothing
-                [] => return Err(Reason::EmptyPage),
-                name => name_hash_bytes(name),
-            },
+        let page = entry.text(&self.memory, ACTION_DEF_SCOPE, NAME_MAX);
+        out.scope = match page.map_err(|_| outside)? {
+            None => 0,
+            // an empty page id names nothing
+            Some([]) => return Err(Reason::EmptyPage),
+            Some(name) => name_hash_bytes(name),
         };
         out.on = self.callback(&entry, ACTION_DEF_ON).ok_or(outside)?;
         out.off = self.callback(&entry, ACTION_DEF_OFF).ok_or(outside)?;
         // the argument is the module's own address: it is handed back to the module, never read here
-        out.arg = entry.pointer(&self.memory, ACTION_DEF_ARG).ok_or(outside)?;
+        let arg = entry.pointer(&self.memory, ACTION_DEF_ARG);
+        out.arg = arg.map_err(|_| outside)?.unwrap_or(0);
         if out.on == 0 {
             return Err(Reason::BadId);
         }
@@ -82,11 +80,16 @@ impl ModuleBindings {
         let entry = self.bindings.entry(i);
         let outside = Reason::OutsideImage;
         let name = self.string(&entry, BINDING_DEF_TARGET).ok_or(outside)?;
-        let word = |field| entry.word(&self.memory, field).ok_or(outside);
+        let word = |field| entry.word(&self.memory, field).map_err(|_| outside);
         // the kind is the first byte of its word
         let kind = (word(BINDING_DEF_SOURCE)? >> 24) as u8;
         let code = match kind {
-            binding_source::KEY => word(BINDING_DEF_KEY_HOLD)?,
+            binding_source::KEY => {
+                let keys = word(BINDING_DEF_KEY_HOLD)?;
+                binding_keys::check((keys >> 16) as u16, keys as u16)
+                    .map_err(|_| Reason::BadKeys)?;
+                keys
+            }
             binding_source::CC | binding_source::NRPN | binding_source::NOTE => {
                 word(BINDING_DEF_NUMBER)? & 0xffff_0000
             }
@@ -99,21 +102,17 @@ impl ModuleBindings {
     }
 
     /// The NUL terminated name that the pointer at `field` points to; a null pointer, an unended or outside string are `None`.
-    fn string(&self, entry: &TableEntry, field: u32) -> Option<&[u8]> {
+    fn string(&self, entry: &Entry, field: u32) -> Option<&[u8]> {
         self.string_of(entry, field, NAME_MAX)
     }
 
     /// `string` of at most `max` characters.
-    fn string_of(&self, entry: &TableEntry, field: u32, max: usize) -> Option<&[u8]> {
-        self.memory.text(entry.pointer(&self.memory, field)?, max)
+    fn string_of(&self, entry: &Entry, field: u32, max: usize) -> Option<&[u8]> {
+        entry.text(&self.memory, field, max).ok().flatten()
     }
 
-    /// A callback word of a trigger: 0, or an even address inside the module's image.
-    fn callback(&self, entry: &TableEntry, field: u32) -> Option<u32> {
-        let f = entry.pointer(&self.memory, field)?;
-        if f != 0 && !self.memory.callable(f) {
-            return None;
-        }
-        Some(f)
+    /// A callback word of a trigger: 0, or a function of the module.
+    fn callback(&self, entry: &Entry, field: u32) -> Option<u32> {
+        Some(entry.code(&self.memory, field).ok()?.unwrap_or(0))
     }
 }

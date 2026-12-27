@@ -196,6 +196,21 @@ fn a_source_of_a_kind_this_runtime_does_not_know_is_refused_not_half_read() {
 }
 
 #[test]
+fn a_binding_whose_keys_are_none_of_the_sdk_is_refused_not_cut() {
+    for (hold, press) in [(16, 0x0110), (0x0110, 22), (16, 16), (16, 0)] {
+        assert_eq!(
+            refused(&lay_out(
+                BASE,
+                &[action("hint", "Hint")],
+                &[key("hint", hold, press)]
+            )),
+            Refusal::of(Table::Bindings, Some(0), Reason::BadKeys),
+            "{hold} {press}"
+        );
+    }
+}
+
+#[test]
 fn a_module_built_with_the_old_key_table_is_refused_not_loaded_without_keys() {
     let image = good();
     let mut exports = image.without_export("dk_module_bindings");

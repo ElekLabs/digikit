@@ -19,6 +19,7 @@
 #include <dk/usb_bulk/gen/imports.h>
 #include <dk/dsp_link/gen/imports.h>
 #include <dk/sdhc_large/gen/imports.h>
+#include <dk/shortcuts/gen/imports.h>
 #include <dk/sequencer/gen/imports.h>
 
 #endif /* DK_GEN_IMPORTS_H */

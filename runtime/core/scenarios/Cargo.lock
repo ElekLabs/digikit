@@ -184,16 +184,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-menu-list"
-version = "0.1.0"
-dependencies = [
- "dkcontrols",
- "dkheader",
- "dkrt-abi",
- "dkrt-sdk",
-]
-
-[[package]]
 name = "dkrt-parameters"
 version = "0.1.0"
 dependencies = [
@@ -213,7 +203,6 @@ dependencies = [
  "dkrt-fit",
  "dkrt-fixture-local-ping",
  "dkrt-lifecycle",
- "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-service-suite",
  "dkrt-svc-bitmap",
@@ -561,6 +550,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "object"
 version = "0.37.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -640,6 +636,7 @@ dependencies = [
  "dkrt-sdk",
  "dksharc",
  "flate2",
+ "module-tables",
  "object",
  "patchkit-build",
  "patchkit-contract",

@@ -28,12 +28,11 @@ fn with_no_module_row_there_are_the_fixed_rows_and_no_line() {
     let root = RootList::new("", &NoMenuRows);
     assert_eq!(
         texts(&root, &NoMenuRows),
-        ["ABOUT", "HEALTH", "MEMORY", "MODULES", "SHORTCUTS"]
+        ["ABOUT", "HEALTH", "MEMORY", "MODULES"]
     );
     assert_eq!(root.first_module(), None);
     assert_eq!(root.action(0), RootAction::About);
     assert_eq!(root.action(3), RootAction::Modules);
-    assert_eq!(root.action(4), RootAction::Shortcuts);
 }
 
 #[test]
@@ -44,11 +43,11 @@ fn module_rows_follow_the_fixed_ones_by_name_without_case() {
     }
     let root = RootList::new("", &rows);
     assert_eq!(
-        texts(&root, &rows)[5..],
+        texts(&root, &rows)[4..],
         ["fx routing", "Projects", "TRACKS"]
     );
-    assert_eq!(root.first_module(), Some(5));
-    assert_eq!(root.action(5), RootAction::Module);
+    assert_eq!(root.first_module(), Some(4));
+    assert_eq!(root.action(4), RootAction::Module);
 }
 
 #[test]
@@ -60,7 +59,7 @@ fn safe_mode_puts_its_row_on_top_and_moves_the_line() {
     assert_eq!(text(&root, &rows, 1), "ABOUT");
     assert_eq!(root.action(0), RootAction::Safe);
     assert_eq!(root.action(1), RootAction::About);
-    assert_eq!(root.first_module(), Some(6));
+    assert_eq!(root.first_module(), Some(5));
 }
 
 #[test]
@@ -68,10 +67,10 @@ fn nothing_is_read_again_until_the_revision_moves() {
     let mut rows = FakeMenuRows::new();
     rows.add("B");
     let mut root = RootList::new("", &rows);
-    assert_eq!(root.sync(&rows, 5), None);
+    assert_eq!(root.sync(&rows, 4), None);
     rows.add("A");
-    assert_eq!(root.sync(&rows, 5), Some(6), "B moved down under A");
-    assert_eq!(root.sync(&rows, 6), None);
+    assert_eq!(root.sync(&rows, 4), Some(5), "B moved down under A");
+    assert_eq!(root.sync(&rows, 5), None);
 }
 
 #[test]
@@ -81,10 +80,10 @@ fn the_cursor_stays_on_its_row_while_others_come_and_go() {
     rows.add("C");
     let mut root = RootList::new("", &rows);
     rows.add("B");
-    assert_eq!(root.sync(&rows, 6), Some(7));
+    assert_eq!(root.sync(&rows, 5), Some(6));
     rows.remove(a);
-    assert_eq!(root.sync(&rows, 7), Some(6));
-    assert_eq!(text(&root, &rows, 6), "C");
+    assert_eq!(root.sync(&rows, 6), Some(5));
+    assert_eq!(text(&root, &rows, 5), "C");
     // a fixed row does not move
     rows.add("0");
     assert_eq!(root.sync(&rows, 2), Some(2));
@@ -98,9 +97,9 @@ fn when_its_row_goes_the_cursor_takes_the_nearest_row() {
     let c = rows.add("C");
     let mut root = RootList::new("", &rows);
     rows.remove(b);
-    assert_eq!(root.sync(&rows, 6), Some(6), "the row that took its place");
+    assert_eq!(root.sync(&rows, 5), Some(5), "the row that took its place");
     rows.remove(c);
-    assert_eq!(root.sync(&rows, 6), Some(5), "the last row went");
+    assert_eq!(root.sync(&rows, 5), Some(4), "the last row went");
 }
 
 #[test]
@@ -110,8 +109,8 @@ fn a_module_loaded_again_keeps_the_cursor() {
     let second = rows.add("SAME");
     let mut root = RootList::new("", &rows);
     rows.reload(second);
-    assert_eq!(root.sync(&rows, 6), Some(6));
-    assert_eq!(root.open(&rows, 6), None);
+    assert_eq!(root.sync(&rows, 5), Some(5));
+    assert_eq!(root.open(&rows, 5), None);
     assert_eq!((rows.opens(), rows.opened()), (1, second));
 }
 
@@ -121,10 +120,10 @@ fn a_row_that_is_gone_opens_nothing_and_the_rows_are_read_again() {
     let a = rows.add("A");
     let mut root = RootList::new("", &rows);
     rows.remove(a);
-    assert_eq!(root.open(&rows, 5), None);
+    assert_eq!(root.open(&rows, 4), None);
     assert_eq!(rows.opens(), 0);
-    assert_eq!(root.sync(&rows, 5), Some(4));
-    assert_eq!(root.count(), 5);
+    assert_eq!(root.sync(&rows, 4), Some(3));
+    assert_eq!(root.count(), 4);
 }
 
 #[test]
@@ -133,7 +132,7 @@ fn a_refusal_is_told() {
     rows.add("A");
     rows.refuse(E_BUSY);
     let mut root = RootList::new("", &rows);
-    assert_eq!(root.open(&rows, 5), Some(E_BUSY));
+    assert_eq!(root.open(&rows, 4), Some(E_BUSY));
     assert_eq!(root.open(&rows, 0), None, "a fixed row is not opened here");
 }
 
@@ -144,7 +143,7 @@ fn the_root_takes_one_row_for_each_module_record_and_no_more() {
         rows.add(&format!("M{:02}", MODULE_ROWS - i));
     }
     let root = RootList::new("", &rows);
-    assert_eq!(root.count(), 5 + MODULE_ROWS);
-    assert_eq!(text(&root, &rows, 5), "M01");
+    assert_eq!(root.count(), 4 + MODULE_ROWS);
+    assert_eq!(text(&root, &rows, 4), "M01");
     assert_eq!(text(&root, &rows, root.count() - 1), "M64");
 }
