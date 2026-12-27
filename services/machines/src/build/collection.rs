@@ -1,6 +1,5 @@
 //! What a module declared of the machines: the collected machines, pages and parameters (`Build`), laid over the load scratch block.
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::Gate;
 
 /// The most machines, pages and parameters of one module on any device: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows). The collection holds
 /// what the module's header counts (`CollectionSize::of`), never more than these: an entry past its capacity is the module declaring more than it said it uses (`E_DECL_USES`), or,
@@ -108,12 +107,10 @@ pub struct Build {
     pub nparam: usize,
     /// The collection is filled: the later passes of a commit keep it.
     pub declared: bool,
-    /// The module record the collection is open for.
-    pub(super) gate: Gate,
 }
 
 impl Build {
-    /// A collection with no room and the gate closed: the state outside a module's `init`.
+    /// A collection with no room: the state outside a module's load.
     pub const fn empty() -> Build {
         Build {
             machines: &mut [],
@@ -123,7 +120,6 @@ impl Build {
             params: &mut [],
             nparam: 0,
             declared: false,
-            gate: Gate::new(),
         }
     }
 

@@ -40,7 +40,7 @@ impl CollectionSize {
         sizing.used()
     }
 
-    /// An empty collection (gate closed) over the arrays taken from `carver`, in the order the sizing counts them. An array the carver has no room for is empty, so a call that
+    /// An empty collection over the arrays taken from `carver`, in the order the sizing counts them. An array the carver has no room for is empty, so a call that
     /// needs it is refused.
     ///
     /// # Safety

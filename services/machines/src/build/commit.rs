@@ -19,7 +19,7 @@ impl Builder {
         c: &ModuleCommitCtx,
         voices: &mut Voices,
     ) -> i32 {
-        if !self.build.gate.is_open_for(rec) {
+        if !self.gate.is_open_for(rec) {
             return OK; // no `module_begin` for this record: nothing was collected
         }
         // fill the collection from the module's tables, once
