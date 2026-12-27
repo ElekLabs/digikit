@@ -153,7 +153,7 @@ describe('the device', () => {
     const device = sample();
     const host = open(device);
     await edit(host, 'Mantra page');
-    device.unload('digikit/mantra');
+    device.unload('sample/mantra');
     await vi.waitFor(() => expect(host.textContent).toContain('Mantra page is not loaded now.'), { timeout: 3000 });
     expect(form(host)).toBeNull();
     expect(row(host, 'Mantra page')).toBeUndefined();

@@ -70,11 +70,11 @@ function keysOf(absent: string[], rename: Record<string, string> = {}): SampleKe
 }
 
 const actions: SampleAction[] = [
-  { moduleId: 'digikit/mantra', label: 'Mantra page', keys: one('FUNC+PLAY') },
-  { moduleId: 'digikit/mantra', label: 'Freeze the pass', keys: one('FUNC+YES'), pageOnly: true },
-  { moduleId: 'digikit/track-manager', label: 'Track manager', keys: one('TRK+PAGE') },
-  { moduleId: 'digikit/track-manager', label: 'Track name hint', keys: one('TRK+YES') },
-  { moduleId: 'digikit/track-solo', label: 'Solo a track', keys: trigs('TRK') },
+  { moduleId: 'sample/mantra', label: 'Mantra page', keys: one('FUNC+PLAY') },
+  { moduleId: 'sample/mantra', label: 'Freeze the pass', keys: one('FUNC+YES'), pageOnly: true },
+  { moduleId: 'sample/track-manager', label: 'Track manager', keys: one('TRK+PAGE') },
+  { moduleId: 'sample/track-manager', label: 'Track name hint', keys: one('TRK+YES') },
+  { moduleId: 'sample/track-solo', label: 'Solo a track', keys: trigs('TRK') },
   { moduleId: 'sample/clasher', label: 'Randomize steps', keys: one('TRK+YES') },
 ];
 
@@ -91,6 +91,6 @@ export const instruments = {
   st: {
     keys: keysOf(['PAGE_TRIG', 'SRC', 'MOD', 'PRESET', 'KEYBOARD', 'SONG']),
     stock,
-    actions: actions.filter((action) => action.moduleId !== 'digikit/track-solo'),
+    actions: actions.filter((action) => action.moduleId !== 'sample/track-solo'),
   },
 } satisfies Record<string, SampleInstrument>;

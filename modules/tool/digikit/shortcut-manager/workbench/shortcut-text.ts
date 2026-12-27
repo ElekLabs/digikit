@@ -3,7 +3,7 @@ import type { QueryError } from '@digi/module-ui';
 import { keyOf } from './actions';
 import { Refusal, type Action, type Key } from './gen/shortcuts_pb.js';
 
-/** `digikit/track-manager` reads as `Track manager`. */
+/** `<author>/track-manager` reads as `Track manager`. */
 export function moduleName(id: string): string {
   const name = id.slice(id.indexOf('/') + 1).replaceAll(/[-_]/g, ' ');
   return name.charAt(0).toUpperCase() + name.slice(1);
