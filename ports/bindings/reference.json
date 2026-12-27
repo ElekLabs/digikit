@@ -11038,6 +11038,101 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40031d84"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d84"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036caa"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The copied path's exit of the assignment of a kit to the live kit `lea (0x10,SP),SP; moveq 1,D0` (6 bytes); the hook counts the assignments.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.kit_assign",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.page.site.kit_assign.exit",
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482e"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482e"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb3a"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The copy of a loaded kit into an empty pattern's kit `jsr (A0); lea (0x14,SP),SP` (6 bytes); the hook marks the kit.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.kit_load_empty",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a0",
+          "d2"
+        ]
+      },
+      "site": "cf.page.site.kit_load_empty.copy",
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4007093e"
           }
         ],
@@ -11706,6 +11801,104 @@
         },
         "dt2": {
           "kind": "cf_vtable_word"
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x40031d84",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d84",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036caa",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. At this point the three arguments and the last call's argument are still on the stack: `0(SP)` is the live kit object the copy wrote (the destination). The fx service marks that kit, which then gets the device-wide send amounts.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.kit_assign.exit",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 174
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 174
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
+            "addr": "0x4008482e",
+            "len": 6
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x4008482e",
+            "len": 6
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x4008eb3a",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The copy of a kit loaded from the +Drive into the kit of an empty pattern, `jsr (A0); lea (0x14,SP),SP` (6 bytes; DT2 0x4008eb3a, DN2 0x4008482e, finding 244; D2 = the kit number, A0 = the copy). The job is LOAD TO ALL EMPTY PATTERNS. The fx service makes the copy and marks the kit, which then gets the device-wide send amounts.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.kit_load_empty.copy",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 226
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 336
         }
       },
       "subsystem": "page",
@@ -31655,7 +31848,7 @@
       "name": "midi"
     },
     {
-      "count": 39,
+      "count": 43,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

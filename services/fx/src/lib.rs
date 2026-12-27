@@ -20,6 +20,7 @@ pub mod knobs;
 pub mod page_plan;
 pub mod pages;
 pub(crate) mod placement;
+pub mod project_part;
 pub mod records;
 pub mod route;
 pub mod route_change;
