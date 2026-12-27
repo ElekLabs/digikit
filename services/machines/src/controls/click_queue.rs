@@ -8,12 +8,14 @@
 //! A click is a press of an encoder's key (codes 0x29 to 0x30) and its release with no turn in between. Press and turn is the stock coarse step
 //! and never a click. The parameter under the encoder comes from the page itself (vtable slot 47 of the view, the call the stock list-opener
 //! uses): the dispatch is by parameter row, so it does not depend on the device's knob layout. The callback runs from the UI loop pass
-//! that follows the release (`tick`), in the UI task, through the core as the module: `void fn(void *arg, u32 track)`.
+//! that follows the release (`tick`), in the UI task, through the core as the module: `void fn(void *arg, u32 track, i32 value)`, where `value` is what the page shows
+//! for the clicked parameter at that pass.
 //!
 //! Without any action or native page, the hooks return after their armed checks.
 use super::parameter_access::{self, Ctx, Held};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::fw::Fw;
 use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_sdk::limits;
 
@@ -36,7 +38,7 @@ pub struct Pending {
     pub view: usize,
     pub code: u32,
 }
-/// The action of one parameter row: a module's `dk_param_click_fn`, `void fn(void *arg, u32 track)`, the argument it was registered with and the module whose code it is.
+/// The action of one parameter row: a module's `dk_param_click_fn`, `void fn(void *arg, u32 track, i32 value)`, the argument it was registered with and the module whose code it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClickAction {
     pub module: ModuleInstance,
@@ -50,21 +52,31 @@ pub struct ClickAction {
 pub struct Click {
     action: ClickAction,
     track: u32,
+    /// The clicked view and parameter code: what the page's value is read from.
+    view: usize,
+    code: u32,
 }
 
 impl Click {
+    /// The raw value (unit * 256, a halfword) that the clicked page shows for the parameter: with a step key held on a locked step the lock's, else the track's. A
+    /// firmware call: run it outside the owner.
+    pub fn shown(&self, fw: &impl Fw) -> i32 {
+        i32::from(fw.page_value(self.view, self.code) as i16)
+    }
+
     /// Call the module's action through the core, as that module: nothing runs when the module is gone.
     ///
     /// # Safety
     /// Task context only. Run it outside the owner.
-    pub unsafe fn run<C: CoreApi>(self, core: &C) {
+    pub unsafe fn run<C: CoreApi>(self, core: &C, value: i32) {
         let word = |v: u32| core::ptr::without_provenance::<u8>(v as usize);
         let ClickAction {
             module,
             callback,
             arg,
         } = self.action;
-        module.call_args(core, word(callback).cast(), &[word(arg), word(self.track)]);
+        let args = [word(arg), word(self.track), word(value as u32)];
+        module.call_args(core, word(callback).cast(), &args);
     }
 }
 
@@ -223,6 +235,8 @@ impl ClickQueue {
                 arg,
             },
             track: p.track,
+            view: p.view,
+            code: p.code,
         })
     }
 

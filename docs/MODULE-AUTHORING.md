@@ -565,7 +565,7 @@ These fields change how a parameter behaves:
 | `min`, `max` | The range in knob units times 256, within 0 to 127 knob units. |
 | `feel` | The look, the value text and the step of the knob (the row template, `DK_ROW_*`). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. |
 | `DK_PARAM_LATCHED` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
-| `on_click`, `arg` | A click on the knob (press and release, no turn between) calls `on_click(arg, track)` in the UI task. It may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
+| `on_click`, `arg` | A click on the knob (press and release, no turn between) calls `on_click(arg, track, value)`, where `value` is the raw value that the page shows (a lock's value while its step key is held), in the UI task. It may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
 The row template constants are in `<dk/page/gen/page_consts.h>`:
 

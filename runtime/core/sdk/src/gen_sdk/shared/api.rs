@@ -44,7 +44,7 @@ pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, stat
 pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
 
 /// The callback type `param_click_fn` of `[handle.callbacks]`.
-pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
+pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i32);
 
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;

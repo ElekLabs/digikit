@@ -331,7 +331,7 @@ fn open_flow() {
     page.track.set(4);
     click_encoder_0(&page);
     // SAFETY: the click is dropped: only the flow it opens is wanted
-    unsafe { click_tick(|_| ()) };
+    unsafe { click_tick(|_| ReentrantFw::new(), |_, _| ()) };
 }
 
 /// A press and a release of encoder 0 on a zeroed page view, and the runtime's pass: a click on parameter row 2 is queued when the row has an action.
@@ -431,7 +431,10 @@ fn a_click_callback_that_reads_a_parameter_gets_the_value() {
     let mut got = None;
     // SAFETY: the closure stands for the module's callback and reads through the fake page
     unsafe {
-        click_tick(|_click| got = Some(param_get(|_| fw.clone(), 5, 0)));
+        click_tick(
+            |_| fw.clone(),
+            |_, _| got = Some(param_get(|_| fw.clone(), 5, 0)),
+        );
     }
     assert_eq!(
         got,
@@ -558,7 +561,7 @@ fn a_click_queued_for_a_module_unloaded_before_the_tick_is_not_run() {
     let ran = || {
         let mut n = 0;
         // SAFETY: the closure stands for the module's callback
-        unsafe { click_tick(|_| n += 1) };
+        unsafe { click_tick(|_| ReentrantFw::new(), |_, _| n += 1) };
         n
     };
     for clear_action in [true, false] {
@@ -857,4 +860,28 @@ fn a_stop_of_the_service_clears_the_playhead_selection() {
     assert_eq!(playhead::selected(), Some(3));
     drop(started);
     assert_eq!(playhead::selected(), None);
+}
+
+/// The callback is given what the page shows at the click (with a step key held on a locked step that is the lock's value, not the track's), sign-extended from the
+/// halfword, and the page is read while the owner is idle.
+#[test]
+fn a_click_hands_the_callback_the_value_the_page_shows() {
+    let _t = dkrt_test_support::contract::locked();
+    let _o = Started::new();
+    DK_SVC_OWNER
+        .with(|m| {
+            own_rows(3);
+            m.clicks().set(2, action(0x4000));
+        })
+        .unwrap();
+    let fw = ReentrantFw::new();
+    for (shown, given) in [(0x0700, 0x0700), (0xffff_f800u32 as i32, -0x800)] {
+        click_encoder_0(&fw);
+        fw.value.set(shown);
+        let mut got = None;
+        // SAFETY: the closure stands for the module's callback
+        unsafe { click_tick(|_| fw.clone(), |_, value| got = Some(value)) };
+        assert_eq!(got, Some(given));
+    }
+    assert_eq!(fw.refused.get(), 0);
 }

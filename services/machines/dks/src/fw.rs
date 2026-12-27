@@ -149,17 +149,19 @@ pub unsafe fn page_key<F: Fw>(make: impl FnOnce(&Outside) -> F, view: *const u8,
 /// `dk_machine_param_set`, which enter it (SHOT's open-picker reads the current slot). The owner only takes the click; before `init` and after `fini` there is none.
 pub unsafe extern "C" fn tick(_ctx: *mut u8) {
     crate::playhead::tick(crate::clock::blocks());
-    click_tick(|click| click.run(&ImportCore));
+    click_tick(DkFw::new, |click, value| click.run(&ImportCore, value));
 }
 
-/// The tick over any way to run the taken click (the host test of the file runs a closure for a module's callback, whose address would not fit a host pointer).
-pub unsafe fn click_tick(run: impl FnOnce(Click)) {
+/// The tick over any `Fw` made from the token and any way to run the taken click (the host test of the file runs a closure for a module's callback, whose address would
+/// not fit a host pointer). The value the page shows is read outside the owner, then the callback gets it.
+pub unsafe fn click_tick<F: Fw>(make: impl FnOnce(&Outside) -> F, run: impl FnOnce(Click, i32)) {
     crate::DK_SVC_OWNER.step(
         (),
         |m, ()| m.take_click(&ImportCore),
-        |click, _| {
+        |click, out| {
             if let Some(click) = click {
-                run(click);
+                let value = click.shown(&make(out));
+                run(click, value);
             }
         },
     );

@@ -17,4 +17,9 @@ static const dk_glyph dk_glyph_play_slot = {
     .w = 9, .h = 9, .frame_count = 1, .frames = dk_stub_columns};
 static const dk_glyph dk_glyph_play_zoom = {
     .w = 9, .h = 9, .frame_count = 1, .frames = dk_stub_columns};
+/* the knobs that src/module.c declares */
+static const dk_glyph dk_glyph_play_sample = {.w = 9, .h = 9, .frame_count = 1};
+static const dk_glyph dk_glyph_play_start_knob = {.w = 9, .h = 9, .frame_count = 1};
+static const dk_glyph dk_glyph_play_end_knob = {.w = 9, .h = 9, .frame_count = 1};
+static const dk_glyph dk_glyph_play_mode = {.w = 9, .h = 9, .frame_count = 1};
 #endif

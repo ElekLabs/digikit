@@ -6,6 +6,7 @@
    The pool (16 entries) is the runtime's per-module table (<dk/sample/pool.h>); SMP picks the entry of a note. The module only plays;
    files are loaded into pool slots by the picker (the SMP click list) through the runtime. */
 #include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
 #include <dk/sample/picker.h>
 #include "shot.h"
 #include <dk_glyphs.h>
@@ -15,7 +16,7 @@ static dk_ui *g_ui;
 static uint32_t
     click_track; /* the track of the page the SMP click came from: where the pick sets SMP */
 
-static void shot_smp_click(void *arg, uint32_t track);
+static void shot_smp_click(void *arg, uint32_t track, int32_t value);
 
 /* The page callbacks of src/pages.c take no state: these adapt them to dk_page_draw_fn and dk_page_input_fn. */
 static void controls_draw(void *arg, const dk_canvas *c, const dk_page_state *f)
@@ -161,29 +162,29 @@ static void fini(dk_module_ctx *ctx)
 
 const dk_module_def dk_module = {.init = init, .fini = fini};
 
-/* The pick: SMP of the clicked track becomes the pool index (raw = unit * 256). The lists have closed, the page is on top. A refusal shows on
-   the page, not in a dialog. */
+/* The pick: SMP of the clicked track becomes the pool index (raw = unit * 256), set as a turn of the knob (live recording locks it on the step). The lists
+   have closed, the page is on top. A refusal shows on the page, not in a dialog. */
 static void smp_pick(void *arg, int32_t index)
 {
+    dk_param_id smp;
     int32_t rc;
     (void)arg;
-    rc = dk_machine_param_set(click_track, SHOT_P_SMP, index << 8);
-    if (rc == DK_PARAM_E_HELD)
+    rc = dk_param_find("digikit/shot", "smp", &smp);
+    if (rc == DK_OK)
+        rc = dk_param_turn(smp, click_track, index << 8);
+    if (rc == DK_E_HELD)
         dk_ui_toast(g_ui, "RELEASE KEY TO SET SMP");
-    else if (rc < 0)
+    else if (rc != DK_OK)
         dk_ui_toast(g_ui, "SMP NOT SET");
 }
 
-/* Click on SMP at D (release without a turn on the custom SHOT page): the runtime's page hook calls this in the UI task with the track of the page.
-   It opens the slot list over the page (sdk/src/sample/picker.c) with the current SMP value marked and the cursor on it. YES on a slot that
+/* Click on SMP at D (release without a turn on the custom SHOT page): the runtime's page hook calls this in the UI task with the track of the page and
+   the SMP value the page shows. It opens the slot list over the page (sdk/src/sample/picker.c) with that value marked and the cursor on it. YES on a slot that
    holds a sample selects it; YES on an empty slot opens the file browser for it and YES on a file loads it into that slot; either sets SMP to the slot and
    returns to the page in one step (docs/design/ui-rules.md); RIGHT, REPLACE opens the browser for a slot in use; NO goes back one level. */
-static void shot_smp_click(void *arg, uint32_t track)
+static void shot_smp_click(void *arg, uint32_t track, int32_t value)
 {
-    int32_t raw;
     (void)arg;
     click_track = track;
-    raw = dk_machine_param_get(track, SHOT_P_SMP);
-    dk_sample_picker_open_pool(DK_PARAM_IS_ERROR(raw) || raw < 0 ? -1 : (int32_t)(raw >> 8),
-                               smp_pick, 0);
+    dk_sample_picker_open_pool(value < 0 ? -1 : value >> 8, smp_pick, 0);
 }

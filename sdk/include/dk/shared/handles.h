@@ -105,8 +105,9 @@ typedef void dk_page_draw_fn(void *arg, const dk_canvas *canvas, const dk_page_s
 typedef void dk_page_input_fn(void *arg, const dk_input_event *event, const dk_page_state *state);
 /** A click of the knob of a machine parameter (`on_click` of its `dk_parameter_def`): a release
     without a turn, on the page of the machine. It runs in the UI task. `arg` is the pointer that
-    the module gave and `track` is the track of the page. */
-typedef void dk_param_click_fn(void *arg, uint32_t track);
+    the module gave, `track` is the track of the page and `value` is the raw value that the page
+    shows for the knob: with a step key held on a locked step, the value of the lock. */
+typedef void dk_param_click_fn(void *arg, uint32_t track, int32_t value);
 /** A record part event (`dk_project_part_register`). It runs in the UI task as the service that
     registered. It runs outside the call of the project service, so it can call the
     `dk_project_part_*` functions. `event` 0 means that a project image became current. `event` 1

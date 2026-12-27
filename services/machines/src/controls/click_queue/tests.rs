@@ -444,14 +444,18 @@ fn a_click_runs_as_its_module_and_not_once_the_module_is_gone() {
     };
     let (live, stale) = (click(), click());
     // SAFETY: the fake core records the call and runs no code
-    unsafe { live.run(&core) };
+    unsafe { live.run(&core, -3) };
     let calls = core.module_args_calls.borrow().clone();
     assert_eq!(calls.len(), 1);
     let (owner, f, args) = &calls[0];
     assert_eq!((*owner, *f as u32), (OWNER, 0x4000));
-    assert_eq!(args[..], [7, 5], "the argument, then the track");
+    assert_eq!(
+        args[..],
+        [7, 5, 0xffff_fffd],
+        "the argument, the track, then the value"
+    );
     core.unload_module(OWNER);
     // SAFETY: as above
-    unsafe { stale.run(&core) };
+    unsafe { stale.run(&core, -3) };
     assert_eq!(core.module_args_calls.borrow().len(), 1);
 }
