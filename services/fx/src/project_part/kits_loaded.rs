@@ -1,5 +1,5 @@
 //! The kits a stock path changed since the last pass, as the sets the hooks fill (bit `k` for kit `k`) and the pass takes: the kits the loader ran on (`DKRT_FXP_KITS`) and the
-//! kits of empty patterns that a kit from the +Drive was copied into (`DKRT_FXP_FILE_KITS`).
+//! kits that a kit from a file was written into (`DKRT_FXP_FILE_KITS`).
 use super::kit_words::ALL_KITS;
 use crate::image::{DKRT_FXP_FILE_KITS, DKRT_FXP_KITS};
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};

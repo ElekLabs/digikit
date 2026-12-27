@@ -76,7 +76,7 @@ builder's collection and gate, and what the guard has logged. Only what somethin
 | `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the eight hooks (`dks/src/hooks.rs`) |
 | `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/hook_statics.rs` | `Knobs` | the kit hooks |
 | `DKRT_FXP_KITS` | `src/image/hook_statics.rs` | the loader hook (bit `k`: the stock loader ran in place on kit `k`) | `PartPass` (`kits_loaded::take`, which also clears it) |
-| `DKRT_FXP_NFILE` | `src/image/hook_statics.rs` | the loader hook (loads from a kit file) | `Sends` |
+| `DKRT_FXP_FILE_KITS` | `src/image/hook_statics.rs` | the assignment and copy hooks (bit `k`: a kit from a file was written into kit `k`) | `PartPass` (`kits_loaded::take_copied`, which also clears it) |
 | `DKRT_FXP_NINIT` | `src/image/hook_statics.rs` | the initialiser hook | `PartPass` |
 | `DKRT_FXP_SEND_ROW`, `DKRT_FXP_NSOUND` | `src/image/hook_statics.rs` | `Sends` and the hook | the page descriptor and sound load hooks |
 | the other `DKRT_FXP_*` counters and cells | `src/image/hook_statics.rs` | the hooks | the device tests |
@@ -132,7 +132,7 @@ Each kit has its own amount of each send effect for each track, in the high byte
 
 - **Saved.** One entry for each send effect (key: the FNV-1a of `<module id>:<effect id>:send`), for each effect whose amounts a cell holds, placed or left (routed to the master, unloaded), written at a save and when the file stops, also when no kit differs. The 16 amounts of a kit are its 8 words; the entry's defaults are the values most kits have. It takes the same reserve as a knob entry (2326 bytes).
 - **Project.** `installed` gives every kit its amounts, unless the stock initialiser was the last thing to run on the kits (a new or cleared project): then the words in RAM stay. A kit the loader ran on (Reload kit, Reload pattern) gets its saved amounts.
-- **Live kit.** After the sound loader has been still for four passes, the live kit gets the amounts it had (a preset load keeps the track's amount), or the device's after a Load Kit from the +Drive. A clear and an undo are only the words in RAM. What a load still owes belongs to the kit it was noted for: it is written there at a pattern change, before an arrival folds the cell and before a save.
+- **Live kit.** After the sound loader has been still for four passes, the live kit gets the amounts it had (a preset load keeps the track's amount). A Load Kit from the +Drive gives the kit it went into the device's amounts. A clear and an undo are only the words in RAM. What a load still owes belongs to the kit it was noted for: it is written there at a pattern change, before an arrival folds the cell and before a save.
 - **Left effects.** A cell keeps the amounts of an effect that left until another effect arrives in it. The kits stay their truth: loads, kit changes and saves treat them as those of a placed effect.
-- **Empty patterns.** KIT MANAGER, LOAD TO EMPTY copies the loaded kit into the kits of the empty patterns without the assignment. The hook on that copy (`fxp_copy`, set `DKRT_FXP_FILE_KITS`) marks each kit, and the next pass gives it the device's amounts.
+- **Kits from a file.** A kit from the +Drive or SysEx holds no amounts. The hook at the end of the stock assignment (`fxp_assign`) marks the kit it wrote, which is the live kit of that moment, and the next pass gives it the device's amounts, whichever kit is live then. KIT MANAGER, LOAD TO EMPTY also copies the loaded kit into the kits of the empty patterns without the assignment; the hook on that copy (`fxp_copy`) marks each of them.
 

@@ -98,7 +98,7 @@ rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset
 devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/services/fx"]
-doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts."
+doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. At this point the three arguments and the last call's argument are still on the stack: `0(SP)` is the live kit object the copy wrote (the destination). The fx service marks that kit, which then gets the device-wide send amounts."
 
 # The plain copy of a kit in the Kit Load job that loads one kit to all empty patterns (FUN_4008474c on DN2 1.12, FUN_4008e9ea on DT2 1.17): `jsr (A0); lea (0x14,SP),SP` (6 bytes), the
 # copy of the kit object into the kit of an empty pattern (D2 = the kit number). The active pattern's kit goes by the assignment above instead.
@@ -234,7 +234,7 @@ name = "cf.page.hook.kit_assign"
 site = "cf.page.site.kit_assign.exit"
 cpu = "cf"
 mode = "replace"
-regs = { in = [], clobbers = ["ccr"] }   # the displaced lea/moveq are repeated
+regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the displaced lea/moveq are repeated; 0(SP) is the kit object the copy wrote
 devices = ["dt2", "dn2"]
 mark = "D"
 context = "task"

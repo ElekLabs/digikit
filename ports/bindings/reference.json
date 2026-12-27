@@ -11065,6 +11065,10 @@
       "name": "cf.page.hook.kit_assign",
       "regs": {
         "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
           "ccr"
         ],
         "in": []
@@ -11831,7 +11835,7 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts.",
+      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. At this point the three arguments and the last call's argument are still on the stack: `0(SP)` is the live kit object the copy wrote (the destination). The fx service marks that kit, which then gets the device-wide send amounts.",
       "file": "devices/fw/page.toml",
       "kind": "site",
       "mark": "D",

@@ -68,10 +68,10 @@ fn sound_load(core: &FakeCore) {
     }
 }
 
-/// A kit from the +Drive or SysEx replaces the live kit: the stock copy, then the hook's count.
+/// A kit from the +Drive or SysEx replaces the live kit: the stock copy, then the hook's mark of that kit.
 fn kit_assigned(core: &FakeCore) {
     zero_kit(core, LIVE);
-    image::DKRT_FXP_NFILE.fetch_add(1, Ordering::Relaxed);
+    copied_to(LIVE as usize);
 }
 
 fn passes(r: &Run, n: usize) {
@@ -507,27 +507,8 @@ fn the_entries_of_the_placed_effects_come_before_the_parked_ones() {
     assert_eq!(r.l.load(1, &r.f.b), dkrt_sdk::OK);
     pass(&r.l);
     set_word(&r.l.core, 5, 1, 0, 0x1234);
-    eprintln!(
-        "loaded rows {} {} sends {}",
-        page_owner(&r.l, 0),
-        page_owner(&r.l, 1),
-        sends_used(&r.l)
-    );
     r.l.unload(1);
-    eprintln!(
-        "placed_only {placed_only} rows {:?} {:?} sends {}",
-        page_owner(&r.l, 0),
-        page_owner(&r.l, 1),
-        sends_used(&r.l)
-    );
     r.tell(BEFORE_FREEZE);
-    eprintln!(
-        "{:?}",
-        entries(&r.project.bytes_now())
-            .iter()
-            .map(|e| (e.0, e.1, e.3.len()))
-            .collect::<Vec<_>>()
-    );
     r.project.set(&[]);
     r.project.cap.set(placed_only + 10);
     r.tell(BEFORE_FREEZE);
@@ -580,4 +561,33 @@ fn a_kit_copied_into_empty_patterns_gets_the_start_value() {
         assert_eq!(amount(&r.l.core, LIVE, 3), 40);
         assert_eq!(amount(&r.l.core, 1, 3), 50);
     }
+}
+
+/// A Load Kit into a kit that is no longer the live one at the next pass (a queued pattern change): that kit gets the start value and the live one is as it was, also with
+/// a preset load still to settle, seen by a pass or not.
+#[test]
+fn a_kit_load_stays_with_its_kit_when_the_live_kit_changes_before_the_pass() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    for settle in [None, Some(true), Some(false)] {
+        select_kit(&r.l.core, LIVE);
+        turn(&r.l.core, LIVE, 3, 40);
+        turn(&r.l.core, 1, 3, 90);
+        pass(&r.l);
+        if let Some(seen) = settle {
+            turn(&r.l.core, LIVE, 3, 0);
+            sound_load(&r.l.core);
+            if seen {
+                pass(&r.l);
+            }
+        }
+        kit_assigned(&r.l.core);
+        select_kit(&r.l.core, 1);
+        passes(&r, 8);
+        for t in 0..16 {
+            assert_eq!(amount(&r.l.core, LIVE, t), i32::from(DEVICE), "{settle:?}");
+        }
+        assert_eq!(amount(&r.l.core, 1, 3), 90, "{settle:?}");
+    }
+    r.l.unload(0);
 }

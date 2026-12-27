@@ -125,7 +125,7 @@ pub fn kit_image(core: &mut FakeCore) {
     }
 }
 
-/// The hook of the copy of a loaded kit into an empty pattern: it notes kit `k`.
+/// The hooks of a kit from a file written into kit `k` (the assignment to the live kit, the copy into an empty pattern): they mark the kit.
 pub fn copied_to(k: usize) {
     image::DKRT_FXP_FILE_KITS[k / 8].fetch_or(1 << (k % 8), Ordering::Relaxed);
 }
@@ -201,7 +201,6 @@ pub fn reset_hooks() {
         write_volatile(addr_of_mut!(image::DKRT_FXP_NSOUND), 0);
         write_volatile(addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
         write_volatile(addr_of_mut!(image::DKRT_FXP_NINIT), 0);
-        image::DKRT_FXP_NFILE.store(0, Ordering::Relaxed);
         write_volatile(addr_of_mut!(image::DKRT_FXP_KITS), [0; 17]);
         for byte in &image::DKRT_FXP_FILE_KITS {
             byte.store(0, Ordering::Relaxed);

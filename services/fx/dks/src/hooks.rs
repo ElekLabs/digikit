@@ -18,10 +18,10 @@
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
-//! - `fxp_copy`: the copy of a kit from the +Drive into an empty pattern's kit (LOAD TO ALL EMPTY PATTERNS) marks the kit (`DKRT_FXP_FILE_KITS`, bit `k`), and the next pass of fx gives
-//!   it the start amounts of the sends.
-//! - `fxp_assign`: the end of the stock assignment of a kit object to the live kit counts it (`DKRT_FXP_NFILE`, finding 244): Load Kit from the +Drive and the SysEx kit load. A read of
-//!   a kit file (the Load Kit list reads each row's) runs the loader but assigns nothing.
+//! - `fxp_copy`, `fxp_assign`: a kit from a file has no send amounts, so each kit it is written into is marked (`DKRT_FXP_FILE_KITS`, bit `k`), and the next pass of fx gives it the
+//!   start amounts. `fxp_copy` is the plain copy into an empty pattern's kit (LOAD TO ALL EMPTY PATTERNS), `fxp_assign` the end of the stock assignment of a kit object to the live
+//!   kit (Load Kit from the +Drive, the SysEx kit load; finding 244), where the destination is still the argument of the last call. A read of a kit file (the Load Kit list reads
+//!   each row's) runs the loader but writes no kit.
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The return of each hook is the
 //! file's firmware words (`dk_exit_`).
@@ -34,6 +34,7 @@ global_asm!(
     r#"
     .equ ROW_SIZE, 0x2c         | the firmware's page descriptor row: name, title (char pointers), 9 codes
 
+    .equ T_ARRAY_OFF, 56        | the offset of the Fx array in a kit object
     .equ T_FIRST, 20            | the page number of effect row 0
     .equ T_SLOTS, 24            | effect rows
     .equ T_VIDX, 80             | the array index of each value (bytes)
@@ -134,7 +135,10 @@ fxp_graph:
 
     .globl fxp_assign
 fxp_assign:
-    addq.l  #1,DKRT_FXP_NFILE           | the live kit is now a kit from the +Drive or SysEx: it has no amounts of its own
+    movea.l (%sp),%a1                   | the live kit object the stock copy wrote: the argument of the last call, still on the stack
+    adda.l  DKRT_FXP_TAB+T_ARRAY_OFF,%a1
+    lea     DKRT_FXP_FILE_KITS,%a0
+    bsr.w   fxp_mark
     lea     0x10(%sp),%sp               | the displaced instructions
     moveq   #1,%d0
     jmp     fx_x_assign
@@ -157,26 +161,10 @@ fxp_load:
     move.l  %d0,(0,%a1,%d1.l)
     move.l  %a1,DKRT_FXP_LAST_LOAD
     addq.l  #1,DKRT_FXP_NLOAD
-    | the kit this array belongs to: k = (array - data - T_KIT_ARRAY0) / stride, and its bit goes into DKRT_FXP_KITS; the fx pass gives the kit its saved values
-    move.l  DKRT_FXP_TAB+T_KIT_STRIDE,%d1
-    beq.s   7f                          | the port has no kit geometry
-    move.l  DKRT_FXP_TAB+T_PROJECT_PTR,%a0
-    move.l  (%a0),%a0                   | the Project object
-    move.l  %a1,%d0
-    sub.l   0x10(%a0),%d0               | less the data block
-    sub.l   DKRT_FXP_TAB+T_KIT_ARRAY0,%d0
-    bcs.s   7f                          | an array below the first kit
-    divu.l  %d1,%d0                     | d0 = the kit number
-    cmpi.l  #129,%d0
-    bcc.s   7f                          | not one of the 129 kits
-    move.l  %d0,%d1
-    lsr.l   #3,%d1
-    andi.l  #7,%d0
-    lea     DKRT_FXP_KITS,%a0
-    adda.l  %d1,%a0
-    bset.b  %d0,(%a0)
-    bra.s   9f
-7:  move.l  %a1,%a2                     | a kit that is not in the project (Load Kit makes one and copies it in): it gets the defaults of the placed effects
+    lea     DKRT_FXP_KITS,%a0           | the fx pass gives the kit its saved values
+    bsr.w   fxp_mark
+    bne.s   9f
+    move.l  %a1,%a2                     | a kit that is not in the project (Load Kit makes one and copies it in): it gets the defaults of the placed effects
     bsr.w   fxp_fill
 9:  jmp     fx_x_load
 
@@ -189,6 +177,32 @@ fxp_init:
 9:  movem.l (%sp),%d2/%a2-%a5          | the displaced instructions
     lea     0x20(%sp),%sp
     jmp     fx_x_init
+
+    | The bit of the kit whose value array is at A1, k = (array - data - T_KIT_ARRAY0) / stride, into the set at A0. Z set: it is none of the project's kits (a scratch kit, or the
+    | port has no kit geometry), and nothing is written. Clobbers D0, D1 and A0.
+fxp_mark:
+    move.l  DKRT_FXP_TAB+T_KIT_STRIDE,%d1
+    beq.s   7f
+    move.l  %a0,-(%sp)
+    move.l  DKRT_FXP_TAB+T_PROJECT_PTR,%a0
+    move.l  (%a0),%a0                   | the Project object
+    move.l  %a1,%d0
+    sub.l   0x10(%a0),%d0               | less the data block
+    movea.l (%sp)+,%a0                  | the set (the flags stay)
+    sub.l   DKRT_FXP_TAB+T_KIT_ARRAY0,%d0
+    bcs.s   7f                          | an array below the first kit
+    divu.l  %d1,%d0                     | d0 = the kit number
+    cmpi.l  #129,%d0
+    bcc.s   7f                          | not one of the 129 kits
+    move.l  %d0,%d1
+    lsr.l   #3,%d1
+    andi.l  #7,%d0
+    adda.l  %d1,%a0
+    bset.b  %d0,(%a0)
+    moveq   #1,%d0
+    rts
+7:  moveq   #0,%d0
+    rts
 
     | The defaults of the placed effects into the array in A2. Clobbers D0, D1 and A0.
 fxp_fill:

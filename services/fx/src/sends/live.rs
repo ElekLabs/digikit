@@ -3,8 +3,7 @@ use super::kit_amounts::KitAmounts;
 use super::Sends;
 use crate::effects::{Effects, RowSet};
 use crate::image::send_layout::*;
-use crate::image::{counts, fx_slot, kit, send_info, DKRT_FXP_NFILE};
-use core::sync::atomic::Ordering;
+use crate::image::{counts, fx_slot, kit, send_info};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -17,11 +16,6 @@ pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
         t += 1;
     }
     out
-}
-
-/// The assignments of a kit to the live kit that the hook counted.
-pub(super) fn counts_of_assigns() -> u32 {
-    DKRT_FXP_NFILE.load(Ordering::Relaxed)
 }
 
 impl Sends {
@@ -43,7 +37,7 @@ impl Sends {
         }
         let over = self.settle == 1;
         self.settle = self.settle.saturating_sub(1);
-        if kit != 0 && !self.assigned_since(&amounts, kit) {
+        if kit != 0 {
             if over {
                 self.loads_over(&amounts, kit);
             } else if self.settle == 0 {
@@ -126,25 +120,9 @@ impl Sends {
         }
         let amounts = KitAmounts::new(core, inf);
         self.follow(&amounts, kit);
-        if !self.assigned_since(&amounts, kit) && self.settle > 0 {
+        if self.settle > 0 {
             self.loads_over(&amounts, kit);
         }
-    }
-
-    /// A kit from the +Drive or SysEx became the live kit since the last look: it has no amounts of its own, so it gets the device's.
-    fn assigned_since<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) -> bool {
-        let assigns = counts_of_assigns();
-        if assigns == self.nassign {
-            return false;
-        }
-        self.nassign = assigns;
-        for c in 0..SEND_MAX {
-            if self.holds(c) {
-                self.live[c] = self.start[c];
-            }
-        }
-        self.loads_over(amounts, kit);
-        true
     }
 
     /// The sound loads are over: the kit gets back the amounts it had (a preset load, a track's sound reload).

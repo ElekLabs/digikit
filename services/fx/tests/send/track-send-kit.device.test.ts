@@ -9,7 +9,7 @@ import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX_COUNTS } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
-import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
+import { amountShown, halfword, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { closeToMain, guestPanelCursor } from '@digi/regression/runtime/menu-cursor.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
@@ -49,7 +49,6 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 
       await runtime.ui.tap('YES', { until: { stack: (now, before) => now[0]?.view !== before[0]?.view, what: 'the Load Kit list' } });
       await kitSlotOne(runtime);
       await closeToMain(runtime);
-      expect(await word(session, sym('fxp_nfile')), 'the list assigns no kit').toBe(0);
       expect((await amounts(runtime)).slice(0, 2), 'the list leaves the amounts').toEqual([40, 100]);
       await selectTrack(runtime, 1);
       expect(await amountShown(session, profile, 0)).toBe(40);
@@ -73,7 +72,6 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
-      expect(await word(session, sym('fxp_nfile')), 'a kit from the +Drive was assigned').not.toBe(0);
       expect(await word(session, sym('DKRT_FX_COUNTS') + FX_COUNTS.restores)).toBeGreaterThan(0);
       // the kit file holds no amount and this card holds no device amount: every track gets 0
       expect(await amountShown(session, profile, 0)).toBe(0);
@@ -130,8 +128,11 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 
       });
     await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the question' } });
     await shot(session, artifacts, 'load-to-empty');
+    // the job copies the file's kit into the kit of each empty pattern, A02's (the next object) among them
+    const a02 = (await kit()) + (session.options.device === 'dn2' ? 0x5d71 : 0x5574);
+    const a02Amount = () => halfword(session, a02 + profile.fx.sound_off + 0x14 + 2 * profile.fx.send_indices[0]!);
     await runtime.ui.tap('YES', {
-      until: { state: () => word(session, sym('fxp_nfile')), done: (n) => n !== 0, what: 'the live kit is assigned' },
+      until: { state: a02Amount, done: (raw) => raw === SEEDED << 8, what: 'the kit of A02 is loaded and has the start amount' },
     });
     await closeToMain(runtime);
     await selectPattern(2);

@@ -15,9 +15,10 @@
 //!
 //! Every UI-loop pass:
 //!
-//! - `project` (after the knobs'): an installed project image or a kit the stock loader ran on gets the saved amounts; a save that waits takes the amounts of all kits.
+//! - `project` (after the knobs'): an installed project image or a kit the stock loader ran on gets the saved amounts, and a kit that a kit from a file was written into gets the
+//!   device's; a save that waits takes the amounts of all kits.
 //! - `tick`: the live kit's words are read (a turn, a copy, a clear and an undo are all just the words). After the sound loader ran and stayed still for `SETTLE` passes, the live
-//!   kit gets the amounts it had (a preset load keeps the track's amount), or the device's after a Load Kit.
+//!   kit gets the amounts it had (a preset load keeps the track's amount).
 //!
 //! Everything runs in the UI task. `Sends` is a part of `Fx`: it imports no other part, only `effects`, `route`, `project_part` and `image`.
 //!
@@ -35,11 +36,10 @@ use crate::project_part::{Kept, RowValues};
 use dkrt_abi::dsp::MAX_FX;
 
 /// The owner of the send cells. `bind` makes it, over all-zero bytes (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an
-/// effect row its cell), `arrive` (the effect's amounts into all kits), `tick` and `project` (the passes), `save` and `release`.
+/// effect row its cell), `arrive` (the effect's amounts into all kits), `tick` and `project` (the passes), `for_save` and `release`.
 pub struct Sends {
-    /// Hook counts last seen (sound loads, kits assigned to the live kit), passes left until the sound loads count as over, and the times the live kit's amounts were put back.
+    /// The sound loads last seen (the hook's count), passes left until they count as over, and the times the live kit's amounts were put back.
     nsound: u32,
-    nassign: u32,
     settle: u32,
     restores: u32,
     sent: u32,

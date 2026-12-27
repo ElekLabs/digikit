@@ -1,7 +1,7 @@
 //! Named statics the hooks of the effect pages read and write (the `DKRT_FXP_*` symbols).
 
 use super::*;
-use core::sync::atomic::{AtomicU32, AtomicU8};
+use core::sync::atomic::AtomicU8;
 use dkrt_abi::dsp::MAX_FX;
 
 // ---- the state of the hooks: in this file's bss; the asm of the hooks (`fx.dks`) names these symbols, and `bind_table` puts their addresses into `DKRT_FXP_TAB` ----------
@@ -29,13 +29,10 @@ pub static mut DKRT_FXP_LAST_LOAD: u32 = 0;
 pub static mut DKRT_FXP_NLOAD: u32 = 0;
 #[no_mangle]
 pub static mut DKRT_FXP_NINIT: u32 = 0;
-/// Assignments of a kit to the live kit (Load Kit from the +Drive, the SysEx kit load): the assignment hook counts them.
-#[no_mangle]
-pub static DKRT_FXP_NFILE: AtomicU32 = AtomicU32::new(0);
 /// The kits the stock loader ran on since the fx pass last looked: bit `k` of the 17 bytes is kit `k` (0 to 128). The loader hook sets a bit, the pass of the project takes the set (`project_part/kits_loaded.rs`).
 #[no_mangle]
 pub static mut DKRT_FXP_KITS: [u8; 17] = [0; 17];
-/// The kits of empty patterns that a kit from the +Drive was copied into since the fx pass last looked, as the set above. The copy hook sets a bit.
+/// The kits that a kit from a file (+Drive, SysEx) was written into since the fx pass last looked, as the set above. The assignment hook and the copy hook set a bit.
 #[no_mangle]
 pub static DKRT_FXP_FILE_KITS: [AtomicU8; 17] = [const { AtomicU8::new(0) }; 17];
 

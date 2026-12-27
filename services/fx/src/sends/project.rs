@@ -1,7 +1,7 @@
 //! The amounts and the project's part: an effect arrives in a cell, the pass of the project (`PartPass`) says an image was installed or the stock loader ran on a kit, and a save
 //! takes them. What is done with them is `Kept`; this file gives it the effect's identity and the kits' amounts.
 use super::kit_amounts::{clamped, pack, KitAmounts, ProjectAmounts};
-use super::live::{counts_of_assigns, words_of};
+use super::live::words_of;
 use super::Sends;
 use crate::effects::Effect;
 use crate::image::send_layout::*;
@@ -52,7 +52,6 @@ impl Sends {
         if !self.kept.holds_any() {
             // no cell watched the loaders until now: what they counted is not news
             self.nsound = core.rd(iw(inf, w::NSOUND));
-            self.nassign = counts_of_assigns();
             self.settle = 0;
         }
         // the effect that held the cell goes into the part from the kits: what a load still owes them goes in first
@@ -116,7 +115,16 @@ impl Sends {
             pass.note_read(core, read, notices);
         }
         if news.copied.any() {
-            self.give_start(&KitAmounts::new(core, inf), news);
+            let amounts = KitAmounts::new(core, inf);
+            self.give_start(&amounts, news);
+            // what a load still owes that kit, and what the passes compare with, is what it holds now; it need not be the live kit any more
+            if news
+                .kits
+                .number_of(self.kit)
+                .is_some_and(|k| news.copied.has(k))
+            {
+                self.read(&amounts, self.kit);
+            }
         }
         let wrote_live = if news.installed {
             !news.built
@@ -132,7 +140,7 @@ impl Sends {
         }
     }
 
-    /// A kit from the +Drive copied into the kits of empty patterns has no amounts of its own: they get the device's, as the live kit does when the kit is assigned to it.
+    /// A kit from the +Drive or SysEx has no amounts of its own: each kit it was written into (the live kit of the assignment, the kits of the empty patterns) gets the device's.
     fn give_start<C: CoreApi>(&self, amounts: &KitAmounts<C>, news: &News) {
         for k in (0..PROJECT_KITS).filter(|k| news.copied.has(*k)) {
             for c in (0..SEND_MAX).filter(|c| self.kept.key(*c).is_some()) {
