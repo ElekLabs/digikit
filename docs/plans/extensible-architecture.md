@@ -1061,6 +1061,8 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 3. The directory and the binding list are there already, and `dk_module_key_bindings` was replaced then, after the page scopes merged: they come with the shortcuts manager ([shortcuts](shortcuts.md) section 9), their first user.
 4. Save a mapping in the project, with the option to use it for all projects.
 5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
+6. **Where a mapping is saved** (Em, 2026-12-28): the user chooses. The device is the default; a mapping can be put in the project instead. It is then saved when the project is saved, and needs the `project` service, which the choice brings with it; without it the choice PROJECT is not offered. Both are read as layers, as the shortcut manager does (#1562): a project's mapping wins over the device's for the same message, and removing it shows the device's again.
+7. **Stock knobs first:** `dk_param_*` covers the knobs of modules only. Mapping the cutoff needs the stock parameters behind the same calls and the same gate; a design of its own, before this PR.
 
 6b and 6c come first, then snapshots (see "Features: after Phase 3"). 6c adds a module of its own that shows and edits the mappings; the service has no page.
 
