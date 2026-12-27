@@ -28,11 +28,11 @@ mod record_part;
 pub mod store_name;
 
 pub use env::{
-    Env, Files, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath, ModuleWarning,
-    SlotRecord, ID_MAX,
+    Env, Event, Files, ListPoll, ListRow, LiveJob, LoadedModule, ModuleId, ModulePath,
+    ModuleWarning, SlotRecord, ID_MAX,
 };
 pub use listing_layout::ListingLayout;
-pub use module_restore::{Event, CARD_TRIES_MAX, CARD_WAIT_MS, PLAY_WAIT_MS};
+pub use module_restore::{CARD_TRIES_MAX, CARD_WAIT_MS, PLAY_WAIT_MS};
 pub use open_project::{Change, OpenProject, Pair};
 pub use project::{
     Host, ProjectService, CARRY_MAX, CARRY_VERSION, ST_DEFERRED, ST_DIRTY, ST_FILE, ST_IGNORED,

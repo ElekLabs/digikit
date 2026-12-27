@@ -1,5 +1,4 @@
 //! What the service reaches outside itself: the traits [`Env`] (UI task) and [`Files`] (I/O task) and the plain values they pass. The host tests give fakes for both.
-use crate::current_project::MODULES_MAX;
 use dkrt_abi::settings_owner::Owner;
 /// A record of the firmware's project list: the name as the listing read it (16 bytes) and the save stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,12 +61,14 @@ pub enum ListPoll {
 
 mod live_job;
 mod loaded_module;
+mod module_event;
 mod module_id;
 mod module_path;
 mod module_warning;
 
 pub use live_job::*;
 pub use loaded_module::*;
+pub use module_event::*;
 pub use module_id::*;
 pub use module_path::*;
 pub use module_warning::*;
@@ -111,7 +112,7 @@ pub trait Env {
     fn loaded_module(&self, record: usize) -> Option<LoadedModule>;
     /// The loaded content module with the id `id`. The ids only: no store read.
     fn find_loaded(&self, id: &ModuleId) -> Option<LoadedModule> {
-        (0..MODULES_MAX)
+        (0..dkrt_sdk::REC_CEIL)
             .filter_map(|record| self.loaded_module(record))
             .find(|module| module.id == *id)
     }

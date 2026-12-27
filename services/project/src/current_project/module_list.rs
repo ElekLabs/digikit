@@ -2,8 +2,7 @@
 //! be loaded stays.
 use crate::current_project::*;
 use crate::dkp::Room;
-use crate::env::{Env, ModuleId, ModuleWarning};
-use crate::module_restore::Event;
+use crate::env::{Env, Event, ModuleId, ModuleWarning};
 use dkrt_sdk::{logk, E_NOT_FOUND, E_SEL_COUNT};
 
 impl CurrentProject {

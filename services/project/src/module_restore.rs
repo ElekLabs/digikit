@@ -16,15 +16,12 @@
 //!
 //! The restore starts its loads in a tick after the one that installed the data, so the runtime's reload of the modules whose settings changed can take the live job first; a module
 //!
-//! Layout: `ModuleRestore` (here, its carry in `carry.rs`) and `event`. The types of the module list that the environment passes (`ModuleId`, `ModulePath`, `LoadedModule`, `LiveJob`,
-//! `ModuleWarning`) are in `env/`, and `ModuleSet` is with the current project.
+//! Layout: `ModuleRestore` (here, its carry in `carry.rs`). The types of the module list that the environment passes (`ModuleId`, `ModulePath`, `LoadedModule`, `LiveJob`,
+//! `ModuleWarning`, `Event`) are in `env/`, and `ModuleSet` is with the current project.
 //!
 //! The restore of one project's module list.
-mod event;
-pub use event::*;
-
 use crate::current_project::{CurrentProject, MODULES_MAX};
-use crate::env::{Env, ModuleId, ModulePath, ModuleWarning, ID_MAX, MODULE_PATH_MAX};
+use crate::env::{Env, Event, ModuleId, ModulePath, ModuleWarning, ID_MAX, MODULE_PATH_MAX};
 use dkrt_sdk::logk;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_sdk::{
