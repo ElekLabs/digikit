@@ -159,7 +159,8 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     }
   }
   const abi = await serviceAbi(library, device);
-  return { files, selected, abi, boot: bootModules(headers, files, selected) };
+  // what `changes()` answers: the change number of the module set, and when the card booted
+  return { files, selected, abi, boot: bootModules(headers, files, selected), changes: 0, bootedAt: Date.now() };
 }
 
 /** `headers` is the decoder of patchkit.wasm (the preview loads it once, in the background). */
@@ -203,6 +204,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (!card.files.has(path)) card.selected.delete(path);
     }
     card.boot = bootModules(await headersReady, card.files, card.selected);
+    card.bootedAt = Date.now();
     publishBoot(key, card.boot.modules);
   }
 
@@ -235,6 +237,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (name && op === 'unload') card.boot.modules = card.boot.modules.filter((m) => m.name !== name);
       if (name && op === 'load' && !card.boot.modules.some((m) => m.name === name))
         card.boot.modules.push(...bootModules(headers, card.files, new Map([[path, undefined]])).modules);
+      card.changes++;
       return { result: 0, unloaded: false };
     };
 
@@ -321,6 +324,12 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         const { files } = await store();
         await wait(100, signal);
         files.delete(path);
+      },
+      async changes() {
+        if (sim.dev === 'noreply') throw timeout();
+        const card = await store();
+        // 1500 audio blocks a second since the boot, as the runtime counts them
+        return { modules: card.changes, blocks: Math.round((Date.now() - card.bootedAt) * 1.5) };
       },
       async modules() {
         return (await store()).boot.modules;
