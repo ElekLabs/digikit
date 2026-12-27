@@ -89,7 +89,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 [module]
 id = "digikit/freqshift"
 version = "0.1.0"
-name = "Frequency shifter"
+name = "Frequency Shifter"
 category = "fx"
 type = "fx"
 author = "digikit"

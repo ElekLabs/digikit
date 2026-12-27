@@ -1,4 +1,4 @@
-# Frequency shifter
+# Frequency Shifter
 
 **Category:** fx  **Devices:** Digitakt II 1.17, Digitone II 1.12  **Status:** experimental (emulator only)  **Kind:** run-time module (`.dkm`)
 
