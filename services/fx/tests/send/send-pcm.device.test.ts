@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect, test } from 'vitest';
-import { pollUntil } from '@digi/test-support';
+import { encoder, pollUntil } from '@digi/test-support';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { hasSlotBus, slotBusAddress } from '@digi/regression/runtime/device-data.ts';
 import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
@@ -53,21 +53,19 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await amountsRead(noTrack);
     const dry = await note('dry');
 
-    // the knob to an end of its range: each turn waits for the amount the page shows, and the knob stops at 0 and 127
+    // The knob to an end of its range, where it stops: one encoder event per read until the page's Sound word shows the end (the firmware takes
+    // several events before the amount moves, so no single one can be waited for).
     const turnTo = async (track: number, end: 0 | 127) => {
-      let shown = await amountShown(session, profile, track);
-      for (let turns = 0; turns < 64 && shown !== end; turns++) {
-        const was = shown;
-        await runtime.ui.turn('ENC A', end === 0 ? -8 : 8, {
-          until: {
-            state: () => amountShown(session, profile, track),
-            done: (now) => now !== was,
-            what: 'the send amount on the knob changes',
-          },
-        });
-        shown = await amountShown(session, profile, track);
-      }
-      expect(shown, `the knob reaches ${end}`).toBe(end);
+      await pollUntil(
+        runtime.clock,
+        async () => {
+          const shown = await amountShown(session, profile, track);
+          if (shown !== end) await session.client.inputTurn(encoder('ENC A'), end === 0 ? -8 : 8);
+          return shown;
+        },
+        (shown) => shown === end,
+        { withinMs: 30_000, intervalMs: 40, message: `the send amount on the knob reaches ${end}` },
+      );
     };
 
     // a knob turn to the full amount of track 1 is heard at half the input
