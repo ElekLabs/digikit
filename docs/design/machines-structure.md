@@ -33,7 +33,7 @@ services/machines/src/
   controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
   device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
   native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine and, from step 5, machine_type
-  build/            unchanged (decision 3)
+  declared/         what a module declared of the machines (was build/)
 services/machines/dks/src/   the service over the firmware: hooks, calls, native pages
 ```
 
@@ -82,7 +82,7 @@ Names that assembly or tools read (`DKRT_*`), exports and log kinds do not chang
   - `Machines::bind_params_for_test`: `tests/file.rs` makes the owner by hand, because its stub image has no registry for a real start.
   - `Machines::register_page_for_test`: the same tests have no loaded module that registers a page.
   - `Machines::steps`: a test declares a knob's range without a commit.
-  - `Builder::set_args_for_test`: a test of `apply` has no commit before its attach.
+  - `OpenCollection::set_args_for_test`: a test of `apply` has no commit before its attach.
 - **Open:** `runtime/core/sdk/src/sticky.rs` and `sdk/src/lib.rs` still name `assign.rs` (now `type_numbers.rs`). A change there re-keys every object, so it waits for the next change of the SDK.
 
 ## 3. What differs by device
@@ -114,7 +114,7 @@ Decided with Em, 2026-12-26, against the first form of steps 5 and 6:
 ### 4.1 Page calls through the core (step 6, built)
 
 - **Entry:** `CoreApi::call_module_args(owner, generation, f, args)` (`dkc_call_module_args`) is `call_module` for a callback of two or three words. The system package enters it through `call_module` with a trampoline, so the resident core is unchanged and needs no flash.
-- **Record:** a page in the table keeps its module's owner and load generation (`native_page/page_module.rs`); `native_page/module_content.rs` makes both calls, `draw` and `input`.
+- **Record:** a page in the table keeps its module's owner and load generation (`ModuleInstance`, runtime/core/abi/src/module_callback.rs), as each parameter row's click action does; `native_page/module_content.rs` makes both calls, `draw` and `input`.
 - **Gone module:** the core refuses the call, the draw hook answers "stock" and the turn goes to the stock edit. An unload still removes the pages first.
 - **What a page callback gains:** it runs with its module as the running source, so its log lines carry the module's name, and calls that need a running module are answered. A fault record took only the phase from this: it named a module when the PC was in that module's code, and names the running module otherwise only since the fault record's `SITE_RUNNING`.
 - **Cost:** one redraw of the `test/native-page` page on DN2 1.12 (emulator, PC probe from the entry of `dks_native_draw` to its return) takes 99,153 instructions before and 98,913 after (median): no visible cost, so no exception. `machines.dks` grows by 240 bytes on DN2 and the system package by 228.
@@ -150,7 +150,7 @@ Memory: no growth. Card: the same two files. Measured per PR; if a device's file
 - **#1220 changes until it merges.** Its merged version was read again before step 1.
 - **Other sessions** build on `machines` (workbench, sample pool). Each gets a notice before step 3, the one that moves files.
 
-- **Known fault, fixed after the moves in a PR of its own:** with a step key held, a turn locks the step, but a press on the same knob (and the sample pick it opens) changes the track's own value. Two sessions reported it (2026-12-24). `HeldKeys` in `controls/` gets the one rule for both, `slots` and the parameter setter ask it. It changes behaviour, so Em sees it first.
+- **With a step key held** a turn locks the step, and a set changes the track's base value, the sample pick that a press opens included ([parameter access](parameter-access.md), rule 1 of `set`, agreed). A set is not refused then; only TRK, FUNC and PAGE make it answer "held". Two sessions reported the pick as a fault (2026-12-24); the agreed rule keeps it.
 
 ## 8. Not in this step
 

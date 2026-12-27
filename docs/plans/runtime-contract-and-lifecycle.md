@@ -399,7 +399,7 @@ Active -> Detached -> Deactivated -> Released -> Restored -> Stopped -> Freed (A
 All in the UI task, queued as one job (`reload.rs` job steps CHECK, QUIESCE, UNLOAD, LOAD, DSP, DONE).
 
 - **Load**: `bring_up_order(target)`: brings up any service it needs that is not live.
-- **Unload**: `take_down_order(target)`: consumers first, then the target, then orphans. `can_stop` of every service in the closure is asked first.
+- **Unload**: `take_down_order(target)`: consumers first, then the target, then orphans. `can_stop` of every service in the closure is asked first. As built: orphans leave at the end of the whole change, each asked `can_leave` and `can_stop` ([ARCHITECTURE](../ARCHITECTURE.md)).
 - **Reload**: take down the closure, bring it up again (orphans excluded). Reloading a service reloads its consumers.
 - **Refusals** (generic, in the core): safe mode, transport playing, upload open, card busy, a package in the closure has built menus (the menu lifetime rule; section 12), and each service's `can_stop`.
 

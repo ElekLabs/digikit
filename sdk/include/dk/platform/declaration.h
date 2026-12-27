@@ -3,7 +3,7 @@
  *
  * A declaration says which machines, effects, parameters and custom pages your module has. It is constant data: no code runs.
  *
- * The device does not read these tables yet. The module packer reads and checks them. Until a later runtime, declare your machine or effect with the calls in `init`.
+ * The packer checks the tables, and the device reads them when the module loads.
  *
  * There is one table for each kind of thing. A module has only the tables that it needs. Each table has a name and a count:
  *
@@ -109,16 +109,22 @@ typedef struct dk_page_bind {
     uint8_t reserved[2]; /**< 0 */
 } dk_page_bind;
 
-/** One custom page of a machine. The knob page of a machine needs no entry. */
+/** One page of a machine.
+ *
+ *  A custom page has a `draw` and an `input`. The knob page is made from the parameters of the machine and needs no entry: its title and tab are the labels of the machine.
+ *  An entry with no `draw` and no `input` gives the knob page other texts. Such an entry sets only `size`, `unit`, `label` and `short_label`. A machine has one at most, and it
+ *  must have a parameter. */
 typedef struct dk_page_def {
-    uint32_t size;                     /**< `sizeof(dk_page_def)` */
-    const char *unit;                  /**< the id of the machine */
-    const char *label;                 /**< the title, 1 to 23 characters */
-    const char *short_label;           /**< the label of the tab, 1 to 23 characters */
-    uint32_t flags;                    /**< DK_PAGE_* (<dk/page/page.h>) */
-    dk_page_draw_fn *draw;             /**< draws the page */
-    dk_page_input_fn *input;           /**< gets the turns of your own controls; not NULL */
-    void *arg;                         /**< given to `draw` and `input` */
+    uint32_t size;           /**< `sizeof(dk_page_def)` */
+    const char *unit;        /**< the id of the machine */
+    const char *label;       /**< the title, 1 to 23 characters */
+    const char *short_label; /**< the label of the tab, 1 to 23 characters */
+    uint32_t flags;          /**< DK_PAGE_* (<dk/page/page.h>) */
+    dk_page_draw_fn
+        *draw; /**< draws the page; NULL, with `input`, for the texts of the knob page */
+    dk_page_input_fn
+        *input; /**< gets the turns of your own controls; NULL only when `draw` is NULL */
+    void *arg;  /**< given to `draw` and `input` */
     dk_page_bind binds[DK_PAGE_BINDS]; /**< one for each encoder */
 } dk_page_def;
 

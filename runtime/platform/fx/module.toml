@@ -69,7 +69,7 @@ hook = "dsp.fx.hook.send"
 to = "_fxs_entry"
 devices = ["dt2", "dn2"]
 
-# An effect is a run-time module (builder calls in init, packed as a .dkm). Its row is filled through core/dsp-link by core/dynfx, the only
+# An effect is a run-time module (declared in tables, packed as a .dkm). Its row is filled through core/dsp-link by core/dynfx, the only
 # module that adds patch-time rows (df0 to df2, free until a run-time effect takes them). patchkit refuses an `[[entry]] registry = "fx"` of any other module.
 # The chain runs in module order. The scan ends at the zero row patchkit appends (terminator); at most DK_FX_MAX (4) effects
 # (packages/patchkit/tests/sdkgen.rs checks this number against <dk/fx/fx.h>).
@@ -81,7 +81,7 @@ max = 4
 limit = "fx_slots"
 region = "dsp.l2"
 terminator = true
-refuse_entries = "an effect is a run-time module (builder calls in init, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx"
+refuse_entries = "an effect is a run-time module (declared in tables, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx"
 refuse_entries_except = ["core/dynfx"]
 
 # A row is 24 words (the send route's words 18 to 22 are described below the list):

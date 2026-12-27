@@ -8,7 +8,7 @@ use dkrt_svc_fx::image::{self};
 use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::Provided;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::*;
 

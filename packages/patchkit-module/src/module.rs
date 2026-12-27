@@ -60,11 +60,11 @@ pub struct Manifest {
     pub native_page: Vec<crate::typed::NativePageDef>,
     #[serde(skip)]
     pub voice: Vec<crate::typed::VoiceDef>,
-    /// `[[machine]] id = "..."`: the machines the module declares in init (`dk_machine_add`); the id is all the manifest says of one. Their keys go in the
+    /// `[[machine]] id = "..."`: the machines the module declares in `dk_module_machines`; the id is all the manifest says of one. Their keys go in the
     /// `.dkm` keys table (`dkheader::table`).
     #[serde(default, rename = "machine")]
     pub machines: Vec<IdRef>,
-    /// `[[fx]] id = "..."`: the same for effects (`dk_fx_add`).
+    /// `[[fx]] id = "..."`: the same for effects (`dk_module_effects`).
     #[serde(default, rename = "fx")]
     pub fxs: Vec<IdRef>,
     /// `[[record]] kind = "lfo_shape", id = "ramp"`: a record of a generic kind (`[[service.record]]` `generic = true`) that `init` emits with `dk_record_add`. Its key is
@@ -221,7 +221,7 @@ impl Manifest {
         ] {
             if old.is_some() {
                 return Err(err!(
-                    "[[{name}]] is no longer read: declare machines and effects with `dk_machine_add` / `dk_fx_add` in init and list their ids as [[machine]] / [[fx]] in module.toml"
+                    "[[{name}]] is no longer read: declare machines and effects in `dk_module_machines` / `dk_module_effects` (<dk/platform/declaration.h>) and list their ids as [[machine]] / [[fx]] in module.toml"
                 ));
             }
         }
@@ -1399,7 +1399,7 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
-    /// The committed ids of the declaration tables (`build/gen/declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
+    /// The committed ids of the declaration tables (`declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
     pub id_list: Option<String>,
 }
 
@@ -1806,7 +1806,7 @@ impl Library {
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
             // the manifest does not name it, so it is read here and not through the reader of what the manifest names
-            m.id_list = std::fs::read_to_string(dir.join(crate::module_declaration::ID_LIST)).ok();
+            m.id_list = std::fs::read_to_string(dir.join(crate::packed_declaration::ID_LIST)).ok();
             m.dir = dir;
             m.provenance = provenance.into_inner();
             m.names = names.into_inner();

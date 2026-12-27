@@ -6,7 +6,7 @@ use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_test_support::contract::{locked, Dsp, Init, Lifecycle, Module};
 use dkrt_test_support::Provided;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::*;
 
@@ -28,7 +28,7 @@ fn a_send_effect_without_a_free_cell_refuses_the_load_and_changes_nothing() {
             salt: 1,
             ..Dsp::default()
         },
-        ..module(sel, keys_four, init, 1)
+        ..module(sel, keys_two, init, 1)
     };
     // two cells in the image: the first module fills them
     assert_eq!(l.load(0, &sends(3, 2, two_send_effects)), dkrt_sdk::OK);
@@ -101,7 +101,7 @@ fn a_module_whose_second_send_effect_is_refused_leaves_nothing_of_the_first() {
     let view = state(&l.core);
     // the first effect of this module takes the other cell, the second finds none
     assert_eq!(
-        l.load(1, &sends(3, keys_four, 2, two_send_effects, 3)),
+        l.load(1, &sends(3, keys_two, 2, two_send_effects, 3)),
         dkrt_sdk::E_PLAN_FIT
     );
     assert_eq!(state(&l.core), view, "cells, pages, owners and rows");
@@ -145,7 +145,7 @@ fn a_refused_second_effect_leaves_the_first_effects_knob_rows_free_before_a_new_
         },
         ..module(sel, keys, init, salt)
     };
-    let two = sends(3, keys_four, 2, two_send_effects, 3);
+    let two = sends(3, keys_two, 2, two_send_effects, 3);
     assert_eq!(
         l.load(0, &sends(0, keys_a, 1, one_send_effect, 1)),
         dkrt_sdk::OK

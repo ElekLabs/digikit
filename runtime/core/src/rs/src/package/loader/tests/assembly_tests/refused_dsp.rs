@@ -92,8 +92,8 @@ fn a_refused_module_with_dsp_code_leaves_no_dsp_range_no_row_and_no_module_block
             );
             assert_eq!(refused.sections, [1, 0], "{}: rows", dev.name);
             assert!(refused.record_only, "{}", dev.name);
-            // the card holds as many blocks as with both loaded: the image-less record stands where the module's block was
-            assert_eq!(refused.blocks, ok.blocks, "{}: card blocks", dev.name);
+            // a loaded machine module holds two blocks, its own and the register section of what it declares; a refused one holds its image-less record alone
+            assert_eq!(refused.blocks + 1, ok.blocks, "{}: card blocks", dev.name);
         }
     }
 }

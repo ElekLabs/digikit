@@ -94,6 +94,10 @@ impl PackageCode for FakePackageCode {
         self.probe.record(SeamCall::CanStop(package))
     }
 
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        !self.probe.stays_up(package)
+    }
+
     fn export_state(&mut self, package: PackageId) {
         let _ = self.probe.record(SeamCall::ExportState(package));
     }

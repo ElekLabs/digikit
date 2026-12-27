@@ -1,5 +1,5 @@
-//! What `fx` gives the shared suite: four example effects and what the service holds. The call lists in `modules.rs` stand for the shared fixtures
-//! `tests/fixtures/modules/dyn-fx-gain` and `dyn-fx-gain-b`: each makes the builder calls of its `src/module.c` through the owner's builder (`build::*` reaches the owner that the
+//! What `fx` gives the shared suite: four example effects and what the service holds. The declarations in `modules.rs` stand for the shared fixtures
+//! `tests/fixtures/modules/dyn-fx-gain` and `dyn-fx-gain-b`: each declares what its `src/module.c` declares, as the entries the core gives (the owner is the one the
 //! suite's driver started). The image (`image.rs`) is the test device's: 3 page rows, 2 send cells, the knob and send blocks of the parameter table.
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`, the suite's fixture of one device.
@@ -97,8 +97,8 @@ impl ServiceFixture for FxFixture {
     /// Four effects where the image has page rows for three: the fourth finds no page row, which `apply` refuses (`E_PAGE_FULL`).
     fn bad_late() -> Option<Late> {
         Some(Late {
-            bad: four_rows(four_effects),
-            same_but_ok: four_rows(three_effects),
+            bad: four_rows(keys_four, four_effects),
+            same_but_ok: four_rows(keys_three, three_effects),
             // four DSP rows are all the image has: nothing fits beside B
             beside_b: false,
         })

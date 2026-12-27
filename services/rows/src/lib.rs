@@ -9,12 +9,14 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::{cstr_len, iw, wr32, FwMem};
 pub mod block;
-pub mod builder;
+pub mod declared_entry;
+pub mod gate;
 mod param_blocks;
 mod row_buf;
 mod row_table;
 pub mod rows_info;
 mod scratch;
+pub mod text_field;
 pub use param_blocks::{
     image_tables, machine_types, page_rows, param_blocks, FX, MACHINE, PAGES, SEND, TYPES,
 };
