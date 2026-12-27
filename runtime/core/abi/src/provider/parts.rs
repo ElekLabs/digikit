@@ -18,7 +18,7 @@ pub trait Records<C: CoreApi>: Sized {
     /// A service without rules keeps the default, which accepts.
     fn validate(_kind: u32, _bodies: &[&[u8]], _report: &mut dyn FnMut(Problem)) {}
 
-    /// The bytes of load scratch the module whose header table is `keys` needs for its builder calls (`init`), 0 for none. Pure: it reads the module's own header counts
+    /// The bytes of load scratch the module whose header table is `keys` needs for what it declares, 0 for none. Pure: it reads the module's own header counts
     /// (and the service's fixed limits) and nothing else, so the loader can add it to the arena need of a load before anything is placed. A module that declares more
     /// than it said is refused cleanly by the service (the call past the block is a refusal at the commit), never by a write past the block.
     fn scratch_bytes(&self, _core: &C, _keys: &KeysCopy) -> usize {
@@ -30,7 +30,7 @@ pub trait Records<C: CoreApi>: Sized {
     /// service's until the last commit phase returns, and is freed after that, on a refusal or an abort too: the service keeps no reference past `end` of its collection.
     fn begin(&mut self, _core: &C, _module: usize, _keys: &KeysCopy, _scratch: &mut [u8]) {}
 
-    /// The commit of module record `module` after its `init` (`commit_phase`): check what its builder calls collected, write the service's records into `c.sink`.
+    /// The commit of module record `module` after its `init` (`commit_phase`): check what the module declares, write the service's records into `c.sink`.
     fn commit(&mut self, _core: &C, _module: usize, _c: &ModuleCommitCtx) -> Result<(), Status> {
         Ok(())
     }

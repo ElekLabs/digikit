@@ -1,10 +1,10 @@
 //! The owner object of the `fx` service. It owns the parts: the rows of the effect chain (`Effects`: who holds each row, its route and the routes it may take; `DspRows`: the words
 //! published to the DSP), the knobs (`Knobs`), the send cells (`Sends`), the page rows (`Pages`), the page lists of the views (`ViewPages`) and the route change in progress (`RouteChange`), with the collection of one
-//! module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
+//! module that loads (`OpenCollection`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
 //! unload and a tick. What something outside the service reads by symbol (the page table, the hooks' tables, `DKRT_FX_COUNTS`) is a static in `image/`, written by the part that owns it
 //! (see README.md).
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
-use crate::declared::Builder;
+use crate::declared::OpenCollection;
 use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
@@ -32,7 +32,7 @@ pub struct Fx {
     knobs: Knobs,
     pages: Pages,
     view_pages: ViewPages,
-    builder: Builder,
+    open_collection: OpenCollection,
     guard: FxGuard,
     route_change: RouteChange,
     route_view: RouteView,
@@ -52,7 +52,7 @@ impl Fx {
         // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
         unsafe {
             at.write_bytes(0, 1);
-            Builder::make_in(addr_of_mut!((*at).builder));
+            OpenCollection::make_in(addr_of_mut!((*at).open_collection));
             addr_of_mut!((*at).route_view).write(RouteView::new());
             (*at).route_view.clear();
             addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
@@ -73,9 +73,9 @@ impl Fx {
         unsafe { slot.assume_init() }
     }
 
-    /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
+    /// The collection of the module that loads.
+    pub fn open_collection(&mut self) -> &mut OpenCollection {
+        &mut self.open_collection
     }
 
     /// The route change in progress, and the UI handle the popups are shown with (0: none).

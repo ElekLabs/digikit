@@ -14,6 +14,7 @@ use dkrt_abi::package::PackageId;
 use dkrt_abi::plan::{Reason, Verdict};
 use dkrt_abi::provider::Provider;
 use dkrt_abi::service::RecordSink;
+use dkrt_abi::table_place::{TablePlace, Vacant};
 use dkrt_sdk::proto::*;
 use dkrt_sdk::records::{KINDS_LFO, KIND_LFO_SHAPE, LEN_LFO_SHAPE, SERVICE_LFO_SHAPE};
 use dkrt_sdk::*;
@@ -94,6 +95,39 @@ pub(crate) fn image_has_wave_table(present: bool) -> WaveImage {
     // the memory of a test image is not given back: the table's rows are 512 bytes
     let map: &'static AddressMap = Box::leak(Box::new(AddressMap::new()));
     let space = map.install();
+    MAP.set(Some(map));
+    bind(map, &[]);
+    WaveImage {
+        _space: Some(space),
+    }
+}
+
+/// The firmware addresses that the registry of an image names (its stock tables and the rows it reserves), over zeroed host memory.
+const FIRMWARE: core::ops::Range<u32> = 0x4020_0000..0x4800_0000;
+
+std::thread_local! {
+    /// The address space of this thread's host image (`image_has_wave_table`).
+    static MAP: core::cell::Cell<Option<&'static AddressMap>> = const { core::cell::Cell::new(None) };
+}
+
+/// The host image also has the row tables `places` (`dkrt_svc_rows::image_tables` of its registry), over zeroed memory where the image puts them, and `owner` (`len` bytes), the
+/// service's object that the rows point into, has a device address. The tables of the run are bound again, all free: call it before a service opens a row table.
+pub(crate) fn add_row_tables(places: &[TablePlace], owner: *mut u8, len: usize) {
+    // an arena put up since the image hides the image's map: the rows go into the space that answers
+    let arena = crate::fake_platform::test_arena::newest_map();
+    let map: &AddressMap = match &arena {
+        Some(map) => map,
+        None => MAP.get().expect("the host image has a map"),
+    };
+    let firmware: &'static mut [u8] = Box::leak(vec![0u8; FIRMWARE.len()].into_boxed_slice());
+    map.map(FIRMWARE, firmware.as_mut_ptr());
+    map.place(owner, len);
+    tables::testing_stop();
+    bind(map, places);
+}
+
+/// Binds the tables of the run: the added waves and `places`.
+fn bind(map: &AddressMap, places: &[TablePlace]) {
     let rows: &'static mut [u8] =
         Box::leak(vec![0u8; WAVES * dkrt_svc_lfo::waves::ROW_BYTES].into_boxed_slice());
     let base = map.place(rows.as_mut_ptr(), rows.len());
@@ -110,20 +144,44 @@ pub(crate) fn image_has_wave_table(present: bool) -> WaveImage {
     let mut columns = [ColumnMem::NONE; dkrt_tables::COLUMNS_MAX];
     columns[0] = ColumnMem::new(base, dkrt_svc_lfo::waves::ROW_BYTES as u16, NO_ROW, 0);
     let states: &'static mut [Row] = Box::leak(vec![Row::FREE; WAVES].into_boxed_slice());
-    // SAFETY: the UI task is this test's thread, which holds the lock of the package tests
-    unsafe {
-        tables::start([ImageTable {
+    let mut bound = vec![ImageTable {
+        desc,
+        rows: states,
+        columns,
+        fill: 0,
+        vacate: 0,
+    }];
+    for p in places.iter().filter(|p| p.rows != 0) {
+        let strides: Vec<u16> = p.columns().map(|c| c.stride).collect();
+        let desc = TableDesc::new(
+            dkheader::name_hash(p.name),
+            p.rows as u16,
+            p.first as u16,
+            Readers::UI | Readers::TASK | Readers::ABOVE_UI,
+            0,
+            0,
+            &strides,
+        )
+        .expect("the table's descriptor");
+        let mut columns = [ColumnMem::NONE; dkrt_tables::COLUMNS_MAX];
+        for (to, c) in columns.iter_mut().zip(p.columns()) {
+            // a vacant value of words: the tables take one word, repeated
+            let (row, word) = match c.vacant {
+                Vacant::Row(r) => (r as u16, 0),
+                Vacant::Words(w, _) => (NO_ROW, w[0]),
+            };
+            *to = ColumnMem::new(c.base, c.stride, row, word);
+        }
+        bound.push(ImageTable {
             desc,
-            rows: states,
+            rows: Box::leak(vec![Row::FREE; p.rows as usize].into_boxed_slice()),
             columns,
             fill: 0,
             vacate: 0,
-        }])
+        });
     }
-    .expect("the table binds");
-    WaveImage {
-        _space: Some(space),
-    }
+    // SAFETY: the UI task is this test's thread, which holds the lock of the package tests
+    unsafe { tables::start(bound) }.expect("the tables bind");
 }
 
 impl Drop for WaveImage {

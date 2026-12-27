@@ -33,6 +33,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         crate::package::module_ui::withdraw(rec);
         if module {
             crate::package::bindings::withdraw(rec);
+            crate::package::declarations::withdraw(rec);
         }
         crate::package::menu_rows::withdraw(rec);
         // 2. fini, 3. free

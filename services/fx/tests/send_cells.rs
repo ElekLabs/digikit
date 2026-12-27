@@ -6,7 +6,7 @@ use dkrt_svc_fx::fx::Fx;
 use dkrt_test_support::contract::{locked, Dsp, Lifecycle, Module};
 use dkrt_test_support::{FakeCore, Provided};
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::*;
 
@@ -28,7 +28,7 @@ fn the_effects_of_a_load_get_route_1_and_zero_amounts() {
             salt: 1,
             ..Dsp::default()
         },
-        ..module(3, keys_four, two_send_effects, 1)
+        ..module(3, keys_two, two_send_effects, 1)
     };
     assert_eq!(l.load(0, &m), dkrt_sdk::OK);
     let (route, amt) = l.driver.with_instance(|fx| {

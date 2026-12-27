@@ -3,7 +3,7 @@
  *
  * Voice defaults are the default values that the build packs into the voice of a peer machine.
  *
- * The host does not read them. The parameters that `dk_machine_page_add_param` declares hold the defaults, and the firmware applies them when the user chooses the machine.
+ * The host does not read them. The parameters that `dk_module_parameters` declares hold the defaults, and the firmware applies them when the user chooses the machine.
  * You can export the global const `<prefix>_defaults`, a `dk_voice_defaults`, and the build checks it.
  * `<prefix>` is the `dsp` name of your `[[machine]]`, else its id with `-` changed to `_`.
  */

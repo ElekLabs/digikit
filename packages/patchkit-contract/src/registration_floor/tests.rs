@@ -1,6 +1,6 @@
 use super::*;
 use crate::sdkgen::{
-    large_arena_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
+    declaration_tables_runtime, large_arena_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
 };
 
 #[test]
@@ -82,6 +82,24 @@ fn a_module_with_default_bindings_needs_the_runtime_that_reads_them_not_just_one
         ..Default::default()
     };
     assert_eq!(floor.runtime(), module_bindings_runtime());
+}
+
+#[test]
+fn declaration_tables_require_the_runtime_and_each_service_of_what_is_declared() {
+    let tables = RegistrationFloor {
+        declaration_tables: true,
+        module_exports: true,
+        ..Default::default()
+    };
+    assert_eq!(tables.runtime(), declaration_tables_runtime());
+    let names = |machines, effects| {
+        declaration_needs(machines, effects)
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(false, false), Vec::<&str>::new());
+    assert_eq!(names(true, false), ["machines"]);
+    assert_eq!(names(false, true), ["fx"]);
 }
 
 #[test]

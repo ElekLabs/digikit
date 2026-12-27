@@ -27,6 +27,7 @@ pub static mut DKRT_GUARD: VoiceFaults = VoiceFaults {
 };
 
 /// Forget everything `diag` has seen (host tests, between two cores).
+#[cfg(any(test, feature = "test-support"))]
 pub fn reset() {
     unsafe {
         *addr_of_mut!(DKRT_GUARD) = VoiceFaults {

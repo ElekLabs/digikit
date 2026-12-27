@@ -67,8 +67,8 @@ fn info_table(device: u32, exports: &[String]) -> Vec<u32> {
     w[I_DEVICE] = device;
     w[I_AREA] = L2_BYTE_BASE;
     w[I_AREA_BYTES] = AREA_BYTES;
-    w[I_VROWS] = dkheader::MAX_VOICES; // the voice rows of core/dyndsp, all free
-    w[I_VFREE] = dkheader::MAX_VOICES;
+    w[I_VROWS] = dkheader::MAX_VOICE_ROWS; // the voice rows of core/dyndsp, all free
+    w[I_VFREE] = dkheader::MAX_VOICE_ROWS;
     w[I_NIMPORT] = exports.len() as u32;
     for (i, name) in exports.iter().enumerate() {
         let at = I_IMPORTS + 8 * i;

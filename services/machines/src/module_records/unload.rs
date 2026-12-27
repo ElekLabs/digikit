@@ -117,7 +117,7 @@ pub(crate) unsafe fn remove<C: CoreApi>(
     k = 0;
     while k < MAX_PARAM {
         if s.params.consumer(core, s.params.first() + k as u32) == owner {
-            slots.set(k, 0);
+            slots.set(k, None);
             glyphs.set(s.params.first() + k as u32, 0, 0, 0); // a dropped glyph: the module's image is going
         }
         k += 1;

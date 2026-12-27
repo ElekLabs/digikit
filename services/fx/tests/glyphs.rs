@@ -4,7 +4,7 @@ use dkrt_abi::profiles::ALL;
 use dkrt_test_support::contract::{locked, Init, Lifecycle};
 use dkrt_test_support::Provided;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::*;
 
 /// The parameter code that has a glyph of the effect pages' table, among the codes of the first page words (the test finds it by asking each).
@@ -14,21 +14,11 @@ fn glyph_code() -> Option<(u32, u32)> {
 
 /// `dyn_fx_gain` whose GAIN knob has a glyph.
 fn glyph_fx(i: &mut Init) {
-    unsafe {
-        let fx = build::add_fx(i.core, i.ctx(), 0, c(b"Test Gain\0"), c(b"GAN\0"));
-        let p = build::fx_add_page(i.core, fx, c(b"Test Gain\0"), c(b"GAN\0"));
-        let k = build::page_add_fx_param(
-            i.core,
-            p,
-            c(b"Gain\0"),
-            c(b"GAIN\0"),
-            DK_PERCENT,
-            0.0,
-            1.27,
-            0.5,
-        );
-        build::param_glyph(i.core, k, 0x7000);
-    }
+    let mut d = Entries::new();
+    let fx = d.effect("Test Gain", "GAN");
+    let gain = d.knob(fx, "Gain", "GAIN", DK_PERCENT, [0.0, 1.27, 0.5]);
+    d.glyph(gain, 0x7000);
+    declares(i, &d);
 }
 
 /// An effect enters the glyphs of its knobs in the table of the effect pages when it loads and takes every code of its page back when it unloads (which is what unloading the fx service

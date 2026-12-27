@@ -55,11 +55,16 @@ impl<C: CoreApi> Provider<C> for Fx {
         }
     }
 
+    /// Never: it holds the effect values of the kits until they are kept with the project, and a value turned and not saved must still be there when a module loads again.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
+    }
+
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
     // master chain passes the signal dry, a send bus returns nothing) and `detach` (page row, views, send cell, defaults) are the teardown, whatever route the effect runs on. The route
     // is a setting keyed by the module id, so the next load of the module gets it back; the knob values and the send amounts stay in the kits (`Kept`).
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
-        self.builder.end();
+        self.open_collection.end();
         // the wait of a reload that tore this effect down some other way is over
         self.route_change.effect_gone(core, consumer.get());
         if let Some(module) = ModuleOwner::of_byte(consumer.get()) {
@@ -130,10 +135,10 @@ impl<C: CoreApi> Records<C> for Fx {
     }
 
     fn begin(&mut self, _core: &C, module: usize, keys: &KeysCopy, scratch: &mut [u8]) {
-        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`Builder::end`)
+        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`OpenCollection::end`)
         // first; `size` is the one `scratch_bytes` counted
         unsafe {
-            self.builder()
+            self.open_collection()
                 .begin(module, &CollectionSize::of(keys), scratch)
         }
     }
@@ -152,7 +157,7 @@ impl<C: CoreApi> Records<C> for Fx {
             None => false,
         };
         // SAFETY: `c.sink` is the loader's sink.
-        unsafe { self.builder.commit(core, module, c, &mut declare) }
+        unsafe { self.open_collection.commit(core, module, c, &mut declare) }
     }
 
     fn check(&mut self, core: &C, step: u32, c: &CheckCtx) -> Result<(), Status> {
@@ -226,7 +231,7 @@ impl<C: CoreApi> Records<C> for Fx {
         }
         // SAFETY: `body` holds the `BODY_LEN` bytes of a record; the pages and send cells are this crate's tables
         let glyphs = self
-            .builder()
+            .open_collection()
             .glyphs_of(u32::from_be_bytes([body[0], body[1], body[2], body[3]]) as usize);
         let Some(module) = ModuleOwner::of_byte(consumer.id().get()) else {
             return Err(E_FORMAT);

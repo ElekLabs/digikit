@@ -4,12 +4,14 @@ use crate::extrema::tests::brute;
 use crate::peak_windows::job_link::{JobFile, JobLink};
 use crate::peak_windows::{PeakJob, PeakJobs};
 use crate::pool::answer::Answer;
-use crate::pool::store_pool::tests::{add_file, native, rig, Rig, HOST};
+use crate::pool::store_pool::tests::{add_file, know_no_owner, leases, native, rig, Rig, HOST};
 use crate::pool::table::{pool_clear, pool_status, PoolTable};
 use crate::pool::window_source::WindowSource;
 use crate::pool::window_target::Target;
 use crate::pool::WindowStepFn;
-use dkrt_sdk::sample_tracks::{Handle, PATH};
+use dkrt_abi::provider::ConsumerId;
+use dkrt_sdk::sample_tracks::{Handle, PATH, READY};
+use dkrt_sdk::{E_BUSY, E_LOST};
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::boxed::Box;
 use std::cell::RefCell;
@@ -843,4 +845,130 @@ impl Store {
         self.s
             .peaks(&self.core, Entry::new(handle, index, token), answer)
     }
+}
+
+// ---- work in flight keeps the service ---------------------------------------------------------------------------------------------
+
+std::thread_local! {
+    /// What a late adapter holds of its one load: where it will write, and the request.
+    static LATE: core::cell::Cell<(*mut Handle, u32)> = const { core::cell::Cell::new((core::ptr::null_mut(), 0)) };
+}
+
+/// An adapter that only queues: the worker of a device writes `out` later.
+unsafe extern "C" fn late_load(
+    req: u32,
+    _: *const dkrt_sdk::sample_tracks::FileId,
+    _: *const u8,
+    out: *mut Handle,
+) -> i32 {
+    LATE.with(|l| l.set((out, req)));
+    1
+}
+unsafe extern "C" fn good(_: *const Handle) -> i32 {
+    0
+}
+unsafe extern "C" fn room() -> u32 {
+    1 << 20
+}
+
+/// The worker ends: it writes the handle it was given. The request it answers.
+fn finish_late() -> u32 {
+    let (out, req) = LATE.with(|l| l.get());
+    // SAFETY: the owner stays while the load is outstanding, which the test asserts before this
+    unsafe {
+        *out = Handle {
+            id: 1,
+            token: 1,
+            base_l: 0x1000,
+            base_r: 0,
+            frames: 100,
+            rate: 48000,
+            channels: 1,
+        }
+    };
+    req
+}
+
+fn can_stop(s: &Sut, core: &FakeCore) -> Result<(), i32> {
+    Provider::<FakeCore>::can_stop(s, core)
+}
+
+#[test]
+fn the_service_stays_while_the_adapter_may_still_write_and_is_usable_after() {
+    let mut core = FakeCore::new();
+    core.device = dkrt_abi::profiles::DT2.id;
+    let file = native(100, 1);
+    core.host
+        .storage
+        .add_file(dkrt_sdk::files::SAMPLES, b"SND/A", &file, 0, [0; 32]);
+    let t = table();
+    PoolTable::reset(t, &core, true);
+    let mut s = Box::new(samples(t));
+    s.pool = Pool::new(Some(crate::pool::PoolFns {
+        load: late_load,
+        check: good,
+        free_frames: room,
+        ..crate::pool::refusing()
+    }));
+    let load = |s: &mut Sut, core: &FakeCore, module: usize| {
+        LATE.with(|l| l.set((core::ptr::null_mut(), 0)));
+        assert!(s.tracks.reserve(core, t, module, 1, 0x1000, 0x2000));
+        // SAFETY: NUL-terminated
+        unsafe { crate::pool::table::pool_set(t, core, 1, 0, c"SND/A".as_ptr().cast()) };
+        for _ in 0..10 {
+            Ticker::<FakeCore>::tick(s, core, tick_phase::EARLY);
+        }
+        assert!(!LATE.with(|l| l.get()).0.is_null(), "the load is queued");
+    };
+    assert_eq!(can_stop(&s, &core), Ok(()));
+    load(&mut s, &core, 4);
+    assert_eq!(can_stop(&s, &core), Err(E_BUSY));
+    // a module may go all the same: its detach is what cancels the load
+    assert_eq!(Provider::<FakeCore>::can_detach(&*s, &core), Ok(()));
+    // the module goes: the load is only told to cancel
+    DspPart::<FakeCore>::release(&mut *s, &core, 4);
+    assert_eq!(can_stop(&s, &core), Err(E_BUSY));
+    // a reset of the stock pool drops the entry, not the adapter's pointer to it
+    s.pool_lost(&core);
+    assert_eq!(can_stop(&s, &core), Err(E_BUSY));
+    let req = finish_late();
+    s.pool_done(req, E_LOST);
+    Ticker::<FakeCore>::tick(&mut *s, &core, tick_phase::EARLY);
+    assert_eq!(can_stop(&s, &core), Ok(()), "it may leave now");
+    // or it stays in use: the next module loads and is served
+    load(&mut s, &core, 5);
+    let req = finish_late();
+    s.pool_done(req, 0);
+    // its DSP image is in, so the table writes go out
+    DspPart::<FakeCore>::loaded(&mut *s, &core, 5);
+    for _ in 0..50 {
+        Ticker::<FakeCore>::tick(&mut *s, &core, tick_phase::EARLY);
+        // SAFETY: the fake's link over its own memory
+        unsafe { core.link.borrow_mut().pump() };
+    }
+    assert_eq!(pool_status(t, &core, 1, 0), READY);
+    assert_eq!(can_stop(&s, &core), Ok(()));
+}
+
+#[test]
+fn a_store_load_keeps_the_service_until_its_lease_and_entries_are_given_back() {
+    let mut r = rig(224, 0);
+    add_file("A", 1000, 1);
+    know_no_owner();
+    let handle = r.open(5);
+    r.set(handle, 0, "A");
+    r.run(3);
+    assert_eq!(leases(), 1, "the load holds its file");
+    let Rig {
+        core, table, pool, ..
+    } = r;
+    let mut s = Box::new(samples(table));
+    s.backing = Backing::Store(pool);
+    assert_eq!(can_stop(&s, &core), Err(E_BUSY));
+    Provider::<FakeCore>::detach(&mut *s, &core, ConsumerId::new(5));
+    for _ in 0..5 {
+        Ticker::<FakeCore>::tick(&mut *s, &core, tick_phase::EARLY);
+    }
+    assert_eq!(leases(), 0);
+    assert_eq!(can_stop(&s, &core), Ok(()));
 }
