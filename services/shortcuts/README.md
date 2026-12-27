@@ -39,7 +39,7 @@ src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
-dks/              the service file: `lib.rs` (the `service!` call: part `Tick`, no record kind; the exports are `gen_exports.rs`), `glue/` (the `dk_shortcuts_*` exports: the owner and the pointers, nothing else), `key_routine.rs` (the key routine's address)
+dks/              the service file: `lib.rs` (the `service!` call: part `Tick`, no record kind; the exports are `gen_exports.rs`), `exports/` (the `dk_shortcuts_*` exports: the owner and the pointers, nothing else), `key_routine.rs` (the key routine's address)
 tests/            host tests over `FakeCore`, which lists the modules of `tests/support`: `state.rs` (key presses and what is fired), `derived_table.rs` (rebuilds, clashes, reload), `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope),
                   `capture.rs`, `module_calls.rs`, `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `subscription.rs`; device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)

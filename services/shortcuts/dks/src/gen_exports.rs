@@ -3,33 +3,33 @@
 //! The exports of the `shortcuts` service file: the builder calls that are thin wrappers over `dkrt_svc_shortcuts::build` and the list `service!` declares
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
 use dkrt_sdk::api;
-const _: api::DkShortcutsListFn = crate::glue::dk_shortcuts_list;
-const _: api::DkShortcutsRevisionFn = crate::glue::dk_shortcuts_revision;
-const _: api::DkShortcutsCaptureFn = crate::glue::dk_shortcuts_capture;
-const _: api::DkShortcutsCaptureResultFn = crate::glue::dk_shortcuts_capture_result;
-const _: api::DkShortcutsCaptureCancelFn = crate::glue::dk_shortcuts_capture_cancel;
+const _: api::DkShortcutsListFn = crate::exports::dk_shortcuts_list;
+const _: api::DkShortcutsRevisionFn = crate::exports::dk_shortcuts_revision;
+const _: api::DkShortcutsCaptureFn = crate::exports::dk_shortcuts_capture;
+const _: api::DkShortcutsCaptureResultFn = crate::exports::dk_shortcuts_capture_result;
+const _: api::DkShortcutsCaptureCancelFn = crate::exports::dk_shortcuts_capture_cancel;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
 pub fn exports() -> [(u32, *const u8); 5] {
     [
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_list"),
-            crate::glue::dk_shortcuts_list as *const u8,
+            crate::exports::dk_shortcuts_list as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_revision"),
-            crate::glue::dk_shortcuts_revision as *const u8,
+            crate::exports::dk_shortcuts_revision as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_capture"),
-            crate::glue::dk_shortcuts_capture as *const u8,
+            crate::exports::dk_shortcuts_capture as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_capture_result"),
-            crate::glue::dk_shortcuts_capture_result as *const u8,
+            crate::exports::dk_shortcuts_capture_result as *const u8,
         ),
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_capture_cancel"),
-            crate::glue::dk_shortcuts_capture_cancel as *const u8,
+            crate::exports::dk_shortcuts_capture_cancel as *const u8,
         ),
     ]
 }
