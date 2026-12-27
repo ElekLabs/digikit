@@ -866,7 +866,18 @@ the `service` and answer it with an error.
 
 ### 5.8b The module page
 
-A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open. Read with `useQuery` of `@digi/module-ui`:
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open.
+
+`definePage({ id, api: 1, icon, Page })`: `icon` is optional and is the module's drawing in the Workbench sidebar. It is the path data (the `d` attribute) of one drawing on a
+16x16 grid, stroked at width 1.4 with round ends and joins and no fill, like the icons in `apps/desktop/ui/src/icons.tsx`. Keep it between about 1.5 and 14.5 so that it has the
+size of the icons beside it, and check that it reads at 16 pixels. Without `icon`, or with a value that is not a string of 1 to 1024 characters, the sidebar draws the cube that
+stands for a module. For example, a frame with a line:
+
+```tsx
+export default definePage({ id: 'you/name', api: 1, icon: 'M2.5 3H13.5V13H2.5ZM2.5 6H13.5', Page: Panel });
+```
+
+Read with `useQuery` of `@digi/module-ui`:
 
 ```tsx
 const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first
