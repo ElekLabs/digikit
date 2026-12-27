@@ -2,8 +2,6 @@
 //! The rules of the values themselves are unit tests beside the code (`src/project_part/row_values/tests.rs`); here the glue runs: the registration, the events, the kits' arrays and the notices.
 mod declared_effect;
 mod fixture;
-use core::cell::{Cell, RefCell};
-use core::ptr::{addr_of_mut, write_volatile};
 use declared_effect::{all_entries, effect_module};
 use dkrt_abi::mem::FwMem;
 use dkrt_sdk::E_NOT_FOUND;
