@@ -20,15 +20,19 @@ three tracks sound as expected. The audio is not played (--no-audio).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.machinery
 import importlib.util
 import math
 import os
 import pathlib
 import random
+import shutil
 import struct
 import sys
+import tempfile
 import time
+from collections.abc import Callable, Mapping
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 from tools.control.digi_client import Emu  # noqa: E402
@@ -90,6 +94,53 @@ def make_samples(directory: pathlib.Path) -> None:
             os.replace(tmp, path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+def publish(final: pathlib.Path, build: Callable[[pathlib.Path], None]) -> pathlib.Path:
+    """FINAL, made by BUILD if it does not exist: BUILD writes the file or folder at the path it gets, in a private
+    directory beside FINAL, and one rename puts it in place. A build that fails leaves nothing at FINAL. A use
+    refreshes the mtime of FINAL: `tools.devtools.clean_runs` removes entries by the age of their last use."""
+    try:
+        os.utime(final)
+        return final
+    except FileNotFoundError:
+        pass
+    final.parent.mkdir(parents=True, exist_ok=True)
+    work = pathlib.Path(tempfile.mkdtemp(prefix=f".{final.name}.", dir=final.parent))
+    try:
+        built = work / final.name
+        build(built)
+        try:
+            os.rename(built, final)
+        except OSError:
+            if not final.exists():  # not another builder that was first
+                raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return final
+
+
+class CardFolders:
+    """The card folders below ROOT, which all lanes share. A folder is named after what is in it and never changes:
+    equal content is one folder, and different content never shares one."""
+
+    def __init__(self, root: pathlib.Path) -> None:
+        self._root = root
+
+    def of(self, files: Mapping[str, bytes]) -> pathlib.Path:
+        """The folder that holds exactly FILES (`/` paths relative to it)."""
+        digest = hashlib.sha256()
+        for name, data in sorted(files.items()):
+            digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+
+        def build(folder: pathlib.Path) -> None:
+            folder.mkdir()
+            for name, data in files.items():
+                to = folder / name
+                to.parent.mkdir(parents=True, exist_ok=True)
+                to.write_bytes(data)
+
+        return publish(self._root / digest.hexdigest()[:16], build)
 
 
 def read_left(path: pathlib.Path) -> list[float]:

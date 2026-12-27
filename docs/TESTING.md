@@ -688,7 +688,7 @@ under `modules/` and `tests/conformance/`.
 - `card-content/` holds the folders that patchkit cells and `dkprobe` mount (`cell_card_folder`): the sounds of the device, if
   it has a sample card, and the system package of this checkout. The name of a folder is a hash of its contents. A folder is
   built beside its place, moved there with one rename, and never changed. So two lanes with equal content use one folder, and
-  two lanes with different software never use the same one. The owner is `tools/control/card_folder.py`.
+  two lanes with different software never use the same one. The owner is `CardFolders` in `tools/emulator/card_check.py`.
 
 `clean_runs --runs-days N` removes an entry of `card-content/` that no run has used for N days ([lanes](LANES.md)).
 

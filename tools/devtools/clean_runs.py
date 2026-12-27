@@ -219,7 +219,7 @@ def patchkit_output(
 ) -> list[Path]:
     """Undated tool output of the patchkit run store that is older than `days` and not in use: the kept
     `run-devreload-*` directories, the files of `cells/` and the card folders and images of `card-content/` (their
-    mtime is their last use, `tools.control.card_folder`). `samples/` and `.cache` are never listed."""
+    mtime is their last use, `tools.emulator.card_check.publish`). `samples/` and `.cache` are never listed."""
     now = time.time() if now is None else now
     limit = days * 86400
     found: list[Path] = []

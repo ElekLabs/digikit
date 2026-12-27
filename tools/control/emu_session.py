@@ -26,7 +26,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
-from tools.control.card_folder import CardFolders, publish  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.devtools import pid_dirs, size_cap, wb_pgo  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
@@ -405,7 +404,7 @@ def cell_card_folder(device: str, root: Path = OUT) -> Path:
         card_check.make_samples(root / "samples")
         files = card_check.sample_files()
     files[f"digikit/{SYSTEM_PACKAGE_STORE_PATH}"] = system_package()
-    return CardFolders(root / "card-content").of(files)
+    return card_check.CardFolders(root / "card-content").of(files)
 
 
 PLUSDRIVE = ROOT / "dist" / "plusdrive" / "plusdrive"
@@ -435,7 +434,9 @@ def build_package_card(folder: Path, device: str) -> str:
         if why:
             raise HarnessError(f"{folder}: image not kept, {why}")
 
-    return str(publish(folder.with_name(f"{folder.name}-{device}.img"), build))
+    return str(
+        card_check.publish(folder.with_name(f"{folder.name}-{device}.img"), build)
+    )
 
 
 def package_mismatch(want: bytes, stored: bytes) -> str | None:

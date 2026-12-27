@@ -1,11 +1,11 @@
-"""The content-named card folders that cells mount (tools.control.card_folder)."""
+"""The content-named card folders that cells mount (tools.emulator.card_check)."""
 
 import threading
 
 import pytest
 
 from tools.control import emu_session
-from tools.control.card_folder import CardFolders, publish
+from tools.emulator.card_check import CardFolders, publish
 
 FILES = {"a.wav": b"sound", "digikit/digikit/system.dksp": b"package one"}
 
