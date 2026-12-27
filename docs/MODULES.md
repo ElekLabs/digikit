@@ -25,8 +25,8 @@ Kinds:
 
 | Kind | Has |
 | --- | --- |
-| machine | `[[machine]]` entries, builder calls for its pages and parameters, a SHARC part |
-| effect | `[[fx]]` entries, builder calls for its page, routes and mix, a SHARC part |
+| machine | `[[machine]]` entries, tables for its pages and parameters, a SHARC part |
+| effect | `[[fx]]` entries, tables for its knobs, routes and mix, a SHARC part |
 | tool | behaviour only: `init`, `fini`, `tick`, `menu`. A head-only header table, no SHARC part |
 
 The runtime does not read a kind field. A module is a machine or an effect because it lists `[[machine]]` or `[[fx]]` entries. `module.toml` still has a `type` line, which patchkit parses; the loader ignores it.
@@ -40,7 +40,7 @@ A service is planned, not built (see section 4). It will be a module with a role
 ```text
 modules/machine/fadedlimes/analog/
   module.toml          identity, [[machine]] list, [uses.<device>] counts
-  src/module.c         the entry point and the builder calls
+  src/module.c         the entry point and the declaration tables
   src/dsp/analog.s     SHARC code
   tests/               device tests
   gallery/             site gallery material
@@ -120,54 +120,30 @@ Reason: the menu and the Transfer tab can say "does not fit" without running cod
 
 Until the registry exists, the stub and the `init` check above are the only mechanism. A refusal for a missing optional provider happens during `init`, so the undo path of section 7 applies.
 
-## 5. Builder calls and the commit
+## 5. The declaration and the commit
 
-A module declares its content by calls in `init`. A child is added by its parent:
+A module declares its content in constant tables of `src/module.c` (`<dk/platform/declaration.h>`): machines, effects, parameters and pages. No code of the module runs for it. The design is in [the parameter table](design/parameter-table.md).
 
-```text
-dk_machine_add / dk_fx_add
-  dk_machine_add_page / dk_fx_add_page
-    dk_machine_page_add_param / dk_fx_page_add_param
-```
+The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine and four parameters. The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
 
-Setters refine them: `dk_machine_param_set_range`, `dk_machine_param_set_row`, `dk_machine_param_set_latched`, `dk_machine_param_on_click`, `dk_machine_page_set_canvas`, `dk_machine_page_bind`, `dk_machine_page_bind_local`, `dk_fx_set_routes`, `dk_fx_set_mix`. The signatures are in `sdk/decl`.
+### The services read the tables; the commit decides
 
-The Analog machine (`modules/machine/fadedlimes/analog/src/module.c`) is the shortest example: one machine, one page, four parameters.
-
-```c
-dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_ANALOG, "Analog", "ANA");
-dk_page *p = dk_machine_add_page(m, "Analog", "ANALOG");
-dk_machine_page_add_param(p, "Detune", "DET", 40);
-```
-
-The SHOT machine (`modules/machine/digikit/shot`) uses most of the surface: a knob page, a canvas page over the stock overlay, a wide canvas page, a click handler and a sample pool.
-
-### The calls collect; the commit decides
-
-During `init` the calls only record. The machine calls (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, ...) are exports of `machines.dks` and the effect calls (`dk_fx_add`, ...) exports of `fx.dks`: each service keeps its own collection in its state, bounded by the device's pools (machine rows, page rows, parameter rows, effect slots) and not by a count of records: a module may fill every pool, and a call past a pool is refused (`E_DECL_FULL`) at the commit. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
-
-A call never fails on its own. On overflow, a bad argument, a call outside `init` or a handle that is not ours, it returns a placeholder handle. The first error is kept. The setters ignore a placeholder. The error is reported when `init` returns.
+The system package reads the tables and checks them once, when the module loads, and gives `machines.dks` and `fx.dks` the entries. Each service collects them in the scratch the loader lends, sized from the module's header. `dk_record_add` and the service declarations record into one `Collect` block in the arena, bounded by the size `collect_bytes` (1618, checked at compile time against the ColdFire layout).
 
 When `init` returns `DK_OK`, the runtime commits in one step:
 
 1. Check the collection: device limits, the `[uses]` counts, the keys table, a duplicate effect id among loaded modules, free rows.
-2. Lower the collection to registry records and check the records with the same rules as before builders existed.
+2. Lower the collection to registry records and check the records.
 3. Fill each voice row's parameter ranges and latch mask, and each effect row's routes and defaults.
 4. Apply the records to the firmware rows.
 
 If any step fails, nothing is written, the DSP reservation is undone and the module is refused with a reason (section 7). The record block stays in the arena while the module is loaded. The `MODULE_COMMIT` event carries its address and size. That size is `core.arena` (section 6).
 
-Why calls and a commit, and not static records:
-
-- Calls read well and compose. A loop or a helper can add a page.
-- Collecting first makes the update one transaction. A half-declared module never reaches the firmware tables.
-- The registry has one code path for records, and the commit feeds it.
-
-Rejected: static `const` records or macros (no runtime change needed, but hard to compose); a builder that the packer runs in a ColdFire CPU core (it adds the CPU core to the packer and the browser build); builder calls plus a hand-written copy of the content as metadata (the same content in two places).
+A module built with an SDK that still had the builder calls of `init` needs an earlier 0.x minor of `machines` or `fx`, so it is refused with `E_CONTRACT` (MODULES: `OTHER RUNTIME`).
 
 ## 6. What is static, and why
 
-Static means: needed before any module code runs. Everything else is a builder call.
+Static means: needed before any module code runs. Everything else is in the tables of `src/module.c`.
 
 | What | Where | Why it is static |
 | --- | --- | --- |
@@ -203,7 +179,7 @@ The packer finds the SHARC entry points by name, with the toolchain's leading un
 
 ### `[uses]` is written, not authored
 
-`module:check` runs the module in the emulator and writes `[uses.<device>]` from what `init` declared: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"` and `"core.arena"` (the record bytes; the pool names of docs/plans/extensibility.md section 11, quoted in the file). An effect module with a page also gets `"fx.param_rows"` (one row for each knob of its pages and one for each MIX) and `"fx.send_rows"` (one for each effect that may run on a send bus), counted by the fx service from the module's builder calls and logged as `MODULE_FX_ROWS`; the header claims them, so a shortage of FX rows refuses the module before it loads. After its conformance run it adds the DSP cost: `"machines.voice_cost"` (a machine: the worst steady block of one voice) or `"fx.cost"` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
+`module:check` runs the module in the emulator and writes `[uses.<device>]` from what the module takes: `"machines.types"`, `"machines.param_rows"`, `"machines.page_rows"` and `"core.arena"` (the record bytes; the pool names of docs/plans/extensibility.md section 11, quoted in the file). An effect module with a page also gets `"fx.param_rows"` (one row for each knob of its pages and one for each MIX) and `"fx.send_rows"` (one for each effect that may run on a send bus), counted by the fx service from the module's tables and logged as `MODULE_FX_ROWS`; the header claims them, so a shortage of FX rows refuses the module before it loads. After its conformance run it adds the DSP cost: `"machines.voice_cost"` (a machine: the worst steady block of one voice) or `"fx.cost"` (an effect: its worst process call), in instructions per block. Nobody declares a cost by hand; the DSP descriptor has no cycle words. It is like a lock file. Nobody edits it. The tables are per device because the rows differ (the Digitone II has page rows, the Digitakt II has none). Analog needs 444 record bytes on DT2 and 540 on DN2.
 
 The packer copies the counts into the header table. The device menu check (`dkrt_scan`, `dkrt_fit`) and `dkheader::needs_of` read only counts and sizes. So "does it fit" needs no module code. `"core.arena"` goes into the `ARENA` need, rounded to 16 plus the block header.
 
@@ -243,7 +219,7 @@ A module that emits records of a generic kind (a kind a service owns that has no
     v
  arena: allocate, copy, relocate, flush caches                            E_NOMEM
     v
- init(ctx)      builder calls append to the Collect block; no firmware row is written
+ init(ctx)      the module's own start; no firmware row is written
     |  non-zero result: E_INIT, or E_IMPORT when an absent provider answered DK_E_MISSING
     v
  commit         check ([uses], keys, free rows)  E_DECL_ID, E_DECL_USES, E_DECL_FULL, E_PARAM_FULL ...
@@ -306,13 +282,13 @@ The module's own semantic version (header word 0x34) covers its saved data. Proj
 
 Services (`.dks` files on the card: `machines`, `fx`, `samples`, `lfo`) sit between modules and adapters. A module reaches a service through its `sdk/decl` imports; the runtime loads the services that the selected modules need.
 
-Who owns what: the SDK has no device code. Adapters and device profiles carry the device and firmware facts. Modules are device-neutral. The builder calls take device facts (knob positions, stock rows, level) from the profile that the runtime reads at commit, so a module does not name a device.
+Who owns what: the SDK has no device code. Adapters and device profiles carry the device and firmware facts. Modules are device-neutral. The services take device facts (knob positions, stock rows, level) from the profile that the runtime reads at commit, so a module does not name a device.
 
 ## 10. Design choices
 
 | Choice | Reason | Rejected |
 | --- | --- | --- |
-| Builder calls in `init`, committed as one transaction | readable, composable, no half-declared module in the tables | static records; a packer-side builder; duplicate metadata |
+| Tables of the module, committed as one transaction | readable without running the module, no half-declared module in the tables | builder calls in `init`; a packer-side builder; duplicate metadata |
 | Ids are indexes; keys computed by the packer | no hash in source; aliases get their own keys | hand-written key constants |
 | `[uses]` written by `module:check` | cannot drift from the code; fit needs no module code | author-declared needs |
 | Needs derived from the file, never declared | a hand-built `.dkm` has no field to lie in | free-text resource claims |
