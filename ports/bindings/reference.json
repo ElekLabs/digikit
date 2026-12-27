@@ -4217,7 +4217,7 @@
       "devices": [
         "st"
       ],
-      "doc": "The undo of a sound paste on a MIDI track: the rule of paste_sound, for the sound the undo buffer holds.",
+      "doc": "The undo of a MIDI preset paste: the rule of paste_sound, for the sound the undo buffer holds.",
       "file": "devices/fw/machine.toml",
       "kind": "hook",
       "mark": "D",
@@ -5521,7 +5521,7 @@
       "devices": [
         "st"
       ],
-      "doc": "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a sound paste on a MIDI track: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
+      "doc": "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a MIDI preset paste on a track, which puts back the whole sound that FUN_40045866 kept: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
       "file": "devices/fw/machine.toml",
       "kind": "site",
       "mark": "D",

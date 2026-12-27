@@ -1052,7 +1052,7 @@ devices = ["st"]
 rule = { kind = "cf_func", hash = "1d44e963472885e1d278040b33dbc318", offset = 0xb6, len = 6 }
 mark = "D"
 users = ["core/rows"]
-doc = "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a sound paste on a MIDI track: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check."
+doc = "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a MIDI preset paste on a track, which puts back the whole sound that FUN_40045866 kept: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check."
 
 [[hook]]
 name = "cf.machine.hook.paste_sound_undo"
@@ -1065,4 +1065,4 @@ devices = ["st"]
 mark = "D"
 context = "task"   # [O] as paste_sound
 users = ["core/rows"]
-doc = "The undo of a sound paste on a MIDI track: the rule of paste_sound, for the sound the undo buffer holds."
+doc = "The undo of a MIDI preset paste: the rule of paste_sound, for the sound the undo buffer holds."

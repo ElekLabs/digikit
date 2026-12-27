@@ -26,10 +26,10 @@ Static reading of the image (Ghidra dumps of st-1.42: every `memcpy` of 0x123 by
 | --- | --- | --- | --- |
 | Sound paste onto a synth or analog track | `FUN_4002572e` | permit; refused: type and machine words kept | no, **[D]** measured above |
 | Sound paste onto a MIDI track | `FUN_400459fe`, copy at 0x40045b30 | none | was yes; checked by `cf.machine.hook.paste_sound`, **[D]** emulator |
-| Undo of a sound paste on a MIDI track | `FUN_400455ba`, copy at 0x40045670 | none | was yes; checked by `cf.machine.hook.paste_sound_undo`; **[O]** not reached on the panel |
+| Undo of a MIDI preset paste | `FUN_400455ba`, copy at 0x40045670: puts back the whole sound that `FUN_40045866` kept, with no check that it is the same track | none | was yes; checked by `cf.machine.hook.paste_sound_undo`; **[O]** not reached on the panel |
 | Undo of a sound paste or clear on a synth or analog track, sound load from the library | `FUN_40025976` | permit | no, **[D]** |
 | Clear sound (keys, remote command 0x42/4, `FUN_40064424`) | `FUN_40025a7e` | writes the default sound of the type that track already has | no, **[D]** |
-| MIDI preset paste and its undo | `FUN_40045866`, `FUN_40045510` | type set to 35 (MIDI); copies the 0x94 byte preset, no sound | no, **[D]** |
+| MIDI preset paste, and the undo of a sound paste on a MIDI track | `FUN_40045866`, `FUN_40045510` | type set to 35 (MIDI); copies the 0x94 byte preset, no sound | no, **[D]** |
 | Machine page paste | `FUN_4001ca90` | the setter `FUN_40025594`, permit | no, **[D]** |
 | Sound browser, pool or +Drive sound to a track (keys, remote command 0x43) | `KitActive` vfunc 5 and 30, `FUN_4000ebe0` | permit | no, **[D]** |
 | Sound lock | `FUN_4008b8fa` | permit; nothing stored | no, **[D]** |
