@@ -138,6 +138,12 @@ vertical_menu = 0x40241ce8
 message = 0x40241270
 multi_choice = 0x4024138c
 
+# The data pointers of the two COW strings of a ConfirmWindow (its first and second line): offsets in the object, read from the constructor cf.window.fn.confirm_ctor (0x400f6156
+# constructs the title argument's string at this + 0x50 and the text argument's at this + 0x54, as the Digitakt II's does) **[D]**.
+[ui.confirm]
+title_off = 0x50
+text_off = 0x54
+
 [ui.machine_list]
 vptr = 0x401c7760
 type_off = 0x1cc

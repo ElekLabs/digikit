@@ -4,7 +4,7 @@
 //!
 //! The refusals are the packer's, read again on the loaded bytes (a file packed by an older patchkit, or damaged since): a table without its count or not whole in the image, a count
 //! over the limit, a stride under the least, a string or callback outside the image, a kind that is not a trigger, a reserved field that is set, an action id given twice or a trigger
-//! with no `on`, a binding of a target that is no action of the module, a source of an unknown kind, and a table of an older SDK (`dk_module_key_bindings`, whose keys nothing reads any more).
+//! with no `on`, a binding of a target that is no action of the module, a source of an unknown kind, keys that are none of the SDK, and a table of an older SDK (`dk_module_key_bindings`, whose keys nothing reads any more).
 
 use super::{Action, ModuleBindings};
 use crate::package::bindings::module_tables::{ModuleMemory, TableAt, TableReason};

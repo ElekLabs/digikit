@@ -20,6 +20,8 @@ mod samples;
 mod sdhc_large;
 #[path = "../sequencer/api.rs"]
 mod sequencer;
+#[path = "../shortcuts/api.rs"]
+mod shortcuts;
 #[path = "../ui/api.rs"]
 mod ui;
 #[path = "../usb_bulk/api.rs"]
@@ -34,6 +36,7 @@ pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
 pub use sequencer::*;
+pub use shortcuts::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
@@ -41,7 +44,7 @@ pub use usb_bulk::*;
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 256] = [
+pub const IMPORT_NAMES: [&str; 266] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -298,10 +301,20 @@ pub const IMPORT_NAMES: [&str; 256] = [
     "dk_param_info",
     "dk_param_get",
     "dk_param_set",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_shortcuts_list",
+    "dk_shortcuts_revision",
+    "dk_shortcuts_capture",
+    "dk_shortcuts_capture_result",
+    "dk_shortcuts_capture_cancel",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 152] = [
+pub const BUILTIN_NAMES: [&str; 157] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -454,10 +467,15 @@ pub const BUILTIN_NAMES: [&str; 152] = [
     "dk_param_info",
     "dk_param_get",
     "dk_param_set",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 56] = [
+pub const PROVIDED: [(&str, &str); 61] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -514,4 +532,9 @@ pub const PROVIDED: [(&str, &str); 56] = [
     ("project", "dk_project_part_bytes"),
     ("project", "dk_project_part_splice"),
     ("project", "dk_project_part_reserve"),
+    ("shortcuts", "dk_shortcuts_list"),
+    ("shortcuts", "dk_shortcuts_revision"),
+    ("shortcuts", "dk_shortcuts_capture"),
+    ("shortcuts", "dk_shortcuts_capture_result"),
+    ("shortcuts", "dk_shortcuts_capture_cancel"),
 ];
