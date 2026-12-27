@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
 import { repoRoot } from '@digi/test-support';
+import { stepWithProgress } from '@digi/test-support/device';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { peak } from '@digi/signal';
@@ -13,12 +14,11 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { daemonBinary, DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
-import { dspWords } from '@digi/regression/runtime/dsp-state.ts';
+import { dspWords, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { highlightReplaceSlotOne } from '@digi/regression/runtime/flows/stock-sampler.ts';
 import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot } from '@digi/regression/runtime/fx-shot.ts';
-import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { drainInputs } from '@digi/regression/runtime/input-drain.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
@@ -26,16 +26,24 @@ import { alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
 import { withWaitApi } from '@digi/regression/wait-api.ts';
 
-// The digikit image with no content module on its card plays and draws as the untouched firmware does. Both sides are the same card and
-// the same key script: a stock sound of the default project on track 1 (the firmware image alone cannot load a test machine), then the stock FX
-// pages. The PCM is compared sample for sample from the onset on; the onset itself moves with the ColdFire's timing and is only recorded.
-// Nothing below the device can show this: it is a statement about the two firmware images.
+// The image a user flashes (patch set `device`) with no content module on its card plays and draws as the untouched firmware does. Both sides
+// are the same card and the same key script: the stock FX pages, a stock sound of the default project on track 1 (the firmware image alone
+// cannot load a test machine) compared sample for sample from the onset on, and the onsets of notes at a list of moments. The onset of the
+// untouched firmware itself moves by whole DSP blocks with the moment, so one note says nothing about lateness: the medians over the moments
+// are equal, and no note comes later than the latest one of the untouched firmware in this run by more than one block. Nothing below the
+// device can show this: it is a statement about the two firmware images.
 
 // The DSP's record of project sample slot 1 (DT2 1.17, finding 81): the sample's length in bytes is its third word.
 const SLOT_ONE = 0x257810 + 0x14;
-const TONE_FRAMES = 96_000;
+const TONE_FRAMES = 12_000;
+// The moments of the onset notes: DSP frames a prime apart (longer than the note and its release) and a part of a block in instructions, so
+// that they fall on many phases of what runs periodically. A block of 32 samples is 88 000 instructions of the emulator's clock.
+const BLOCK = 32;
+const BLOCK_INSNS = 88_000;
+const NOTES = 20;
+const momentOf = (first: number, k: number) => ({ frame: first + k * 1613, offset: (k * 13_007) % BLOCK_INSNS });
 
-/** A 2 s 330 Hz mono 16-bit tone. */
+/** A quarter second 330 Hz mono 16-bit tone. */
 function toneWav(): Uint8Array {
   const wav = Buffer.alloc(44 + TONE_FRAMES * 2);
   wav.write('RIFF');
@@ -84,9 +92,36 @@ async function loadTone(runtime: TestRuntime): Promise<void> {
   for (let i = 0; i < 4; i++) await ui.tap('NO');
 }
 
-/** The stock FX pages of track 1 (FX1, DEL, REV, CHO) and one note of its stock sound. */
+/**
+ * The onset of TRIG 1 pressed at DSP frame `frame` and `offset` instructions on: the sample frames from the press to the first sample above
+ * 1e-6 of a capture that starts with the press.
+ */
+async function onsetAt(runtime: TestRuntime, artifacts: string, moment: { frame: number; offset: number }): Promise<number> {
+  const { session } = runtime;
+  const file = path.join(artifacts, 'onset.wav');
+  await rpc(session, 'run.mode', { mode: 'paused' });
+  await runToFrame(session, moment.frame);
+  await stepWithProgress(session.client, BLOCK_INSNS / 2 + moment.offset);
+  await rpc(session, 'pcm.tap', { action: 'capture', path: file });
+  await session.client.inputButton(session.key('TRIG 1'), true);
+  await runToFrame(session, moment.frame + 200);
+  await rpc(session, 'pcm.tap', { action: 'capture_stop' });
+  await session.client.inputButton(session.key('TRIG 1'), false);
+  const first = readPcm(file).findIndex((sample) => Math.abs(sample) > 1e-6);
+  expect(first, `the note at frame ${moment.frame} starts after its press, from silence`).toBeGreaterThan(0);
+  return Math.floor(first / 2);
+}
+
+const median = (values: readonly number[]) => {
+  const sorted = values.toSorted((x, y) => x - y);
+  return (sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!) / 2;
+};
+
+/** The stock FX pages of track 1 (FX1, DEL, REV, CHO), one note of its stock sound and the onsets of the notes at the moments. */
 async function stockSound(device: 'dt2' | 'dn2' | 'st', runtime: TestRuntime, artifacts: string, tag: string) {
-  if (deviceProfile(device).capabilities.card === 'path-fs') await loadTone(runtime);
+  // a device that plays samples from files; the first moment comes after the longer setup of its sample
+  const samples = deviceProfile(device).capabilities.card === 'path-fs';
+  if (samples) await loadTone(runtime);
   await runtime.ui.tap('FX', { until: { ms: 400, why: REDRAW } });
   const fx1 = await shot(runtime.session, artifacts, `${tag}-fx1`);
   await runtime.ui.tap('NO', { until: { ms: 300, why: REDRAW } });
@@ -95,17 +130,19 @@ async function stockSound(device: 'dt2' | 'dn2' | 'st', runtime: TestRuntime, ar
   const file = path.join(artifacts, `${tag}.wav`);
   const { trigger } = await pausedTrigger(runtime.session);
   await captureNote(runtime.session, { file, trigger, tag: `${tag} stock sound` });
-  return { pages, file };
+  const onsets: number[] = [];
+  for (let k = 0; k < NOTES; k++) onsets.push(await onsetAt(runtime, artifacts, momentOf(samples ? 32_001 : 12_001, k)));
+  return { pages, file, onsets };
 }
 
 for (const device of DEVICES) {
   describe(`${device.toUpperCase()} ${FIRMWARE[device]} digikit with no content module`, () => {
     const rig = runtimeRig(device, 'stock parity', {
-      image: { kind: 'listed', roots: rootsOf('rt-dynfx'), symbols: ['DKRT_MEM'] },
+      image: { kind: 'listed', patchSet: 'device', symbols: ['DKRT_MEM'] },
       dsp: 'sharc', // compares PCM
       cards: {
         presets: { empty: { selection: [] } },
-        inventory: { modules: [], kind: 'stock-parity', pinImage: true },
+        inventory: { modules: [], kind: 'stock-parity' },
         initialPreset: 'empty',
       },
       evidence: {
@@ -128,7 +165,7 @@ for (const device of DEVICES) {
     });
     const reusable = rig.reusable();
 
-    test('draws the stock FX pages and plays a stock sound as the untouched firmware does', async () => {
+    test('draws the stock FX pages and plays a stock sound, sample for sample and no later, as the untouched firmware does', async () => {
       const ours = reusable.fixture.runtime;
       const { artifacts } = reusable.parts();
       await drainInputs(ours.session);
@@ -154,9 +191,20 @@ for (const device of DEVICES) {
         expect(our.pages, 'FX1, DEL, REV and CHO pixels').toEqual(stock.pages);
         const [a, b] = [readPcm(stock.file), readPcm(our.file)];
         const { differ, shift } = alignedCompare(a, b);
-        record(artifacts, 'stock-parity', { samples: [a.length, b.length], peak: [peak(a), peak(b)], differ, shift });
+        record(artifacts, 'stock-parity', {
+          samples: [a.length, b.length],
+          peak: [peak(a), peak(b)],
+          differ,
+          shift,
+          onsets: { untouched: stock.onsets, digikit: our.onsets },
+        });
         expect(peak(a), 'the stock sound is audible').toBeGreaterThan(0.01);
         expect(differ, 'samples that differ from the onsets on').toBe(0);
+        expect(Math.abs(shift! % 2), 'an odd onset shift swaps left and right').toBe(0);
+        expect(median(our.onsets), 'the median onset').toBe(median(stock.onsets));
+        expect(Math.max(...our.onsets), 'no note later than the latest untouched one by more than a block').toBeLessThanOrEqual(
+          Math.max(...stock.onsets) + BLOCK,
+        );
       } finally {
         dk.cancelPending();
         await emulator.close();

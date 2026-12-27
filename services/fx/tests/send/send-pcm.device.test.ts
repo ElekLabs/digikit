@@ -16,7 +16,8 @@ import { awaitFreeSlots, chordCase } from './send-bus-chord.ts';
 import { trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), PCM, on the card with the send effect and the sine track: knob turns and notes on one
-// boot; the chord of a device with voice slots on two more (send-bus-chord.ts).
+// boot; the chord of a device with voice slots on two more (send-bus-chord.ts). The `dry` capture is not a card without the effect: the effect
+// is loaded and runs, with every send amount at zero.
 // What the host and the rig prove and is not repeated here: the gain is the amount squared, an amount of zero leaves the return bit for bit, the
 // slot sum and free slots on the send route (runtime/platform/fx/tests/fx-send.rig.test.ts, fx-send-slots.rig.test.ts); which effects get a
 // send cell, the send limit and the capacity refusal (services/fx/tests/builder.rs, row_wants.rs, refusals.rs). The knob words, pages and

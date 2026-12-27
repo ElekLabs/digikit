@@ -115,7 +115,12 @@ export async function chordCase({ boot, row, rows, slotBus, trigger, artifacts }
     skipStep: true,
     noPress: true,
   });
-  expect((await row()).slice(19, 23), 'the amounts held over the capture').toEqual(all);
+  const after = await row();
+  expect(after.slice(19, 23), 'the amounts held over the capture').toEqual(all);
+  // the silence is not that of a dead effect
+  expect(after[12], 'the send effect ran').toBe(1);
+  expect(after[14], 'the send effect is still on').toBe(0);
+  expect(after[17], 'the send effect has no fault').toBe(0);
   const idle = pcmStats(file);
   record(artifacts, 'idle-pcm', idle);
   expect(idle.samples).toBeGreaterThan(1000);

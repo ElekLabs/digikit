@@ -22,13 +22,11 @@ export const sendKey = `fx/send/${FX}`;
 // The cards of a suite: the machine modules the test names come first (`modules/m0.dkm` on), then the effect modules. A card without a machine selects only effects.
 const cardsOf = (machines: readonly string[]) => {
   const files = (count: number) => Array.from({ length: machines.length + count }, (_, i) => `modules/m${i}.dkm`);
-  const master = { selection: files(1) };
+  const effect = { selection: files(1) };
   return {
     inventory: [...machines, FX, `${FX}-2`, `${FX}-3`],
     presets: {
-      machines: { selection: files(0) },
-      master,
-      send: { ...master, settings: [[routeKey(FX), '01']] as [string, string][] },
+      send: { ...effect, settings: [[routeKey(FX), '01']] as [string, string][] },
       // two send effects: the second one takes the second send cell of the table
       send2: {
         selection: files(2),
