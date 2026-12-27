@@ -86,9 +86,7 @@ macro_rules! __dk_case_tests {
             what_is_set_is_read_back
             the_range_limits_a_set
             a_refused_set_writes_nothing
-            after_unload_the_parameter_is_gone
-            after_a_reload_the_same_id_works
-            a_barred_track_is_refused
+            after_unload_the_row_is_gone
         }
     };
     // the cases of `service_cases::cases` for the recipe `$r`

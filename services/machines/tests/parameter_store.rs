@@ -1,8 +1,8 @@
 //! What the parameter store of the machines does of its own: a parameter is read and written only on a track that has its machine. The rules every store keeps are the shared
 //! suite's (`contract.rs`).
 mod fixture;
-use dkrt_abi::binding::TargetId;
-use dkrt_abi::parameter::Track;
+use dkrt_abi::declared::unit_kind;
+use dkrt_abi::parameter::{ParameterPlace, ParameterRange, Track};
 use dkrt_abi::profiles::DT2;
 use dkrt_abi::provider::ParameterStore;
 use dkrt_sdk::{E_NOT_FOUND, OK};
@@ -41,19 +41,21 @@ fn a_parameter_is_there_only_on_the_track_of_its_machine() {
     l.core.track_types.borrow_mut().insert(0, types[0].into());
     l.core.track_types.borrow_mut().insert(1, types[1].into());
     l.driver.with_instance(|machines| {
-        for (name, own) in [("Drive", 0), ("Tone", 1)] {
-            let id = TargetId::new(dkheader::name_hash("fake"), dkheader::name_hash(name));
-            let row = machines.find(&l.core, id).expect("declared");
-            assert!(
-                machines.row_code(&l.core, row, Track(own)).is_ok(),
-                "{name}"
-            );
+        for own in [0u16, 1] {
+            let at = ParameterPlace {
+                owner: 1,
+                unit_kind: unit_kind::MACHINE as u8,
+                unit: own,
+                in_unit: 0,
+                in_kind: own,
+            };
+            let row =
+                |track| machines.row_code(&l.core, &at, track, &mut ParameterRange::default());
+            assert!(row(None).is_ok(), "machine {own}");
+            assert_eq!(row(Some(Track(u32::from(own)))), row(None), "machine {own}");
             for other in [1 - own, 2] {
-                assert_eq!(
-                    machines.row_code(&l.core, row, Track(other)),
-                    Err(E_NOT_FOUND),
-                    "{name} on track {other}"
-                );
+                let got = row(Some(Track(u32::from(other))));
+                assert_eq!(got, Err(E_NOT_FOUND), "machine {own} on track {other}");
             }
         }
     });

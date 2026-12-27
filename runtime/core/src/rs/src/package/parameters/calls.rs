@@ -8,7 +8,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::{ParameterInfo, Track, TrackLimits};
 use dkrt_abi::provider::Status;
 use dkrt_abi::ui_task::UiTask;
-use dkrt_parameters::{Moment, Parameters, Stores};
+use dkrt_parameters::{Device, Moment, Parameters, Stores};
 use dkrt_sdk::{E_CONTRACT, OK};
 
 /// The one parameter store of the device: the UI task's (a call from another task is refused before it changes anything).
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn dk_param_find(
         out,
         PARAMETERS
             .get()
-            .find(&stores(), &moment(), text(module), text(id)),
+            .find(&REAL_CORE, &moment(), text(module), text(id)),
     )
 }
 
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn dk_param_next(p: *mut TargetId) -> i32 {
     if p.is_null() {
         return E_CONTRACT;
     }
-    answer(p, PARAMETERS.get().next(&stores(), &moment(), *p))
+    answer(p, PARAMETERS.get().next(&REAL_CORE, &moment(), *p))
 }
 
 /// # Safety
@@ -90,7 +90,12 @@ pub unsafe extern "C" fn dk_param_info(p: TargetId, out: *mut ParameterInfo) -> 
     let Some(out) = out.as_mut() else {
         return E_CONTRACT;
     };
-    code(PARAMETERS.get().info(&stores(), &moment(), p, out))
+    code(PARAMETERS.get().info(
+        &Device::new(&REAL_CORE, &stores(), &Firmware),
+        &moment(),
+        p,
+        out,
+    ))
 }
 
 /// # Safety
@@ -99,18 +104,23 @@ pub unsafe extern "C" fn dk_param_get(p: TargetId, track: u32, value: *mut i32) 
     if value.is_null() {
         return E_CONTRACT;
     }
-    let got = PARAMETERS
-        .get()
-        .get(&stores(), &Firmware, &moment(), p, Track(track));
+    let got = PARAMETERS.get().get(
+        &Device::new(&REAL_CORE, &stores(), &Firmware),
+        &moment(),
+        p,
+        Track(track),
+    );
     answer(value, got)
 }
 
 pub extern "C" fn dk_param_set(p: TargetId, track: u32, value: i32) -> i32 {
-    code(
-        PARAMETERS
-            .get()
-            .set(&stores(), &Firmware, &moment(), p, Track(track), value),
-    )
+    code(PARAMETERS.get().set(
+        &Device::new(&REAL_CORE, &stores(), &Firmware),
+        &moment(),
+        p,
+        Track(track),
+        value,
+    ))
 }
 
 #[cfg(test)]

@@ -1,15 +1,18 @@
 //! The cases of a service that owns parameters (docs/design/parameter-access.md): they apply to a service whose row has the parameter store part, and run the real
-//! `Parameters` of the system package over the service, with a firmware that keeps the values and limits them to the ranges the fixture declared.
+//! `Parameters` of the system package over the service and the declarations of the core, with a firmware that keeps the values and limits them to the ranges the fixture
+//! declared. What the cases see of the service is its one method, `ParameterStore::row_code`.
 use crate::service_declared::Declared;
 use crate::service_run::ServiceRun;
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::parameter::{ParameterInfo, RowCode, Track, TrackLimits, SCOPE_KIT, SCOPE_TRACK};
+use dkrt_abi::parameter::{
+    ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track, TrackLimits,
+};
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::ServiceTable;
-use dkrt_parameters::{Moment, ParameterFirmware, Parameters, Stores};
-use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE, OK};
+use dkrt_parameters::{locate, Device, Moment, ParameterFirmware, Parameters, Stores};
+use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, OK};
 use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::{Provided, Recipe};
 use std::collections::BTreeMap;
@@ -89,8 +92,12 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
     fn get(&self, id: TargetId, track: u32) -> Result<i32, i32> {
         let moment = self.moment(true, false);
         self.l.core.within(|| {
-            self.parameters
-                .get(&self.stores, &self.firmware, &moment, id, Track(track))
+            self.parameters.get(
+                &Device::new(&self.l.core, &self.stores, &self.firmware),
+                &moment,
+                id,
+                Track(track),
+            )
         })
     }
 
@@ -103,8 +110,7 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
     ) -> Result<(), i32> {
         self.l.core.within(|| {
             self.parameters.set(
-                &self.stores,
-                &self.firmware,
+                &Device::new(&self.l.core, &self.stores, &self.firmware),
                 moment,
                 id,
                 Track(track),
@@ -125,18 +131,36 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
             .expect("a track for the parameter")
     }
 
+    /// Where the declarations say `id` stands.
+    fn place(&self, id: TargetId) -> ParameterPlace {
+        let mut info = ParameterInfo::EMPTY;
+        self.l
+            .core
+            .within(|| locate(&self.l.core, id, &mut info))
+            .unwrap_or_else(|e| panic!("{}: {id:?} is not declared: {e}", self.run.f.name))
+    }
+
+    /// The service's answer for the row at `at` on `track`.
+    fn row_code(&self, at: &ParameterPlace, track: u32) -> Result<RowCode, Status> {
+        let mut range = ParameterRange::default();
+        self.l
+            .core
+            .within(|| self.stores.row_code(at, Some(Track(track)), &mut range))
+    }
+
+    /// The track the service is asked about for `p`.
+    fn row_track(&self, p: &Declared) -> u32 {
+        match self.limits().fx_track {
+            Some(fx) if p.kit => fx,
+            _ => self.a_track(p),
+        }
+    }
+
     /// Give the firmware the declared range of each parameter, under the code the service names for it.
     fn declare_ranges(&self) {
         for p in &self.run.parameters {
-            let track = match self.limits().fx_track {
-                Some(fx) if p.kit => fx,
-                _ => self.a_track(p),
-            };
-            let code = self.l.core.within(|| {
-                let (store, row) = self.stores.owner_of(p.id)?;
-                store.row_code(row, Track(track))
-            });
-            let code = code.unwrap_or_else(|e| {
+            let track = self.row_track(p);
+            let code = self.row_code(&self.place(p.id), track).unwrap_or_else(|e| {
                 panic!(
                     "{}: {:?} has no number on track {track}: {e}",
                     self.run.f.name, p.id
@@ -157,7 +181,7 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
         while let Ok(id) = self
             .l
             .core
-            .within(|| self.parameters.next(&self.stores, &moment, at))
+            .within(|| self.parameters.next(&self.l.core, &moment, at))
         {
             assert!(
                 all.len() < 1000,
@@ -189,9 +213,20 @@ pub fn a_knob_is_set_by_name<R: Recipe>(
     let (parameters, firmware) = (Parameters::new(), Firmware::default());
     let moment = Moment::new(true, TrackLimits::of(device), || false);
     let got = l.core.within(|| {
-        let p = parameters.find(&stores, &moment, module.as_bytes(), id.as_bytes())?;
-        parameters.set(&stores, &firmware, &moment, p, Track(0), value)?;
-        parameters.get(&stores, &firmware, &moment, p, Track(0))
+        let p = parameters.find(&l.core, &moment, module.as_bytes(), id.as_bytes())?;
+        parameters.set(
+            &Device::new(&l.core, &stores, &firmware),
+            &moment,
+            p,
+            Track(0),
+            value,
+        )?;
+        parameters.get(
+            &Device::new(&l.core, &stores, &firmware),
+            &moment,
+            p,
+            Track(0),
+        )
     });
     assert_eq!(got, Ok(value), "{module}:{id}");
 }
@@ -261,17 +296,24 @@ pub fn the_range_limits_a_set<R: Recipe>(run: &ServiceRun) {
         for p in &run.parameters {
             let mut info = ParameterInfo::EMPTY;
             s.l.core
-                .within(|| s.parameters.info(&s.stores, &moment, p.id, &mut info))
+                .within(|| {
+                    s.parameters.info(
+                        &Device::new(&s.l.core, &s.stores, &s.firmware),
+                        &moment,
+                        p.id,
+                        &mut info,
+                    )
+                })
                 .unwrap_or_else(|e| panic!("{}: {:?} has no info: {e}", run.f.name, p.id));
             assert_eq!(
-                (info.min, info.max),
+                (info.range.min, info.range.max),
                 (p.min, p.max),
                 "{}: {:?} states another range than declared",
                 run.f.name,
                 p.id
             );
             assert!(
-                info.min <= info.def && info.def <= info.max,
+                info.range.min <= info.range.def && info.range.def <= info.range.max,
                 "{}: {:?} has a default outside its range",
                 run.f.name,
                 p.id
@@ -321,40 +363,23 @@ pub fn a_refused_set_writes_nothing<R: Recipe>(run: &ServiceRun) {
     });
 }
 
-/// After its module is gone a parameter is found no more: not by its id, and not in the list.
-pub fn after_unload_the_parameter_is_gone<R: Recipe>(run: &ServiceRun) {
+/// The service keeps no row of a module that left: asked for it, it has none. After the module is loaded again the row is there.
+pub fn after_unload_the_row_is_gone<R: Recipe>(run: &ServiceRun) {
     with_parameters::<R>(run, |s| {
+        let places: Vec<(ParameterPlace, u32)> = run
+            .parameters
+            .iter()
+            .map(|p| (s.place(p.id), s.row_track(p)))
+            .collect();
         s.l.unload(0);
-        let listed = s.listed();
-        for p in &run.parameters {
+        for (at, track) in &places {
             assert_eq!(
-                s.get(p.id, s.a_track(p)),
+                s.row_code(at, *track),
                 Err(E_NOT_FOUND),
-                "{}: {:?} is still there",
-                run.f.name,
-                p.id
-            );
-            assert_eq!(
-                s.set(p.id, s.a_track(p), 1),
-                Err(E_NOT_FOUND),
-                "{}",
+                "{}: {at:?} is still held",
                 run.f.name
             );
-            assert!(
-                !listed.contains(&p.id),
-                "{}: {:?} is still listed",
-                run.f.name,
-                p.id
-            );
         }
-    });
-}
-
-/// An id is the same after the module is loaded again, so it can be saved.
-pub fn after_a_reload_the_same_id_works<R: Recipe>(run: &ServiceRun) {
-    with_parameters::<R>(run, |s| {
-        let before = s.listed();
-        s.l.unload(0);
         assert_eq!(
             s.l.load(0, &run.f.a),
             OK,
@@ -362,54 +387,11 @@ pub fn after_a_reload_the_same_id_works<R: Recipe>(run: &ServiceRun) {
             run.f.name
         );
         (run.tracks)(&s.l.core);
-        assert_eq!(
-            s.listed(),
-            before,
-            "{}: the ids changed over a reload",
-            run.f.name
-        );
         s.declare_ranges();
         for (n, p) in run.parameters.iter().enumerate() {
             let track = s.a_track(p);
             assert_eq!(s.set(p.id, track, a_value(p, n)), Ok(()), "{}", run.f.name);
             assert_eq!(s.get(p.id, track), Ok(a_value(p, n)), "{}", run.f.name);
-        }
-    });
-}
-
-/// No track that the device bars for a parameter of its declared scope reaches the firmware.
-pub fn a_barred_track_is_refused<R: Recipe>(run: &ServiceRun) {
-    with_parameters::<R>(run, |s| {
-        let limits = s.limits();
-        for p in &run.parameters {
-            let scope = if p.kit { SCOPE_KIT } else { SCOPE_TRACK };
-            let open = |t: u32| match scope {
-                SCOPE_KIT => limits
-                    .fx_track
-                    .is_some_and(|fx| t < limits.sound_tracks || t == fx),
-                _ => t < limits.sound_tracks,
-            };
-            for track in (0..=32).chain([u32::MAX]).filter(|&t| !open(t)) {
-                let calls = s.firmware.calls.get();
-                assert_eq!(
-                    s.get(p.id, track),
-                    Err(E_RANGE),
-                    "{}: track {track}",
-                    run.f.name
-                );
-                assert_eq!(
-                    s.set(p.id, track, 1),
-                    Err(E_RANGE),
-                    "{}: track {track}",
-                    run.f.name
-                );
-                assert_eq!(
-                    s.firmware.calls.get(),
-                    calls,
-                    "{}: track {track}",
-                    run.f.name
-                );
-            }
         }
     });
 }

@@ -1,12 +1,38 @@
 use super::*;
+use crate::declarations::fake::{Module, Tables, EFFECT, MACHINE};
+use crate::device::Device;
 use crate::stored_value::fake::{Call, FakeFirmware};
-use crate::stores::fixture::{stores, EFFECT, KNOBS, OTHER_MACHINE};
-use dkrt_abi::parameter::TrackLimits;
+use crate::stores::fixture::{stores, Made, OTHER_MACHINE, ROW_DEF};
+use dkrt_abi::parameter::{ParameterRange, TrackLimits};
 use dkrt_abi::profiles;
-use dkrt_sdk::{E_CONTEXT, E_HELD, E_RANGE};
+use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, E_RANGE};
 
 const KNOB: TargetId = TargetId::new(1, 2);
 const EFFECT_KNOB: TargetId = TargetId::new(9, 9);
+
+/// Two machine knobs of module 1 and an effect knob of module 9.
+const TABLES: Tables = Tables(&[
+    Module {
+        owner: 1,
+        id: 1,
+        entries: &[(MACHINE, 0, 2), (MACHINE, 0, 3)],
+    },
+    Module {
+        owner: 9,
+        id: 9,
+        entries: &[(EFFECT, 0, 9)],
+    },
+]);
+const KNOBS: Made = Made {
+    owner: 1,
+    unit_kind: MACHINE,
+    first: 100,
+};
+const EFFECTS: Made = Made {
+    owner: 9,
+    unit_kind: EFFECT,
+    first: 200,
+};
 
 fn moment(device: u32, ui_task: bool, held: bool) -> Moment<impl Fn() -> bool> {
     Moment::new(ui_task, TrackLimits::of(device), move || held)
@@ -27,11 +53,17 @@ impl Screen for Drawn {
 
 #[test]
 fn a_refused_set_makes_no_firmware_call_at_all_on_any_device() {
-    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS, EFFECT]));
+    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS, EFFECTS]));
     for p in profiles::ALL {
         let firmware = FakeFirmware::default();
         let set = |moment: &Moment<_>, id, track| {
-            parameters.set(&stores, &firmware, moment, id, Track(track), 1)
+            parameters.set(
+                &Device::new(&TABLES, &stores, &firmware),
+                moment,
+                id,
+                Track(track),
+                1,
+            )
         };
         let ok = moment(p.id, true, false);
         for track in p.tracks..p.tracks + 8 {
@@ -53,14 +85,25 @@ fn a_refused_set_makes_no_firmware_call_at_all_on_any_device() {
 
 #[test]
 fn the_syntakts_analog_and_fx_tracks_are_never_read_or_written() {
-    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS, EFFECT]));
+    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS, EFFECTS]));
     let firmware = FakeFirmware::default();
     let st = moment(profiles::ST.id, true, false);
     for track in 8..=12 {
         for id in [KNOB, EFFECT_KNOB] {
-            let got = parameters.get(&stores, &firmware, &st, id, Track(track));
+            let got = parameters.get(
+                &Device::new(&TABLES, &stores, &firmware),
+                &st,
+                id,
+                Track(track),
+            );
             assert_eq!(got, Err(E_RANGE));
-            let set = parameters.set(&stores, &firmware, &st, id, Track(track), 1);
+            let set = parameters.set(
+                &Device::new(&TABLES, &stores, &firmware),
+                &st,
+                id,
+                Track(track),
+                1,
+            );
             assert_eq!(set, Err(E_RANGE));
         }
     }
@@ -71,8 +114,23 @@ fn the_syntakts_analog_and_fx_tracks_are_never_read_or_written() {
 fn what_is_set_is_read_back_on_its_track_and_the_page_is_drawn_once() {
     let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
     let firmware = FakeFirmware::default();
-    let set = |track, value| parameters.set(&stores, &firmware, &here(), KNOB, Track(track), value);
-    let get = |track| parameters.get(&stores, &firmware, &here(), KNOB, Track(track));
+    let set = |track, value| {
+        parameters.set(
+            &Device::new(&TABLES, &stores, &firmware),
+            &here(),
+            KNOB,
+            Track(track),
+            value,
+        )
+    };
+    let get = |track| {
+        parameters.get(
+            &Device::new(&TABLES, &stores, &firmware),
+            &here(),
+            KNOB,
+            Track(track),
+        )
+    };
     assert_eq!(set(2, 0x100), Ok(()));
     assert_eq!(set(3, 0x200), Ok(()));
     assert_eq!((get(2), get(3)), (Ok(0x100), Ok(0x200)));
@@ -84,9 +142,15 @@ fn what_is_set_is_read_back_on_its_track_and_the_page_is_drawn_once() {
 
 #[test]
 fn a_kit_value_goes_to_the_fx_track_whatever_track_the_caller_names() {
-    let (parameters, stores) = (Parameters::new(), stores(&[EFFECT]));
+    let (parameters, stores) = (Parameters::new(), stores(&[EFFECTS]));
     let firmware = FakeFirmware::default();
-    let set = parameters.set(&stores, &firmware, &here(), EFFECT_KNOB, Track(3), 0x100);
+    let set = parameters.set(
+        &Device::new(&TABLES, &stores, &firmware),
+        &here(),
+        EFFECT_KNOB,
+        Track(3),
+        0x100,
+    );
     assert_eq!(set, Ok(()));
     assert_eq!(
         firmware.calls(),
@@ -101,36 +165,72 @@ fn a_kit_value_goes_to_the_fx_track_whatever_track_the_caller_names() {
 fn a_read_is_allowed_while_a_mode_key_is_held() {
     let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
     let held = moment(profiles::DT2.id, true, true);
-    let got = parameters.get(&stores, &FakeFirmware::default(), &held, KNOB, Track(0));
+    let got = parameters.get(
+        &Device::new(&TABLES, &stores, &FakeFirmware::default()),
+        &held,
+        KNOB,
+        Track(0),
+    );
     assert_eq!(got, Ok(0));
 }
 
 #[test]
 fn a_parameter_is_found_by_the_ids_of_its_module_and_itself() {
-    let hashes: &'static [(u32, u32, u32, u8)] = Box::leak(Box::new([(
+    let tables = Tables(Box::leak(Box::new([Module {
+        owner: 1,
+        id: dkheader::name_hash("made/module"),
+        entries: Box::leak(Box::new([(MACHINE, 0, dkheader::name_hash("decay"))])),
+    }])));
+    let parameters = Parameters::new();
+    let find = |id: &[u8]| parameters.find(&tables, &here(), b"made/module", id);
+    let decay = TargetId::new(
         dkheader::name_hash("made/module"),
         dkheader::name_hash("decay"),
-        1,
-        dkrt_abi::parameter::SCOPE_TRACK,
-    )]));
-    let (parameters, stores) = (Parameters::new(), stores(&[hashes]));
-    let find = |id: &[u8]| parameters.find(&stores, &here(), b"made/module", id);
-    assert_eq!(find(b"decay"), Ok(TargetId::new(hashes[0].0, hashes[0].1)));
+    );
+    assert_eq!(find(b"decay"), Ok(decay));
     assert_eq!(find(b"attack"), Err(E_NOT_FOUND));
 }
 
 #[test]
-fn next_lists_every_parameter_of_every_service_once() {
-    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS, EFFECT]));
+fn next_lists_every_declared_parameter_once() {
+    let parameters = Parameters::new();
     let mut listed = vec![];
     let mut at = START;
-    while let Ok(id) = parameters.next(&stores, &here(), at) {
+    while let Ok(id) = parameters.next(&TABLES, &here(), at) {
         listed.push(id);
         at = id;
     }
     assert_eq!(listed, [KNOB, TargetId::new(1, 3), EFFECT_KNOB]);
-    let gone = parameters.next(&stores, &here(), TargetId::new(7, 7));
+    let gone = parameters.next(&TABLES, &here(), TargetId::new(7, 7));
     assert_eq!(gone, Err(E_NOT_FOUND));
+}
+
+#[test]
+fn info_is_the_declaration_with_what_the_row_holds() {
+    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
+    let mut info = ParameterInfo::EMPTY;
+    let told = parameters.info(
+        &Device::new(&TABLES, &stores, &FakeFirmware::default()),
+        &here(),
+        KNOB,
+        &mut info,
+    );
+    assert_eq!(told, Ok(()));
+    let row = ParameterRange {
+        min: 0,
+        max: 0x7f00,
+        def: ROW_DEF,
+    };
+    assert_eq!(info.range, row);
+    // declared, and held by no running service: nothing is told of it
+    let untaken = parameters.info(
+        &Device::new(&TABLES, &stores, &FakeFirmware::default()),
+        &here(),
+        EFFECT_KNOB,
+        &mut info,
+    );
+    assert_eq!(untaken, Err(E_NOT_FOUND));
+    assert_eq!(info.range, row);
 }
 
 #[test]
@@ -138,13 +238,23 @@ fn every_call_is_refused_off_the_ui_task() {
     let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
     let off = moment(profiles::DT2.id, false, false);
     let firmware = FakeFirmware::default();
-    assert_eq!(parameters.find(&stores, &off, b"a", b"b"), Err(E_CONTEXT));
-    assert_eq!(parameters.next(&stores, &off, START), Err(E_CONTEXT));
+    assert_eq!(parameters.find(&TABLES, &off, b"a", b"b"), Err(E_CONTEXT));
+    assert_eq!(parameters.next(&TABLES, &off, START), Err(E_CONTEXT));
     let mut info = ParameterInfo::EMPTY;
-    let told = parameters.info(&stores, &off, KNOB, &mut info);
+    let told = parameters.info(
+        &Device::new(&TABLES, &stores, &FakeFirmware::default()),
+        &off,
+        KNOB,
+        &mut info,
+    );
     assert_eq!(told, Err(E_CONTEXT));
     assert_eq!(info, ParameterInfo::EMPTY);
-    let got = parameters.get(&stores, &firmware, &off, KNOB, Track(0));
+    let got = parameters.get(
+        &Device::new(&TABLES, &stores, &firmware),
+        &off,
+        KNOB,
+        Track(0),
+    );
     assert_eq!(got, Err(E_CONTEXT));
     assert_eq!(firmware.calls(), []);
 }
