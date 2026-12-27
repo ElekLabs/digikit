@@ -50,7 +50,7 @@ pub(crate) unsafe fn save<C: CoreApi>(core: &C, id: &ModuleId, route: Route) -> 
     let kn = id.key(b"route/", &mut key);
     let put = |scope| core.settings_put(scope, &Owner::FX, &key[..kn], &[route.wire()]);
     let project = put(Scope::Project);
-    if project.status() == i32::from(E_SET_NO_PROJECT) {
+    if project.status() == E_SET_NO_PROJECT {
         put(Scope::Device).is_ok()
     } else {
         project.is_ok()
