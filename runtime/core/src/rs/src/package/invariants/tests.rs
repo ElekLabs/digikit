@@ -98,3 +98,48 @@ fn the_core_runs_the_table_checks_of_the_services_and_logs_what_they_report() {
         assert_eq!(check(), 0);
     }
 }
+
+/// The arena's size has one owner, the resident core that claimed it (invariant 1 asks it): a used record at the top of the 2 MiB arena is inside, and the same record
+/// against a resident whose arena is 512 KiB is outside. A package that holds the size it was compiled with answers the same to both. On a host no record passes
+/// invariant 5 (the index holds host pointers), so 5 is the answer of a record that passed invariant 1.
+#[test]
+fn the_arena_bounds_are_the_ones_the_resident_says() {
+    use crate::fake_platform::test_arena::TestArena;
+    use core::mem::MaybeUninit;
+    use dkrt_abi::resident::{check as accept, Group, Resident, ResidentTable, RESIDENT_MINOR};
+    use std::boxed::Box;
+
+    extern "C" fn half_a_mebibyte() -> u32 {
+        512 * 1024 - 32
+    }
+
+    let _a = TestArena::lock();
+    unsafe {
+        *st() = core::mem::zeroed();
+        *dsp::ds() = core::mem::zeroed();
+        *dsp::col() = core::mem::zeroed();
+        crate::package::handlers::fx_fixture::reset_rows();
+        let latch = || *addr_of_mut!(DKRT_TABLE_BAD) = 0;
+        latch();
+        let row = crate::package::records::test_module(2);
+        row.base = arena::base() + arena::size() - 64;
+        row.size = 64;
+        row.used = 1;
+        assert_eq!(check(), 5);
+        latch();
+
+        let mut groups = MaybeUninit::<Resident>::uninit();
+        assert!(accept(&crate::resident::TABLE, RESIDENT_MINOR, groups.as_mut_ptr()).is_ok());
+        let mut fns = groups.assume_init().arena;
+        fns.size = half_a_mebibyte;
+        let mut smaller = core::ptr::read(&crate::resident::TABLE);
+        smaller.arena = Box::leak(Box::new(Group::new(fns)));
+        let smaller: &'static ResidentTable = Box::leak(Box::new(smaller));
+        assert!(crate::package::resident::install(smaller).is_ok());
+        let answer = check();
+        assert!(crate::package::resident::install(&crate::resident::TABLE).is_ok());
+        latch(); // a failed check latches the flag for every later test
+        crate::package::records::index().release(2);
+        assert_eq!(answer, 1);
+    }
+}

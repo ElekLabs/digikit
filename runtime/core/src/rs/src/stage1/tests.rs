@@ -4,10 +4,10 @@
 use super::load::BUSY_RETRIES;
 use super::*;
 use crate::fake_storage::FakeStorage;
+use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::sha256::Sha;
 use dkrt_abi::storage::{Storage, ROOT_STORE};
 use dkrt_sdk::syspkg::{Header, HEADER_BYTES};
-use dkrt_abi::dev_addr::DevAddr;
 use dkrt_sdk::*;
 use std::vec;
 use std::vec::Vec;
@@ -42,7 +42,11 @@ pub(crate) struct StorageSource<'a> {
 
 impl<'a> StorageSource<'a> {
     pub(crate) fn new(storage: &'a FakeStorage) -> Self {
-        StorageSource { storage, faults: Faults::default(), bytes: Vec::new() }
+        StorageSource {
+            storage,
+            faults: Faults::default(),
+            bytes: Vec::new(),
+        }
     }
 }
 
@@ -57,7 +61,8 @@ impl PackageSource for StorageSource<'_> {
         }
         let st = self.storage.stat(ROOT_STORE, PATH)?;
         self.bytes = vec![0; st.size as usize];
-        self.storage.read_all(ROOT_STORE, PATH, self.bytes.as_mut_ptr(), st.size)
+        self.storage
+            .read_all(ROOT_STORE, PATH, self.bytes.as_mut_ptr(), st.size)
     }
 
     unsafe fn read(&mut self, offset: u32, dst: &mut [u8]) -> Result<usize, i32> {
@@ -65,7 +70,11 @@ impl PackageSource for StorageSource<'_> {
             self.faults.read_busy -= 1;
             return Err(E_BUSY);
         }
-        if self.faults.read_error_from.is_some_and(|from| offset >= from) {
+        if self
+            .faults
+            .read_error_from
+            .is_some_and(|from| offset >= from)
+        {
             return Err(E_READ);
         }
         let at = (offset as usize).min(self.bytes.len());
@@ -128,7 +137,9 @@ pub(crate) fn digest(body: &[u8]) -> [u8; 32] {
 
 /// A package file: the header (built against `major.minor`) and the body.
 fn package(major: u16, minor: u16, body: &[u8]) -> Vec<u8> {
-    let mut f = Header::new(major, minor, body.len() as u32, digest(body)).encode().to_vec();
+    let mut f = Header::new(major, minor, body.len() as u32, digest(body))
+        .encode()
+        .to_vec();
     f.extend_from_slice(body);
     f
 }
@@ -149,7 +160,11 @@ pub(crate) fn run(storage: &FakeStorage, chunk: usize) -> (PackageStatus, Record
 }
 
 /// `run` over a card that does `faults`.
-fn run_with(storage: &FakeStorage, chunk: usize, faults: Faults) -> (PackageStatus, RecordingPlacer) {
+fn run_with(
+    storage: &FakeStorage,
+    chunk: usize,
+    faults: Faults,
+) -> (PackageStatus, RecordingPlacer) {
     let mut buf = vec![0u8; chunk];
     let mut source = StorageSource::new(storage);
     source.faults = faults;
@@ -161,7 +176,10 @@ fn run_with(storage: &FakeStorage, chunk: usize, faults: Faults) -> (PackageStat
 #[test]
 fn a_good_package_is_placed_whole_across_several_chunks() {
     let b = body(1300);
-    let (status, placer) = run(&card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &b)), 512);
+    let (status, placer) = run(
+        &card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &b)),
+        512,
+    );
     assert_eq!(status, PackageStatus::Ok);
     assert_eq!(placer.body, b);
     assert!(!placer.abandoned);
@@ -170,10 +188,25 @@ fn a_good_package_is_placed_whole_across_several_chunks() {
 #[test]
 fn chunk_edges_do_not_change_the_result() {
     // bodies that end on, just before and just after a chunk edge, and an empty body
-    for n in [0, 1, 512 - HEADER_BYTES - 1, 512 - HEADER_BYTES, 512 - HEADER_BYTES + 1, 1024 - HEADER_BYTES, 2000] {
+    for n in [
+        0,
+        1,
+        512 - HEADER_BYTES - 1,
+        512 - HEADER_BYTES,
+        512 - HEADER_BYTES + 1,
+        1024 - HEADER_BYTES,
+        2000,
+    ] {
         let b = body(n);
-        let (status, placer) = run(&card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &b)), 512);
-        assert_eq!((status, placer.body), (PackageStatus::Ok, b), "body of {n} bytes");
+        let (status, placer) = run(
+            &card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &b)),
+            512,
+        );
+        assert_eq!(
+            (status, placer.body),
+            (PackageStatus::Ok, b),
+            "body of {n} bytes"
+        );
     }
 }
 
@@ -183,12 +216,18 @@ fn a_changed_body_byte_is_damaged_and_abandoned() {
     f[HEADER_BYTES + 700] ^= 1;
     let (status, placer) = run(&card_with(&f), 512);
     assert_eq!(status, PackageStatus::Damaged);
-    assert!(placer.abandoned && !placer.finished, "a body that does not match its hash is never made runnable");
+    assert!(
+        placer.abandoned && !placer.finished,
+        "a body that does not match its hash is never made runnable"
+    );
 }
 
 #[test]
 fn another_major_is_incompatible_and_places_nothing() {
-    let (status, placer) = run(&card_with(&package(RESIDENT_TABLE_MAJOR + 1, 0, &body(100))), 512);
+    let (status, placer) = run(
+        &card_with(&package(RESIDENT_TABLE_MAJOR + 1, 0, &body(100))),
+        512,
+    );
     assert_eq!(status, PackageStatus::Incompatible);
     assert!(placer.body.is_empty() && !placer.abandoned);
 }
@@ -196,12 +235,34 @@ fn another_major_is_incompatible_and_places_nothing() {
 #[test]
 fn a_package_newer_than_the_core_is_refused_an_older_or_equal_one_runs() {
     let b = body(100);
-    let (newer, _) = run(&card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR + 1, &b)), 512);
+    let (newer, _) = run(
+        &card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR + 1, &b)),
+        512,
+    );
     assert_eq!(newer, PackageStatus::Incompatible);
     // the core's table only grows by appending: a package that wants fewer functions runs
     for minor in 0..=RESIDENT_TABLE_MINOR {
         let (status, placer) = run(&card_with(&package(RESIDENT_TABLE_MAJOR, minor, &b)), 512);
-        assert_eq!((status, placer.body), (PackageStatus::Ok, b.clone()), "minor {minor}");
+        assert_eq!(
+            (status, placer.body),
+            (PackageStatus::Ok, b.clone()),
+            "minor {minor}"
+        );
+    }
+}
+
+/// A released package (runtime 0.21.2 and older: resident table 4.x) holds the arena's size it was compiled with, 512 KiB, and this core claims 2 MiB: the core refuses it at
+/// the header, so the boot is core-only and the workbench installs the package of this runtime.
+#[test]
+fn a_released_package_of_the_512_kib_arena_is_incompatible() {
+    for minor in 0..=12 {
+        let (status, placer) = run(&card_with(&package(4, minor, &body(100))), 512);
+        assert_eq!(
+            status,
+            PackageStatus::Incompatible,
+            "resident table 4.{minor}"
+        );
+        assert!(placer.body.is_empty());
     }
 }
 
@@ -223,10 +284,19 @@ fn no_file_is_missing() {
 #[test]
 fn a_short_or_truncated_file_is_damaged() {
     let f = package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(1300));
-    for len in [0, HEADER_BYTES - 1, HEADER_BYTES, HEADER_BYTES + 600, f.len() - 1] {
+    for len in [
+        0,
+        HEADER_BYTES - 1,
+        HEADER_BYTES,
+        HEADER_BYTES + 600,
+        f.len() - 1,
+    ] {
         let (status, placer) = run(&card_with(&f[..len]), 512);
         assert_eq!(status, PackageStatus::Damaged, "{len} bytes");
-        assert!(placer.body.is_empty(), "a truncated file is refused before anything is placed ({len} bytes)");
+        assert!(
+            placer.body.is_empty(),
+            "a truncated file is refused before anything is placed ({len} bytes)"
+        );
     }
 }
 
@@ -239,70 +309,138 @@ fn a_file_with_bytes_after_the_body_is_damaged() {
 
 #[test]
 fn a_placer_that_cannot_hold_the_body_leaves_the_package_unusable() {
-    let storage = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(100)));
+    let storage = card_with(&package(
+        RESIDENT_TABLE_MAJOR,
+        RESIDENT_TABLE_MINOR,
+        &body(100),
+    ));
     let mut buf = vec![0u8; 512];
-    let placer = RecordingPlacer { full: true, ..Default::default() };
+    let placer = RecordingPlacer {
+        full: true,
+        ..Default::default()
+    };
     let mut s = Stage1::new(StorageSource::new(&storage), placer, &mut buf);
     assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Damaged);
 }
 
 #[test]
 fn a_package_that_cannot_be_made_runnable_is_damaged_and_abandoned() {
-    let storage = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(100)));
+    let storage = card_with(&package(
+        RESIDENT_TABLE_MAJOR,
+        RESIDENT_TABLE_MINOR,
+        &body(100),
+    ));
     let mut buf = vec![0u8; 512];
-    let placer = RecordingPlacer { unfinishable: true, ..Default::default() };
+    let placer = RecordingPlacer {
+        unfinishable: true,
+        ..Default::default()
+    };
     let mut s = Stage1::new(StorageSource::new(&storage), placer, &mut buf);
     assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Damaged);
     assert!(s.placer().abandoned && s.placed().is_none());
 }
 
 #[test]
-fn a_placed_package_gives_its_entry_and_the_minor_it_was_built_against_and_a_refused_one_gives_none() {
+fn a_placed_package_gives_its_entry_and_the_minor_it_was_built_against_and_a_refused_one_gives_none(
+) {
     let b = body(1300);
     let storage = card_with(&package(RESIDENT_TABLE_MAJOR, 0, &b));
     let mut buf = vec![0u8; 512];
-    let mut s = Stage1::new(StorageSource::new(&storage), RecordingPlacer::default(), &mut buf);
+    let mut s = Stage1::new(
+        StorageSource::new(&storage),
+        RecordingPlacer::default(),
+        &mut buf,
+    );
     assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Ok);
     assert_eq!(s.placed(), Some((DevAddr::new(ENTRY), 0)));
     // the placer saw the start of the body before the rest of it, and `finish` came after the hash matched
     assert_eq!(s.placer().head, b[..512 - HEADER_BYTES]);
     assert!(s.placer().finished);
     let storage = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR + 1, &b));
-    let mut s = Stage1::new(StorageSource::new(&storage), RecordingPlacer::default(), &mut buf);
+    let mut s = Stage1::new(
+        StorageSource::new(&storage),
+        RecordingPlacer::default(),
+        &mut buf,
+    );
     assert_eq!(unsafe { s.load(&mut ()) }, PackageStatus::Incompatible);
     assert!(s.placed().is_none() && !s.placer().finished);
 }
 
 #[test]
 fn a_busy_store_is_asked_again_a_bounded_number_of_times() {
-    let card = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(1300)));
-    let ok = Faults { open_busy: BUSY_RETRIES, read_busy: BUSY_RETRIES, ..Default::default() };
+    let card = card_with(&package(
+        RESIDENT_TABLE_MAJOR,
+        RESIDENT_TABLE_MINOR,
+        &body(1300),
+    ));
+    let ok = Faults {
+        open_busy: BUSY_RETRIES,
+        read_busy: BUSY_RETRIES,
+        ..Default::default()
+    };
     assert_eq!(run_with(&card, 512, ok).0, PackageStatus::Ok);
-    let stuck_open = Faults { open_busy: BUSY_RETRIES + 1, ..Default::default() };
-    assert_eq!(run_with(&card, 512, stuck_open).0, PackageStatus::Unreadable);
-    let stuck_read = Faults { read_busy: BUSY_RETRIES + 1, ..Default::default() };
-    assert_eq!(run_with(&card, 512, stuck_read).0, PackageStatus::Unreadable);
+    let stuck_open = Faults {
+        open_busy: BUSY_RETRIES + 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        run_with(&card, 512, stuck_open).0,
+        PackageStatus::Unreadable
+    );
+    let stuck_read = Faults {
+        read_busy: BUSY_RETRIES + 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        run_with(&card, 512, stuck_read).0,
+        PackageStatus::Unreadable
+    );
 }
 
 #[test]
 fn only_a_missing_file_is_missing_other_open_errors_are_unreadable() {
-    let card = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(100)));
+    let card = card_with(&package(
+        RESIDENT_TABLE_MAJOR,
+        RESIDENT_TABLE_MINOR,
+        &body(100),
+    ));
     for e in [E_READ, E_BAD_STORE] {
-        let faults = Faults { open_error: Some(e), ..Default::default() };
-        assert_eq!(run_with(&card, 512, faults).0, PackageStatus::Unreadable, "error {e}");
+        let faults = Faults {
+            open_error: Some(e),
+            ..Default::default()
+        };
+        assert_eq!(
+            run_with(&card, 512, faults).0,
+            PackageStatus::Unreadable,
+            "error {e}"
+        );
     }
-    let gone = Faults { open_error: Some(E_NOT_FOUND), ..Default::default() };
+    let gone = Faults {
+        open_error: Some(E_NOT_FOUND),
+        ..Default::default()
+    };
     assert_eq!(run_with(&card, 512, gone).0, PackageStatus::Missing);
 }
 
 #[test]
 fn a_read_error_is_unreadable_at_the_header_and_in_the_middle_of_the_body() {
-    let card = card_with(&package(RESIDENT_TABLE_MAJOR, RESIDENT_TABLE_MINOR, &body(2000)));
+    let card = card_with(&package(
+        RESIDENT_TABLE_MAJOR,
+        RESIDENT_TABLE_MINOR,
+        &body(2000),
+    ));
     for from in [0, 1024] {
-        let faults = Faults { read_error_from: Some(from), ..Default::default() };
+        let faults = Faults {
+            read_error_from: Some(from),
+            ..Default::default()
+        };
         let (status, placer) = run_with(&card, 512, faults);
         assert_eq!(status, PackageStatus::Unreadable, "from {from}");
-        assert_eq!(placer.abandoned, from > 0, "a body that was begun is abandoned (from {from})");
+        assert_eq!(
+            placer.abandoned,
+            from > 0,
+            "a body that was begun is abandoned (from {from})"
+        );
     }
 }
 
