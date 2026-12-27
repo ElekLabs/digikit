@@ -2,7 +2,7 @@
 //! through `DK_SVC_OWNER.with` and answer "no flow" without one, the machine page's hooks pass without one, and the file's `init` step refuses an
 //! image without the machines table and leaves the cell empty. The imports of the file (`dkc_*`) are stubs here, and the stub image has no tables.
 mod owner;
-use core::ptr::{null, null_mut};
+use core::ptr::null;
 use core::sync::atomic::Ordering::SeqCst;
 use dkrt_abi::profiles::{DN2, DT2, ST};
 use dkrt_sdk::E_NO_REGISTRY;
