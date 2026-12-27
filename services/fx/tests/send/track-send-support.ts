@@ -9,7 +9,7 @@ import { withRouteFxSession } from '@digi/regression/runtime/fx-route-live.ts';
 import { inspectFxBoot, withPausedFxProtocol } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { patchkitTools } from '@digi/regression/runtime/patchkit-tools.ts';
-import { DEVICES, FIRMWARE, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
+import { FIRMWARE, selectDevices, skipEmptyHalf } from '@digi/regression/runtime/devices.ts';
 import { symbolsOf } from '@digi/regression/runtime/service-symbols.ts';
 import type { Device } from '@digi/test-support';
 import { poolOf } from '@digi/dk-session';
@@ -118,7 +118,7 @@ export function trackRouteSuite(
   register: (t: TrackRoute) => void,
 ): void {
   const { inventory, presets } = cardsOf(opts.machines);
-  const devices = opts.devices ?? DEVICES;
+  const devices = selectDevices(opts.devices);
   skipEmptyHalf(devices, scope);
   for (const device of devices) {
     describe(`${device.toUpperCase()} ${FIRMWARE[device]} track FX send page`, () => {

@@ -1,16 +1,13 @@
 import { expect, test } from 'vitest';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
-import { DEVICES } from '@digi/regression/runtime/devices.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), the second send effect on the second send cell. What the host proves is listed in send-pcm.device.test.ts.
-// Only on a device with a second send cell (`send_slots`).
-const devices = DEVICES.filter((device) => deviceProfile(device).limits.send_slots >= 2);
+// DT2 only: the other devices have one send cell (`send_slots`), so there is no second one to reach.
 
-trackRouteSuite('route-send2', { machines: [], initial: 'send2', presets: ['send2'], devices, dsp: 'link' }, (t) => {
+trackRouteSuite('route-send2', { machines: [], initial: 'send2', presets: ['send2'], devices: ['dt2'], dsp: 'link' }, (t) => {
   const { context, amounts, capacity } = t;
   const boot = t.booter('send2');
   test('the second send effect reaches its own send-cell row word', async () => {
