@@ -60,11 +60,11 @@ impl Kept {
     }
 
     /// An effect is placed in row `row`: its values come into all kits (`RowValues::arrive`).
-    pub(crate) fn arrive<C: CoreApi, W: PartWindow, K: KitWords>(
+    pub(crate) fn arrive<C: CoreApi, W: PartWindow>(
         &mut self,
         core: &C,
         win: &mut W,
-        kits: &mut K,
+        kits: &mut dyn KitWords,
         row: usize,
         effect: Arrival,
         out: &mut Notices,
@@ -94,10 +94,10 @@ impl Kept {
 
     /// A project image was installed. With `write` every placed effect gets its values in all kits; without it the kits stay as the firmware built them. Either way a row without
     /// a placed effect forgets its values.
-    pub(crate) fn installed<W: PartWindow, K: KitWords>(
+    pub(crate) fn installed<W: PartWindow>(
         &mut self,
         win: &W,
-        kits: &mut K,
+        kits: &mut dyn KitWords,
         write: bool,
     ) -> Result<(), Foreign> {
         if write {
@@ -108,21 +108,21 @@ impl Kept {
     }
 
     /// The stock loader ran in place on the kits that `ran` selects (`RowValues::reloaded`).
-    pub(crate) fn reloaded<W: PartWindow, K: KitWords>(
+    pub(crate) fn reloaded<W: PartWindow>(
         &self,
         win: &W,
-        kits: &mut K,
+        kits: &mut dyn KitWords,
         ran: &dyn Fn(usize) -> bool,
     ) {
         self.values.reloaded(win, kits, ran);
     }
 
     /// Before a save, and when the service goes: the values of every row into the part. What was not kept is told once.
-    pub(crate) fn collect<C: CoreApi, W: PartWindow, K: KitWords>(
+    pub(crate) fn collect<C: CoreApi, W: PartWindow>(
         &mut self,
         core: &C,
         win: &mut W,
-        kits: &K,
+        kits: &dyn KitWords,
         out: &mut Notices,
     ) -> Result<(), Foreign> {
         let unsaved = self.values.collect(win, kits)?;
