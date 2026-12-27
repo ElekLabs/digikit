@@ -44,7 +44,7 @@ conflicts = []
 [[gen]]
 kind = "gas"
 path = "build/gen/device-{dev}.inc"
-uses = ["DEVICE_ID", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES", "MACHINE_TYPE_ROWS"]
+uses = ["DEVICE_ID", "MACHINE_TRACKS", "ROWS_*", "PROFILE_*", "DYN_TYPE_FIRST", "DYN_TYPES", "MACHINE_TYPE_ROWS"]
 
 [targets]
 "dt2-1.17" = "experimental"
@@ -950,6 +950,7 @@ _gn_stock = "machines.first"
 _gn_tail = "hook.cf.machine.site.gain_index.tail"
 _ts_first = "machines.dyn64.index"
 _ts_return = "hook.cf.machine.site.track_type_store.return"
+_ks_return = "hook.cf.machine.site.kit_sound.return"
 
 [[op]]
 op = "hook"
@@ -961,6 +962,13 @@ devices = ["st"]
 op = "hook"
 hook = "cf.machine.hook.track_type_store"
 to = "mf_track_type_store"
+devices = ["st"]
+
+# with the raised load bound (`bound_over`): a loaded kit keeps a run-time type off the tracks that can hold none
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.kit_sound"
+to = "mf_kit_sound"
 devices = ["st"]
 
 # ---- the dispatch ---------------------------------------------------------------------------------------------------

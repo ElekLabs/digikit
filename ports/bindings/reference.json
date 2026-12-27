@@ -3968,6 +3968,46 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a772a"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "The load of one sound of a kit: a track that can hold no machine of ours (8 .. 11) answers a failed load for a sound with a run-time type, so the firmware gives it the track's stock sound.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.kit_sound",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a4",
+          "d2",
+          "d3",
+          "d4"
+        ]
+      },
+      "site": "cf.machine.site.kit_sound",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4004d8b6"
@@ -5023,6 +5063,37 @@
       "subsystem": "machine",
       "users": [
         "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a772a",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `move.l D4,-(SP)`, `move.l D3,-(SP)`, `jsr (A4)` of FUN_400a76a8, the kit loader's loop over its 12 track sounds: D2 = the track, D3 = the sound, D4 = the stored sound, A4 = the sound loader FUN_400a6ff6. A D0 byte of 0 makes the loop give the track the sound of a failed load (FUN_400b3db2).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.kit_sound",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 130
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
       ],
       "was": []
     },
@@ -31357,7 +31428,7 @@
       "name": "link"
     },
     {
-      "count": 96,
+      "count": 98,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",
