@@ -4,9 +4,7 @@
 
 use crate::sdkgen::{
     command_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime,
-    processor_part_runtime,
-    resident_query_runtime,
-    service_registration_runtime,
+    parameters_part_runtime, processor_part_runtime, resident_query_runtime, service_registration_runtime,
 };
 
 /// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
@@ -29,6 +27,8 @@ pub struct RegistrationFloor {
     pub processor_part: bool,
     /// The file carries the command part (`PART_COMMAND`), a tag an older header parser refuses.
     pub command_part: bool,
+    /// The file carries the parameter store part (`PART_PARAMETERS`), which an older runtime would not find.
+    pub parameters_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
@@ -62,6 +62,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let parameters = if self.parameters_part {
+            parameters_part_runtime()
+        } else {
+            0
+        };
         let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
@@ -87,6 +92,7 @@ impl RegistrationFloor {
             .max(menu_row)
             .max(processor)
             .max(command)
+            .max(parameters)
             .max(exports)
             .max(bindings)
     }
