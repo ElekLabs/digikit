@@ -144,7 +144,7 @@ describe('a change', () => {
     await edit(host, 'Mantra page');
     pick(host, 'Press', 'YES');
     await save(host);
-    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Not saved: shortcuts full.'));
+    await vi.waitFor(() => expect(form(host)?.textContent).toContain('Not saved: shortcuts full'));
   });
 });
 

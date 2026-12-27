@@ -40,22 +40,18 @@ export default function ActionRow(props: ActionRowProps) {
           <kbd class="sm-keys" classList={{ 'sm-clash': props.action.clash || props.action.noRoom }}>
             {keysText(props.keys, props.action)}
           </kbd>
-          <span class="sm-state">
-            <Show when={props.action.changed}>
-              <StatusChip tone="neutral">changed</StatusChip>
-            </Show>
-          </span>
+          <Show when={props.action.changed}>
+            <StatusChip tone="neutral">changed</StatusChip>
+          </Show>
           <span class="sm-buttons">
             <Button disabled={props.editing || props.lost} onClick={() => props.onEdit()}>
               Edit
             </Button>
-            <span class="sm-reset">
-              <Show when={props.action.changed}>
-                <Button disabled={props.editing || props.busy || props.lost} onClick={() => props.onReset()}>
-                  Reset
-                </Button>
-              </Show>
-            </span>
+            <Show when={props.action.changed}>
+              <Button disabled={props.editing || props.busy || props.lost} onClick={() => props.onReset()}>
+                Reset
+              </Button>
+            </Show>
           </span>
         </div>
       </SettingRow>

@@ -1,4 +1,4 @@
-/* Scenario: digikit/shortcut-manager (DIGIKIT > SHORTCUT MANAGER) under a key script: the module's own page, lists and draw (the sources below), over the fake service of its host
+/* Scenario: digikit/shortcut-manager (DIGIKIT > Shortcut Manager) under a key script: the module's own page, lists and draw (the sources below), over the fake service of its host
    tests (tests/fake.h) with made-up modules, keys and stock combinations. A frame plays the first steps of a script and draws the page, so it is a pure function of the script.
    Scripts: browse the list of modules and open one, then its actions and their marks; in a module record new keys, cancel, record, save, reset, go back; record a stock combination and
    answer the stock confirm; the question where to save; the line that asks to save the project after a change it holds; each reason a change is not saved. The stock confirm is the

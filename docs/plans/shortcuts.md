@@ -767,7 +767,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 **The module:** written in C like the other managers, with the screens and texts of 9.6. It needs the shortcuts service, because it calls the service's imports: the list with keys and marks, its revision, capture with its result and the stock name. The changes are imports of the core: rebind, reset, and which stores can take a change. No rule or state of the bindings is in the module: `UserBindings`, `Directory` and `BindingList` stay in the package, so saved keys work when the module is not loaded. The module is not loaded by default.
 
-**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.5; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row SHORTCUT MANAGER in DIGIKIT.
+**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.5; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row Shortcut Manager in DIGIKIT.
 
 - The calls: `dk_shortcuts_*` (<dk/platform/shortcuts.h>) over the service's list and capture, and `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores` (<dk/platform/bindings.h>), served by the package. Only the module whose page is on top starts a capture, and only that module reads or ends it (another gets `DK_E_CONTEXT`; a cancel does nothing). A capture ends at the next UI pass after its page is gone.
 - The lists are `dk_focus` lists, whose rows the module draws itself as column rows: `dk_focus_list_shown` and `dk_focus_list_top` (runtime 0.21.5) are the window.
@@ -797,7 +797,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 - The page has no rule of its own. The list, the key names, the clashes, what the instrument uses, saving and refusals come from the device through the module's queries (`workbench/shortcuts.proto`): `List`, `Keys`, `Check`, `Save`, `Reset`. `Save` and `Reset` are idempotent writes. The page follows the device by `useQuery`; it has no timer and no "changed" message.
 - It shows the actions of the loaded modules, by module. Keys are chosen from two lists (hold, press). A drawing of the instrument to click on is a later step.
-- The project choice shows only when the device says that a project can take the change. After a save that changed the project: "Save the project to keep it." Refusals have the words of the device page (9.6), in normal case.
+- The project choice shows only when the device says that a project can take the change. After a save that changed the project: "Save the project to keep it." Refusals have the words of the device page (9.6), in normal case. A short note that is one phrase has no full stop. "Keys already mapped to another action" shows on the action that does not get the keys; "Keys already mapped to <module>" shows in the edit form (Em, 2026-12-27).
 - **Built:** the page, on the sample data of `workbench/preview.ts`.
 
 **The device part (open; needs #1557 first).**

@@ -3,7 +3,7 @@ import { useQuery } from '@digi/module-ui';
 import { Button, ErrorLine, Select } from '@digi/module-ui/ui';
 import { keyOf } from './actions';
 import { Refusal, Scope, type Action, type Key } from './gen/shortcuts_pb.js';
-import { clashText, queryErrorText, refusalText } from './shortcut-text';
+import { moduleName, queryErrorText, refusalText } from './shortcut-text';
 import type { ShortcutsService } from './shortcuts-service';
 import { writeResult, type WriteResult } from './write-result';
 
@@ -107,7 +107,7 @@ export default function EditForm(props: EditFormProps) {
           <>
             <Show when={said().clash}>
               <p class="sm-warning" role="status">
-                {clashText(said().clashLabel, said().clashModuleId)}
+                Keys already mapped to {moduleName(said().clashModuleId)}
               </p>
             </Show>
             <Show when={said().stockName}>

@@ -8,7 +8,7 @@ import { SampleDevice } from './preview-device';
 
 export const schema = {
   module: 'digikit/shortcut-manager',
-  name: 'SHORTCUT MANAGER',
+  name: 'Shortcut Manager',
   version: 1,
   settings: [],
 } as const;

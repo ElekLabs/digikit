@@ -9,12 +9,6 @@ export function moduleName(id: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** Names the action that has the keys; its module too, unless the two have one name. */
-export function clashText(label: string, moduleId: string): string {
-  const module = moduleName(moduleId);
-  return `${label === module ? label : `${label} (${module})`} has these keys.`;
-}
-
 /** The keys as the user presses them, such as `FUNC + PLAY`. */
 export function keysText(keys: readonly Key[], action: Pick<Action, 'hold' | 'press' | 'pressCount'>): string {
   if (!action.press) return 'No keys';
@@ -26,31 +20,31 @@ export function keysText(keys: readonly Key[], action: Pick<Action, 'hold' | 'pr
 /** What the user must know about the keys of an action, one sentence each. */
 export function actionNotes(action: Action): string[] {
   const notes: string[] = [];
-  if (action.clash) notes.push('A different action has these keys, so they do not operate this one.');
+  if (action.clash) notes.push('Keys already mapped to another action');
   if (action.noRoom) notes.push('There is no room for these keys, so they do nothing.');
   if (action.inactive) notes.push('This instrument does not have one of these keys.');
   if (action.stockName) notes.push(`Also used by: ${action.stockName}`);
-  if (action.pageOnly) notes.push('Operates only on its page.');
+  if (action.pageOnly) notes.push('Only works on its own page');
   return notes;
 }
 
 const refusals: Record<Refusal, string> = {
   [Refusal.NONE]: '',
-  [Refusal.NO_PROJECT]: 'No project.',
-  [Refusal.NO_ROOM]: 'No room.',
-  [Refusal.MODULE_GONE]: 'Module gone.',
-  [Refusal.UPDATE_DIGIKIT]: 'Update digikit.',
-  [Refusal.SHORTCUTS_FULL]: 'Shortcuts full.',
-  [Refusal.CARD_ERROR]: 'Card error.',
-  [Refusal.TRY_AGAIN]: 'Try again.',
-  [Refusal.NOT_IN_THIS_PROJECT]: 'Saved, not in this project.',
-  [Refusal.USED_BY_OTHER_KEYS]: 'Used by other keys.',
+  [Refusal.NO_PROJECT]: 'No project',
+  [Refusal.NO_ROOM]: 'No room',
+  [Refusal.MODULE_GONE]: 'Module gone',
+  [Refusal.UPDATE_DIGIKIT]: 'Update digikit',
+  [Refusal.SHORTCUTS_FULL]: 'Shortcuts full',
+  [Refusal.CARD_ERROR]: 'Card error',
+  [Refusal.TRY_AGAIN]: 'Try again',
+  [Refusal.NOT_IN_THIS_PROJECT]: 'Saved, not in this project',
+  [Refusal.USED_BY_OTHER_KEYS]: 'Used by other keys',
 };
 
 /** The words of a change that the device did not make. A change that only missed the current project was saved. */
 export function refusalText(refusal: Refusal): string {
   // a newer device can send a value that this page does not know
-  const words = (refusals as Partial<typeof refusals>)[refusal] ?? 'Try again.';
+  const words = (refusals as Partial<typeof refusals>)[refusal] ?? 'Try again';
   if (refusal === Refusal.NONE || refusal === Refusal.NOT_IN_THIS_PROJECT) return words;
   return `Not saved: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 }
