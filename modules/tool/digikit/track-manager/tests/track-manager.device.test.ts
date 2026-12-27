@@ -15,7 +15,7 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * The track manager on the device (docs/plans/track-manager.md, phase 4). The module `digikit/track-manager` needs `core/ui` and the `shortcuts` service (its imports say so).
  * No SHARC. Waits are on the events core/ui logs for module screens (VIEW_OPENED, VIEW_CLOSED, TEXT_INPUT_OPENED, TEXT_INPUT_DONE) and on firmware state; the view stack is
  * read only to compare the identity of the top view, never to count views. Two tests, one boot each:
- * - a name entered on the manager screen (DIGIKIT > Track manager, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
+ * - a name entered on the manager screen (DIGIKIT > Track Manager, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
  * - [TRK]+[YES] opens the hint (an overlay view) while held, releasing removes it, and [TRK]+[TRIG] under it still selects.
  */
 const MODULE = 'digikit/track-manager';
@@ -74,8 +74,8 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
     let rt: TestRuntime = first.rt;
     let fw = firmware(rt, h.device);
 
-    // DIGIKIT > Track manager: the module's row; the screen is a full-screen view of the module
-    await openDigikitRow(rt, 'Track manager', { moduleRows: ['Track manager'] });
+    // DIGIKIT > Track Manager: the module's row; the screen is a full-screen view of the module
+    await openDigikitRow(rt, 'Track Manager', { moduleRows: ['Track Manager'] });
     const events = await ringWatch(rt, h.plan);
     await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
     const manager = await fw.top();

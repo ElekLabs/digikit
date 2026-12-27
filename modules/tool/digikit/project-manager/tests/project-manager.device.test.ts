@@ -28,8 +28,8 @@ cardRigs('project manager', { dsp: 'zero', devices: ['dn2'], symbols: CARD_SYMBO
     const read = emulatorRead(rt.session);
     const top = async () => (await readViewStack(read, facts))[0];
 
-    // DIGIKIT > Project manager: the module's row; the screen is a full-screen view of the module
-    await openDigikitRow(rt, 'Project manager', { moduleRows: ['Project manager'] });
+    // DIGIKIT > Project Manager: the module's row; the screen is a full-screen view of the module
+    await openDigikitRow(rt, 'Project Manager', { moduleRows: ['Project Manager'] });
     const root = await top();
     const events = await ringWatch(rt, h.plan);
     await events.tap(rt.ui, 'YES', 'VIEW_OPENED', (e) => (e.args[1]! | 0) === 0);
