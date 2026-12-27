@@ -148,10 +148,11 @@ fn two_boots_that_both_miss_publish_the_same_bytes() {
 
 #[test]
 fn the_name_changes_with_each_input() {
-    let name = |core: &str, engine: &str, inputs: EngineInputs, env: &[u8]| {
+    let name = |library: u8, engine: &str, cranelift: &str, inputs: EngineInputs, env: &[u8]| {
         entry_name(&KeyParts {
-            core,
+            library: &[library; 32],
             engine,
+            cranelift,
             inputs: &inputs,
             env,
         })
@@ -159,14 +160,15 @@ fn the_name_changes_with_each_input() {
     let with = |edit: fn(&mut EngineInputs)| {
         let mut inputs = raw();
         edit(&mut inputs);
-        name("c", "e", inputs, b"v")
+        name(1, "e", "0.1", inputs, b"v")
     };
     let base = with(|_| {});
     assert_eq!(base, with(|_| {}));
     let others = [
-        name("c2", "e", raw(), b"v"),
-        name("c", "e2", raw(), b"v"),
-        name("c", "e", raw(), b"v2"),
+        name(2, "e", "0.1", raw(), b"v"),
+        name(1, "e2", "0.1", raw(), b"v"),
+        name(1, "e", "0.2", raw(), b"v"),
+        name(1, "e", "0.1", raw(), b"v2"),
         with(|i| i.image.push(0)),
         with(|i| i.state.push(0)),
         with(|i| i.clock_base = 1),
@@ -200,4 +202,34 @@ fn only_the_engines_environment_counts_with_the_content_of_named_files() {
     assert_ne!(base, id(&[("SHARC_AOT", "0"), ("DSP_IDLE_SKIP", "0")], "x"));
     let list = [("SHARC_FAST_REGIONS", "@/list")];
     assert_ne!(id(&list, "1"), id(&list, "2"));
+}
+
+/// The name of an entry made with the core library at `path`.
+fn name_with_library(path: &Path) -> String {
+    let (_, library) =
+        sharc_native::core_lib::LibraryFile::while_loading(path, || Ok(((), path.to_path_buf())))
+            .unwrap();
+    entry_name(&KeyParts {
+        library: &library.digest(|b| Sha256::digest(b).into()).unwrap(),
+        engine: "e",
+        cranelift: "0.1",
+        inputs: &raw(),
+        env: b"",
+    })
+}
+
+#[test]
+fn the_name_follows_the_bytes_of_the_core_library_and_not_its_path() {
+    let dir = std::env::temp_dir().join(format!("dsp-init-library-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let [a, copy, rebuilt] = ["a", "copy", "rebuilt"].map(|n| dir.join(n));
+    std::fs::write(&a, b"library 1").unwrap();
+    std::fs::write(&copy, b"library 1").unwrap();
+    // the same image and generator version, other code
+    std::fs::write(&rebuilt, b"library 2").unwrap();
+    assert_eq!(name_with_library(&a), name_with_library(&copy));
+    assert_ne!(name_with_library(&a), name_with_library(&rebuilt));
+    // a linked core has no library: nothing is stored for it
+    assert!(library_digest(&sharc_gen::CORE).is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }

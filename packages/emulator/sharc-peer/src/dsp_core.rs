@@ -120,7 +120,7 @@ pub(crate) fn init_rule() -> String {
     format!("{COLD_INIT_LIMIT}:{COLD_INIT_CHUNK}:{COLD_INIT_RESTS}")
 }
 
-/// The identity text of a core: a key part of the coupled pair and of a stored initialised DSP state.
+/// The identity text of a core: a key part of the coupled pair.
 pub fn core_identity(core: &GenCore) -> String {
     identity_text(
         core.image,

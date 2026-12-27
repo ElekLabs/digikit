@@ -2,9 +2,10 @@
 //! (`dsp_core::initialize_cold_dsp`), and later cold boots import the stored state.
 //!
 //! This module owns the entries: their names, their bytes and the rule of reuse. The host owns the files ([`DspInitStore`]).
-//! An entry's name is a digest of everything that reaches the result: the format and the initialisation rule, the core's
-//! identity, the host engine's sources ([`ENGINE_IDENTITY`]), the DSP image, `cold.state`, the DSP patch, the idle loop and
-//! the `SHARC_*` and `DSP_*` environment the engine reads.
+//! An entry's name is a digest of: the format and the initialisation rule, the bytes of the loaded core library, the host
+//! engine's sources and target ([`ENGINE_IDENTITY`]), the Cranelift version, the DSP image, `cold.state` and its clock, the
+//! DSP patch, the idle loop, and the `SHARC_*` and `DSP_*` environment with the content of a file a value names. A core
+//! that is linked in (a `--gen` build) has no library to name, so nothing is stored or reused for it.
 
 use std::{
     path::Path,
@@ -20,7 +21,7 @@ use sharc_native::GenCore;
 mod tests;
 
 /// The layout of an entry and of its name. Bump it when either changes.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const MAGIC: &[u8; 8] = b"DSPINIT1";
 const HEADER: usize = 8 + 8 + 8 + 32;
 /// The digest of the host-side engine sources (`build.rs`).
@@ -38,16 +39,19 @@ pub trait DspInitStore: Send + Sync + std::fmt::Debug {
 
 /// What an entry's name is made from.
 struct KeyParts<'a> {
-    core: &'a str,
+    /// The digest of the core library's bytes.
+    library: &'a [u8; 32],
     engine: &'a str,
+    cranelift: &'a str,
     inputs: &'a EngineInputs,
     env: &'a [u8],
 }
 
 fn entry_name(parts: &KeyParts) -> String {
     let KeyParts {
-        core,
+        library,
         engine,
+        cranelift,
         inputs,
         env,
     } = parts;
@@ -58,8 +62,9 @@ fn entry_name(parts: &KeyParts) -> String {
     };
     put(&FORMAT.to_le_bytes());
     put(crate::dsp_core::init_rule().as_bytes());
-    put(core.as_bytes());
+    put(*library);
     put(engine.as_bytes());
+    put(cranelift.as_bytes());
     put(&inputs.image);
     put(&inputs.state);
     put(&inputs.clock_base.to_le_bytes());
@@ -100,6 +105,12 @@ fn env_identity(
         }
     }
     out
+}
+
+/// The digest of the bytes of the library `core` was loaded from; none for a linked core, and when those bytes cannot be
+/// read any more.
+fn library_digest(core: &GenCore) -> Option<[u8; 32]> {
+    sharc_native::core_lib::library_of(core)?.digest(|bytes| Sha256::digest(bytes).into())
 }
 
 fn digest(name: &str, clock_base: u64, state: &[u8]) -> [u8; 32] {
@@ -174,7 +185,7 @@ pub fn initialize(
     progress: impl FnMut(u64),
 ) -> Result<(EngineInputs, bool), String> {
     let run = |inputs| crate::dsp_core::initialize_cold_dsp(core, inputs, cancel, progress);
-    let Some(store) = store else {
+    let Some((store, library)) = store.and_then(|s| Some((s, library_digest(core)?))) else {
         return Ok((run(inputs)?, false));
     };
     let env = env_identity(
@@ -186,8 +197,9 @@ pub fn initialize(
         },
     );
     let name = entry_name(&KeyParts {
-        core: &crate::dsp_core::core_identity(core),
+        library: &library,
         engine: ENGINE_IDENTITY,
+        cranelift: sharc_fast_cl::CRANELIFT_VERSION,
         inputs: &inputs,
         env: &env,
     });
