@@ -41,7 +41,7 @@ const ASSEMBLY = 'runtime/core/src/rs/src/package/loader/tests/assembly_tests.rs
 const IMAGE_RS = 'runtime/core/abi/src/image/tests.rs';
 const SAFE = 'runtime/core/tests/boot/safe-mode.device.test.ts';
 const COLLECT = 'runtime/core/src/rs/src/package/collect/tests.rs';
-const MACHINES_BUILD = 'services/machines/tests/build.rs';
+const MACHINES_BUILD = 'services/machines/tests/collection.rs';
 const CAP_RS = 'runtime/core/sdk/src/capacity/tests.rs';
 const STORE_RS = 'runtime/core/sdk/src/store/tests.rs';
 const CLEANUP = 'runtime/core/src/rs/src/package/cleanup_tests.rs';
@@ -88,7 +88,6 @@ export const ROWS: Record<string, Row> = {
   E_DECL_ID: { fail: { file: MACHINES_BUILD, test: 'commit_refuses_more_rows_than_uses_an_unknown_id_and_no_free_row' }, pass: { file: COMMIT, test: 'the commit event and record block agree' } },
   E_DECL_USES: { fail: { file: ASSEMBLY, test: 'a_machine_declared_beyond_its_uses_is_refused_with_e_decl_uses_and_leaves_nothing' }, pass: { file: COMMIT, test: 'the commit event and record block agree' } },
   E_FX_ID_DUP: { kind: 'reserved', reason: 'the rules of the core refuse a repeated effect id (E_PLAN_KEY) at the boot and at a live load or reload (admission.rs `an_effect_id_a_live_module_has_is_refused_like_any_key`); never returned' },
-  E_DECL_TWICE: { kind: 'reserved', reason: 'a kind declared by a table and by the builder calls, which are gone; never returned' },
   E_DECL_FULL: { kind: 'host', reason: 'more declared than the device has rows or slots for in a pool (machines, pages, parameters, effects)', covered: [{ file: MACHINES_BUILD, test: 'E_DECL_FULL' }] },
   E_PLAN_KIND: { fail: { file: ASSEMBLY, test: 'a_boot_leaves_the_kind_and_the_short_pool_in_the_detail_words_of_a_refusal' }, pass: loads },
   E_PLAN_OWNER: { kind: 'reserved', reason: 'a hook site, a slot or a service name that two packages take is a pool of the ledger: the second claimant is E_PLAN_FIT with the holder named (Reason::Short; assembly_tests/provider_sites.rs); the plan no longer returns this status' },

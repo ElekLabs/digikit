@@ -36,7 +36,7 @@ impl Knobs {
     /// The UI task runs it.
     pub(super) unsafe fn unpublish_forgotten<C: CoreApi>(&mut self, core: &C, inf: *const u32) {
         for k in 0..MAX_FX {
-            if self.values.key(k).is_none() && self.id[k] != 0 {
+            if self.kept.key(k).is_none() && self.id[k] != 0 {
                 self.publish_row(core, inf, k, 0);
             }
         }

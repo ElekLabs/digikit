@@ -65,6 +65,8 @@ check; p-locks are stock lanes in the pattern record (80 lanes by index, at most
 - Kit copy is a `memcpy` of the whole kit (finding 121 section 5), so row values follow copies.
 
 
+**[C]** (finding 244) The FUNC+NO of sections 7 and 8 is not the undo of a paste. It is the pattern reload from the temporary save. The undo of a paste is the paste key again; it copies the kit in RAM.
+
 ## 7. Emulator run: G1 (kit mirror, copy, undo), G2 (New project), G5 (stamps) **[D]**
 
 One run on each device, DT2 1.17 and DN2 1.12, DSP mode `link`, image `digikit/debug` only (stock plus runtime core: **no fx service, so no kit hook is active**; the init, load and save hooks of services/fx

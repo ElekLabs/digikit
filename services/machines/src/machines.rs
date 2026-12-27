@@ -84,6 +84,18 @@ impl Machines {
         }
     }
 
+    /// What `start_in` takes from the image's registry, for a host that binds no image table: the row tables, the click ids and the first reserved page.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn open_rows<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        self.reg.params = RowTable::open(core, PARAM_TABLE)?;
+        self.reg.types = RowTable::open(core, TYPE_TABLE)?;
+        self.reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
+        self.clicks.bind_device(core);
+        // SAFETY: the registry words of the image, or none
+        self.pages.set_first(unsafe { first_reserved(core) });
+        Ok(())
+    }
+
     /// Have `undo` run when the service stops: the file takes back what it gave the runtime outside this owner, such as the playhead's selected track. The last one given
     /// stays, so it is safe to repeat.
     pub fn at_stop(&mut self, undo: fn()) {
@@ -435,6 +447,12 @@ impl<C: CoreApi> Provider<C> for Machines {
                 },
             )
         })
+    }
+
+    /// Never once it is up: it keeps the silent placeholders of the machines that are missing. A track still set to one of its numbers would reach stock code with a type
+    /// that stock does not know.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
     }
 
     // A machines module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the voice row parked as a placeholder while the number is held)

@@ -5,11 +5,12 @@
 //! (a ColdFire entry): the installer holds them after the bring-up and the firmware bytes are stock after the unload.
 //!
 //! RC2b-2 adds the runtime's own driver over the manager (`Rt`): the boot with a package that does not come up (the rest loads and the boot record names the cause), a DSP part
-//! that fails (the closure goes down), and the live job's steps for a module (`unload`, then `reload_load` and `live_load`: the services stay up).
+//! that fails (the closure goes down), and the live job's steps for a module (`unload`, then `reload_load` and `live_load`: the services stay up until the end of the change, `sweep`).
 //!
 //! The tests need the outputs of the Nx target `core/runtime:test-assembly` (its `dependsOn`). A device without its firmware image is skipped.
 use super::assembly_tests::*;
 use super::*;
+use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::{Rt, RtManifest, Session};
 use dkrt_lifecycle::{PackageId, PackageManager};
 
@@ -972,6 +973,19 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             assert_eq!(rt.unload(0), dkrt_sdk::OK);
             assert_eq!(rt.unload(1), dkrt_sdk::OK);
             assert!(rt.manager().unwrap().live().contains(service));
+            // the end of the change: the service leaves, and a later live load brings it up again
+            assert_eq!(rt.sweep(), dkrt_sdk::OK, "{}", dev.name);
+            assert!(!rt.manager().unwrap().live().contains(service));
+            assert_eq!(records::module(PROVIDER_BASE).used, 0, "{}", dev.name);
+            assert_eq!(
+                rt.live_load(1, path_b.as_ptr()),
+                dkrt_sdk::OK,
+                "{}",
+                dev.name
+            );
+            assert!(rt.manager().unwrap().live().contains(service));
+            assert_eq!(rt.unload(1), dkrt_sdk::OK);
+            assert_eq!(rt.sweep(), dkrt_sdk::OK, "{}", dev.name);
             assert_eq!(
                 rt.live_load(2, b"modules/not-there.dkm\0".as_ptr()),
                 dkrt_sdk::E_NOT_FOUND,
@@ -1947,6 +1961,139 @@ fn an_effect_plans_fx_alone_unloading_fx_takes_the_effect_down_first_and_the_liv
                     dev.name
                 );
             }
+        }
+        clean_state();
+    }
+}
+
+/// Queue job `op` for the module at `path` and poll it to its end; its result.
+unsafe fn job_ends(
+    l: &mut Boot,
+    rt: &mut Rt<FakePlatform, Card, DeviceRegistry>,
+    op: u32,
+    path: &[u8],
+) -> i32 {
+    let mut job = crate::package::reload::Job::new();
+    let mut ops = super::host_ops::HostOps { l, rt };
+    assert_eq!(job.queue(&mut ops, op, path.as_ptr()), dkrt_sdk::OK);
+    for _ in 0..8000 {
+        if job.phase != 1 {
+            break;
+        }
+        job.poll(&mut ops);
+        ops.l.p.tick(25);
+    }
+    assert_eq!(job.phase, 2, "the job did not end at step {}", job.step);
+    job.result
+}
+
+/// The unload of the last module of samples ends with the service gone, and a live load of the module brings it up again.
+#[test]
+fn the_live_job_lets_a_service_leave_with_its_last_module() {
+    let _g = clean();
+    // the DN2 device set has no sample-pool adapter (`samples.dks` requires it)
+    for dev in DEVICES
+        .iter()
+        .copied()
+        .filter(|d| d.has_firmware() && d.name == "dt2")
+    {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, plan) = planned(dev, &image, &[&TRACK_SELECT], &SERVICES);
+            let _dsp = dsp_env(dev, &l, &plan);
+            let rec = boot_record(&[TRACK_SELECT.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let j = (0..l.found.n).find(|j| l.found.path(*j) == b"services/samples.dks");
+            let service = PackageId((j.expect("the service file is found") + PROVIDER_BASE) as u8);
+            let path = std::format!("modules/{}.dkm\0", TRACK_SELECT.leaf).into_bytes();
+            for round in 0..2 {
+                let live = *rt.manager().unwrap().live();
+                assert!(
+                    live.contains(id(0)) && live.contains(service),
+                    "{} round {round}: up",
+                    dev.name
+                );
+                assert_eq!(job_ends(&mut l, &mut rt, LIVE_UNLOAD, &path), dkrt_sdk::OK);
+                assert!(!rt.manager().unwrap().live().contains(service));
+                assert_eq!(job_ends(&mut l, &mut rt, LIVE_LOAD, &path), dkrt_sdk::OK);
+            }
+        }
+        clean_state();
+    }
+}
+
+/// Stands for the project service: a read or a write of a project is in flight while the flag is set.
+struct ProjectIo;
+static PROJECT_IO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+impl<C: dkrt_abi::core_api::CoreApi> dkrt_abi::provider::Provider<C> for ProjectIo {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<ProjectIo>) -> Result<(), i32> {
+        slot.write(ProjectIo);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        if PROJECT_IO.load(core::sync::atomic::Ordering::Relaxed) {
+            return Err(dkrt_sdk::E_BUSY);
+        }
+        Ok(())
+    }
+}
+
+/// An unload waits while a service reads or writes a project, the module whole, and goes when the work is done.
+#[test]
+fn the_live_job_holds_a_module_back_while_a_service_has_work_in_flight() {
+    use core::sync::atomic::Ordering::Relaxed;
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let row =
+                crate::package::fixture_provider::Fixture::of::<ProjectIo>("project-io").source();
+            let at = PROVIDER_BASE + 8;
+            assert_eq!(
+                crate::package::provider_rows::add(at, row, None),
+                dkrt_sdk::OK
+            );
+            let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
+            PROJECT_IO.store(true, Relaxed);
+            let mut job = crate::package::reload::Job::new();
+            let mut ops = super::host_ops::HostOps {
+                l: &mut l,
+                rt: &mut rt,
+            };
+            assert_eq!(
+                job.queue(&mut ops, LIVE_UNLOAD, path.as_ptr()),
+                dkrt_sdk::OK
+            );
+            for _ in 0..20 {
+                job.poll(&mut ops);
+                ops.l.p.tick(25);
+            }
+            assert_eq!(job.phase, 1, "{}: the job asks again", dev.name);
+            assert!(
+                ops.rt.manager().unwrap().live().contains(id(0)),
+                "{}",
+                dev.name
+            );
+            PROJECT_IO.store(false, Relaxed);
+            for _ in 0..8000 {
+                if job.phase != 1 {
+                    break;
+                }
+                job.poll(&mut ops);
+                ops.l.p.tick(25);
+            }
+            assert_eq!((job.phase, job.result), (2, dkrt_sdk::OK), "{}", dev.name);
+            assert!(
+                !ops.rt.manager().unwrap().live().contains(id(0)),
+                "{}",
+                dev.name
+            );
+            crate::package::provider_rows::remove(at);
         }
         clean_state();
     }

@@ -21,6 +21,7 @@ pub mod page_plan;
 pub mod pages;
 mod parameter_store;
 pub(crate) mod placement;
+pub mod project_part;
 pub mod records;
 pub mod route;
 pub mod route_change;

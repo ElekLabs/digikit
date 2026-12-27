@@ -1,9 +1,12 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
 //! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` (the shared
 //! service suite) loads and unloads whole modules and compares the rows; the tests here cover the single handlers.
+mod declared;
 mod owner;
+use declared::Module;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{
@@ -20,7 +23,9 @@ use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE};
+use dkrt_test_support::{
+    load_scratch, start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE,
+};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -965,4 +970,54 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
             );
         }
     }
+}
+
+/// One module loads at a time, so a fill that is refused halfway empties the collection of that module alone: what the modules before it hold stays.
+#[test]
+fn a_module_refused_halfway_through_its_fill_leaves_the_rows_of_other_modules() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = started(&core).expect("the owner starts");
+    let types = types(&core);
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    own(&core, &types, owner.voices(), 0, OWNER);
+    let held = || {
+        (
+            row_words(&core, P_DYN0),
+            row_words(&core, P_DYN0 + 1),
+            types.consumers::<_, { limits::MACHINE_ROWS }>(&core),
+            types_of(&core, &types, OWNER, &mut [0u8; 8]),
+        )
+    };
+    let before = held();
+    assert_eq!(before.3, 1, "the first module holds a machine row");
+
+    // the header of the second module counts one machine and one parameter; its table declares two of each
+    let mut module = Module::new();
+    for name in ["A", "B"] {
+        let m = module.machine(name, name);
+        module.knob(m, "P", "P", 0);
+    }
+    let mut keys = KeysCopy::empty();
+    (keys.machine_rows, keys.param_rows, keys.page_rows) = (1, 1, 1);
+    keys.add_key(SERVICE_MACHINE, KIND_MACHINE, 0x00ab_cd00)
+        .expect("a key");
+    let bytes = Records::scratch_bytes(&*owner, &core, &keys);
+    Records::begin(&mut *owner, &core, 0, &keys, load_scratch(bytes));
+    core.declared.borrow_mut().insert(1, module.0.clone());
+    let mut sink = RecordSink::measure();
+    let mut ctx = ModuleCommitCtx::new(commit_phase::PREPARE, 0x1000, 0x4000, &keys, &mut sink);
+    ctx.declared = module.0.counts();
+    assert_eq!(
+        Records::commit(&mut *owner, &core, 0, &ctx),
+        Err(E_DECL_USES)
+    );
+    assert_eq!(held(), before, "after the refusal");
+    // the loader takes the refused module down
+    Provider::detach(&mut *owner, &core, ConsumerId::new(1));
+    assert_eq!(held(), before, "after its teardown");
 }

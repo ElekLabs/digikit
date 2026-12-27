@@ -44,6 +44,28 @@ pub fn machines_start() -> *mut u8 {
         .expect("the owner of the machines file starts") as *mut u8
 }
 
+/// The rest of the file's start for a host whose image has a registry: the row tables of its `rows_info` (`dkrt_svc_rows::image_tables`, the declaration the image's tables are
+/// made from), and the owner opens them, so that the machines of a module commit as on a device. An image with no run-time rows has none.
+pub fn machines_open_rows(rec: usize) {
+    let core = &crate::package::core_api::REAL_CORE;
+    let places = dkrt_svc_rows::image_tables(core);
+    if places.iter().all(|p| p.rows == 0) {
+        return;
+    }
+    let owner = dkrt_svc_machines_dks::DK_SVC_OWNER.instance();
+    super::lfo_tests::add_row_tables(
+        &places,
+        owner as *mut u8,
+        core::mem::size_of::<dkrt_svc_machines::machines::Machines>(),
+    );
+    // a table's handle is issued only to the service that is starting
+    let tables = crate::package::tables::get().expect("the tables are bound");
+    tables.begin_start(dkrt_abi::package::PackageId(rec as u8));
+    let opened = dkrt_svc_machines_dks::DK_SVC_OWNER.run(Ok(()), |owner| owner.open_rows(core));
+    tables.end_start();
+    opened.expect("the owner opens its row tables");
+}
+
 /// What the machines file's `fini` does: the owner is dropped (nothing when there is none).
 pub fn machines_stop() {
     // `stop` builds the machine selection view's list again: a host has no view
