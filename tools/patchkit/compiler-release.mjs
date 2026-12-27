@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The prebuilt module compiler on GitHub Releases, one release per recipe key (compiler-store.mjs): the pin that names the one this checkout
-// downloads, the download into the compiler store, and the publish by CI (.github/workflows/pages.yml). The pin (gcc-wasm.release.json) is
+// downloads, the download into the compiler store, and the publish by CI (.github/workflows/module-compiler.yml). The pin (gcc-wasm.release.json) is
 // `{ recipeKey, url, sha256 }`, or `{}` when nothing is pinned. It is no recipe file: it would change the key it names.
 //   compiler-release.mjs publish DIST   release the packed toolchain DIST unless its recipe key has a release, and print the pin (Linux, GNU tar)
 import { execFileSync } from 'node:child_process';
@@ -133,7 +133,9 @@ function releaseAssets(key, dist, folder) {
   packArchive(dist, ['.'], archive);
   writeFileSync(`${archive}.sha256`, `${sha256(readFileSync(archive))}  ${basename(archive)}\n`);
   const scripts = join(folder, 'build-scripts.tar.gz');
-  const recipe = [...RECIPE, 'compiler-store.mjs', 'compiler-release.mjs'].map((f) => `tools/patchkit/${f}`);
+  const recipe = [...RECIPE, 'compiler-store.mjs', 'compiler-release.mjs', 'process-claim.mjs'].map(
+    (f) => `tools/patchkit/${f}`,
+  );
   packArchive(ROOT, recipe, scripts);
   const sources = [];
   for (const [url, sum] of sourcePins()) {
@@ -194,7 +196,9 @@ function githubReleases(repo, commit) {
 }
 
 async function main([command, dist]) {
-  const { GITHUB_REPOSITORY: repo, GITHUB_SHA: commit, GITHUB_STEP_SUMMARY: summary } = process.env;
+  // RELEASE_COMMIT: the built commit, where the workflow does not run on it (GITHUB_SHA cannot be set)
+  const { GITHUB_REPOSITORY: repo, GITHUB_STEP_SUMMARY: summary } = process.env;
+  const commit = process.env.RELEASE_COMMIT ?? process.env.GITHUB_SHA;
   if (command !== 'publish' || !dist || !repo || !commit)
     throw new Error('usage: compiler-release.mjs publish DIST (in GitHub Actions)');
   const key = recipeKey();
