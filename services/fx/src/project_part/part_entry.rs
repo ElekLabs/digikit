@@ -1,7 +1,7 @@
 //! Writing one effect's entry into the part: the values of a row, as the kits hold them now.
 use super::identity::Identity;
 use super::kit_words::{KitWords, Words, PROJECT_KITS};
-use super::part_bytes::{PartBytes, HEAD, VERSION};
+use super::part_bytes::{Entry, PartBytes, HEAD, VERSION};
 use super::part_window::{Full, PartWindow};
 use crate::image::WORDS;
 
@@ -32,9 +32,45 @@ pub(crate) fn fold<W: PartWindow, K: KitWords>(
     kits: &K,
     placed: bool,
 ) -> Result<(), Refusal> {
+    write(win, id, row, kits, placed, |old| id.defaults_over(old))
+}
+
+/// As `fold`, but the entry's defaults are the values most kits have (each word on its own), so that only a kit that differs takes a line, and the entry is written also when no
+/// kit differs: it is what says that the project has values of its own.
+pub(crate) fn fold_common<W: PartWindow, K: KitWords>(
+    win: &mut W,
+    id: &Identity,
+    row: usize,
+    kits: &K,
+) -> Result<(), Refusal> {
+    let mut common = [0; WORDS];
+    for (w, c) in common.iter_mut().enumerate() {
+        let mut of_kits = [0u16; PROJECT_KITS];
+        for (kit, v) in of_kits.iter_mut().enumerate() {
+            *v = kits.get(kit, row, w);
+        }
+        let mut most = 0;
+        for v in of_kits {
+            let n = of_kits.iter().filter(|o| **o == v).count();
+            if n > most {
+                (most, *c) = (n, v);
+            }
+        }
+    }
+    write(win, id, row, kits, true, |_| common)
+}
+
+fn write<W: PartWindow, K: KitWords>(
+    win: &mut W,
+    id: &Identity,
+    row: usize,
+    kits: &K,
+    placed: bool,
+    defaults: impl FnOnce(Option<&Entry>) -> Words,
+) -> Result<(), Refusal> {
     let part = PartBytes::parse(win.bytes()).map_err(|_| Refusal::Foreign)?;
     let (at, old) = part.find(id.key);
-    let defaults = id.defaults_over(old.as_ref());
+    let defaults = defaults(old.as_ref());
     let (old_len, first) = (old.map_or(0, |e| e.len()), part.is_empty());
     let mut masks = [0u8; PROJECT_KITS];
     let (mut n, mut size) = (0usize, 0usize);

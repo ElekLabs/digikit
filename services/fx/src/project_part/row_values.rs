@@ -6,7 +6,7 @@
 use super::identity::Identity;
 use super::kit_words::{KitWords, ALL_KITS, PROJECT_KITS};
 use super::part_bytes::{Entry, Foreign, PartBytes};
-use super::part_entry::{fold, Refusal};
+use super::part_entry::{fold, fold_common, Refusal};
 use super::part_window::PartWindow;
 use crate::image::WORDS;
 use dkrt_abi::dsp::MAX_FX;
@@ -33,6 +33,8 @@ struct Row {
 /// an install, the one it arrives in after.
 pub(crate) struct RowValues {
     rows: [Option<Row>; MAX_FX],
+    /// The defaults of a saved entry are the values most kits have (the send amounts), else the entry keeps the ones it has (the knob values).
+    common: bool,
 }
 
 /// The values of `id` into the kits `kit` selects: the entry's saved values, the entry's defaults for the others (for the words it knows), else `id`'s defaults. The part is read once by
@@ -65,6 +67,36 @@ impl RowValues {
     pub(crate) const fn new() -> Self {
         RowValues {
             rows: [None; MAX_FX],
+            common: false,
+        }
+    }
+
+    /// As `new`, for values whose entries take the values most kits have as their defaults (`fold_common`).
+    pub(crate) const fn common() -> Self {
+        RowValues {
+            rows: [None; MAX_FX],
+            common: true,
+        }
+    }
+
+    fn fold_row<W: PartWindow, K: KitWords>(
+        &self,
+        win: &mut W,
+        r: Row,
+        row: usize,
+        kits: &K,
+    ) -> Result<(), Refusal> {
+        if self.common {
+            fold_common(win, &r.id, row, kits)
+        } else {
+            fold(win, &r.id, row, kits, r.placed)
+        }
+    }
+
+    /// The rows without a placed effect forget their values: they belonged to the earlier project.
+    pub(crate) fn forget_parked(&mut self) {
+        for r in &mut self.rows {
+            *r = (*r).filter(|r| r.placed);
         }
     }
 
@@ -90,8 +122,8 @@ impl RowValues {
         kits: &mut K,
     ) -> Result<(), Foreign> {
         let part = PartBytes::parse(win.bytes());
-        for (row, r) in self.rows.iter_mut().enumerate() {
-            *r = (*r).filter(|r| r.placed);
+        self.forget_parked();
+        for (row, r) in self.rows.iter().enumerate() {
             if let Some(r) = r {
                 give(part.as_ref().ok(), kits, row, &r.id, &|_| true);
             }
@@ -100,7 +132,7 @@ impl RowValues {
     }
 
     /// The effect `id` is placed in row `row` while the kits cannot be reached (the firmware has made no project yet): only the row's identity is noted. The kits get their values at the next
-    /// install, which the caller owes then (`Knobs::install_due`). Safe to repeat.
+    /// install, which the caller owes then (`PartPass::owe_install`). Safe to repeat.
     pub(crate) fn place_only(&mut self, row: usize, id: Identity) {
         self.rows[row] = Some(Row { id, placed: true });
     }
@@ -130,7 +162,7 @@ impl RowValues {
         for other in 0..MAX_FX {
             let leaves = other == row || self.key(other) == Some(id.key);
             if let (true, Some(old)) = (leaves, self.rows[other]) {
-                if let Err(why) = fold(win, &old.id, other, kits, old.placed) {
+                if let Err(why) = self.fold_row(win, old, other, kits) {
                     dropped[slot] = Some(NotKept {
                         row: other,
                         key: old.id.key,
@@ -172,7 +204,7 @@ impl RowValues {
         for placed_first in [true, false] {
             for (row, r) in self.rows.iter().enumerate() {
                 if let Some(r) = r.filter(|r| r.placed == placed_first) {
-                    if let Err(why) = fold(win, &r.id, row, kits, r.placed) {
+                    if let Err(why) = self.fold_row(win, r, row, kits) {
                         unsaved[row] = Some(NotKept {
                             row,
                             key: r.id.key,

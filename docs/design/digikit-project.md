@@ -202,7 +202,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 7. The paste exit (`cf_call` with `offset` 0x11c, section 3) is [V] with the clear exits: checked against image bytes on DT2 1.17, DN2 1.12 and DN2 1.11 (paste function `0x400f548e`, `0x400f6e6a`, `0x400f6c9e`); the displaced bytes are equal, and each image has one caller of the function. D0.b nonzero at the paste exit means the copy reached the card write; the write's own result is not returned. The hook routine is the same on all.
 8. The reload of a module whose settings changed is proven on the host only (the rule, the queue). A device test drives it later (step 7).
 
-## 9. Module fx data in the `.dkp` (part 1 built in fx; the save order and part 2 are not)
+## 9. Module fx data in the `.dkp` (knob values and send amounts built in fx; the routes are not)
 
 ### The data model (decided by Em)
 
@@ -246,9 +246,9 @@ User gains: a stock project or kit file is never touched by us; values follow th
 
 ### Send amounts for each kit
 
-Status: agreed by Em 2026-12-26, not built. The code comes after step 2b-2 of the settings work (branch `feat/settings-services`), which changes `services/fx/src/sends/amounts.rs`. What the stock firmware does to the amounts: [finding 243](../findings/243-send-amounts-stock-paths.md).
+Status: built (agreed by Em 2026-12-26; `services/fx`, README "The send amounts"). What the stock firmware does to the amounts: [finding 243](../findings/243-send-amounts-stock-paths.md).
 
-**Today.** fx puts one device-wide amount (setting `fx/send/<module id>`) into each kit that becomes live. It takes each other change as a turn and writes the setting.
+**Before.** fx put one device-wide amount (setting `fx/send/<module id>`) into each kit that became live. It took each other change as a turn and wrote the setting.
 
 **Rules.**
 
@@ -256,45 +256,47 @@ Status: agreed by Em 2026-12-26, not built. The code comes after step 2b-2 of th
 - The `.dkp` holds the amounts of all kits. They are in fx's record part.
 - The Sound words in RAM are the truth. A save reads them.
 - After a stock load or reload makes the amounts zero, fx puts amounts back ([Loads](#loads-and-clears)).
-- fx does not write the device-wide setting after a turn. It only reads the setting as a start value.
+- fx does not write the device-wide setting. It only reads the setting as a start value.
 
-**Format.** Each send effect has one more entry, in the entry format of the part (`services/fx/src/knobs/part_bytes.rs`). The entry has its own key, made from the effect identity (`module:effect`), not the key of the knob entry. An older build keeps an entry that it does not know. The 16 amounts of a kit are the 8 words of the kit: word `w` holds track `2w` in its high byte and track `2w + 1` in its low byte. A kit that has no line holds the defaults of the entry.
+**Format.** Each send effect has one more entry, in the entry format of the part (`services/fx/src/project_part/part_bytes.rs`). Its key is the FNV-1a of `<module id>:<effect id>:send`, so it is not the key of the knob entry. An older build keeps an entry that it does not know. The 16 amounts of a kit are the 8 words of the kit: word `w` holds track `2w` in its high byte and track `2w + 1` in its low byte. A kit that has no line holds the defaults of the entry.
+
+The amounts in RAM belong to the send cell that holds them, not to the effect row. A cell keeps the amounts of its effect after the effect leaves (parked), as a row does with knob values. When another effect arrives in the cell, the parked amounts go into the part first. So an unload, a reload and a route change keep the amounts of all kits.
 
 #### Loads and clears
-
-Decided 2026-12-26, not built.
 
 **Clears.** A clear of a kit, a pattern or a track makes the amounts zero. Zero is then the kit's own amount. The undo is stock's and puts the amounts back in RAM. fx has no code for a clear or an undo.
 
 **Loads.** What fx does depends on what stock did.
 
-| Case | Stock operation | Amounts | Existing signal (finding 243) |
+| Case | Stock operation | Amounts | Signal (finding 243) |
 | --- | --- | --- | --- |
 | a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
-| a | Project load | the same | the loader bits, then `installed` |
-| b | Load preset | that track keeps the amount that it had (as today) | `DKRT_FXP_NSOUND` moves and `DKRT_FXP_NLOAD` does not |
-| b | Track sound reload | the same | `DKRT_FXP_NLOAD` moves, no kit bit, and the caller of the kit loader is not `MmcFs::vfunc_28` |
-| c | Load Kit from elsewhere | no own amounts: the start value | `DKRT_FXP_NLOAD` moves, no kit bit, and the caller of the kit loader is `MmcFs::vfunc_28` |
+| a | Project load | the same, at `installed` | the loader bits, then `installed` |
+| b | Load preset, track sound reload | that track keeps the amount that it had | the sound loader's count `DKRT_FXP_NSOUND` moves |
+| c | Load Kit from the +Drive | no own amounts: the start value | the same, and `DKRT_FXP_NFILE` moves |
 
-The caller separates b from c (measured on both devices, finding 243). The hook `fxp_load` reads it as the return address of the kit loader, 52 bytes above the stack pointer at the hook. This is no new hook. The two addresses of `MmcFs::vfunc_28` become port data. **[O]** Kit manager LOAD TO PATTERN, import and SysEx receive were not run: their callers and destinations are not known.
+The hook `fxp_load` counts `DKRT_FXP_NFILE` when the return address of the kit loader (52 bytes above the stack pointer at the hook) is in `MmcFs::vfunc_28`. This is no new hook. The address is port data (`cf.page.site.kit_load.file_return`). After the sound loader's count has been still for four UI passes, fx writes the live kit: the amounts it had, or the start value when `DKRT_FXP_NFILE` moved. **[O]** Kit manager LOAD TO PATTERN, import and SysEx receive were not run: their callers and destinations are not known.
 
 #### Start value
 
-Decided 2026-12-26, not built. fx does not use the current slot, so the project service gets no new export.
+fx does not use the current slot, so the project service gets no new export.
 
-What fx does at `installed` depends on what stock did since the last `installed`:
+fx keeps one fact, what stock did last (`LastStockAct`): nothing, loaded or built. Each UI pass updates it: a kit bit in `DKRT_FXP_KITS` means loaded, a move of `DKRT_FXP_NINIT` means built, and both in one pass mean loaded. An existing project must never go silent or keep another project's amounts.
 
-- The loader ran on kits of this project (their bits in `DKRT_FXP_KITS` still wait): fx writes the amounts of each of these kits. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
-- Init ran (`DKRT_FXP_NINIT` moved) and no kit bit waits: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were, and the kits sound the same as before.
-- Neither ran (power-on: the stock decode is before the services attach): the project counts as existing. fx writes as after a load.
+At `installed`:
 
-A kit reload or a Load Kit during play does not count here: the UI pass handles it and clears its bit at once, long before the next `installed`. For this reason the rule reads the waiting bits and not the counter `DKRT_FXP_NLOAD`, which also moves for a kit reload. **[O]** To prove with a host test when it is built: kit reload, UI pass, CREATE NEW gives zero.
+- Built: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were.
+- Loaded, or nothing (power-on: the stock decode is before the services attach): fx writes all kits. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
 
-So fx never has to decide that a project is new, and it never sets an amount to zero itself.
+`installed` does not reset the fact, so a later `installed` with no stock act between has the same result.
+
+The fact and not the waiting bits decides: a project load runs over many UI passes, and the passes take all kit bits before `installed` (finding 243, "A project load against the fx pass"). Those passes can put amounts of the old project's part into new kits; `installed` then writes all kits again. No save can take them in between: the project service asks for `before_freeze` only for the image of the project that is saved, so after `installed`, and fx refuses a save in a pass that saw loaded kits without `installed` (`FX_PART` reason 5).
+
+A reload of fx needs no carried state. The old file writes the amounts and knob values of all kits into the part when it stops, and the new one finds nothing as the last act, so it writes back the same values.
 
 Measured on both devices (finding 243): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
 
-Each save writes the entry of each placed send effect, also when no kit has a line. The defaults of the entry are the 16 amounts that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
+Each save writes the entry of each send effect that holds a cell, also when no kit has a line. The defaults of the entry are, for each word, the value that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
 
 **Edge cases.**
 
@@ -304,23 +306,24 @@ Each save writes the entry of each placed send effect, also when no kit has a li
 | An effect added to a project that was saved without it, then loaded again | device-wide amounts |
 | A new project, saved by this build | the save reads zero from RAM, and the entry keeps it |
 | Power-on with a new project that was never saved | device-wide amounts: fx writes as after a load |
-| A kit reload or a Load Kit, then CREATE NEW | zero: no kit bit waits at `installed` |
+| A kit reload or a Load Kit, then CREATE NEW | zero: the last act is built |
+| A clear of a kit, then a load of another project | the loaded project's amounts: the last act is loaded |
 | CLEAR of the current slot | the amounts are unchanged in RAM; the next save writes them |
 | A device with no `fx/send` setting | the device-wide amount is zero |
 | A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
 | Save as a second slot | the entry goes with the file |
 | The part cannot take the entry | refusal; the part stays as it was |
 
-**Owner.** `KitAmounts` is the only code that reads and sets the 16 amounts of a kit. Stock copies carry the amounts in RAM (finding 243), so a save reads the RAM of each kit, as for the knob values.
+**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each cell holds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 243), so a save reads the RAM of each kit, as for the knob values.
 
-**Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB. It is the same as one knob entry. The reserve must count these entries: one more `ENTRY_RESERVE` for each placed send effect. The largest part is then `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2. Both fit the part limit of 12 KiB ([Room](#room-d)).
+**Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB, the same as one knob entry. The reserve counts one more entry for each placed send effect. The largest placed data is `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2 ([Room](#room-d)).
 
 **Tests.**
 
 | Level | What it proves |
 | --- | --- |
-| unit | the packing of the 16 amounts, the choice of the start value, the refusal with no change |
-| contract or integration | the seam with the project service: register, reserve, `installed`, `before_freeze`, an unknown entry is kept |
+| unit | the packing of the 16 amounts, the last stock act |
+| integration (`services/fx/tests/send_amounts.rs`) | each case above over a fake of the project service: the amounts of each kit, the start values, unload and reload, the refusal, entries of other builds |
 | device, one on each device | two kits with different amounts, save, restart, load: each kit has its own amounts |
 
 ### The record-part interface (the project service owns it; **built** as exports of the service, the Rust traits below are the planned fx side's view of them)
@@ -454,7 +457,7 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 | File header | 42 | 42 | counted |
 | Module list | 1152 | 1152 | est.: 32 modules at 36 bytes (1 + 31 id + 4 hash); the list has no cap |
 | fx knob values, 3 placed effects, all 128 kits turned | 6979 | 6979 | counted: 1 + 3 x 2326; this is the reserve |
-| fx send amounts for each kit (later) | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
+| fx send amounts for each kit | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
 | fx routes (later) | 120 | 120 | est.: about 40 bytes for each of 3 effects |
 | User shortcuts at project scope (later) | 1024 | 1024 | est.: up to 198 bytes for each changed module, 1 KB planned (from the shortcuts session; not built or approved) |
 | **Sum of the parts above** | **13969** | **11643** | |
@@ -463,11 +466,11 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 The worst case fits, but not by much: on a DT2 about 2.4 KB is left for all module settings. A module setting is refused with `DK_E_SET_FULL` when it does not fit, so a project with many modules that keep large settings can reach the limit before the fx table does. The reserve for the placed effects is kept free first, so the fx values are never the part that is refused at a save. If the send amounts or the shortcuts grow, the 16 KiB image must grow (each KiB costs 3 KiB of bss in the project service).
 
 
-What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `1 + 3 x 2326 = 6979` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6979 = 9363` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the 12 KiB budget for the part (`12288 - 6979 = 5309` bytes without send amounts). **Next to three placed effects, two fully edited absent entries fit (4652 bytes); a third one does not (6978 > 5309).** With the send amounts of two placed effects, `12288 - 11631 = 657` bytes are left, so no fully edited absent entry fits. With few turned knobs many fit: at the typical size below (about 80 bytes) the 16-entry limit comes first. An effect that leaves when its fold does not fit loses its RAM values with a toast that names it (above), and its last saved entry stays in the `.dkp` until the next save; a save never drops, it refuses and keeps the last bytes.
+What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `1 + 3 x 2326 = 6979` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6979 = 9363` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the image (there is no limit of the part of its own; the 16 KiB image is the only one). With three placed effects and the send amounts of two, `16384 - 42 - 11631 = 4711` bytes are left for absent entries, module list and settings together: two fully edited absent entries fit only with an empty module list and no settings. With few turned knobs many fit: at the typical size below (about 80 bytes) the 16-entry limit comes first. An effect that leaves when its fold does not fit loses its RAM values with a toast that names it (above), and its last saved entry stays in the `.dkp` until the next save; a save never drops, it refuses and keeps the last bytes.
 
-Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, reserve for the rows as above. The limit of the part is 12 KiB (decided 2026-12-26, not built; it was 11 KiB).
+Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, reserve for the rows as above.
 
-**[O]** The table above counts the placed effects only. It leaves 2415 bytes (DT2) and 4741 bytes (DN2) for the settings. With the 12 KiB limit, the worst case is that entries of absent effects fill the part. Then `16384 - 42 - 1152 - 12288 - 120 - 1024 = 1758` bytes are left for settings on both devices. A setting that does not fit is refused, as today.
+The table counts the placed effects only: it leaves 2415 bytes (DT2) and 4741 bytes (DN2) for the settings. Entries of absent effects use the same free room, and a setting that does not fit is refused, as today.
 
 ### Stock paths that rebuild a kit
 

@@ -88,6 +88,17 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "Common exit of the kit's effect value array initialiser, `movem.l (SP),{D2 A2-A5}; lea (0x20,SP),SP` (8 bytes; a2 = the array); the fx service gives each effect row its defaults here."
 
+# The return address of the kit loader's call in `MmcFs::vfunc_28` (Load Kit from the +Drive; finding 243). No jump is written there: a hook compares its caller with it.
+[[site]]
+name = "cf.page.site.kit_load.file_return"
+cpu = "cf"
+rule.dt2 = { kind = "cf_func", hash = "d5518ae5f8eb21e584e9ad75d2b2a646", offset = 0xaa, len = 4 }
+rule.dn2 = { kind = "cf_func", hash = "7282d3032d1f342e29b2f4eafdd4f83f", offset = 0xaa, len = 4 }
+devices = ["dt2", "dn2"]
+mark = "D"
+users = ["core/services/fx"]
+doc = "The instruction after the call of the kit loader in `MmcFs::vfunc_28` (Load Kit from the +Drive; DT2 0x401331e0, DN2 0x401315c6, finding 243). `fxp_load` reads the loader's return address and compares it: the fx service gives such a kit the device-wide send amounts."
+
 # The loader of the kit's effect value array (FUN_400daf54(array, storage), called by the kit loader FUN_400db898 for Load Kit, a pattern's kit and a project load):
 # after its table loop, `move.l (0x98,A0),(0x8e,A1)` (6 bytes; A0 = the storage record, A1 = the array). The hook restores the effect values (persistence).
 # The loader of the Fx array (FUN_400dcef0): `move.l (0x98,A0),(0xca,A1)` after its table loop.

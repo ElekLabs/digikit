@@ -192,6 +192,16 @@ mark = "D"
 rule = "fw/page:cf_vtable_word"
 
 [[anchor]]
+name = "cf.page.site.kit_load.file_return"
+cpu = "cf"
+kind = "code"
+addr = 0x401331e0
+len = 4
+sha256 = "a48998cd9825641e921b00243186d78a9246c1fda55703863b3ee0ca512625c5"
+mark = "D"
+rule = "fw/page:cf_func"
+
+[[anchor]]
 name = "cf.page.site.master_page_draw.default"
 cpu = "cf"
 kind = "code"

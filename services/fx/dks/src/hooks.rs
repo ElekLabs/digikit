@@ -18,6 +18,7 @@
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
+//!   It also counts the loads whose caller is `MmcFs::vfunc_28` (`DKRT_FXP_NFILE`, the return address 52 bytes above the stack pointer, finding 243): a kit from a kit file.
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The return of each hook is the
 //! file's firmware words (`dk_exit_`).
@@ -130,6 +131,11 @@ fxp_graph:
 
     .globl fxp_load
 fxp_load:
+    move.l  52(%sp),%d1                 | the return address of the kit loader: who loads
+    cmpi.l  #fx_kit_file_ret,%d1
+    bne.s   1f
+    addq.l  #1,DKRT_FXP_NFILE           | a kit that comes from a kit file (Load Kit): it has no amounts of its own
+1:
     move.l  0x98(%a0),%d0               | the displaced instruction (A0 = storage record, A1 = the array)
     move.l  DKRT_FXP_TAB+T_TAIL,%d1
     move.l  %d0,(0,%a1,%d1.l)

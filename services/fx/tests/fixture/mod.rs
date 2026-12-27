@@ -14,6 +14,7 @@ use dkrt_test_support::contract::{Fixture, Late, Rows};
 pub mod device_image;
 pub mod modules;
 pub mod probe;
+pub mod project;
 
 pub use device_image::*;
 pub use modules::*;

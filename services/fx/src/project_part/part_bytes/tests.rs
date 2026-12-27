@@ -1,8 +1,8 @@
 use super::*;
-use crate::knobs::fake_part::{Kits, VecWindow, GAIN, WIDE};
-use crate::knobs::identity::Identity;
-use crate::knobs::kit_words::ALL_KITS;
-use crate::knobs::part_entry::fold;
+use crate::project_part::fake_part::{Kits, VecWindow, GAIN, WIDE};
+use crate::project_part::identity::Identity;
+use crate::project_part::kit_words::ALL_KITS;
+use crate::project_part::part_entry::fold;
 use std::vec::Vec;
 
 /// Two effects folded: GAIN in kits 0 and 127, WIDE in kit 5.

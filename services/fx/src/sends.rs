@@ -8,53 +8,57 @@
 //! `Sound[send_indices[c]]` of the current track's Sound object, so the firmware's own page code shows, edits and draws it (`FSH Send=40`). The row has the value class of the
 //! kit's Delay rows (no p-lock) and no CC.
 //!
-//! The amount of the effect for track t is the byte `Sound_t[idx] >> 8` (0 .. 127). It is kept in the settings (`fx/send/<module id>`, 16 bytes) and in the DSP row (words 19 to
-//! 22, finding 62), never in an Elektron file: the sound loader zeroes the index (Load Kit, a pattern's kit, a project: the sound load hook counts the loads) and the
-//! saver does not write it. `tick` (every UI-loop pass):
+//! The amount of the effect for track t of a kit is the byte `Sound_t[idx] >> 8` (0 .. 127) of the kit object: each kit has its own, and the words in RAM are the truth
+//! (`KitAmounts` is the only code that reads and writes them). A turn changes the live kit only. The DSP row gets the live kit's amounts (words 19 to 22, finding 62). No Elektron
+//! file holds an amount (finding 243): they are kept in fx's part of the project's `.dkp`, one entry for each send effect (`project_part`), and `fx/send/<module id>` (16 bytes,
+//! device) is only read, as the amounts of a project that has none of its own. The design is in docs/design/digikit-project.md section 9, "Send amounts for each kit".
 //!
-//! - after the loader counter changed and stayed still for `SETTLE` passes, and when the live kit object changed (a pattern's kit), the stored amounts are written back
-//!   into the Sound arrays of the 16 tracks first (so the zeroes of a load are never taken as a turn),
-//! - then each Sound array is read: a value that is not the one last written or seen is a turn of the knob: the effect's amount for that track follows (a put into the
-//!   settings, written to the card 2 s after the last change, and the DSP words, live values on the link through window 2 like the effect pages' values).
+//! Every UI-loop pass:
 //!
-//! Everything runs in the UI task (the settings store is not for other tasks). `Sends` is a part of `Fx`: it imports no other part, only `effects`, `route` and `image`.
+//! - `project` (after the knobs'): an installed project image or a kit the stock loader ran on gets the saved amounts; a save that waits takes the amounts of all kits.
+//! - `tick`: the live kit's words are read (a turn, a copy, a clear and an undo are all just the words). After the sound loader ran and stayed still for `SETTLE` passes, the live
+//!   kit gets the amounts it had (a preset load keeps the track's amount), or the device's after a Load Kit.
 //!
-//! `Sends`: the send cells, the amount of each track and the send page's row.
-mod amounts;
+//! Everything runs in the UI task. `Sends` is a part of `Fx`: it imports no other part, only `effects`, `route`, `project_part` and `image`.
+//!
+//! `Sends`: the send cells, their amounts and the send page's row.
+mod kit_amounts;
+mod live;
+mod project;
 mod send_cell;
 mod send_log;
 #[cfg(test)]
 mod tests;
 
 use crate::image::send_layout::*;
+use crate::project_part::{Kept, RowValues};
 use dkrt_abi::dsp::MAX_FX;
 
-/// The owner of the send cells. All-zero bytes are its start state (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an effect
-/// row its cell), `tick` (the UI-loop pass over the Sound arrays) and `release`.
+/// The owner of the send cells. `bind` makes it, over all-zero bytes (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an
+/// effect row its cell), `arrive` (the effect's amounts into all kits), `tick` and `project` (the passes), `save` and `release`.
 pub struct Sends {
-    /// Loader count last seen, passes left until it counts as still, restores done, turns found, DSP words sent, failed, puts.
+    /// Loader counts last seen (sound loads, kit loads from a kit file), passes left until the sound loads count as over, and the times the live kit's amounts were put back.
     nsound: u32,
+    nfile: u32,
     settle: u32,
     restores: u32,
-    turns: u32,
     sent: u32,
     errors: u32,
-    puts: u32,
-    /// The tracks (bit mask) whose Sound array gets the stored amounts before it is read.
-    restore: u32,
     /// Per effect row: its cell + 1 (0: none, the effect runs on the master; `Effects` holds the route the effect runs on, the module id and the routes it allows).
     cell: [u8; MAX_FX],
     /// Per cell: its effect row + 1 (0: free). The one record of which cells are taken: `used` counts it.
     row: [u8; SEND_MAX],
-    /// The amounts, one byte for each track.
-    amt: [[u8; AMOUNTS]; MAX_FX],
+    /// The live kit object last seen, and for each cell the amounts it has (the 0 of a track is taken after `ZERO_PASSES` passes).
+    kit: u32,
+    live: [[u8; AMOUNTS]; SEND_MAX],
+    zero_wait: [[u8; AMOUNTS]; SEND_MAX],
+    /// For each cell the amounts of a kit that has none of its own: the device's, as read when the effect arrived.
+    start: [[u8; AMOUNTS]; SEND_MAX],
+    /// The amounts the project keeps, by the effect each cell holds (placed or parked).
+    kept: Kept,
     /// The amount words the DSP row has taken, and the ones handed to the link as live values.
     dsp: [[u32; 4]; MAX_FX],
     want: [[u32; 4]; MAX_FX],
-    /// The live kit object last seen (the 16 Sound objects lie in it), and for each cell and track the raw value last written to or read from `Sound[idx]` (-1: none).
-    kit: u32,
-    shown: [[i32; AMOUNTS]; SEND_MAX],
-    zero_wait: [[u8; AMOUNTS]; SEND_MAX],
     name: [[u8; 16]; SEND_MAX],
     short: [[u8; 8]; SEND_MAX],
     /// The platform table of the send knobs' rows, opened in `start_in` (all-zero bytes: closed, every verb refuses). A row is leased to the module whose effect it is.
@@ -65,12 +69,18 @@ impl Sends {
     /// Hand over the table of the send knobs' rows, as `image::open_rows` opened it.
     pub fn bind(&mut self, rows: dkrt_svc_rows::RowTable) {
         self.rows = rows;
+        self.kept = Kept::new(RowValues::common());
     }
 
     /// Send cells in use: the cells that name an effect row.
     #[inline]
     pub fn used(&self) -> u32 {
         self.row.iter().filter(|&&r| r != 0).count() as u32
+    }
+
+    /// The effects whose amounts the part keeps free room for.
+    pub(crate) fn placed(&self) -> usize {
+        self.kept.placed()
     }
 
     /// The four amount words effect row `k` publishes with its route.

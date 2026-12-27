@@ -9,9 +9,10 @@ use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
 use crate::image::{self, RowTables};
-use crate::knobs::{Absent, Knobs, Notice, Notices, ProjectLink};
+use crate::knobs::Knobs;
 use crate::page_plan::Placed;
 use crate::pages::Pages;
+use crate::project_part::{Absent, Notice, Notices, PartPass, ProjectLink};
 use crate::route::Route;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
@@ -35,6 +36,8 @@ pub struct Fx {
     guard: FxGuard,
     route_change: RouteChange,
     route_view: RouteView,
+    /// The pass over the project, for the knob values and the send amounts.
+    part: PartPass,
     /// The project service and the layout of the kits: what the values of the effects are kept in (`Real` on the card; a host build starts with none).
     project: &'static dyn ProjectLink,
     /// core/ui's handle for the FX ROUTING popups (0: the image has no UI).
@@ -55,6 +58,7 @@ impl Fx {
             addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
+            addr_of_mut!((*at).part).write(PartPass::new());
             addr_of_mut!((*at).ui).write(ui);
             addr_of_mut!((*at).project).write(Fx::initial_link());
         }
@@ -88,7 +92,7 @@ impl Fx {
     pub(crate) fn initial_link() -> &'static dyn ProjectLink {
         #[cfg(target_arch = "m68k")]
         {
-            &crate::knobs::Real
+            &crate::project_part::Real
         }
         #[cfg(not(target_arch = "m68k"))]
         {
@@ -100,8 +104,7 @@ impl Fx {
     /// test gives a fake of the project service and the kit layout. The status of a refusal is the project service's.
     pub fn use_project<C: CoreApi>(&mut self, core: &C, project: &'static dyn ProjectLink) -> i32 {
         self.project = project;
-        // SAFETY: logging only
-        self.knobs.register_part(core, project)
+        self.part.register(core, project)
     }
 
     /// Show what the user is to be told about the values of the effects.
@@ -122,11 +125,27 @@ impl Fx {
     /// # Safety
     /// The UI task runs it.
     pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
-        let notices = self.knobs.project_pass(core, self.project);
-        self.show(notices);
+        self.project_pass(core);
         let live = self.dsp.live_rows(core);
         self.knobs.tick(core, &self.effects, live);
         self.sends.tick(core, &self.effects, live);
+    }
+
+    /// The pass of the project: the reserve, then what the project service and the stock loader told since the last pass, worked off by the knob values and the send amounts.
+    unsafe fn project_pass<C: CoreApi>(&mut self, core: &C) {
+        if image::info(core).is_null() {
+            return;
+        }
+        let placed = self.knobs.placed() + self.sends.placed();
+        self.part.reserve(self.project, placed);
+        let mut notices = Notices::none();
+        if let Some(news) = self.part.take(core, self.project, &mut notices) {
+            self.knobs
+                .project(core, self.project, &news, &mut self.part, &mut notices);
+            self.sends
+                .project(core, self.project, &news, &mut self.part, &mut notices);
+        }
+        self.show(notices);
     }
 
     /// Use `facts` for the effect views: the file takes its port's, a host test those of a fake main screen.

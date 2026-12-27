@@ -1,7 +1,7 @@
 use super::*;
 use crate::image::WORDS;
-use crate::knobs::fake_part::{Kits, VecWindow, GAIN, WIDE};
-use crate::knobs::part_bytes::Foreign;
+use crate::project_part::fake_part::{Kits, VecWindow, GAIN, WIDE};
+use crate::project_part::part_bytes::Foreign;
 use std::vec::Vec;
 
 const ROOM: usize = 16 * 1024;
