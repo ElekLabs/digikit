@@ -177,7 +177,7 @@
   "services/fx/src/image/counts.rs: no-static-mut": 1,
   "services/fx/src/image/hook_statics.rs: no-static-mut": 11,
   "services/fx/src/knobs/knob_glyphs.rs: no-static-mut": 1,
-  "services/fx/src/knobs/project_link.rs: no-static-mut": 1,
+  "services/fx/src/project_part/project_link.rs: no-static-mut": 1,
   "services/fx/tests/fixture/modules.rs: no-allow-too-many-arguments": 1,
   "services/lfo/src/shape_pictures.rs: no-static-mut": 2,
   "services/lfo/src/shape_table.rs: no-static-mut": 1,

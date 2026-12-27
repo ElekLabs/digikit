@@ -8,6 +8,7 @@ use dkheader::{MENU_ROW_EXPORT, MENU_ROW_SYMBOL as SYMBOL};
 use dkrt_sdk::menu_row::{
     MENU_ROW_DEF_ARG, MENU_ROW_DEF_BYTES, MENU_ROW_DEF_OPEN, MENU_ROW_DEF_TEXT,
 };
+use module_tables::Memory;
 
 /// Largest `size` read: a later version appends fields.
 const MAX_BYTES: u32 = 256;
@@ -16,7 +17,9 @@ const MAX_BYTES: u32 = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowFile {
     /// A content module; `named`: its file carries the `[module] name`.
-    Module { named: bool },
+    Module {
+        named: bool,
+    },
     Service,
 }
 
@@ -42,7 +45,7 @@ impl MenuRowDecl {
         let size = r.plain(at, &format!("{SYMBOL}.size"))?;
         if !(MENU_ROW_DEF_BYTES..=MAX_BYTES).contains(&size)
             || size % 4 != 0
-            || u64::from(at) + u64::from(size) > r.len() as u64
+            || !r.memory().contains(at, size)
         {
             return Err(err!(
                 "{SYMBOL}.size = {size}: write `.size = sizeof(dk_menu_row_def)`"
@@ -56,7 +59,7 @@ impl MenuRowDecl {
                 "{SYMBOL}.open does not point to a function of this file"
             ));
         }
-        r.pointer(at + MENU_ROW_DEF_ARG, &format!("{SYMBOL}.arg"))?;
+        r.target(at + MENU_ROW_DEF_ARG, &format!("{SYMBOL}.arg"))?;
         let what = format!("{SYMBOL}.text");
         let text = match r.target(at + MENU_ROW_DEF_TEXT, &what)? {
             Some(_) => Some(r.string(at + MENU_ROW_DEF_TEXT, &what)?),

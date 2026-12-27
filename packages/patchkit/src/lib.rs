@@ -55,6 +55,7 @@ pub use patchkit_module::header_decode;
 pub use patchkit_module::key_binding_stock;
 pub use patchkit_module::major3;
 pub use patchkit_module::module;
+pub use patchkit_module::module_declaration;
 pub use patchkit_module::module_shortcuts;
 pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;

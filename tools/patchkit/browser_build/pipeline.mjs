@@ -2,6 +2,7 @@
 // (wasm32-wasip1, tools/patchkit/gcc_wasm_build.sh) and patchkit.wasm for the steps patchkit does itself. It runs in a web worker
 // and under node (same code). The steps and flags are those of `patchkit build` (packages/patchkit-build/src/build/cf.rs).
 import { WASI, File, Directory, PreopenDirectory, OpenFile, ConsoleStdout } from './shim/index.js';
+import { withIdList } from './id-list.mjs';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -336,7 +337,7 @@ export async function buildDkm({ tools, patchkit, fs, dkmod, root, device, log, 
     }
   }
   const t3 = performance.now();
-  const dkm = patchkit.pack({ ports: [], modules: [{ manifest, files: dkos }] }, id, device);
+  const dkm = patchkit.pack({ ports: [], modules: [{ manifest, files: withIdList(files, dkos) }] }, id, device);
   log('patchkit: pack .dkm', performance.now() - t3, {});
   return { id, dkm, dko, peakWasmMem: pl.peakWasmMem };
 }

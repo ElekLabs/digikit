@@ -16,6 +16,7 @@ shared = [
   "dkfw",
   "dkrt_view_stack",   # the walk of the firmware view stack and its bounded word reader, used by the debug read and by core/ui
   "dkheader",
+  "module_tables",
   "dkrt::lib",
   "dkrt::state",
 "dkrt::module_entries", # the resident core's reads of the modules' entries through `DKRT_INDEX`
