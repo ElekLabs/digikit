@@ -16,7 +16,7 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * No SHARC. Waits are on the events core/ui logs for module screens (VIEW_OPENED, VIEW_CLOSED, TEXT_INPUT_OPENED, TEXT_INPUT_DONE) and on firmware state; the view stack is
  * read only to compare the identity of the top view, never to count views. Two tests, one boot each:
  * - a name entered on the manager screen (DIGIKIT > Track manager, [TRIG 10], [YES], [UP], [YES]) is in the settings record and survives a restart;
- * - [TRK]+[YES] opens the hint (an overlay view) while held, releasing removes it, and [TRK]+[TRIG] under it still selects.
+ * - [TRK]+[YES] opens the hint (an overlay view) while held, and releasing removes it.
  */
 const MODULE = 'digikit/track-manager';
 const DRAINED = { drained: true } as const;
@@ -99,7 +99,7 @@ cardRigs('track manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => (
     await rt.session.expectNoFault('track manager names');
   });
 
-  test('TRK+YES opens the hint while held, releasing removes it, and a trig key under TRK still selects its track', async () => {
+  test('TRK+YES opens the hint while held, releasing removes it', async () => {
     const { rt, events } = await boot(h, 'track-manager-hint');
     const fw = firmware(rt, h.device);
     const input = Input.panel(rt.session.client, rt.clock, deviceKeys(h.device), { instrPerMs: MS });
