@@ -83,6 +83,12 @@ macro_rules! __dk_case_tests {
             every_pool_is_empty_after_its_modules_leave
             a_hook_that_fires_inside_a_call_never_enters_the_owner
             the_kinds_match_the_manifest
+            what_is_set_is_read_back
+            the_range_limits_a_set
+            a_refused_set_writes_nothing
+            after_unload_the_parameter_is_gone
+            after_a_reload_the_same_id_works
+            a_barred_track_is_refused
         }
     };
     // the cases of `service_cases::cases` for the recipe `$r`

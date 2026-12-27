@@ -184,6 +184,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dkrt-parameters"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "dkrt-scenarios"
 version = "0.1.0"
 dependencies = [
@@ -220,6 +229,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",

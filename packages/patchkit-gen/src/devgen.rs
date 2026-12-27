@@ -491,6 +491,9 @@ struct Digikit {
     /// The tracks of the device (0: not given).
     #[serde(default)]
     tracks: u64,
+    /// The track that holds the effects; absent: no effect value may be read or written.
+    #[serde(default)]
+    fx_track: Option<u64>,
     #[serde(default)]
     span_clock: u64,
     #[serde(default)]
@@ -923,6 +926,7 @@ struct DigikitF {
     samples_in_store: bool,
     peek: Vec<[u64; 2]>,
     tracks: u64,
+    fx_track: Option<u64>,
     span_clock: u64,
     span_clock_hz: u64,
 }
@@ -1098,6 +1102,7 @@ impl Facts {
                             samples_in_store,
                             peek: k.peek,
                             tracks: k.tracks,
+                            fx_track: k.fx_track,
                             span_clock: k.span_clock,
                             span_clock_hz: k.span_clock_hz,
                         },
@@ -3034,6 +3039,9 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             items.push_str("    ]");
             items
         };
+        let fx_track = k
+            .fx_track
+            .map_or_else(|| "None".to_string(), |t| format!("Some({t})"));
         let safe_key = if e.caps & DEV_HAS_SAFE_KEY != 0 {
             format!("Some({})", k.safe_key)
         } else {
@@ -3041,7 +3049,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         };
         let _ = writeln!(
             s,
-            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    key_codes: {key_codes},\n    key_groups: {key_groups},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
+            "\n/// `{dev}`: the device files' facts: [digikit] id, name, sample_path_max, keep_*, safe_key, [board], [capabilities], [card.store] and the DSP headroom and voices.\npub const {up}: DeviceProfile = DeviceProfile {{\n    id: {},\n    name: {},\n    samples_in_store: {},\n    sample_path_max: {},\n    dsp_headroom: {},\n    dsp_voices: {},\n    has_dsp: {},\n    has_store: {},\n    has_sdhc: {},\n    safe_key: {safe_key},\n    ddr_base: {},\n    ddr_bytes: {},\n    keep_base: {},\n    keep_bytes: {},\n    esdhc_base: {},\n    dsp_block_cycles: {},\n    stock_machine_types: {},\n    dyn_type_first: {},\n    dyn_types: {},\n    tracks: {},\n    sound_tracks: {},\n    fx_track: {fx_track},\n    key_codes: {key_codes},\n    key_groups: {key_groups},\n    key_flags: KeyFlagBits {{\n        press: {},\n        func: {},\n        repeat: {},\n        release: {},\n    }},\n}};",
             v("DEVICE_ID")?,
             hex(v("DEVICE_NAME_WORD")? as i64),
             e.digikit.samples_in_store,
@@ -3061,6 +3069,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("DYN_TYPE_FIRST")?,
             v("DYN_TYPES")?,
             v("TRACKS")?,
+            e.machine_tracks(),
             v("KEY_FLAG_PRESS")?,
             v("KEY_FLAG_FUNC")?,
             v("KEY_FLAG_REPEAT")?,
@@ -3169,13 +3178,13 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
         }
         let _ = writeln!(
             body,
-            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n        tracks: {tracks},\n    }},",
+            "    ServiceDevice {{\n        device: {},\n        first_encoder: {},\n    }},",
             e.digikit.id, e.click_first
         );
         n += 1;
     }
     format!(
-        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow) and the tracks that can hold one of our machines ([adapter.peer_audio] digital_tracks, else [digikit] tracks).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
+        "// {module}: {NOTE}.\n// The facts of each device file that only the machines service reads: the firmware key id of encoder A's push ([input.click] first_encoder; B to H\n// follow).\n\nuse super::ServiceDevice;\n\n/// Every device file's entry.\npub(super) static DEVICES: [ServiceDevice; {n}] = [\n{body}];\n"
     )
 }
 

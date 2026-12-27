@@ -9,6 +9,7 @@ use dkrt_abi::provider::{
     DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
     PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
 };
+use dkrt_abi::provider::{ParameterStore, ParameterStoreV1, PARAMETERS_NEWEST, PART_PARAMETERS};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -51,6 +52,19 @@ impl Fixture {
         self.parts.push(PartRef::new(
             PART_DSP,
             DSP_NEWEST,
+            t as *const _ as *const (),
+        ));
+        self
+    }
+
+    pub(crate) fn parameters<P: Provider<RealCore> + ParameterStore<RealCore>>(
+        mut self,
+    ) -> Fixture {
+        let t: &'static ParameterStoreV1 =
+            Box::leak(Box::new(ParameterStoreV1::of::<P, RealCore>()));
+        self.parts.push(PartRef::new(
+            PART_PARAMETERS,
+            PARAMETERS_NEWEST,
             t as *const _ as *const (),
         ));
         self

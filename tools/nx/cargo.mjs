@@ -446,6 +446,7 @@ export const HERMETIC = {
   'dkrt-sdk': ['{workspaceRoot}/runtime/core/vectors/settings-vectors.json'],
   'dkrt-fit': [],
   'dkrt-lifecycle': [],
+  'dkrt-parameters': [],
   'dkrt-menu-list': [
     '{workspaceRoot}/runtime/apps/digikit-menu/src/dkm_{apply,browser,pages,row,scan}.h',
     '{workspaceRoot}/runtime/core/include/dkrt.h',

@@ -29,6 +29,8 @@ pub const DN2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -72,6 +74,8 @@ pub const DT2: DeviceProfile = DeviceProfile {
     dyn_type_first: 16,
     dyn_types: 8,
     tracks: 16,
+    sound_tracks: 16,
+    fx_track: Some(16),
     key_codes: [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
@@ -115,6 +119,8 @@ pub const ST: DeviceProfile = DeviceProfile {
     dyn_type_first: 64,
     dyn_types: 8,
     tracks: 12,
+    sound_tracks: 8,
+    fx_track: None,
     key_codes: [
         0, 0, 0, 21, 22, 7, 0, 0, 6, 8, 12, 14, 13, 16, 15, 17, 2, 1, 0, 9, 10, 11, 18, 3, 0, 24,
         25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 0, 0, 0, 0, 0, 0, 0, 0, 48, 0,
@@ -144,7 +150,7 @@ pub const DSP_KINDS: [(u32, DspKind); 3] =
     [(2, DspKind::Sharc), (1, DspKind::Sharc), (3, DspKind::Peer)];
 
 /// `dn2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DN2: [(u32, u32); 26] = [
+pub const LIMITS_DN2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -159,6 +165,7 @@ pub const LIMITS_DN2: [(u32, u32); 26] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 15),
     (0xa112af54, 2097120),
@@ -174,7 +181,7 @@ pub const LIMITS_DN2: [(u32, u32); 26] = [
 ];
 
 /// `dt2`: every integer of `[limits]` and `[digikit]` and `dsp_voices`, as (`name_hash` of the key, value) in the order of the hash: what a `profile:<key>` limit of a service pool reads.
-pub const LIMITS_DT2: [(u32, u32); 26] = [
+pub const LIMITS_DT2: [(u32, u32); 27] = [
     (0x128318f6, 16),
     (0x130fe28e, 8),
     (0x170dd0ea, 16),
@@ -189,6 +196,7 @@ pub const LIMITS_DT2: [(u32, u32); 26] = [
     (0x50b1805d, 16),
     (0x5e3126aa, 64),
     (0x5f9bcb33, 132000000),
+    (0x6574119b, 16),
     (0x7e6968ac, 19),
     (0x87cad755, 174),
     (0xa112af54, 2097120),

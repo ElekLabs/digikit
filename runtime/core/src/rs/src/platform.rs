@@ -178,6 +178,10 @@ impl Platform for RealPlatform {
                 stock_machine_types: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
                     .map_or(0, |p| p.stock_machine_types),
                 tracks: dev::tracks(),
+                sound_tracks: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .map_or(0, |p| p.sound_tracks),
+                fx_track: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
+                    .and_then(|p| p.fx_track),
                 key_codes: dev::key_codes(),
                 // a build-time fact of the device's keys file, like `stock_machine_types`: the table of profiles has it
                 key_groups: DeviceProfile::by_id(read_volatile(addr_of!(dkrt_device_id)))
@@ -812,3 +816,28 @@ impl crate::restart_note::ResetStatus for RealPlatform {
         Some(unsafe { core::ptr::read_volatile(0xEC09_0001 as *const u8) })
     }
 }
+
+/// A function that only the device image has: a host test links none of them.
+macro_rules! device_fn {
+    ($f:path) => {{
+        #[cfg(test)]
+        {
+            None
+        }
+        #[cfg(not(test))]
+        {
+            Some($f)
+        }
+    }};
+}
+
+/// The firmware functions of a parameter call, which the resident table passes to the package. A function the device's firmware does not have links as 0, which is
+/// `None`.
+pub(crate) const PARAMETER_FNS: dkrt_abi::resident::ParameterFns =
+    dkrt_abi::resident::ParameterFns {
+        project: device_fn!(dkfw::project::singleton),
+        object_of: device_fn!(dkfw::param::object_of),
+        set_value: device_fn!(dkfw::param::set_value),
+        key_down: device_fn!(dkfw::input::key_down),
+        invalidate: device_fn!(dkfw::view::invalidate),
+    };

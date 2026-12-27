@@ -159,6 +159,7 @@ E_MEMORY_DAMAGED = { code = -92, text = "the runtime's own memory is damaged (a 
 E_RELOAD_KEYS = { code = -86, text = "reload refused: the new file lacks a key of the file it replaces" }
 E_PTR_RANGE = { code = -93, text = "a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory" }
 E_CLAIMED = { code = -94, text = "the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it" }
+E_HELD = { code = -99, text = "a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up" }
 E_NO_EXECUTOR = { code = -96, text = "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)" }
 E_PEER_NOT_READY = { code = -95, text = "peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up)" }
 
