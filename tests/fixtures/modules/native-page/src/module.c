@@ -2,6 +2,7 @@
  * LOCAL zoom is UI-only state, independent per source track. The turn callback reads START by name (dk_param_find, dk_param_get), which asks the machines service from
  * a native page's turn, outside the service's owner: the status itself is the observed value. */
 #include <stddef.h>
+#include <dk/machines/gen/imports.h>
 #include <dk/machines/gen/machine.h>
 #include <dk/page/page.h>
 #include <dk/design/glyph.h>
@@ -149,6 +150,8 @@ static void native_draw(void *arg, const dk_canvas *canvas, const dk_page_state 
     if (frame->version != 1 || frame->size < sizeof(*frame) || frame->track >= 16)
         return;
     native_draws++;
+    /* the call of a page into the machines service: the usual step of START's knob, so its turns are those of a page that sets nothing */
+    (void)dk_machine_page_set_turn_scale(0, 256);
     native_track = frame->track;
     native_start_seen = frame->params[0];
     native_end_seen = frame->params[7];

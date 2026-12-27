@@ -13,6 +13,11 @@ int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value)
     *value = 5 << 8;
     return track == 3 ? DK_E_RANGE : DK_OK;
 }
+int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step)
+{
+    assert(slot == 0 && raw_per_step == 256);
+    return DK_OK;
+}
 int32_t dk_host_register(uint32_t a, uint32_t b, dk_host_cmd_fn *f)
 {
     (void)a;

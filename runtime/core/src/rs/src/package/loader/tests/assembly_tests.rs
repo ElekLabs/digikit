@@ -3107,7 +3107,7 @@ fn import_names(file: &[u8]) -> Vec<String> {
 }
 
 /// The seam of the service imports: each import of a module that a service provides is an export of that service's file, published when the file loaded (the loader links it
-/// from the exports, not from the runtime's table). `test/native-page` reads a parameter of its machine, `test/track-select` opens a sample pool.
+/// from the exports, not from the runtime's table). `test/native-page` sets the turn scale of its page, `test/track-select` opens a sample pool.
 #[test]
 fn the_service_imports_of_a_module_resolve_to_the_exports_of_the_service_that_owns_them() {
     let _g = clean();
