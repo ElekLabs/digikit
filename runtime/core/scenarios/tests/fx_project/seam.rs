@@ -10,7 +10,7 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_svc_fx::image::{self, KitAnchors};
-use dkrt_svc_fx::knobs::{part_event, ProjectLink};
+use dkrt_svc_fx::project_part::{part_event, ProjectLink};
 use dkrt_test_support::contract::{Fixture, Lifecycle};
 use dkrt_test_support::{FakeCore, Provided};
 

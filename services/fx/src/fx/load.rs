@@ -11,6 +11,7 @@ use super::Fx;
 use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
 use crate::image;
 use crate::route::routes_of;
+use crate::route::Route;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::{iw, rd32};
@@ -60,12 +61,23 @@ impl Fx {
             return sent;
         }
         // from here nothing can fail
+        if effect.route() == Route::Send {
+            let id = rd32(b.add(12));
+            let (notices, reached) = self.sends.arrive(core, self.project, k, &effect, id);
+            self.show(notices);
+            if !reached {
+                self.part.owe_install();
+            }
+        }
         self.dsp
             .set_route(k, effect.route().wire().into(), self.sends.amounts(k));
         let placed = self.effects.place(k, effect);
         debug_assert!(placed, "the row is claimed by the module and not loaded");
-        let notices = self.knobs.seed(core, self.project, owner, k, b);
+        let (notices, reached) = self.knobs.seed(core, self.project, owner, k, b);
         self.show(notices);
+        if !reached {
+            self.part.owe_install();
+        }
         self.dsp.set_mix(k, self.knobs.mix_word(k));
         self.pages.publish(core, &self.effects, k, b, codes);
         self.place_pages(core);

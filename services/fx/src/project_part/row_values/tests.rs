@@ -1,7 +1,7 @@
 use super::*;
 use crate::image::WORDS;
-use crate::knobs::fake_part::{Kits, VecWindow, GAIN, WIDE};
-use crate::knobs::part_bytes::Foreign;
+use crate::project_part::fake_part::{Kits, VecWindow, GAIN, WIDE};
+use crate::project_part::part_bytes::Foreign;
 use std::vec::Vec;
 
 const ROOM: usize = 16 * 1024;
@@ -25,6 +25,17 @@ fn boot(bytes: &[u8], ids: &[Identity]) -> (RowValues, Kits, VecWindow) {
     let (mut rv, mut k, w) = (RowValues::new(), Kits::new(), VecWindow::new(bytes, ROOM));
     install(&mut rv, &w, &mut k, ids).unwrap();
     (rv, k, w)
+}
+
+/// Both phases of one kind, as `Kept::collect` runs them over all kinds.
+impl RowValues {
+    fn collect<W: PartWindow>(&self, win: &mut W, kits: &dyn KitWords) -> Result<Unsaved, Foreign> {
+        let mut unsaved = self.collect_rows(win, kits, true)?;
+        for (all, parked) in unsaved.iter_mut().zip(self.collect_rows(win, kits, false)?) {
+            *all = all.or(parked);
+        }
+        Ok(unsaved)
+    }
 }
 
 fn save(rv: &RowValues, k: &Kits, w: &mut VecWindow) -> Vec<u8> {

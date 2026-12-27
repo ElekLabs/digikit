@@ -91,6 +91,9 @@ pub fn facts(kit: u32, cells: u32, track_page: u32) -> DeviceFacts {
         send_block: 3,
         track_page,
         value_indices,
+        sound_off: SOUND_OFF,
+        sound_stride: SOUND_STRIDE,
+        send_index: SEND_INDEX,
         ..Default::default()
     }
 }
@@ -172,6 +175,11 @@ pub fn kept_rows(_core: &FakeCore, at: usize, value: u8) -> bool {
     let word = at / 4 % ROW_WORDS;
     word == 1 + 3 + 2 && value == MIX_ONE.to_le_bytes()[at % 4]
 }
+
+/// The 16 Sound objects of a kit object: track `t` starts at `SOUND_OFF + t * SOUND_STRIDE`, its array at 0x14 into it, and send cell `c` is its halfword `SEND_INDEX[c]`.
+pub const SOUND_OFF: u32 = 0x400;
+pub const SOUND_STRIDE: u32 = 0x100;
+pub const SEND_INDEX: [u32; 2] = [5, 6];
 
 pub const KIT_CELL: u32 = 0x7000;
 pub const KIT_A: u32 = 0x4000_1000;

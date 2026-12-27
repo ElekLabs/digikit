@@ -14,6 +14,8 @@ mod menu_text;
 mod tests;
 mod ui_bridge;
 pub use menu_text::*;
+#[cfg(not(target_arch = "m68k"))]
+pub use ui_bridge::HOST_TOASTS;
 pub(crate) use ui_bridge::{apply, attach, poll, toast};
 
 use crate::effects::Effects;

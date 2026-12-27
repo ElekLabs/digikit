@@ -48,7 +48,7 @@ impl Identity {
 /// module has one key in every project and every row.
 pub(crate) fn key_of(module: &[u8], effect: u32) -> u32 {
     let mut h: u32 = 0x811c_9dc5;
-    let mut feed = |b: u8| h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    let mut feed = |b: u8| h = fnv(h, b);
     module.iter().for_each(|b| feed(*b));
     feed(b':');
     let mut digits = [0u8; 10];
@@ -63,6 +63,17 @@ pub(crate) fn key_of(module: &[u8], effect: u32) -> u32 {
     }
     digits[at..].iter().for_each(|b| feed(*b));
     h
+}
+
+/// The key of the send amounts of an effect: the FNV-1a of `<module id>:<effect id>:send`, so they have an entry of their own beside the knob values.
+pub(crate) fn send_key_of(module: &[u8], effect: u32) -> u32 {
+    b":send"
+        .iter()
+        .fold(key_of(module, effect), |h, b| fnv(h, *b))
+}
+
+fn fnv(h: u32, b: u8) -> u32 {
+    (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
 }
 
 #[cfg(test)]
