@@ -18,6 +18,7 @@ extern crate std;
 pub mod controls;
 pub mod declared;
 pub mod device;
+pub mod gen_resources;
 pub mod machine_list;
 pub mod machines;
 pub mod module_records;

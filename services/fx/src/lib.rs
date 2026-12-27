@@ -15,6 +15,7 @@ pub mod dsp_guard;
 pub mod dsp_rows;
 pub mod effects;
 pub mod fx;
+pub mod gen_resources;
 pub mod image;
 pub mod knobs;
 pub mod page_plan;

@@ -3818,6 +3818,7 @@ fn catalogue_files(
         core,
     })?;
     let mut files = vec![crate::resource::image_tables_file(names)];
+    files.extend(service_constants(services)?);
     files.extend([
         (
             crate::catalogue::JSON_OUT.to_string(),
@@ -3828,6 +3829,36 @@ fn catalogue_files(
             crate::catalogue::ts_text(&doc),
         ),
     ]);
+    Ok(files)
+}
+
+/// `src/gen_resources.rs` of every service of the repository that declares a resource (`resource::constants`).
+fn service_constants(
+    services: &[crate::service_catalogue::ServiceFile],
+) -> Result<Vec<(String, String)>> {
+    let mut files = vec![];
+    for f in services
+        .iter()
+        .filter(|f| !f.decl.test && !f.decl.resource.is_empty())
+    {
+        let mut devices = vec![];
+        for short in &f.targets {
+            let numbers = crate::resource::DeviceLimits::of(short)?;
+            devices.push((numbers.get("id")? as u32, numbers));
+        }
+        devices.sort_by_key(|(id, _)| *id);
+        devices.dedup_by_key(|(id, _)| *id);
+        let Some(crate_dir) = f.path.strip_suffix("dks/module.toml") else {
+            return Err(err!(
+                "{}: a service manifest is `<crate>/dks/module.toml`",
+                f.path
+            ));
+        };
+        files.push((
+            format!("{crate_dir}src/gen_resources.rs"),
+            crate::resource::constants::render(&f.service, &f.decl.resource, &devices),
+        ));
+    }
     Ok(files)
 }
 

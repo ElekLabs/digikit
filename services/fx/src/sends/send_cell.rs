@@ -14,7 +14,7 @@ use dkrt_abi::mem::iw;
 use dkrt_sdk::{E_PLAN_FIT, OK};
 
 /// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
-const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
+const SEND_SLOTS: u32 = crate::gen_resources::send_slots::POOL;
 
 impl Sends {
     /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route from the settings and, for an effect whose saved route is the send bus, give it a

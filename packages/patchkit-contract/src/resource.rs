@@ -3,6 +3,7 @@
 
 mod aggregate;
 mod chain_place;
+pub mod constants;
 mod declaration;
 mod device_limits;
 mod image_tables;
