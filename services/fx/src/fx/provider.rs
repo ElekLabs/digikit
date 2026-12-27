@@ -32,17 +32,17 @@ impl<C: CoreApi> Provider<C> for Fx {
             return Err(r);
         }
         // the project service takes the registration of the part from `init` only; a refusal refuses the start, so no effect is placed whose values nothing keeps
-        let status = crate::knobs::register(core, Fx::initial_link());
+        let status = crate::project_part::register(core, Fx::initial_link());
         if status != OK {
             return Err(status);
         }
         Fx::make_in(slot, route_menu::attach(), tables);
         // SAFETY: `make_in` wrote every field
-        unsafe { slot.assume_init_mut() }.knobs.note_registered();
+        unsafe { slot.assume_init_mut() }.part.note_registered();
         Ok(())
     }
 
-    /// The file goes (a reload of fx, or of the project service, which takes fx down first): the values of every row go into the project's part, or the next start would install the
+    /// The file goes (a reload of fx, or of the project service, which takes fx down first): the knob values and send amounts of every row and cell go into the project's part, or the next start would install the
     /// part's older bytes over them. The effect modules are down by then: their rows hold their values parked.
     fn stop(&mut self, core: &C) {
         // No view lists an effect page here, and none did while the loader put the sites of fx back (also over several passes, when a restore answers busy): the loader
@@ -51,13 +51,13 @@ impl<C: CoreApi> Provider<C> for Fx {
         // SAFETY: the UI task runs `stop`
         unsafe {
             self.drop_pages(core);
-            self.knobs.save(core, self.project);
+            self.save_values(core);
         }
     }
 
     // An effect module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the row's pc to "free" first, so the chain skips it at once: the
-    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page row, views, send cell, defaults) are the teardown, whatever route the effect runs on. The route and
-    // the send amounts are settings keyed by the module id, so the next load of the module gets them back; the knob values stay in the kit's array (`pages::apply`).
+    // master chain passes the signal dry, a send bus returns nothing) and `detach` (page row, views, send cell, defaults) are the teardown, whatever route the effect runs on. The route
+    // is a setting keyed by the module id, so the next load of the module gets it back; the knob values and the send amounts stay in the kits (`Kept`).
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
         self.builder.end();
         // the wait of a reload that tore this effect down some other way is over

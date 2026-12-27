@@ -1,37 +1,22 @@
 //! The knobs of the effect pages: the values in the kit's array against the DSP rows, the parameter rows, the glyphs.
 //!
 //! `Knobs`: the knob rows of the effect pages, their texts, the values in force and the defaults, and which effect's values each row holds (the rules over the project's part are in `row_values.rs`).
-#[cfg(test)]
-mod fake_part;
-mod identity;
 mod kit_arrays;
 mod kit_values;
-mod kit_words;
-mod kits_loaded;
 mod knob_glyphs;
 mod lease;
 mod module_values;
-mod part_bytes;
-mod part_entry;
-mod part_window;
-mod project_link;
-mod row_values;
 mod seed;
 #[cfg(test)]
 mod tests;
 mod tick;
 pub(crate) use kit_values::*;
 pub use knob_glyphs::glyph_entry;
-pub(crate) use module_values::register;
-pub use module_values::{Notice, Notices};
-#[cfg(target_arch = "m68k")]
-pub use project_link::Real;
-pub use project_link::{part_event, Absent, ProjectLink, BEFORE_FREEZE, INSTALLED};
 
 use crate::image::*;
+use crate::project_part::{has_word, Kept, RowValues};
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_svc_rows::RowTable;
-use row_values::RowValues;
 
 /// The owner of the knobs. All-zero bytes are its start state (no row leased, no value in force, nothing parked, the table closed): `Fx` makes it in place. The verbs are `lease` (write
 /// the parameter rows of an effect), `seed` (give the kit the effect's defaults, or keep the user's values), `tick` (the UI-loop pass), `park` and `release` (an effect leaves).
@@ -58,19 +43,8 @@ pub struct Knobs {
     /// The strings the parameter rows point to: the name and the short name of each word.
     name: [[u8; 32]; MAX_FX * WORDS],
     short: [[u8; 16]; MAX_FX * WORDS],
-    /// Which effect's values each row holds (placed or parked), and the rules that move them between the kits and the project's part.
-    values: RowValues,
-    /// The key and the short name of the effect each row last got (what a notice names; the key is the identity the values are kept under).
-    names: [(u32, [u8; 12]); MAX_FX],
-    /// The reserve the project service was last told, and whether the part is registered (in `init`).
-    told_reserve: u32,
-    registered: bool,
-    /// What the user was told and is not told again until the state changes: bit `k` the values of the effect in row `k` were not kept, bit 7 the part cannot be read.
-    told: u8,
-    /// The last pass found kits that the stock loader ran on. The save's call comes one pass after the project service saw the save, so a load that stock made in between is this.
-    loaded_before: bool,
-    /// An effect arrived while the kits could not be reached (no project yet): the next pass that can reach them installs the values of all placed effects, as an `installed` event does.
-    install_due: bool,
+    /// The knob values the project keeps, by the effect each row holds (placed or parked).
+    kept: Kept,
     /// The platform table of the effects' knob rows, opened in `start_in`. A row is leased to the module whose effect it is, so the table says who has it; all-zero bytes are a
     /// closed table.
     rows: RowTable,
@@ -80,13 +54,13 @@ impl Knobs {
     /// Hand over the table of the knob rows, as `image::open_rows` opened it.
     pub fn bind(&mut self, rows: RowTable) {
         self.rows = rows;
-        self.values = RowValues::new();
+        self.kept = Kept::new(RowValues::new());
     }
 
     /// Words of effect row `k` that exist: its knobs and MIX.
     #[inline(never)]
     fn has_word(&self, k: usize, j: usize) -> bool {
-        identity::has_word(self.nknob[k] as usize, j)
+        has_word(self.nknob[k] as usize, j)
     }
 
     /// The counters and the values of row 0 into `DKRT_FX_COUNTS`.

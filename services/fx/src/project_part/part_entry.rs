@@ -15,7 +15,7 @@ pub(crate) enum Refusal {
 }
 
 /// The bits of the words of `row` in kit `kit` that differ from `defaults`, over the words the effect has.
-fn mask<K: KitWords>(id: &Identity, defaults: &Words, kits: &K, kit: usize, row: usize) -> u8 {
+fn mask(id: &Identity, defaults: &Words, kits: &dyn KitWords, kit: usize, row: usize) -> u8 {
     (0..WORDS)
         .filter(|w| id.has(*w) && kits.get(kit, row, *w) != defaults[*w])
         .fold(0, |m, w| m | 1 << w)
@@ -25,16 +25,52 @@ fn mask<K: KitWords>(id: &Identity, defaults: &Words, kits: &K, kit: usize, row:
 /// does not exist is made when a kit differs, or when `placed` (so a module update that changes the defaults does not change a saved project). The entry knows the words the effect has now:
 /// the values of a word the effect lost are forgotten, and a word it gained starts at the effect's default. All or nothing: on a refusal the part is as it was. Repeating it gives the same
 /// bytes. One call to the window changes the part, so a refusal can come only before anything changed.
-pub(crate) fn fold<W: PartWindow, K: KitWords>(
+pub(crate) fn fold<W: PartWindow>(
     win: &mut W,
     id: &Identity,
     row: usize,
-    kits: &K,
+    kits: &dyn KitWords,
     placed: bool,
+) -> Result<(), Refusal> {
+    write(win, id, row, kits, placed, None)
+}
+
+/// As `fold`, but the entry's defaults are the values most kits have (each word on its own), so that only a kit that differs takes a line, and the entry is written also when no
+/// kit differs: it is what says that the project has values of its own.
+pub(crate) fn fold_common<W: PartWindow>(
+    win: &mut W,
+    id: &Identity,
+    row: usize,
+    kits: &dyn KitWords,
+) -> Result<(), Refusal> {
+    let mut common = [0; WORDS];
+    for (w, c) in common.iter_mut().enumerate() {
+        let mut of_kits = [0u16; PROJECT_KITS];
+        for (kit, v) in of_kits.iter_mut().enumerate() {
+            *v = kits.get(kit, row, w);
+        }
+        let mut most = 0;
+        for v in of_kits {
+            let n = of_kits.iter().filter(|o| **o == v).count();
+            if n > most {
+                (most, *c) = (n, v);
+            }
+        }
+    }
+    write(win, id, row, kits, true, Some(common))
+}
+
+fn write<W: PartWindow>(
+    win: &mut W,
+    id: &Identity,
+    row: usize,
+    kits: &dyn KitWords,
+    placed: bool,
+    common: Option<Words>,
 ) -> Result<(), Refusal> {
     let part = PartBytes::parse(win.bytes()).map_err(|_| Refusal::Foreign)?;
     let (at, old) = part.find(id.key);
-    let defaults = id.defaults_over(old.as_ref());
+    let defaults = common.unwrap_or_else(|| id.defaults_over(old.as_ref()));
     let (old_len, first) = (old.map_or(0, |e| e.len()), part.is_empty());
     let mut masks = [0u8; PROJECT_KITS];
     let (mut n, mut size) = (0usize, 0usize);

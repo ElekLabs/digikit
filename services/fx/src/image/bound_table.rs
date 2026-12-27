@@ -9,6 +9,7 @@ use dkrt_sdk::*;
 
 /// The byte offsets the assembler of the hooks (`fx.dks`, `hooks.rs`) names (`.equ T_NAME, offset`), for the test that compares them with `w`.
 pub const ASM_OFFSETS: &[(&str, usize)] = &[
+    ("T_ARRAY_OFF", w::ARRAY_OFF),
     ("T_FIRST", w::FIRST),
     ("T_SLOTS", w::PAGES),
     ("T_VIDX", w::INDICES / 4),
