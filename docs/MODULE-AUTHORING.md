@@ -312,7 +312,7 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
-The author `core` is reserved for them. The author `test` is reserved for fixtures. Use your own author, or `digikit` for the project's modules.
+The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module names `dk` and `fx` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
 
 ## 2. Set up
 
@@ -422,7 +422,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | `AUTHOR/NAME`. |
+| `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
 | `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |

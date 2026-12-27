@@ -46,6 +46,7 @@ mod refused_dsp;
 mod relay;
 mod sample_clients;
 mod settings_page;
+mod settings_scopes;
 mod workbench;
 
 fn repo() -> PathBuf {
