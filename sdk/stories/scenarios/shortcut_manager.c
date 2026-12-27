@@ -13,6 +13,7 @@
 #include "../../../modules/tool/digikit/shortcut-manager/tests/fake_service.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/key_text.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcut_list.c"
+#include "../../../modules/tool/digikit/shortcut-manager/src/c/save_refusal.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcut_page.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/page_lists.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcuts_fill.c"
