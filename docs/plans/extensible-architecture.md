@@ -344,6 +344,26 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 - **A module depends on the contract, not on a file.** In the source that is so: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so moving a call to another one means rebuilding every module. Design to Em, for the SDK break at the end of the builder calls.
 - **One name per resource, in one place** (Em). An effect place has six names today: the service's pool, the record's claim, `[limits]`, `[chain.slots]`, the module's `[[fx]]`, the reserved rows. The name is the *resource*; "capability" is taken by four other things.
 
+**One declaration per resource** (proposed 2026-12-27, to Em before any code). The service that owns a resource declares it once, in its own `module.toml`. Everything else is generated from that or reads it:
+
+```toml
+# services/midi/dks/module.toml
+[[service.resource]]
+name  = "mappings"        # midi.mappings, everywhere
+label = "MIDI MAPPINGS"   # what CAPACITY, MODULES and the workbench show
+limit = 64                # or "device:NAME" (devices/*.toml), or "chain:PLACE" (the chain files)
+why   = "budget"          # firmware | physical | budget
+claim = "record:mapping"  # one for each declared mapping; or "call", at run time
+```
+
+- **From it come** the pool in the ledger, the constant for the service's array, the claim in a module's header, the lines in CAPACITY and MODULES and the texts of the workbench. Today a new one means about nine files changed by hand, with a field in `devdata.rs` and an array size in `devgen.rs` (counted on #1529). Target: the service's folder, and one line in a device file if the number differs per device.
+- **Where a limit has two homes, one goes:** `[chain.slots]` and `fx_slots`/`send_slots` agree today with no check. The chain keeps the number (4.8).
+- **The ledger says by whom.** Each claim holds the module, a run-time claim too, which today counts for the service. A place also holds which one: track 3, or the second insert. The service still decides who gets it.
+- **What a user sees:** a full resource names who has it ("LFO SHAPES FULL: LFO SHAPES 1 USES 8"), and CAPACITY opens a line to the modules behind it.
+- **An unknown resource is refused by name.** Today a claim on a pool that no service has is skipped without a word, so a module loads without having been judged.
+- **Not in it:** no engine that shares or orders things, no new file kind, no central list. Internal queues stay private.
+- **Steps:** (1) the declaration and what is generated, nothing visible changes; (2) by whom and where, with the texts; (3) key bindings, actions and track claims become resources. A step that costs more than 1 KB goes to Em first. MIDI is the first new user, and the count of 6.2 is made with it.
+
 ### 4.6 The standard service
 
 The layout, the template, the checker and the shared tests are designed in [the standard service](../design/service-standard.md).
@@ -709,6 +729,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **A declaration that several services read:** at most 8 areas. The last one took about 35.
 - **A fact about a device:** 1 line in its TOML.
 - **A new service:** its own folder only.
+- **A new resource:** 1 declaration in its service, and 1 line per device file if the number differs. Today about 9 files.
 - **A new device:** a device file, a port file, and the facets the compiler asks for.
 
 **How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. The MIDI service is the first test (a new service), and Phase 5 the hardest: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
