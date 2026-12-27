@@ -12,8 +12,7 @@ import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
  * Safe mode by the REC key (the rest of safe-mode.device.test.ts runs on link). The key is pressed before the cold boot through the daemon's
- * `initial_buttons`, which the daemon accepts only with the coupled engine (`firmware_load/inner.rs`: "requires configured coupled audio"):
- * these rigs keep the SHARC for that reason, not for a DSP read.
+ * `initial_buttons`.
  */
 const E_SAFE_MODE = -44;
 const SAFE_KEY = 2;
@@ -22,7 +21,7 @@ const SAFE_KEY = 2;
 for (const held of [true, false]) {
   cardRigs(
     `cold boot with REC ${held ? 'held' : 'released'}`,
-    { dsp: 'sharc',
+    {
       roots: RT, // default tier: these two cases run in the normal gate
       symbols: CARD_SYMBOLS,
       startEmpty: true,
