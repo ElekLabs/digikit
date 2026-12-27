@@ -148,8 +148,8 @@ Each group has a state file, `out/native/run/wb-assets-<group>.json`, with `stat
 `started` (the start time of the builder). A group with no file is ready. A `building` state is valid only while the
 process with this `pid` and start time runs, or the build process that it started (`child`) runs.
 
-While a group builds, the app does not read the files of that group. The status bar shows "Preparing the module library…" or
-"Building the module compiler…". When `app` is ready, the app reads the library again. A module build waits for `compiler` (at most 30
+While a group builds, the app does not read the files of that group. The status bar shows a small activity meter whose tooltip is "Preparing the module library…" or
+"Building the module compiler…" (a click opens the Log), and the Log has a line when a build starts, when it ends and when it fails; a group that is `missing` stays in the status bar. When `app` is ready, the app reads the library again. A module build waits for `compiler` (at most 30
 minutes). If a group fails, the app shows the log path. When `compiler` is `missing`, a module build fails at once with
 "run `mise run wb:compiler`". `--no-assets` skips the build; a module build without a toolchain then fails the same way.
 

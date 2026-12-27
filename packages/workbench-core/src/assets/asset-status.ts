@@ -10,10 +10,25 @@ export type AssetGroups = Record<AssetGroup, GroupStatus>;
 
 const GROUPS: readonly AssetGroup[] = ['app', 'compiler'];
 
-/** What a user reads of each group. */
-export const ASSET_TEXT: Record<AssetGroup, { building: string; failed: string }> = {
-  app: { building: 'Preparing the module library…', failed: 'Module library build failed' },
-  compiler: { building: 'Building the module compiler…', failed: 'Module compiler build failed' },
+/** What a user reads of each group; `build`: the command that builds a missing one. */
+export const ASSET_TEXT: Record<
+  AssetGroup,
+  { name: string; building: string; failed: string; missing: string; build: string }
+> = {
+  app: {
+    name: 'Module library',
+    building: 'Preparing the module library…',
+    failed: 'Module library build failed',
+    missing: 'Module library not built',
+    build: 'mise run wb:assets',
+  },
+  compiler: {
+    name: 'Module compiler',
+    building: 'Building the module compiler…',
+    failed: 'Module compiler build failed',
+    missing: 'Module compiler not built',
+    build: 'mise run wb:compiler',
+  },
 };
 
 /** What a host with nothing to build says (the site, the NodeHost). */
@@ -26,6 +41,8 @@ export interface AssetStatus {
   refresh(): Promise<AssetGroups>;
   /** The group's status once it is not building. */
   settled(group: AssetGroup): Promise<GroupStatus>;
+  /** `f` runs each time a group's state changes. */
+  onChange(f: (group: AssetGroup, next: GroupStatus, last: GroupStatus) => void): void;
   /** `f` runs each time the group becomes ready. */
   onReady(group: AssetGroup, f: () => void): void;
   dispose(): void;
@@ -36,7 +53,7 @@ export function createAssetStatus(
   sleep: () => Promise<void> = () => new Promise((r) => setTimeout(r, 1000)),
 ): AssetStatus {
   const [groups, setGroups] = createSignal<AssetGroups>(READY_ASSETS);
-  const ready = new Set<{ group: AssetGroup; f: () => void }>();
+  const changes = new Set<(group: AssetGroup, next: GroupStatus, last: GroupStatus) => void>();
   const waiting = new Set<{ group: AssetGroup; go: (status: GroupStatus) => void }>();
   let polling = false;
   let disposed = false;
@@ -46,7 +63,8 @@ export function createAssetStatus(
     const last = groups();
     if (GROUPS.every((g) => last[g].state === next[g].state)) return;
     setGroups(next);
-    for (const l of ready) if (last[l.group].state !== 'ready' && next[l.group].state === 'ready') l.f();
+    for (const group of GROUPS)
+      if (last[group].state !== next[group].state) for (const f of changes) f(group, next[group], last[group]);
     for (const w of waiting) {
       if (next[w.group].state === 'building') continue;
       waiting.delete(w);
@@ -85,8 +103,13 @@ export function createAssetStatus(
       if (now.state !== 'building') return Promise.resolve(now);
       return new Promise((go) => waiting.add({ group, go }));
     },
+    onChange(f) {
+      changes.add(f);
+    },
     onReady(group, f) {
-      ready.add({ group, f });
+      changes.add((changed, next) => {
+        if (changed === group && next.state === 'ready') f();
+      });
     },
     dispose() {
       disposed = true;
