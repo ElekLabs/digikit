@@ -663,7 +663,7 @@ Device suites (`test:stock`, `test:fx*`, the Nx `test-device` and `test-conforma
 - Module artifacts for the device targets: `dist/modules/<device>/<leaf>.dkm`, built by the Nx `pack` and `pack-aliases` targets.
   `DIGI_RUNTIME_MODULES` (optional) overrides the directory. The gate packs the fixtures of the selected records and the modules named in `DIGI_CONFORMANCE_MODULES` with one `nx run-many`.
 - `DIGI_PATCHKIT` (optional) names the patchkit binary. The Nx targets and the gate use `dist/patchkit/patchkit`; without it the tests build patchkit once through `patchkit.py bin`.
-- DT2 card samples at `out/runs/patchkit/samples`.
+- DT2 card samples at `out/runs/patchkit/samples` ("Card folders" below).
 - plusdrive: `test-device` builds it through `plusdrive-format:cli` (`dist/plusdrive/plusdrive`, also `DIGI_PLUSDRIVE`). The gate builds it before samples-live.
 
 FX route and track SEND acceptance runs in the device tests of the owning modules
@@ -677,6 +677,20 @@ All device suites share `tests/regression/vitest.config.ts` with the projects `s
 import helpers as `@digi/regression/<path under tests/regression>` and packages as `@digi/test-support`,
 `@digi/dk-session` and `@digi/control-client`; the config and `tsconfig.json` resolve them for files
 under `modules/` and `tests/conformance/`.
+
+### Card folders
+
+`out/` is one folder that all lanes share. Two folders of `out/runs/patchkit` matter for cards:
+
+- `samples/` holds the three DT2 test sounds (`card_check.make_samples`). It writes a file only when the file is missing or
+  wrong, and it puts the whole file in place with one rename. The TypeScript card builder and the device test keys read this
+  folder. A `digikit/` folder in it comes from an older lane: nothing new writes it.
+- `card-content/` holds the folders that patchkit cells and `dkprobe` mount (`cell_card_folder`): the sounds of the device, if
+  it has a sample card, and the system package of this checkout. The name of a folder is a hash of its contents. A folder is
+  built beside its place, moved there with one rename, and never changed. So two lanes with equal content use one folder, and
+  two lanes with different software never use the same one. The owner is `tools/control/card_folder.py`.
+
+`clean_runs --runs-days N` removes an entry of `card-content/` that no run has used for N days ([lanes](LANES.md)).
 
 ## Layout
 

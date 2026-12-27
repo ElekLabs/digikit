@@ -47,32 +47,49 @@ def native_emu():
     return module
 
 
-def write_wav(path: pathlib.Path, samples: list[int]) -> None:
+def wav_bytes(samples: list[int]) -> bytes:
     data = struct.pack(f"<{len(samples)}h", *samples)
     header = (
         b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
         + struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16)
         + b"data" + struct.pack("<I", len(data))
     )  # fmt: skip
-    path.write_bytes(header + data)
+    return header + data
 
 
-def make_samples(directory: pathlib.Path) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
+def sample_files() -> dict[str, bytes]:
+    """The three test sounds by file name. They never change."""
     n = 48000
-    for name, hz in (("1-sine220.wav", 220.0), ("2-sine880.wav", 880.0)):
-        write_wav(
-            directory / name,
+    files = {
+        name: wav_bytes(
             [
                 int(0.5 * 32767 * math.sin(2 * math.pi * hz * i / 48000))
                 for i in range(n)
-            ],
+            ]
         )
+        for name, hz in (("1-sine220.wav", 220.0), ("2-sine880.wav", 880.0))
+    }
     rng = random.Random(7)
-    write_wav(
-        directory / "3-noise.wav",
-        [int(rng.uniform(-0.5, 0.5) * 32767) for _ in range(n)],
+    files["3-noise.wav"] = wav_bytes(
+        [int(rng.uniform(-0.5, 0.5) * 32767) for _ in range(n)]
     )
+    return files
+
+
+def make_samples(directory: pathlib.Path) -> None:
+    """Put the sounds that DIRECTORY lacks or holds with other bytes into it, each whole (a temp file renamed into
+    place): other processes read this folder."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in sample_files().items():
+        path = directory / name
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        tmp = directory / f".{name}.{os.getpid()}.tmp"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def read_left(path: pathlib.Path) -> list[float]:

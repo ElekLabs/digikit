@@ -5,8 +5,8 @@
 The guarantee is age: an entry is deleted only when the newest mtime anywhere inside it (files and directories,
 symlinks not followed) is older than the limit. Candidates are the directories directly under the temp dir whose name
 starts with `digi-` (limit `--hours`), and with `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
-levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories and `cells/*` files of
-`out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
+levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories, `cells/*` files and
+`card-content/*` entries of `out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
 go once the pid is gone and nothing in them changed for a day.
 
 A scan of running node, python and emulator processes (command line and working directory) is a best-effort extra:
@@ -218,7 +218,8 @@ def patchkit_output(
     store: Path, days: float, procs: list[Proc], now: float | None = None
 ) -> list[Path]:
     """Undated tool output of the patchkit run store that is older than `days` and not in use: the kept
-    `run-devreload-*` directories and the files of `cells/`. `samples/` and `.cache` are never listed."""
+    `run-devreload-*` directories, the files of `cells/` and the card folders and images of `card-content/` (their
+    mtime is their last use, `tools.control.card_folder`). `samples/` and `.cache` are never listed."""
     now = time.time() if now is None else now
     limit = days * 86400
     found: list[Path] = []
@@ -234,6 +235,12 @@ def patchkit_output(
             if entry.is_symlink() or not entry.is_file():
                 continue
             if not _newer_than(entry, limit, now):
+                found.append(entry)
+    for entry in sorted((store / "card-content").glob("*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or _newer_than(entry, limit, now):
+                continue
+            if not in_use(entry.resolve(), procs):
                 found.append(entry)
     return found
 

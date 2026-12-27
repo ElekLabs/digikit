@@ -103,6 +103,11 @@ def test_patchkit_output_age_and_in_use(tmp_path):
     age(live / "x", 3600)
     (store / "cells").mkdir()
     (store / "samples").mkdir()
+    used = store / "card-content" / "used"
+    unused = store / "card-content" / "unused"
+    for d, secs in ((used, 3600), (unused, old)):
+        d.mkdir(parents=True)
+        age(d, secs)
     for f, secs in (
         ("cells/old.log", old),
         ("cells/new.log", 3600),
@@ -112,7 +117,7 @@ def test_patchkit_output_age_and_in_use(tmp_path):
         age(store / f, secs)
     procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]
     got = clean_runs.patchkit_output(store, 14, procs, now=now)
-    assert got == [stale, store / "cells" / "old.log"]
+    assert got == [stale, store / "cells" / "old.log", unused]
 
 
 def test_uses_resolves_symlinked_paths(tmp_path):

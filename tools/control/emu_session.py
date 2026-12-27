@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
 from tools import python_env  # noqa: E402
+from tools.control.card_folder import CardFolders, publish  # noqa: E402
 from tools.control.digi_client import Emu, EmuError  # noqa: E402
 from tools.devtools import pid_dirs, size_cap, wb_pgo  # noqa: E402
 from tools.emulator import card_check  # noqa: E402
@@ -383,43 +384,58 @@ def install_system_package(folder: Path) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def system_package() -> bytes:
+    """The bytes of this checkout's system package."""
+    if not SYSTEM_PACKAGE_FILE.exists():
+        raise HarnessError(
+            f"missing {SYSTEM_PACKAGE_FILE}: run nx run core/runtime:package"
+        )
+    data = SYSTEM_PACKAGE_FILE.read_bytes()
+    if not data:
+        raise HarnessError(f"{SYSTEM_PACKAGE_FILE} is empty")
+    return data
+
+
+def cell_card_folder(device: str, root: Path = OUT) -> Path:
+    """The folder that a cell of DEVICE mounts: this checkout's system package at the store path that stage 1 reads
+    (without it a cell boots core-only) and, for a device with a sample card, the test sounds."""
+    files: dict[str, bytes] = {}
+    if pk_device.load(device).get("acceptance", {}).get("sample_card"):
+        # the sounds alone stay in `samples/`: the TypeScript card builder and the device test keys read them there
+        card_check.make_samples(root / "samples")
+        files = card_check.sample_files()
+    files[f"digikit/{SYSTEM_PACKAGE_STORE_PATH}"] = system_package()
+    return CardFolders(root / "card-content").of(files)
+
+
 PLUSDRIVE = ROOT / "dist" / "plusdrive" / "plusdrive"
 
 
 def build_package_card(folder: Path, device: str) -> str:
-    """The card image of FOLDER (`plusdrive build`, no project seeded: the same call as the TS card builder's), next to it."""
+    """The card image of FOLDER (`plusdrive build`, no project seeded: the same call as the TS card builder's), next to it.
+    FOLDER is content-named (`cell_card_folder`), so its name keys the image."""
     if not PLUSDRIVE.exists():
         raise HarnessError(f"missing {PLUSDRIVE}: run nx run plusdrive-format:cli")
-    package = (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
-    if not package:
-        raise HarnessError(f"{folder}: the system package to put on the card is empty")
-    key = hashlib.sha256(package).hexdigest()[:12]
-    image = (
-        folder.parent / f"{folder.name}-{key}.img"
-    )  # content-keyed: one build per package, callers hold the card lock
-    if image.exists():
-        return str(image)
-    tmp = image.with_name(f".{image.name}.{os.getpid()}.tmp")
-    try:
+
+    def build(image: Path) -> None:
+        package = (folder / "digikit" / SYSTEM_PACKAGE_STORE_PATH).read_bytes()
         r = subprocess.run(
-            [PLUSDRIVE, "build", folder, "-o", tmp, "--device", device, "--no-project"],
+            [PLUSDRIVE, "build", folder, "-o", image, "--device", device, "--no-project"],
             cwd=ROOT, capture_output=True, text=True, timeout=120,
         )  # fmt: skip
         if r.returncode:
             raise HarnessError(f"plusdrive build: {r.stderr}{r.stdout}")
         stored = subprocess.run(
-            [PLUSDRIVE, "store", "ls", tmp, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
+            [PLUSDRIVE, "store", "ls", image, "--device", device, "--cat", SYSTEM_PACKAGE_STORE_PATH],
             cwd=ROOT, capture_output=True, timeout=120,
         )  # fmt: skip
         why = package_mismatch(
             package, stored.stdout if stored.returncode == 0 else b""
         )
         if why:
-            raise HarnessError(f"{image}: not stored, {why}")
-        os.replace(tmp, image)
-    finally:
-        tmp.unlink(missing_ok=True)
-    return str(image)
+            raise HarnessError(f"{folder}: image not kept, {why}")
+
+    return str(publish(folder.with_name(f"{folder.name}-{device}.img"), build))
 
 
 def package_mismatch(want: bytes, stored: bytes) -> str | None:
@@ -708,10 +724,8 @@ class Session:
             sample = (
                 pk_device.load(cell.device).get("acceptance", {}).get("sample_card")
             )
-            folder = OUT / ("samples" if sample else f"card-package-{cell.device}")
-            if sample:
-                card_check.make_samples(folder)
-            install_system_package(folder)
+            folder = cell_card_folder(cell.device)
+            self.log(card_folder=str(folder))
             with boot_lock(self.cache_dir, Path(f"card-{self.cell.device}")):
                 if sample:
                     self.card = emu.call("card.load", dir=str(folder))["card"]
