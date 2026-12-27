@@ -324,7 +324,7 @@ same numbers). Each closed window is blended 50/50 into the shown value; a resto
 
 ## Events
 
-`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`), `mode`,
+`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`, and `dsp_start_seconds` after a cold boot), `mode`,
 `guard`, `card.started`, `card.ready`, `card.error`, `idle` (`idle`: the idle gate stood the guest still or woke it).
 
 ## Error codes
