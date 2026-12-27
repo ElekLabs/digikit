@@ -36,26 +36,56 @@ impl<C: CoreApi> Declarations for C {
     }
 }
 
-/// The first parameter `stop` takes, over all records, each table in its order: the record, the place in its table and the id; its entry is left in `entry`. A setting of
-/// a module (no machine or effect) is no parameter of this store yet.
-pub(crate) fn walk(
-    declarations: &impl Declarations,
-    entry: &mut DeclaredParameter,
-    mut stop: impl FnMut(TargetId) -> bool,
-) -> Result<(u8, u32, TargetId), Status> {
-    for owner in 1..=PROVIDER_BASE as u8 {
-        let mut index = 0;
-        while declarations.parameter(owner, index, entry) {
-            if entry.unit_kind != unit_kind::SETTING {
-                let id = TargetId::new(declarations.module(owner), entry.id);
-                if stop(id) {
-                    return Ok((owner, index, id));
-                }
-            }
-            index += 1;
+/// The declared parameters in their order: all records, each table in its order. A setting of a module (no machine or effect) is no parameter of this store yet. The one
+/// walk over the declarations, for a search by id and for a list.
+pub(crate) struct Listing<'a, D: Declarations> {
+    declarations: &'a D,
+    owner: u8,
+    /// The place in the owner's table of the entry read next.
+    index: u32,
+    entry: DeclaredParameter,
+}
+
+impl<'a, D: Declarations> Listing<'a, D> {
+    /// Before the first parameter.
+    pub(crate) fn new(declarations: &'a D) -> Self {
+        Listing {
+            declarations,
+            owner: 1,
+            index: 0,
+            entry: DeclaredParameter::EMPTY,
         }
     }
-    Err(E_NOT_FOUND)
+
+    /// Read the next parameter and give its id; `None` after the last.
+    #[inline(never)]
+    pub(crate) fn advance(&mut self) -> Option<TargetId> {
+        while self.owner <= PROVIDER_BASE as u8 {
+            while self
+                .declarations
+                .parameter(self.owner, self.index, &mut self.entry)
+            {
+                self.index += 1;
+                if self.entry.unit_kind != unit_kind::SETTING {
+                    let module = self.declarations.module(self.owner);
+                    return Some(TargetId::new(module, self.entry.id));
+                }
+            }
+            (self.owner, self.index) = (self.owner + 1, 0);
+        }
+        None
+    }
+
+    /// Read up to the parameter `id`, so that the next one read is the one after it.
+    #[inline(never)]
+    pub(crate) fn seek(&mut self, id: TargetId) -> Result<(), Status> {
+        while let Some(read) = self.advance() {
+            if read == id {
+                return Ok(());
+            }
+        }
+        Err(E_NOT_FOUND)
+    }
 }
 
 /// Where `id` stands, and in `info` what its module declares of it.
@@ -65,8 +95,11 @@ pub fn locate(
     id: TargetId,
     info: &mut ParameterInfo,
 ) -> Result<ParameterPlace, Status> {
-    let mut entry = DeclaredParameter::EMPTY;
-    let (owner, at, _) = walk(declarations, &mut entry, |t| t == id)?;
+    let mut listing = Listing::new(declarations);
+    listing.seek(id)?;
+    let (owner, at) = (listing.owner, listing.index - 1);
+    // the listing's entry is the one buffer: the search left `id`'s entry in it, the count below reads over it
+    let entry = &mut listing.entry;
     let (kind, unit) = (entry.unit_kind, entry.unit);
     info.label = entry.label;
     info.short_label = entry.short_label;
@@ -86,7 +119,7 @@ pub fn locate(
         0
     };
     let (mut in_unit, mut in_kind, mut index) = (0, 0, 0);
-    while declarations.parameter(owner, index, &mut entry) {
+    while declarations.parameter(owner, index, entry) {
         if entry.unit_kind == kind {
             let same = entry.unit == unit && index < at;
             in_unit += u16::from(same);

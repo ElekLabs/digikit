@@ -1,13 +1,13 @@
 //! One request, start to end: the declared parameter, the gate, the row of the service that owns it, the value in the firmware and the redraw. It knows no service by name.
-use crate::declarations::{locate, walk, Declarations};
+use crate::declarations::{locate, Declarations, Listing};
 use crate::device::Device;
 use crate::page_refresh::{PageRefresh, Screen};
 use crate::stored_value::{ParameterFirmware, StoredValue, Write};
 use crate::write_gate::{Moment, WriteGate};
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::declared::DeclaredParameter;
 use dkrt_abi::parameter::{ParameterInfo, Track};
 use dkrt_abi::provider::Status;
+use dkrt_sdk::E_NOT_FOUND;
 
 /// The cursor `next` starts from: no parameter has this id.
 const START: TargetId = TargetId::new(0, 0);
@@ -37,8 +37,7 @@ impl Parameters {
             dkheader::name_hash_bytes(module),
             dkheader::name_hash_bytes(id),
         );
-        let mut entry = DeclaredParameter::EMPTY;
-        walk(declarations, &mut entry, |t| t == target)?;
+        Listing::new(declarations).seek(target)?;
         Ok(target)
     }
 
@@ -50,14 +49,11 @@ impl Parameters {
         after: TargetId,
     ) -> Result<TargetId, Status> {
         WriteGate::caller(moment)?;
-        let mut found = after == START;
-        let mut entry = DeclaredParameter::EMPTY;
-        walk(declarations, &mut entry, |t| {
-            let take = found;
-            found |= t == after;
-            take
-        })
-        .map(|(_, _, id)| id)
+        let mut listing = Listing::new(declarations);
+        if after != START {
+            listing.seek(after)?;
+        }
+        listing.advance().ok_or(E_NOT_FOUND)
     }
 
     /// The facts of `id`, written to `out`; a refusal leaves it as it was. The range and the default are those of the firmware's row.
