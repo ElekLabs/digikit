@@ -1,6 +1,6 @@
 //! `Moves`: what a project's install asks of the routes: every loaded effect whose wanted route is another than the one it runs on moves once. No list is kept: the next move is
 //! decided from the rows and the settings of that moment, so another project installed in between decides anew. An effect that leaves a send cell goes before one that wants a
-//! cell. All-zero bytes are its start state (no project installed).
+//! cell, and one that has to wait for that cell is looked at again when an effect is torn down (`freed`). All-zero bytes are its start state (no project installed).
 use crate::effects::{Effect, Effects, ModuleId};
 use crate::route::Route;
 use dkrt_abi::dsp::MAX_FX;
@@ -13,8 +13,18 @@ pub(crate) struct Move {
     pub(crate) route: Route,
 }
 
+/// What `Moves::next` finds: the move to make, only effects that wait for a cell another is to leave, or nothing to move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    Go(Move),
+    Held,
+    Nothing,
+}
+
 pub(crate) struct Moves {
     due: bool,
+    /// An effect waits for a cell: due again at the next teardown.
+    held: bool,
     /// The module records + 1 whose reload was queued since the install (0: a free place): each moves once, so a load that fails is not tried again and again.
     tried: [u8; MAX_FX],
 }
@@ -23,6 +33,7 @@ impl Moves {
     pub(crate) const fn new() -> Moves {
         Moves {
             due: false,
+            held: false,
             tried: [0; MAX_FX],
         }
     }
@@ -30,6 +41,7 @@ impl Moves {
     /// Look at every effect again.
     pub(crate) fn due(&mut self) {
         self.due = true;
+        self.held = false;
         self.tried = [0; MAX_FX];
     }
 
@@ -40,6 +52,20 @@ impl Moves {
     /// Nothing is left to move.
     pub(crate) fn done(&mut self) {
         self.due = false;
+    }
+
+    /// What is left waits for a cell.
+    pub(crate) fn hold(&mut self) {
+        self.due = false;
+        self.held = true;
+    }
+
+    /// An effect was torn down, so a cell may be free: what waits for one is looked at again. Safe to repeat.
+    pub(crate) fn freed(&mut self) {
+        if self.held {
+            self.held = false;
+            self.due = true;
+        }
     }
 
     /// The reload of module record `owner` (+ 1) was queued. Safe to repeat.
@@ -59,8 +85,10 @@ impl Moves {
         effects: &Effects,
         cells: Option<u32>,
         wanted: impl Fn(&Effect) -> Route,
-    ) -> Option<Move> {
-        let cells = cells?;
+    ) -> Next {
+        let Some(cells) = cells else {
+            return Next::Nothing;
+        };
         let loaded = || effects.iter().filter_map(|(_, row)| row.effect());
         let (mut leaves, mut wants, mut leaving, mut used) = (None, None, false, 0);
         for e in loaded() {
@@ -86,7 +114,12 @@ impl Moves {
                 wants = wants.or(next);
             }
         }
-        leaves.or(wants.filter(|_| used < cells || !leaving))
+        match (leaves, wants) {
+            (Some(next), _) => Next::Go(next),
+            (None, Some(next)) if used < cells || !leaving => Next::Go(next),
+            (None, Some(_)) => Next::Held,
+            (None, None) => Next::Nothing,
+        }
     }
 }
 

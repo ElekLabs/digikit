@@ -1,8 +1,10 @@
 //! What a pick saves, and where: the route's key and byte in the open project, else on the device. And the moves a project's install asks for, over a fake of the live job.
 use super::*;
-use crate::effects::fixture::{effect, loaded, ROUTE_MASTER, ROUTE_SEND};
+use crate::effects::fixture::{effect, loaded, put as put_row, ROUTE_MASTER, ROUTE_SEND};
 use crate::route_choice::choice;
 use crate::route_menu::tests::Arena;
+use crate::route_menu::HOST_TOASTS;
+use core::sync::atomic::Ordering;
 use dkrt_sdk::proto::E_STATE;
 use dkrt_test_support::{FakeCore, ServiceCall};
 use std::vec::Vec;
@@ -122,12 +124,26 @@ fn a_running_job_refuses_the_pick_and_nothing_is_saved() {
 
 /// A send page of one cell, the effect of `test/a` on the master in row 0, a project that says SEND for it, and the change after the install.
 fn installed() -> (Arena, RouteChange) {
-    let arena = Arena::new(1);
+    installed_with(1)
+}
+
+fn installed_with(cells: u32) -> (Arena, RouteChange) {
+    let arena = Arena::new(cells);
     arena.effect(0, "test/a", ROUTE_MASTER | ROUTE_SEND, None);
     *arena.core.project.borrow_mut() =
         Some(std::vec![(b"~fx/route/test/a".to_vec(), std::vec![1])]);
     let mut change = RouteChange::new();
     change.installed();
+    (arena, change)
+}
+
+/// `test/a` and `test/b` on the master, both wanted on the send page of `cells` cells.
+fn installed_two(cells: u32) -> (Arena, RouteChange) {
+    let (arena, change) = installed_with(cells);
+    arena.effect(1, "test/b", ROUTE_MASTER | ROUTE_SEND, None);
+    if let Some(project) = arena.core.project.borrow_mut().as_mut() {
+        project.push((b"~fx/route/test/b".to_vec(), std::vec![1]));
+    }
     (arena, change)
 }
 
@@ -215,6 +231,63 @@ fn a_pick_of_the_wanted_route_an_effect_is_not_on_moves_it_again() {
     );
     change.advance(core, effects);
     assert_eq!(core.live_calls.borrow().len(), 2);
+}
+
+/// The runtime drops a deferred reload after three refusals (a menu of the module is open) and no detach follows: the next effect moves all the same.
+#[test]
+fn a_move_that_waits_for_the_stop_does_not_hold_back_the_next_effect() {
+    let (arena, mut change) = installed_two(2);
+    let (core, effects) = (&arena.core, &*arena.effects.borrow());
+    change.advance(core, effects);
+    end_job(core, E_RELOAD_PLAYING);
+    change.poll(core);
+    change.advance(core, effects);
+    assert_eq!(core.live_calls.borrow().len(), 2);
+}
+
+/// `test/a` leaves the only cell for the master and `test/b` wants it, while the transport plays: `test/b` waits, and moves once the reload of `test/a` at the stop has run.
+#[test]
+fn an_effect_waits_for_the_cell_of_a_move_that_waits_for_the_stop() {
+    let (arena, mut change) = installed_two(1);
+    let on_master = effect(0, b"test/a", ROUTE_MASTER | ROUTE_SEND, ROUTE_MASTER, false);
+    let on_send = effect(0, b"test/a", ROUTE_MASTER | ROUTE_SEND, ROUTE_MASTER, true);
+    put_row(&mut arena.effects.borrow_mut(), 0, on_send);
+    arena.core.project.borrow_mut().as_mut().unwrap()[0].1 = std::vec![0];
+    let core = &arena.core;
+    change.advance(core, &arena.effects.borrow());
+    end_job(core, E_RELOAD_PLAYING);
+    change.poll(core);
+    change.advance(core, &arena.effects.borrow());
+    assert_eq!(
+        core.live_calls.borrow().len(),
+        1,
+        "no cell for `test/b` yet"
+    );
+    // the runtime reloads `test/a` at the stop
+    change.effect_gone(core, 1);
+    put_row(&mut arena.effects.borrow_mut(), 0, on_master);
+    change.advance(core, &arena.effects.borrow());
+    assert_eq!(core.live_calls.borrow().len(), 2);
+}
+
+/// A move the runtime does not even queue is told, so a re-pick does not answer "pending" and nothing more.
+#[test]
+fn a_move_the_runtime_refuses_to_queue_is_told() {
+    let (arena, mut change) = installed();
+    let (core, effects) = (&arena.core, &*arena.effects.borrow());
+    core.live_result.set(E_STATE);
+    let before = HOST_TOASTS.load(Ordering::Relaxed);
+    crate::route_menu::poll(&mut change, core, effects, 0);
+    assert_eq!(HOST_TOASTS.load(Ordering::Relaxed), before + 1);
+    assert_eq!(
+        request(core, effects, &mut change, Route::Send),
+        Request::Says {
+            route: Route::Send,
+            tail: Tail::Pending
+        }
+    );
+    crate::route_menu::poll(&mut change, core, effects, 0);
+    assert_eq!(HOST_TOASTS.load(Ordering::Relaxed), before + 2);
 }
 
 /// A module name may hold `..` (`dkheader::valid_module_name`): the rule that refuses it in a module's own keys is not the FX routing's.

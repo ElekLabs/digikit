@@ -13,9 +13,10 @@ fn two(first: bool, second: bool) -> Effects {
 
 /// The owner and route of the next move when effect `a` and `b` are wanted on `wanted`.
 fn next(moves: &Moves, effects: &Effects, cells: u32, wanted: [Route; 2]) -> Option<(u8, Route)> {
-    moves
-        .next(effects, Some(cells), |e| wanted[e.module().record()])
-        .map(|m| (m.owner, m.route))
+    match moves.next(effects, Some(cells), |e| wanted[e.module().record()]) {
+        Next::Go(m) => Some((m.owner, m.route)),
+        _ => None,
+    }
 }
 
 const SWAP: [Route; 2] = [Route::Send, Route::Master];
@@ -42,7 +43,14 @@ fn an_effect_waits_while_the_one_that_is_to_leave_the_cell_could_not() {
     let mut moves = Moves::new();
     moves.due();
     moves.tried(2);
-    assert_eq!(next(&moves, &two(false, true), 1, SWAP), None);
+    assert_eq!(
+        moves.next(&two(false, true), Some(1), |e| SWAP[e.module().record()]),
+        Next::Held
+    );
+    moves.hold();
+    assert!(!moves.is_due(), "nothing to read until a cell may be free");
+    moves.freed();
+    assert!(moves.is_due());
     assert_eq!(
         next(&moves, &two(false, true), 2, SWAP),
         Some((1, Route::Send)),
@@ -68,7 +76,7 @@ fn nothing_moves_without_a_send_page_or_when_every_effect_is_where_it_is_wanted(
     moves.due();
     assert_eq!(next(&moves, &two(true, false), 1, SWAP), None);
     let effects = two(false, false);
-    assert!(moves.next(&effects, None, |_| Route::Send).is_none());
+    assert_eq!(moves.next(&effects, None, |_| Route::Send), Next::Nothing);
 }
 
 #[test]

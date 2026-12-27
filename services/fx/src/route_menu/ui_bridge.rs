@@ -66,7 +66,9 @@ pub(crate) fn poll<C: CoreApi>(
     if let Some(finished) = change.poll(core) {
         toast(handle, &RouteMenu::end_of(&finished));
     }
-    change.advance(core, effects);
+    if let Some(finished) = change.advance(core, effects) {
+        toast(handle, &RouteMenu::end_of(&finished));
+    }
 }
 
 /// The toasts a host build was asked to show: it has no UI, and a test counts them.

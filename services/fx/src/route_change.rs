@@ -14,7 +14,7 @@ use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_sdk::{E_BUSY, E_PLAN_FIT, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
-use moves::{Move, Moves};
+use moves::{Move, Moves, Next};
 
 /// What a request of a route change comes to; the menu shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,15 +242,16 @@ impl RouteChange {
         self.moves.due();
     }
 
-    /// Once per UI pass, after `poll`: the next effect that a project's install asked to move, when no reload is awaited and no live job runs. A route that cannot be given is
-    /// moved all the same, and the load refuses it as it refuses it at a boot.
-    pub(crate) fn advance<C: CoreApi>(&mut self, core: &C, effects: &Effects) {
+    /// Once per UI pass, after `poll`: the next effect that a project's install asked to move, when no live job runs and no job of an earlier move is still to end. A reload that
+    /// waits for the stop holds nothing back: it is the runtime's, which may drop it without a word. A route that cannot be given is moved all the same, and the load refuses it
+    /// as it refuses it at a boot. `Some` when the runtime would not queue the move: its end, for the toast.
+    pub(crate) fn advance<C: CoreApi>(&mut self, core: &C, effects: &Effects) -> Option<Finished> {
         // SAFETY: the UI task runs the tick
         if !self.moves.is_due()
-            || self.waiting().is_some()
+            || self.waiting().is_some_and(|w| !w.deferred)
             || unsafe { core.live_state() }.phase == 1
         {
-            return;
+            return None;
         }
         // SAFETY: as above
         let cells = unsafe { page_cells(core) };
@@ -259,10 +260,21 @@ impl RouteChange {
             unsafe { saved_route(core, e) }
         });
         match next {
-            Some(Move { owner, id, route }) => {
-                self.start(core, owner, id, route);
+            Next::Go(Move { owner, id, route }) => {
+                let refused = self.start(core, owner, id, route) == Request::Restart;
+                refused.then_some(Finished {
+                    id,
+                    done: Done::Restart,
+                })
             }
-            None => self.moves.done(),
+            Next::Held => {
+                self.moves.hold();
+                None
+            }
+            Next::Nothing => {
+                self.moves.done();
+                None
+            }
         }
     }
 
@@ -312,6 +324,7 @@ impl RouteChange {
     /// The effect of module record `owner` (+ 1) is torn down (`Provider::detach`). The teardown of the reload this service queued is not its end: the job is running and the wait
     /// stays. Any other teardown (an unload, another reload, the deferred reload at stop) answers the wait: nothing is due. Safe to repeat.
     pub fn effect_gone<C: CoreApi>(&mut self, core: &C, owner: u8) {
+        self.moves.freed();
         let Some(w) = self.waiting() else { return };
         if w.owner != owner {
             return;
