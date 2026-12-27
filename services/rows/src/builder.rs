@@ -1,4 +1,4 @@
-//! What the collections of the machines and fx services share (docs/plans/sdk.md 6.3): the first error kept, the length of a text field, and the gate that says which module
+//! What the collections of the machines and fx services share (docs/plans/sdk.md 6.3): the length of a text field, and the gate that says which module
 //! record the collection is open for. Each service owns its collection and its gate; this crate owns the rules.
 use core::ptr::{read_volatile, write_volatile};
 use dkrt_sdk::{E_FORMAT, OK};
@@ -20,13 +20,6 @@ pub fn len_of(s: &[u8]) -> usize {
         n += 1;
     }
     n
-}
-
-/// Keep the first error.
-pub fn fail(err: &mut i32, e: i32) {
-    if *err == 0 {
-        *err = e;
-    }
 }
 
 /// Which module record a collection is open for. A service has one for its collection: `begin` at `Records::begin`, `end` when its commit is over or the module is removed.
