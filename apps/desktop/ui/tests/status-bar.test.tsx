@@ -109,8 +109,8 @@ test('a background build is one meter that opens the Log, and none beside a job'
   const { root, onShowLog } = bar({ assets: building });
   const meters = () => root.querySelectorAll<HTMLButtonElement>('.job');
   expect(meters()).toHaveLength(1);
-  expect(meters()[0]!.getAttribute('aria-label')).toBe(meters()[0]!.title);
-  meters()[0]!.click();
+  expect(meters()[0].getAttribute('aria-label')).toBe(meters()[0].title);
+  meters()[0].click();
   expect(onShowLog).toHaveBeenCalledOnce();
   const busy = bar({ assets: building, currentJob: job(0.5) });
   expect(busy.root.querySelectorAll('.job')).toHaveLength(1);
