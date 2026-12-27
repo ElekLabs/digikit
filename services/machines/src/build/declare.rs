@@ -18,7 +18,8 @@ const NONE: u8 = u8::MAX;
 
 impl Build {
     /// Fill the collection from the machines the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of machines keeps
-    /// an empty collection, and an entry the core cannot give (the module damaged it since its load) is `E_FORMAT`. Safe to repeat: the later passes of a commit find it filled.
+    /// an empty collection, and an entry the core cannot give (the module damaged it since its load) is `E_FORMAT`. The first refusal ends the fill and leaves the collection
+    /// empty. Safe to repeat: the later passes of a commit find it filled.
     ///
     /// The texts of an entry are NUL padded fields of the collection's sizes, so each is taken whole.
     pub fn declare<C: CoreApi>(
@@ -30,6 +31,15 @@ impl Build {
         if counts.machines == 0 || self.declared {
             return Ok(());
         }
+        let filled = self.fill(core, owner, counts);
+        match filled {
+            Ok(()) => self.declared = true,
+            Err(_) => self.clear(),
+        }
+        filled
+    }
+
+    fn fill<C: CoreApi>(&mut self, core: &C, owner: u8, counts: DeclaredCounts) -> Result<(), i32> {
         // SAFETY: the entries are integers and byte arrays, for which all zero bytes are a value; the core writes each whole before it is read. Zeroed on the stack, so that
         // the service file holds no empty entry.
         let (mut machine, mut parameter, mut def): (
@@ -40,9 +50,7 @@ impl Build {
         // Machine `index` of the table: its row of the keys table is at the same place (`patchkit pack` holds the table to `[[machine]]` of module.toml).
         for index in 0..u32::from(counts.machines) {
             given(core.declared_machine(owner, index, &mut machine))?;
-            let Some(m) = self.push_machine(index) else {
-                break;
-            };
+            let m = self.push_machine(index)?;
             (self.machines[m].name, self.machines[m].short) = (machine.label, machine.short_label);
             // the knob page is made with the first parameter: a machine without one has none
             let mut knobs = None;
@@ -54,23 +62,22 @@ impl Build {
                 if !parameter.is_of(unit_kind::MACHINE, index) {
                     continue;
                 }
-                if knobs.is_none() {
-                    let Some(page) = self.push_page(m) else {
-                        break;
-                    };
-                    (self.pages[page].name, self.pages[page].short) =
-                        (machine.label, machine.short_label);
-                    knobs = Some(page);
-                }
-                let Some(p) = knobs.and_then(|page| self.push_param(page)) else {
-                    break;
+                let page = match knobs {
+                    Some(page) => page,
+                    None => {
+                        let page = self.push_page(m)?;
+                        (self.pages[page].name, self.pages[page].short) =
+                            (machine.label, machine.short_label);
+                        *knobs.insert(page)
+                    }
                 };
+                let p = self.push_param(page)?;
                 *at.get_mut(i as usize).ok_or(E_FORMAT)? = p as u8;
-                self.declare_param(p, &parameter);
+                self.declare_param(p, &parameter)?;
                 // the lower one of a pair is earlier in the table, so it is in the collection
                 if let Some(&lower) = at.get(parameter.above as usize) {
                     if lower != NONE {
-                        self.bind_pair(usize::from(lower), p, parameter.min_gap);
+                        self.bind_pair(usize::from(lower), p, parameter.min_gap)?;
                     }
                 }
             }
@@ -87,9 +94,7 @@ impl Build {
                     }
                     continue;
                 }
-                let Some(page) = self.push_page(m) else {
-                    break;
-                };
+                let page = self.push_page(m)?;
                 let g = &mut self.pages[page];
                 (g.name, g.short) = (def.label, def.short_label);
                 g.canvas = true;
@@ -103,19 +108,14 @@ impl Build {
                         layout::BIND_LOCAL => u32::from(bind.index),
                         _ => continue,
                     };
-                    self.bind_at(page, u32::from(bind.kind), value, encoder as u32);
+                    self.bind_at(page, u32::from(bind.kind), value, encoder as u32)?;
                 }
             }
         }
-        self.declared = true;
-        // a push past the room of the collection kept its refusal
-        match self.err {
-            0 => Ok(()),
-            e => Err(e),
-        }
+        Ok(())
     }
 
-    fn declare_param(&mut self, p: usize, parameter: &DeclaredParameter) {
+    fn declare_param(&mut self, p: usize, parameter: &DeclaredParameter) -> Result<(), i32> {
         let q = &mut self.params[p];
         (q.name, q.short) = (parameter.label, parameter.short_label);
         (q.min, q.max, q.def) = (parameter.min, parameter.max, parameter.def);
@@ -132,7 +132,8 @@ impl Build {
             .iter()
             .any(|&v| v as u32 > KNOB_WORD_MAX)
         {
-            self.fail(E_FORMAT);
+            return Err(E_FORMAT);
         }
+        Ok(())
     }
 }

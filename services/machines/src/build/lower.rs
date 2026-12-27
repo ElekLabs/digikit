@@ -101,9 +101,6 @@ pub fn lower(
     o: &mut RecordSink,
     plan: &mut Plan,
 ) -> Result<(), i32> {
-    if b.err != 0 {
-        return Err(b.err);
-    }
     *plan = Plan::new();
     // machine params: file order is machine by machine, then word order
     let mut m = 0;

@@ -149,7 +149,6 @@ fn full_pools() -> Module {
 fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_understates_them_is_refused(
 ) {
     let b = declared(&full_pools());
-    assert_eq!(b.err, 0, "every pool fills");
     assert_eq!((b.nm, b.np, b.nparam), (MAX_M, MAX_PG, MAX_PA));
     let all: Vec<u32> = (0..MAX_M as u32).collect();
     let uses = (MAX_M as u32, MAX_PA as u32, MAX_M as u32);
@@ -179,7 +178,7 @@ fn an_entry_past_a_pool_is_refused() {
     d.machine("A", "A");
     let mut b = collection();
     assert_eq!(declare(&mut b, &d), Err(E_DECL_FULL));
-    assert_eq!(b.nm, MAX_M);
+    assert!(b.is_empty(), "a refused fill keeps nothing");
 }
 
 /// `check_commit` for a device with page rows.
@@ -1196,8 +1195,10 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
         ),
         E_DECL_USES
     );
-    let b = owner.builder().build();
-    assert_eq!((b.nm, b.nparam), (1, 1), "nothing past the block is kept");
+    assert!(
+        owner.builder().build().is_empty(),
+        "a refused fill keeps nothing"
+    );
 }
 
 #[test]

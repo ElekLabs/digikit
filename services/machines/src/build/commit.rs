@@ -22,9 +22,6 @@ impl Builder {
         if !self.build.gate.is_open_for(rec) {
             return OK; // no `module_begin` for this record: nothing was collected
         }
-        if self.build.err != 0 {
-            return self.build.err;
-        }
         // fill the collection from the module's tables, once
         if let Err(e) = self.build.declare(core, rec as u8 + 1, c.declared) {
             return e;

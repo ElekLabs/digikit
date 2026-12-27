@@ -73,6 +73,8 @@ fn a_declaration_larger_than_the_room_of_the_header_is_refused() {
         ))
     };
     assert_eq!(declare(&mut b, &two_machines()), Err(dkrt_sdk::E_DECL_USES));
+    assert!(b.is_empty(), "a refused fill leaves nothing behind");
+    assert_eq!(declare(&mut b, &two_machines()), Err(dkrt_sdk::E_DECL_USES));
 }
 
 #[test]

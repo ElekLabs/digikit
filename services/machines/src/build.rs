@@ -5,7 +5,7 @@
 //! MACHINE, PAGE, ACTION and native page v1/v2, in this order) in two passes over the loader's `RecordSink` (`PREPARE` measures and checks, `WRITE` writes and declares the
 //! voice rows). The loader gives the block to the registry walker, which calls this service's `check` and `apply`.
 //!
-//! An entry past the room of the collection or a field the records cannot hold keeps the first error, which the commit reports.
+//! An entry past the room of the collection or a field the records cannot hold is refused: the fill ends there, and the commit reports it.
 //!
 //! Device facts (knob positions of a machine's words, stock rows by row template, clone_of, level) come from `Profile`, read from the `rows_info` table.
 

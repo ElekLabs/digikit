@@ -23,9 +23,6 @@ pub fn counts_of(b: &Build, p: &Profile) -> (u32, u32, u32) {
 
 /// The checks of 6.3 that need only the collection, the header's keys table and the free rows. Returns OK or the refusal.
 pub fn check_commit(b: &Build, p: &Profile, keys: &KeysCopy, free: &Free) -> i32 {
-    if b.err != 0 {
-        return b.err;
-    }
     // every machine index of the collection is a row of the keys table
     let mut i = 0;
     while i < b.nm {

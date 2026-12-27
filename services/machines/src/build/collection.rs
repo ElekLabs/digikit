@@ -1,6 +1,6 @@
 //! What a module declared of the machines: the collected machines, pages and parameters (`Build`), laid over the load scratch block.
 use dkrt_sdk::*;
-use dkrt_svc_rows::builder::{fail, Gate};
+use dkrt_svc_rows::builder::Gate;
 
 /// The most machines, pages and parameters of one module on any device: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows). The collection holds
 /// what the module's header counts (`CollectionSize::of`), never more than these: an entry past its capacity is the module declaring more than it said it uses (`E_DECL_USES`), or,
@@ -100,7 +100,6 @@ const P0: CParam = CParam {
 
 /// What a module declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses. They are valid from `Builder::begin` to `Builder::end`, which every end of the load reaches before the loader frees the block.
 pub struct Build {
-    pub err: i32,
     pub machines: &'static mut [CMachine],
     pub nm: usize,
     pub pages: &'static mut [CPage],
@@ -117,7 +116,6 @@ impl Build {
     /// A collection with no room and the gate closed: the state outside a module's `init`.
     pub const fn empty() -> Build {
         Build {
-            err: 0,
             machines: &mut [],
             nm: 0,
             pages: &mut [],
@@ -143,75 +141,78 @@ impl Build {
         self.nm + self.np + self.nparam == 0
     }
 
-    pub(super) fn fail(&mut self, e: i32) {
-        fail(&mut self.err, e);
+    /// Forget what was collected; the arrays stay.
+    pub(super) fn clear(&mut self) {
+        (self.nm, self.np, self.nparam) = (0, 0, 0);
     }
 
-    /// A machine with the module's index `index` and nothing else set: its place, `None` (the refusal kept) without room.
-    pub(super) fn push_machine(&mut self, index: u32) -> Option<usize> {
+    /// A machine with the module's index `index` and nothing else set: its place, or the refusal without room.
+    pub(super) fn push_machine(&mut self, index: u32) -> Result<usize, i32> {
         if self.nm >= self.machines.len() {
-            self.fail(Self::full(self.machines.len(), MAX_M));
-            return None;
+            return Err(Self::full(self.machines.len(), MAX_M));
         }
         let i = self.nm;
         self.machines[i] = M0;
         self.machines[i].index = index;
         self.nm += 1;
-        Some(i)
+        Ok(i)
     }
 
-    /// An empty page of the machine at `owner`: its place, `None` without room.
-    pub(super) fn push_page(&mut self, owner: usize) -> Option<usize> {
+    /// An empty page of the machine at `owner`: its place, or the refusal without room.
+    pub(super) fn push_page(&mut self, owner: usize) -> Result<usize, i32> {
         if self.np >= self.pages.len() {
-            self.fail(Self::full(self.pages.len(), MAX_PG));
-            return None;
+            return Err(Self::full(self.pages.len(), MAX_PG));
         }
         let i = self.np;
         self.pages[i] = G0;
         self.pages[i].owner = owner as u8;
         self.np += 1;
-        Some(i)
+        Ok(i)
     }
 
-    /// A parameter of the page at `page` with the default range: its place, `None` without room. More than a page has knobs refuses the commit.
-    pub(super) fn push_param(&mut self, page: usize) -> Option<usize> {
+    /// A parameter of the page at `page` with the default range: its place, or the refusal without room. More than a page has knobs is refused too.
+    pub(super) fn push_param(&mut self, page: usize) -> Result<usize, i32> {
         if self.nparam >= self.params.len() {
-            self.fail(Self::full(self.params.len(), MAX_PA));
-            return None;
+            return Err(Self::full(self.params.len(), MAX_PA));
         }
         if self.pages[page].nparam as usize >= KNOBS {
-            self.fail(E_FORMAT);
-        } else {
-            self.pages[page].nparam += 1;
+            return Err(E_FORMAT);
         }
+        self.pages[page].nparam += 1;
         let i = self.nparam;
         self.params[i] = P0;
         self.params[i].page = page as u8;
         self.nparam += 1;
-        Some(i)
+        Ok(i)
     }
 
     /// `param_bound` of the parameters at the places `a` and `b`.
-    pub(super) fn bind_pair(&mut self, a: usize, b: usize, gap: u32) {
+    pub(super) fn bind_pair(&mut self, a: usize, b: usize, gap: u32) -> Result<(), i32> {
         let params = &self.params[..self.nparam];
         if a >= b || gap == 0 || gap > u8::MAX as u32 || params[a].bound | params[b].bound != 0 {
-            self.fail(E_FORMAT);
-            return;
+            return Err(E_FORMAT);
         }
         self.params[a].bound = b as u8 + 1;
         self.params[a].bound_gap = gap as u8;
         self.params[b].bound = a as u8 + 1;
+        Ok(())
     }
 
     /// Encoder `slot` of the page at `page` holds `value`: a parameter's place (`kind` 1) or a control of the page (2).
-    pub(super) fn bind_at(&mut self, page: usize, kind: u32, value: u32, slot: u32) {
+    pub(super) fn bind_at(
+        &mut self,
+        page: usize,
+        kind: u32,
+        value: u32,
+        slot: u32,
+    ) -> Result<(), i32> {
         let g = &mut self.pages[page];
         if g.nbind as usize >= 8 || slot >= 8 {
-            self.fail(E_FORMAT);
-            return;
+            return Err(E_FORMAT);
         }
         let n = g.nbind as usize;
         g.binds[n] = [kind, value, slot];
         g.nbind += 1;
+        Ok(())
     }
 }
