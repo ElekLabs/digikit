@@ -22,10 +22,10 @@
 #define DK_OK 0 /**< success; a failure is a negative `DK_E_*` code (<dk/core/status.h>) */
 #endif
 
-/* A module declares its machines and effects with tables (<dk/platform/declaration.h>). The two entry calls of the earlier SDK stay here only to fail a build of old source with
-   that answer. */
+/** Removed. Declare machines with tables (<dk/platform/declaration.h>). The name stays only to stop the build of an old source with that answer. */
 void dk_machine_add()
     __attribute__((unavailable("declare machines with tables: docs/MODULE-AUTHORING.md 5.2")));
+/** Removed. Declare effects with tables (<dk/platform/declaration.h>). The name stays only to stop the build of an old source with that answer. */
 void dk_fx_add()
     __attribute__((unavailable("declare effects with tables: docs/MODULE-AUTHORING.md 5.4")));
 
