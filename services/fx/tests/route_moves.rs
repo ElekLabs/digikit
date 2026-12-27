@@ -8,7 +8,7 @@ use dkrt_svc_fx::project_part::{BEFORE_FREEZE, INSTALLED};
 use dkrt_test_support::contract::{locked, Fixture, Module};
 use dkrt_test_support::{FakeCore, ServiceCall};
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::project::*;
 use fixture::*;
