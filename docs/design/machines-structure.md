@@ -30,7 +30,7 @@ services/machines/src/
   machine_list.rs   the list the user picks from; machine_list/: image_table, selection_view
   module_records/   a module's records arrive and leave: records, check, record_rules, apply, unload, parking
   voices/           what the DSP or the peer CPU plays: voice_rows, voice_ranges, voice_faults, dsp/, peer_voices/
-  controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
+  controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, row_gate
   device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
   native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine and, from step 5, machine_type
   declared/         what a module declared of the machines (was build/)
@@ -65,7 +65,7 @@ The layout first agreed made folders import each other both ways (`tools/nx/laye
 | `guard.rs` (`Guard`) | `voices/voice_faults.rs` (`VoiceFaults`) |
 | `slots.rs` (`Slots`) | `controls/click_queue.rs` (`ClickQueue`) |
 | `steps.rs` (`Steps`) | `controls/knob_turns.rs` (`KnobTurns`) |
-| `paramapi.rs` | `controls/parameter_access.rs` |
+| `paramapi.rs` | `controls/parameter_access.rs`, since replaced by `parameter_store.rs` ([parameter access](parameter-access.md)) |
 | `list.rs` | `machine_list.rs` (`MachineList`) |
 | `info.rs` | `machine_list/image_table.rs` |
 | `validate.rs` | `module_records/record_rules.rs` |
