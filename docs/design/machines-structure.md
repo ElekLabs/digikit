@@ -33,7 +33,7 @@ services/machines/src/
   controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
   device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
   native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine and, from step 5, machine_type
-  build/            unchanged (decision 3)
+  declared/         what a module declared of the machines (was build/)
 services/machines/dks/src/   the service over the firmware: hooks, calls, native pages
 ```
 
@@ -82,7 +82,7 @@ Names that assembly or tools read (`DKRT_*`), exports and log kinds do not chang
   - `Machines::bind_params_for_test`: `tests/file.rs` makes the owner by hand, because its stub image has no registry for a real start.
   - `Machines::register_page_for_test`: the same tests have no loaded module that registers a page.
   - `Machines::steps`: a test declares a knob's range without a commit.
-  - `Builder::set_args_for_test`: a test of `apply` has no commit before its attach.
+  - `OpenCollection::set_args_for_test`: a test of `apply` has no commit before its attach.
 - **Open:** `runtime/core/sdk/src/sticky.rs` and `sdk/src/lib.rs` still name `assign.rs` (now `type_numbers.rs`). A change there re-keys every object, so it waits for the next change of the SDK.
 
 ## 3. What differs by device
