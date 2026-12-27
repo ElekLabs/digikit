@@ -243,7 +243,7 @@ impl RouteChange {
     }
 
     /// Once per UI pass, after `poll`: the next effect that a project's install asked to move, when no live job runs and no job of an earlier move is still to end. A reload that
-    /// waits for the stop holds nothing back: it is the runtime's, which may drop it without a word. A route that cannot be given is moved all the same, and the load refuses it
+    /// waits for the stop holds nothing back: it is the runtime's. A route that cannot be given is moved all the same, and the load refuses it
     /// as it refuses it at a boot. `Some` when the runtime would not queue the move: its end, for the toast.
     pub(crate) fn advance<C: CoreApi>(&mut self, core: &C, effects: &Effects) -> Option<Finished> {
         // SAFETY: the UI task runs the tick
