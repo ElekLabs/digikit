@@ -3,7 +3,7 @@ name = "dkrt-svc-fx"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "The fx service of the digikit runtime: effect pages, FX parameters, routes and send amounts, linked into the runtime object (interface B handlers over CoreApi)"
+description = "The fx service of the digikit runtime: effect pages, FX parameters, routes and send amounts (the rules of the service file, over CoreApi)"
 
 [lib]
 path = "src/lib.rs"

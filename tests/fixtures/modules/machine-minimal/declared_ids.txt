@@ -1,0 +1,7 @@
+machine minimal
+parameter minimal k1
+parameter minimal k2
+parameter minimal k3
+parameter minimal k4
+parameter minimal k5
+parameter minimal k6

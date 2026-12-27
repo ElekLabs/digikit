@@ -52,7 +52,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 return code;
             }
         };
-        // the load's scratch for the services' builder calls is arena the load holds with its blocks: the verdict counts it, so a load cannot pass the fit and then fail for it
+        // the load's scratch for the services' collections is arena the load holds with its blocks: the verdict counts it, so a load cannot pass the fit and then fail for it
         let scratch = l.scratch_need(table);
         m.manifest_mut()
             .lend_scratch(id, &[Loader::<P, M, R>::settle_bytes(), scratch]);

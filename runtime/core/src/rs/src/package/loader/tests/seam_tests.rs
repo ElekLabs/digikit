@@ -810,6 +810,33 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Refuser {
     }
 }
 
+/// A service with work in flight.
+struct Working;
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Working {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Working>) -> Result<(), i32> {
+        slot.write(Working);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        Err(E_BUSY)
+    }
+}
+
+/// A service with work in flight that `detach` of a module cancels.
+struct Cancels;
+impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Cancels {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Cancels>) -> Result<(), i32> {
+        slot.write(Cancels);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        Err(E_BUSY)
+    }
+    fn can_detach(&self, _: &C) -> Result<(), i32> {
+        Ok(())
+    }
+}
+
 #[test]
 fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_itself() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -839,6 +866,35 @@ fn can_stop_of_a_module_asks_every_loaded_service_and_a_service_is_asked_for_its
             Err(E_RELOAD_ROUTED),
             "a service answers for itself (the live job asks it again when it says busy)"
         );
+        // each row: the module's answer, then the service's own
+        for (row, module, own, what) in [
+            (
+                Fixture::of::<Working>("working"),
+                Err(E_BUSY),
+                Err(E_BUSY),
+                "work in flight holds a module back",
+            ),
+            (
+                Fixture::of::<Cancels>("cancels"),
+                Ok(()),
+                Err(E_BUSY),
+                "a service that lets a module go while it is busy",
+            ),
+            (
+                Fixture::of::<Cancels>("old").without_leave(),
+                Err(E_BUSY),
+                Err(E_BUSY),
+                "a file without the leave part is asked `can_stop`",
+            ),
+        ] {
+            crate::package::provider_rows::remove(rec);
+            assert_eq!(
+                crate::package::provider_rows::add(rec, row.source(), None),
+                OK
+            );
+            assert_eq!(host.can_stop(id(1)), module, "{what}");
+            assert_eq!(host.can_stop(id(rec)), own, "{what}");
+        }
         crate::package::provider_rows::remove(rec);
         assert_eq!(
             host.can_stop(id(1)),

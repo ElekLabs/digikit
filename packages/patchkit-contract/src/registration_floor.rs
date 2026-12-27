@@ -3,8 +3,9 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime,
-    parameters_part_runtime, processor_part_runtime, resident_query_runtime, service_registration_runtime,
+    command_part_runtime, declaration_tables_runtime, declaration_tables_services, large_arena_runtime,
+    module_bindings_runtime, module_exports_runtime, module_menu_row_runtime, parameters_part_runtime,
+    processor_part_runtime, resident_query_runtime, service_registration_runtime,
 };
 
 /// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
@@ -35,10 +36,24 @@ pub struct RegistrationFloor {
     pub module_identity: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
+    /// The file is a content module with declaration tables: an older runtime would load it and read none of them.
+    pub declaration_tables: bool,
     /// The file does not fit the module arena of an older runtime ([`needs_large_arena`]).
     pub large_arena: bool,
     /// The file declares a DIGIKIT menu row: an older runtime would load it and show no row.
     pub menu_row: bool,
+}
+
+/// The services a content module's declaration tables require, each at the first version that takes them (an older one would load the module with nothing in it):
+/// `machines` for a module that declares a machine, `fx` for one that declares an effect.
+pub fn declaration_needs(machines: bool, effects: bool) -> impl Iterator<Item = (&'static str, u32)> {
+    let (machines_floor, fx_floor) = declaration_tables_services();
+    [
+        machines.then_some(("machines", machines_floor)),
+        effects.then_some(("fx", fx_floor)),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 impl RegistrationFloor {
@@ -77,6 +92,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let tables = if self.declaration_tables {
+            declaration_tables_runtime()
+        } else {
+            0
+        };
         let large = if self.large_arena {
             large_arena_runtime()
         } else {
@@ -88,6 +108,7 @@ impl RegistrationFloor {
             0
         };
         registration
+            .max(tables)
             .max(large)
             .max(menu_row)
             .max(processor)

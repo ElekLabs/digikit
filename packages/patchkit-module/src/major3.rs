@@ -180,7 +180,7 @@ pub(crate) fn header_table(
             })?;
         if !dkheader::GENERIC_KINDS.contains(&kind) {
             return Err(err!(
-                "{id}: [[record]] kind {:?} is not generic: its records come from builder calls",
+                "{id}: [[record]] kind {:?} is not generic: its records come from the declaration tables",
                 r.kind
             ));
         }
@@ -334,7 +334,7 @@ pub fn sections(m: &Module, name: &str, device: &str, dsp_obj: Option<&Dko>) -> 
         let desc = format!("_{c}_desc");
         require(obj, id, &what, &process, "text")?;
         require(obj, id, &what, &desc, "data")?;
-        // the routes and the defaults come from `dk_fx_set_routes` and the page parameters at commit; the section needs a valid pair here
+        // the routes and the defaults come from the declaration tables at commit; the section needs a valid pair here
         fxs.push(FxSpec {
             process,
             desc,

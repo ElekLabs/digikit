@@ -83,11 +83,6 @@ pub(crate) fn row(k: usize) -> (u8, bool, u32) {
     )
 }
 
-/// The builder call `dk_fx_add` of the module whose context is `ctx` (its `init` is open), for the effect of `index` of its header table.
-pub(crate) unsafe fn add_fx(ctx: *mut u8, index: u32) {
-    dks_decls::fx_add_fx(ctx, index);
-}
-
 /// The fx file loaded: its owner is in its cell and its row is in the table, as the loader leaves them after the commit of the loaded file.
 pub(crate) struct LoadedFx;
 

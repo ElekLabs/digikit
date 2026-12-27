@@ -19,7 +19,7 @@ use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, E_PAGE_FULL, OK};
 
 impl Fx {
     /// Load the effect of the EFFECT record `b` of module `module` into the row the DSP part claimed for it: decide (reads only), take (the knob rows, then the send cell; a refusal of the
-    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
+    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`glyph` of a parameter entry; 0: stock).
     /// The status of the first refusal, or `OK`.
     ///
     /// # Safety

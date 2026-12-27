@@ -95,8 +95,3 @@ pub(crate) fn reset_rows() {
     dkrt_svc_machines::voices::voice_faults::reset();
     dkrt_svc_machines::controls::key_capture::reset();
 }
-
-/// The builder call `dk_machine_add` of the module whose context is `ctx` (its `init` is open), for the machine of `index` of its header table.
-pub(crate) unsafe fn add_machine(ctx: *mut u8, index: u32) {
-    dks_decls::machines_add_machine(ctx, index);
-}

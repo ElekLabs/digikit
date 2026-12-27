@@ -548,7 +548,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
     let dkm = crate::dkm::Dkm::parse(&bytes)?;
     // a content module's tables agree with its manifest and keep the ids it committed
     if !service {
-        crate::module_declaration::ModuleDeclaration::of_packed(&dkm)?
+        crate::packed_declaration::PackedDeclaration::of_packed(&dkm)?
             .agrees_with(m, o.device.as_deref(), o.write_ids)
             .map_err(|e| err!("{id}: {e}"))?;
     }

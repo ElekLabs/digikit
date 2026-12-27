@@ -1,7 +1,7 @@
 //! [`PageDef`]: one `dk_page_def`, a canvas page of a machine.
 
-use crate::identity::text;
-use crate::{Entry, Fault, Memory};
+use crate::row::{Field, Kind, Row};
+use crate::Memory;
 use dkrt_sdk::declaration as layout;
 
 /// What one encoder of a page holds: a `DK_BIND_*` kind and the index it takes.
@@ -13,46 +13,83 @@ pub struct Bind {
     pub(crate) reserved: [u8; 2],
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct PageDef<'m> {
-    pub(crate) unit: &'m [u8],
-    pub(crate) label: &'m [u8],
-    pub(crate) short_label: &'m [u8],
-    pub(crate) flags: u32,
-    pub(crate) draw: Option<u32>,
-    pub(crate) input: Option<u32>,
-    pub(crate) binds: [Bind; layout::PAGE_BINDS as usize],
+impl Bind {
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+
+    pub fn index(&self) -> u8 {
+        self.index
+    }
 }
 
-impl<'m> PageDef<'m> {
-    pub(crate) fn read<M: Memory>(memory: &'m M, entry: &Entry) -> Result<Self, (u32, Fault)> {
-        let number = |field| entry.plain(memory, field).map_err(|fault| (field, fault));
-        let code = |field| entry.code(memory, field).map_err(|fault| (field, fault));
-        let mut binds = [Bind {
-            kind: 0,
-            index: 0,
-            reserved: [0; 2],
-        }; layout::PAGE_BINDS as usize];
-        for (i, bind) in binds.iter_mut().enumerate() {
-            let [kind, index, a, b] = number(layout::PAGE_DEF_BINDS + 4 * i as u32)?.to_be_bytes();
-            *bind = Bind {
-                kind,
-                index,
-                reserved: [a, b],
-            };
+const fn bind(i: u32) -> Field {
+    Field::new(layout::PAGE_DEF_BINDS + 4 * i, Kind::Number)
+}
+
+pub(crate) const FIELDS: [Field; 15] = [
+    Field::new(layout::PAGE_DEF_UNIT, Kind::Text),
+    Field::new(layout::PAGE_DEF_LABEL, Kind::Text),
+    Field::new(layout::PAGE_DEF_SHORT_LABEL, Kind::Text),
+    Field::new(layout::PAGE_DEF_FLAGS, Kind::Number),
+    Field::new(layout::PAGE_DEF_DRAW, Kind::Code),
+    Field::new(layout::PAGE_DEF_INPUT, Kind::Code),
+    // the argument is handed back to the module: its own number or address
+    Field::new(layout::PAGE_DEF_ARG, Kind::Value),
+    bind(0),
+    bind(1),
+    bind(2),
+    bind(3),
+    bind(4),
+    bind(5),
+    bind(6),
+    bind(7),
+];
+const _: () = assert!(layout::PAGE_BINDS == 8);
+
+pub struct PageDef<'m, M: Memory>(pub(crate) Row<'m, M>);
+
+impl<'m, M: Memory> PageDef<'m, M> {
+    pub fn unit(&self) -> &'m [u8] {
+        self.0.text(layout::PAGE_DEF_UNIT)
+    }
+
+    pub fn label(&self) -> &'m [u8] {
+        self.0.text(layout::PAGE_DEF_LABEL)
+    }
+
+    pub fn short_label(&self) -> &'m [u8] {
+        self.0.text(layout::PAGE_DEF_SHORT_LABEL)
+    }
+
+    pub fn flags(&self) -> u32 {
+        self.0.number(layout::PAGE_DEF_FLAGS)
+    }
+
+    pub fn draw(&self) -> Option<u32> {
+        self.0.pointer(layout::PAGE_DEF_DRAW)
+    }
+
+    pub fn input(&self) -> Option<u32> {
+        self.0.pointer(layout::PAGE_DEF_INPUT)
+    }
+
+    /// The argument of `draw` and `input`: the module's own pointer, handed back to it.
+    pub fn arg(&self) -> Option<u32> {
+        self.0.pointer(layout::PAGE_DEF_ARG)
+    }
+
+    /// What encoder `i` holds.
+    pub fn bind(&self, i: u32) -> Bind {
+        let [kind, index, a, b] = self.0.number(layout::PAGE_DEF_BINDS + 4 * i).to_be_bytes();
+        Bind {
+            kind,
+            index,
+            reserved: [a, b],
         }
-        // the argument is handed back to the module: its own number or address
-        entry
-            .value(memory, layout::PAGE_DEF_ARG)
-            .map_err(|fault| (layout::PAGE_DEF_ARG, fault))?;
-        Ok(PageDef {
-            unit: text(memory, entry, layout::PAGE_DEF_UNIT)?,
-            label: text(memory, entry, layout::PAGE_DEF_LABEL)?,
-            short_label: text(memory, entry, layout::PAGE_DEF_SHORT_LABEL)?,
-            flags: number(layout::PAGE_DEF_FLAGS)?,
-            draw: code(layout::PAGE_DEF_DRAW)?,
-            input: code(layout::PAGE_DEF_INPUT)?,
-            binds,
-        })
+    }
+
+    pub fn binds(&self) -> [Bind; layout::PAGE_BINDS as usize] {
+        core::array::from_fn(|i| self.bind(i as u32))
     }
 }

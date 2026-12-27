@@ -271,7 +271,7 @@ static void menu_job_done(void)
         while (p[k] && p[k] == (char)menu_fake.job[k])
             k++;
         if (!p[k] && !menu_fake.job[k])
-            menu_fake.loaded[i] = menu_fake.op == DKRT_LIVE_LOAD;
+            menu_fake.loaded[i] = (menu_fake.op & ~(uint32_t)DKRT_LIVE_MORE) == DKRT_LIVE_LOAD;
     }
     menu_fake.result = DKRT_OK;
     menu_pass();

@@ -1,0 +1,5 @@
+machine pluck
+parameter pluck decay
+parameter pluck pick
+parameter pluck bright
+parameter pluck color

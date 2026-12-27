@@ -6,7 +6,7 @@ use dkrt_svc_fx::effects::Row;
 use dkrt_test_support::contract::{Dsp, Init, Lifecycle, Module};
 use dkrt_test_support::Provided;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::*;
 
 /// How a case sets its effect up.
@@ -14,21 +14,11 @@ type Setup = fn(&mut Init);
 
 /// One effect that allows `allowed` and defaults to `def`.
 fn routed_effect(i: &mut Init, allowed: u32, def: u32) {
-    unsafe {
-        let fx = build::add_fx(i.core, i.ctx(), 0, c(b"Route Gain\0"), c(b"RTE\0"));
-        build::fx_routes(i.core, fx, allowed, def);
-        let p = build::fx_add_page(i.core, fx, c(b"Route Gain\0"), c(b"RTE\0"));
-        build::page_add_fx_param(
-            i.core,
-            p,
-            c(b"Gain\0"),
-            c(b"GAIN\0"),
-            DK_PERCENT,
-            0.0,
-            1.27,
-            0.5,
-        );
-    }
+    let mut d = Entries::new();
+    let fx = d.effect("Route Gain", "RTE");
+    d.routes(fx, allowed, def);
+    d.knob(fx, "Gain", "GAIN", DK_PERCENT, [0.0, 1.27, 0.5]);
+    declares(i, &d);
 }
 
 fn both_default_master(i: &mut Init) {
@@ -117,7 +107,7 @@ fn the_route_an_effect_gets_is_the_planners_answer_on_every_device() {
                                         salt: 1,
                                         ..Dsp::default()
                                     },
-                                    ..module(3, keys_four, two_send_effects, 1)
+                                    ..module(3, keys_two, two_send_effects, 1)
                                 }
                             ),
                             OK

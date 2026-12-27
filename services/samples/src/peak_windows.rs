@@ -175,6 +175,11 @@ impl PeakWindows {
         }
     }
 
+    /// Is a job in flight? The worker task writes into the cells of the service file.
+    pub(crate) fn running(&self) -> bool {
+        self.win.state == State::Pending
+    }
+
     /// Client teardown (`Samples::release`).
     pub(crate) fn reset<C: CoreApi>(&mut self, core: &C, client: usize) {
         reset_window(core, &mut self.win, client as u32);

@@ -10,7 +10,7 @@ and the device profiles (`devices/*.toml`).
 | --- | --- | --- |
 | `decl/` | The contract spec, one TOML file per concern (below): the runtime version, the imports with their `service`, `since` and `context`, machine and effect layouts, log kinds, protocol numbers, limits, settings. | yes |
 | `include/dk/core/` | The module contract: `<dk/core/module.h>` (`dk_module_def`, `dk_module_ctx` and the prototypes of every import), `<dk/core/log.h>`, `<dk/core/mem.h>`, `<dk/core/time.h>` (the runtime services), `<dk/core/trace.h>` (trace marks), `<dk/core/bytes.h>` (big-endian 32-bit access, header only), `<dk/core/text.h>` (bounded text: length, copy, equal, append, concatenate, number text, truncation, size and time text), `<dk/core/path.h>` (join, parent, leaf) and `<dk/core/status.h>` (the `DK_E_*` status codes; generated, do not edit). No device access. | `module.h`, `log.h`, `mem.h`, `time.h`, `trace.h`, `bytes.h`, `text.h`, `path.h` yes; `status.h` no |
-| `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `param.h` (read and write a machine parameter from a `dk_machine_param_on_click` callback), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
+| `include/dk/platform/` | What the device provides, one header per service group: `ui.h` (menus, lists and dialogs on the screen), `param.h` (read and write a machine parameter from the `on_click` function of a parameter), `settings.h`, `files.h` (file listing and writing), `io.h`, `job.h` (background jobs), `hash32.h`, `usb_bulk.h`, `intro.h`, `data.h`. | yes |
 | `include/dk/page/` | Pages: `page.h` (the frame and event of a canvas page, the page flags). | yes |
 | `include/dk/ui/` | The design system in tiers: `metrics/`, `widgets/`, `components/`, `layout/`, `screens/`, `stock/`, and `dk/ui/ui.h` including them (docs/design/design-system.md). | yes |
 | `include/dk/chooser/` | The slot list chooser (`chooser.h`) and the declarations of its pure functions of row sort order, pool row text and INFO lines (`logic.h`; the code is the system package's, `runtime/apps/ui-components/src/row_sort.c` and `sample_text.c`). | yes |
@@ -84,10 +84,10 @@ git diff --no-index /tmp/base-decl /tmp/new-decl | git apply --directory=sdk/dec
 
 With no arguments it converts `sdk/sdk.toml` in place and removes it.
 
-## Entry point, services and builder calls
+## Entry point and services
 
 A module defines one constant, `dk_module` (`<dk/core/module.h>`), and reaches the device through named imports. The prototypes of the imports,
-including the builder calls that declare machines and effects, are generated into `include/dk/shared/imports.h` from the `[[import]]` entries of
+are generated into `include/dk/shared/imports.h` from the `[[import]]` entries of
 `sdk/decl`. Each import has a `service`, a `since` (the runtime version that added it) and a `context`; the generated header repeats the last two
 in the comment of each prototype.
 
@@ -96,9 +96,9 @@ A service that a service file (`.dks`) provides marks its imports `provided = tr
 (`fw`, `builder`, `glue`) that holds the function written by hand, for a function that converts a callback or a handle. An import without `wrapper` is a pure
 wrapper over the service crate's `build::*` function (the name without `dk_` and a leading `module_ctx_`): `patchkit gen` writes it, with the type check against
 the import's signature and the export list `gen_exports::exports()`, to `services/<service>/dks/src/gen_exports.rs`. A pure wrapper cannot take a
-callback argument. A new builder call is an `[[import]]` and the `build::*` function; the generated file follows.
+callback argument. A new call is an `[[import]]` and the `build::*` function; the generated file follows.
 
-- [docs/MODULES.md](../docs/MODULES.md) says what a module is and why: the entry point, services and optional providers, the builder calls,
+- [docs/MODULES.md](../docs/MODULES.md) says what a module is and why: the entry point, services and optional providers, the declaration tables,
   what `module.toml` fixes, the load path and the versions.
 - [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md) has the steps and a code sample for a machine, an effect and a tool.
 - The naming rules (`dk_<area>_<verb>`, `ctx` and `arg`, `_fn` callback types) are in [docs/plans/sdk.md](../docs/plans/sdk.md) section 10.
@@ -234,7 +234,7 @@ See [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md). The plan for the SD
 
 ## SDK-surface coverage
 
-`patchkit-tools imports` lists the SDK imports each `.dkm` links (its import table; the builder calls of `init`, such as `dk_machine_add_page`, `dk_page_add_param` and `dk_fx_routes`, are imports too, so one table covers them). `patchkit-tools coverage` compares the union over the packed modules with the `[[import]]` list of `sdk/decl`, by service. An import that no packed module links fails the run, unless `sdk/coverage-allow.toml` lists it with a reason; an allow-list entry that a module links, or that is not in `sdk/decl`, fails too. A linked name that sdk/decl does not list is an error, except in a service file (`.dks`) for its own link names (`dkc_*`, `dk_fw_*`, `dk_exit_*`, `dk_tail_*`, `dk_ret_*`, `dk_stock_*`, `dk_provider_declare_row`; `SERVICE_LINK_PREFIXES` in `coverage_cli.rs`). An `[[import]]` marked `internal = true` is called by the runtime, so it needs an allow-list entry. Not observable from a pack: the values a call passes (glyphs, routes, parameter kinds, the constants of `[machine]`, `[fx]` and `[page]`) and whether a linked call runs. The fixture calls that close a gap are compiled and linked, and some never run (the `probe` flag of `test/entry-demo`).
+`patchkit-tools imports` lists the SDK imports each `.dkm` links (its import table; service calls are imports too, so one table covers them). `patchkit-tools coverage` compares the union over the packed modules with the `[[import]]` list of `sdk/decl`, by service. An import that no packed module links fails the run, unless `sdk/coverage-allow.toml` lists it with a reason; an allow-list entry that a module links, or that is not in `sdk/decl`, fails too. A linked name that sdk/decl does not list is an error, except in a service file (`.dks`) for its own link names (`dkc_*`, `dk_fw_*`, `dk_exit_*`, `dk_tail_*`, `dk_ret_*`, `dk_stock_*`, `dk_provider_declare_row`; `SERVICE_LINK_PREFIXES` in `coverage_cli.rs`). An `[[import]]` marked `internal = true` is called by the runtime, so it needs an allow-list entry. Not observable from a pack: the values a call passes (glyphs, routes, parameter kinds, the constants of `[machine]`, `[fx]` and `[page]`) and whether a linked call runs. The fixture calls that close a gap are compiled and linked, and some never run (the `probe` flag of `test/entry-demo`).
 
 ```sh
 pnpm nx:pilot run patchkit:sdk-coverage     # packs every module (cached), then the report; not cached itself

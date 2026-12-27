@@ -8,7 +8,7 @@
 
 use super::{Action, ModuleBindings};
 use crate::package::bindings::reason::{self, Reason, Refusal};
-use crate::package::bindings::unplaced::Unplaced;
+use crate::package::unplaced::Unplaced;
 use core::ptr::NonNull;
 use dkheader::name_hash;
 use dkrt_abi::binding::{ModuleId, SourceKind};

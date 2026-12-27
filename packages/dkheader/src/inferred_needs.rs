@@ -479,7 +479,7 @@ fn dsp<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), 
         || align & (align - 1) != 0
         || nreloc > MAX_RELOCS
         || nimport > MAX_IMPORTS
-        || nvoice > MAX_VOICES
+        || nvoice > MAX_VOICE_ROWS
         || nfx > MAX_FX
         || !inside(image_off, image, size)
         || !inside(reloc_off, nreloc * RELOC_LEN, size)
