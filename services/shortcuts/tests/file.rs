@@ -12,7 +12,7 @@ use dkrt_test_support::hook_context::HookContext;
 // the service file's source, as the ColdFire build has it: the key hook reaches the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::key_routine::dk_shortcuts_key;
+use file::hooks::dk_shortcuts_key;
 pub use file::{exports, DK_SVC_OWNER};
 
 /// The owner of the file: the service over the file's own key routine.

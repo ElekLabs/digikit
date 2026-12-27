@@ -4,10 +4,11 @@
 #![cfg_attr(target_arch = "m68k", no_std)]
 
 pub mod exports;
+pub mod firmware;
 mod gen_exports;
-pub mod key_routine;
+pub mod hooks;
 
-pub use key_routine::Owner;
+pub use firmware::Owner;
 
 dkrt_svc_rt::service!(
     Owner,
