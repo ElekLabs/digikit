@@ -3,7 +3,7 @@
 // (`event_dict`, `text_of`, `crash_text`, `hang_text`), which tests/digikit/test_dklog.py checks; apps/desktop/ui/src/log-follow*.ts follows the log with it.
 import { GUARD_KINDS, LOAD_STATUS, LOG_FLAGS, LOG_KIND, LOG_KINDS, LOG_LEVELS } from './gen_proto.ts';
 import type { DkLogEvent } from './dkupload-core.ts';
-import { faultRows, type Fault } from './fault.ts';
+import { faultRows, SITE_RUNNING, type Fault } from './fault.ts';
 import { lifecycleFields } from './lifecycle-event.ts';
 import type { AddrCpu } from './dkprof.ts';
 import { PEER_STEP_ENTERED, peerEventFields, peerStageFields } from './peer-event.ts';
@@ -591,10 +591,15 @@ export function recordLines(
     known.set(mod.args[0]! + 1, asciiOf(mod.args[2]!, mod.args[3]!, mod.args[4]!));
   if (mod) {
     const m = fieldsOf(mod.kind, mod.args);
+    // the last word of the second CRASH_MOD event is the record's site
+    const running = rest.some(
+      (e) => e.kind === LOG_KIND.CRASH_MOD && e.args[0] === 0x100 && e.args[4] === SITE_RUNNING,
+    );
+    const who = `module '${m.name}' (index ${m.module})`;
     lines.push(
       m.module === null
         ? `outside any module, '${m.name}'`
-        : `in module '${m.name}' (index ${m.module}); during ${CRASH_PHASES[Number(m.phase)] ?? `phase ${m.phase}`}; the boot had ${m.boot_was_stable ? 'already' : 'not yet'} reached its stable period`,
+        : `${running ? `while ${who} was running` : `in ${who}`}; during ${CRASH_PHASES[Number(m.phase)] ?? `phase ${m.phase}`}; the boot had ${m.boot_was_stable ? 'already' : 'not yet'} reached its stable period`,
     );
   }
   const regs = new Map<string, number>();

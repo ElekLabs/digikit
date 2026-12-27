@@ -24,10 +24,15 @@ use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 pub use dkrt_abi::table_place::{ColumnPlace, TablePlace, Vacant};
 use dkrt_link::fake::{link, FakeLink};
 use dkrt_link::Link;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
+use dkrt_sdk::settings::KEY_MAX;
 pub use dkrt_table_fakes::{FakeClock, FakeRows, Write};
 use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall};
 pub use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -56,6 +61,8 @@ pub enum ServiceCall {
     /// A halfword written to firmware memory by address (`FwMem::wr16`, `wr_half`): the low 16 bits of the value.
     Wr16(u32, u16),
     SettingsPut(Vec<u8>, Vec<u8>),
+    /// A project-scope write: `<id>/<key>` and the value.
+    SettingsProjectPut(Vec<u8>, Vec<u8>),
     Log {
         kind: u16,
         flags: u16,
@@ -215,9 +222,12 @@ pub struct FakeCore {
     pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,
-    /// What `settings_put` answers (0: stored); a stored value is read back by `settings_get`.
+    /// What a device-scope `settings_put` answers (0: stored).
     pub put_result: Cell<i32>,
+    /// The device record: stored keys (`Owner::stored_key`) and values.
     pub settings: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// The values of the current project under `<id>/<key>`; `None` (as at the start): there is no project.
+    pub project: RefCell<Option<Entries>>,
     pub link: RefCell<&'static mut Link<FakeLink>>,
     pub name: String,
     /// The info entries `CoreApi::info` hands out, by name hash: the words of each. Empty: the image has no table.
@@ -488,6 +498,7 @@ impl FakeCore {
             pool_limit: Cell::new(None),
             put_result: Cell::new(0),
             settings: RefCell::new(Vec::new()),
+            project: RefCell::new(None),
             link: RefCell::new(Box::leak(Box::new(link()))),
             name: String::from("fake\0"),
             info_tables: Vec::new(),
@@ -651,7 +662,10 @@ impl FakeCore {
     fn rec(&self, c: ServiceCall) {
         if matches!(
             c,
-            ServiceCall::Log { .. } | ServiceCall::SettingsPut(..) | ServiceCall::LinkForget { .. }
+            ServiceCall::Log { .. }
+                | ServiceCall::SettingsPut(..)
+                | ServiceCall::SettingsProjectPut(..)
+                | ServiceCall::LinkForget { .. }
         ) {
             self.note(|| std::format!("{c:?}"));
         }
@@ -751,6 +765,106 @@ impl dkrt_abi::mem::FwMem for FakeCore {
             Some(f) => f(a, args),
             None => self.fw_result.get(),
         }
+    }
+}
+
+/// The keys and values of a store.
+pub type Entries = Vec<(Vec<u8>, Vec<u8>)>;
+
+fn stored_key(owner: SettingsOwner, key: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let mut out = [0u8; KEY_MAX];
+    let n = owner.stored_key(key, &mut out);
+    n.map(|n| out[..n].to_vec())
+        .ok_or(Refusal::Store(dkrt_sdk::proto::E_SET_KEY))
+}
+
+/// The key a project files the setting under: `<id>/<key>`.
+fn filed_key(owner: SettingsOwner, key: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let id = owner.project_id().ok_or(Refusal::Scope)?;
+    Ok([id, b"/", key].concat())
+}
+
+fn entry<'a>(entries: &'a Entries, key: &[u8]) -> Option<&'a Vec<u8>> {
+    entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+fn set_entry(entries: &mut Entries, key: &[u8], value: &[u8]) {
+    entries.retain(|(k, _)| k != key);
+    entries.push((key.to_vec(), value.to_vec()));
+}
+
+/// A store's answer to a read of `value` into `out`.
+fn read(value: Option<&Vec<u8>>, out: &mut [u8]) -> Result<u32, Refusal> {
+    use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_VALUE};
+    let value = value.ok_or(Refusal::Store(E_SET_NOKEY))?;
+    let to = out
+        .get_mut(..value.len())
+        .ok_or(Refusal::Store(E_SET_VALUE))?;
+    to.copy_from_slice(value);
+    Ok(value.len() as u32)
+}
+
+impl FakeCore {
+    fn get_value(&self, owner: SettingsOwner, key: &[u8], out: &mut [u8]) -> Result<u32, Refusal> {
+        let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
+        if let Some(found) = self.project_entry(owner, key) {
+            return read(Some(&found), out);
+        }
+        read(entry(&self.settings.borrow(), &stored), out)
+    }
+    fn get_value_from(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
+        match scope {
+            Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
+            Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
+        }
+    }
+    fn put_value(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<(), Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        match scope {
+            Scope::Project => {
+                let mut project = self.project.borrow_mut();
+                let entries = project.as_mut().ok_or(Refusal::NoProject)?;
+                let key = filed_key(owner, key)?;
+                self.rec(ServiceCall::SettingsProjectPut(key.clone(), value.to_vec()));
+                set_entry(entries, &key, value);
+                Ok(())
+            }
+            Scope::Device => {
+                self.rec(ServiceCall::SettingsPut(stored.clone(), value.to_vec()));
+                Refusal::of_status(self.put_result.get())?;
+                set_entry(&mut self.settings.borrow_mut(), &stored, value);
+                Ok(())
+            }
+        }
+    }
+    /// A read of a setting in the journal, by the key the device stores.
+    fn note_read(&self, stored: &[u8]) {
+        self.note(|| std::format!("SettingsGet({stored:?})"));
+    }
+    fn project_entry(&self, owner: SettingsOwner, key: &[u8]) -> Option<Vec<u8>> {
+        let key = filed_key(owner, key).ok()?;
+        entry(self.project.borrow().as_ref()?, &key).cloned()
     }
 }
 
@@ -956,25 +1070,31 @@ impl CoreApi for FakeCore {
     fn irq_restore(&self, sr: u32) {
         self.host.restore_irq(sr)
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        self.note(|| std::format!("SettingsGet({key:?})"));
-        for (k, v) in self.settings.borrow().iter() {
-            if k == key {
-                out[..v.len()].copy_from_slice(v);
-                return v.len() as i32;
-            }
-        }
-        -1
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value(*owner, key, out))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        self.rec(ServiceCall::SettingsPut(key.to_vec(), value.to_vec()));
-        let r = self.put_result.get();
-        if r == 0 {
-            let mut s = self.settings.borrow_mut();
-            s.retain(|(k, _)| k != key);
-            s.push((key.to_vec(), value.to_vec()));
-        }
-        r
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value_from(scope, *owner, key, out))
+    }
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.put_value(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         self.settings_overlay.set(overlay);

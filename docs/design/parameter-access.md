@@ -97,7 +97,7 @@ impl Parameters {
 
 ## Firmware functions
 
-The system package links only through the resident table, so the firmware's functions of a call are its last group, `ParameterFns` (table 4.13): `cf.project.fn.singleton`, `cf.param.fn.object_of`, `cf.param.fn.set_value`, `cf.input.fn.key_down` and `cf.view.fn.invalidate`. Each entry is the plain firmware function; the resident core holds no logic for them. The view on top comes from the row `dk_debug_top_view`, which was there.
+The system package links only through the resident table, so the firmware's functions of a call are its last group, `ParameterFns` (table 5.13): `cf.project.fn.singleton`, `cf.param.fn.object_of`, `cf.param.fn.set_value`, `cf.input.fn.key_down` and `cf.view.fn.invalidate`. Each entry is the plain firmware function; the resident core holds no logic for them. The view on top comes from the row `dk_debug_top_view`, which was there.
 
 - An image with an older table refuses the package by name (`Reason::Minor`) and runs the core alone. The package calls nothing there.
 - A function that a device does not have is `None`. Without the project, the object function, the setter or the key state, `get` and `set` answer `DK_E_MISSING`. Without `invalidate`, a value is set and the page is drawn at its next redraw.

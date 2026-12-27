@@ -13,12 +13,14 @@ use dkrt_svc_lfo::lfo::Lfo;
 use dkrt_svc_lfo::shape::{MAX_SHAPES, NAME_LEN, RANGE, SAMPLES};
 use dkrt_svc_lfo::shape_pictures as graph;
 use dkrt_svc_lfo::shape_table::{highest, name_into, name_of, shape, unipolar_of, used};
-use dkrt_svc_lfo::wave_numbers::SETTING;
 use dkrt_test_support::{FakeCore, OwnerBox, ServiceCall, SettleBacking, Write};
 use std::sync::MutexGuard;
 use std::vec::Vec;
 
 mod support;
+
+/// The stored key of the sticky map.
+const SETTING: &[u8] = b"lfo.shapes";
 
 type Owner = Lfo;
 
@@ -166,8 +168,16 @@ fn the_numbers_are_kept_in_the_settings_key_across_boots() {
     assert_eq!((lfo.number_of(0, KEY_A), lfo.number_of(1, KEY_B)), (7, 8));
     let mut raw = [0u8; MAX_SHAPES * 4];
     assert_eq!(
-        unsafe { dkrt_abi::core_api::CoreApi::settings_get(&core, SETTING, &mut raw) },
-        raw.len() as i32
+        unsafe {
+            dkrt_abi::core_api::CoreApi::settings_get(
+                &core,
+                &dkrt_abi::settings_owner::Owner::service(b"lfo"),
+                b"shapes",
+                &mut raw,
+            )
+        }
+        .result(),
+        Ok(raw.len() as u32)
     );
     assert_eq!(
         u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]),
@@ -1121,6 +1131,28 @@ fn saves(core: &FakeCore) -> usize {
         .iter()
         .filter(|c| matches!(c, dkrt_test_support::ServiceCall::SettingsPut(k, _) if k == SETTING))
         .count()
+}
+
+/// The map is one write of all its words, big endian, under `lfo.shapes` on the device, made by `settle`.
+#[test]
+fn settle_saves_the_whole_map_big_endian_under_lfo_shapes() {
+    let (_g, core, mut lfo) = fresh();
+    core.calls.borrow_mut().clear();
+    settle(&mut lfo, &core, &[&[KEY_A], &[KEY_B]]);
+    let got: Vec<(Vec<u8>, Vec<u8>)> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::SettingsPut(k, v) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut want = [KEY_A | 7, KEY_B | 8]
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .collect::<Vec<u8>>();
+    want.resize(MAX_SHAPES * 4, 0);
+    assert_eq!(got, [(b"lfo.shapes".to_vec(), want)]);
 }
 
 #[test]

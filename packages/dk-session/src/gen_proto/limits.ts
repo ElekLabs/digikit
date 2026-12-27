@@ -2,7 +2,7 @@
 
 export const PROTO_VERSION = 1;
 /** The runtime release (`[runtime] version`). */
-export const RUNTIME_VERSION = '0.21.3';
+export const RUNTIME_VERSION = '0.21.4';
 export const MAX_CHUNK = 32768;
 export const READ_MAX = 768;
 export const PEEK_MAX = 512;
@@ -55,4 +55,8 @@ export const MAX_MACHINE_TYPES = 64;
 export const MAX_MACHINE_PAGES = 16;
 export const MAX_SHORTCUT_BINDINGS = 16;
 export const MAX_SHORTCUT_ACTIONS = 32;
+export const RESERVED_MODULE_AUTHORS: readonly string[] = ['fx'];
+export const RESERVED_MODULE_NAMES: readonly string[] = ['dk', 'fx'];
+export const RESERVED_MODULE_ADVICE =
+  'digikit keeps its own settings under this name: choose an id AUTHOR/NAME with your own name or handle as the author';
 export const H_ROLE = 56;

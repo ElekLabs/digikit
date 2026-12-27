@@ -9,6 +9,9 @@
 //! In host tests the shims are exported under their names (`no_mangle`), so a test can link `ImportCore` to them.
 use crate::package::core_api::{CoreApi, REAL_CORE};
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_scope::Scope;
 
 /// The shims, one per entry of `dkrt_abi::core_imports!`.
 pub mod shims {
@@ -108,27 +111,61 @@ pub mod shims {
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_settings_get(
+        owner: *const SettingsOwner<'static>,
         key: *const u8,
         key_len: u32,
         out: *mut u8,
         out_len: u32,
     ) -> i32 {
-        REAL_CORE.settings_get(
-            core::slice::from_raw_parts(key, key_len as usize),
-            core::slice::from_raw_parts_mut(out, out_len as usize),
-        )
+        REAL_CORE
+            .settings_get(
+                &*owner,
+                core::slice::from_raw_parts(key, key_len as usize),
+                core::slice::from_raw_parts_mut(out, out_len as usize),
+            )
+            .status()
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_settings_get_from(
+        scope: u32,
+        owner: *const SettingsOwner<'static>,
+        key: *const u8,
+        key_len: u32,
+        out: *mut u8,
+        out_len: u32,
+    ) -> i32 {
+        let Ok(scope) = Scope::from_code(scope) else {
+            return Refusal::Scope.status();
+        };
+        REAL_CORE
+            .settings_get_from(
+                scope,
+                &*owner,
+                core::slice::from_raw_parts(key, key_len as usize),
+                core::slice::from_raw_parts_mut(out, out_len as usize),
+            )
+            .status()
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_settings_put(
+        scope: u32,
+        owner: *const SettingsOwner<'static>,
         key: *const u8,
         key_len: u32,
         value: *const u8,
         value_len: u32,
     ) -> i32 {
-        REAL_CORE.settings_put(
-            core::slice::from_raw_parts(key, key_len as usize),
-            core::slice::from_raw_parts(value, value_len as usize),
-        )
+        let Ok(scope) = Scope::from_code(scope) else {
+            return Refusal::Scope.status();
+        };
+        REAL_CORE
+            .settings_put(
+                scope,
+                &*owner,
+                core::slice::from_raw_parts(key, key_len as usize),
+                core::slice::from_raw_parts(value, value_len as usize),
+            )
+            .status()
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_log(kind: u16, flags: u16, args: *const u32) {

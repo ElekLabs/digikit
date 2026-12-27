@@ -3968,6 +3968,46 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x400a772a"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "The load of one sound of a kit: a track that can hold no machine of ours (8 .. 11) answers a failed load for a sound with a run-time type, so the firmware gives it the track's stock sound.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.kit_sound",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a4",
+          "d2",
+          "d3",
+          "d4"
+        ]
+      },
+      "site": "cf.machine.site.kit_sound",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dn2-1.11": [
           {
             "addr": "0x4004d8b6"
@@ -4125,6 +4165,80 @@
       "subsystem": "machine",
       "users": [
         "core/services/machines"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045b30"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "A sound pasted onto a MIDI track: a track that can hold no machine of ours (8 .. 11) takes the firmware's default sound where the clipboard's has a run-time type.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.paste_sound",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "site": "cf.machine.site.paste_sound",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045670"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "The undo of a MIDI preset paste: the rule of paste_sound, for the sound the undo buffer holds.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.paste_sound_undo",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "site": "cf.machine.site.paste_sound_undo",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
       ],
       "was": []
     },
@@ -5030,6 +5144,37 @@
       "at": {
         "st-1.42": [
           {
+            "addr": "0x400a772a",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `move.l D4,-(SP)`, `move.l D3,-(SP)`, `jsr (A4)` of FUN_400a76a8, the kit loader's loop over its 12 track sounds: D2 = the track, D3 = the sound, D4 = the stored sound, A4 = the sound loader FUN_400a6ff6. A D0 byte of 0 makes the loop give the track the sound of a failed load (FUN_400b3db2).",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.kit_sound",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 130
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
             "addr": "0x400264cc",
             "len": 2
           }
@@ -5331,6 +5476,68 @@
         "cf.machine.site.typemap.2",
         "cf.machines.typemap.2"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045b30",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `jsr memcpy` of FUN_400459fe, the sound paste onto a MIDI track: (SP) = the track's sound, 4(SP) = the clipboard's sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.paste_sound",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 306
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045670",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a MIDI preset paste on a track, which puts back the whole sound that FUN_40045866 kept: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.paste_sound_undo",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 182
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -31420,7 +31627,7 @@
       "name": "link"
     },
     {
-      "count": 96,
+      "count": 102,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",

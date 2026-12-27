@@ -703,6 +703,7 @@ The convention, in order of weight:
 - **"Contract" names contract tests.** A folder or a Vitest file with "contract" in its name holds `*.contract.test.ts` files only; a device test about a lifecycle, a daemon or a chain is named for that.
 - **A type check is `typecheck`.** The `changed` tier runs the target `typecheck` and no other name, so a package.json script that runs `tsc` under another name fails the lint (`tools/lint/rules/tsc-script-is-typecheck.yml`). One project, one `typecheck`: the desktop's runs the UI source and its tests.
 - **No level folders.** Folders are by feature (see "Test names and locations").
+- **The refusal table names real tests.** `runtime/core/tests/refusal/refusal-table.ts` names the test that proves each load status. `workspace:test-contract` reads those test files (`tools/lint/refusal-proofs.mjs`). It fails when a test is renamed or removed; then change the row. The other checks of the table are in `tests/regression/host/refusal-table.test.ts`.
 
 ### Seam contracts (pilot: `canvas`)
 

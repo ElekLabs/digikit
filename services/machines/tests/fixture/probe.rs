@@ -69,7 +69,7 @@ pub fn forget_numbers_but(l: &Lifecycle<Provided<MachinesRecipe>>, mods: &[&Modu
     l.core
         .settings
         .borrow_mut()
-        .retain(|(k, _)| k.as_slice() != dkrt_svc_machines::type_numbers::SETTING);
+        .retain(|(k, _)| k.as_slice() != b"machines.types");
     l.settle_over(mods);
 }
 

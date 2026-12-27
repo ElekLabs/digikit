@@ -599,6 +599,16 @@ struct Entry {
     dsp_headroom: u64,
 }
 
+impl Entry {
+    /// How many tracks, from the first, can hold one of our machines. On a peer device that is the digital tracks (`[adapter.peer_audio] digital_tracks`: the
+    /// others are analog and nothing of ours writes to them), else `[digikit] tracks` (0: not given).
+    fn machine_tracks(&self) -> u64 {
+        self.peer_layout
+            .as_ref()
+            .map_or(self.digikit.tracks, |p| u64::from(p.digital_tracks))
+    }
+}
+
 /// The DSP headroom of a device: see `Entry::dsp_headroom`.
 #[cfg(not(target_arch = "wasm32"))]
 fn dsp_headroom(short: &str, b: &Board, voices: u64) -> u64 {
@@ -2125,6 +2135,11 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         ),
         c("TRACKS", k.tracks, "[digikit] tracks (0: not given)"),
         c(
+            "MACHINE_TRACKS",
+            e.machine_tracks(),
+            "the tracks that can hold a run-time machine ([adapter.peer_audio] digital_tracks, else [digikit] tracks)",
+        ),
+        c(
             "STORE_FIRST",
             store_first,
             "[card.store] first_sector (0: no store)",
@@ -2991,7 +3006,7 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
             v("DYN_TYPE_FIRST")?,
             v("DYN_TYPES")?,
             v("TRACKS")?,
-            sound_tracks(e),
+            e.machine_tracks(),
             v("KEY_FLAG_PRESS")?,
             v("KEY_FLAG_FUNC")?,
             v("KEY_FLAG_REPEAT")?,
@@ -3085,23 +3100,17 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
     Ok(s)
 }
 
-/// How many tracks of a device hold a sound that is ours to write: on a peer device the digital tracks (`[adapter.peer_audio] digital_tracks`: the others are analog and
-/// nothing of ours writes to them), else `[digikit] tracks`.
-fn sound_tracks(e: &Entry) -> u64 {
-    e.peer_layout
-        .as_ref()
-        .map_or(e.digikit.tracks, |p| u64::from(p.digital_tracks))
-}
-
 /// The device facts of the effect pages as Rust statics, one `DeviceFacts` for each device that has effect pages (`[fx]`): what the fx service binds its table from
 /// (`services/fx/src/image/device_facts.rs` names the fields). The numbers are the constants of `gas` files (`FX_*`, `LIMIT_*`), so the two cannot differ.
-/// The machines service's own device table (the shared device profile has no such field): for each device that has one, the click id of encoder A (`[input.click]`).
+/// The machines service's own device table (the shared device profile has no such fields): for each device the click id of encoder A (`[input.click]`; 0: none) and
+/// how many tracks can hold one of our machines (`Entry::machine_tracks`). A device that gives neither has no entry.
 fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
     for dev in devs {
         let e = &facts.docs[*dev];
-        if e.click_first == 0 {
+        let tracks = e.machine_tracks();
+        if e.click_first == 0 && tracks == 0 {
             continue;
         }
         let _ = writeln!(

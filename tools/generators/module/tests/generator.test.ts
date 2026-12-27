@@ -52,6 +52,7 @@ describe('a refused module', () => {
     { kind: 'fx', id: 'alice/1drone' },
     { kind: 'fx', id: 'core/drone' },
     { kind: 'fx', id: 'framework/drone' },
+    { kind: 'fx', id: 'fx/drone' },
     { kind: 'fx', id: 'alice/a_name_of_20_letters' },
     { kind: 'tool', id: 'alice/ab' },
     { kind: 'tool', id: 'alice/drone', short: 'toolong7' },
