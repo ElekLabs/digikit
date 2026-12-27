@@ -26,6 +26,14 @@ The only status fields that differed are host CPU times (`dsp_tiers.worker_cpu_s
 
 The DN2 load went from 175 s and 130 s to 26 s. The load average was far above the core count, so the absolute times are not a benchmark. In the workbench on DN2 1.12 the DSP start was measured at 79.5 s of an 88.7 s boot: that part is what reuse removes.
 
+## The key (**[D]**)
+
+An entry is named by the bytes of the loaded core library, the host engine's sources and target, the Cranelift version and the boot's inputs; the [README](../../packages/emulator/README.md) "Stored initialised DSP states" lists all of it, and what is not in it. The ready pair's core identity (image, image digest, transpiled-source digest, generator version) is not enough here: a rebuilt library, or an edit of the hand-written code in `sharc-gen/src` or `sharc-core-lib`, keeps it. **[O]** The ready pair and the checkpoints still use that identity.
+
+One DN2 1.12 pair of cold boots with this key (stock, runtime set, busy host): the fresh load reported `dsp_start_reused` false (DSP start 104.7 s), the second, with the first ready pair removed, true (0.55 s), with equal instruction and frame counts and one entry. Hashing the 58 MB DN2 library took 220 to 280 ms.
+
+PGO training never starts from a stored state: `coupled-run` and the app's `--pgo-train` pass no store.
+
 ## Open
 
 - **[O]** A second check against the image bytes has not been done.
