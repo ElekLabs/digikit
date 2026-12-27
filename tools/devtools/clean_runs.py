@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUN_STORES = (Path("out") / "runs", Path("out") / "native" / "runs")
 DATED = re.compile(r"^\d{8}(-|$)")
 PATCHKIT = Path("out") / "runs" / "patchkit"
+CARD_CONTENT = "card-content"
 IMAGES = Path("out") / "runs" / ".cache" / "images"
 
 
@@ -236,13 +237,34 @@ def patchkit_output(
                 continue
             if not _newer_than(entry, limit, now):
                 found.append(entry)
-    for entry in sorted((store / "card-content").glob("*")):
+    for entry in sorted((store / CARD_CONTENT).glob("*")):
         with contextlib.suppress(OSError):
             if entry.is_symlink() or _newer_than(entry, limit, now):
                 continue
             if not in_use(entry.resolve(), procs):
                 found.append(entry)
     return found
+
+
+def remove(path: Path, days: float, now: float | None = None) -> bool:
+    """Delete the listed PATH; False when it stays. A card entry is used by its name, and `publish` takes whatever has
+    that name, so it first leaves the name in one step (a dot name, which no user asks for) and is deleted there. It
+    stays when it was used after the listing. A dot name that a failed delete or a dead build left ages like any entry."""
+    if path.parent.name == CARD_CONTENT and not path.name.startswith("."):
+        now = time.time() if now is None else now
+        gone = path.with_name(f".{path.name}.{os.getpid()}.dead")
+        try:
+            if _newer_than(path, days * 86400, now):
+                return False
+            os.rename(path, gone)
+        except OSError:
+            return False
+        path = gone
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+    return True
 
 
 def orphans(procs: list[Proc]) -> list[Proc]:
@@ -314,13 +336,11 @@ def main(argv: list[str] | None = None) -> int:
         sizes[name] = 0
         for path in paths:
             size = tree_bytes(path)
+            # only the patchkit group holds card entries, and it exists only with --runs-days
+            if args.yes and not remove(path, args.runs_days or 0):
+                continue
             sizes[name] += size
             count += 1
-            if args.yes:
-                if path.is_dir() and not path.is_symlink():
-                    shutil.rmtree(path, ignore_errors=True)
-                else:
-                    path.unlink(missing_ok=True)
             print(f"{verb} {path} ({size / 1e9:.3f} GB allocated)")
     for name, paths in groups.items():
         print(f"  {name}: {len(paths)} entries, {sizes[name] / 1e9:.3f} GB")
