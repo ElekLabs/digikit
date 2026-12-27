@@ -515,7 +515,9 @@ The fields of `dk_machine_def`:
 | `label` | Display name, 23 characters at most. |
 | `short_label` | Label in the machine list and on the tab of the knob page. |
 
-A module built with an SDK that still had the builder calls of `init` is refused: pack it again with this SDK, with tables in place of the calls.
+A module source that still calls `dk_machine_add` or `dk_fx_add` no longer builds, and a module packed from one is refused. In place of the
+calls, write `dk_module_machines` (here) or `dk_module_effects` (5.4), with `dk_module_parameters` and `dk_module_pages` (5.5), in the order
+of the old calls; remove them from `init`, then pack with `--write-ids`.
 
 A machine needs DSP routines. A machine with no DSP code (a data-only clone of a stock machine) cannot be declared. The runtime finds the routines
 by name (section 5.1).

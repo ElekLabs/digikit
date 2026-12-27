@@ -22,6 +22,13 @@
 #define DK_OK 0 /**< success; a failure is a negative `DK_E_*` code (<dk/core/status.h>) */
 #endif
 
+/* A module declares its machines and effects with tables (<dk/platform/declaration.h>). The two entry calls of the earlier SDK stay here only to fail a build of old source with
+   that answer. */
+void dk_machine_add()
+    __attribute__((unavailable("declare machines with tables: docs/MODULE-AUTHORING.md 5.2")));
+void dk_fx_add()
+    __attribute__((unavailable("declare effects with tables: docs/MODULE-AUTHORING.md 5.4")));
+
 /** The functions of a module. Each one can be NULL. All run in the UI task. */
 typedef struct dk_module_def {
     /** Runs one time after the module loads. Declare your content and open your services. Return `DK_OK`; any other result unloads the module. */
