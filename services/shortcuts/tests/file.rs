@@ -129,3 +129,24 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
     );
     dk_svc_stop();
 }
+
+/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no query or records part.
+#[test]
+fn the_file_adopts_the_tick_part_alone() {
+    use dkrt_abi::provider::{
+        check, PartLookup, PART_QUERY, PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST,
+        TICK_NEWEST,
+    };
+    // SAFETY: the row is a static of this binary
+    let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
+    assert!(matches!(
+        row.part(PART_TICK, TICK_NEWEST),
+        PartLookup::Found { .. }
+    ));
+    for (tag, newest) in [(PART_QUERY, QUERY_NEWEST), (PART_RECORDS, RECORDS_NEWEST)] {
+        assert!(
+            !matches!(row.part(tag, newest), PartLookup::Found { .. }),
+            "part {tag}"
+        );
+    }
+}
