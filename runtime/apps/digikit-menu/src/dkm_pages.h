@@ -6,7 +6,7 @@
 #include "dkrt.h"
 #include "dkm_row.h"
 
-enum { DKM_ROOT_ROWS = 6, DKM_ROOT_TEXT = 24, DKM_UNLISTED_NAME = 24, DKM_UNLISTED_RESULT = 28 };
+enum { DKM_ROOT_TEXT = 24, DKM_UNLISTED_NAME = 24, DKM_UNLISTED_RESULT = 28 };
 
 /* What the menu knows for ABOUT. */
 typedef struct dkm_about {
@@ -28,18 +28,6 @@ uint32_t dkm_health_row(const DkrtHealth *h, uint32_t i, dkm_row *out);
 uint32_t dkm_memory_row(const DkrtPool *pools, uint32_t count, uint32_t arena_free, uint32_t i,
                         dkm_row *out);
 
-/* The root's rows and what YES on one asks for; `safe` as above. */
-enum {
-    DKM_ROOT_SAFE = 0,
-    DKM_ROOT_ABOUT = 1,
-    DKM_ROOT_HEALTH = 2,
-    DKM_ROOT_MEMORY = 3,
-    DKM_ROOT_MODULES = 4,
-    DKM_ROOT_SHORTCUTS = 5
-};
-uint32_t dkm_root_rows(const char *safe, char out[DKM_ROOT_ROWS][DKM_ROOT_TEXT]);
-uint32_t dkm_root_action(const char *safe, uint32_t row);
-
 /* The view state of one page: the root's cursor or a page's scroll position. */
 typedef struct dkm_page dkm_page;
 enum { DKM_PAGE_MENU = 0, DKM_PAGE_SCROLL = 1 };
@@ -53,5 +41,29 @@ uint32_t dkm_page_cursor(const dkm_page *p);
 uint32_t dkm_page_top(const dkm_page *p);
 uint32_t dkm_page_input(dkm_page *p, uint32_t now, uint32_t kind, uint32_t control, uint32_t flags,
                         int32_t delta, uint32_t coarse, uint32_t *row);
+
+/* The root's rows: the fixed ones and one for each row of the module registry, by name; `safe` as above. */
+enum {
+    DKM_ROOT_SAFE = 0,
+    DKM_ROOT_ABOUT = 1,
+    DKM_ROOT_HEALTH = 2,
+    DKM_ROOT_MEMORY = 3,
+    DKM_ROOT_MODULES = 4,
+    DKM_ROOT_SHORTCUTS = 5,
+    DKM_ROOT_MODULE = 6
+};
+typedef struct dkm_root dkm_root;
+/* A block of dkm_mem_alloc, the caller's to free, or NULL. */
+dkm_root *dkm_root_open(const char *safe);
+/* Reads the rows again when the registry changed, and moves the page's cursor with its row. */
+void dkm_root_sync(dkm_root *r, dkm_page *p);
+uint32_t dkm_root_count(const dkm_root *r);
+/* The first module row, 0 when there is none. */
+uint32_t dkm_root_line(const dkm_root *r);
+void dkm_root_row(const dkm_root *r, uint32_t i, char out[DKM_ROOT_TEXT]);
+/* A DKM_ROOT_*. */
+uint32_t dkm_root_action(const dkm_root *r, uint32_t row);
+/* Opens the page of module row `row`: 0, or the code of a refusal to tell the user. */
+int32_t dkm_root_pick(dkm_root *r, uint32_t row);
 
 #endif

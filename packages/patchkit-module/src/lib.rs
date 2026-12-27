@@ -17,6 +17,7 @@ pub mod key_binding_stock;
 pub mod major3;
 pub mod module;
 pub mod module_identity;
+pub mod module_menu_row;
 pub mod module_shortcuts;
 pub mod module_summary;
 pub mod pack;

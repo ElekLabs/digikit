@@ -10,13 +10,13 @@
 //! loader's relocation will add it, so the same parse judges it as judges the placed image. An import is not resolved: a pointer to one stays outside the image, as after a load.
 
 use core::ptr::NonNull;
-use dkrt_abi::image::BaseRelocations;
+use dkrt_abi::image::{BaseRelocations, Head};
 
 /// Bytes of one `EXPORTS` item: u32 name hash, u32 image offset, big-endian.
 const EXPORT_BYTES: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::package::bindings) struct ModuleMemory {
+pub(in crate::package) struct ModuleMemory {
     image: *const u8,
     base: u32,
     len: u32,
@@ -34,11 +34,7 @@ impl ModuleMemory {
     ///
     /// # Safety
     /// They are readable for as long as the value, or a copy of it, is read.
-    pub(in crate::package::bindings) unsafe fn of(
-        image: NonNull<u8>,
-        base: u32,
-        len: u32,
-    ) -> ModuleMemory {
+    pub(in crate::package) unsafe fn of(image: NonNull<u8>, base: u32, len: u32) -> ModuleMemory {
         ModuleMemory {
             image: image.as_ptr(),
             base,
@@ -52,7 +48,7 @@ impl ModuleMemory {
     ///
     /// # Safety
     /// The `held` bytes and the relocation table are readable for as long as the value, or a copy of it, is read.
-    pub(in crate::package::bindings) unsafe fn staged(
+    pub(in crate::package) unsafe fn staged(
         image: NonNull<u8>,
         held: u32,
         len: u32,
@@ -65,6 +61,20 @@ impl ModuleMemory {
             held,
             unplaced: relocations,
         }
+    }
+
+    /// `staged` of the module file at `file` with the header `head`.
+    ///
+    /// # Safety
+    /// `head` and `sections` of `dkrt_abi::image` accepted the file, which stays readable for as long as the value, or a copy of it, is used.
+    pub(in crate::package) unsafe fn staged_file(file: *const u8, head: &Head) -> ModuleMemory {
+        let image = NonNull::new_unchecked(file.add(head.image_off as usize) as *mut u8);
+        ModuleMemory::staged(
+            image,
+            head.image_size,
+            head.image_size + head.bss,
+            BaseRelocations::of(file, head),
+        )
     }
 
     /// The bytes held at `image`. A byte of the image past them is bss.
@@ -81,12 +91,18 @@ impl ModuleMemory {
     }
 
     /// Do the `len` bytes at `at` lie inside the image?
-    pub(in crate::package::bindings) fn inside(&self, at: u32, len: u32) -> Option<()> {
+    pub(in crate::package) fn inside(&self, at: u32, len: u32) -> Option<()> {
         self.offset(at, len).map(|_| ())
     }
 
+    /// Can `at` be called: an even address inside the image? The one rule for every function a module's tables and menu row name. A module file does not say where its
+    /// code ends, so data and bss pass too; `patchkit pack` holds the menu row's function to the code.
+    pub(in crate::package) fn callable(&self, at: u32) -> bool {
+        at & 1 == 0 && self.inside(at, 1).is_some()
+    }
+
     /// The word at the even address `at`.
-    pub(in crate::package::bindings) fn word(&self, at: u32) -> Option<u32> {
+    pub(in crate::package) fn word(&self, at: u32) -> Option<u32> {
         if at & 1 != 0 {
             return None;
         }
@@ -98,7 +114,7 @@ impl ModuleMemory {
     }
 
     /// The address held at the even address `at`: not yet checked, so a read through it checks it.
-    pub(in crate::package::bindings) fn pointer(&self, at: u32) -> Option<u32> {
+    pub(in crate::package) fn pointer(&self, at: u32) -> Option<u32> {
         let word = self.word(at)?;
         let bases = self.unplaced.bases_at(at.wrapping_sub(self.base));
         Some(word.wrapping_add(self.base.wrapping_mul(bases)))
@@ -107,7 +123,7 @@ impl ModuleMemory {
     /// The NUL terminated text at `at`, at most `max` characters, read in place (a text that starts in the bss of a staged file is empty, and one that runs into it ends
     /// there). Every byte of it, the terminator included, lies inside the image; a text with no end within `max` characters, or that reaches the end of the image
     /// without one, is `None`.
-    pub(in crate::package::bindings) fn text(&self, at: u32, max: usize) -> Option<&[u8]> {
+    pub(in crate::package) fn text(&self, at: u32, max: usize) -> Option<&[u8]> {
         let o = self.offset(at, 1)?;
         let rest = self.held().get(o..).unwrap_or(&[]);
         let n = match rest.iter().position(|&b| b == 0) {
@@ -120,7 +136,7 @@ impl ModuleMemory {
     }
 
     /// The address in the loaded image of the export named by `name` (its hash) among the `EXPORTS` items of the header table: an offset from the image, no flag bits.
-    pub(in crate::package::bindings) fn export(&self, exports: &[u8], name: u32) -> Option<u32> {
+    pub(in crate::package) fn export(&self, exports: &[u8], name: u32) -> Option<u32> {
         exports.chunks_exact(EXPORT_BYTES).find_map(|item| {
             let word = |at: usize| {
                 u32::from_be_bytes([item[at], item[at + 1], item[at + 2], item[at + 3]])

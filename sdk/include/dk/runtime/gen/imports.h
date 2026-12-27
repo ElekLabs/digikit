@@ -957,7 +957,7 @@ void dk_playhead_select(int32_t track);
  * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter.
  * DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: a pointer is NULL. DK_E_BUSY: its service is busy.
  * Call again.
- * @since runtime 0.21.2
+ * @since runtime 0.21.3
  * @note Context: ui.
  */
 int32_t dk_param_find(const char *module, const char *id, dk_param_id *out);
@@ -969,7 +969,7 @@ int32_t dk_param_find(const char *module, const char *id, dk_param_id *out);
  * @param p the last parameter, or all zero; receives the next one; not changed on an error
  * @return 0, or a negative error. DK_E_NOT_FOUND: `p` was the last one, or is gone. DK_E_CONTEXT:
  * not the UI task. DK_E_CONTRACT: `p` is NULL. DK_E_BUSY: a service is busy. Call again.
- * @since runtime 0.21.2
+ * @since runtime 0.21.3
  * @note Context: ui.
  */
 int32_t dk_param_next(dk_param_id *p);
@@ -982,7 +982,7 @@ int32_t dk_param_next(dk_param_id *p);
  * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter.
  * DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: `out` is NULL. DK_E_BUSY: its service is busy. Call
  * again.
- * @since runtime 0.21.2
+ * @since runtime 0.21.3
  * @note Context: ui.
  */
 int32_t dk_param_info(dk_param_id p, dk_param_info_t *out);
@@ -999,7 +999,7 @@ int32_t dk_param_info(dk_param_id p, dk_param_info_t *out);
  * yet. DK_E_RANGE: a track that the device does not have or that is not open to digikit.
  * DK_E_CONTEXT: not the UI task. DK_E_CONTRACT: `value` is NULL. DK_E_BUSY: its service is busy.
  * Call again.
- * @since runtime 0.21.2
+ * @since runtime 0.21.3
  * @note Context: ui.
  */
 int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
@@ -1016,7 +1016,7 @@ int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
  * machine. DK_E_MISSING: this device cannot. DK_E_SET_NO_PROJECT: there is no project yet.
  * DK_E_RANGE: a track that the device does not have or that is not open to digikit. DK_E_CONTEXT:
  * not the UI task. DK_E_BUSY: its service is busy. Call again. Nothing is written on an error.
- * @since runtime 0.21.2
+ * @since runtime 0.21.3
  * @note Context: ui.
  */
 int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);

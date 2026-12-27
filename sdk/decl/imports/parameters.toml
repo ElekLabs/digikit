@@ -1,7 +1,7 @@
 [[import]]
 name = "dk_param_find"
 service = "runtime"
-since = "0.21.2"
+since = "0.21.3"
 context = "ui"
 sig = "i32 (const char *module, const char *id, dk_param_id *out)"
 doc = "Finds a parameter by the ids of its module and itself. The result holds no address: it stays right when the module is reloaded, and you can save it. See <dk/platform/parameters.h>."
@@ -11,7 +11,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_next"
 service = "runtime"
-since = "0.21.2"
+since = "0.21.3"
 context = "ui"
 sig = "i32 (dk_param_id *p)"
 doc = "Gives the parameter after `p`, to list all of them. Set both numbers of `p` to 0 to get the first one. The order holds until a module is loaded or unloaded."
@@ -21,7 +21,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: `p` was the last one, or is g
 [[import]]
 name = "dk_param_info"
 service = "runtime"
-since = "0.21.2"
+since = "0.21.3"
 context = "ui"
 sig = "i32 (dk_param_id p, dk_param_info_t *out)"
 doc = "Gives the labels, the range, the default and the scope of a parameter."
@@ -31,7 +31,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_get"
 service = "runtime"
-since = "0.21.2"
+since = "0.21.3"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 *value)"
 doc = "Reads the stored value of a parameter, not what an LFO makes of it. The value is raw: the knob value times 256."
@@ -41,7 +41,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_set"
 service = "runtime"
-since = "0.21.2"
+since = "0.21.3"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
 doc = "Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again."

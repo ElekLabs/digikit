@@ -3,7 +3,7 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, module_bindings_runtime, module_exports_runtime, parameters_part_runtime,
+    command_part_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime, parameters_part_runtime,
     processor_part_runtime, resident_query_runtime, service_registration_runtime,
 };
 
@@ -26,6 +26,8 @@ pub struct RegistrationFloor {
     pub module_identity: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
+    /// The file declares a DIGIKIT menu row: an older runtime would load it and show no row.
+    pub menu_row: bool,
 }
 
 impl RegistrationFloor {
@@ -64,7 +66,13 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let menu_row = if self.menu_row {
+            module_menu_row_runtime()
+        } else {
+            0
+        };
         registration
+            .max(menu_row)
             .max(processor)
             .max(command)
             .max(parameters)
