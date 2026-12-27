@@ -80,6 +80,9 @@ impl Env for TestHost {
     fn find_module_file(&mut self, _: &[u8]) -> Result<ModulePath, i32> {
         Err(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        false
+    }
     fn live_load(&mut self, _: &ModulePath) -> i32 {
         dkrt_sdk::E_BUSY
     }

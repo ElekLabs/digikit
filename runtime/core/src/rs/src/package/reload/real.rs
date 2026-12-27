@@ -75,6 +75,11 @@ pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
     };
 }
 
+/// Is a live job queued or running, or does the end of a change still take services down?
+pub unsafe fn busy() -> bool {
+    job().pending()
+}
+
 /// One step of the job, once per UI pass (`dkrt_tick`).
 pub unsafe fn poll() {
     if job().pending() {

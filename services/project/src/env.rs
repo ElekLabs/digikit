@@ -119,6 +119,8 @@ pub trait Env {
     fn store_hash(&self, path: &[u8]) -> u32;
     /// The store path of the module file `file` (`<author>-<name>.dkm`, under `modules/` at any depth): `E_NOT_FOUND` for none, `E_BUSY` when the store cannot be listed now.
     fn find_module_file(&mut self, file: &[u8]) -> Result<ModulePath, i32>;
+    /// Is any module change of the runtime waiting or running (`CoreApi::module_changes_pending`)?
+    fn module_changes_pending(&self) -> bool;
     /// Queue the live load of the module file at `path`, as DIGIKIT > MODULES does (`dkrt_live` with `LIVE_LOAD`): its status.
     fn live_load(&mut self, path: &ModulePath) -> i32;
     /// The state of the runtime's live job.

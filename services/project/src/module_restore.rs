@@ -12,6 +12,8 @@
 //! When a live job that the restore did not queue has ended and changed what is loaded or what there is room for (`job_ended`), the list is gone through once more, quietly: what
 //! the project remembers comes back when there is room.
 //!
+//! No entry is started while a module change waits or runs (`Env::module_changes_pending`): a route move that waits for the stop goes before a load that wants its room.
+//!
 //! The restore starts its loads in a tick after the one that installed the data, so the runtime's reload of the modules whose settings changed can take the live job first; a module
 //!
 //! Layout: `ModuleRestore` (here, its carry in `carry.rs`) and `event`. The types of the module list that the environment passes (`ModuleId`, `ModulePath`, `LoadedModule`, `LiveJob`,
@@ -123,6 +125,10 @@ impl ModuleRestore {
                 return;
             }
             self.step = Step::Queue;
+        }
+        // the changes of the loaded modules go first: a move leaves the room that an entry may want
+        if self.step != Step::Running && env.module_changes_pending() {
+            return;
         }
         match self.step {
             Step::Running => self.poll_job(env),

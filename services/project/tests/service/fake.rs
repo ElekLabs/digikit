@@ -71,6 +71,8 @@ pub(crate) struct Fake {
     pub(crate) job: LiveJob,
     /// What the queued job does at its end.
     pub(crate) work: Option<Work>,
+    /// What `module_changes_pending` answers: the runtime holds a reload.
+    pub(crate) changes_pending: bool,
     pub(crate) job_results: std::collections::VecDeque<i32>,
     pub(crate) hold_jobs: bool,
     pub(crate) playing: bool,
@@ -133,6 +135,7 @@ impl Fake {
                 done_result: 0,
             },
             work: None,
+            changes_pending: false,
             job_results: Default::default(),
             hold_jobs: false,
             playing: false,
@@ -356,6 +359,9 @@ impl Env for Fake {
             .find(|k| k.starts_with(b"modules/") && k.rsplit(|c| *c == b'/').next() == Some(file))
             .and_then(|k| ModulePath::new(k))
             .ok_or(E_NOT_FOUND)
+    }
+    fn module_changes_pending(&self) -> bool {
+        self.changes_pending
     }
     fn live_load(&mut self, path: &ModulePath) -> i32 {
         self.live_asked += 1;

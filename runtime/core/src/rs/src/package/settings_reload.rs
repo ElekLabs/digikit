@@ -272,6 +272,11 @@ pub unsafe fn forget_all() {
     queue().forget_all()
 }
 
+/// Is any module change waiting or running: a reload of this queue, or a live job (with its end of change)?
+pub unsafe fn module_changes_pending() -> bool {
+    queue().pending() || crate::package::reload::busy()
+}
+
 /// Once per UI pass.
 pub unsafe fn poll() {
     queue().poll(&mut Real)

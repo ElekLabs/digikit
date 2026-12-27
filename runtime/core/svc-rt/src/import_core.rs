@@ -177,6 +177,9 @@ impl CoreApi for ImportCore {
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         dkc_reload_when_possible(id.as_ptr(), id.len() as u32)
     }
+    unsafe fn module_changes_pending(&self) -> bool {
+        dkc_module_changes_pending() != 0
+    }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         dkc_live(op, path)
     }

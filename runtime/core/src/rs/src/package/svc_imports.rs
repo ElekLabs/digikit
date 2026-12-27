@@ -189,6 +189,10 @@ pub mod shims {
         REAL_CORE.reload_when_possible(core::slice::from_raw_parts(id, id_len as usize))
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_module_changes_pending() -> u32 {
+        REAL_CORE.module_changes_pending() as u32
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_live(op: u32, path: *const u8) -> i32 {
         REAL_CORE.live(op, path)
     }

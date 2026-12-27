@@ -223,6 +223,9 @@ impl CoreApi for RealCore {
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         crate::package::settings_reload::reload_when_possible(id)
     }
+    unsafe fn module_changes_pending(&self) -> bool {
+        crate::package::settings_reload::module_changes_pending()
+    }
     unsafe fn settings_changed(&self, id: &[u8]) {
         // the list of the user's bindings is no module: the bindings read it again
         if SettingsOwner::filed(id) == Some(SettingsOwner::BINDINGS) {

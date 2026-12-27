@@ -207,6 +207,10 @@ impl Env for DkHost {
         }
         ModulePath::new(&found[..n as usize]).ok_or(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        // SAFETY: the UI task.
+        unsafe { CORE.module_changes_pending() }
+    }
     fn live_load(&mut self, path: &ModulePath) -> i32 {
         let mut c = [0u8; 64];
         // SAFETY: the live job of the runtime (the UI task); the path is NUL terminated.

@@ -253,6 +253,8 @@ pub struct FakeCore {
     pub settings_changed: RefCell<Vec<Vec<u8>>>,
     /// The module ids `CoreApi::reload_when_possible` named, in order.
     pub reload_when_possible: RefCell<Vec<Vec<u8>>>,
+    /// What `CoreApi::module_changes_pending` answers.
+    pub module_changes_pending: Cell<bool>,
     /// The live jobs asked for (`CoreApi::live`): the op and the path without its NUL, in order.
     pub live_calls: RefCell<Vec<(u32, Vec<u8>)>>,
     /// What `CoreApi::live` answers; `OK` is a queued job: the state reads phase 1 until a test sets `live_job`.
@@ -519,6 +521,7 @@ impl FakeCore {
             settings_overlay: Cell::new(core::ptr::null()),
             settings_changed: RefCell::new(Vec::new()),
             reload_when_possible: RefCell::new(Vec::new()),
+            module_changes_pending: Cell::new(false),
             live_calls: RefCell::new(Vec::new()),
             live_result: Cell::new(0),
             live_job: Cell::new([0; 5]),
@@ -1127,6 +1130,9 @@ impl CoreApi for FakeCore {
     }
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         self.reload_when_possible.borrow_mut().push(id.to_vec());
+    }
+    unsafe fn module_changes_pending(&self) -> bool {
+        self.module_changes_pending.get()
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
         self.settings_changed.borrow_mut().push(id.to_vec());
