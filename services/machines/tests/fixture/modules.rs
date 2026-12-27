@@ -8,10 +8,10 @@ use super::DYN_TYPE_FIRST;
 
 #[path = "../declared/mod.rs"]
 mod declared;
-use declared::Module as Entries;
+pub use declared::Module as Entries;
 
 /// The entries of the module that loads.
-fn declares(i: &mut Init, entries: &Entries) {
+pub fn declares(i: &mut Init, entries: &Entries) {
     let owner = i.rec as u8 + 1;
     i.core
         .declared

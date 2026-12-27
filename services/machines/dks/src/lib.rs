@@ -25,7 +25,7 @@ dkrt_svc_rt::service!(
     Machines,
     "machines",
     &KINDS_MACHINES,
-    parts = [Records, Dsp, Tick, Describe, State],
+    parts = [Records, Dsp, Tick, Describe, State, ParameterStore],
     hooks = [..gen_hooks::hook_words],
     fills = [],
     patches = [("cf.page.hook.sound_param_set.knob", 4, glyph::knob_word)],
@@ -38,7 +38,7 @@ dkrt_svc_rt::service!(
     Machines,
     "machines",
     &KINDS_MACHINES,
-    parts = [Records, Processor, Tick, Describe, State],
+    parts = [Records, Processor, Tick, Describe, State, ParameterStore],
     hooks = [..gen_hooks::hook_words],
     fills = [],
     patches = [

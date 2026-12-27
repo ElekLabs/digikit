@@ -171,6 +171,31 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
     }
 }
 
+/// The knob `id` of the module `module`, loaded in `l`'s first record from its packed file, is found by those two names through the real `Parameters`, takes `value` on
+/// track 0 and reads it back. The firmware keeps what is written.
+pub fn a_knob_is_set_by_name<R: Recipe>(
+    l: &Lifecycle<'_, Provided<R>>,
+    device: u32,
+    module: &str,
+    id: &str,
+    value: i32,
+) {
+    l.core.load_module(1, module.as_bytes());
+    let rows = Box::leak(Box::new([*l.driver.handle()]));
+    let stores = Stores::new(ServiceTable {
+        rows,
+        core: &l.core as *const _ as *const c_void,
+    });
+    let (parameters, firmware) = (Parameters::new(), Firmware::default());
+    let moment = Moment::new(true, TrackLimits::of(device), || false);
+    let got = l.core.within(|| {
+        let p = parameters.find(&stores, &moment, module.as_bytes(), id.as_bytes())?;
+        parameters.set(&stores, &firmware, &moment, p, Track(0), value)?;
+        parameters.get(&stores, &firmware, &moment, p, Track(0))
+    });
+    assert_eq!(got, Ok(value), "{module}:{id}");
+}
+
 /// Run `body` with module `a` loaded, when the service has the part; say that it does not apply when it has none.
 fn with_parameters<R: Recipe>(run: &ServiceRun, body: impl FnOnce(&Loaded<'_, '_, R>)) {
     let _g = locked();
@@ -185,6 +210,7 @@ fn with_parameters<R: Recipe>(run: &ServiceRun, body: impl FnOnce(&Loaded<'_, '_
         "{}: module A is refused",
         run.f.name
     );
+    (run.tracks)(&l.core);
     body(&Loaded::over(run, &l));
 }
 
@@ -335,6 +361,7 @@ pub fn after_a_reload_the_same_id_works<R: Recipe>(run: &ServiceRun) {
             "{}: module A is refused",
             run.f.name
         );
+        (run.tracks)(&s.l.core);
         assert_eq!(
             s.listed(),
             before,

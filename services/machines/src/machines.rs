@@ -48,6 +48,8 @@ pub struct Machines {
     voices: Voices,
     parking: Parking,
     applied: Applied,
+    /// The place, in its module's machine table, of the machine that holds each run-time type: the rows do not say it, and a parameter is read only on its machine.
+    machine_units: [u8; crate::registry::MAX_MACH],
     /// What the file published outside the owner and takes back when the service stops (`at_stop`).
     at_stop: Option<fn()>,
     /// The type numbers of the machines, and the map a reload carried over.
@@ -73,6 +75,7 @@ impl Machines {
             voices: Voices::new(),
             parking: Parking::new(),
             applied: Applied::new(),
+            machine_units: [0; crate::registry::MAX_MACH],
             at_stop: None,
             numbers,
             pages: PageTable::new(0),
@@ -287,6 +290,16 @@ impl Machines {
         }
     }
 
+    /// The declared range of the parameter row `k`, as the knob steps by it.
+    pub(crate) fn declared_range(&self, k: usize) -> Option<(i32, i32)> {
+        self.steps.range(k)
+    }
+
+    /// The place in its module's machine table of the machine in machine row `k`, one a module leases.
+    pub(crate) fn machine_unit(&self, k: usize) -> u8 {
+        self.machine_units[k]
+    }
+
     /// The number of the first run-time machine type, for an owner made with `new` (`start` takes it from the image): the native pages are kept by their place in the range.
     pub fn set_first_reserved(&mut self, first: u32) {
         self.pages.set_first(first);
@@ -449,6 +462,7 @@ impl<C: CoreApi> Provider<C> for Machines {
                     clicks: &mut self.clicks,
                     glyphs: &mut self.glyphs,
                     steps: &mut self.steps,
+                    machine_units: &mut self.machine_units,
                 },
             )
         })

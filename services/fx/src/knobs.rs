@@ -100,6 +100,11 @@ impl Knobs {
     }
 
     /// The float range of knob `j` of effect row `k`: its minimum and its span (f32 bits).
+    /// Is word `j` of effect row `k` a knob of the loaded effect (not MIX, and not a word without one)?
+    pub(crate) fn is_knob(&self, k: usize, j: usize) -> bool {
+        j < usize::from(self.nknob[k])
+    }
+
     pub fn range(&self, k: usize, j: usize) -> (u32, u32) {
         (self.min[k][j], self.span[k][j])
     }

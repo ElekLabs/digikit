@@ -11,6 +11,7 @@ use dkrt_abi::mem::{cstr_len, iw, wr32, FwMem};
 pub mod block;
 pub mod declared_entry;
 pub mod gate;
+pub mod knob_rows;
 mod param_blocks;
 mod row_buf;
 mod row_table;

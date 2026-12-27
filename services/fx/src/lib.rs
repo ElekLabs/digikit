@@ -19,6 +19,7 @@ pub mod image;
 pub mod knobs;
 pub mod page_plan;
 pub mod pages;
+mod parameter_store;
 pub(crate) mod placement;
 pub mod records;
 pub mod route;
