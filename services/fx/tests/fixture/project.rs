@@ -3,6 +3,7 @@ use super::probe::pass;
 use super::*;
 use core::cell::{Cell, RefCell};
 use core::ptr::{addr_of_mut, write_volatile};
+use core::sync::atomic::Ordering;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::profiles::DT2;
 use dkrt_sdk::logk;
@@ -195,7 +196,7 @@ pub fn reset_hooks() {
         write_volatile(addr_of_mut!(image::DKRT_FXP_NSOUND), 0);
         write_volatile(addr_of_mut!(image::DKRT_FXP_NLOAD), 0);
         write_volatile(addr_of_mut!(image::DKRT_FXP_NINIT), 0);
-        write_volatile(addr_of_mut!(image::DKRT_FXP_NFILE), 0);
+        image::DKRT_FXP_NFILE.store(0, Ordering::Relaxed);
         write_volatile(addr_of_mut!(image::DKRT_FXP_KITS), [0; 17]);
     }
 }

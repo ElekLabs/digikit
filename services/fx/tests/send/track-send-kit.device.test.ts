@@ -17,9 +17,9 @@ import { sendKey, trackRouteSuite } from './track-send-support.ts';
 trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link', savesProject: true }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
-  test('kit loading never zeros amounts and another pattern receives the same settings', async () => {
-    // kit loading never zeros amounts and another pattern receives the same settings
-    console.info('track FX leg:', 'kit loading never zeros amounts and another pattern receives the same settings');
+  test('each pattern keeps its own amounts and a loaded kit file gets the start amounts', async () => {
+    // Load Kit is the one load that a hook tells from a preset load (the caller of the stock loader): only the firmware shows it
+    console.info('track FX leg:', 'kit loading and another pattern');
     {
       const { runtime } = await boot('kit', [FX], 'send');
       const { session } = runtime;
@@ -56,27 +56,29 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
+      expect(await word(session, sym('fxp_nfile')), 'the loader ran for a kit file').not.toBe(0);
       expect(await word(session, sym('DKRT_FX_COUNTS') + FX_COUNTS.restores)).toBeGreaterThan(0);
-      expect(await amountShown(session, profile, 0)).toBe(40);
-      expect(await amountShown(session, profile, 1)).toBe(100);
+      // the kit file holds no amount and this card holds no device amount: every track gets 0
+      expect(await amountShown(session, profile, 0)).toBe(0);
+      expect(await amountShown(session, profile, 1)).toBe(0);
+      expect((await amounts(runtime)).slice(0, 2)).toEqual([0, 0]);
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every(([, value]) => value === seen[0]![1])).toBe(true);
-      expect(seen[0]![1] & 0xffff).toBe((100 << 8) | 40);
       record(artifacts, 'kit-2ms-amount-observations', seen);
+      await selectTrack(runtime, 1);
+      await pageTwo(runtime);
+      await setAmount(runtime, profile, 'ENC A', 0, 30);
       const firstKit = await word(session, profile.fx.kit_ptr);
       await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
       await runtime.ui.tap('TRIG 2', { until: { ms: 300, why: REDRAW } });
       await runtime.ui.wait({ ms: 1500, why: SETTLE });
       expect(await word(session, profile.fx.kit_ptr), 'A02 owns another kit object').not.toBe(firstKit);
-      expect(await amountShown(session, profile, 0)).toBe(40);
-      expect(await amountShown(session, profile, 1)).toBe(100);
-      expect((await amounts(runtime)).slice(0, 2)).toEqual([40, 100]);
+      expect(await amountShown(session, profile, 0), 'A02 has its own amounts').toBe(0);
+      expect((await amounts(runtime))[0]).toBe(0);
       await runtime.ui.tap('PTN', { until: { ms: 800, why: REDRAW } });
       await runtime.ui.tap('TRIG 1', { until: { ms: 1500, why: REDRAW } });
-      expect(await amountShown(session, profile, 0)).toBe(40);
-      expect(await amountShown(session, profile, 1)).toBe(100);
-      await runtime.ui.wait({ ms: 2600, why: SETTLE });
-      expect((await settings(runtime, 'kit-after')).entries.get(sendKey)?.slice(0, 4)).toBe('2864');
+      expect(await amountShown(session, profile, 0)).toBe(30);
+      expect((await amounts(runtime))[0]).toBe(30);
+      expect((await settings(runtime, 'kit-after')).entries.get(sendKey), 'a turn writes no setting').toBeUndefined();
     }
   });
 

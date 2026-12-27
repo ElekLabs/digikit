@@ -4,7 +4,7 @@ use super::Sends;
 use crate::effects::{Effects, RowSet};
 use crate::image::send_layout::*;
 use crate::image::{counts, fx_slot, kit, send_info, DKRT_FXP_NFILE};
-use core::ptr::{addr_of, read_volatile};
+use core::sync::atomic::Ordering;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
@@ -21,8 +21,7 @@ pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
 
 /// The kit loads from a kit file that the loader hook counted.
 pub(super) fn counts_of_files() -> u32 {
-    // SAFETY: a counter that only the hook writes
-    unsafe { read_volatile(addr_of!(DKRT_FXP_NFILE)) }
+    DKRT_FXP_NFILE.load(Ordering::Relaxed)
 }
 
 impl Sends {

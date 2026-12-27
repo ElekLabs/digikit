@@ -101,6 +101,25 @@
         "plusdrive": true
       },
       {
+        "firmwareOnly": "the send amounts in the Sound words of each kit over the stock save, project load, kit load and restart (the zeros the loader and the initialiser write and the caller of the kit loader are the firmware's; the rules are host-tested: services/fx/tests/send_amounts.rs)",
+        "files": [
+          "send-amounts-project.device.test.ts"
+        ],
+        "modules": [
+          "test/dyn-fx-gain-send",
+          "core/services/fx",
+          "core/services/project",
+          "digikit/debug"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log and panel hooks of the project flows); its own behaviour is not asserted here"
+          }
+        ]
+      },
+      {
         "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
         "files": [
           "send-bus.device.test.ts"

@@ -2,6 +2,7 @@
 //! (`fixture::project`). One test for each row of the tables of docs/design/digikit-project.md section 9 ("Send amounts for each kit") that a host can show.
 mod fixture;
 use core::ptr::{addr_of, addr_of_mut, write_volatile};
+use core::sync::atomic::Ordering;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::{FXW_AMT0, FX_ROW_WORDS, WIN_FX};
 use dkrt_abi::mem::FwMem;
@@ -62,8 +63,7 @@ fn sound_load(core: &FakeCore, from_kit_file: bool) {
         // the sound loader's count, which fx reads through the bound table
         let at = DevAddr::of_static(addr_of!(image::DKRT_FXP_NSOUND)).get();
         core.wr(at, core.rd(at) + 16);
-        let at = addr_of_mut!(image::DKRT_FXP_NFILE);
-        write_volatile(at, *at + u32::from(from_kit_file));
+        image::DKRT_FXP_NFILE.fetch_add(u32::from(from_kit_file), Ordering::Relaxed);
     }
 }
 
