@@ -41,12 +41,8 @@ impl<C: CoreApi> ParameterStore<C> for Machines {
     }
 
     fn info(&self, core: &C, row: Row) -> ParameterInfo {
-        let (min, max) = self.declared_range(row.0 as usize).unwrap_or((0, 0));
-        let mut entry = DeclaredParameter::EMPTY;
-        let def = self
-            .declared(core, row.0, &mut entry)
-            .map_or(0, |_| entry.def.max(min).min(max));
-        self.knob_info(core, row.0, SCOPE_TRACK, [min, max, def])
+        let range = self.declared_range(row.0 as usize).unwrap_or((0, 0));
+        self.knob_info(core, row.0, SCOPE_TRACK, range, None)
     }
 
     /// The parameter is there only on a track that has its machine: the firmware's setter would otherwise write the word another machine keeps in that place.

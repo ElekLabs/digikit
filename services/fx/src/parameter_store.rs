@@ -50,7 +50,7 @@ impl<C: CoreApi> ParameterStore<C> for Fx {
         let def = self
             .knobs()
             .default_raw(row.0 as usize / WORDS, row.0 as usize % WORDS);
-        self.knob_info(core, row.0, SCOPE_KIT, [0, RAW_MAX, def])
+        self.knob_info(core, row.0, SCOPE_KIT, (0, RAW_MAX), Some(def))
     }
 
     fn row_code(&self, core: &C, row: Row, _: Track) -> Result<RowCode, Status> {

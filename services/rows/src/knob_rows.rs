@@ -81,15 +81,24 @@ pub trait KnobRows<C: CoreApi> {
         None
     }
 
-    /// The labels and flags of the declared entry of `row`, with the range and default `limits` the service's row holds, for a parameter of `scope`. All zero (a scope the
-    /// write gate refuses) for a row without one.
-    fn knob_info(&self, core: &C, row: u32, scope: u8, limits: [i32; 3]) -> ParameterInfo {
+    /// The labels and flags of the declared entry of `row`, with the range the service's row holds and `def`, or without one the declared default inside that range, for a
+    /// parameter of `scope`. All zero (a scope the write gate refuses) for a row without one.
+    fn knob_info(
+        &self,
+        core: &C,
+        row: u32,
+        scope: u8,
+        (min, max): (i32, i32),
+        def: Option<i32>,
+    ) -> ParameterInfo {
         let mut info = ParameterInfo::EMPTY;
         let mut entry = DeclaredParameter::EMPTY;
         if self.declared(core, row, &mut entry).is_some() {
             info.label = entry.label;
             info.short_label = entry.short_label;
-            [info.min, info.max, info.def] = limits;
+            info.min = min;
+            info.max = max;
+            info.def = def.unwrap_or_else(|| entry.def.max(min).min(max));
             info.scope = scope;
             if u32::from(entry.flags) & PARAMETER_FLAG_NO_LFO != 0 {
                 info.flags = PARAMETER_NO_LFO;
