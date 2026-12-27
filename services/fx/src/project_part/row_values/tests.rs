@@ -27,6 +27,17 @@ fn boot(bytes: &[u8], ids: &[Identity]) -> (RowValues, Kits, VecWindow) {
     (rv, k, w)
 }
 
+/// Both phases of one kind, as `Kept::collect` runs them over all kinds.
+impl RowValues {
+    fn collect<W: PartWindow>(&self, win: &mut W, kits: &dyn KitWords) -> Result<Unsaved, Foreign> {
+        let mut unsaved = self.collect_rows(win, kits, true)?;
+        for (all, parked) in unsaved.iter_mut().zip(self.collect_rows(win, kits, false)?) {
+            *all = all.or(parked);
+        }
+        Ok(unsaved)
+    }
+}
+
 fn save(rv: &RowValues, k: &Kits, w: &mut VecWindow) -> Vec<u8> {
     assert_eq!(rv.collect(w, k), Ok([None; MAX_FX]), "room");
     w.bytes.clone()

@@ -27,6 +27,6 @@ pub(crate) use part_pass::{register, News, PartPass};
 pub(crate) use project_kits::ProjectKits;
 #[cfg(target_arch = "m68k")]
 pub use project_link::Real;
+pub(crate) use project_link::TAG;
 pub use project_link::{part_event, Absent, ProjectLink, BEFORE_FREEZE, INSTALLED};
-pub(crate) use project_link::{ProjectWindow, TAG};
 pub(crate) use row_values::RowValues;

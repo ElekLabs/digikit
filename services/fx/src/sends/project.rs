@@ -1,14 +1,14 @@
-//! The amounts and the project's part: an effect arrives in a cell, and the pass of the project (`PartPass`) says an image was installed, a save waits, or the stock loader ran on a
-//! kit.
-use super::kit_amounts::{clamped, pack, KitAmounts};
+//! The amounts and the project's part: an effect arrives in a cell, the pass of the project (`PartPass`) says an image was installed or the stock loader ran on a kit, and a save
+//! takes them. What is done with them is `Kept`; this file gives it the effect's identity and the kits' amounts.
+use super::kit_amounts::{clamped, pack, KitAmounts, ProjectAmounts};
 use super::live::{counts_of_assigns, words_of};
 use super::Sends;
 use crate::effects::Effect;
 use crate::image::send_layout::*;
 use crate::image::{kit, send_info, WORDS};
 use crate::project_part::{
-    send_key_of, short_name, Arrival, Identity, News, Notices, PartPass, ProjectKits, ProjectLink,
-    ProjectWindow, TAG,
+    send_key_of, short_name, Arrival, Identity, Kept, KitWords, News, Notices, PartPass,
+    ProjectKits, ProjectLink,
 };
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
@@ -49,12 +49,14 @@ impl Sends {
             return (notices, true);
         }
         let c = usize::from(self.cell[k]) - 1;
-        if self.used() == 1 {
+        if !self.kept.holds_any() {
             // no cell watched the loaders until now: what they counted is not news
             self.nsound = core.rd(iw(inf, w::NSOUND));
             self.nassign = counts_of_assigns();
             self.settle = 0;
         }
+        // the effect that held the cell goes into the part from the kits: what a load still owes them goes in first
+        self.settle_now(core, inf);
         self.start[c] = Sends::device_amounts(core, effect);
         let module = effect.id().as_bytes();
         let identity = Identity {
@@ -62,32 +64,19 @@ impl Sends {
             nknob: WORDS as u8,
             defaults: pack(&self.start[c]),
         };
-        let amounts = KitAmounts::new(core, inf);
-        let reached = match ProjectKits::of(core, link) {
-            Some(kits) => {
-                let present = link.bytes(TAG).is_ok();
-                let arrival = Arrival {
-                    id: identity,
-                    name: short_name(module),
-                    present,
-                };
-                self.kept.arrive(
-                    core,
-                    &mut ProjectWindow(link),
-                    &mut amounts.of_project(kits),
-                    c,
-                    arrival,
-                    &mut notices,
-                );
-                true
-            }
-            None => {
-                self.kept.place_only(c, identity, short_name(module));
-                false
-            }
-        };
-        // every cell reads the live kit again at the next pass; this one now, for the DSP words that go with the row
-        self.kit = 0;
+        let mut kits =
+            ProjectKits::of(core, link).map(|kits| KitAmounts::new(core, inf).of_project(kits));
+        let reached = self.kept.arrive(
+            core,
+            link,
+            kits.as_mut().map(|kits| kits as &mut dyn KitWords),
+            c,
+            Arrival {
+                id: identity,
+                name: short_name(module),
+            },
+            &mut notices,
+        );
         self.zero_wait[c] = [0; AMOUNTS];
         let live = kit(core, inf);
         self.live[c] = if live == 0 {
@@ -101,7 +90,7 @@ impl Sends {
     }
 
     /// Work off the news of a pass: an installed image gives all kits its amounts, unless the firmware built them (a new or cleared project: they stay as they are); else the kits
-    /// the loader ran on get their saved amounts; then the part is brought up to date when a save waits.
+    /// the loader ran on get their saved amounts.
     ///
     /// # Safety
     /// The UI task runs it.
@@ -118,53 +107,47 @@ impl Sends {
             return;
         }
         let live = kit(core, inf);
+        let loaded = |object: u32| {
+            news.loaded.any()
+                && news
+                    .kits
+                    .number_of(object)
+                    .is_some_and(|k| news.loaded.has(k))
+        };
+        // nothing is owed to a kit that the image or the loader now gives its amounts
+        if news.installed || loaded(self.kit) {
+            self.settle = 0;
+        }
         let mut kits = KitAmounts::new(core, inf).of_project(news.kits);
-        let mut win = ProjectWindow(link);
-        let mut wrote_live = false;
-        if news.installed {
-            match self.kept.installed(&win, &mut kits, !news.built) {
-                Ok(()) => pass.readable(),
-                Err(_) => pass.ignored(core, notices),
-            }
-            wrote_live = !news.built;
-        } else if news.loaded.any() {
-            self.kept.reloaded(&win, &mut kits, &|k| news.loaded.has(k));
-            wrote_live = news
-                .kits
-                .number_of(live)
-                .is_some_and(|k| news.loaded.has(k));
+        if let Some(read) = self.kept.project(link, news, &mut kits, !news.built) {
+            pass.note_read(core, read, notices);
         }
+        let wrote_live = if news.installed {
+            !news.built
+        } else {
+            loaded(live)
+        };
         if wrote_live && live != 0 {
-            self.read(&KitAmounts::new(core, inf), live);
-        }
-        if news.freeze {
-            match self.kept.collect(core, &mut win, &kits, notices) {
-                Ok(()) => pass.readable(),
-                Err(_) => pass.ignored(core, notices),
-            }
+            let amounts = KitAmounts::new(core, inf);
+            self.follow(&amounts, live);
+            self.read(&amounts, live);
         }
     }
 
-    /// The service goes: the amounts of every cell, placed or parked, go into the part first, so the next start finds them. Safe to repeat.
+    /// What a save takes of the sends: the cells' effects, placed or parked, and the amounts of the kits, with what a load still owes the live one written first.
     ///
     /// # Safety
     /// The UI task runs it.
-    pub(crate) unsafe fn save<C: CoreApi>(
+    pub(crate) unsafe fn to_save<'a, C: CoreApi>(
         &mut self,
-        core: &C,
-        link: &dyn ProjectLink,
-        notices: &mut Notices,
-    ) {
+        core: &'a C,
+        kits: ProjectKits,
+    ) -> Option<(&mut Kept, ProjectAmounts<'a, C>)> {
         let inf = send_info(core);
-        if inf.is_null() || link.bytes(TAG).is_err() {
-            return;
+        if inf.is_null() {
+            return None;
         }
-        if let Some(kits) = ProjectKits::of(core, link) {
-            let kits = KitAmounts::new(core, inf).of_project(kits);
-            // a part that cannot be read is left as it is; the service is going and tells nothing
-            let _ = self
-                .kept
-                .collect(core, &mut ProjectWindow(link), &kits, notices);
-        }
+        self.settle_now(core, inf);
+        Some((&mut self.kept, KitAmounts::new(core, inf).of_project(kits)))
     }
 }

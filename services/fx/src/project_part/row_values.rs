@@ -108,6 +108,11 @@ impl RowValues {
             .count()
     }
 
+    /// Row `row` holds the values of an effect that is placed, or one that is not (`placed`).
+    pub(crate) fn is(&self, row: usize, placed: bool) -> bool {
+        self.rows[row].is_some_and(|r| r.placed == placed)
+    }
+
     /// The key of the effect whose values row `row` holds (placed or parked).
     pub(crate) fn key(&self, row: usize) -> Option<u32> {
         self.rows[row].map(|r| r.id.key)
@@ -191,26 +196,25 @@ impl RowValues {
         }
     }
 
-    /// Before a save: the values of every row, placed ones first, go into the part under their key. Every effect is handled: each entry is written whole or left as it was, and the
-    /// result names the effects that were not kept (the part is saved with what fits; the caller must tell the user). Bytes that are not a part this code reads are reported as `Foreign`
-    /// and not changed. Safe to repeat: the same state gives the same bytes.
-    pub(crate) fn collect<W: PartWindow>(
+    /// Before a save: the values of the rows whose effect is placed, or of those whose effect left (`placed`), go into the part under their key. Every effect is handled: each entry
+    /// is written whole or left as it was, and the result names the effects that were not kept (the part is saved with what fits; the caller must tell the user). Bytes that are not a
+    /// part this code reads are reported as `Foreign` and not changed. Safe to repeat: the same state gives the same bytes.
+    pub(crate) fn collect_rows<W: PartWindow>(
         &self,
         win: &mut W,
         kits: &dyn KitWords,
+        placed: bool,
     ) -> Result<Unsaved, Foreign> {
         PartBytes::parse(win.bytes())?;
         let mut unsaved = [None; MAX_FX];
-        for placed_first in [true, false] {
-            for (row, r) in self.rows.iter().enumerate() {
-                if let Some(r) = r.filter(|r| r.placed == placed_first) {
-                    if let Err(why) = self.fold_row(win, r, row, kits) {
-                        unsaved[row] = Some(NotKept {
-                            row,
-                            key: r.id.key,
-                            why,
-                        });
-                    }
+        for (row, r) in self.rows.iter().enumerate() {
+            if let Some(r) = r.filter(|r| r.placed == placed) {
+                if let Err(why) = self.fold_row(win, r, row, kits) {
+                    unsaved[row] = Some(NotKept {
+                        row,
+                        key: r.id.key,
+                        why,
+                    });
                 }
             }
         }

@@ -120,34 +120,6 @@ impl Fx {
         }
     }
 
-    /// The UI-loop pass over the values of the knobs and the send amounts: the DSP rows that are free to take a value are asked once, and both owners work from that set.
-    ///
-    /// # Safety
-    /// The UI task runs it.
-    pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
-        self.project_pass(core);
-        let live = self.dsp.live_rows(core);
-        self.knobs.tick(core, &self.effects, live);
-        self.sends.tick(core, &self.effects, live);
-    }
-
-    /// The pass of the project: the reserve, then what the project service and the stock loader told since the last pass, worked off by the knob values and the send amounts.
-    unsafe fn project_pass<C: CoreApi>(&mut self, core: &C) {
-        if image::info(core).is_null() {
-            return;
-        }
-        let placed = self.knobs.placed() + self.sends.placed();
-        self.part.reserve(self.project, placed);
-        let mut notices = Notices::none();
-        if let Some(news) = self.part.take(core, self.project, &mut notices) {
-            self.knobs
-                .project(core, self.project, &news, &mut self.part, &mut notices);
-            self.sends
-                .project(core, self.project, &news, &mut self.part, &mut notices);
-        }
-        self.show(notices);
-    }
-
     /// Use `facts` for the effect views: the file takes its port's, a host test those of a fake main screen.
     pub fn use_views(&mut self, facts: ViewFacts) {
         self.view_pages = ViewPages::new(facts);
@@ -217,3 +189,4 @@ mod load;
 mod provider;
 #[cfg(test)]
 mod tests;
+mod values;

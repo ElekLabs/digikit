@@ -97,7 +97,7 @@ impl<'a, C: CoreApi> KitAmounts<'a, C> {
     }
 }
 
-pub(super) struct ProjectAmounts<'a, C: CoreApi> {
+pub(crate) struct ProjectAmounts<'a, C: CoreApi> {
     amounts: KitAmounts<'a, C>,
     kits: ProjectKits,
 }

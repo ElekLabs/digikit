@@ -25,34 +25,26 @@ pub(super) fn counts_of_assigns() -> u32 {
 }
 
 impl Sends {
-    /// Once per UI-loop pass (after the project's). `live` holds the effect rows the DSP is running and free to take a value.
+    /// Once per UI-loop pass (after the project's). `live` holds the effect rows the DSP is running and free to take a value. The amounts of every effect a cell holds, placed or
+    /// parked, are read and put back alike: the kits are what a save takes.
     pub unsafe fn tick<C: CoreApi>(&mut self, core: &C, effects: &Effects, live: RowSet) {
-        if self.used() == 0 {
+        if !self.kept.holds_any() {
             return;
         }
         let inf = send_info(core);
         if inf.is_null() {
             return;
         }
-        // the sound loader zeroes the words of what it loads: wait until the loads are over before the live kit is read again
-        let ns = core.rd(iw(inf, w::NSOUND));
-        if ns != self.nsound {
-            self.nsound = ns;
-            self.settle = SETTLE;
+        self.note_loads(core, inf);
+        let kit = kit(core, inf);
+        let amounts = KitAmounts::new(core, inf);
+        if kit != 0 {
+            self.follow(&amounts, kit);
         }
         let over = self.settle == 1;
         self.settle = self.settle.saturating_sub(1);
-        let kit = kit(core, inf);
-        if kit != 0 {
-            let amounts = KitAmounts::new(core, inf);
-            if kit != self.kit {
-                self.read(&amounts, kit);
-            }
-            let assigns = counts_of_assigns();
-            if assigns != self.nassign {
-                self.nassign = assigns;
-                self.assigned(&amounts, kit);
-            } else if over {
+        if kit != 0 && !self.assigned_since(&amounts, kit) {
+            if over {
                 self.loads_over(&amounts, kit);
             } else if self.settle == 0 {
                 self.turns(&amounts, kit);
@@ -85,36 +77,80 @@ impl Sends {
         self.errors = core.link_errors();
     }
 
-    /// Cell `c` has an effect.
-    fn held(&self, c: usize) -> bool {
-        self.row[c] != 0
+    /// The sound loader zeroes the words of what it loads: when its count moved, wait until the loads are over before the live kit is read again.
+    unsafe fn note_loads<C: CoreApi>(&mut self, core: &C, inf: *const u32) {
+        let ns = core.rd(iw(inf, w::NSOUND));
+        if ns != self.nsound {
+            self.nsound = ns;
+            self.settle = SETTLE;
+        }
+    }
+
+    /// Cell `c` holds the amounts of an effect, placed or parked.
+    fn holds(&self, c: usize) -> bool {
+        self.kept.key(c).is_some()
     }
 
     /// Take the amounts of the kit object at `kit` as they are, zeros too (another kit, or words that fx wrote).
     pub(super) fn read<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
         self.kit = kit;
         for c in 0..SEND_MAX {
-            if self.held(c) {
+            if self.holds(c) {
                 self.live[c] = amounts.read(kit, c);
                 self.zero_wait[c] = [0; AMOUNTS];
             }
         }
     }
 
-    /// A kit from the +Drive or SysEx became the live kit: it has no amounts of its own, so it gets the device's.
-    fn assigned<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
+    /// `kit` is the live kit now. What a load still owes belongs to the kit it was noted for (`self.kit`): that one gets it, then the new one is read.
+    pub(super) fn follow<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
+        if kit == self.kit {
+            return;
+        }
+        if self.settle > 0 && self.kit != 0 {
+            self.loads_over(amounts, self.kit);
+            self.settle = 0;
+        }
+        self.read(amounts, kit);
+    }
+
+    /// Bring the live kit to what it will hold when the loads are over, for a fold that comes before that. The wait goes on.
+    pub(super) unsafe fn settle_now<C: CoreApi>(&mut self, core: &C, inf: *const u32) {
+        if !self.kept.holds_any() {
+            return;
+        }
+        self.note_loads(core, inf);
+        let kit = kit(core, inf);
+        if kit == 0 {
+            return;
+        }
+        let amounts = KitAmounts::new(core, inf);
+        self.follow(&amounts, kit);
+        if !self.assigned_since(&amounts, kit) && self.settle > 0 {
+            self.loads_over(&amounts, kit);
+        }
+    }
+
+    /// A kit from the +Drive or SysEx became the live kit since the last look: it has no amounts of its own, so it gets the device's.
+    fn assigned_since<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) -> bool {
+        let assigns = counts_of_assigns();
+        if assigns == self.nassign {
+            return false;
+        }
+        self.nassign = assigns;
         for c in 0..SEND_MAX {
-            if self.held(c) {
+            if self.holds(c) {
                 self.live[c] = self.start[c];
             }
         }
         self.loads_over(amounts, kit);
+        true
     }
 
-    /// The sound loads are over: the live kit gets back the amounts it had (a preset load, a track's sound reload).
+    /// The sound loads are over: the kit gets back the amounts it had (a preset load, a track's sound reload).
     fn loads_over<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
         for c in 0..SEND_MAX {
-            if self.held(c) {
+            if self.holds(c) {
                 amounts.write(kit, c, &self.live[c]);
                 self.zero_wait[c] = [0; AMOUNTS];
             }
@@ -126,7 +162,7 @@ impl Sends {
     /// The live kit's words as they are now. A 0 is taken after `ZERO_PASSES` passes: the loader zeroes a word before its count moves.
     fn turns<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
         for c in 0..SEND_MAX {
-            if !self.held(c) {
+            if !self.holds(c) {
                 continue;
             }
             for t in 0..AMOUNTS {

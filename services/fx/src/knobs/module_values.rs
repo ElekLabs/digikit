@@ -1,5 +1,5 @@
-//! The knob values of the effects in the project's part, on the side of `Knobs`: an effect arrives in a row, and the pass of the project (`PartPass`) says an image was installed, a
-//! save waits, or the stock loader ran in place on a kit. The rules are `RowValues`; this file gives them the kits' arrays and the part's window.
+//! The knob values of the effects in the project's part, on the side of `Knobs`: an effect arrives in a row, the pass of the project (`PartPass`) says an image was installed or the
+//! stock loader ran in place on a kit, and a save takes them. What is done with them is `Kept`; this file gives it the effect's identity and the kits' arrays.
 //!
 //! Per UI pass the work is bounded: an install writes the placed rows (at most `MAX_FX`) of the 129 kits once, a pass over marked kits does the same for each marked kit (all 129
 //! at a project decode, then none), and a freeze folds each row once.
@@ -7,8 +7,8 @@ use super::kit_arrays::KitArrays;
 use super::Knobs;
 use crate::image::*;
 use crate::project_part::{
-    key_of, short_name, Arrival, Identity, News, Notices, PartPass, ProjectKits, ProjectLink,
-    ProjectWindow, Words, NAME_MAX, TAG,
+    key_of, short_name, Arrival, Identity, Kept, KitWords, News, Notices, PartPass, ProjectKits,
+    ProjectLink, Words, NAME_MAX,
 };
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::rd32;
@@ -65,32 +65,24 @@ impl Knobs {
         self.publish_row(core, inf, k, id);
         let (identity, short) = self.identity(core, owner, k, b);
         let mut notices = Notices::none();
-        let reached = match ProjectKits::of(core, link) {
-            Some(kits) => {
-                let mut kits = KitArrays::new(core, inf, kits);
-                let present = link.bytes(TAG).is_ok();
-                let mut win = ProjectWindow(link);
-                let arrival = Arrival {
-                    id: identity,
-                    name: short,
-                    present,
-                };
-                self.kept
-                    .arrive(core, &mut win, &mut kits, k, arrival, &mut notices);
-                true
-            }
-            None => {
-                self.kept.place_only(k, identity, short);
-                false
-            }
-        };
+        let mut kits = ProjectKits::of(core, link).map(|kits| KitArrays::new(core, inf, kits));
+        let reached = self.kept.arrive(
+            core,
+            link,
+            kits.as_mut().map(|kits| kits as &mut dyn KitWords),
+            k,
+            Arrival {
+                id: identity,
+                name: short,
+            },
+            &mut notices,
+        );
         self.seeds += 1;
         self.publish_counts();
         (notices, reached)
     }
 
-    /// Work off the news of a pass: an image was installed (every placed effect gets its values in all kits), else the kits the loader ran on get their saved values; then the
-    /// part is brought up to date when a save waits.
+    /// Work off the news of a pass: an image was installed (every placed effect gets its values in all kits), else the kits the loader ran on get their saved values.
     ///
     /// # Safety
     /// The UI task runs it.
@@ -107,46 +99,25 @@ impl Knobs {
             return;
         }
         let mut kits = KitArrays::new(core, inf, news.kits);
-        let mut win = ProjectWindow(link);
-        if news.installed {
-            match self.kept.installed(&win, &mut kits, true) {
-                Ok(()) => pass.readable(),
-                Err(_) => pass.ignored(core, notices),
-            }
-            self.unpublish_forgotten(core, inf);
-        } else if news.loaded.any() {
-            self.kept.reloaded(&win, &mut kits, &|k| news.loaded.has(k));
+        if let Some(read) = self.kept.project(link, news, &mut kits, true) {
+            pass.note_read(core, read, notices);
         }
-        if news.freeze {
-            match self.kept.collect(core, &mut win, &kits, notices) {
-                Ok(()) => pass.readable(),
-                Err(_) => pass.ignored(core, notices),
-            }
+        if news.installed {
+            self.unpublish_forgotten(core, inf);
         }
     }
 
-    /// The service goes (a reload of fx, or of the project service that takes it down): the values of every row, placed or parked, go into the part first, so the next start finds them.
-    /// Safe to repeat.
+    /// What a save takes of the knobs: the rows' effects and the kits' words that hold their values.
     ///
     /// # Safety
     /// The UI task runs it.
-    pub(crate) unsafe fn save<C: CoreApi>(
+    pub(crate) unsafe fn to_save<'a, C: CoreApi>(
         &mut self,
-        core: &C,
-        link: &dyn ProjectLink,
-        notices: &mut Notices,
-    ) {
+        core: &'a C,
+        kits: ProjectKits,
+    ) -> Option<(&mut Kept, KitArrays<'a, C>)> {
         let inf = info(core);
-        if inf.is_null() || link.bytes(TAG).is_err() {
-            return;
-        }
-        if let Some(kits) = ProjectKits::of(core, link) {
-            let kits = KitArrays::new(core, inf, kits);
-            // a part that cannot be read is left as it is; the service is going and tells nothing
-            let _ = self
-                .kept
-                .collect(core, &mut ProjectWindow(link), &kits, notices);
-        }
+        (!inf.is_null()).then(|| (&mut self.kept, KitArrays::new(core, inf, kits)))
     }
 
     /// The effects whose knob values the part keeps free room for.

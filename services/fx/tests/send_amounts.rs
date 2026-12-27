@@ -8,6 +8,7 @@ use dkrt_abi::dsp::{FXW_AMT0, FX_ROW_WORDS, WIN_FX};
 use dkrt_abi::mem::FwMem;
 use dkrt_svc_fx::image;
 use dkrt_svc_fx::project_part::{BEFORE_FREEZE, INSTALLED};
+use dkrt_svc_fx::route_menu::HOST_TOASTS;
 use dkrt_test_support::contract::{locked, Fixture};
 use dkrt_test_support::{FakeCore, ServiceCall};
 #[allow(unused_imports)]
@@ -421,5 +422,136 @@ fn a_refused_save_of_the_amounts_leaves_the_part_and_is_reported() {
     r.tell(BEFORE_FREEZE);
     assert_eq!(r.project.bytes_now(), before);
     assert_eq!(logged(&r.l.core, FULL), 1);
+    r.l.unload(0);
+}
+
+/// Another kit becomes the live one, as at a pattern change.
+fn select_kit(core: &FakeCore, kit: u32) {
+    unsafe { core.wr(KIT_CELL, DATA + KIT_BASE + kit * STRIDE) }
+}
+
+/// An effect that left its cell (routed to the master, unloaded) keeps its amounts in the kits: a preset load keeps the track's amount, a Load Kit gives the start value,
+/// and a save writes them.
+#[test]
+fn the_amounts_of_an_effect_that_left_its_cell_follow_loads_and_saves() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    turn(&r.l.core, LIVE, 3, 40);
+    turn(&r.l.core, 1, 3, 50);
+    pass(&r.l);
+    r.l.unload(0);
+    assert_eq!(sends_used(&r.l), 0);
+    pass(&r.l);
+    turn(&r.l.core, LIVE, 3, 0);
+    sound_load(&r.l.core);
+    passes(&r, 8);
+    assert_eq!(amount(&r.l.core, LIVE, 3), 40, "load preset");
+    r.tell(BEFORE_FREEZE);
+    let saved = r.project.bytes_now();
+    kit_assigned(&r.l.core);
+    passes(&r, 8);
+    assert_eq!(amount(&r.l.core, LIVE, 3), i32::from(DEVICE), "load kit");
+    r.project.set(&saved);
+    r.tell(INSTALLED);
+    assert_eq!(r.l.load(0, &r.f.a2), dkrt_sdk::OK);
+    pass(&r.l);
+    assert_eq!(amount(&r.l.core, 1, 3), 50);
+    r.l.unload(0);
+}
+
+/// A preset load and then a pattern change before the loads count as over: the kit of the load gets its amount back, and the other kit is as it was.
+#[test]
+fn a_pattern_change_after_a_preset_load_leaves_the_amount_in_its_kit() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    turn(&r.l.core, LIVE, 3, 40);
+    turn(&r.l.core, 1, 3, 90);
+    pass(&r.l);
+    turn(&r.l.core, LIVE, 3, 0);
+    sound_load(&r.l.core);
+    pass(&r.l);
+    select_kit(&r.l.core, 1);
+    passes(&r, 8);
+    assert_eq!(amount(&r.l.core, LIVE, 3), 40);
+    assert_eq!(amount(&r.l.core, 1, 3), 90);
+    r.l.unload(0);
+}
+
+/// A save before the loads count as over takes the amount the track had.
+#[test]
+fn a_save_after_a_preset_load_takes_the_amount_the_track_had() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    turn(&r.l.core, LIVE, 3, 40);
+    pass(&r.l);
+    turn(&r.l.core, LIVE, 3, 0);
+    sound_load(&r.l.core);
+    r.tell(BEFORE_FREEZE);
+    let saved = r.project.bytes_now();
+    r.project.set(&saved);
+    zero_all(&r.l.core);
+    r.tell(INSTALLED);
+    assert_eq!(amount(&r.l.core, LIVE, 3), 40);
+    r.l.unload(0);
+}
+
+/// The part has room for the entries of the placed effects only: the parked knob values are refused, not the placed amounts.
+#[test]
+fn the_entries_of_the_placed_effects_come_before_the_parked_ones() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), false);
+    turn(&r.l.core, 1, 2, 30);
+    r.tell(BEFORE_FREEZE);
+    let placed_only = r.project.bytes_now().len();
+    r.project.set(&[]);
+    assert_eq!(r.l.load(1, &r.f.b), dkrt_sdk::OK);
+    pass(&r.l);
+    set_word(&r.l.core, 5, 1, 0, 0x1234);
+    eprintln!(
+        "loaded rows {} {} sends {}",
+        page_owner(&r.l, 0),
+        page_owner(&r.l, 1),
+        sends_used(&r.l)
+    );
+    r.l.unload(1);
+    eprintln!(
+        "placed_only {placed_only} rows {:?} {:?} sends {}",
+        page_owner(&r.l, 0),
+        page_owner(&r.l, 1),
+        sends_used(&r.l)
+    );
+    r.tell(BEFORE_FREEZE);
+    eprintln!(
+        "{:?}",
+        entries(&r.project.bytes_now())
+            .iter()
+            .map(|e| (e.0, e.1, e.3.len()))
+            .collect::<Vec<_>>()
+    );
+    r.project.set(&[]);
+    r.project.cap.set(placed_only + 10);
+    r.tell(BEFORE_FREEZE);
+    assert_eq!(logged(&r.l.core, FULL), 1);
+    let saved = r.project.bytes_now();
+    assert_eq!(entries(&saved).len(), 2);
+    zero_all(&r.l.core);
+    r.project.set(&saved);
+    r.tell(INSTALLED);
+    assert_eq!(amount(&r.l.core, 1, 2), 30);
+    r.l.unload(0);
+}
+
+/// The last save, when fx stops, tells what it could not keep, as a save of the project does: the knob values and the send amounts.
+#[test]
+fn a_refused_save_at_stop_is_shown() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), false);
+    r.project.cap.set(0);
+    let before = HOST_TOASTS.load(Ordering::Relaxed);
+    r.l.driver.with_instance(|fx| {
+        <dkrt_svc_fx::fx::Fx as dkrt_abi::provider::Provider<FakeCore>>::stop(fx, &r.l.core)
+    });
+    assert_eq!(logged(&r.l.core, FULL), 2);
+    assert_eq!(HOST_TOASTS.load(Ordering::Relaxed) - before, 2);
     r.l.unload(0);
 }

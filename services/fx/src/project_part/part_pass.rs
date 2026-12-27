@@ -5,6 +5,7 @@
 use super::kept::reason;
 use super::kits_loaded::{self, KitSet};
 use super::notices::{Notice, Notices};
+use super::part_bytes::Foreign;
 use super::project_kits::ProjectKits;
 use super::project_link::{take_events, ProjectLink, BEFORE_FREEZE, INSTALLED, TAG};
 use super::stock_act::LastStockAct;
@@ -122,9 +123,16 @@ impl PartPass {
         })
     }
 
-    /// The part cannot be read: said once until a save or an install reads it again.
-    pub(crate) fn ignored<C: CoreApi>(&mut self, core: &C, out: &mut Notices) {
-        if !self.told_ignored {
+    /// Whether the part could be read: that it cannot is said once, until a save or an install reads it again.
+    pub(crate) fn note_read<C: CoreApi>(
+        &mut self,
+        core: &C,
+        read: Result<(), Foreign>,
+        out: &mut Notices,
+    ) {
+        if read.is_ok() {
+            self.told_ignored = false;
+        } else if !self.told_ignored {
             self.told_ignored = true;
             // SAFETY: logging
             unsafe {
@@ -136,11 +144,6 @@ impl PartPass {
             };
             out.push(Notice::Ignored);
         }
-    }
-
-    /// The part was read.
-    pub(crate) fn readable(&mut self) {
-        self.told_ignored = false;
     }
 }
 

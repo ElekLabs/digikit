@@ -5,7 +5,9 @@ use super::kit_words::KitWords;
 use super::notices::{Notice, Notices, NAME_MAX};
 use super::part_bytes::{Foreign, PartBytes};
 use super::part_entry::Refusal;
+use super::part_pass::News;
 use super::part_window::PartWindow;
+use super::project_link::{ProjectLink, ProjectWindow, TAG};
 use super::row_values::{NotKept, RowValues};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
@@ -25,11 +27,10 @@ pub(super) mod reason {
     pub(crate) const LOADED_SINCE: u32 = 5;
 }
 
-/// An effect that arrives in a row: its identity, the name a notice shows and whether a project is current.
+/// An effect that arrives in a row: its identity and the name a notice shows.
 pub(crate) struct Arrival {
     pub(crate) id: Identity,
     pub(crate) name: [u8; NAME_MAX],
-    pub(crate) present: bool,
 }
 
 pub(crate) struct Kept {
@@ -59,32 +60,40 @@ impl Kept {
         self.values.key(row)
     }
 
-    /// An effect is placed in row `row`: its values come into all kits (`RowValues::arrive`).
-    pub(crate) fn arrive<C: CoreApi, W: PartWindow>(
+    /// Some row holds values, of a placed effect or of one that left.
+    pub(crate) fn holds_any(&self) -> bool {
+        (0..MAX_FX).any(|row| self.key(row).is_some())
+    }
+
+    /// An effect is placed in row `row`. With the `kits` in reach its values come into all kits (`RowValues::arrive`), and what was not kept of the effects it replaces is told;
+    /// without them only the row's identity is noted. False then: an install is owed (`PartPass::owe_install`).
+    pub(crate) fn arrive<C: CoreApi>(
         &mut self,
         core: &C,
-        win: &mut W,
-        kits: &mut dyn KitWords,
+        link: &dyn ProjectLink,
+        kits: Option<&mut dyn KitWords>,
         row: usize,
         effect: Arrival,
         out: &mut Notices,
-    ) {
+    ) -> bool {
+        let Arrival { id, name } = effect;
         self.told &= !(1 << row);
-        let dropped = self.values.arrive(win, kits, row, effect.id);
-        // with no current project nothing can be kept, and nothing is told
-        if effect.present {
-            for lost in dropped.into_iter().flatten() {
-                self.not_kept(core, lost, out);
+        let reached = kits.is_some();
+        match kits {
+            Some(kits) => {
+                // with no current project nothing can be kept, and nothing is told
+                let present = link.bytes(TAG).is_ok();
+                let dropped = self.values.arrive(&mut ProjectWindow(link), kits, row, id);
+                if present {
+                    for lost in dropped.into_iter().flatten() {
+                        self.not_kept(core, lost, out);
+                    }
+                }
             }
+            None => self.values.place_only(row, id),
         }
-        self.names[row] = (effect.id.key, effect.name);
-    }
-
-    /// As `arrive`, while the kits cannot be reached: only the row's identity is noted.
-    pub(crate) fn place_only(&mut self, row: usize, id: Identity, name: [u8; NAME_MAX]) {
-        self.told &= !(1 << row);
-        self.values.place_only(row, id);
         self.names[row] = (id.key, name);
+        reached
     }
 
     /// The effect of row `row` leaves; its values stay in the kits.
@@ -92,44 +101,50 @@ impl Kept {
         self.values.leave(row);
     }
 
-    /// A project image was installed. With `write` every placed effect gets its values in all kits; without it the kits stay as the firmware built them. Either way a row without
-    /// a placed effect forgets its values.
-    pub(crate) fn installed<W: PartWindow>(
+    /// Work off what a pass brought: an installed image, else the kits the stock loader ran on in place. An install gives the placed effects their values in all kits when `write`,
+    /// and leaves the kits as the firmware built them otherwise; either way a row without a placed effect forgets its values. At an install, whether the part could be read
+    /// (`PartPass::note_read`).
+    pub(crate) fn project(
         &mut self,
-        win: &W,
+        link: &dyn ProjectLink,
+        news: &News,
         kits: &mut dyn KitWords,
         write: bool,
-    ) -> Result<(), Foreign> {
-        if write {
-            return self.values.installed(win, kits);
+    ) -> Option<Result<(), Foreign>> {
+        let win = ProjectWindow(link);
+        if news.installed {
+            return Some(if write {
+                self.values.installed(&win, kits)
+            } else {
+                self.values.forget_parked();
+                PartBytes::parse(win.bytes()).map(|_| ())
+            });
         }
-        self.values.forget_parked();
-        PartBytes::parse(win.bytes()).map(|_| ())
+        if news.loaded.any() {
+            self.values.reloaded(&win, kits, &|k| news.loaded.has(k));
+        }
+        None
     }
 
-    /// The stock loader ran in place on the kits that `ran` selects (`RowValues::reloaded`).
-    pub(crate) fn reloaded<W: PartWindow>(
-        &self,
-        win: &W,
-        kits: &mut dyn KitWords,
-        ran: &dyn Fn(usize) -> bool,
-    ) {
-        self.values.reloaded(win, kits, ran);
-    }
-
-    /// Before a save, and when the service goes: the values of every row into the part. What was not kept is told once.
-    pub(crate) fn collect<C: CoreApi, W: PartWindow>(
-        &mut self,
+    /// Before a save, and when the service goes: the values of every row of every kind into the part, those of the placed effects of all kinds before those that left, so that a
+    /// parked entry never takes the room reserved for a placed one. What was not kept is told once. `Foreign`: the part cannot be read and stays as it is.
+    pub(crate) fn collect<C: CoreApi>(
         core: &C,
-        win: &mut W,
-        kits: &dyn KitWords,
+        link: &dyn ProjectLink,
+        kinds: &mut [Option<(&mut Kept, &dyn KitWords)>],
         out: &mut Notices,
     ) -> Result<(), Foreign> {
-        let unsaved = self.values.collect(win, kits)?;
-        for (row, lost) in unsaved.into_iter().enumerate() {
-            match lost {
-                Some(lost) => self.not_kept(core, lost, out),
-                None => self.told &= !(1 << row),
+        let mut win = ProjectWindow(link);
+        for placed in [true, false] {
+            for (kept, kits) in kinds.iter_mut().flatten() {
+                let unsaved = kept.values.collect_rows(&mut win, *kits, placed)?;
+                for (row, lost) in unsaved.into_iter().enumerate() {
+                    match lost {
+                        Some(lost) => kept.not_kept(core, lost, out),
+                        None if kept.values.is(row, placed) => kept.told &= !(1 << row),
+                        None => {}
+                    }
+                }
             }
         }
         Ok(())

@@ -2,7 +2,6 @@
 use super::Fx;
 use crate::declared::CollectionSize;
 use crate::effects::ModuleOwner;
-use crate::project_part::Notices;
 use crate::records::validate;
 use crate::route_menu;
 use crate::{dsp_guard, dsp_rows, image, route_view};
@@ -52,9 +51,7 @@ impl<C: CoreApi> Provider<C> for Fx {
         // SAFETY: the UI task runs `stop`
         unsafe {
             self.drop_pages(core);
-            let mut notices = Notices::none();
-            self.knobs.save(core, self.project, &mut notices);
-            self.sends.save(core, self.project, &mut notices);
+            self.save_values(core);
         }
     }
 
