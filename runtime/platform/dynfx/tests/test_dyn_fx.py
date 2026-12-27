@@ -49,7 +49,9 @@ def test_the_header_has_no_contract_pairs(packed):
     assert linked == set()
     major, minor, patch = map(
         int,
-        pk_sdk_decl.read(ROOT, "version.toml")["declaration_tables"]["runtime"].split("."),
+        pk_sdk_decl.read(ROOT, "version.toml")["declaration_tables"]["runtime"].split(
+            "."
+        ),
     )
     assert int.from_bytes(b[0x30:0x34], "big") & 0x7FFFFFFF == (
         major << 16 | minor << 8 | patch
