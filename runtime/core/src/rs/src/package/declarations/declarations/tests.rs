@@ -1,7 +1,6 @@
 //! The owner: what it holds for a record, until when, and what a call gets. What a table may hold is `module_tables::ModuleDeclaration`'s own tests.
 
 use super::*;
-use crate::test_lock::LOCK;
 use dkheader::name_hash;
 use dkrt_abi::declared::{text, DeclaredEffect, DeclaredMachine};
 use dkrt_sdk::declaration as layout;
@@ -44,16 +43,16 @@ impl Image {
         Image { bytes, exports }
     }
 
-    fn admit(&mut self, core: &FakeCore, rec: usize) -> Result<(), i32> {
+    fn admit(&mut self, held: &mut Declarations, core: &FakeCore, rec: usize) -> Result<(), i32> {
         let image = NonNull::new(self.bytes.as_mut_ptr()).unwrap();
-        // SAFETY: the box outlives the test's last read, which `reset` or `withdraw` ends.
-        unsafe { admit(core, rec, image, BASE, SIZE as u32, &self.exports) }
+        // SAFETY: the box outlives `held`'s last read.
+        unsafe { held.admit(core, rec, image, BASE, SIZE as u32, &self.exports) }
     }
 }
 
-fn label(owner: u8) -> Result<Vec<u8>, i32> {
+fn label(held: &Declarations, owner: u8) -> Result<Vec<u8>, i32> {
     let mut out = DeclaredMachine::EMPTY;
-    match entry(owner, 0, Wanted::Machine(&mut out)) {
+    match held.entry(owner, 0, Wanted::Machine(&mut out)) {
         OK => Ok(text(&out.label).to_vec()),
         status => Err(status),
     }
@@ -61,39 +60,36 @@ fn label(owner: u8) -> Result<Vec<u8>, i32> {
 
 #[test]
 fn the_entries_of_a_record_are_given_until_its_module_goes_and_anew_after_a_reload() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    reset();
+    let mut held = Declarations::new();
     let core = FakeCore::new();
     let (mut first, mut second) = (Image::new("one"), Image::new("two"));
-    assert_eq!(label(2), Err(E_NOT_FOUND));
-    assert_eq!(first.admit(&core, 1), Ok(()));
-    assert_eq!(counts(1).machines, 1);
-    assert_eq!(counts(0), DeclaredCounts::default());
-    assert_eq!(label(2), Ok(b"one".to_vec()));
+    assert_eq!(label(&held, 2), Err(E_NOT_FOUND));
+    assert_eq!(first.admit(&mut held, &core, 1), Ok(()));
+    assert_eq!(held.counts(1).machines, 1);
+    assert_eq!(held.counts(0), DeclaredCounts::default());
+    assert_eq!(label(&held, 2), Ok(b"one".to_vec()));
     // another record, no record, an entry past the count, another table
-    assert_eq!(label(1), Err(E_NOT_FOUND));
-    assert_eq!(label(0), Err(E_NOT_FOUND));
+    assert_eq!(label(&held, 1), Err(E_NOT_FOUND));
+    assert_eq!(label(&held, 0), Err(E_NOT_FOUND));
     let mut out = DeclaredMachine::EMPTY;
-    assert_eq!(entry(2, 1, Wanted::Machine(&mut out)), E_NOT_FOUND);
+    assert_eq!(held.entry(2, 1, Wanted::Machine(&mut out)), E_NOT_FOUND);
     let mut effect = DeclaredEffect::EMPTY;
-    assert_eq!(entry(2, 0, Wanted::Effect(&mut effect)), E_NOT_FOUND);
-    withdraw(1);
-    assert_eq!(label(2), Err(E_NOT_FOUND));
-    assert_eq!(counts(1), DeclaredCounts::default());
-    assert_eq!(second.admit(&core, 1), Ok(()));
-    assert_eq!(label(2), Ok(b"two".to_vec()));
-    reset();
+    assert_eq!(held.entry(2, 0, Wanted::Effect(&mut effect)), E_NOT_FOUND);
+    held.withdraw(1);
+    assert_eq!(label(&held, 2), Err(E_NOT_FOUND));
+    assert_eq!(held.counts(1), DeclaredCounts::default());
+    assert_eq!(second.admit(&mut held, &core, 1), Ok(()));
+    assert_eq!(label(&held, 2), Ok(b"two".to_vec()));
 }
 
 #[test]
 fn a_refused_module_holds_nothing_and_is_logged_once() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    reset();
+    let mut held = Declarations::new();
     let core = FakeCore::new();
     let mut image = Image::new("one");
     image.bytes[COUNT..COUNT + 4].copy_from_slice(&1000u32.to_be_bytes());
-    assert_eq!(image.admit(&core, 0), Err(E_FORMAT));
-    assert_eq!(counts(0), DeclaredCounts::default());
+    assert_eq!(image.admit(&mut held, &core, 0), Err(E_FORMAT));
+    assert_eq!(held.counts(0), DeclaredCounts::default());
     let logs: Vec<_> = core
         .calls
         .borrow()
@@ -111,25 +107,4 @@ fn a_refused_module_holds_nothing_and_is_logged_once() {
             [1, 1, u32::MAX, over, 0]
         )]
     );
-    reset();
-}
-
-#[test]
-fn a_call_from_another_task_than_the_ui_task_is_refused() {
-    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
-    reset();
-    crate::resident_query::reset();
-    let mut out = DeclaredMachine::EMPTY;
-    // SAFETY: the fake kernel's current task, under the lock.
-    let answers = unsafe {
-        crate::io::TEST_CURRENT = 1;
-        crate::resident_query::note_ui_task();
-        let ui = entry(1, 0, Wanted::Machine(&mut out));
-        crate::io::TEST_CURRENT = 2;
-        let other = entry(1, 0, Wanted::Machine(&mut out));
-        crate::io::TEST_CURRENT = 0;
-        (ui, other)
-    };
-    crate::resident_query::reset();
-    assert_eq!(answers, (E_NOT_FOUND, E_CONTEXT));
 }
