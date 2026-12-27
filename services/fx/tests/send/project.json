@@ -101,7 +101,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "the send amounts in the Sound words of each kit over the stock save, project load, kit load and restart (the zeros the loader and the initialiser write and the caller of the kit loader are the firmware's; the rules are host-tested: services/fx/tests/send_amounts.rs)",
+        "firmwareOnly": "the send amounts in the Sound words of each kit over the stock save, project load, kit clear and restart (the zeros the loader and the initialiser write are the firmware's; the rules are host-tested: services/fx/tests/send_amounts.rs)",
         "files": [
           "send-amounts-project.device.test.ts"
         ],

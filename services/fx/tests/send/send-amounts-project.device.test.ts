@@ -7,7 +7,7 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { closeToMain, moveCursor } from '@digi/regression/runtime/menu-cursor.ts';
-import { halfword, kitMenu, kitSlotOne, pokeHalfword, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
+import { halfword, pokeHalfword, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import {
   loadProject,
   ProjectLog,
@@ -18,8 +18,7 @@ import {
 } from '@digi/regression/runtime/project-kit.ts';
 // The send amounts of each kit in the project (docs/design/digikit-project.md section 9, "Send amounts for each kit"), on the rig of the project service's tests. The effect runs on
 // the send bus by default and the card holds no device-wide amount, so the start amount is 0. Two kits with their own amounts are saved, another project is saved beside them, a kit is cleared there and the first is loaded, and a restart and loads follow;
-// Load Kit gives the start amount.
-// The firmware facts are the stock load, save and restart, the zeros that the loader and the initialiser write, and the caller of the kit loader that tells a kit file apart; the
+// The firmware facts are the stock load, save and restart and the zeros that the loader and the initialiser write (Load Kit is in track-send-kit.device.test.ts); the
 // rules are host tests (services/fx/tests/send_amounts.rs).
 
 const DEBUG = 'digikit/debug';
@@ -49,7 +48,7 @@ cardRigs(
       stableBlocks: STABLE_BLOCKS,
     });
 
-    test('each kit keeps its own amounts over a save, another project, a restart and a kit load', async () => {
+    test('each kit keeps its own amounts over a save, another project, a clear and a restart', async () => {
       let rt: TestRuntime = await run.load('fx-amounts', spec());
       const usbOf =
         (r: TestRuntime): ProtocolRun =>
@@ -118,13 +117,6 @@ cardRigs(
         await open('SETTINGS');
         await closeToMain(rt);
       };
-      /** The kit menu of the PRESET key, on entry 0 (load) or 1 (save), its slot 1, confirmed. */
-      const kitFile = async (entry: number) => {
-        await kitMenu(rt, entry);
-        await open('YES');
-        await kitSlotOne(rt);
-        await open('YES');
-      };
 
       // the effect arrives and no project has amounts yet
       await expectKits([START, START, START], 'at the start');
@@ -134,15 +126,6 @@ cardRigs(
 
       const load = (slot: number, from: number, dirty: DirtyAnswer = 'discard') =>
         loadProject(rt, slot, { events: log, from, saved: [0, 1], dirty });
-
-      // Load Kit: the kit file holds no amount and it is not the kit's own, so the kit gets the start amount
-      await kitFile(1);
-      await open('YES');
-      await closeToMain(rt);
-      await put(20, 55);
-      await kitFile(0);
-      await expectKits([START, START, 55], 'after Load Kit into A01');
-      await closeToMain(rt);
 
       // project B, other amounts; a cleared kit there and then the load of A must bring A's amounts, not B's and not zeros
       await put(21, 56);
