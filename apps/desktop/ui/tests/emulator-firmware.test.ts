@@ -698,3 +698,19 @@ test('a restart that fails is one Log line: the notice carries the cause, alread
   expect(callbacks.setError).toHaveBeenCalledWith('no restart', failure);
   expect(jobReported(failure)).toBe(true);
 });
+
+test.each([
+  ['the caller recovers from', true, 0],
+  ['no one recovers from', false, 1],
+])('a changed patched image that %s writes %s error entries', async (_name, retriesUnpinned, errors) => {
+  const { runtime, logWriter, boot } = mountFirmware();
+  const reason = 'the patched image differs from the saved session';
+  runtime.loadPath.mockRejectedValueOnce(new Error(reason));
+
+  expect(await boot({ ...pin(), retriesUnpinned })).toMatchObject({ kind: 'refused', reason });
+
+  expect(
+    logWriter.logInput.mock.calls.filter(([entry]) => (entry as { level?: string }).level === 'error'),
+  ).toHaveLength(errors);
+  expect(runtime.loadPath.mock.calls[0]![1]?.recovers?.(new Error(reason)) ?? false).toBe(retriesUnpinned);
+});

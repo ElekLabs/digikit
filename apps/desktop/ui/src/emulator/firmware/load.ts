@@ -15,6 +15,7 @@ import { booting as startBoot, bootingScreen, type Booting } from '../../startup
 import { failureEntry, firmwareEntry } from '../../log/log-core';
 import type { LogWriter } from '../../log/log';
 import type { SessionRuntime } from '../session';
+import { imageChanged } from '../../workspace/workspace-failure';
 import { resumeLine, resumeOutcome, type ColdBoot, type ResumeFacts, type ResumeOutcome } from '../resume';
 import type { FirmwareBuildInfo } from './build-info';
 import type { Setup } from './provision';
@@ -35,6 +36,8 @@ export interface LoadSpec {
   dsp: boolean;
   sourceSha256?: string;
   imageSha256?: string;
+  /** The caller starts again without the pin when the patched image differs: that refusal is a step of the start, not a failure. */
+  retriesUnpinned?: boolean;
   /** The saved running state as plain files, offered to the load when the document restores it. */
   resumePair?: WorkspaceResumePair;
   /** Boot without restoring the checkpoint, and why; none: the load may restore it. */
@@ -129,6 +132,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     deps.resetHealth();
     const began = performance.now();
     run.addEventListener('abort', cancelControllerJob, { once: true });
+    const recovers = spec.retriesUnpinned ? (e: unknown) => imageChanged(errorText(e)) : undefined;
     try {
       // The controller applies these choices using the new image's device data.
       const snapshot = await r.loadPath(spec.path, {
@@ -138,6 +142,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
         sourceSha256: spec.sourceSha256,
         imageSha256: spec.imageSha256,
         resumePair: spec.resumePair,
+        recovers,
         ...(spec.cold ? { start: 'cold' as const } : {}),
       });
       if (signal.aborted) return cancelled();
@@ -177,6 +182,11 @@ export function createFirmwareLoad(deps: LoadDeps) {
       const detail = errorText(e);
       // the load did not boot: the controller may run the image it loaded, the one it restored, or nothing; the run state is what it reports
       await deps.reconcile();
+      if (recovers?.(e)) {
+        const text = 'The runtime changed since the workspace was saved: starting without its checkpoint.';
+        logInput({ source: 'firmware', level: 'info', text });
+        return { kind: 'refused', reason: detail };
+      }
       deps.setFailed(starting);
       logInput(failureEntry('firmware', `loading ${name}`, detail));
       if (deps.status()) await buildInfo.refresh(); // A refused load can restore the previous live session.

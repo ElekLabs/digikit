@@ -213,13 +213,15 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
   async function loadCard(
     card: string | undefined,
     firmwarePath: string,
-    how: { cold: boolean; pin: boolean },
+    how: { cold: boolean; pin: boolean; retriesUnpinned?: boolean },
     why: string,
     signal: AbortSignal,
     run: TargetRun,
   ): Promise<LoadResult> {
-    if (card === undefined) return firmware.load(appSpec(how), why, { job: run.job!, signal });
-    const spec = await cardSpec(card, firmwarePath, how);
+    const retriesUnpinned = how.retriesUnpinned;
+    if (card === undefined)
+      return firmware.load({ ...appSpec(how), retriesUnpinned }, why, { job: run.job!, signal });
+    const spec = { ...(await cardSpec(card, firmwarePath, how)), retriesUnpinned };
     return loadingCard(spec, signal, () => firmware.load(spec, why, { job: run.job!, signal }));
   }
 
@@ -246,7 +248,10 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
 
   /** The first boot of a mounted card: retry once without the image pin when the unsaved workspace follows the build. */
   async function start(mounted: Mounted, why: string, signal: AbortSignal, run: TargetRun, cold: boolean) {
-    const load = (pin: boolean) => loadCard(mounted.card, mounted.firmwarePath, { cold, pin }, why, signal, run);
+    const load = (pin: boolean) => {
+      const retriesUnpinned = pin && follows();
+      return loadCard(mounted.card, mounted.firmwarePath, { cold, pin, retriesUnpinned }, why, signal, run);
+    };
     let result = await load(true);
     // the unsaved workspace follows the current build: it drops the pin and starts again. A saved one keeps its pin and offers the action.
     if (result.kind === 'refused' && onRefusedStart(result.reason, follows()) === 'retry-unpinned') {

@@ -160,7 +160,7 @@ The executor runs the steps of one `Plan` in order, as one job, with the label a
 - **Typed steps:** `persist`, `saveAs`, `create`, `openSlot`, `resetSlot`, `setDocument`, `edit`, `mount`, `boot`, `reboot`, `rebuild`, `adopt`, `stop`, `selectTarget`, `buildCard`, `exportCard`, `autosave`, `discardWorking`, `hostQuit`.
 - Each step is a verb of an owner: the host, the document, the emulator target or firmware.
 - The executor holds no rule: no `if` on workspace state.
-- Rules inside a boot belong to the emulator target (`session/target/emulator.ts`): retry without the image pin on the slot, the setup record, the cold notice, the modules' verdict, the `booted` event of a cold boot, and dropping a stale `resume`.
+- Rules inside a boot belong to the emulator target (`session/target/emulator.ts`): retry without the image pin on the slot (the load is told, `retriesUnpinned`, so that the refusal is an info line and no error), the setup record, the cold notice, the modules' verdict, the `booted` event of a cold boot, and dropping a stale `resume`.
 
 ## Cancellation
 

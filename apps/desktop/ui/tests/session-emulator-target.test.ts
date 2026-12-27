@@ -478,6 +478,7 @@ describe('a start that is stopped or refused', () => {
     following.load.mockResolvedValueOnce({ kind: 'refused', reason: STALE });
     await following.started();
     expect(following.load.mock.calls.map(([s]) => s.imageSha256)).toEqual(['b'.repeat(64), undefined]);
+    expect(following.load.mock.calls.map(([s]) => s.retriesUnpinned)).toEqual([true, false]);
     expect(emulatorOf(following.document.current()!).firmware.imageSha256).toBeNull();
 
     const saved = setup(stale);
@@ -485,6 +486,7 @@ describe('a start that is stopped or refused', () => {
     await saved.target.mountCard();
     await expect(saved.target.boot('Started at', signal(), saved.run)).rejects.toBeInstanceOf(StartRefused);
     expect(saved.load).toHaveBeenCalledOnce();
+    expect(saved.load.mock.calls[0]![0].retriesUnpinned).toBe(false);
   });
 });
 
