@@ -3,8 +3,7 @@
  *
  * A declaration says which machines, effects, parameters and custom pages your module has. It is constant data: no code runs.
  *
- * The packer checks the tables, and the device reads them when the module loads. Declare your machines with the tables or with the calls in `init`, not with both. The same rule
- * applies to effects.
+ * The packer checks the tables, and the device reads them when the module loads.
  *
  * There is one table for each kind of thing. A module has only the tables that it needs. Each table has a name and a count:
  *
