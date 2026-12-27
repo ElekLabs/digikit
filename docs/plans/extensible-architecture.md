@@ -734,6 +734,22 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **A new resource:** 1 declaration in its service, and 1 line per device file if the number differs. Today about 9 files.
 - **A new device:** a device file, a port file, and the facets the compiler asks for.
 
+**Where we are** (Em's aim, 2026-12-28: no hotspots, related things together, no foot guns). Counted over the 95 merges of 2026-12-24 to 28, files changed by hand without docs: median 4 areas, upper quarter 10. Our own large ones were wide: #1577 34 areas, #1557 18, #1560 13; a contract that moves every module once explains the first, not the others. The files that most merges touch, and what ends it:
+
+| File | Merges | Ended by |
+| --- | --- | --- |
+| `tools/nx/runtime-areas.json` | 16 of 95 | the folder decides which tests run |
+| `packages/patchkit-contract/src/sdkgen.rs` | 13 | each contract has its own file and its own writer |
+| `tools/device/dklog_kinds.py` | 13 | a log kind is declared once, readers are generated |
+| `loader/tests/assembly_tests.rs` | 13 | each seam's test beside the seam |
+| `packages/patchkit-module/src/dkm.rs` | 12 | resources, step 1 to 3, then a file per part of the header |
+| `sdk/decl/version.toml` | 12 | a floor stands beside the thing that needs it |
+| `packages/patchkit-gen/src/devgen.rs` | 9 | resources, step 1; a file per output |
+
+Each milestone review counts this table again. A new feature that has to add a line to one of these files says so in its PR.
+
+**Missing support fails early, in this order:** the build (a required address, limit or place that a device lacks), then the packer (a module whose targets name a device that lacks a service or resource it uses), then the refusal at load, by name. Never later, and never by doing nothing. `optional = true` is the only way to be absent on purpose, with the reason beside it; three hooks use it today.
+
 **How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. The MIDI service is the first test (a new service), and Phase 5 the hardest: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
 
 ## 7. Phases
