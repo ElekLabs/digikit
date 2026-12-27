@@ -3057,10 +3057,7 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
             // the calls a module makes (sdk/decl); the service has no query for a resident app
-            let mut want: Vec<u32> = builders_of("shortcuts")
-                .into_iter()
-                .map(name_hash)
-                .collect();
+            let mut want: Vec<u32> = calls_of("shortcuts").into_iter().map(name_hash).collect();
             want.sort_unstable();
             let mut listed = listed;
             listed.sort_unstable();
@@ -3080,6 +3077,15 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
         }
         let _ = clean_state();
     }
+}
+
+/// The calls of `service` that a module imports (`provided = true` in sdk/decl).
+fn calls_of(service: &str) -> Vec<&'static str> {
+    dkrt_sdk::api::PROVIDED
+        .iter()
+        .filter(|(s, _)| *s == service)
+        .map(|(_, n)| *n)
+        .collect()
 }
 
 /// The imports a service provides (`provided = true` in sdk/decl): a module links them to the exports of the file that owns them.
