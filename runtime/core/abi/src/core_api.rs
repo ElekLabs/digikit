@@ -83,8 +83,8 @@ pub trait CoreApi: crate::mem::FwMem {
 
     // ---- settings --------------------------------------------------------------------------------------------------------
     // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
-    /// The value that applies: the project's (a module or a reserved owner), else the device's. The reply holds the length, or why there is none. No service calls it yet: its first user is the
-    /// switch of the FX routes to project scope (docs/plans/extensible-architecture.md, PR 2b).
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The reply holds the length, or why there is none. The fx service reads an effect's
+    /// route with it.
     ///
     /// # Safety
     /// UI task only.
