@@ -11582,6 +11582,55 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x401312e6",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x401315c6",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x401331e0",
+            "len": 4
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The instruction after the call of the kit loader in `MmcFs::vfunc_28` (Load Kit from the +Drive; DT2 0x401331e0, DN2 0x401315c6, finding 243). `fxp_load` reads the loader's return address and compares it: the fx service gives such a kit the device-wide send amounts.",
+      "file": "devices/fw/page.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.page.site.kit_load.file_return",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 170
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 170
+        }
+      },
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x400dd5c2",
             "len": 8
           }
@@ -31456,7 +31505,7 @@
       "name": "midi"
     },
     {
-      "count": 39,
+      "count": 40,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",
