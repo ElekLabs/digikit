@@ -1,8 +1,8 @@
-import { readTopMenuItems, readViewStack, repoRoot, viewStackFacts } from '@digi/test-support';
+import { readViewStack, repoRoot, viewStackFacts } from '@digi/test-support';
 import { emulatorRead } from '@digi/test-support/device';
 import { plainItem, readChoiceWindow, type ChoiceWindow } from './choice-window.ts';
 import { REDRAW, type Rt } from './panel-waits.ts';
-import { moveCursor } from './menu-cursor.ts';
+import { openDigikitRow } from './flows/menu.ts';
 import { stackChanged } from './ui.ts';
 import { rows } from './dsp-state.ts';
 import { shot, withPausedFxProtocol } from './fx-session.ts';
@@ -30,7 +30,7 @@ export const isRouteTitle = (title: string, id: string): boolean =>
   title.endsWith(' ROUTE') && title.startsWith(id.split('/').at(-1)!.toUpperCase().slice(0, 4));
 
 /**
- * FX ROUTING of the SETTINGS list on the firmware's own views: the row (the last of the stock list), the choice popup of the effects, the choice popup of the routes, and the
+ * FX ROUTING on the firmware's own views: its row in the DIGIKIT menu, the choice popup of the effects, the choice popup of the routes, and the
  * state a pick changes (the effect's DSP row route word, the send cells in use). The popups are read from the firmware's window object (`readChoiceWindow`).
  */
 export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slots: number) {
@@ -85,15 +85,8 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
     open: async () => {
       await runtime.ui.tap('NO', { until: { ms: 400, why: REDRAW } });
       mainDepth = await depth();
-      await runtime.ui.tap('SETTINGS', {
-        until: {
-          state: depth,
-          done: (n: number) => n > mainDepth,
-          withinMs: 10_000,
-          what: 'SETTINGS on the view stack',
-        },
-      });
-      await moveCursor(runtime, (await readTopMenuItems(read, facts)) - 1); // the last row
+      // the fx service's row is the only module row of these runs
+      await openDigikitRow(runtime, 'FX ROUTING', { moduleRows: ['FX ROUTING'] });
       return tapForChoice('YES', (title) => title === 'FX ROUTING', 'FX ROUTING');
     },
     pickEffect: async (index: number, id: string) => {
@@ -112,7 +105,7 @@ export function routingUi(runtime: Rt, plan: RuntimePlan, artifacts: string, slo
       });
     },
     leave: async () => {
-      for (let i = 0; i < 3 && (await depth()) > mainDepth; i++)
+      for (let i = 0; i < 4 && (await depth()) > mainDepth; i++)
         await runtime.ui.tap('NO', { until: { stack: stackChanged, what: 'a view closes on NO' } });
       await runtime.ui.wait({
         state: depth,

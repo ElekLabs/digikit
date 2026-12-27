@@ -45,6 +45,7 @@ pub(crate) mod fixture_provider;
 pub(crate) mod live_cmds;
 #[cfg(feature = "package-image")]
 mod menu_link;
+pub(crate) mod menu_rows;
 pub(crate) mod module_cmds;
 mod module_scope;
 mod module_ui;

@@ -80,6 +80,7 @@ mod lent_table;
 mod live;
 mod load;
 mod load_scratch;
+mod menu_row_admit;
 mod op_clock;
 pub(crate) mod package;
 mod park;

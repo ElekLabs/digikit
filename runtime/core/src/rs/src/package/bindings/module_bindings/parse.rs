@@ -12,7 +12,7 @@ use crate::package::bindings::unplaced::Unplaced;
 use core::ptr::NonNull;
 use dkheader::name_hash;
 use dkrt_abi::binding::{ModuleId, SourceKind};
-use dkrt_abi::image::{BaseRelocations, Head};
+use dkrt_abi::image::Head;
 use dkrt_sdk::shortcuts::{
     ACTION_DEF_BYTES_V1, BINDING_DEF_BYTES, MODULE_ACTIONS, MODULE_BINDINGS,
 };
@@ -102,14 +102,7 @@ impl ModuleBindings {
         head: &Head,
         exports: &[u8],
     ) -> Result<ModuleBindings, Refusal> {
-        let image = NonNull::new_unchecked(file.add(head.image_off as usize) as *mut u8);
-        let memory = LoadedModule::staged(
-            image,
-            head.image_size,
-            head.image_size + head.bss,
-            Unplaced::new(BaseRelocations::of(file, head)),
-        );
-        ModuleBindings::read(module, memory, exports)
+        ModuleBindings::read(module, Unplaced::staged_file(file, head), exports)
     }
 
     fn read(

@@ -42,6 +42,9 @@ pub use canvas_page_slot::canvas_page_slot;
 pub use gen_sdk::declaration;
 pub use gen_sdk::input;
 pub use gen_sdk::keys;
+pub use gen_sdk::menu_row_consts;
+/// The DIGIKIT menu row a file declares (`<dk/platform/menu_row.h>`): the layout numbers, and the struct a service written in Rust exports.
+pub mod menu_row;
 pub use gen_sdk::knob_box;
 pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;

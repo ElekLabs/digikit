@@ -5,7 +5,7 @@
 //! - `directory`: [`Directory`], the views the loader published and the one place that runs an action as its module.
 //! - `load_order`: `LoadOrder`, the records of the live modules, the first loaded first: who keeps keys that clash.
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory.
-//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `unplaced`: a staged file's relocations, for the reader of `module-tables`.
+//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `unplaced`: [`Unplaced`], a staged file's reads through `module-tables` (also the menu row's).
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
 //! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
@@ -24,7 +24,8 @@ mod unplaced;
 pub(crate) use binding_list::BindingList;
 pub(crate) use directory::Directory;
 pub(crate) use module_bindings::ModuleBindings;
-pub(crate) use reason::Refusal;
+pub(crate) use reason::{Reason, Refusal, Table};
+pub(in crate::package) use unplaced::Unplaced;
 
 use crate::package::core_api::REAL_CORE;
 use crate::package::resident::state::on_other_task;
@@ -92,8 +93,12 @@ pub(crate) unsafe fn would_admit<C: CoreApi>(
     logged(core, rec, judged)
 }
 
-/// `result`, with its refusal logged for the module in record `rec`.
-fn logged<C: CoreApi>(core: &C, rec: usize, result: Result<(), Refusal>) -> Result<(), Refusal> {
+/// `result`, with its refusal logged for the module in record `rec` (also the menu row's: `menu_rows`).
+pub(in crate::package) fn logged<C: CoreApi>(
+    core: &C,
+    rec: usize,
+    result: Result<(), Refusal>,
+) -> Result<(), Refusal> {
     if let Err(refusal) = result {
         let [table, entry, reason, limit] = refusal.log_args();
         // SAFETY: a log record of plain words.

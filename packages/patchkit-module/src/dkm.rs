@@ -9,6 +9,7 @@ use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
 use crate::module_declaration::ModuleDeclaration;
+use crate::module_menu_row::{MenuRowDecl, RowFile};
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
@@ -954,6 +955,27 @@ fn pack_inner(
             "a service file declares no actions or key bindings: only a content module does"
         ));
     }
+    // the row in the DIGIKIT menu, of a content module or a service file
+    let menu_row = if data_only {
+        None
+    } else {
+        let is_code = |at: u32| {
+            obj.sections.iter().any(|s| {
+                s.kind == "text"
+                    && linked
+                        .places
+                        .get(&s.name)
+                        .is_some_and(|&p| (p..p + u64::from(s.size)).contains(&u64::from(at)))
+            })
+        };
+        let file = match o.service {
+            Some(_) => RowFile::Service,
+            None => RowFile::Module {
+                named: o.display_name.is_some(),
+            },
+        };
+        MenuRowDecl::extract(&image, &relocs, &sym, &is_code, file)?
+    };
     // the ABI fingerprint of a service built with `dkrt-svc-rt`: the value of the data symbol `dk_svc_abi` (a big-endian word in the image)
     let svc_abi = match sym("dk_svc_abi")? {
         None => 0,
@@ -1131,6 +1153,14 @@ fn pack_inner(
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),
     );
+    if let Some((a, b)) = menu_row.map(|row| row.export()) {
+        if exports.iter().any(|p| p.a == a) {
+            return Err(err!(
+                "the service lists dk_module_menu_row in its exports: remove it, the packer exports the row itself"
+            ));
+        }
+        exports.push(dkheader::Pair { a, b });
+    }
     exports.sort_by_key(|p| p.a);
     let callback_order = o.service.as_ref().and_then(|s| {
         s.callback_order.map(|b| dkheader::Pair {
@@ -1154,6 +1184,7 @@ fn pack_inner(
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
         module_bindings: !shortcuts.bindings().is_empty(),
+        menu_row: menu_row.is_some(),
     }
     .runtime();
     let table = table_with_needs(

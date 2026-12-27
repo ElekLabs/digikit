@@ -1,10 +1,11 @@
 import { stackChanged } from '../ui.ts';
 import { moveCursor } from '../menu-cursor.ts';
+import { digikitRowIndex } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /** The panel flows of the DIGIKIT menu. Each takes `rt` and uses only `rt.ui` and state reads (docs/plans/test-architecture.md, T2 step 3). */
 
-type Rt = Pick<TestRuntime, 'session' | 'dk' | 'ui' | 'clock'>;
+type Rt = Pick<TestRuntime, 'session' | 'ui' | 'clock'>;
 
 /**
  * `holdMs`: how long a key is held (default 20 ms). The cursor moves end on the row the menu reports (`moveCursor`), so an input path whose keys do not pass the daemon's
@@ -40,22 +41,17 @@ export async function openDigikitMenu(
 }
 
 /**
- * The rows of the DIGIKIT root, in order (`runtime/core/menu-list/src/root.rs`; safe mode puts a SAFE row above them, which no walk here meets). The root is a view of our
- * own, not a stock menu: no state that a test can read names its rows or its cursor.
- */
-const ROOT_ROWS = ['ABOUT', 'HEALTH', 'MEMORY', 'MODULES', 'SHORTCUTS'] as const;
-
-/**
- * SETTINGS > DIGIKIT with the cursor on `row`, from a state with the DIGIKIT menu closed (a new view has its cursor on the first row). Every walk to a row of the menu goes
- * through here. Each DOWN ends when the picture changes.
+ * SETTINGS > DIGIKIT with the cursor on the row labelled `row`, from a state with the DIGIKIT menu closed (a new view has its cursor on the first row). Every walk to a row of the
+ * menu goes through here. `moduleRows`: the labels of the module rows the test's loaded modules publish, in load order. Each DOWN ends when the picture changes.
  */
 export async function openDigikitRow(
   rt: Rt,
-  row: (typeof ROOT_ROWS)[number],
-  o: Parameters<typeof openDigikitMenu>[1] = {},
+  row: string,
+  o: Parameters<typeof openDigikitMenu>[1] & { moduleRows?: readonly string[] } = {},
 ): Promise<void> {
+  const at = digikitRowIndex(row, o.moduleRows);
   await openDigikitMenu(rt, o);
-  for (let i = 0; i < ROOT_ROWS.indexOf(row); i++) {
+  for (let i = 0; i < at; i++) {
     const before = await rt.session.frameHash();
     await rt.ui.tap('DOWN', {
       until: {

@@ -58,8 +58,10 @@ int32_t dk_ui_toast(dk_ui *ui, const char *text);
 int32_t dk_ui_tick(dk_ui *ui, dk_ui_tick_fn *fn, void *arg, uint32_t period_ms);
 
 /**
- * Adds a row at the end of the SETTINGS list. `open(arg)` runs in the UI task when the user presses
- * YES on it. The row goes away when your module is unloaded. Call it in `init`.
+ * Replaced: declare `dk_module_menu_row` of \<dk/platform/menu_row.h\>, which puts a row in the
+ * DIGIKIT menu. This function goes at the next MINOR version. It adds a row at the end of the
+ * SETTINGS list. `open(arg)` runs in the UI task when the user presses YES on it. The row goes away
+ * when your module is unloaded. Call it in `init`.
  *
  * @param ui the screen handle, from `dk_ui_open`
  * @param text the text of the row, cut to 23 characters

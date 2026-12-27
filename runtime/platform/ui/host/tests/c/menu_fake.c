@@ -458,6 +458,7 @@ void fk_reset(void)
     memset(g_set_hold, 0, sizeof g_set_hold);
     menu_held = 0;
     g_say_pending = 0;
+    DK_POPUPS = 0;
     bh_reset_menu();
     memset(polls, 0, sizeof polls);
     poll_slots = 4;
@@ -597,6 +598,20 @@ int fk_open_digikit(void)
 
 const dk_glyph dk_glyph_brand_logo = {.w = 32, .h = 32};
 const dk_glyph dk_glyph_brand_logo_medium = {.w = 27, .h = 27};
+
+/* the last dialog of the menu (say.c) */
+uint32_t fk_popups(void)
+{
+    return DK_POPUPS;
+}
+const char *fk_popup_title(void)
+{
+    return (const char *)DK_POPUP;
+}
+const char *fk_popup_text(void)
+{
+    return (const char *)DK_POPUP_TEXT;
+}
 
 int fk_restarts(void)
 {

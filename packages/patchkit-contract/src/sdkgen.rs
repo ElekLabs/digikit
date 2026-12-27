@@ -500,6 +500,17 @@ struct LimitsSection {
     module_shortcuts: ShortcutLimits,
     /// `[limits.module_declaration]`: the layout of the declaration tables, by name (`dkrt_sdk::declaration`).
     module_declaration: BTreeMap<String, u32>,
+    module_menu_row: MenuRowLimits,
+}
+
+/// `[limits.module_menu_row]`: the layout of a content module's or a service file's `dk_module_menu_row` (`dkrt_sdk::menu_row`, `<dk/shared/limits.h>`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MenuRowLimits {
+    menu_row_def_bytes: u32,
+    menu_row_def_open: u32,
+    menu_row_def_arg: u32,
+    menu_row_def_text: u32,
 }
 /// `[limits.module_shortcuts]`: the layout and limits of a content module's exported tables of actions and key bindings (`dkrt_sdk::shortcuts`, `<dk/shared/limits.h>`).
 #[derive(Deserialize)]
@@ -781,6 +792,17 @@ fn shortcut_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
         ("BINDING_SOURCE_CC", s.binding_source_cc),
         ("BINDING_SOURCE_NRPN", s.binding_source_nrpn),
         ("BINDING_SOURCE_NOTE", s.binding_source_note),
+    ]
+}
+
+/// The menu row's layout (`[limits.module_menu_row]`) in file order: (generated name, value).
+fn menu_row_limits(sdk: &Sdk) -> Vec<(&'static str, u32)> {
+    let m = &sdk.limits.module_menu_row;
+    vec![
+        ("MENU_ROW_DEF_BYTES", m.menu_row_def_bytes),
+        ("MENU_ROW_DEF_OPEN", m.menu_row_def_open),
+        ("MENU_ROW_DEF_ARG", m.menu_row_def_arg),
+        ("MENU_ROW_DEF_TEXT", m.menu_row_def_text),
     ]
 }
 
@@ -1296,6 +1318,8 @@ struct Runtime {
     processor_part: String,
     /// The runtime version that first knows the command part (`PART_COMMAND`) of a provider row.
     command_part: String,
+    /// The runtime version that first reads a `dk_module_menu_row`.
+    module_menu_row: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
@@ -1363,6 +1387,12 @@ pub fn resident_query_runtime() -> u32 {
 pub fn workbench_typed_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.workbench_typed)
         .expect("sdk/decl [runtime] workbench_typed")
+}
+
+/// Minimum runtime for a file that declares a DIGIKIT menu row.
+pub fn module_menu_row_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.module_menu_row)
+        .expect("sdk/decl [runtime] module_menu_row")
 }
 
 /// Minimum runtime for a module that declares Workbench queries.
@@ -1618,12 +1648,19 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
         ));
     }
+    let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
+    if menu_row < exports || menu_row > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] module_menu_row must be between module_exports and version"
+        ));
+    }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
     for (name, floor) in [
         ("processor_part", processor),
         ("command_part", command),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("module_menu_row", menu_row),
     ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(
@@ -2045,7 +2082,7 @@ fn limits_h(sdk: &Sdk) -> String {
             let _ = writeln!(s, "#define DK_{p}_{} {}", identity_const(&v.name), v.value);
         }
     }
-    for (n, v) in shortcut_limits(sdk) {
+    for (n, v) in shortcut_limits(sdk).into_iter().chain(menu_row_limits(sdk)) {
         let _ = writeln!(s, "#define DK_{n} {v}");
     }
     for (n, v) in &sdk.limits.module_declaration {

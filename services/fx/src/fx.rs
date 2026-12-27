@@ -37,7 +37,7 @@ pub struct Fx {
     route_view: RouteView,
     /// The project service and the layout of the kits: what the values of the effects are kept in (`Real` on the card; a host build starts with none).
     project: &'static dyn ProjectLink,
-    /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
+    /// core/ui's handle for the FX ROUTING popups (0: the image has no UI).
     ui: usize,
 }
 
