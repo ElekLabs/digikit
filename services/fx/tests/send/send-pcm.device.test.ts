@@ -7,7 +7,7 @@ import { FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { dspWords, runFrames } from '@digi/regression/runtime/dsp-state.ts';
 import { FX, SINE, triggerFrame } from '@digi/regression/runtime/fixtures.ts';
 import { selectSine } from '@digi/regression/runtime/fx-session.ts';
-import { selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
+import { amountShown, selectTrack } from '@digi/regression/runtime/fx-track-ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
 import { addedFactorOf, compare } from '@digi/regression/runtime/pcm-files.ts';
@@ -53,9 +53,26 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     await amountsRead(noTrack);
     const dry = await note('dry');
 
+    // the knob to an end of its range: each turn waits for the amount the page shows, and the knob stops at 0 and 127
+    const turnTo = async (track: number, end: 0 | 127) => {
+      let shown = await amountShown(session, profile, track);
+      for (let turns = 0; turns < 16 && shown !== end; turns++) {
+        const was = shown;
+        await runtime.ui.turn('ENC A', end === 0 ? -127 : 127, {
+          until: {
+            state: () => amountShown(session, profile, track),
+            done: (now) => now !== was,
+            what: 'the send amount on the knob changes',
+          },
+        });
+        shown = await amountShown(session, profile, track);
+      }
+      expect(shown, `the knob reaches ${end}`).toBe(end);
+    };
+
     // a knob turn to the full amount of track 1 is heard at half the input
     await pageTwo(runtime); // the send knob is on page 2 of the FX key
-    await setAmount(runtime, profile, 'ENC A', 0, 127);
+    await turnTo(0, 127);
     await amountsRead([127, ...noTrack.slice(1)]);
     const full = await note('full');
     const factor = addedFactorOf(dry, full);
@@ -68,6 +85,8 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(row[14], 'send effect remains active').toBe(0);
     expect(row[17], 'send effect has no fault').toBe(0);
     const calls = async () => (await dspWords(session, row[2]!, 1))[0]!;
+    // paused: the only frames between the two reads are the 100 run here
+    await rpc(session, 'run.mode', { mode: 'paused' });
     const before = await calls();
     await runFrames(session, 100);
     const ran = (await calls()) - before;
@@ -76,9 +95,9 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     expect(ran).toBeLessThanOrEqual(110);
 
     // the same amount on track 2 instead: track 1's note does not reach the send bus
-    await setAmount(runtime, profile, 'ENC A', 0, 0);
+    await turnTo(0, 0);
     await selectTrack(runtime, 2);
-    await setAmount(runtime, profile, 'ENC A', 1, 127);
+    await turnTo(1, 127);
     await selectTrack(runtime, 1);
     await amountsRead([0, 127, ...noTrack.slice(2)]);
     await compare(dry, await note('other'), 1, artifacts, 'send-other', true);
