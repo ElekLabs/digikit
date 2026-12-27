@@ -173,7 +173,8 @@ export function moduleIdOfDir(dir: string): string {
 
 /**
  * The directory of module `id`. A folder named as the id's name is tried first, so that a lookup reads no other module's manifest (a
- * cached rig target has only its own module's as an input); a module in a folder of another name is found in `moduleDirs`.
+ * cached rig target has only its own module's as an input); a module in a folder of another name is found in `moduleDirs`. A second
+ * module of one id in a folder of another name is found by `moduleDirs`, which the DSP fingerprint task runs over every manifest.
  */
 export function moduleDir(id: string): string {
   const key = rootsKey();

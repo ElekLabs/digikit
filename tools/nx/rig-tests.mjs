@@ -246,8 +246,8 @@ const rawRigProject = (root) => ['runtime/', 'services/', STEREO_PROOF_ROOT].som
 // What those tests assemble besides their own project and the adapters: the shared test sources and fixtures and, when a test takes
 // modules through the kit's specs (`machineSpec`, `machineSpecs`, `fxSpec`, `fxSpecs`), the DSP sources of the modules.
 const rawRigInputs = (workspaceRoot, root) => [
-  '{workspaceRoot}/tests/support/*.s',
-  '{workspaceRoot}/tests/fixtures/{dsp,sample-pool-*}/**/*',
+  // the loose DSP sources of tests/support and of the fixture folders, by their extension
+  '{workspaceRoot}/tests/{support,fixtures/*}/*.{s,inc}',
   ...(globSync(`${root}/tests/**/*.ts`, { cwd: workspaceRoot }).some((file) =>
     /\b(machine|fx)Specs?\(/.test(readFileSync(join(workspaceRoot, file), 'utf8')),
   )

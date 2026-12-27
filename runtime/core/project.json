@@ -29,10 +29,17 @@
       "executor": "nx:run-commands",
       "cache": true,
       "description": "Compiles the unit tests of the runtime without running them: no pack, no firmware, so CI runs it at level test.",
-      "inputs": ["rustTestSources", "^production", { "externalDependencies": ["smol-toml"] }],
+      "inputs": [
+        "rustTestSources",
+        "{workspaceRoot}/runtime/core/**/*",
+        "!{workspaceRoot}/runtime/core/**/*.md",
+        "^production",
+        "{workspaceRoot}/tools/nx/{cargo-depfiles,cargo}.mjs",
+        { "externalDependencies": ["smol-toml"] }
+      ],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked --no-run",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked --no-run && node tools/nx/cargo-depfiles.mjs compile",
         "cwd": "."
       }
     },
