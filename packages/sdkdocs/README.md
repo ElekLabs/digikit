@@ -46,6 +46,10 @@ sentence of its file comment without parentheticals, up to the first colon or se
 The run checks every generated relative link with `remark-validate-links` (images included) through `unified-engine` (which makes it check headings in other files) and exits
 non-zero on a broken one; it prints the page, cross-link and broken-link counts.
 
+The run writes into a temporary folder beside the output (`.sdk-docs.tmp-<pid>-<id>`), checks the links there and renames it into place
+(`src/replace-folder.ts`). A run that fails leaves the old docs as they were. Runs at once each move a complete folder in. A killed run can leave its
+temporary folder; the next successful run removes it.
+
 ## What it reads
 
 Everything about C comes from the tree-sitter tree and everything about doc comment tags from `comment-parser`: do not add text parsing of C.
@@ -102,7 +106,7 @@ One file per concept in `src/`: `c-parser.ts` (the parser), `declarator.ts` (nam
 comment belongs to which declaration), `doc-comment-parse.ts`, `extract-header.ts` (a header to a `HeaderDoc`), one symbol type per kind
 (`function-symbol.ts`, `struct-symbol.ts`, `enum-symbol.ts`, `typedef-symbol.ts`, with `member-symbol.ts` and `enumerator-symbol.ts`),
 `markdown-page.ts` (a page as mdast), `header-stories.ts` (the name rule), `folder-tree.ts` (folders and their order), `readable-name.ts`, `format-signature.ts` (one parameter per line, from the parts of the parse tree), `c-includes.ts`, `linker.ts` (names to links), `symbol-index.ts` (name to page and slug), `page-layout.ts`, `page-folder.ts`, `site-index.ts`,
-`render-site.ts`, `check-links.ts`, `llms-index.ts`, `check-docs.ts`. Tests: `mise run test:changed`, or `pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs`.
+`render-site.ts`, `replace-folder.ts`, `check-links.ts`, `llms-index.ts`, `check-docs.ts`. Tests: `mise run test:changed`, or `pnpm exec vitest run --config vitest.host.config.ts --project sdkdocs`.
 
 ## On the site
 
