@@ -955,7 +955,7 @@ export default function WorkbenchShell(
                 platform={platform}
                 device={device()}
                 session={current()}
-                hasCheckpoint={!!workspace?.saved()?.document.emulator?.card.checkpoint}
+                hasCheckpoint={!!workspace?.saved()?.document.emulator?.resume}
                 checkpointMs={workspace?.saved()?.document.emulator?.resume?.savedMs}
                 loaded={app.inventory.modules()}
                 router={router}
