@@ -68,6 +68,15 @@ A temporary probe copied the stack at `fxp_load`. The return address of the kit 
 
 On DN2 the loader also ran two more times between a Save Kit and the Load Kit list. Which step ran it is not known.
 
+## A project load against the fx pass **[D] [C]**
+
+DT2 1.17, DSP mode `link`, the flow of `project-values.device.test.ts` (LOAD PROJECT), with a temporary probe (not committed) in the project pass of fx. It recorded, for each pass that had something: the kit bits that the pass took, the events of the project service, `NINIT` and `NLOAD`.
+
+- The loads of one project run over many UI passes: the passes took 9, 10, 10, 10, 10, 10, 10, 9, 10, 10, 5, 5, 10, 10 and 1 kit bits (129 in all).
+- `installed` came in the pass after the last of these. **No kit bit waited at `installed`.**
+
+So the start value rule of [digikit-project](../design/digikit-project.md) section 9 ("the loader ran on kits of this project: their bits still wait") does not hold for LOAD PROJECT. At the passes before `installed` the part in the image is not yet the part of the loaded project. With the rule as written, a Clear kit and then a load of another project moves `NINIT` and leaves no bit, so fx would write nothing and the loaded project would keep amounts from the project before it. The rule is **[O]** again. Not measured on DN2.
+
 ## Not measured **[O]**
 
 - An undo of SETTINGS > PATTERN > CLEAR: none was found (the same menu command clears again).
