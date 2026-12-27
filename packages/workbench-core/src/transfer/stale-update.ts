@@ -5,9 +5,34 @@ import type { ModuleState } from '@digi/dk-session';
 import { conflictText } from '../modules/migration.ts';
 import type { TransferEvent, TransferRow } from '../modules/transfer-types.ts';
 import type { TransferBackendApp } from './transfer-backend.ts';
+import { eventText } from './transfer-core.ts';
+import type { Note } from '../library/module-compiler.ts';
 
 /** What the update asks of the transfer backend. */
 export type StaleBackend = Pick<TransferBackendApp['transferBackend'], 'list' | 'install' | 'addToBootSelection'>;
+
+/**
+ * Build the library modules `ids` for the device without installing them, so that the update finds them in the build cache. Answers the lines of the
+ * modules that did not build.
+ */
+export async function compileStaleModules(
+  load: TransferBackendApp['loadCompiled'],
+  device: string,
+  ids: string[],
+  signal: AbortSignal,
+): Promise<string[]> {
+  const failures: string[] = [];
+  await load(
+    device,
+    ids,
+    (e) => {
+      if (e.event === 'compile-failed') failures.push(eventText(e));
+    },
+    undefined,
+    signal,
+  );
+  return failures;
+}
 
 /** The files of the card as the Transfer list has them: the library's modules and the card-only files. */
 export async function cardRows(backend: StaleBackend): Promise<TransferRow[]> {
@@ -36,12 +61,13 @@ export async function updateStaleModules(
   backend: StaleBackend,
   ids: string[],
   emit: (e: TransferEvent) => void = () => {},
+  note?: Note,
 ): Promise<StaleUpdate> {
   const rows = await cardRows(backend);
   // the install puts the build (and moves the old file) to the target path
   const pathOf = (id: string) => rows.find((r) => r.id === id && r.on_card !== 'no')?.target_path;
   const left = new Map<string, string>();
-  const installed = await backend.install(ids, emit);
+  const installed = await backend.install(ids, emit, note);
   for (const c of installed.conflicts) left.set(c.id, conflictText([c]));
   for (const id of installed.failed) left.set(id, 'did not build');
   for (const r of installed.refused) left.set(r.module, `refused by the service check (${r.kind}: ${r.service})`);

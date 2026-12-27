@@ -34,7 +34,7 @@ function workspace(patch: Partial<NonNullable<WorkspaceDocument['emulator']>> = 
   };
 }
 
-function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } = {}) {
+function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean; compilerReady?: boolean } = {}) {
   /** The running boot: `ready` ends the wait for FW_READY. */
   const boot = { ready: () => {}, fault: false, retryFails: false };
   const order: string[] = [];
@@ -95,7 +95,12 @@ function setup(open: SavedWorkspace = workspace(), options: { slot?: boolean } =
     /** What the run state reports: the emulator is loaded while it runs. */
     emulatorLoaded: vi.fn(() => emulator.running),
   };
-  const cardModules = { rows: vi.fn().mockResolvedValue([]), update: vi.fn() };
+  const cardModules = {
+    rows: vi.fn().mockResolvedValue([]),
+    compilerReady: () => options.compilerReady ?? false,
+    compile: vi.fn().mockResolvedValue([]),
+    update: vi.fn(),
+  };
   const document = createWorkspaceDocument();
   document.open(open);
   const booted = vi.fn();
@@ -272,7 +277,42 @@ describe("the runtime's verdict on the modules of a boot, as an event the target
     { index: 0, name: 'a-pluck.dkm', state: 'REFUSED', result: STALE_CODES[0]!, detail: [0, 0] },
   ];
   const row = { id: 'a/pluck', card_path: 'modules/machine/a-pluck.dkm' } as never;
-  const used = () => setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }));
+  const used = (options: Parameters<typeof setup>[1] = {}) =>
+    setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }), options);
+
+  test('the stale modules are compiled once the card booted and the compiler is built, and the build ends with the card', async () => {
+    const made = used({ compilerReady: true });
+    made.runtime.modulesLoaded.mockResolvedValue(refused);
+    made.cardModules.rows.mockResolvedValue([row]);
+    let signal: AbortSignal | undefined;
+    made.cardModules.compile.mockImplementation((_device: string, _ids: string[], stop: AbortSignal) => {
+      signal = stop;
+      return new Promise<string[]>(() => {});
+    });
+    await made.started();
+    await vi.waitFor(() => expect(made.cardModules.compile).toHaveBeenCalledOnce());
+    expect(made.cardModules.compile.mock.calls[0]![1]).toEqual(['a/pluck']);
+    expect(made.cardModules.update, 'nothing is installed').not.toHaveBeenCalled();
+    await made.target.detach();
+    expect(signal!.aborted).toBe(true);
+  });
+
+  test('a build ahead that fails is one Log line; without a compiler nothing is built', async () => {
+    const without = used();
+    without.runtime.modulesLoaded.mockResolvedValue(refused);
+    without.cardModules.rows.mockResolvedValue([row]);
+    await without.started();
+    await vi.waitFor(() => expect(without.target.facts().staleModules.update).toEqual(['a/pluck']));
+    expect(without.cardModules.compile).not.toHaveBeenCalled();
+
+    const made = used({ compilerReady: true });
+    made.runtime.modulesLoaded.mockResolvedValue(refused);
+    made.cardModules.rows.mockResolvedValue([row]);
+    made.cardModules.compile.mockRejectedValue(new Error('no toolchain'));
+    await made.started();
+    await vi.waitFor(() => expect(made.log).toHaveBeenCalledOnce());
+    expect(made.log.mock.calls[0]![0]).toMatchObject({ level: 'warn', detail: 'no toolchain' });
+  });
 
   test('a used or prepared card (set up) reads the codes when the runtime says its modules are loaded: a service it refused shows as stale, the repair path of Update Card Modules', async () => {
     const made = used();

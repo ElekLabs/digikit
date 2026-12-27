@@ -49,7 +49,8 @@ import { createNotices } from './notices/notices';
 import { holdReload } from './startup/held-reload';
 import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
-import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
 import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
@@ -651,7 +652,17 @@ export default function WorkbenchShell(
       }),
       cardModules: {
         rows: () => cardRows(app.backend),
-        update: (_device, ids) => updateStaleModules(app.backend, ids),
+        compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+        compile: (device, ids, signal) => compileStaleModules(app.loadCompiled, device, ids, signal),
+        update: (_device, ids, line) =>
+          updateStaleModules(
+            app.backend,
+            ids,
+            (e) => {
+              if (hasLogLine(e)) line(eventText(e));
+            },
+            line,
+          ),
       },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>

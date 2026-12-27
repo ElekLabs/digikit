@@ -159,7 +159,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     abandon: (card, cause) => abandon(card, cause),
   });
   /** The card's modules the runtime refused as stale, and their update (`stale-modules.ts`): read for the open workspace's device, while the emulator is the app's target. */
-  const stale = createStaleModules({ ...options, device: () => document.current()?.device });
+  const stale = createStaleModules({ ...options, device: () => document.current()?.device, booting });
 
   /** The workspace follows its firmware file: the unsaved one. A saved workspace pins its build. */
   const follows = () => {
