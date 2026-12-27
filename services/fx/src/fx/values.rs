@@ -1,7 +1,7 @@
 //! The values of the effects (the knob values and the send amounts) against the kits and the project's part: the UI-loop pass, and what a save takes.
 use super::Fx;
 use crate::image;
-use crate::project_part::{Kept, KitWords, Notices, ProjectKits, TAG};
+use crate::project_part::{Notices, ProjectKits, TAG};
 use dkrt_abi::core_api::CoreApi;
 
 impl Fx {
@@ -53,24 +53,25 @@ impl Fx {
         }
     }
 
-    /// Both kinds of values into the part (`Kept::collect`).
+    /// Both kinds of values into the part, the placed effects of both before the ones that left (`Kept::collect`).
     unsafe fn collect_values<C: CoreApi>(
         &mut self,
         core: &C,
         kits: ProjectKits,
         notices: &mut Notices,
     ) {
-        let mut knobs = self.knobs.to_save(core, kits);
+        let link = self.project;
+        let Some((knobs, knob_words)) = self.knobs.to_save(core, kits) else {
+            return;
+        };
         let mut sends = self.sends.to_save(core, kits);
-        let mut kinds = [
-            knobs
-                .as_mut()
-                .map(|(kept, words)| (&mut **kept, &*words as &dyn KitWords)),
-            sends
-                .as_mut()
-                .map(|(kept, words)| (&mut **kept, &*words as &dyn KitWords)),
-        ];
-        let read = Kept::collect(core, self.project, &mut kinds, notices);
+        let mut read = Ok(());
+        for placed in [true, false] {
+            read = read.and(knobs.collect(core, link, &knob_words, placed, notices));
+            if let Some((sends, amounts)) = sends.as_mut() {
+                read = read.and(sends.collect(core, link, amounts, placed, notices));
+            }
+        }
         self.part.note_read(core, read, notices);
     }
 }

@@ -126,25 +126,25 @@ impl Kept {
         None
     }
 
-    /// Before a save, and when the service goes: the values of every row of every kind into the part, those of the placed effects of all kinds before those that left, so that a
-    /// parked entry never takes the room reserved for a placed one. What was not kept is told once. `Foreign`: the part cannot be read and stays as it is.
+    /// Before a save, and when the service goes: the values of the rows whose effect is placed, or of those whose effect left (`placed`), into the part. The caller runs the
+    /// placed rows of all kinds first, so that a parked entry never takes the room reserved for a placed one. What was not kept is told once. `Foreign`: the part cannot be read
+    /// and stays as it is.
     pub(crate) fn collect<C: CoreApi>(
+        &mut self,
         core: &C,
         link: &dyn ProjectLink,
-        kinds: &mut [Option<(&mut Kept, &dyn KitWords)>],
+        kits: &dyn KitWords,
+        placed: bool,
         out: &mut Notices,
     ) -> Result<(), Foreign> {
-        let mut win = ProjectWindow(link);
-        for placed in [true, false] {
-            for (kept, kits) in kinds.iter_mut().flatten() {
-                let unsaved = kept.values.collect_rows(&mut win, *kits, placed)?;
-                for (row, lost) in unsaved.into_iter().enumerate() {
-                    match lost {
-                        Some(lost) => kept.not_kept(core, lost, out),
-                        None if kept.values.is(row, placed) => kept.told &= !(1 << row),
-                        None => {}
-                    }
-                }
+        let unsaved = self
+            .values
+            .collect_rows(&mut ProjectWindow(link), kits, placed)?;
+        for (row, lost) in unsaved.iter().enumerate() {
+            match lost {
+                Some(lost) => self.not_kept(core, *lost, out),
+                None if self.values.is(row, placed) => self.told &= !(1 << row),
+                None => {}
             }
         }
         Ok(())

@@ -107,15 +107,8 @@ impl Sends {
             return;
         }
         let live = kit(core, inf);
-        let loaded = |object: u32| {
-            news.loaded.any()
-                && news
-                    .kits
-                    .number_of(object)
-                    .is_some_and(|k| news.loaded.has(k))
-        };
-        // nothing is owed to a kit that the image or the loader now gives its amounts
-        if news.installed || loaded(self.kit) {
+        // nothing is owed to a kit that the image or the loader now gives its amounts (a loader run in place is the live kit's reload, or a project decode)
+        if news.installed || news.loaded.any() {
             self.settle = 0;
         }
         let mut kits = KitAmounts::new(core, inf).of_project(news.kits);
@@ -125,7 +118,9 @@ impl Sends {
         let wrote_live = if news.installed {
             !news.built
         } else {
-            loaded(live)
+            news.kits
+                .number_of(live)
+                .is_some_and(|k| news.loaded.has(k))
         };
         if wrote_live && live != 0 {
             let amounts = KitAmounts::new(core, inf);
