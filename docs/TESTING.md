@@ -36,7 +36,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 | Change | While iterating |
 | --- | --- |
-| Any change | `mise run test:changed` (the `test` level plus the printed device command, when under 10 runs) |
+| Any change | `mise run test:changed` (the static checks and the quick tests of the changed folders, plus the printed device command, when under 10 runs) |
 | TS package, app or host helper | `pnpm nx:pilot run <project>:test-host` and `<project>:typecheck` |
 | Web tests | `pnpm nx:pilot run @digi/web:test-host` (Vitest, no wasm); `@digi/web:test-wasm` (real `public/*.wasm` and the patchkit command line: `tests/*.wasm.test.ts`; builds the wasm first) |
 | Desktop UI or app | `pnpm nx:pilot run @digi/desktop:test-host`, `@digi/desktop:typecheck` (source and test types). `@digi/desktop:test-host-integration` (level integration: the preview in headless Chromium; menus, shortcuts, screen focus, dock, close question). `wb:preview` and `ui_shots.mjs` for pages ([desktop UI preview](DEVELOPMENT.md#desktop-ui-preview)) |
@@ -69,7 +69,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 `mise run test:changed` (`tools/nx/changed-tests.mjs`) is the iteration command. Against the merge base with `DIGI_GATE_BASE` (default `origin/main`) it
 
-1. runs `node tools/nx/gate.mjs --level changed`: the `test` level (the affected lint, format, type, Python-check, host, host C and cached Rust unit tasks);
+1. runs `node tools/nx/gate.mjs --level changed`: the affected lint, format, type and Python-check tasks of the `test` level, and of its affected quick tests (host, host C, Python and cached Rust unit tests) those of the changed folders ([below](#which-quick-tests-run-here));
 2. plans the device runs the merge gate's ownership selection picks (`test-subset.mjs`: primary device, the basic device check, owned conformance), runs the rig preflight on them and prints the primary-device runs as ONE `pnpm nx:pilot run-many -t ... -p ...` command (`device proof now`), without running it. With 10 or more runs it prints no command, only that they run once at the end with `mise run test:all`, when the PR is up to date and CI is green, and that single tests can be named meanwhile. What only the merge gate adds (device-specific device runs of other devices, the basic device check) is one `at merge, the gate also runs:` line, information and not part of the iteration command.
 
 It also names the affected `integration` targets it did not run (`core/scenarios:rust-tests`, `test-assembly`, `test-wasm`, ...) with the one `run-many` command that runs exactly those, as information like the `at merge` line and not a failure (one plain `nx affected` query without the device selection's cut: it may name too many, never too few; a failed query says so); `workspace:test-levels` (in `lint`) fails a target that runs cargo test, nextest, Vitest or pytest and has no level in `tools/nx/test-levels.mjs`.
@@ -77,6 +77,19 @@ It also names the affected `integration` targets it did not run (`core/scenarios
 It also runs `pnpm exec commitlint --from BASE --to HEAD` over the branch's commits (skipped when none are ahead), the check of CI's commits job: agent commits skip the commit-msg hook, so a non-conventional type such as `style(...)` otherwise reaches the PR. A failure prints the rejected modules under test on one line and fails the command.
 
 Run the printed command at a milestone; 10 or more runs print none ([A big device run](#a-big-device-run)). The unit and static tasks print one line on a pass and only the failure blocks on a failure (`mise run test` keeps the full run summary). The preflight line (`rig preflight: N device runs, 0 problems`) must show 0 problems; a problem names the file, the device run and the fix. `mise run test:plan` narrates the same selection. The exit status is the unit tasks' status, or 1 when the preflight finds a problem.
+
+### Which quick tests run here
+
+A quick test task that `nx affected` selects runs in `test:changed` when a changed file lies in its own project, or matches one of the task's own declared inputs that names a concrete folder or file (`tools/nx/local-tests.mjs`). A pattern that starts at the repository root with a wildcard or a brace set (`{modules,runtime,services}/**/src/**`, `**/*.ts`), or takes a whole top-level area (`sdk/**/*`), does not count; `sdk/include/**/*` and `devices/*.toml` do. Inputs reached through `^` or `dependentTasksOutputFiles` do not count. Every affected quick test runs when a dependency changed, when a changed file is in no project and no test names it concretely, or when the query fails; the output says why.
+
+The rest is left to CI, which runs `mise run test` for every PR, so a break in a neighbour shows there and not here. The pass line counts them; `mise run test` runs everything CI runs here:
+
+```sh
+mise run test:changed   # test:changed: 3 test tasks passed, 52 left to CI (mise run test runs them here)
+mise run test
+```
+
+To have a folder's change run a test here, name the folder in that test's `inputs`.
 
 ### A big device run
 
@@ -803,7 +816,7 @@ paths and defines into `$TMPDIR/digikit-c-harness/<hash>` (the hash covers the f
 program is not built again) and `run({ args, input })` returns `{ status, stdout, lines }`. Have the program print one line per fact
 (`name key=value ...`; `keyValues` parses a line) and assert on the values; a program that only asserts in C needs no parsing and fails on
 its exit status. Examples: `runtime/platform/sample-pool/tests/pool-transport.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
-`sdk/tests/host-c.test.ts`. The sdk test and a module's `*.hostc.test.ts` (`test-host-c`) both sit at level `test`: the compiler builds the code under test, with no built artifact, no firmware and no pack (the CI runner and every lane have `cc`). Not all are small: `canvas-contract:test-host-c` is a cargo release build of three crates, and a core module's `test-host-c` depends on `fetch-objects` (`patchkit objects fetch`: the local object cache first, the objects branch by one `git fetch` only for an object the cache lacks). `mise run test` and `test:changed` run the affected `test-host-c` tasks (the module's C, its tests and the sdk, runtime core and port headers are its inputs), so a header change is not first seen by CI, and a run of them takes no heavy-run slot.
+`sdk/tests/host-c.test.ts`. The sdk test and a module's `*.hostc.test.ts` (`test-host-c`) both sit at level `test`: the compiler builds the code under test, with no built artifact, no firmware and no pack (the CI runner and every lane have `cc`). Not all are small: `canvas-contract:test-host-c` is a cargo release build of three crates, and a core module's `test-host-c` depends on `fetch-objects` (`patchkit objects fetch`: the local object cache first, the objects branch by one `git fetch` only for an object the cache lacks). `mise run test` runs the affected `test-host-c` tasks (the module's C, its tests and the sdk, runtime core and port headers are its inputs) and `test:changed` those of them that name a changed folder ([Which quick tests run here](#which-quick-tests-run-here)), and a run of them takes no heavy-run slot.
 
 ## Module-owned tests
 

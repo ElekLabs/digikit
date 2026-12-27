@@ -1,5 +1,6 @@
 // `mise run test:changed`: what an agent runs while iterating, with nothing to judge (docs/TESTING.md "test:changed").
-// 1. The affected unit, host, lint, type and format tasks (`gate.mjs --level changed`: the `test` level) against DIGI_GATE_BASE (default origin/main).
+// 1. The affected lint, type and format tasks, and the affected quick tests of the changed folders (`gate.mjs --level changed`;
+//    local-tests.mjs) against DIGI_GATE_BASE (default origin/main). The other affected quick tests are left to CI.
 // 2. The device runs the merge gate would pick for the same change (the primary device, as test-subset.mjs), planned and
 //    preflighted, not run: the primary-device runs print as one `pnpm nx:pilot run-many` command (10 or more: no command, they are the gate's); what only the merge gate adds (device-specific device runs of other devices, the basic device check) prints as one information line.
 import { execFile, spawnSync } from 'node:child_process';
@@ -12,6 +13,7 @@ import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflig
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
 import { stopOnGateError } from './gate-context.mjs';
 import { LEVELS } from './gate.mjs';
+import { BY_FOLDER } from './local-tests.mjs';
 import { readExplain } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { levelNameOf } from './test-levels.mjs';
@@ -149,7 +151,12 @@ export const planLines = (plan) => {
 export const gateReport = (stdout, stderr, status) => {
   const lines = `${stdout}\n${stderr}`.split('\n');
   const ok = lines.filter((l) => l.startsWith('✔')).length;
-  if (status === 0) return [`test:changed: unit and static tasks passed (${ok} tasks)`];
+  const note = lines.find((l) => l.startsWith(BY_FOLDER))?.slice(BY_FOLDER.length + 1);
+  const narrowed = /^(\d+) test tasks here, (\d+) left to CI$/.exec(note ?? '');
+  if (status === 0 && narrowed)
+    return [`test:changed: ${narrowed[1]} test tasks passed, ${narrowed[2]} left to CI (mise run test runs them here)`];
+  if (status === 0)
+    return [`test:changed: unit and static tasks passed (${ok} tasks)`, ...(note ? [`test:changed: ${note}`] : [])];
   const from = lines.findIndex((l) => l.startsWith('✖'));
   const to = lines.findIndex((l, i) => i > from && /^nx: .*failed/.test(l));
   const block = from < 0 ? lines.slice(-40) : lines.slice(from, to < 0 ? undefined : to + 1);

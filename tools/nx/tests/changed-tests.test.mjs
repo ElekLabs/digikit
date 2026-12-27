@@ -128,6 +128,18 @@ describe('test:changed gate report', () => {
     ]);
   });
 
+  it('counts the test tasks left to CI, and says why a run was wide', () => {
+    expect(gateReport('gate: by folder: 3 test tasks here, 52 left to CI\n✔ a:b\n', '', 0)).toEqual([
+      'test:changed: 3 test tasks passed, 52 left to CI (mise run test runs them here)',
+    ]);
+    expect(
+      gateReport('gate: by folder: 4 test tasks here, 0 left to CI; ran wide: x is in no project\n', '', 0),
+    ).toEqual([
+      'test:changed: unit and static tasks passed (0 tasks)',
+      'test:changed: 4 test tasks here, 0 left to CI; ran wide: x is in no project',
+    ]);
+  });
+
   it('keeps the failure block up to the Nx summary and drops the run summary', () => {
     const out = ['✔ a:b', '✖ c:d  at 3 s', '  | Error: boom', 'nx: 1 ok, 1 failed, 3 s', 'gate trace: wall'].join('\n');
     expect(gateReport(out, '', 1)).toEqual([
