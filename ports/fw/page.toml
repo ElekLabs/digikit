@@ -88,16 +88,17 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "Common exit of the kit's effect value array initialiser, `movem.l (SP),{D2 A2-A5}; lea (0x20,SP),SP` (8 bytes; a2 = the array); the fx service gives each effect row its defaults here."
 
-# The return address of the kit loader's call in `MmcFs::vfunc_28` (Load Kit from the +Drive; finding 243). No jump is written there: a hook compares its caller with it.
+# The end of "assign a kit to the live kit" (FUN_40031cd6 on DN2 1.12, FUN_40036bfc on DT2 1.17: `f(KitActive, kit)` copies the whole kit object over the active one), after its last call:
+# `lea (0x10,SP),SP; moveq 1,D0` (6 bytes) on the path that copied. Its callers are the three Kit Load jobs of the +Drive and the SysEx kit load; a read of a kit file (the Load Kit list) does not reach it.
 [[site]]
-name = "cf.page.site.kit_load.file_return"
+name = "cf.page.site.kit_assign.exit"
 cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "d5518ae5f8eb21e584e9ad75d2b2a646", offset = 0xaa, len = 4 }
-rule.dn2 = { kind = "cf_func", hash = "7282d3032d1f342e29b2f4eafdd4f83f", offset = 0xaa, len = 4 }
+rule.dt2 = { kind = "cf_func", hash = "179904b0b5b2774f33be9b34120793be", offset = 0xae, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset = 0xae, len = 6 }
 devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/services/fx"]
-doc = "The instruction after the call of the kit loader in `MmcFs::vfunc_28` (Load Kit from the +Drive; DT2 0x401331e0, DN2 0x401315c6, finding 243). `fxp_load` reads the loader's return address and compares it: the fx service gives such a kit the device-wide send amounts."
+doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 243). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts."
 
 # The loader of the kit's effect value array (FUN_400daf54(array, storage), called by the kit loader FUN_400db898 for Load Kit, a pattern's kit and a project load):
 # after its table loop, `move.l (0x98,A0),(0x8e,A1)` (6 bytes; A0 = the storage record, A1 = the array). The hook restores the effect values (persistence).
@@ -203,6 +204,18 @@ mark = "D"
 context = "task"
 users = ["core/services/fx"]
 doc = "Common exit of the effect value array initialiser `movem.l (SP),{D2 A2-A5}; lea (0x20,SP),SP` (8 bytes; a2 = the array or 0); the hook gives each effect row its defaults."
+
+[[hook]]
+name = "cf.page.hook.kit_assign"
+site = "cf.page.site.kit_assign.exit"
+cpu = "cf"
+mode = "replace"
+regs = { in = [], clobbers = ["ccr"] }   # the displaced lea/moveq are repeated
+devices = ["dt2", "dn2"]
+mark = "D"
+context = "task"
+users = ["core/services/fx"]
+doc = "The copied path's exit of the assignment of a kit to the live kit `lea (0x10,SP),SP; moveq 1,D0` (6 bytes); the hook counts the assignments."
 
 [[hook]]
 name = "cf.page.hook.sound_load_exit"

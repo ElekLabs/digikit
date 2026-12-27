@@ -19,8 +19,8 @@ pub(crate) fn words_of(amt: &[u8; AMOUNTS]) -> [u32; 4] {
     out
 }
 
-/// The kit loads from a kit file that the loader hook counted.
-pub(super) fn counts_of_files() -> u32 {
+/// The assignments of a kit to the live kit that the hook counted.
+pub(super) fn counts_of_assigns() -> u32 {
     DKRT_FXP_NFILE.load(Ordering::Relaxed)
 }
 
@@ -48,7 +48,11 @@ impl Sends {
             if kit != self.kit {
                 self.read(&amounts, kit);
             }
-            if over {
+            let assigns = counts_of_assigns();
+            if assigns != self.nassign {
+                self.nassign = assigns;
+                self.assigned(&amounts, kit);
+            } else if over {
                 self.loads_over(&amounts, kit);
             } else if self.settle == 0 {
                 self.turns(&amounts, kit);
@@ -97,16 +101,20 @@ impl Sends {
         }
     }
 
-    /// The sound loads are over: the live kit gets back the amounts it had (a preset load, a track's sound reload), or the device's when a kit came from a kit file.
-    fn loads_over<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
-        let files = counts_of_files();
-        let from_file = files != self.nfile;
-        self.nfile = files;
+    /// A kit from the +Drive or SysEx became the live kit: it has no amounts of its own, so it gets the device's.
+    fn assigned<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
         for c in 0..SEND_MAX {
             if self.held(c) {
-                if from_file {
-                    self.live[c] = self.start[c];
-                }
+                self.live[c] = self.start[c];
+            }
+        }
+        self.loads_over(amounts, kit);
+    }
+
+    /// The sound loads are over: the live kit gets back the amounts it had (a preset load, a track's sound reload).
+    fn loads_over<C: CoreApi>(&mut self, amounts: &KitAmounts<C>, kit: u32) {
+        for c in 0..SEND_MAX {
+            if self.held(c) {
                 amounts.write(kit, c, &self.live[c]);
                 self.zero_wait[c] = [0; AMOUNTS];
             }

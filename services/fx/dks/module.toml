@@ -91,6 +91,10 @@ name = "cf.page.hook.sound_load_exit"
 entry = "fxp_sound"
 
 [[hook]]
+name = "cf.page.hook.kit_assign"
+entry = "fxp_assign"
+
+[[hook]]
 name = "cf.page.hook.master_page_draw.default"
 entry = "fxp_master"
 
@@ -147,7 +151,7 @@ fx_x_graph = "hook.cf.page.hook.filter_graph_test.exit"
 fx_x_graph_skip = "hook.cf.page.hook.filter_graph_test.exit.1"
 fx_x_load = "hook.cf.page.hook.fx_array.load.exit"
 fx_x_init = "hook.cf.page.hook.fx_array.init_exit.exit"
-fx_kit_file_ret = "cf.page.site.kit_load.file_return"
+fx_x_assign = "hook.cf.page.hook.kit_assign.exit"
 project_kit_base = "cf.project.value.kit_base"
 project_kit_stride = "cf.project.value.kit_stride"
 project_project_ptr = "cf.project.value.project_ptr"

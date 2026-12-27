@@ -37,9 +37,9 @@ use dkrt_abi::dsp::MAX_FX;
 /// The owner of the send cells. `bind` makes it, over all-zero bytes (no cell in use, the table of the send rows closed): `Fx` makes it in place. The verbs are `lease` (give an
 /// effect row its cell), `arrive` (the effect's amounts into all kits), `tick` and `project` (the passes), `save` and `release`.
 pub struct Sends {
-    /// Loader counts last seen (sound loads, kit loads from a kit file), passes left until the sound loads count as over, and the times the live kit's amounts were put back.
+    /// Hook counts last seen (sound loads, kits assigned to the live kit), passes left until the sound loads count as over, and the times the live kit's amounts were put back.
     nsound: u32,
-    nfile: u32,
+    nassign: u32,
     settle: u32,
     restores: u32,
     sent: u32,

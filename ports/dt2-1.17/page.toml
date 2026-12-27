@@ -192,12 +192,12 @@ mark = "D"
 rule = "fw/page:cf_vtable_word"
 
 [[anchor]]
-name = "cf.page.site.kit_load.file_return"
+name = "cf.page.site.kit_assign.exit"
 cpu = "cf"
 kind = "code"
-addr = 0x401331e0
-len = 4
-sha256 = "a48998cd9825641e921b00243186d78a9246c1fda55703863b3ee0ca512625c5"
+addr = 0x40036caa
+len = 6
+sha256 = "fedd2804f6fecf4edd28699f0ac332a38d4584c950f2f6aaaf0c650b95de8585"
 mark = "D"
 rule = "fw/page:cf_func"
 
@@ -275,6 +275,15 @@ mode = "replace"
 len = 4
 kind = "patch"
 check = "2f4e02c0e80e255e"
+
+[[hook]]
+name = "cf.page.hook.kit_assign"
+site = "cf.page.site.kit_assign.exit"
+mode = "replace"
+clobbers = ["ccr"]
+len = 6
+kind = "raw"
+check = "fedd2804f6fecf4e"
 
 [[hook]]
 name = "cf.page.hook.master_page_draw.default"

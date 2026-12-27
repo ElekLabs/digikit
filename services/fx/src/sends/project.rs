@@ -1,7 +1,7 @@
 //! The amounts and the project's part: an effect arrives in a cell, and the pass of the project (`PartPass`) says an image was installed, a save waits, or the stock loader ran on a
 //! kit.
 use super::kit_amounts::{clamped, pack, KitAmounts};
-use super::live::{counts_of_files, words_of};
+use super::live::{counts_of_assigns, words_of};
 use super::Sends;
 use crate::effects::Effect;
 use crate::image::send_layout::*;
@@ -52,7 +52,7 @@ impl Sends {
         if self.used() == 1 {
             // no cell watched the loaders until now: what they counted is not news
             self.nsound = core.rd(iw(inf, w::NSOUND));
-            self.nfile = counts_of_files();
+            self.nassign = counts_of_assigns();
             self.settle = 0;
         }
         self.start[c] = Sends::device_amounts(core, effect);

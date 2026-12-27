@@ -66,7 +66,24 @@ A temporary probe copied the stack at `fxp_load`. The return address of the kit 
 | Track sound reload | `0x400485c4` (in `0x400484dc`) | `0x400447a8` (in `0x400446c2`) |
 | Load Kit from the +Drive | `0x401331e0` (in `MmcFs::vfunc_28`) | `0x401315c6` (in `MmcFs::vfunc_28`) |
 
-On DN2 the loader also ran two more times between a Save Kit and the Load Kit list. Which step ran it is not known.
+On DN2 the loader also ran between a Save Kit and the Load Kit list; the next section names the step.
+
+## The Load Kit list reads kit files **[D] [C]**
+
+DN2 1.12 and DT2 1.17, DSP mode `link`, two kit files saved, then the Load Kit list opened, scrolled and left, and a kit loaded. PC probes on `MmcFs::vfunc_28` and the kit loader, with the return address of each call; the live kit's amounts of tracks 1 to 3 and `DKRT_FXP_NFILE` read after each step.
+
+| Step | DN2: reads (caller of `vfunc_28`), amounts, count | DT2: reads, amounts, count |
+| --- | --- | --- |
+| marked, first Save Kit | 0; marks; 0 | 0; marks; 0 |
+| second Save Kit (a file is in the list) | 6 (`0x400f80be`); **0**; 6 | 0; marks; 0 |
+| list open | 2 (`0x400f80be`); **0**; 8 | 0; marks; 0 |
+| scroll down, up | 6, 4; **0**; 18 | 0; marks; 0 |
+| left without loading | 0; **0**; 18 | 0; marks; 0 |
+| load a kit | 1 (`0x40089d1a`); 0; 25 | 1 (`0x4008fd98`); 0; 1 |
+
+So on DN2 the return address of the loader inside `vfunc_28` is no sign of a load: `vfunc_28` is slot 4 of `KitLibrary`, which the list (`FUN_400f8082`, the kit's name), rename, tags and SysEx also call. Opening the list reset the live kit's amounts to the device amount with nothing loaded. DT2 shows names without reading the files.
+
+**The assignment.** `FUN_40031cd6` on DN2 and `FUN_40036bfc` on DT2, `f(KitActive, kit)`, copy the whole kit object over the live kit. Static callers, four on each device: the two Kit Load jobs with one kit (DN2 `0x40089bd6`, `0x400846f2`), the job that copies it to all patterns (`0x4008474c`, the assignment for the active one, a plain copy for the others) and the SysEx kit load (`0x400d72c0`, which reads the file with `vfunc_28` first). The fx hook is at its copied-path exit (`lea (0x10,SP),SP; moveq 1,D0`, DN2 `0x40031d84`, DT2 `0x40036caa`). A kit reload runs the loader in place and does not reach it.
 
 ## A project load against the fx pass **[D] [C]**
 
@@ -83,4 +100,4 @@ After a confirmed CLEAR the screen is the main screen, and SETTINGS opens the CL
 
 - An undo of SETTINGS > PATTERN > CLEAR: none was found (the same menu command clears again).
 - A command that copies one kit onto another without its pattern: none was found. The kit manager works on +Drive files.
-- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, a hardware power cut.
+- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, a hardware power cut. The job that copies a kit to all patterns was read, not run.

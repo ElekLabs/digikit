@@ -9,6 +9,7 @@ import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
+import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
@@ -18,7 +19,7 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
   test('each pattern keeps its own amounts and a loaded kit file gets the start amounts', async () => {
-    // Load Kit is the one load that a hook tells from a preset load (the caller of the stock loader): only the firmware shows it
+    // A kit assigned to the live kit is what a hook tells from the stock loads: only the firmware shows where that happens
     console.info('track FX leg:', 'kit loading and another pattern');
     {
       const { runtime } = await boot('kit', [FX], 'send');
@@ -38,6 +39,17 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       await pageTwo(runtime);
       await setAmount(runtime, profile, 'ENC A', 1, 100);
       await runtime.ui.wait({ ms: 2600, why: SETTLE });
+      // the list reads kit files with the stock loader (DN2; DT2 shows names only) and assigns none: the live kit keeps its amounts
+      await kitMenu(runtime, 0);
+      await runtime.ui.tap('YES', { until: { stack: (now, before) => now[0]?.view !== before[0]?.view, what: 'the Load Kit list' } });
+      await kitSlotOne(runtime);
+      await closeToMain(runtime);
+      expect(await word(session, sym('fxp_nfile')), 'the list assigns no kit').toBe(0);
+      expect((await amounts(runtime)).slice(0, 2), 'the list leaves the amounts').toEqual([40, 100]);
+      await selectTrack(runtime, 1);
+      expect(await amountShown(session, profile, 0)).toBe(40);
+      await selectTrack(runtime, 2);
+      await pageTwo(runtime);
       const nload = await word(session, sym('fxp_nload'));
       await kitMenu(runtime, 0);
       await runtime.ui.tap('YES', { until: { ms: 700, why: REDRAW } });
@@ -56,7 +68,7 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       }
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       expect(await word(session, sym('fxp_nload'))).not.toBe(nload);
-      expect(await word(session, sym('fxp_nfile')), 'the loader ran for a kit file').not.toBe(0);
+      expect(await word(session, sym('fxp_nfile')), 'a kit from the +Drive was assigned').not.toBe(0);
       expect(await word(session, sym('DKRT_FX_COUNTS') + FX_COUNTS.restores)).toBeGreaterThan(0);
       // the kit file holds no amount and this card holds no device amount: every track gets 0
       expect(await amountShown(session, profile, 0)).toBe(0);

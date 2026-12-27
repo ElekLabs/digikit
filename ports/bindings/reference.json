@@ -10902,6 +10902,48 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40031d84"
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40031d84"
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40036caa"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "dt2",
+        "dn2"
+      ],
+      "doc": "The copied path's exit of the assignment of a kit to the live kit `lea (0x10,SP),SP; moveq 1,D0` (6 bytes); the hook counts the assignments.",
+      "file": "devices/fw/page.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.page.hook.kit_assign",
+      "regs": {
+        "clobbers": [
+          "ccr"
+        ],
+        "in": []
+      },
+      "site": "cf.page.site.kit_assign.exit",
+      "subsystem": "page",
+      "users": [
+        "core/services/fx"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x4007093e"
           }
         ],
@@ -11582,20 +11624,20 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x401312e6",
-            "len": 4
+            "addr": "0x40031d84",
+            "len": 6
           }
         ],
         "dn2-1.12": [
           {
-            "addr": "0x401315c6",
-            "len": 4
+            "addr": "0x40031d84",
+            "len": 6
           }
         ],
         "dt2-1.17": [
           {
-            "addr": "0x401331e0",
-            "len": 4
+            "addr": "0x40036caa",
+            "len": 6
           }
         ]
       },
@@ -11604,21 +11646,21 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The instruction after the call of the kit loader in `MmcFs::vfunc_28` (Load Kit from the +Drive; DT2 0x401331e0, DN2 0x401315c6, finding 243). `fxp_load` reads the loader's return address and compares it: the fx service gives such a kit the device-wide send amounts.",
+      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 243). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts.",
       "file": "devices/fw/page.toml",
       "kind": "site",
       "mark": "D",
-      "name": "cf.page.site.kit_load.file_return",
+      "name": "cf.page.site.kit_assign.exit",
       "rule": {
         "dn2": {
           "kind": "cf_func",
-          "len": 4,
-          "offset": 170
+          "len": 6,
+          "offset": 174
         },
         "dt2": {
           "kind": "cf_func",
-          "len": 4,
-          "offset": 170
+          "len": 6,
+          "offset": 174
         }
       },
       "subsystem": "page",
@@ -31505,7 +31547,7 @@
       "name": "midi"
     },
     {
-      "count": 40,
+      "count": 41,
       "cpu": "cf",
       "file": "devices/fw/page.toml",
       "meaning": "parameter and FX pages",

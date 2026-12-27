@@ -29,7 +29,7 @@ pub static mut DKRT_FXP_LAST_LOAD: u32 = 0;
 pub static mut DKRT_FXP_NLOAD: u32 = 0;
 #[no_mangle]
 pub static mut DKRT_FXP_NINIT: u32 = 0;
-/// Kit loads from a kit file (Load Kit): the loader hook counts those that `MmcFs::vfunc_28` made.
+/// Assignments of a kit to the live kit (Load Kit from the +Drive, the SysEx kit load): the assignment hook counts them.
 #[no_mangle]
 pub static DKRT_FXP_NFILE: AtomicU32 = AtomicU32::new(0);
 /// The kits the stock loader ran on since the fx pass last looked: bit `k` of the 17 bytes is kit `k` (0 to 128). The loader hook sets a bit, the pass of the project takes the set (`project_part/kits_loaded.rs`).

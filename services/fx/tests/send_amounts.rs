@@ -57,14 +57,20 @@ fn stock_built() {
     }
 }
 
-fn sound_load(core: &FakeCore, from_kit_file: bool) {
+/// The stock sound loader ran (a preset load, a track's reload, or a kit file read for the Load Kit list): 16 counts.
+fn sound_load(core: &FakeCore) {
     // SAFETY: as above
     unsafe {
         // the sound loader's count, which fx reads through the bound table
         let at = DevAddr::of_static(addr_of!(image::DKRT_FXP_NSOUND)).get();
         core.wr(at, core.rd(at) + 16);
-        image::DKRT_FXP_NFILE.fetch_add(u32::from(from_kit_file), Ordering::Relaxed);
     }
+}
+
+/// A kit from the +Drive or SysEx replaces the live kit: the stock copy, then the hook's count.
+fn kit_assigned(core: &FakeCore) {
+    zero_kit(core, LIVE);
+    image::DKRT_FXP_NFILE.fetch_add(1, Ordering::Relaxed);
 }
 
 fn passes(r: &Run, n: usize) {
@@ -194,7 +200,7 @@ fn a_reloaded_kit_gets_its_saved_amounts() {
     turn(&r.l.core, LIVE, 2, 60);
     passes(&r, 2);
     zero_kit(&r.l.core, LIVE);
-    sound_load(&r.l.core, false);
+    sound_load(&r.l.core);
     loader_ran_on(LIVE as usize);
     passes(&r, 8);
     assert_eq!(amount(&r.l.core, LIVE, 2), 50);
@@ -217,7 +223,7 @@ fn a_clear_and_then_a_load_give_the_loaded_projects_amounts() {
     stock_built();
     passes(&r, 2);
     zero_all(&r.l.core);
-    sound_load(&r.l.core, false);
+    sound_load(&r.l.core);
     for kits in [0..50, 50..129] {
         kits.for_each(loader_ran_on);
         pass(&r.l);
@@ -321,6 +327,25 @@ fn an_unload_and_a_reload_keep_the_amounts_of_all_kits() {
     new.l.unload(0);
 }
 
+/// The Load Kit list reads kit files with the stock loader, one after the other, and assigns nothing: the live kit keeps its amounts. The assignment can come after the loads are
+/// over (the stock job runs later): the live kit then gets the device's amounts.
+#[test]
+fn kit_files_read_for_the_list_keep_the_amounts_and_a_later_assignment_gives_the_start_value() {
+    let _g = locked();
+    let r = placed(fixture_with_project(), FakeProject::new(), true);
+    turn(&r.l.core, LIVE, 3, 40);
+    pass(&r.l);
+    for _ in 0..3 {
+        sound_load(&r.l.core);
+        passes(&r, 8);
+        assert_eq!(amount(&r.l.core, LIVE, 3), 40, "list row read");
+    }
+    kit_assigned(&r.l.core);
+    pass(&r.l);
+    assert!((0..16).all(|t| amount(&r.l.core, LIVE, t) == i32::from(DEVICE)));
+    r.l.unload(0);
+}
+
 /// The live kit: a preset load keeps the track's amount, Load Kit gives the device's, and the zero of a clear is neither overwritten nor taken back by a later load.
 #[test]
 fn a_sound_load_keeps_the_amount_a_kit_load_gives_the_start_value_and_a_clear_stays() {
@@ -329,18 +354,18 @@ fn a_sound_load_keeps_the_amount_a_kit_load_gives_the_start_value_and_a_clear_st
     turn(&r.l.core, LIVE, 3, 40);
     pass(&r.l);
     turn(&r.l.core, LIVE, 3, 0);
-    sound_load(&r.l.core, false);
+    sound_load(&r.l.core);
     passes(&r, 8);
     assert_eq!(amount(&r.l.core, LIVE, 3), 40, "load preset");
-    zero_kit(&r.l.core, LIVE);
-    sound_load(&r.l.core, true);
+    sound_load(&r.l.core);
+    kit_assigned(&r.l.core);
     passes(&r, 8);
     assert!((0..16).all(|t| amount(&r.l.core, LIVE, t) == i32::from(DEVICE)));
     turn(&r.l.core, LIVE, 3, 0);
     passes(&r, 8);
     assert_eq!(amount(&r.l.core, LIVE, 3), 0, "a clear stays");
     turn(&r.l.core, LIVE, 4, 0);
-    sound_load(&r.l.core, false);
+    sound_load(&r.l.core);
     passes(&r, 8);
     assert_eq!(amount(&r.l.core, LIVE, 3), 0, "and is not taken back");
     assert_eq!(amount(&r.l.core, LIVE, 4), i32::from(DEVICE));

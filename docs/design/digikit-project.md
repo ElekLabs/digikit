@@ -273,9 +273,9 @@ The amounts in RAM belong to the send cell that holds them, not to the effect ro
 | a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
 | a | Project load | the same, at `installed` | the loader bits, then `installed` |
 | b | Load preset, track sound reload | that track keeps the amount that it had | the sound loader's count `DKRT_FXP_NSOUND` moves |
-| c | Load Kit from the +Drive | no own amounts: the start value | the same, and `DKRT_FXP_NFILE` moves |
+| c | Load Kit from the +Drive, SysEx kit load | no own amounts: the start value | `DKRT_FXP_NFILE` moves |
 
-The hook `fxp_load` counts `DKRT_FXP_NFILE` when the return address of the kit loader (52 bytes above the stack pointer at the hook) is in `MmcFs::vfunc_28`. This is no new hook. The address is port data (`cf.page.site.kit_load.file_return`). After the sound loader's count has been still for four UI passes, fx writes the live kit: the amounts it had, or the start value when `DKRT_FXP_NFILE` moved. **[O]** Kit manager LOAD TO PATTERN, import and SysEx receive were not run: their callers and destinations are not known.
+The hook `fxp_assign` counts `DKRT_FXP_NFILE` at the end of the stock assignment of a kit object to the live kit (`cf.page.site.kit_assign.exit`, finding 243 "The Load Kit list reads kit files"). Its callers are the Kit Load jobs and the SysEx kit load. So the count names a kit that really became the live kit: the loader's runs do not (on DN2 the Load Kit list reads kit files with it). When the count moves, fx gives the live kit the start value at once, however late the job runs. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. **[O]** The Kit Load job that copies one kit to all patterns writes the other patterns' kits without the assignment: they keep zero amounts. Kit manager LOAD TO PATTERN, import and SysEx receive were not run.
 
 #### Start value
 

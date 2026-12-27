@@ -61,7 +61,7 @@ and the describe words of the effect rows (`Describe`).
 
 ## Firmware
 
-The seven hooks of the effect pages, two of them the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the three effect views and their page lists (`dks/src/views.rs`; finding 241), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
+The eight hooks of the effect pages, three of them the kit hooks (assembler in `dks/src/hooks.rs`; the sites come from the port files), the three effect views and their page lists (`dks/src/views.rs`; finding 241), the kit object's layout and the page numbers of the device facts (`image/gen_device_facts.rs`).
 
 ## Needs
 
@@ -73,7 +73,7 @@ builder's collection and gate, and what the guard has logged. Only what somethin
 
 | Static | File | Writer | Reader |
 | --- | --- | --- | --- |
-| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the seven hooks (`dks/src/hooks.rs`) |
+| `DKRT_FXP_TAB`, `DKRT_FXP_ROWS`, `DKRT_FXP_EMPTY` | `src/image/hook_statics.rs` | `Pages`, and `PageTable` for the table (`bind`, `unbind`) | the assembler of the eight hooks (`dks/src/hooks.rs`) |
 | `DKRT_FXP_IDS`, `DKRT_FXP_DEFS` | `src/image/hook_statics.rs` | `Knobs` | the kit hooks |
 | `DKRT_FXP_KITS` | `src/image/hook_statics.rs` | the loader hook (bit `k`: the stock loader ran in place on kit `k`) | `PartPass` (`kits_loaded::take`, which also clears it) |
 | `DKRT_FXP_NFILE` | `src/image/hook_statics.rs` | the loader hook (loads from a kit file) | `Sends` |
