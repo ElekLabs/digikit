@@ -10,7 +10,8 @@ use dkrt_abi::declared::{
     unit_kind, DeclaredCounts, DeclaredMachine, DeclaredPage, DeclaredParameter,
 };
 use dkrt_sdk::declaration as layout;
-use dkrt_sdk::{E_FORMAT, OK};
+use dkrt_sdk::E_FORMAT;
+use dkrt_svc_rows::builder::given;
 
 /// No place in the collection.
 const NONE: u8 = u8::MAX;
@@ -38,9 +39,7 @@ impl Build {
         ) = unsafe { core::mem::zeroed() };
         // Machine `index` of the table: its row of the keys table is at the same place (`patchkit pack` holds the table to `[[machine]]` of module.toml).
         for index in 0..u32::from(counts.machines) {
-            if core.declared_machine(owner, index, &mut machine) != OK {
-                return Err(E_FORMAT);
-            }
+            given(core.declared_machine(owner, index, &mut machine))?;
             let Some(m) = self.push_machine(index) else {
                 break;
             };
@@ -51,10 +50,8 @@ impl Build {
             // where each entry of the parameter table went in the collection
             let mut at = [NONE; MAX_PA];
             for i in 0..u32::from(counts.parameters) {
-                if core.declared_parameter(owner, i, &mut parameter) != OK {
-                    return Err(E_FORMAT);
-                }
-                if parameter.unit_kind != unit_kind::MACHINE || parameter.unit != index {
+                given(core.declared_parameter(owner, i, &mut parameter))?;
+                if !parameter.is_of(unit_kind::MACHINE, index) {
                     continue;
                 }
                 if knobs.is_none() {
@@ -79,9 +76,7 @@ impl Build {
             }
             // the pages of this machine: the canvas pages, and the texts of the knob page (no `draw`). An encoder's parameter is found through `at`
             for i in 0..u32::from(counts.pages) {
-                if core.declared_page(owner, i, &mut def) != OK {
-                    return Err(E_FORMAT);
-                }
+                given(core.declared_page(owner, i, &mut def))?;
                 if def.machine != index {
                     continue;
                 }

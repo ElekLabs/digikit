@@ -11,18 +11,10 @@ use dkrt_abi::declared::{
 use dkrt_abi::provider::Status;
 use dkrt_sdk::declaration as layout;
 use dkrt_sdk::*;
+use dkrt_svc_rows::builder::given;
 
 /// The MIX knob of an effect that does not set one.
 const MIX_UNSET: u32 = 127;
-
-/// An entry the core could not give: the module damaged it since its load.
-fn given(status: i32) -> Result<(), Status> {
-    if status == OK {
-        Ok(())
-    } else {
-        Err(E_FORMAT)
-    }
-}
 
 impl Build {
     /// Fill the collection from the effects the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of effects keeps
@@ -50,14 +42,14 @@ impl Build {
             for p in 0..u32::from(counts.parameters) {
                 let mut parameter = DeclaredParameter::EMPTY;
                 given(core.declared_parameter(owner, p, &mut parameter))?;
-                if parameter.unit_kind != unit_kind::EFFECT || parameter.unit != u32::from(i) {
+                if !parameter.is_of(unit_kind::EFFECT, u32::from(i)) {
                     continue;
                 }
                 knobs += 1;
                 if knobs > FX_KNOBS {
                     return Err(E_DECL_FULL);
                 }
-                self.declare_knob(usize::from(i), &parameter)?;
+                self.declare_param(usize::from(i), &parameter)?;
             }
         }
         self.declared = true;
@@ -92,7 +84,7 @@ impl Build {
     }
 
     /// The next knob of the page of effect `index`.
-    fn declare_knob(&mut self, index: usize, parameter: &DeclaredParameter) -> Result<(), Status> {
+    fn declare_param(&mut self, index: usize, parameter: &DeclaredParameter) -> Result<(), Status> {
         let [fmin, fmax, fdef] = parameter.dsp;
         let mut knob = CParam {
             fx: index as u8,

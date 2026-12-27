@@ -27,8 +27,8 @@ src/route_menu.rs `RouteMenu`: the popups of FX ROUTING (the SETTINGS list of th
                   `route_menu/menu_text.rs` the lines it shows, `route_menu/ui_bridge.rs` its calls into the service file's UI (ColdFire only), `route_menu/tests.rs` FakeCore and a fake UI
 src/text_copy.rs  `copy_text` and `copy_cstr`: the two copies of the names and tab strings (loops, so the file needs no `memcpy` import)
 src/records.rs    the free `validate`, the entry that `patchkit-tools records --problems` calls
-src/declared/     a module's effects as the service takes them: `collection` (`Build`, what one module declared), `entry_lowering` (`Build::declare`: the collection from the entries the core gives, docs/design/parameter-table.md),
-                  `builder` (the collection and its gate, given out by `Fx::builder()`), `lowering` (to the effect records), `commit` (the commit, which declares the route flags and defaults), `row_wants` (`RowWants`: the rows a module's
+src/declared/     a module's effects as the service takes them: `collection` (`Build`, what one module declared), `declare` (`Build::declare`: the collection from the entries the core gives, docs/design/parameter-table.md),
+                  `builder` (the collection and its gate, given out by `Fx::builder()`), `lower` (to the effect records), `commit` (the commit, which declares the route flags and defaults), `row_wants` (`RowWants`: the rows a module's
                   effects take), `effect_rule` and `effect_record` (the rule for the effect records, shared by `Records::check` and `validate`)
 src/image/        what the hooks and the owners read of the image, one file for each: `device_facts` (`DeviceFacts` and its lookup), `gen_device_facts` (generated from the device files by `patchkit gen`; do not edit),
                   `page_sizes` (sizes, record offsets, table versions), `bound_table` (the bound table of the effect pages: `bind_table`, `info`, `PageTable`, `RowTables`), `bound_table_words` (the word map `w`),

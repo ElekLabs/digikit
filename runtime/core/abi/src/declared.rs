@@ -144,6 +144,11 @@ impl DeclaredEffect {
 }
 
 impl DeclaredParameter {
+    /// Is this a parameter of the machine or effect (`kind`, a `unit_kind`) at place `unit` of its table?
+    pub fn is_of(&self, kind: u32, unit: u32) -> bool {
+        self.unit_kind == kind && self.unit == unit
+    }
+
     /// A value to read an entry into.
     pub const EMPTY: DeclaredParameter = DeclaredParameter {
         id: 0,

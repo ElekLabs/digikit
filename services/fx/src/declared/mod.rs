@@ -7,14 +7,14 @@
 mod builder;
 mod collection;
 mod commit;
+mod declare;
 mod effect_record;
 mod effect_rule;
-mod entry_lowering;
-mod lowering;
+mod lower;
 mod row_wants;
 pub use builder::*;
 pub use collection::*;
 pub use effect_record::*;
 pub use effect_rule::*;
-pub use lowering::*;
+pub use lower::*;
 pub use row_wants::*;
