@@ -154,7 +154,7 @@ impl Applied {
             {
                 return e;
             }
-            // the glyph the module gave the parameter (`dk_machine_param_set_glyph`), over the range of its row
+            // the glyph the module gave the parameter (`glyph` of its entry), over the range of its row
             if let Some(a) = args {
                 if np < a.glyph.len() && a.glyph[np] != 0 {
                     glyphs.set(
@@ -169,7 +169,7 @@ impl Applied {
             rows[np] = k;
             np += 1;
         }
-        // the bounds between the module's rows (`dk_machine_param_set_bound`): the lower row of each pair carries it
+        // the bounds between the module's rows (`above` of a parameter entry): the lower row of each pair carries it
         if let Some(a) = args {
             let mut i = 0;
             while i < np {

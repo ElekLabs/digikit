@@ -46,8 +46,6 @@ fn core_with(words: Option<Vec<u32>>, device: u32) -> FakeCore {
 
 /// What a fresh owner shows from outside.
 fn assert_initial(m: &mut Machines) {
-    let ph = m.builder().placeholder();
-    assert!(!ph.is_null());
     assert_eq!(m.builder().build().nm, 0);
     assert!(m.builder().args().is_none());
     assert_eq!(m.clicks().pending().callback, 0);

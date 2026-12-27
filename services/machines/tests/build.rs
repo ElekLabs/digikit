@@ -1,8 +1,9 @@
 //! The builder calls of the machines and their commit over a `FakeCore`: the collection, its refusals, the lowering to the records of the `register` section (the records the packer
 //! wrote before builders, and `tests/fixtures/records/lowered.golden`, recorded before the collect moved into the services), and the two passes of `module_commit`.
-mod made_module;
+mod declared;
 mod owner;
 use core::mem::size_of;
+use declared::{collection, declare, declared, Module};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::{ConsumerId, Provider, Records};
 use dkrt_abi::service::{commit_phase, ModuleCommitCtx, RecordSink};
@@ -14,26 +15,10 @@ use dkrt_sdk::*;
 use dkrt_svc_machines::build::*;
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_rows::rows_info::w;
-use dkrt_svc_rows::Carver;
 use dkrt_test_support::contract::locked;
 use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
-use made_module::{knob, Machine, MadeModule, BASE};
 use std::boxed::Box;
 use std::vec::Vec;
-
-fn c(s: &'static [u8]) -> *const u8 {
-    assert_eq!(s.last(), Some(&0));
-    s.as_ptr()
-}
-
-/// A collection with room for every pool of the largest device, over a scratch block that is never freed: what the host tests of the calls fill.
-fn pools_build() -> Build {
-    let size = CollectionSize::pools();
-    let mut carver =
-        unsafe { Carver::over_raw(load_scratch(size.bytes()).as_mut_ptr(), size.bytes()) };
-    // SAFETY: the block is leaked and `size.bytes()` long
-    unsafe { size.lay(&mut carver) }
-}
 
 /// `Builder::begin` over a scratch block with room for every pool, as the loader lends one.
 fn begin_pools(owner: &mut Machines, rec: usize) {
@@ -78,6 +63,9 @@ const DN2: Profile = Profile {
     tpl: [0xd5, 0xd7, 0x47, 0xdd, 0xee, 0xd5],
 };
 const KEY: u32 = 0x00ab_cd00;
+const LATCHED: u16 = dkrt_sdk::declaration::PARAMETER_FLAG_LATCHED as u16;
+const BIND_PARAM: u32 = dkrt_sdk::declaration::BIND_PARAM;
+const BIND_LOCAL: u32 = dkrt_sdk::declaration::BIND_LOCAL;
 const FREE: Free = Free {
     machine_rows: 8,
     param_rows: 16,
@@ -105,19 +93,22 @@ fn kind(b: &[u8], at: usize) -> u32 {
 }
 
 /// A machine with three params on one page.
+fn analog_module() -> Module {
+    let mut d = Module::new();
+    let m = d.machine("Analog", "ANLG");
+    d.knob_page(m, "Analog", "S");
+    d.knob(m, "Tone", "TONE", 64);
+    let decay = d.knob(m, "Decay", "DECAY", 80);
+    d.parameter(decay).max = 100 << 8;
+    d.parameter(decay).flags = LATCHED;
+    let play = d.knob(m, "Play", "PLAY", 0);
+    d.parameter(play).max = 3 << 8;
+    d.parameter(play).feel = 5;
+    d
+}
+
 fn analog() -> Box<Build> {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Analog\0"), c(b"ANLG\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"Analog\0"), c(b"S\0")) };
-    unsafe { b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64) };
-    let decay = unsafe { b.page_add_param(p, c(b"Decay\0"), c(b"DECAY\0"), 80) };
-    b.param_range(decay, 0, 100);
-    b.param_latched(decay);
-    let play = unsafe { b.page_add_param(p, c(b"Play\0"), c(b"PLAY\0"), 0) };
-    b.param_range(play, 0, 3);
-    b.param_row(play, 5);
-    assert_eq!(b.err, 0);
-    b
+    declared(&analog_module())
 }
 
 /// The records `lower` writes for the collection (header words not written) and how many; the plan.
@@ -141,118 +132,23 @@ fn lower_err(b: &Build, p: &Profile, k: &KeysCopy) -> Result<(), i32> {
     lower(b, p, k, &[true; MAX_M], 0, &mut sink, &mut Plan::new())
 }
 
-#[test]
-fn a_call_outside_init_returns_the_placeholder_and_changes_nothing() {
-    let mut owner = Box::new(owner::owner());
-    let ph = owner.builder().placeholder();
-    let core = FakeCore::new();
-    core.place(&mut *owner);
-    unsafe {
-        owner.builder().end();
-        assert_eq!(
-            owner
-                .builder()
-                .add_machine(&core, core::ptr::null_mut(), 0, c(b"A\0"), c(b"A\0")),
-            ph
-        );
-        assert_eq!(
-            owner
-                .builder()
-                .machine_add_page(&core, ph, c(b"A\0"), c(b"S\0")),
-            ph
-        );
-        assert_eq!(
-            owner
-                .builder()
-                .page_add_param(&core, ph, c(b"A\0"), c(b"A\0"), 1),
-            ph
-        );
-        owner.builder().param_range(&core, ph, 1, 2);
-        owner.builder().param_latched(&core, ph);
-        owner.builder().page_bind_local(&core, ph, 0, 1);
-        // inside init a context that is not the running module's is no builder either (`module_of` answers 0)
-        begin_pools(&mut owner, 0);
-        assert_eq!(
-            owner
-                .builder()
-                .add_machine(&core, core::ptr::null_mut(), 0, c(b"A\0"), c(b"A\0")),
-            ph
-        );
-        assert_eq!(
-            (owner.builder().build().nm, owner.builder().build().err),
-            (0, 0),
-            "a call with a context that is not live records nothing"
-        );
-        // the running module's context opens a machine
-        core.running.set(1);
-        core.source.set(1);
-        let m = owner
-            .builder()
-            .add_machine(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
-        assert_ne!(m, ph);
-        assert_eq!(owner.builder().build().nm, 1);
-        // the code of another module (or of no module) that holds the handle changes nothing while this module's `init` is open
-        core.source.set(2);
-        assert_eq!(
-            owner
-                .builder()
-                .machine_add_page(&core, m, c(b"A\0"), c(b"S\0")),
-            ph
-        );
-        assert_eq!(owner.builder().build().np, 0);
-        core.source.set(1);
-        // the collection is closed: the handle is no more taken
-        owner.builder().end();
-        assert_eq!(
-            owner
-                .builder()
-                .machine_add_page(&core, m, c(b"A\0"), c(b"S\0")),
-            ph
-        );
-        assert_eq!(owner.builder().build().np, 0);
+/// A module that fills every pool of the largest device: 8 machines, 16 pages and 48 parameters (72 records, no count of records of its own).
+fn full_pools() -> Module {
+    let mut d = Module::new();
+    for i in 0..MAX_M as u32 {
+        d.machine("A", "A");
+        d.canvas(i, "G", 0, [2, 4, 0], &[(0, BIND_LOCAL, 0)]);
     }
-}
-
-#[test]
-fn a_ninth_knob_is_an_error_kept_for_the_commit() {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
-    for _ in 0..limits::PAGE_KNOBS {
-        assert_ne!(
-            unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) },
-            b.placeholder()
-        );
+    for i in 0..MAX_PA as u32 {
+        d.knob(i % MAX_M as u32, "P", "P", 0);
     }
-    assert_eq!(b.err, 0);
-    unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) };
-    assert_eq!(b.err, E_FORMAT);
-}
-
-/// A module that fills every pool of the largest device: 8 machines, 16 pages and 48 parameters (72 records, no count of records of its own); its page handles.
-fn full_pools() -> (Box<Build>, Vec<*mut u8>) {
-    let mut b = Box::new(pools_build());
-    let mut machines = std::vec::Vec::new();
-    for i in 0..MAX_M {
-        machines.push(unsafe { b.add_machine(i as u32, c(b"A\0"), c(b"A\0")) });
-    }
-    let mut pages = std::vec::Vec::new();
-    for i in 0..MAX_PG {
-        pages.push(unsafe { b.machine_add_page(machines[i % MAX_M], c(b"G\0"), c(b"S\0")) });
-    }
-    for i in 0..MAX_PA {
-        assert_ne!(
-            unsafe { b.page_add_param(pages[i % MAX_PG], c(b"P\0"), c(b"P\0"), 0) },
-            b.placeholder()
-        );
-    }
-    (b, pages)
+    d
 }
 
 #[test]
 fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_understates_them_is_refused(
 ) {
-    let (b, _) = full_pools();
+    let b = declared(&full_pools());
     assert_eq!(b.err, 0, "every pool fills");
     assert_eq!((b.nm, b.np, b.nparam), (MAX_M, MAX_PG, MAX_PA));
     let all: Vec<u32> = (0..MAX_M as u32).collect();
@@ -263,7 +159,7 @@ fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_under
         page_rows: uses.2,
     };
     assert_eq!(check_paged(&b, &keys(&all, uses), &free), OK);
-    // a module whose [uses] say fewer rows than its calls made: refused, whichever pool it understates
+    // a module whose [uses] say fewer rows than it declares: refused, whichever pool it understates
     for under in [
         (7, uses.1, uses.2),
         (uses.0, 47, uses.2),
@@ -278,73 +174,12 @@ fn a_module_that_fills_every_pool_is_checked_against_its_uses_and_one_that_under
 }
 
 #[test]
-fn the_call_past_a_pool_returns_the_placeholder_and_changes_nothing() {
-    let (mut b, pages) = full_pools();
-    let first = pages[0];
-    let over = unsafe { b.page_add_param(first, c(b"P\0"), c(b"P\0"), 0) };
-    assert_eq!(over, b.placeholder());
-    assert_eq!(b.err, E_DECL_FULL);
-    // setters on it and a call that takes it change nothing
-    let before = (b.np, b.nparam);
-    b.param_range(over, 5, 6);
-    b.param_latched(over);
-    b.param_on_click(over, 4, 8);
-    b.page_canvas(over, 1, 4, 6, 8);
-    b.page_bind_local(over, 0, 0);
-    b.page_bind(over, over, 0);
-    assert_eq!(
-        unsafe { b.page_add_param(over, c(b"X\0"), c(b"X\0"), 1) },
-        b.placeholder()
-    );
-    assert_eq!((b.np, b.nparam), before);
-    // a 17th page is the same
-    let machine0 = &mut b.machines[0] as *mut CMachine as *mut u8;
-    assert_eq!(
-        unsafe { b.machine_add_page(machine0, c(b"G\0"), c(b"S\0")) },
-        b.placeholder()
-    );
-}
-
-#[test]
-fn a_bad_text_is_an_error_at_commit_not_a_failed_call() {
-    let mut b = Box::new(pools_build());
-    let h = unsafe {
-        b.add_machine(
-            0,
-            c(b"A very long machine name that does not fit\0"),
-            c(b"A\0"),
-        )
-    };
-    assert_ne!(h, b.placeholder());
-    assert_eq!(b.err, E_FORMAT);
-    assert_eq!(
-        check_commit(&b, &DT2, &keys(&[KEY], (1, 0, 0)), &FREE),
-        E_FORMAT
-    );
-}
-
-#[test]
-fn a_handle_of_another_service_is_refused_where_a_machine_call_needs_its_own() {
-    // a pointer that is no element of the collection and no placeholder: an effect's page given to `dk_machine_page_add_param`, an effect's parameter given to `dk_machine_param_on_click`
-    let other = std::boxed::Box::new([0u8; 8]);
-    let foreign = other.as_ptr() as *mut u8;
-    let mut b = analog();
-    assert_eq!(
-        unsafe { b.page_add_param(foreign, c(b"P\0"), c(b"P\0"), 0) },
-        b.placeholder()
-    );
-    assert_eq!(b.err, E_FORMAT);
-    let mut b = analog();
-    b.param_on_click(foreign, 4, 8);
-    assert_eq!(b.err, E_FORMAT);
-    // the placeholder itself and a null handle are what an earlier refusal gave: the error is kept already, nothing new is added
-    let mut b = analog();
-    assert_eq!(
-        unsafe { b.page_add_param(b.placeholder(), c(b"P\0"), c(b"P\0"), 0) },
-        b.placeholder()
-    );
-    b.param_on_click(core::ptr::null_mut(), 4, 8);
-    assert_eq!(b.err, 0);
+fn an_entry_past_a_pool_is_refused() {
+    let mut d = full_pools();
+    d.machine("A", "A");
+    let mut b = collection();
+    assert_eq!(declare(&mut b, &d), Err(E_DECL_FULL));
+    assert_eq!(b.nm, MAX_M);
 }
 
 /// `check_commit` for a device with page rows.
@@ -477,14 +312,13 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
 
 /// A machine whose second param (word 1, default 64) is the tune role.
 fn tuned() -> Box<Build> {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Tuned\0"), c(b"TUND\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"Tuned\0"), c(b"T\0")) };
-    unsafe { b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0) };
-    let pitch = unsafe { b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64) };
-    b.param_role(pitch, 1);
-    assert_eq!(b.err, 0);
-    b
+    let mut d = Module::new();
+    let m = d.machine("Tuned", "TUND");
+    d.knob_page(m, "Tuned", "T");
+    d.knob(m, "Start", "START", 0);
+    let pitch = d.knob(m, "Pitch", "TUNE", 64);
+    d.parameter(pitch).role = 1;
+    declared(&d)
 }
 
 /// The knob words of the one machine record of a lowering of `tuned`, and the PARAM record of word 1: (template, slot, min, max, def).
@@ -578,17 +412,16 @@ fn the_apply_args_give_a_tune_role_param_its_display_step() {
 /// parameter follows its own row.
 #[test]
 fn the_apply_args_name_the_feel_role_of_each_param() {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Slots\0"), c(b"SLOT\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"Slots\0"), c(b"S\0")) };
-    let slot = unsafe { b.page_add_param(p, c(b"Sample\0"), c(b"SMP\0"), 0) };
-    b.param_range(slot, 0, 15);
-    b.param_row(slot, 6);
-    let plain = unsafe { b.page_add_param(p, c(b"Start\0"), c(b"START\0"), 0) };
-    let pitch = unsafe { b.page_add_param(p, c(b"Pitch\0"), c(b"TUNE\0"), 64) };
-    b.param_role(pitch, 1);
-    assert_eq!(b.err, 0);
-    let _ = plain;
+    let mut d = Module::new();
+    let m = d.machine("Slots", "SLOT");
+    d.knob_page(m, "Slots", "S");
+    let slot = d.knob(m, "Sample", "SMP", 0);
+    d.parameter(slot).max = 15 << 8;
+    d.parameter(slot).feel = 6;
+    d.knob(m, "Start", "START", 0);
+    let pitch = d.knob(m, "Pitch", "TUNE", 64);
+    d.parameter(pitch).role = 1;
+    let b = declared(&d);
     let k = keys(&[KEY], (1, 3, 0));
     let p = DT2;
     let (buf, _, _) = lowered(&b, &p, &k, 0x1000);
@@ -600,21 +433,28 @@ fn the_apply_args_name_the_feel_role_of_each_param() {
 }
 
 fn shot() -> Box<Build> {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Shot\0"), c(b"SHOT\0")) };
-    let knobs = unsafe { b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0")) };
-    let smp = unsafe { b.page_add_param(knobs, c(b"Sample\0"), c(b"SMP\0"), 0) };
-    let start = unsafe { b.page_add_param(knobs, c(b"Start\0"), c(b"START\0"), 0) };
-    b.param_on_click(smp, 0x1100, 0x77);
-    let ctl = unsafe { b.machine_add_page(m, c(b"SHOT\0"), c(b"S\0")) };
-    b.page_canvas(ctl, 1, 0x1200, 0x1300, 0x88);
-    b.page_bind(ctl, start, 0);
-    let wave = unsafe { b.machine_add_page(m, c(b"SHOT WAVE\0"), c(b"S\0")) };
-    b.page_canvas(wave, 2, 0x1400, 0x1500, 0x99);
-    b.page_bind(wave, start, 4);
-    b.page_bind_local(wave, 0, 6);
-    assert_eq!(b.err, 0);
-    b
+    let mut d = Module::new();
+    let m = d.machine("Shot", "SHOT");
+    d.knob_page(m, "SHOT", "S");
+    let smp = d.knob(m, "Sample", "SMP", 0);
+    let start = d.knob(m, "Start", "START", 0);
+    d.parameter(smp).on_click = 0x1100;
+    d.parameter(smp).arg = 0x77;
+    d.canvas(
+        m,
+        "SHOT",
+        1,
+        [0x1200, 0x1300, 0x88],
+        &[(0, BIND_PARAM, start)],
+    );
+    d.canvas(
+        m,
+        "SHOT WAVE",
+        2,
+        [0x1400, 0x1500, 0x99],
+        &[(4, BIND_PARAM, start), (6, BIND_LOCAL, 0)],
+    );
+    declared(&d)
 }
 
 #[test]
@@ -680,13 +520,22 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
     );
 }
 
+/// `analog` with a canvas page of `flags` that binds its control `local` to `slot`.
+fn with_canvas(flags: u32, local: u32, slot: usize) -> Box<Build> {
+    let mut d = analog_module();
+    d.canvas(
+        0,
+        "W",
+        flags,
+        [0x1400, 0x1500, 0],
+        &[(slot, BIND_LOCAL, local)],
+    );
+    declared(&d)
+}
+
 #[test]
 fn one_canvas_page_without_flags_is_a_v1_page() {
-    let mut b = analog();
-    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
-    b.page_canvas(g, 0, 0x1400, 0x1500, 0);
-    b.page_bind_local(g, 3, 5);
+    let b = with_canvas(0, 3, 5);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
     let n = buf.len() - 0x90;
     assert_eq!(
@@ -706,11 +555,7 @@ fn one_canvas_page_without_flags_is_a_v1_page() {
 
 #[test]
 fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuses() {
-    let mut b = analog();
-    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
-    b.page_canvas(g, 2, 0x1400, 0x1500, 0);
-    b.page_bind_local(g, 0, 0);
+    let b = with_canvas(2, 0, 0);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
     let n = buf.len() - 0x98;
     assert_eq!(kind(&buf, n), KIND_NATIVE_PAGE_V2);
@@ -721,11 +566,7 @@ fn a_flagged_canvas_page_alone_is_an_incomplete_v2_pair_that_the_registry_refuse
 
 #[test]
 fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
-    let mut b = analog();
-    let m = &mut b.machines[0] as *mut CMachine as *mut u8;
-    let g = unsafe { b.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
-    b.page_canvas(g, 2 | 4, 0x1400, 0x1500, 0);
-    b.page_bind_local(g, 0, 0);
+    let b = with_canvas(2 | 4, 0, 0);
     let (buf, _, _) = lowered(&b, &DN2, &keys(&[KEY], (1, 3, 1)), 0);
     let n = buf.len() - 0x98;
     assert_eq!(kind(&buf, n), KIND_NATIVE_PAGE_V2);
@@ -738,12 +579,12 @@ fn the_playhead_flag_rides_with_the_wide_flag_and_the_record_check_takes_it() {
 
 #[test]
 fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refused() {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
+    let mut d = Module::new();
+    let m = d.machine("A", "A");
     for _ in 0..7 {
-        unsafe { b.page_add_param(p, c(b"P\0"), c(b"P\0"), 0) };
+        d.knob(m, "P", "P", 0);
     }
+    let b = declared(&d);
     let k = keys(&[KEY], (1, 7, 1));
     // the Digitakt has six knob positions for words, the Digitone eight
     assert_eq!(lower_err(&b, &DT2, &k), Err(E_PARAM_FULL));
@@ -751,20 +592,6 @@ fn a_param_beyond_the_devices_knob_positions_or_outside_its_glyph_range_is_refus
     let mut b = analog();
     b.params[0].row = 3; // on/off wants 0 to 1, the param has 0 to 127
     assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 3, 1))), Err(E_FORMAT));
-}
-
-#[test]
-fn a_second_knob_page_of_a_machine_is_refused_at_the_commit() {
-    // a machine has one knob page for now: a second page without a canvas is E_FORMAT on both device kinds
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Two\0"), c(b"TWO\0")) };
-    let p1 = unsafe { b.machine_add_page(m, c(b"One\0"), c(b"S\0")) };
-    unsafe { b.page_add_param(p1, c(b"Tone\0"), c(b"TONE\0"), 64) };
-    let p2 = unsafe { b.machine_add_page(m, c(b"Two\0"), c(b"S\0")) };
-    unsafe { b.page_add_param(p2, c(b"Decay\0"), c(b"DECAY\0"), 80) };
-    assert_eq!(b.err, 0, "the calls themselves succeed; the commit refuses");
-    assert_eq!(lower_err(&b, &DT2, &keys(&[KEY], (1, 2, 0))), Err(E_FORMAT));
-    assert_eq!(lower_err(&b, &DN2, &keys(&[KEY], (1, 2, 2))), Err(E_FORMAT));
 }
 
 #[test]
@@ -778,11 +605,11 @@ fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
 }
 
 fn sine() -> Box<Build> {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Sine\0"), c(b"SIN\0")) };
-    let pg = unsafe { b.machine_add_page(m, c(b"Sine\0"), c(b"SNE\0")) };
-    unsafe { b.page_add_param(pg, c(b"Level\0"), c(b"LEVEL\0"), 127) };
-    b
+    let mut d = Module::new();
+    let m = d.machine("Sine", "SIN");
+    d.knob_page(m, "Sine", "SNE");
+    d.knob(m, "Level", "LEVEL", 127);
+    declared(&d)
 }
 
 // ---- the commit over a FakeCore ------------------------------------------------------------------------------------------------------
@@ -832,37 +659,45 @@ fn started(core: &mut FakeCore, p: &Profile) -> OwnerBox<Machines> {
     start_boxed::<Machines>(core).expect("the owner starts")
 }
 
-fn commit(
+/// The commit of module record `rec`, which declares `module`.
+fn commit_of(
     owner: &mut Machines,
     core: &FakeCore,
+    rec: usize,
+    module: &Module,
     phase: u32,
     k: &KeysCopy,
     sink: &mut RecordSink,
 ) -> i32 {
-    let ctx = ModuleCommitCtx::new(phase, 0x1000, 0x4000, k, sink);
-    Records::commit(owner, core, 0, &ctx).err().unwrap_or(OK)
+    core.declared
+        .borrow_mut()
+        .insert(rec as u8 + 1, module.0.clone());
+    let mut ctx = ModuleCommitCtx::new(phase, 0x1000, 0x4000, k, sink);
+    ctx.declared = module.0.counts();
+    Records::commit(owner, core, rec, &ctx).err().unwrap_or(OK)
 }
 
-/// Fill the open collection of the service with the builder calls of `analog`.
-fn collect_analog(owner: &mut Machines, core: &FakeCore) {
-    unsafe {
-        begin_pools(owner, 0);
-        core.running.set(1);
-        core.source.set(1);
-        let m = owner
-            .builder()
-            .add_machine(core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
-        let p = owner
-            .builder()
-            .machine_add_page(core, m, c(b"Analog\0"), c(b"S\0"));
-        owner
-            .builder()
-            .page_add_param(core, p, c(b"Tone\0"), c(b"TONE\0"), 64);
-        let go = owner
-            .builder()
-            .page_add_param(core, p, c(b"Go\0"), c(b"GO\0"), 0);
-        owner.builder().param_on_click(core, go, 0x2000, 5);
-    }
+fn commit(
+    owner: &mut Machines,
+    core: &FakeCore,
+    module: &Module,
+    phase: u32,
+    k: &KeysCopy,
+    sink: &mut RecordSink,
+) -> i32 {
+    commit_of(owner, core, 0, module, phase, k, sink)
+}
+
+/// A machine with a knob and a second one that has a click action.
+fn clicking() -> Module {
+    let mut d = Module::new();
+    let m = d.machine("Analog", "ANLG");
+    d.knob_page(m, "Analog", "S");
+    d.knob(m, "Tone", "TONE", 64);
+    let go = d.knob(m, "Go", "GO", 0);
+    d.parameter(go).on_click = 0x2000;
+    d.parameter(go).arg = 5;
+    d
 }
 
 #[test]
@@ -870,11 +705,19 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     let _lock = locked();
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
-    collect_analog(&mut owner, &core);
+    begin_pools(&mut owner, 0);
+    let module = clicking();
     let k = keys(&[KEY], (1, 2, 0));
     let mut measured = RecordSink::measure();
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut measured),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut measured
+        ),
         OK
     );
     // 2 params, 1 machine, 1 action
@@ -889,7 +732,14 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     let mut buf = std::vec![0u8; measured.at];
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::WRITE,
+            &k,
+            &mut out
+        ),
         OK
     );
     assert_eq!((out.count, out.at, out.rows), (4, measured.at, [1, 2, 0]));
@@ -903,16 +753,17 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
     assert_eq!(owner.builder().args().map(|a| a.click[0]), Some(5));
     // the declare pass (after the walker's check) closes the collection
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::DECLARE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::DECLARE,
+            &k,
+            &mut out
+        ),
         OK
     );
-    // the collection is closed: another builder call is refused until the next `module_begin`
-    unsafe {
-        let m = owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 1, c(b"X\0"), c(b"X\0"));
-        assert_eq!(m, owner.builder().placeholder());
-    }
+    assert!(owner.builder().build().machines.is_empty());
 }
 
 #[test]
@@ -920,28 +771,21 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
     let _lock = locked();
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
-    unsafe {
-        begin_pools(&mut owner, 0);
-        core.running.set(1);
-        core.source.set(1);
-        let m = owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
-        let p = owner
-            .builder()
-            .machine_add_page(&core, m, c(b"Analog\0"), c(b"S\0"));
-        owner
-            .builder()
-            .page_add_param(&core, p, c(b"Tone\0"), c(b"TONE\0"), 64);
-        let go = owner
-            .builder()
-            .page_add_param(&core, p, c(b"Go\0"), c(b"GO\0"), 0);
-        owner.builder().param_glyph(&core, go, 0x7000);
-    }
+    begin_pools(&mut owner, 0);
+    let mut module = clicking();
+    module.parameter(1).on_click = 0;
+    module.parameter(1).glyph = 0x7000;
     let k = keys(&[KEY], (1, 2, 0));
     let mut measured = RecordSink::measure();
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut measured),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut measured
+        ),
         OK
     );
     // 2 params and 1 machine: the glyph is no record
@@ -949,7 +793,14 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
     let mut buf = std::vec![0u8; measured.at];
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::WRITE,
+            &k,
+            &mut out
+        ),
         OK
     );
     let glyphs = owner.builder().args().map(|a| (a.glyph[0], a.glyph[1]));
@@ -961,45 +812,42 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
 }
 
 #[test]
-fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_with_machines() {
+fn the_commit_refuses_without_a_registry_a_bad_entry_and_a_provider_with_machines() {
     let _lock = locked();
     let mut owner = Box::new(owner::owner());
     let k = keys(&[KEY], (1, 2, 0));
+    let module = clicking();
     // no rows_info in the image
     let core = FakeCore::new();
     core.place(&mut *owner);
-    collect_analog(&mut owner, &core);
+    begin_pools(&mut owner, 0);
+    let mut sink = RecordSink::measure();
     assert_eq!(
         commit(
             &mut owner,
             &core,
+            &module,
             commit_phase::PREPARE,
             &k,
-            &mut RecordSink::measure()
+            &mut sink
         ),
         E_NO_REGISTRY
     );
     owner.builder().end();
-    // an error of the calls is the commit's result, before anything is checked
+    // an entry the collection refuses is the commit's result, before anything is checked
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
-    collect_analog(&mut owner, &core);
-    unsafe {
-        owner
-            .builder()
-            .page_add_param(&core, core::ptr::null_mut(), c(b"P\0"), c(b"P\0"), 0);
-        let m = owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 1, core::ptr::null(), c(b"A\0"));
-        assert_ne!(m, owner.builder().placeholder());
-    }
+    begin_pools(&mut owner, 0);
+    let mut bad = clicking();
+    bad.parameter(0).max = 128 << 8;
     assert_eq!(
         commit(
             &mut owner,
             &core,
+            &bad,
             commit_phase::PREPARE,
             &k,
-            &mut RecordSink::measure()
+            &mut sink
         ),
         E_FORMAT
     );
@@ -1009,33 +857,31 @@ fn the_commit_refuses_without_a_registry_an_error_of_the_calls_and_a_provider_wi
     begin_pools(&mut owner, 0);
     let mut sink = RecordSink::measure();
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut sink),
+        commit(
+            &mut owner,
+            &core,
+            &Module::new(),
+            commit_phase::PREPARE,
+            &k,
+            &mut sink
+        ),
         OK
     );
     assert_eq!((sink.count, sink.at), (0, RecordSink::HEADER));
     // a provider adds no machine row of its own
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
-    collect_analog(&mut owner, &core);
-    unsafe {
-        begin_pools(&mut owner, dkrt_abi::PROVIDER_BASE);
-        core.running.set(dkrt_abi::PROVIDER_BASE as u8 + 1);
-        core.source.set(dkrt_abi::PROVIDER_BASE as u8 + 1);
-        owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
-    }
-    let ctx = ModuleCommitCtx::new(
-        commit_phase::PREPARE,
-        0,
-        0x4000,
-        &k,
-        &mut RecordSink::measure(),
-    );
+    begin_pools(&mut owner, dkrt_abi::PROVIDER_BASE);
     assert_eq!(
-        Records::commit(&mut *owner, &core, dkrt_abi::PROVIDER_BASE, &ctx)
-            .err()
-            .unwrap_or(OK),
+        commit_of(
+            &mut owner,
+            &core,
+            dkrt_abi::PROVIDER_BASE,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut RecordSink::measure()
+        ),
         E_FORMAT
     );
     owner.builder().end();
@@ -1107,7 +953,7 @@ fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> s
 
 fn golden_text() -> std::string::String {
     let mut s = std::string::String::new();
-    let empty = pools_build();
+    let empty = collection();
     let one = keys(&[KEY], (1, 3, 1));
     s += &golden_case(
         "dt2-analog",
@@ -1124,12 +970,7 @@ fn golden_text() -> std::string::String {
         &keys(&[KEY], (1, 2, 1)),
         0x1000,
     );
-    let mut v1 = analog();
-    let m = &mut v1.machines[0] as *mut CMachine as *mut u8;
-    let g = unsafe { v1.machine_add_page(m, c(b"W\0"), c(b"S\0")) };
-    v1.page_canvas(g, 0, 0x1400, 0x1500, 0);
-    v1.page_bind_local(g, 3, 5);
-    s += &golden_case("dn2-v1-canvas-page", &v1, &DN2, &one, 0);
+    s += &golden_case("dn2-v1-canvas-page", &with_canvas(0, 3, 5), &DN2, &one, 0);
     s += &golden_case(
         "dn2-sine-knob-page",
         &sine(),
@@ -1156,19 +997,18 @@ fn golden_text() -> std::string::String {
     s
 }
 
-/// `tests/fixtures/modules/commit-demo/src/module.c`: the machine with three parameters (one latched, one with a click action).
+/// `tests/fixtures/modules/commit-demo`: the machine with three parameters (one latched, one with a click action).
 fn commit_demo() -> Box<Build> {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"Commit\0"), c(b"CMT\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"Commit\0"), c(b"CMT\0")) };
-    unsafe { b.page_add_param(p, c(b"Tone\0"), c(b"TONE\0"), 64) };
-    let mode = unsafe { b.page_add_param(p, c(b"Mode\0"), c(b"MODE\0"), 0) };
-    b.param_range(mode, 0, 3);
-    b.param_latched(mode);
-    let go = unsafe { b.page_add_param(p, c(b"Go\0"), c(b"GO\0"), 0) };
-    b.param_on_click(go, 0x2000, 0);
-    assert_eq!(b.err, 0);
-    b
+    let mut d = Module::new();
+    let m = d.machine("Commit", "CMT");
+    d.knob_page(m, "Commit", "CMT");
+    d.knob(m, "Tone", "TONE", 64);
+    let mode = d.knob(m, "Mode", "MODE", 0);
+    d.parameter(mode).max = 3 << 8;
+    d.parameter(mode).flags = LATCHED;
+    let go = d.knob(m, "Go", "GO", 0);
+    d.parameter(go).on_click = 0x2000;
+    declared(&d)
 }
 
 /// The lines of the golden file that belong to this service: the case headers, the machines' records, the voice and the args lines.
@@ -1217,32 +1057,36 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         d.row_type[0] = PINNED;
         d.row_note_on[0] = 1;
     });
-    unsafe {
-        begin_pools(&mut owner, 0);
-        core.running.set(1);
-        core.source.set(1);
-        let m = owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
-        let p = owner
-            .builder()
-            .machine_add_page(&core, m, c(b"Analog\0"), c(b"S\0"));
-        let q = owner
-            .builder()
-            .page_add_param(&core, p, c(b"Decay\0"), c(b"DECAY\0"), 80);
-        owner.builder().param_range(&core, q, 0, 100);
-        owner.builder().param_latched(&core, q);
-    }
+    begin_pools(&mut owner, 0);
+    let mut module = Module::new();
+    let m = module.machine("Analog", "ANLG");
+    let q = module.knob(m, "Decay", "DECAY", 80);
+    module.parameter(q).max = 100 << 8;
+    module.parameter(q).flags = LATCHED;
     let k = keys(&[PINNED], (1, 1, 1));
     let mut measured = RecordSink::measure();
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut measured),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut measured
+        ),
         OK
     );
     let mut buf = std::vec![0u8; measured.at];
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::WRITE,
+            &k,
+            &mut out
+        ),
         OK
     );
     // the loader's walker refuses the block here: it never gives the declare pass, and the rows are as they were
@@ -1262,27 +1106,28 @@ fn nothing_of_the_rows_is_declared_before_the_declare_pass_and_a_refused_block_l
         ([0; 8], 0)
     );
     // a block that passes: the declare pass puts the ranges and the latch in the row
-    unsafe {
-        begin_pools(&mut owner, 0);
-        let m = owner
-            .builder()
-            .add_machine(&core, 8 as *mut u8, 0, c(b"Analog\0"), c(b"ANLG\0"));
-        let p = owner
-            .builder()
-            .machine_add_page(&core, m, c(b"Analog\0"), c(b"S\0"));
-        let q = owner
-            .builder()
-            .page_add_param(&core, p, c(b"Decay\0"), c(b"DECAY\0"), 80);
-        owner.builder().param_range(&core, q, 0, 100);
-        owner.builder().param_latched(&core, q);
-    }
+    begin_pools(&mut owner, 0);
     let mut out = RecordSink::over(buf.as_mut_ptr(), buf.len());
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::WRITE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::WRITE,
+            &k,
+            &mut out
+        ),
         OK
     );
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::DECLARE, &k, &mut out),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::DECLARE,
+            &k,
+            &mut out
+        ),
         OK
     );
     assert_eq!(owner.voices().rows().image().row_latched[0], 1);
@@ -1332,51 +1177,31 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
     let k = keys(&[KEY], (1, 1, 1));
     let bytes = begin_over_keys(&mut owner, &core, &k);
     assert_ne!(bytes, 0);
-    core.running.set(1);
-    core.source.set(1);
-    unsafe {
-        let ph = owner.builder().placeholder();
-        let m = owner
-            .builder()
-            .add_machine(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"));
-        let p = owner
-            .builder()
-            .machine_add_page(&core, m, c(b"A\0"), c(b"S\0"));
-        let first = owner
-            .builder()
-            .page_add_param(&core, p, c(b"P\0"), c(b"P\0"), 0);
-        assert_ne!(first, ph);
-        assert_eq!(
-            owner.builder().build().err,
-            0,
-            "what the header counts fits"
-        );
-        // the second parameter and the second machine are past the block
-        let second = owner
-            .builder()
-            .page_add_param(&core, p, c(b"Q\0"), c(b"Q\0"), 0);
-        assert_eq!(second, ph);
-        let m2 = owner
-            .builder()
-            .add_machine(&core, 4 as *mut u8, 1, c(b"B\0"), c(b"B\0"));
-        assert_eq!(m2, ph);
-        let b = owner.builder().build();
-        assert_eq!(
-            (b.nm, b.nparam),
-            (1, 1),
-            "the calls past the block recorded nothing"
-        );
-        assert_eq!(b.err, E_DECL_USES);
+    // the second parameter and the second machine are past the block
+    let mut module = Module::new();
+    for name in ["A", "B"] {
+        let m = module.machine(name, name);
+        module.knob(m, "P", "P", 0);
+        module.knob(m, "Q", "Q", 0);
     }
     let mut sink = RecordSink::measure();
     assert_eq!(
-        commit(&mut owner, &core, commit_phase::PREPARE, &k, &mut sink),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut sink
+        ),
         E_DECL_USES
     );
+    let b = owner.builder().build();
+    assert_eq!((b.nm, b.nparam), (1, 1), "nothing past the block is kept");
 }
 
 #[test]
-fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no_room_for() {
+fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_entries_it_has_no_room_for() {
     let mut owner = Box::new(owner::owner());
     let core = FakeCore::new();
     core.place(&mut *owner);
@@ -1387,95 +1212,42 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_calls_it_has_no
             .builder()
             .begin(0, &size, load_scratch(2 * size_of::<CMachine>()))
     };
-    core.running.set(1);
-    core.source.set(1);
-    let ph = owner.builder().placeholder();
-    let mut handles = Vec::new();
-    for i in 0..MAX_M {
-        handles.push(unsafe {
-            owner
-                .builder()
-                .add_machine(&core, 4 as *mut u8, i as u32, c(b"A\0"), c(b"A\0"))
-        });
-    }
-    let kept = handles.iter().filter(|h| **h != ph).count();
+    let k = keys(&[KEY], (1, 1, 0));
+    let mut sink = RecordSink::measure();
     assert_eq!(
-        kept, 0,
-        "no machine has room in a block shorter than its array"
+        commit(
+            &mut owner,
+            &core,
+            &clicking(),
+            commit_phase::PREPARE,
+            &k,
+            &mut sink
+        ),
+        E_DECL_USES
     );
     assert_eq!(owner.builder().build().nm, 0);
-    assert_eq!(owner.builder().build().err, E_DECL_USES);
-    // and with no machine there is no page to add
-    let page = unsafe {
-        owner
-            .builder()
-            .machine_add_page(&core, handles[0], c(b"G\0"), c(b"S\0"))
-    };
-    assert_eq!(page, ph);
 }
 
 #[test]
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
     let mut owner = Box::new(owner::owner());
-    let core = FakeCore::new();
-    core.place(&mut *owner);
     begin_pools(&mut owner, 0);
-    core.running.set(1);
-    core.source.set(1);
-    let ph = owner.builder().placeholder();
-    let m = unsafe {
-        owner
-            .builder()
-            .add_machine(&core, 4 as *mut u8, 0, c(b"A\0"), c(b"A\0"))
-    };
-    assert_ne!(m, ph);
+    assert!(!owner.builder().build().machines.is_empty());
     owner.builder().end();
     assert!(owner.builder().build().machines.is_empty());
-    // the handle points into a block the loader frees now: the closed collection answers with the placeholder and reads nothing
-    assert_eq!(
-        unsafe {
-            owner
-                .builder()
-                .machine_add_page(&core, m, c(b"A\0"), c(b"S\0"))
-        },
-        ph
-    );
 }
 
+/// A bound between two parameters of one machine is declared once on both and reaches `apply` in file order.
 #[test]
-fn a_range_wider_than_the_stored_word_is_refused_at_commit() {
-    assert_eq!(analog().err, 0, "the plain build declares");
-    let mut edge = analog();
-    let page = &mut edge.pages[0] as *mut _ as *mut u8;
-    let h = unsafe { edge.page_add_param(page, c(b"Edge\0"), c(b"E\0"), 0) };
-    edge.param_range(h, -128i32 as u32, 127);
-    assert_eq!(edge.err, 0, "the ends of the word are a range");
-    for (min, max) in [
-        (0, 128),
-        (0, 1 << 24),
-        (-129i32 as u32, 0),
-        (i32::MIN as u32, 0),
-    ] {
-        let mut b = analog();
-        let page = &mut b.pages[0] as *mut _ as *mut u8;
-        let h = unsafe { b.page_add_param(page, c(b"Wide\0"), c(b"W\0"), 0) };
-        b.param_range(h, min, max);
-        assert_eq!(b.err, E_FORMAT, "{min:#x} .. {max:#x}");
-    }
-}
-
-/// A bound between two parameters of one machine is declared once on both, reaches `apply` in file order, and a call that breaks the rules is an error kept for the commit and
-/// changes nothing.
-#[test]
-fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_the_commit() {
-    let mut b = Box::new(pools_build());
-    let m = unsafe { b.add_machine(0, c(b"A\0"), c(b"A\0")) };
-    let p = unsafe { b.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
-    let start = unsafe { b.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) };
-    let end = unsafe { b.page_add_param(p, c(b"E\0"), c(b"E\0"), 127) };
-    let other = unsafe { b.page_add_param(p, c(b"O\0"), c(b"O\0"), 0) };
-    b.param_bound(start, end, 16);
-    assert_eq!(b.err, 0);
+fn a_bound_between_two_parameters_reaches_apply() {
+    let mut d = Module::new();
+    let m = d.machine("A", "A");
+    let start = d.knob(m, "S", "S", 0);
+    let end = d.knob(m, "E", "E", 127);
+    d.knob(m, "O", "O", 0);
+    d.parameter(end).above = start;
+    d.parameter(end).min_gap = 16;
+    let b = declared(&d);
     let k = keys(&[KEY], (1, 2, 0));
     let (_, _, plan) = lowered(&b, &DT2, &k, 0x1000);
     let args = apply_args(&b, &DT2, &plan);
@@ -1483,111 +1255,42 @@ fn a_bound_between_two_parameters_reaches_apply_and_a_bad_one_is_an_error_for_th
         (args.bound[0], args.bound[1], args.bound[2]),
         ((2, 16), (0, 0), (0, 0))
     );
-    // a second bound on a bound parameter, one parameter against itself
-    for (a, z, gap) in [(start, other, 16), (other, other, 16), (end, other, 16)] {
-        let mut x = Box::new(pools_build());
-        let m = unsafe { x.add_machine(0, c(b"A\0"), c(b"A\0")) };
-        let p = unsafe { x.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
-        let s = unsafe { x.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) };
-        let e = unsafe { x.page_add_param(p, c(b"E\0"), c(b"E\0"), 0) };
-        let o = unsafe { x.page_add_param(p, c(b"O\0"), c(b"O\0"), 0) };
-        x.param_bound(s, e, 16);
-        let pick = |h| {
-            if h == start {
-                s
-            } else if h == end {
-                e
-            } else {
-                o
-            }
-        };
-        x.param_bound(pick(a), pick(z), gap);
-        assert_eq!(x.err, E_FORMAT);
-    }
-    // a gap that is 0 or past a byte, the lower parameter declared after the upper one
-    for (gap, swap) in [(0, false), (256, false), (16, true)] {
-        let mut y = Box::new(pools_build());
-        let m = unsafe { y.add_machine(0, c(b"A\0"), c(b"A\0")) };
-        let p = unsafe { y.machine_add_page(m, c(b"A\0"), c(b"S\0")) };
-        let (s, e) = (
-            unsafe { y.page_add_param(p, c(b"S\0"), c(b"S\0"), 0) },
-            unsafe { y.page_add_param(p, c(b"E\0"), c(b"E\0"), 0) },
-        );
-        if swap {
-            y.param_bound(e, s, gap);
-        } else {
-            y.param_bound(s, e, gap);
-        }
-        assert_eq!(y.err, E_FORMAT, "gap {gap}, swapped {swap}");
-        assert_eq!(y.params[0].bound, 0, "a refused call changes nothing");
-    }
 }
 
-// ---- a module that declares its machines in tables ---------------------------------------------------------------------------
-
-/// A `PREPARE` pass for a module with the tables of `module` and no builder call of its own.
-fn prepare_tables(
-    owner: &mut Machines,
-    core: &FakeCore,
-    k: &KeysCopy,
-    module: &MadeModule,
-    sink: &mut RecordSink,
-) -> i32 {
-    let entries = module.entries();
-    let mut ctx = ModuleCommitCtx::new(commit_phase::PREPARE, BASE, 0x4000, k, sink);
-    ctx.declared = entries.counts();
-    core.declared.borrow_mut().insert(1, entries);
-    Records::commit(owner, core, 0, &ctx).err().unwrap_or(OK)
-}
-
-fn table_machine() -> MadeModule {
-    let machine = Machine {
-        id: "a",
-        label: "Analog",
-        short: "ANLG",
-    };
-    MadeModule::new(&[machine], &[knob("a", "decay", "Decay", "DECAY", 64)], &[])
-}
+// ---- the passes of a commit ---------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_module_with_tables_and_no_init_commits_its_rows_once() {
+fn a_module_with_tables_commits_its_rows_once() {
     let _lock = locked();
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
-    let k = keys(&[KEY], (1, 1, 0));
+    let k = keys(&[KEY], (1, 2, 0));
     begin_pools(&mut owner, 0);
     let mut measured = RecordSink::measure();
-    let module = table_machine();
+    let module = clicking();
     assert_eq!(
-        prepare_tables(&mut owner, &core, &k, &module, &mut measured),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut measured
+        ),
         OK
     );
-    // the parameter and the machine
-    assert_eq!(measured.count, 2);
-    // a second pass fills nothing again and is no second declaration
+    // a second pass fills nothing again
     let mut again = RecordSink::measure();
     assert_eq!(
-        prepare_tables(&mut owner, &core, &k, &module, &mut again),
+        commit(
+            &mut owner,
+            &core,
+            &module,
+            commit_phase::PREPARE,
+            &k,
+            &mut again
+        ),
         OK
     );
     assert_eq!((again.at, again.count), (measured.at, measured.count));
-}
-
-#[test]
-fn a_module_with_a_table_and_builder_calls_is_refused_by_name() {
-    let _lock = locked();
-    let mut core = FakeCore::new();
-    let mut owner = started(&mut core, &DT2);
-    let k = keys(&[KEY], (2, 4, 0));
-    collect_analog(&mut owner, &core);
-    assert_eq!(
-        prepare_tables(
-            &mut owner,
-            &core,
-            &k,
-            &table_machine(),
-            &mut RecordSink::measure()
-        ),
-        E_DECL_TWICE
-    );
 }

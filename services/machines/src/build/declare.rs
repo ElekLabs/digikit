@@ -1,5 +1,5 @@
-//! `Build::declare`: the collection of a module that declares its machines in tables, filled from the entries the core gives (`CoreApi::declared_*`) as the builder calls
-//! fill it, so that both reach the rows by one lowering. The system package read and checked the tables: no module memory is read and no device fact.
+//! `Build::declare`: the collection of a module's machines, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`). The system package
+//! read and checked the tables: no module memory is read and no device fact.
 //!
 //! The order of the table is the order of the DSP words. Each machine with parameters gets its knob page, made from them: the page's name and tab are the machine's two labels, or the
 //! texts of its entry in the page table with no `draw`. Its
@@ -10,15 +10,14 @@ use dkrt_abi::declared::{
     unit_kind, DeclaredCounts, DeclaredMachine, DeclaredPage, DeclaredParameter,
 };
 use dkrt_sdk::declaration as layout;
-use dkrt_sdk::{E_DECL_TWICE, E_FORMAT, OK};
+use dkrt_sdk::{E_FORMAT, OK};
 
 /// No place in the collection.
 const NONE: u8 = u8::MAX;
 
 impl Build {
     /// Fill the collection from the machines the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of machines keeps
-    /// its collection; one that has the table and builder calls of the machines is `E_DECL_TWICE`, and an entry the core cannot give (the module damaged it since its load)
-    /// is `E_FORMAT`. Safe to repeat: the later passes of a commit find it filled.
+    /// an empty collection, and an entry the core cannot give (the module damaged it since its load) is `E_FORMAT`. Safe to repeat: the later passes of a commit find it filled.
     ///
     /// The texts of an entry are NUL padded fields of the collection's sizes, so each is taken whole.
     pub fn declare<C: CoreApi>(
@@ -29,9 +28,6 @@ impl Build {
     ) -> Result<(), i32> {
         if counts.machines == 0 || self.declared {
             return Ok(());
-        }
-        if !self.is_empty() {
-            return Err(E_DECL_TWICE);
         }
         // SAFETY: the entries are integers and byte arrays, for which all zero bytes are a value; the core writes each whole before it is read. Zeroed on the stack, so that
         // the service file holds no empty entry.
@@ -49,7 +45,7 @@ impl Build {
                 break;
             };
             (self.machines[m].name, self.machines[m].short) = (machine.label, machine.short_label);
-            // the knob page is made with the first parameter: a machine without one has none, as with the builder calls
+            // the knob page is made with the first parameter: a machine without one has none
             let mut knobs = None;
 
             // where each entry of the parameter table went in the collection

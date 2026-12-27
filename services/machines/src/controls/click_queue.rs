@@ -1,9 +1,8 @@
-//! `machines` service, slots and hooks: the machine page's key and turn slots and the encoder click on it (docs/design/machine-page-click.md).
+//! The encoder click on a machine page: the key and turn entries and the click queue (docs/design/machine-page-click.md).
 //!
-//! A machine module gives a parameter a click action (`dk_machine_param_on_click`, or `on_click` of its parameter table). It becomes an ACTION record of
-//! the `register` section; `apply` keeps the action per parameter row (`set`). Two hooks at the entry of the machine page's key handler and turn handler
-//! (`dkrt_pagekey_hook`, `dkrt_pageturn_hook`, src/cf/tramp.s) call `dkrt_page_key` and `dkrt_page_turn` (`handlers.rs` of the runtime crate), which call
-//! `page_key` and `page_turn` here with the runtime's core and firmware page.
+//! A machine module gives a parameter a click action (`on_click` of its parameter table). It becomes an ACTION record of the `register` section; `apply` keeps the action
+//! per parameter row (`set`). The service file's hooks at the machine page's key and turn handlers (`dks/src/hooks-click.s`) enter `dks_page_key` and `dks_page_turn`
+//! (`dks/src/fw.rs`), which call `page_key` and `page_turn` with the core and the firmware page; the click runs on the next UI pass.
 //! Ordinary PARAM turns and all keys continue through the stock handler. An opt-in native page's LOCAL/unused turn returns one to consume it.
 //!
 //! A click is a press of an encoder's key (codes 0x29 to 0x30) and its release with no turn in between. Press and turn is the stock coarse step

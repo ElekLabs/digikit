@@ -35,7 +35,7 @@ impl<'a, C: CoreApi> ModuleContent<'a, C> {
     fn call(&self, page: &NativePage, f: u32, first: *const u8, second: *const u8) -> bool {
         let all = [word(page.arg().unwrap_or(0)), first, second];
         let args = &all[usize::from(page.arg().is_none())..];
-        // SAFETY: the callbacks of a registered page are code of its module with these forms (`dk_machine_page_set_canvas`, `dk_machine_add_page`)
+        // SAFETY: the callbacks of a registered page are code of its module with these forms (`draw` and `input` of a page entry)
         unsafe { page.module().call_args(self.core, word(f).cast(), args) }
     }
 }

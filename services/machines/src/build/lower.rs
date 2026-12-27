@@ -44,7 +44,7 @@ impl Plan {
     }
 }
 
-/// The role value of `dk_machine_param_set_role` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
+/// The `DK_ROLE_*` that marks the machine's pitch offset (`DK_ROLE_TUNE`), and the row template of the stock tune (`DK_ROW_TUNE`).
 const ROLE_TUNE: u32 = 1;
 /// The sample slot row template (`ROW_SLOT`) stores in the stock row of `ROW_ENCODER` and differs only in the feel of its turn.
 pub use dkrt_sdk::rows::ROW_SLOT;
@@ -83,21 +83,11 @@ pub fn machine_key(keys: &KeysCopy, m: &CMachine) -> u32 {
         .unwrap_or(0)
 }
 
-/// The knob page of machine `m`: the index of its only non-canvas page, None without one; Err when it has two.
-pub(super) fn knob_page(b: &Build, m: usize) -> Result<Option<usize>, i32> {
-    let mut found = None;
-    let mut i = 0;
-    while i < b.np {
-        let g = &b.pages[i];
-        if g.owner as usize == m && !g.canvas {
-            if found.is_some() {
-                return Err(E_FORMAT); // a machine has one knob page for now
-            }
-            found = Some(i);
-        }
-        i += 1;
-    }
-    Ok(found)
+/// The knob page of machine `m`: the index of its page that is no canvas page, None without one. A machine has one at most.
+pub(super) fn knob_page(b: &Build, m: usize) -> Option<usize> {
+    b.pages[..b.np]
+        .iter()
+        .position(|g| g.owner as usize == m && !g.canvas)
 }
 
 /// Lower the collection into `o`: the records of PARAM, MACHINE, PAGE, ACTION and native page kinds. `o` without a buffer only measures. `base` turns callback addresses into image
@@ -122,11 +112,7 @@ pub fn lower(
         let mut i = 0;
         while i < b.nparam {
             let q = &b.params[i];
-            let g = &b.pages[q.page as usize];
-            if g.owner as usize == m {
-                if g.canvas {
-                    return Err(E_FORMAT); // a canvas page binds params, it adds none
-                }
+            if b.pages[q.page as usize].owner as usize == m {
                 if word >= p.nslots as usize || word >= KNOBS {
                     return Err(E_PARAM_FULL); // more words than the device has knob positions (`param_slots` of its device file)
                 }
@@ -219,7 +205,7 @@ pub fn lower(
     if p.pages {
         let mut m = 0;
         while m < b.nm {
-            let kp = knob_page(b, m)?;
+            let kp = knob_page(b, m);
             let mut knobs = [0u32; KNOBS];
             let mut i = 0;
             while i < b.nparam {
@@ -253,13 +239,6 @@ pub fn lower(
             o.p32(p.level);
             o.text(tab, TEXT);
             o.text(name, TEXT);
-            m += 1;
-        }
-    } else {
-        // the page of a machine-row device still must be unique
-        let mut m = 0;
-        while m < b.nm {
-            knob_page(b, m)?;
             m += 1;
         }
     }

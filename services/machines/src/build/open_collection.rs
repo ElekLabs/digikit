@@ -1,9 +1,9 @@
-//! The builder of the owner: the collection of the module in `init` (with its gate) and the callback arguments the last commit wrote.
+//! The `Builder` of the owner: the collection of the module that loads (with the record it is open for) and the callback arguments the last commit wrote.
 use super::*;
 use core::ptr::addr_of_mut;
 use dkrt_svc_rows::Carver;
 
-/// The state of the builder calls (one module is in `init` at a time): the collection (its gate tells whose `init` is open) and the callback arguments of the section the last
+/// One module loads at a time: the collection (its gate tells which record it is open for) and the callback arguments of the section the last
 /// commit wrote (`apply` reads them). The owner holds it. The collection's arrays are slices of the load scratch block the loader lends from `begin` to `end`; zero bytes are not its
 /// start state (a slice is never null, the gate is closed at `u32::MAX`), so `Builder::init` writes it in place.
 pub struct Builder {
@@ -35,11 +35,6 @@ impl Builder {
         addr_of_mut!((*at).args).write(None);
     }
 
-    /// The placeholder handle of a refused call.
-    pub fn placeholder(&self) -> *mut u8 {
-        self.build.placeholder()
-    }
-
     /// The collection (host tests read it).
     pub fn build(&mut self) -> &mut Build {
         &mut self.build
@@ -57,7 +52,7 @@ impl Builder {
         self.build.gate.begin(rec);
     }
 
-    /// Close the collection: later builder calls return the placeholder, and the arrays are dropped (the scratch block goes back to the arena).
+    /// Close the collection: the arrays are dropped (the scratch block goes back to the arena).
     pub fn end(&mut self) {
         self.build = Build::empty();
     }

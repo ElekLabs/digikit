@@ -37,11 +37,20 @@ pub use sequencer::*;
 pub use ui::*;
 pub use usb_bulk::*;
 
+/// The callback type `page_draw_fn` of `[handle.callbacks]`.
+pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
+
+/// The callback type `page_input_fn` of `[handle.callbacks]`.
+pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
+
+/// The callback type `param_click_fn` of `[handle.callbacks]`.
+pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
+
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 251] = [
+pub const IMPORT_NAMES: [&str; 238] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -109,7 +118,6 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_project_read",
     "dk_machine_param_get",
     "dk_machine_param_set",
-    "dk_machine_add",
     "dk_fx_add",
     "dk_record_add",
     "dk_service_declare_kind",
@@ -117,20 +125,9 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_service_declare_hook",
     "dk_service_declare_export",
     "dk_service_declare_resource",
-    "dk_machine_add_page",
     "dk_fx_add_page",
-    "dk_machine_page_add_param",
     "dk_fx_param_set_glyph",
     "dk_fx_page_add_param",
-    "dk_machine_param_set_range",
-    "dk_machine_param_set_row",
-    "dk_machine_param_set_glyph",
-    "dk_machine_param_set_latched",
-    "dk_machine_param_set_role",
-    "dk_machine_param_on_click",
-    "dk_machine_page_set_canvas",
-    "dk_machine_page_bind",
-    "dk_machine_page_bind_local",
     "dk_fx_set_routes",
     "dk_fx_set_mix",
     "dk_sample_pool_open",
@@ -242,7 +239,6 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
-    "dk_machine_param_set_bound",
     "dk_machine_page_set_turn_scale",
     "dk_page_dots_draw",
     "dk_text_len",
@@ -447,7 +443,7 @@ pub const BUILTIN_NAMES: [&str; 147] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 56] = [
+pub const PROVIDED: [(&str, &str); 43] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -457,22 +453,10 @@ pub const PROVIDED: [(&str, &str); 56] = [
     ("project", "dk_project_read"),
     ("machines", "dk_machine_param_get"),
     ("machines", "dk_machine_param_set"),
-    ("machines", "dk_machine_add"),
     ("fx", "dk_fx_add"),
-    ("machines", "dk_machine_add_page"),
     ("fx", "dk_fx_add_page"),
-    ("machines", "dk_machine_page_add_param"),
     ("fx", "dk_fx_param_set_glyph"),
     ("fx", "dk_fx_page_add_param"),
-    ("machines", "dk_machine_param_set_range"),
-    ("machines", "dk_machine_param_set_row"),
-    ("machines", "dk_machine_param_set_glyph"),
-    ("machines", "dk_machine_param_set_latched"),
-    ("machines", "dk_machine_param_set_role"),
-    ("machines", "dk_machine_param_on_click"),
-    ("machines", "dk_machine_page_set_canvas"),
-    ("machines", "dk_machine_page_bind"),
-    ("machines", "dk_machine_page_bind_local"),
     ("fx", "dk_fx_set_routes"),
     ("fx", "dk_fx_set_mix"),
     ("samples", "dk_sample_pool_open"),
@@ -498,7 +482,6 @@ pub const PROVIDED: [(&str, &str); 56] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
-    ("machines", "dk_machine_param_set_bound"),
     ("machines", "dk_machine_page_set_turn_scale"),
     ("project", "dk_project_part_register"),
     ("project", "dk_project_part_bytes"),

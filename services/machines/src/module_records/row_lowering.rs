@@ -1,5 +1,5 @@
 //! A record and the device's `rows_info` words to the row the firmware holds: parameter rows, page rows and the knob words of a machine. Nothing is written here: the firmware's
-//! words are only read (the template rows), and `apply` publishes what comes out. The records of a builder's collection and of a declaration are the same, so both take these.
+//! words are only read (the template rows), and `apply` publishes what comes out.
 use crate::module_records::record_rules::PARAM_ROLE_AT;
 use crate::registry::{KNOBS, KNOB_PARAM};
 use dkrt_abi::core_api::CoreApi;

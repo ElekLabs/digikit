@@ -121,7 +121,7 @@ pub unsafe fn check(kind: u32, body: *const u8, params: u32, image_size: u32) ->
     }
 }
 
-/// Registers the checked record in `pages` as a page of the module in record `owner - 1`. `arg`: Some for a page (`dk_machine_page_set_canvas`): its callbacks are `draw(arg, canvas, state)` and `input(arg, event, state)`. The table refuses a page
+/// Registers the checked record in `pages` as a page of the module in record `owner - 1`. `arg`: Some for a canvas page: its callbacks are `draw(arg, canvas, state)` and `input(arg, event, state)`. The table refuses a page
 /// twice, another type bound or a mode that mixes (`E_FORMAT`); `check` has refused every record that could come to that.
 pub unsafe fn apply<C: CoreApi>(
     core: &C,

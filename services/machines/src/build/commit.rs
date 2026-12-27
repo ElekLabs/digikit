@@ -25,7 +25,7 @@ impl Builder {
         if self.build.err != 0 {
             return self.build.err;
         }
-        // a module with tables of machines made no builder call: its collection is filled here, once
+        // fill the collection from the module's tables, once
         if let Err(e) = self.build.declare(core, rec as u8 + 1, c.declared) {
             return e;
         }

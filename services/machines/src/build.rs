@@ -1,18 +1,15 @@
-//! The builder calls of the machines (docs/plans/sdk.md 6.2) and their commit (6.3), as the machines service has them: the calls that name a machine, its pages and
-//! their parameters (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`, `dk_param_*`, `dk_machine_page_set_canvas`, `dk_machine_page_bind*`) are the service's
-//! exports (`dks/src/builder.rs`), and the state they fill is a static of this service: one module is in `init` at a time.
+//! The machines of one module as the machines service takes them: the collection (`Build`), filled from the entries of the module's declaration tables (`Build::declare`),
+//! its commit checks and its lowering (docs/plans/sdk.md 6.3).
 //!
-//! `module_begin` opens the state for module record `rec`, every call appends to it, and `module_commit` checks it and lowers it to the records of the `register`
-//! section (kinds PARAM, MACHINE, PAGE, ACTION and native page v1/v2, in this order) in two passes over the loader's `RecordSink` (`PREPARE` measures and checks,
-//! `WRITE` writes and declares the voice rows). The loader gives the block to the registry walker, which calls this service's `check` and `apply`.
+//! `Records::begin` opens the collection for module record `rec`; `Records::commit` fills it, checks it and lowers it to the records of the `register` section (kinds PARAM,
+//! MACHINE, PAGE, ACTION and native page v1/v2, in this order) in two passes over the loader's `RecordSink` (`PREPARE` measures and checks, `WRITE` writes and declares the
+//! voice rows). The loader gives the block to the registry walker, which calls this service's `check` and `apply`.
 //!
-//! A call never fails one by one: on overflow, on a bad argument, outside `init` or with a handle that is not ours it returns the placeholder handle (`placeholder`), the
-//! first error is kept, and the setters ignore a placeholder. The error is reported at the commit. A handle is the address of an element of the state.
+//! An entry past the room of the collection or a field the records cannot hold keeps the first error, which the commit reports.
 //!
 //! Device facts (knob positions of a machine's words, stock rows by row template, clone_of, level) come from `Profile`, read from the `rows_info` table.
 
 mod apply_args;
-mod builder;
 mod collection;
 mod collection_size;
 mod commit;

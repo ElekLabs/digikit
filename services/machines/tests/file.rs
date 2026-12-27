@@ -1,5 +1,5 @@
-//! The service file's own code over the owner cell, on the host: the builder exports reach the owner through `DK_SVC_OWNER.with` and answer the neutral way when there is none (a
-//! null handle, no effect), `dk_machine_param_get` and `dk_machine_param_set` answer "no flow" without an owner, the machine page's hooks pass without one, and the file's `init` step refuses an
+//! The service file's own code over the owner cell, on the host: the exports `dk_machine_param_get`, `dk_machine_param_set` and `dk_machine_page_set_turn_scale` reach the owner
+//! through `DK_SVC_OWNER.with` and answer "no flow" without one, the machine page's hooks pass without one, and the file's `init` step refuses an
 //! image without the machines table and leaves the cell empty. The imports of the file (`dkc_*`) are stubs here, and the stub image has no tables.
 mod owner;
 use core::ptr::{null, null_mut};
@@ -13,19 +13,14 @@ use dkrt_svc_machines::published;
 use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::RowTable;
 
-// the service file's source, as the ColdFire build has it: the builder calls reach the owner as `crate::DK_SVC_OWNER`
+// the service file's source, as the ColdFire build has it: its code reaches the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::builder::{
-    dk_machine_add, dk_machine_add_page, dk_machine_page_add_param, dk_machine_page_bind,
-    dk_machine_page_bind_local, dk_machine_param_set_bound, dk_machine_param_set_latched,
-    dk_machine_param_set_range, dk_machine_param_set_row,
-};
 use file::fw::{
     click_tick, dk_machine_page_set_turn_scale, dk_machine_param_get, dk_machine_param_set,
     dks_page_key, dks_page_turn, page_key, param_get, param_set, row_turn,
 };
-pub use file::{builder, clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
+pub use file::{clock, fw, glyph, native, playhead, source_pages, DK_SVC_OWNER};
 use file::{dk_svc_start, dk_svc_stop};
 
 // the suite defines the `dkc_*` imports: a second copy of the stubs here is a duplicate symbol at the link
@@ -89,26 +84,15 @@ impl Drop for Started {
     }
 }
 
-const NAME: *const u8 = b"A\0".as_ptr();
-
 #[test]
-fn without_an_owner_a_builder_call_has_no_handle_and_the_flow_calls_say_no_flow() {
+fn without_an_owner_the_flow_calls_say_no_flow_and_the_hooks_pass() {
     let _t = dkrt_test_support::contract::locked();
     assert!(DK_SVC_OWNER.with(|_| ()).is_none());
     // SAFETY: the calls read nothing when the cell is empty
     unsafe {
-        assert!(dk_machine_add(null_mut(), 0, NAME, NAME).is_null());
-        assert!(dk_machine_add_page(null_mut(), NAME, NAME).is_null());
-        assert!(dk_machine_page_add_param(null_mut(), NAME, NAME, 1).is_null());
-        dk_machine_param_set_range(null_mut(), 0, 1);
-        dk_machine_param_set_row(null_mut(), 1);
-        dk_machine_param_set_latched(null_mut());
-        dk_machine_page_bind(null_mut(), null_mut(), 0);
-        dk_machine_page_bind_local(null_mut(), 0, 0);
         assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         assert_eq!(dk_machine_param_set(0, 0, 1), E_STATE);
         assert_eq!(dk_machine_page_set_turn_scale(0, 16), E_STATE);
-        dk_machine_param_set_bound(null_mut(), null_mut(), 16);
         // the hooks pass: no click is looked for, and no turn is consumed
         dks_page_key(null(), null());
         assert_eq!(dks_page_turn(null(), null()), 0);
@@ -128,13 +112,8 @@ fn the_file_refuses_an_image_without_the_machines_table_and_keeps_no_owner() {
 fn the_exports_reach_the_started_owner() {
     let _t = dkrt_test_support::contract::locked();
     let started = Started::new();
-    // the owner judges the calls: no `begin`, so its gate is closed and the placeholder comes back (not null)
-    let ph = DK_SVC_OWNER.with(|m| m.builder().placeholder()).unwrap();
-    // SAFETY: the calls compare the pointers and read no memory while the gate is closed
+    // SAFETY: the hooks read the zeroed words only
     unsafe {
-        assert_eq!(dk_machine_add(null_mut(), 0, NAME, NAME), ph);
-        assert_eq!(dk_machine_add_page(ph, NAME, NAME), ph);
-        assert_eq!(dk_machine_page_add_param(ph, NAME, NAME, 1), ph);
         // no click flow is open: the owner says so, as the cell did
         assert_eq!(dk_machine_param_get(0, 0), E_STATE);
         // the turn reaches the native handler (the stub image binds none, so nothing is consumed); the hook reads the view first, so it is a zeroed one

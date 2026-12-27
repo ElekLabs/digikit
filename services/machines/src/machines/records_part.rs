@@ -1,5 +1,5 @@
 //! The `Records` part (interface B) of the owner `Machines`, as an `impl` block of the owner in its folder: the machine, parameter, page, click-action and native-page records of
-//! the `register` section. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the services wrote (`crate::module_records::check`), `apply`
+//! the `register` section. `begin` and `commit` are the collection's side (`build::Builder`), `check` the seven steps over the block the services wrote (`crate::module_records::check`), `apply`
 //! one native page record of a consumer that came up (the rows came up in `Provider::attach`, `machines.rs`). A consumer that goes down is `Provider::detach`.
 use super::{status, Machines};
 use crate::build::CollectionSize;

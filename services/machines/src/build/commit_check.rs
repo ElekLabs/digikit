@@ -26,7 +26,7 @@ pub fn check_commit(b: &Build, p: &Profile, keys: &KeysCopy, free: &Free) -> i32
     if b.err != 0 {
         return b.err;
     }
-    // every machine index of a builder call is a row of the keys table
+    // every machine index of the collection is a row of the keys table
     let mut i = 0;
     while i < b.nm {
         if b.machines[i].index as usize >= keys.keys_of(SERVICE_MACHINE, KIND_MACHINE).len() {

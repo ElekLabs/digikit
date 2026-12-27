@@ -1,6 +1,6 @@
-//! The owner object of the `machines` service. It holds the state that the old statics held: the collection of the builder calls (`Builder`), the click state of the machine
-//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`), the voice rows `Voices`. The registry state
-//! and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `voice_faults::DKRT_GUARD`), and the image table the
+//! The owner object of the `machines` service. It holds the collection of the module that loads (`Builder`), the click state of the machine
+//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`), the voice rows `Voices`. The registry state is
+//! the field `reg` (`RegState`); the guard's memory is a table the service keeps by name (`voice_faults::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
 use crate::build::Builder;
@@ -87,7 +87,7 @@ impl Machines {
         self.at_stop = Some(undo);
     }
 
-    /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
+    /// The collection of the module that loads.
     pub fn builder(&mut self) -> &mut Builder {
         &mut self.builder
     }
