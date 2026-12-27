@@ -25,8 +25,8 @@ use dkrt_tables::Quiet;
 /// - `start_dsp` hands the DSP part of an active package to the DSP loader (`Loader::package_start_dsp`); it comes over the UI passes (`Rt::dsp_step`).
 /// - `detach` first has the owners of the consumer's payloads give them back (`Payloads::retire`, `Pending` while one is not done), then is `Provider::detach` of the same rows for the consumer's owner id, the last row first: the services free what they hold for it. The consumer's `stop` repeats it for
 ///   every row; it is idempotent.
-/// - `can_stop` of a module asks every row `Provider::can_stop` (a routed effect refuses): the manager asks every package it would take down. `can_stop` names no
-///   consumer. `can_stop` of a service asks its own row only.
+/// - `can_stop` of a module asks every row `Provider::can_detach` (a routed effect refuses): the manager asks every package it would take down. It names no
+///   consumer. `can_stop` of a service asks its own row's `Provider::can_stop` only.
 /// - `vacate` and `quiet` are the platform tables' part of a take-down (`crate::package::tables`): the rows the package leased or wrote are vacated before its entries are restored,
 ///   and its memory is freed only when they are idle; `Stuck` rows retain it (`RtPackageMemory::retain`).
 /// - `stop` is `fini` and the rest of the unload (`Loader::package_stop`); it cannot refuse, so a record that still has a file or I/O step answers busy and the placer's
@@ -110,7 +110,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
                 status => Err(status),
             };
         }
-        match unsafe { services().can_stop_module() } {
+        match unsafe { services().can_detach() } {
             OK => Ok(()),
             status => Err(status),
         }

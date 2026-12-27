@@ -923,6 +923,8 @@ fn the_service_stays_while_the_adapter_may_still_write_and_is_usable_after() {
     assert_eq!(can_stop(&s, &core), Ok(()));
     load(&mut s, &core, 4);
     assert_eq!(can_stop(&s, &core), Err(E_BUSY));
+    // a module may go all the same: its detach is what cancels the load
+    assert_eq!(Provider::<FakeCore>::can_detach(&*s, &core), Ok(()));
     // the module goes: the load is only told to cancel
     DspPart::<FakeCore>::release(&mut *s, &core, 4);
     assert_eq!(can_stop(&s, &core), Err(E_BUSY));

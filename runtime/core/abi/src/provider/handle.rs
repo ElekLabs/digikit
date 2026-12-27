@@ -207,6 +207,16 @@ impl ProviderHandle {
     pub unsafe fn can_stop(&self, core: *const c_void) -> i32 {
         ((*self.lifecycle).can_stop)(self.instance, core)
     }
+    /// `Provider::can_detach`; `can_stop` for a service with no leave part.
+    ///
+    /// # Safety
+    /// `core` is the core the service was started with, and the call is made on its task.
+    pub unsafe fn can_detach(&self, core: *const c_void) -> i32 {
+        match self.leave.as_ref() {
+            Some(t) => (t.can_detach)(self.instance, core),
+            None => self.can_stop(core),
+        }
+    }
     /// `Provider::can_leave`; `false` for a service with no leave part.
     ///
     /// # Safety

@@ -130,6 +130,8 @@ pub struct Job {
     more: bool,
     /// The job's own work ended and it waits for the services that leave.
     sweeping: bool,
+    /// The last job of the change ended OK and carried `LIVE_MORE`, so no sweep has run for it.
+    open: bool,
     /// Why the job was refused (`RefusalDetail::word`), 0 for a job that was not; the events of the refusal carry it.
     detail: u32,
     /// Which step the log has a begin of ([`JobTrace`]).
@@ -193,6 +195,7 @@ impl Job {
             pre: false,
             more: false,
             sweeping: false,
+            open: false,
             detail: 0,
             trace: JobTrace::new(),
         }
@@ -203,6 +206,22 @@ impl Job {
     /// a module it could not release (restart the device); `E_FORMAT` for a load or an unload of the file of a service (a service is reloaded, with its consumers); `E_NOT_FOUND` when an unload or a reload names a path no loaded content module
     /// came from; `E_LOADED` when a load names the path of a loaded module.
     pub unsafe fn queue<O: Ops>(&mut self, o: &mut O, op: u32, path: *const u8) -> i32 {
+        let r = self.accept(o, op, path);
+        // a caller gives up on a refused load or unload, so its change is over: the earlier jobs' services leave (a busy slot is asked again)
+        if r != OK && r != E_BUSY && op & !LIVE_MORE != LIVE_RELOAD && self.open {
+            self.open = false;
+            self.sweeping = true;
+            self.wait_restart(o);
+        }
+        r
+    }
+
+    /// Whether `poll` has a step to run: a queued job, or the sweep owed after a refused `queue`.
+    pub fn pending(&self) -> bool {
+        self.phase == 1 || self.sweeping
+    }
+
+    unsafe fn accept<O: Ops>(&mut self, o: &mut O, op: u32, path: *const u8) -> i32 {
         if self.phase == 1 {
             return E_BUSY;
         }
@@ -298,6 +317,7 @@ impl Job {
         self.result = result;
         // a job that did not end well ends the change, whether or not more were to follow
         if is_reload(self.op) || (self.more && ok) {
+            self.open |= self.more && ok;
             return self.done();
         }
         self.change_over(o);
@@ -305,6 +325,7 @@ impl Job {
 
     /// The services that nothing needs now may leave, and the job ends when they have.
     unsafe fn change_over<O: Ops>(&mut self, o: &mut O) {
+        self.open = false;
         self.sweeping = true;
         self.wait_restart(o);
         self.sweep(o);
@@ -358,8 +379,8 @@ impl Job {
                 return self.refused(o, E_RELOAD_RETAINED);
             }
             if let Some(r) = o.refusal(rec) {
-                // a service says busy while work is in flight (its own `can_stop`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
-                if r == E_BUSY && is_service_rec(self.rec) {
+                // a service says busy while work is in flight (`can_stop`, `can_detach`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
+                if r == E_BUSY {
                     if self.passes == 0 {
                         self.wait_restart(o);
                     }
@@ -398,6 +419,10 @@ impl Job {
     /// One step. Called once per UI pass (`dkrt_tick`). The log gets the begin of a step when the job reaches it and its end when the job leaves it.
     pub unsafe fn poll<O: Ops>(&mut self, o: &mut O) {
         if self.phase != 1 {
+            // the sweep of a refused `queue`: no job, so no log step
+            if self.sweeping {
+                self.sweep(o);
+            }
             return;
         }
         let mut trace = self.trace;

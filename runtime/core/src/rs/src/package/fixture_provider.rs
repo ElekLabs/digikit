@@ -37,6 +37,13 @@ impl Fixture {
         }
     }
 
+    /// The row of a service file built before the leave part.
+    pub(crate) fn without_leave(mut self) -> Fixture {
+        // `of` puts it second
+        self.parts.remove(1);
+        self
+    }
+
     /// The records part, owning `kinds` (kind, whole record length).
     pub(crate) fn records<P: Provider<RealCore> + Records<RealCore>>(
         mut self,

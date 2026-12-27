@@ -470,6 +470,28 @@ fn a_job_of_an_apply_that_does_not_end_well_sweeps_as_the_last_one_does() {
 }
 
 #[test]
+fn a_job_refused_at_queue_ends_the_apply_and_sweeps() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert_eq!((o.sweeps, job.pending()), (0, false), "more jobs follow");
+        // the module of the last job is gone: the queue refuses it, so no job runs
+        o.found = None;
+        o.sweep_busy = 1;
+        let path = b"mods/a.dkm\0".as_ptr();
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), E_NOT_FOUND);
+        while job.pending() {
+            job.poll(&mut o);
+        }
+        assert_eq!(o.sweeps, 2, "asked until the busy take-down is done");
+        assert_eq!((job.phase, job.result), (2, OK), "the last job stands");
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), E_NOT_FOUND);
+        assert!(!job.pending(), "no change is open any more");
+    }
+}
+
+#[test]
 fn nothing_is_swept_once_the_transport_plays() {
     let mut o = Script::new();
     let mut job = Job::new();

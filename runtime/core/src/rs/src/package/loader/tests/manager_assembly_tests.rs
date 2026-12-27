@@ -2022,3 +2022,79 @@ fn the_live_job_lets_a_service_leave_with_its_last_module() {
         clean_state();
     }
 }
+
+/// Stands for the project service: a read or a write of a project is in flight while the flag is set.
+struct ProjectIo;
+static PROJECT_IO: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+impl<C: dkrt_abi::core_api::CoreApi> dkrt_abi::provider::Provider<C> for ProjectIo {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<ProjectIo>) -> Result<(), i32> {
+        slot.write(ProjectIo);
+        Ok(())
+    }
+    fn can_stop(&self, _: &C) -> Result<(), i32> {
+        if PROJECT_IO.load(core::sync::atomic::Ordering::Relaxed) {
+            return Err(dkrt_sdk::E_BUSY);
+        }
+        Ok(())
+    }
+}
+
+/// An unload waits while a service reads or writes a project, the module whole, and goes when the work is done.
+#[test]
+fn the_live_job_holds_a_module_back_while_a_service_has_work_in_flight() {
+    use core::sync::atomic::Ordering::Relaxed;
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let row =
+                crate::package::fixture_provider::Fixture::of::<ProjectIo>("project-io").source();
+            let at = PROVIDER_BASE + 8;
+            assert_eq!(
+                crate::package::provider_rows::add(at, row, None),
+                dkrt_sdk::OK
+            );
+            let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf).into_bytes();
+            PROJECT_IO.store(true, Relaxed);
+            let mut job = crate::package::reload::Job::new();
+            let mut ops = super::host_ops::HostOps {
+                l: &mut l,
+                rt: &mut rt,
+            };
+            assert_eq!(
+                job.queue(&mut ops, LIVE_UNLOAD, path.as_ptr()),
+                dkrt_sdk::OK
+            );
+            for _ in 0..20 {
+                job.poll(&mut ops);
+                ops.l.p.tick(25);
+            }
+            assert_eq!(job.phase, 1, "{}: the job asks again", dev.name);
+            assert!(
+                ops.rt.manager().unwrap().live().contains(id(0)),
+                "{}",
+                dev.name
+            );
+            PROJECT_IO.store(false, Relaxed);
+            for _ in 0..8000 {
+                if job.phase != 1 {
+                    break;
+                }
+                job.poll(&mut ops);
+                ops.l.p.tick(25);
+            }
+            assert_eq!((job.phase, job.result), (2, dkrt_sdk::OK), "{}", dev.name);
+            assert!(
+                !ops.rt.manager().unwrap().live().contains(id(0)),
+                "{}",
+                dev.name
+            );
+            crate::package::provider_rows::remove(at);
+        }
+        clean_state();
+    }
+}

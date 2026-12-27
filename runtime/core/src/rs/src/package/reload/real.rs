@@ -77,7 +77,7 @@ pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
 
 /// One step of the job, once per UI pass (`dkrt_tick`).
 pub unsafe fn poll() {
-    if job().phase == 1 {
+    if job().pending() {
         job().poll(&mut RealOps);
     }
 }
