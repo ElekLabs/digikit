@@ -64,13 +64,19 @@ jobs:
         id: gcc-wasm
         with:
           path: .nx/cache
-          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/compiler-store.mjs', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
+          key: gcc-wasm-${{ runner.os }}-${{ hashFiles('tools/patchkit/gcc_wasm_*', 'tools/patchkit/compiler-store.mjs', 'tools/patchkit/compiler-release.mjs', 'tools/patchkit/gcc-wasm.lock.json', 'tools/patchkit/toolchain/pins.toml', 'tools/patchkit/pk_toolchains.py') }}
       - run: pnpm nx:pilot run @digi/web:gcc-wasm-public
       - if: steps.gcc-wasm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
           path: .nx/cache
           key: ${{ steps.gcc-wasm.outputs.cache-primary-key }}
+      # for the module-compiler job, which publishes it when this recipe has no release yet
+      - uses: actions/upload-artifact@v4.6.2
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: module-compiler
+          path: dist/gcc-wasm
       # through Nx, so the graph's dependsOn (the SDK docs from @digi/sdkdocs:docs) runs before the site build
       - run: pnpm nx:pilot run @digi/web:build
         env:
@@ -81,6 +87,30 @@ jobs:
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: apps/web/dist
+
+  # The prebuilt module compiler that a checkout downloads (tools/patchkit/compiler-release.mjs; docs/DEVELOPMENT.md "Publish the module compiler").
+  # It does nothing when the recipe key has a release.
+  module-compiler:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          install: false
+      - run: mise install node
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: module-compiler
+          path: dist/gcc-wasm
+      - run: node tools/patchkit/compiler-release.mjs publish dist/gcc-wasm
 
   deploy:
     needs: build

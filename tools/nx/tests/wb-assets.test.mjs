@@ -32,15 +32,23 @@ describe('buildAssets', () => {
 });
 
 describe('planAssets', () => {
-  const plan = (foreground, sourceBuildNeeded) => {
-    const { build, missing } = planAssets(GROUPS, { foreground, sourceBuildNeeded });
+  const plan = async (foreground, needed, download = async () => false) => {
+    const { build, missing } = await planAssets(GROUPS, {
+      foreground,
+      sourceBuildNeeded: () => needed,
+      download,
+    });
     return { build: build.map((g) => g.name), missing: missing.map((g) => g.name) };
   };
+  const without = { build: ['app'], missing: ['compiler'] };
+  const copied = { build: ['compiler', 'app'], missing: [] };
 
-  it('never builds the compiler from source in the background, and copies it first when it can', () => {
-    expect(plan(false, () => true)).toEqual({ build: ['app'], missing: ['compiler'] });
-    expect(plan(false, () => false)).toEqual({ build: ['compiler', 'app'], missing: [] });
-    expect(plan(true, () => true)).toEqual({ build: ['app', 'compiler'], missing: [] });
+  it('never builds the compiler from source in the background, and copies it first when it can', async () => {
+    expect(await plan(false, true)).toEqual(without);
+    expect(await plan(false, true, async () => true)).toEqual(copied);
+    expect(await plan(false, false, () => expect.fail('nothing to download'))).toEqual(copied);
+    expect(await plan(false, true, async () => Promise.reject(new Error('refused')))).toEqual(without);
+    expect(await plan(true, true)).toEqual({ build: ['app', 'compiler'], missing: [] });
   });
 });
 
@@ -62,7 +70,12 @@ describe('claimBuild', () => {
   it('counts the live build process of a killed builder as still building', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-assets-'));
     dirs.push(dir);
-    const state = { state: 'building', pid: 1, started: 'then', child: { pid: 3, started: 'child' } };
+    const state = {
+      state: 'building',
+      pid: 1,
+      started: 'then',
+      child: { pid: 3, started: 'child' },
+    };
     fs.writeFileSync(path.join(dir, 'wb-assets-app.json'), JSON.stringify(state));
     const running = new Map([[3, 'child']]);
     const startOf = (pid) => running.get(pid);
