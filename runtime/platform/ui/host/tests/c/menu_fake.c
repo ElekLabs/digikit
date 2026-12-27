@@ -6,6 +6,7 @@
 #include <dk/platform/ui.h>
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
+#include "../../../../../apps/digikit-menu/src/capitals.c"
 #include "../../../../../apps/digikit-menu/src/text_builder.c"
 #include "../../../../../apps/digikit-menu/src/result_words.c"
 #include "../../../../../apps/digikit-menu/src/module_names.c"
