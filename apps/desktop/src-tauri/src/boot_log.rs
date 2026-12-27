@@ -33,9 +33,14 @@ impl BootLog {
             (_, Some(true)) => "boot cancelled",
             _ => "boot failed",
         };
+        let reused = if event["dsp_start_reused"] == true {
+            " (reused)"
+        } else {
+            ""
+        };
         let dsp = event["dsp_start_seconds"]
             .as_f64()
-            .map_or_else(String::new, |s| format!(", DSP start {s:.1} s"));
+            .map_or_else(String::new, |s| format!(", DSP start {s:.1} s{reused}"));
         Some(format!("Guest {end} ({reason}): {seconds:.1} s{dsp}"))
     }
 }

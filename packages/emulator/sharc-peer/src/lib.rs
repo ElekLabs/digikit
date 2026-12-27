@@ -15,3 +15,5 @@ pub use peer::*;
 pub mod cold;
 #[cfg(feature = "host")]
 pub mod dsp_core;
+#[cfg(feature = "host")]
+pub mod dsp_init;

@@ -115,7 +115,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 Answers `{cancelled: kind|null}`; the cancelled call answers error 10 `cancelled`. After a cancelled `firmware.load {replace: true}` no firmware is loaded.
 
 `status.job` is `null` or `{kind: "boot"|"card"|"step"|"run_until"|"firmware.load", wall_seconds, phase?, progress?, icount?, holder_advance?, card?}`; a boot names the `card` it loads (null: none).
-`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first), then "booting" with an estimated `progress`. A boot whose snapshot entry another live process is booting has `phase` "waiting for another process's boot", `progress: null`, `icount` 0 and `holder_advance`, a count of how far that process's boot has advanced (the lock file's mtime in ms; it grows while that boot advances and stands still when it stalls; the waiter takes the boot over after 60 s without it and then `icount` moves). `holder_advance` is present only while waiting; it is not an instruction count, and a client that judges progress counts a change of it as movement. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
+`progress` (0..1) is an estimate. A cold boot has `phase` "starting the DSP" with `progress: null` (a changed DSP section runs its cold start first; a stored initialised state is taken instead when there is one, and the phase is then skipped), then "booting" with an estimated `progress`. The `boot` object of a cold load's answer has `dsp_start_seconds` and `dsp_start_reused`. A boot whose snapshot entry another live process is booting has `phase` "waiting for another process's boot", `progress: null`, `icount` 0 and `holder_advance`, a count of how far that process's boot has advanced (the lock file's mtime in ms; it grows while that boot advances and stands still when it stalls; the waiter takes the boot over after 60 s without it and then `icount` moves). `holder_advance` is present only while waiting; it is not an instruction count, and a client that judges progress counts a change of it as movement. `icount` restarts at 0 when a soft reset reboots the job. `status.boot` is gone.
 
 `firmware.load {replace: true, dsp?}` chooses the DSP of the session it starts (the workbench's "DSP" tick): `dsp: false` boots ColdFire
 only (no DSP audio session; a device with a second CPU that runs a program gets the mailbox responder instead, so there is no peer audio and
@@ -324,7 +324,7 @@ same numbers). Each closed window is blended 50/50 into the shown value; a resto
 
 ## Events
 
-`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`, and `dsp_start_seconds` after a cold boot), `mode`,
+`halt`, `stall.end`, `underrun`, `session.changed`, `scenario.done`, `firmware.loaded` (`ok`, `seconds`, and `dsp_start_seconds` and `dsp_start_reused` after a cold boot), `mode`,
 `guard`, `card.started`, `card.ready`, `card.error`, `idle` (`idle`: the idle gate stood the guest still or woke it).
 
 ## Error codes
