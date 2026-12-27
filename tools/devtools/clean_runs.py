@@ -5,8 +5,8 @@
 The guarantee is age: an entry is deleted only when the newest mtime anywhere inside it (files and directories,
 symlinks not followed) is older than the limit. Candidates are the directories directly under the temp dir whose name
 starts with `digi-` (limit `--hours`), and with `--runs-days N` the dated run directories (`YYYYMMDD-...`, one or two
-levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories and `cells/*` files of
-`out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
+levels below `out/runs` and `out/native/runs`), the `run-devreload-*` directories, `cells/*` files and
+`card-content/*` entries of `out/runs/patchkit` (`samples/` stays), all with limit N days. Dead-process directories of `out/runs/.cache/images`
 go once the pid is gone and nothing in them changed for a day.
 
 A scan of running node, python and emulator processes (command line and working directory) is a best-effort extra:
@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUN_STORES = (Path("out") / "runs", Path("out") / "native" / "runs")
 DATED = re.compile(r"^\d{8}(-|$)")
 PATCHKIT = Path("out") / "runs" / "patchkit"
+CARD_CONTENT = "card-content"
 IMAGES = Path("out") / "runs" / ".cache" / "images"
 
 
@@ -218,7 +219,8 @@ def patchkit_output(
     store: Path, days: float, procs: list[Proc], now: float | None = None
 ) -> list[Path]:
     """Undated tool output of the patchkit run store that is older than `days` and not in use: the kept
-    `run-devreload-*` directories and the files of `cells/`. `samples/` and `.cache` are never listed."""
+    `run-devreload-*` directories, the files of `cells/` and the card folders and images of `card-content/` (their
+    mtime is their last use, `tools.emulator.card_check.publish`). `samples/` and `.cache` are never listed."""
     now = time.time() if now is None else now
     limit = days * 86400
     found: list[Path] = []
@@ -235,7 +237,34 @@ def patchkit_output(
                 continue
             if not _newer_than(entry, limit, now):
                 found.append(entry)
+    for entry in sorted((store / CARD_CONTENT).glob("*")):
+        with contextlib.suppress(OSError):
+            if entry.is_symlink() or _newer_than(entry, limit, now):
+                continue
+            if not in_use(entry.resolve(), procs):
+                found.append(entry)
     return found
+
+
+def remove(path: Path, days: float, now: float | None = None) -> bool:
+    """Delete the listed PATH; False when it stays. A card entry is used by its name, and `publish` takes whatever has
+    that name, so it first leaves the name in one step (a dot name, which no user asks for) and is deleted there. It
+    stays when it was used after the listing. A dot name that a failed delete or a dead build left ages like any entry."""
+    if path.parent.name == CARD_CONTENT and not path.name.startswith("."):
+        now = time.time() if now is None else now
+        gone = path.with_name(f".{path.name}.{os.getpid()}.dead")
+        try:
+            if _newer_than(path, days * 86400, now):
+                return False
+            os.rename(path, gone)
+        except OSError:
+            return False
+        path = gone
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+    return True
 
 
 def orphans(procs: list[Proc]) -> list[Proc]:
@@ -307,13 +336,11 @@ def main(argv: list[str] | None = None) -> int:
         sizes[name] = 0
         for path in paths:
             size = tree_bytes(path)
+            # only the patchkit group holds card entries, and it exists only with --runs-days
+            if args.yes and not remove(path, args.runs_days or 0):
+                continue
             sizes[name] += size
             count += 1
-            if args.yes:
-                if path.is_dir() and not path.is_symlink():
-                    shutil.rmtree(path, ignore_errors=True)
-                else:
-                    path.unlink(missing_ok=True)
             print(f"{verb} {path} ({size / 1e9:.3f} GB allocated)")
     for name, paths in groups.items():
         print(f"  {name}: {len(paths)} entries, {sizes[name] / 1e9:.3f} GB")
