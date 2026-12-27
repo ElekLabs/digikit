@@ -7,7 +7,6 @@ import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { lockedSteps, startRecording } from '@digi/regression/runtime/flows/step-locks.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
-import { encoder } from '@digi/test-support';
 import { seedStockPool, wav } from './shot-support.ts';
 
 // SHOT's own pick writes as a turn of SMP does (dk_param_turn): in live recording it locks a step.
@@ -30,8 +29,7 @@ cardRigs(
       const depth = (await rt.ui.stack()).length;
       // the click on SMP opens the slot list; one encoder step down and YES picks the other sample
       await rt.ui.tap('PUSH D', { until: { stack: (now) => now.length === depth + 1, what: 'the click opens the slot list' } });
-      await rt.session.client.inputTurn(encoder('ENC D'), 1);
-      await panelKeys(rt).settle(200);
+      await panelKeys(rt).turn('ENC D', 1);
       await rt.ui.tap('YES', { until: { stack: (now) => now.length === depth, what: 'the pick closes the list' } });
       await panelKeys(rt).tap('STOP');
       expect((await lockedSteps(rt)).length, 'the pick is recorded on a step').toBeGreaterThan(0);

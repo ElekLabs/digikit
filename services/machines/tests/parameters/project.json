@@ -7,7 +7,7 @@
     "runtimeAcceptance": [
       {
         "files": ["set-value.device.test.ts"],
-        "devices": ["dt2", "dn2"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "link",
         "firmwareOnly": "the firmware's setter and parameter object: the stock page draws the set value, the stock project save and load keep it, and a write in live recording locks a step (the gate, the declarations and the rows are host and assembly tests)",
         "modules": ["test/sine", "test/param-user", "core/services/machines", "core/services/project", "digikit/debug"],

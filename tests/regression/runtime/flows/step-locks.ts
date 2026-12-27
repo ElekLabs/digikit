@@ -15,12 +15,9 @@ export const lockedSteps = async (rt: TestRuntime) => {
   const plain = await frame();
   const locked: number[] = [];
   for (let step = 1; step <= 16; step++) {
-    const key = rt.session.key(`TRIG ${step}`);
-    await rt.session.client.inputButton(key, true);
-    await panelKeys(rt).settle(200);
+    await panelKeys(rt).hold(`TRIG ${step}`, true);
     if ((await frame()) !== plain) locked.push(step);
-    await rt.session.client.inputButton(key, false);
-    await panelKeys(rt).settle(200);
+    await panelKeys(rt).hold(`TRIG ${step}`, false);
   }
   return locked;
 };

@@ -20,7 +20,7 @@
     "runtimeAcceptance": [
       {
         "files": ["tests/smp-record.device.test.ts"],
-        "devices": ["dt2", "dn2"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "link",
         "firmwareOnly": "a pick in live recording locks a step: the firmware's setter and the step locks of its pattern",
         "modules": ["digikit/shot", "digikit/debug", "test/track-select", "test/stock-pool", "core/services/machines", "core/services/samples", "core/services/project"],
