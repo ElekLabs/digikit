@@ -1,4 +1,5 @@
-import { viewClassOf, viewStackFacts, word } from '@digi/test-support';
+import { emulatorSetHas, viewClassOf, viewStackFacts, word } from '@digi/test-support';
+import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import type { DkLogEvent } from '@digi/dk-session';
@@ -204,7 +205,7 @@ async function firesByDefault(h: CardRig, rt: TestRuntime) {
   await events.tap(rt.ui, 'YES', 'MOD_LOG', isOn, { held: 'TRK' });
 }
 
-cardRigs('shortcut manager', { dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true }, (h) => {
+cardRigs('shortcut manager', { devices: devicesOf((d) => emulatorSetHas(d, 'core/ui')), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true }, (h) => {
   test('keys recorded for every project survive a restart until FUNC+NO; keys recorded for this project come and go with its file', async () => {
     let rt = await boot(h);
     let log = await bootLog(h, rt);

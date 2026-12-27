@@ -1616,12 +1616,14 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkcontrols",
+ "dkrt-abi",
  "dkrt-focus",
  "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
+ "patchkit-contract",
  "png 0.18.1",
  "serde_json",
 ]

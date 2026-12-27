@@ -1,6 +1,6 @@
 # digikit/shortcut-manager
 
-Shows the shortcuts of all loaded modules and changes their keys. A run-time module (`.dkm`); it needs `core/ui` and `core/services/shortcuts`. It is not loaded by default: keys that were saved work without it.
+Shows the shortcuts of all loaded modules and changes their keys. It runs on the Digitakt II, the Digitone II and the Syntakt. A run-time module (`.dkm`); it needs `core/ui` and `core/services/shortcuts`. It is not loaded by default: keys that were saved work without it.
 
 - DIGIKIT > SHORTCUT MANAGER opens the page: one row for each module that has actions, with the number of its actions. [YES] or [RIGHT] opens a module; [NO] goes back, and closes the page from the list of modules.
 - A row of an action shows its label, a mark and its keys: `!` the keys clash or there is no room for them, `*` the device uses them too, `P` the action works on one page only, `+` you chose the keys.

@@ -16,17 +16,17 @@ static uint32_t id_of(const char *text)
     return h;
 }
 
-/* What the made-up device does with keys, or NULL. */
-static const char *stock_of(uint32_t hold, uint32_t press)
+/* What the device does with keys, or NULL: `fake.stock`'s answer, or the made-up device's. */
+static const char *stock_of(uint32_t hold, uint32_t press, uint32_t count)
 {
+    if (fake.stock)
+        return fake.stock(hold, press, count, fake.stock_name, sizeof fake.stock_name)
+                   ? fake.stock_name
+                   : 0;
     if (hold == DK_KEY_FUNC && press == DK_KEY_SRC)
         return "SOURCE MENU";
     if (hold == DK_KEY_FUNC && press == DK_KEY_FLTR)
         return "FILTER MENU";
-    if (fake.real_stock && hold == DK_KEY_FUNC && press == DK_KEY_PLAY)
-        return "CLEAR PATTERN";
-    if (fake.real_stock && hold == DK_KEY_FUNC && press == DK_KEY_TEMPO)
-        return "TAP TEMPO";
     return 0;
 }
 
@@ -49,7 +49,7 @@ static uint32_t marks_of(uint32_t index)
         marks |= DK_SHORTCUT_PAGE_ONLY;
     if (a->hold != a->default_hold || a->press != a->default_press)
         marks |= DK_SHORTCUT_CHANGED;
-    if (stock_of(a->hold, a->press))
+    if (stock_of(a->hold, a->press, a->press_count))
         marks |= DK_SHORTCUT_STOCK;
     return marks;
 }
@@ -119,7 +119,7 @@ static int32_t capture_result(dk_shortcut_capture *out)
     out->press_count = 1;
     out->source[1] = (uint8_t)fake.captured_hold;
     out->source[3] = (uint8_t)fake.captured_press;
-    const char *stock = stock_of(out->hold, out->press);
+    const char *stock = stock_of(out->hold, out->press, out->press_count);
     if (stock) {
         out->flags |= DK_SHORTCUT_CAPTURE_STOCK;
         strncpy(out->stock_name, stock, sizeof out->stock_name - 1);
@@ -241,10 +241,10 @@ void fake_sample(void)
     fake_add("lfo", "Track lfo", DK_KEY_TRK, DK_KEY_TRIG1, 16, 0);
 }
 
-void fake_fixture(void)
+void fake_fixture(int (*stock)(uint32_t, uint32_t, uint32_t, char *, uint32_t))
 {
     fake_empty();
-    fake.real_stock = 1;
+    fake.stock = stock;
     fake_add("test/shortcut-demo", "TRACK NAME HINT", DK_KEY_TRK, DK_KEY_YES, 1, 0);
     fake_add("test/shortcut-demo", "Show the page", DK_KEY_TRK, DK_KEY_UP, 1, 0);
     fake_add("test/shortcut-demo", "Page hint", DK_KEY_FUNC, DK_KEY_DOWN, 1, 1);

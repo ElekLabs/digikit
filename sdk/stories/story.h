@@ -56,6 +56,10 @@ typedef struct dk_story_glyph_entry {
 } dk_story_glyph_entry;
 const dk_story_glyph_entry *dk_story_glyph_list(unsigned *count);
 
+/* What the firmware of the device the story is drawn for does on `hold` with a press of the `count` keys from `press` (devices/<device>-keys.toml, as the shortcuts service answers
+   it on the device): 1 and the name in `name` (`max` bytes, NUL-terminated), or 0 when the keys are free. The host runner only. */
+int dk_story_stock_action(uint32_t hold, uint32_t press, uint32_t count, char *name, uint32_t max);
+
 /* Every story of the host runner and its count: written by packages/dkstories/build.rs from the story files. */
 const dk_story *dk_story_list(unsigned *count);
 

@@ -17,7 +17,9 @@ typedef struct fake_service {
     int armed, captured;
     uint16_t captured_hold, captured_press;
     int refuse_capture, refuse_list, refuse_confirm, cancel_key;
-    int real_stock;        /* FUNC + PLAY and FUNC + TEMPO are taken, as on the device */
+    /* What a device's firmware does on keys (1 and the name, or 0 when free), or NULL: the made-up device of this fake. */
+    int (*stock)(uint32_t hold, uint32_t press, uint32_t count, char *name, uint32_t max);
+    char stock_name[16];   /* the name `stock` gave last */
     int32_t refuse_change; /* the status that rebind and reset give, or 0 */
     /* what the page asked */
     int captures, cancels, rebinds, resets, confirms, lists;
@@ -34,8 +36,8 @@ void fake_sample(void);
 void fake_empty(void);
 void fake_add(const char *module, const char *label, uint32_t hold, uint32_t press, uint32_t count,
               int page_only);
-/* What a device test's card shows: the fixture test/shortcut-demo with its three actions and default keys, and the two stock combinations the test records. */
-void fake_fixture(void);
+/* What a device test's card shows: the fixture test/shortcut-demo with its three actions and default keys, on a device that does `stock` with its keys. */
+void fake_fixture(int (*stock)(uint32_t, uint32_t, uint32_t, char *, uint32_t));
 /* The user completes a chord: it is taken only while the service records. */
 void fake_chord(uint32_t hold, uint32_t press);
 /* The module is unloaded: its actions leave the list. */

@@ -17,6 +17,8 @@ mise run dk:stories                     # the same contract stories drawn by the
 mise run dk:ui-demo                     # the firmware components (confirm, choice, toast), which have no host story
 ```
 
+A story is drawn once per device. One that shows what differs by device asks the host runner: `dk_story_stock_action` (`sdk/stories/story.h`) says what the device's firmware does on a key combination, from the same tables as the runtime (`devices/<device>-keys.toml`).
+
 `stories` opens a small Vite app (`preview/`, from this worktree; `--no-open`, `--port N`). It builds no site: it renders the stories at start and again when a `.c` or `.h` under `sdk/stories` or `sdk/include/dk`
 changes (the renderer's output is in the terminal), and a golden change reloads the images. The app takes its data and image URLs from a host object (`createApp(document, host)`) and keeps no module state.
 

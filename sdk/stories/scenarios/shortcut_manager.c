@@ -303,10 +303,16 @@ RECORD_STEPS_OF(device_tempo_steps, DK_KEY_TEMPO);
 static const step device_every_steps[] = {TAP2(DK_KEY_YES, 0), TAP2(DK_KEY_YES, 0),
                                           CHORD(DK_KEY_PLAY), ANSWER(1), TAP2(DK_KEY_YES, 0)};
 
+/* the fixture on the device the story is drawn for: its stock combinations */
+static void device_fixture(void)
+{
+    fake_fixture(dk_story_stock_action);
+}
+
 #define DEVICE_STORY(name, steps, n)                                                               \
     static void name(const dk_canvas *c)                                                           \
     {                                                                                              \
-        play_over(fake_fixture, c, KEEPS, steps, sizeof steps / sizeof steps[0], n);               \
+        play_over(device_fixture, c, KEEPS, steps, sizeof steps / sizeof steps[0], n);             \
     }
 DEVICE_STORY(device_modules, device_play_steps, 0)
 DEVICE_STORY(device_actions, device_play_steps, 2)

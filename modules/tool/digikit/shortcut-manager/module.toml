@@ -7,13 +7,14 @@ type = "tool"
 author = "digikit"
 status = "experimental"
 summary = "The shortcuts of all modules in the DIGIKIT menu: record new keys for an action, or give it its module's keys again."
-ports = ["dt2-1.17", "dn2-1.12"]
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = ["core/ui"]
 conflicts = []
 
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
 
 # A run-time module (`.dkm`), built from C. `dk_module_menu_row` is its DIGIKIT menu row. Its calls of the shortcuts service (dk_shortcuts_*) make the service a need of the module.
 # shortcut_page.c (the state), shortcut_list.c (the rows) and key_text.c have no firmware call and have host tests (tests/logic.hostc.test.ts). page_lists.c (the cursors), shortcuts_fill.c and

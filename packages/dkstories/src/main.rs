@@ -12,6 +12,7 @@ mod screen;
 mod script;
 mod story;
 mod story_clock;
+mod story_device;
 mod surface;
 
 use image::{Diff, Image};
@@ -134,6 +135,7 @@ fn go() -> Result<bool, String> {
     }
     let mut devices = vec![];
     for (device, width, height) in &a.devices {
+        story_device::set(device)?;
         let mut entries = vec![];
         for s in stories
             .iter()
