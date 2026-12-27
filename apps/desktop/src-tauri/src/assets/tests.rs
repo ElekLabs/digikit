@@ -191,7 +191,7 @@ fn only_the_listed_names_are_served() {
 
 #[test]
 fn a_missing_asset_says_how_to_build_it() {
-    let root = scratch("missing");
+    let root = scratch("never-built");
     let assets = Assets::new(None, Some(root.clone()));
     let err = assets.file("gcc-wasm/cc1.wasm").unwrap_err();
     assert!(
