@@ -232,6 +232,12 @@ fn keys(sdk: &Sdk) -> String {
     for (i, n) in sdk.keys.order.iter().enumerate() {
         let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
     }
+    for (doc, name, n) in [
+        ("The number of the last logical key.", "COUNT", sdk.keys.order.len()),
+        ("The number of key groups (`DK_KEYGROUP_*`).", "GROUPS", sdk.keys.groups.len()),
+    ] {
+        let _ = writeln!(s, "/// {doc}\npub const {name}: u32 = {n};");
+    }
     s
 }
 

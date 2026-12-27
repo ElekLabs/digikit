@@ -26,6 +26,7 @@ dkheader = { path = "../../../../packages/dkheader" }
 module-tables = { path = "../../../../packages/module-tables" }
 dkfw = { path = "../../../../ports/bindings/rs" }
 dkrt-view-stack = { path = "../../view-stack" }
+dkrt-parameters = { path = "../../parameters" }
 
 [dev-dependencies]
 dkrt-test-support = { path = "../../test-support" }

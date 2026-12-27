@@ -272,8 +272,8 @@ static uint32_t proposed_health_row(void *arg, uint32_t i, dkm_row *out)
                                      .cpu_x10 = 120,
                                      .dsp_avg_x10 = 410,
                                      .dsp_max_x10 = 630,
-                                     .arena_free = 412 * 1024,
-                                     .arena_largest = 300 * 1024,
+                                     .arena_free = 1648 * 1024,
+                                     .arena_largest = 1536 * 1024,
                                      .dsp_area_total = 256 * 1024,
                                      .dsp_area_free = 96 * 1024,
                                      .dsp_area_largest = 96 * 1024,
@@ -293,7 +293,7 @@ static void menu_proposed_health(const dk_canvas *c)
 static uint32_t proposed_pool_row(void *arg, uint32_t i, dkm_row *out)
 {
     static const DkrtPool pools[] = {
-        {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 524288, 193986, 0, 0, {'C', 'P', 'U', ' '}},
+        {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 2097120, 193986, 0, 0, {'C', 'P', 'U', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_DSP_AREA, 262144, 214958, 0, 0, {'D', 'S', 'P', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_HEAP, 4194304, 880803, 0, 0, {'R', 'A', 'M', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_DSP_COST, 100, 44, 0, 0, {'C', 'Y', 'C', ' '}},
@@ -301,7 +301,7 @@ static uint32_t proposed_pool_row(void *arg, uint32_t i, dkm_row *out)
         {1, 2, 8, 2, 0, 0, {'F', 'X', ' ', ' '}},
         {1, 3, 128, 12, 0, DKRT_LIMIT_INTERNAL, {'M', 'O', 'D', 'S'}}};
     (void)arg;
-    return dkm_memory_row(pools, sizeof pools / sizeof pools[0], 412 * 1024, i, out);
+    return dkm_memory_row(pools, sizeof pools / sizeof pools[0], 1648 * 1024, i, out);
 }
 static void memory_page(const dk_canvas *c, uint32_t first)
 {
@@ -337,7 +337,7 @@ static void about_page(const dk_canvas *c, const char *safe, const DkrtDiag *dia
                        .boot_loaded = 3,
                        .boot_count = 3,
                        .modules_loaded = 3,
-                       .free = 412 * 1024};
+                       .free = 1648 * 1024};
     const rows_screen page = {"ABOUT", dk_story_glyph("brand/logo"), 0, proposed_about_row, &facts,
                               first};
     rows_screen_draw(c, &page);

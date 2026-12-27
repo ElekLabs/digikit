@@ -23,8 +23,7 @@ pub enum RootAction {
     Health = 2,
     Memory = 3,
     Modules = 4,
-    Shortcuts = 5,
-    Module = 6,
+    Module = 5,
 }
 
 type FixedRow = (RootAction, &'static str);
@@ -36,9 +35,6 @@ const ALWAYS: [FixedRow; 4] = [
     (RootAction::Memory, "MEMORY"),
     (RootAction::Modules, "MODULES"),
 ];
-/// SHORTCUTS is a fixed row until the shortcuts module publishes its own: the change that brings the module empties this.
-const UNTIL_SHORTCUTS_IS_A_MODULE: [FixedRow; 1] = [(RootAction::Shortcuts, "SHORTCUTS")];
-const FIXED: usize = ALWAYS.len() + UNTIL_SHORTCUTS_IS_A_MODULE.len();
 
 /// One module row: its key and where the registry has it.
 #[derive(Clone, Copy)]
@@ -83,7 +79,7 @@ impl RootList {
 
     /// The row of the first module row's place.
     fn fixed_rows(&self) -> usize {
-        self.safe_rows() + FIXED
+        self.safe_rows() + ALWAYS.len()
     }
 
     /// The rows of the root.
@@ -98,11 +94,7 @@ impl RootList {
 
     fn fixed(&self, row: usize) -> Option<FixedRow> {
         let row = row.checked_sub(self.safe_rows())?;
-        if row < ALWAYS.len() {
-            Some(ALWAYS[row])
-        } else {
-            UNTIL_SHORTCUTS_IS_A_MODULE.get(row - ALWAYS.len()).copied()
-        }
+        ALWAYS.get(row).copied()
     }
 
     fn slot(&self, row: usize) -> Option<Slot> {

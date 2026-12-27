@@ -5,6 +5,6 @@ pub const SAMPLES: u32 = 0x000804;
 pub const MACHINES: u32 = 0x000d03;
 pub const FX: u32 = 0x000a00;
 pub const LFO: u32 = 0x000900;
-pub const SHORTCUTS: u32 = 0x000d00;
+pub const SHORTCUTS: u32 = 0x000d02;
 pub const PROJECT: u32 = 0x000d08;
 pub const SEQUENCER: u32 = 0x001005;

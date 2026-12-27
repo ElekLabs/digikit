@@ -1,9 +1,8 @@
 use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
-use crate::package::bindings::BindingList;
 use core::cell::RefCell;
-use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_sdk::{limits, E_TABLE_FULL};
 use dkrt_test_support::FakeCore;
@@ -114,10 +113,6 @@ fn a_module_in_a_freed_low_record_comes_after_the_ones_that_were_working() {
     d.publish(0);
     // the first binding of the list keeps keys that clash, and it is still b's
     assert_eq!(owners(&d), [2, 1]);
-    let mut rows = [BindingRow::EMPTY; 4];
-    let n = BindingList::over(&d).rows(SourceKind::KEY, 0, &mut rows);
-    let order: Vec<u8> = rows[..n].iter().map(|r| r.owner.id()).collect();
-    assert_eq!(order, [2, 1]);
 }
 
 #[test]

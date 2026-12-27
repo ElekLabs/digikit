@@ -1,13 +1,6 @@
 //! The panel keys held while a parameter row is edited: the mode keys that make the stock page refuse a write, and the step keys that make a turn a p-lock.
 use dkrt_abi::core_api::CoreApi;
 
-/// The logical keys that `param_set` refuses to write under (the stock parameter page tests them before it writes).
-const MODE_KEYS: [u32; 3] = [
-    dkrt_sdk::keys::TRK,
-    dkrt_sdk::keys::FUNC,
-    dkrt_sdk::keys::PAGE,
-];
-
 /// What the firmware says is held: `down` asks it for a key id. The ids are the device profile's (`DeviceProfile::key_code`); a key the device lacks is 0 and never held, and a
 /// device without a profile holds none.
 pub struct HeldKeys<'a, C: CoreApi, D: Fn(u32) -> bool> {
@@ -28,9 +21,9 @@ impl<'a, C: CoreApi, D: Fn(u32) -> bool> HeldKeys<'a, C, D> {
             .any(|id| id != 0 && (self.down)(id))
     }
 
-    /// Any mode key (TRK, FUNC, PAGE) is held.
+    /// Any mode key (TRK, FUNC, PAGE) is held: the rule a parameter set of the runtime has too.
     pub fn holds_mode(&self) -> bool {
-        self.any(MODE_KEYS.iter().copied())
+        dkrt_abi::parameter::mode_key_held(self.core.device_id(), &self.down)
     }
 
     /// Any step key (TRIG1 to TRIG16) is held: a turn is then a p-lock of that step, which the stock page records.

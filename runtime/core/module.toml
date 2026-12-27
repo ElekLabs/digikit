@@ -23,7 +23,7 @@ optional_anchors = ["cf.link.site.block_isr.counter_lit", "cf.samples.fn.worker.
 "st-1.42" = "experimental"
 
 # The runtime: Rust, built with rustc_codegen_gcc for -mcpu=54418 (finding 26). Its bss holds the staging buffer (128 KiB) and the recovery buffers, so patchkit reserves them together with the code and no other
-# static object can overlap them. The module arena (512 KiB) and the system package block are claimed from the firmware's heap at boot (`memory`). The Rust object has no externs table: it calls the firmware through the generated crate `dkfw`
+# static object can overlap them. The module arena (2 MiB) and the system package block are claimed from the firmware's heap at boot (`memory`). The Rust object has no externs table: it calls the firmware through the generated crate `dkfw`
 # (ports/bindings, from ports/fw/), whose symbols are the anchor names resolved at patch time.
 [[object]]
 path = "build/runtime.dko.json"
@@ -49,6 +49,11 @@ path = "build/gen/dkdv-{dev}.inc"
 [[gen]]
 kind = "rust-profiles"
 path = "abi/src/profiles.rs"
+
+# The stock key combinations that act everywhere, one table for each device file (devices/*-keys.toml): the SHORTCUTS page of the system package marks and confirms them.
+[[gen]]
+kind = "rust-stock-combos"
+path = "abi/src/stock_tables.rs"
 
 [[gen]]
 kind = "gas-dkdv-offsets"

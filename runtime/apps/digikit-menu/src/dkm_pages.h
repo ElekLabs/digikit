@@ -49,8 +49,7 @@ enum {
     DKM_ROOT_HEALTH = 2,
     DKM_ROOT_MEMORY = 3,
     DKM_ROOT_MODULES = 4,
-    DKM_ROOT_SHORTCUTS = 5,
-    DKM_ROOT_MODULE = 6
+    DKM_ROOT_MODULE = 5
 };
 typedef struct dkm_root dkm_root;
 /* A block of dkm_mem_alloc, the caller's to free, or NULL. */

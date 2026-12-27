@@ -410,3 +410,32 @@ fn an_image_without_a_part_is_written_byte_for_byte_as_before_the_part() {
     let used = get32(b, FMT.o_used()) as usize;
     assert_eq!(&b[..used], &hex(GOLDEN_WITHOUT_PART)[..]);
 }
+
+/// A project holds a reserved owner's keys beside a module's: `~fx/route/<id>` is its own entry, whatever a module of the same names holds.
+#[test]
+fn a_reserved_owners_keys_have_slashes_and_meet_no_modules_keys() {
+    let mut i = image(&name16(b"p"));
+    let all: [(&[u8], &[u8], &[u8]); 4] = [
+        (b"~fx", b"route/em/lo..fi", b"1"),
+        (b"~b", b"route/em/gain", b"2"),
+        (b"em/gain", b"route", b"3"),
+        (b"em/route", b"gain", b"4"),
+    ];
+    for (owner, key, value) in all {
+        assert_eq!(put(&mut i.0, Room::whole(), owner, key, value), Ok(true));
+    }
+    // as a reload reads them: from the sealed bytes of the file
+    seal(&mut i.0, 1);
+    assert!(check(&i.0[..head_of(&i.0).used as usize], DEV).is_ok());
+    let mut out = [0u8; 4];
+    for (owner, key, value) in all {
+        assert_eq!(get(&i.0, owner, key, &mut out), 1);
+        assert_eq!(&out[..1], value);
+    }
+    for bad in [&b"a/b"[..], b"a..b"] {
+        assert_eq!(
+            put(&mut i.0, Room::whole(), b"em/route", bad, b"5"),
+            Err(E_SET_KEY)
+        );
+    }
+}

@@ -45,7 +45,7 @@ pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, 
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
 pub use menu_row::{MENU_ROW_EXPORT, MENU_ROW_SYMBOL};
-pub use module_name::valid_module_name;
+pub use module_name::{reserved_module_name, valid_module_name};
 pub use name_hash::{name_hash, name_hash_bytes};
 pub use needs::{Need, NEED_HARD, NEED_PLATFORM};
 pub use package_header::PackageHeader;

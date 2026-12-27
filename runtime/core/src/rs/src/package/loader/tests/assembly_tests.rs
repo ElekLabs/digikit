@@ -46,6 +46,7 @@ mod refused_dsp;
 mod relay;
 mod sample_clients;
 mod settings_page;
+mod settings_scopes;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -379,7 +380,7 @@ impl Image {
         let text =
             String::from_utf8(read(&path, "pnpm nx:pilot run patchkit:device-images")).unwrap();
         let hex = |s: &str| u32::from_str_radix(s, 16).unwrap();
-        let entries = text
+        let entries: Vec<(String, u32, u32, u32, Vec<u32>)> = text
             .lines()
             .map(|l| {
                 let w: Vec<&str> = l.split(' ').collect();
@@ -392,6 +393,18 @@ impl Image {
                 )
             })
             .collect();
+        // The runtime reads the `platform_set` entry by its own count: a shorter copy is memory past the end for it.
+        for (name, _, _, _, words) in &entries {
+            if name == "platform_set" {
+                assert!(
+                    words.len() as u32 > 2 * words[0],
+                    "{} {set}: the plan records {} words of platform_set, which counts {} modules",
+                    dev.name,
+                    words.len(),
+                    words[0]
+                );
+            }
+        }
         let tables = repo().join(format!(
             "dist/bytes/images/{}/set-{set}.tables.json",
             dev.name
@@ -658,6 +671,10 @@ impl Images for Card {
             addr: dkrt_abi::dev_addr::DevAddr::new(addr),
         })
     }
+    fn arena_bytes(&self) -> u32 {
+        dkrt_sdk::ARENA_BYTES as u32
+    }
+
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         let addr = addr.get();
         let at = self
@@ -2948,7 +2965,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
 }
 
 /// The shortcuts seam: a module with default key bindings has a hard need on the service file (the packer writes it from `dk_module_bindings`), the file declares no record kind
-/// and exports only the resident query, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
+/// and exports the resident query and the calls a module makes, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
 /// The plan searches for the file, so the module is accepted with it on the card and refused without it.
 #[test]
 fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_file() {
@@ -3015,13 +3032,15 @@ fn a_module_with_default_key_bindings_has_a_hard_need_on_the_shortcuts_service_f
             let listed: Vec<u32> = (0..keys.count(tag::EXPORTS))
                 .map(|i| keys.words(tag::EXPORTS, i).unwrap().0)
                 .collect();
-            // the resident query of the service's `Query` part is its one export
-            assert_eq!(
-                listed,
-                [name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY)],
-                "{}: the header table's exports",
-                dev.name
-            );
+            // the calls a module makes (sdk/decl); the service has no query for a resident app
+            let mut want: Vec<u32> = builders_of("shortcuts")
+                .into_iter()
+                .map(name_hash)
+                .collect();
+            want.sort_unstable();
+            let mut listed = listed;
+            listed.sort_unstable();
+            assert_eq!(listed, want, "{}: the header table's exports", dev.name);
         }
         let _ = clean_state();
         unsafe {

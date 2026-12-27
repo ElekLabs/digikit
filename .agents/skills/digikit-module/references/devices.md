@@ -51,7 +51,7 @@ The runtime refuses a module that does not fit, with its own code (docs/findings
 | --- | --- | --- | --- |
 | modules at once (selection) | 8 | 8 | SELECT of a ninth: `E_SEL_COUNT` |
 | module file | 128 KiB | 128 KiB | `E_TOO_BIG` |
-| ColdFire memory (image + bss, all modules) | 512 KiB | 512 KiB | `E_NOMEM` |
+| ColdFire memory (image + bss, all modules) | 2 MiB | 2 MiB | `E_NOMEM` |
 | DSP area (all modules; 64-byte granules, 60 bytes unusable) | 512 KiB | 320 KiB | `E_DSP_NOSPACE` |
 | machine types, voice rows | 8 | 8 | a ninth machine `E_TYPE_RANGE`, a ninth voice `E_DSP_ROWS` |
 | parameter rows | 16 | 16 | `E_PARAM_FULL` |

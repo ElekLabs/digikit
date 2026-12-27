@@ -1,7 +1,10 @@
 /**
  * The refusal fixtures of the loader and the boot plan (docs/plans/runtime-and-services.md section 8, item R11): for every load status of `[load.status]`
  * one proof that a module is refused with that code (must fail) and one that the same module loads without the fault (must pass), or the reason why a code
- * has no module-file fixture. `refusal-table.test.ts` fails when a code has no row, when a row names a test that is gone, and when an exempt code gives no reason.
+ * has no module-file fixture.
+ *
+ * Two checks read this table. `tests/regression/host/refusal-table.test.ts` fails when a code has no row and when an exempt code gives no reason.
+ * The lint check `workspace:test-contract` (tools/lint/refusal-proofs.mjs) fails when a row names a test that is gone or a test file that does not name the code.
  *
  * A proof is a device test (`*.device.test.ts`: a packed or patched `.dkm` through the real loader, asserting the module's state and code) or, for a code that no
  * file can cause, a host test of the layer that returns it. `kind` says which.
@@ -128,5 +131,6 @@ export const ROWS: Record<string, Row> = {
   E_PTR_RANGE: { kind: 'host', reason: 'a service fill, not a module file, causes it (host and debug builds only)', covered: [{ file: 'runtime/core/src/rs/src/package/tables/masked_rows/tests.rs', test: 't5_a_word_that_points_into_a_module_is_refused_and_nothing_is_written' }] },
   E_CLAIMED: { kind: 'not-a-load', reason: 'a dk_sequencer_shape_claim result', covered: [{ file: 'services/sequencer/src/shaping/track_owners/tests.rs', test: 'a_second_module_cannot_take_a_track' }] },
   E_NO_EXECUTOR: { kind: 'host', reason: 'a background job (dk_job_post) met no task to run the queue; the runtime, not a module file, causes it', covered: [{ file: 'runtime/core/src/rs/src/worker/tests.rs', test: 'a_refused_io_task_ends_the_job_with_its_own_status_and_logs_once' }] },
+  E_HELD: { kind: 'host', reason: 'a parameter write while a mode key is held (the parameter gate), not a module file', covered: [{ file: 'runtime/core/parameters/src/write_gate/tests.rs', test: 'each_rule_gives_its_own_answer' }] },
   E_PEER_NOT_READY: { kind: 'host', reason: 'a wait of a voice install or sample call for the audio peer ran out (PeerLink, core/peer-audio), not a module file', covered: [{ file: 'runtime/platform/peer-audio/tests/peer-link-host.hostc.test.ts', test: 'PeerLink moves through offline' }] },
 };

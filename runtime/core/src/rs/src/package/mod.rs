@@ -50,6 +50,7 @@ pub(crate) mod module_cmds;
 mod module_scope;
 mod module_ui;
 mod modules_request;
+pub(crate) mod parameters;
 pub(crate) mod provider_rows;
 pub(crate) mod records;
 pub mod refusal_detail;
@@ -60,10 +61,10 @@ pub mod scan;
 pub(crate) mod settings;
 #[cfg(test)]
 mod settings_callers_tests;
+#[cfg(test)]
+mod settings_cores_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
-#[cfg(feature = "package-image")]
-mod shortcuts_link;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;
 pub(crate) mod ui_components;

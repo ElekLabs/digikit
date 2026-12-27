@@ -184,10 +184,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-menu-list"
+name = "dkrt-parameters"
 version = "0.1.0"
 dependencies = [
- "dkcontrols",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -204,7 +203,6 @@ dependencies = [
  "dkrt-fit",
  "dkrt-fixture-local-ping",
  "dkrt-lifecycle",
- "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-service-suite",
  "dkrt-svc-bitmap",
@@ -231,6 +229,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",

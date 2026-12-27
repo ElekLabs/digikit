@@ -15,7 +15,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # C. `init` reads the store file `cfg/crash-after.bin` (the format is in src/c/dyn_crash.c: delay, mode, place) and `tick` or the boot animation's
-# frame callback faults as it says. Modes: illegal instruction, division by zero, reset, hang in the UI task, reset in `init`. Every test that uses
+# frame callback faults as it says. Modes: illegal instruction, division by zero, reset, hang in the UI task, reset in `init`, a fault outside its own code. Every test that uses
 # it writes the file and asserts that the fault happened: without the file the module never faults.
 [[object]]
 path = "build/dyn-crash.dko.json"

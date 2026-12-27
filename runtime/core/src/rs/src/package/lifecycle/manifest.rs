@@ -89,7 +89,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtManifest<P, M, R> {
         (*self.shared).sheet.fill(
             &self.views[..n],
             l.device_id(),
-            dkrt_sdk::ARENA_BYTES as u32,
+            l.arena_bytes(),
             l.dsp_headroom(),
             // a `table:` limit is the capacity of the table the image binds (the platform tells it: the boot has bound the descriptors by the time a manifest is read)
             &|name| l.table_capacity(name),

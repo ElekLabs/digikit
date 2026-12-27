@@ -55,7 +55,9 @@ Running `pnpm --filter @digi/regression test:*` or Vitest directly builds nothin
   `DIGI_RUNTIME_MODULES`). Runtime cases need `input-probe`, `remote`, `svc-echo` and `debug` (the log: every cell that reads it
   selects `digikit/debug` first, `installWithDebug` in `runtime/debug-install.ts`); the load cells need every run-time module. The gate packs them itself. By hand:
   `pnpm nx:pilot run digikit/pluck:pack` (artifacts in `dist/modules/<dev>/<leaf>.dkm`).
-- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`).
+- DT2 card samples at `out/runs/patchkit/samples` (`tools.emulator.card_check.make_samples`). The folder is for the test
+  sounds only. All lanes share it. A patchkit cell mounts its own folder, not this one
+  ([testing](../../docs/TESTING.md) "Card folders").
 - Sample cases also need `apps/web/public/dksample.wasm`. The Nx target `dksample:wasm` builds it for records with
   `dksampleWasm: true`; by hand use `mise run wasm:dksample`.
 - plusdrive is built by the Nx target `plusdrive-format:cli` into `dist/plusdrive/plusdrive` (`DIGI_PLUSDRIVE` overrides the path).

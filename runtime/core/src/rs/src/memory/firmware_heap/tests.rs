@@ -37,8 +37,8 @@ fn the_block_is_what_the_allocator_gave_and_holds_what_was_asked() {
 }
 
 #[test]
-fn the_arena_with_its_guards_is_asked_of_the_allocator_as_exactly_512_kib() {
-    // a buddy heap rounds up to a power of two: one byte more would take 1 MiB
+fn the_arena_with_its_guards_is_asked_of_the_allocator_as_one_power_of_two_block() {
+    // a buddy heap rounds up to a power of two: one byte more would take twice the block
     let mut h = heap(HEAP);
     let b = unsafe {
         h.claim(
@@ -47,8 +47,9 @@ fn the_arena_with_its_guards_is_asked_of_the_allocator_as_exactly_512_kib() {
         )
     }
     .expect("a block");
-    assert_eq!(asked(), [0x80000]);
-    assert_eq!(b.len, 0x80000);
+    let block = (dkrt_sdk::ARENA_BYTES as u32 + 1).next_power_of_two();
+    assert_eq!(asked(), [block]);
+    assert_eq!(b.len, block);
 }
 
 #[test]

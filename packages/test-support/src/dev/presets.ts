@@ -17,7 +17,7 @@ const settingsKeys = (to: string, shot: string) => `tap:NO,tap:SETTINGS,wait:400
 /** The real DIGIKIT menu of the system package. */
 export const MENU_PRESET: Preset = {
   request: { target: BASE_PATCH_SET, store: [], trace: false },
-  keys: settingsKeys('tap:DOWN*8', 'digikit-menu'),
+  keys: settingsKeys('menu:last', 'digikit-menu'),
   only: 'dn2',
 };
 
@@ -101,6 +101,6 @@ export function modulePreset(
             read(id).menuRow,
             closureOf([id], read).flatMap((m) => read(m).menuRow ?? []),
           )
-        : 'tap:NO,tap:SETTINGS,wait:400,tap:DOWN*8,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,shot:module';
+        : 'tap:NO,tap:SETTINGS,wait:400,menu:last,tap:YES,wait:600,tap:UP*8,tap:DOWN*3,tap:YES,wait:600,shot:module';
   return { id, preset: { request: { target: BASE_PATCH_SET, store: [`${id}*`], trace: false }, keys } };
 }

@@ -1,16 +1,19 @@
 //! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
+use crate::service_declared::Declared;
 use crate::service_fixture::OwnerGuard;
 use crate::service_hooks::Hooks;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use core::cell::Cell;
 use dkheader::name_hash;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::keys::KeysCopy;
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Status};
+use dkrt_abi::parameter::{ParameterInfo, Row, RowCode, Track, SCOPE_KIT, SCOPE_TRACK};
+use dkrt_abi::provider::{Consumer, ConsumerId, ParameterStore, Provider, Records, Status};
 use dkrt_sdk::records::KIND_GENERIC;
-use dkrt_sdk::E_FORMAT;
+use dkrt_sdk::{E_FORMAT, E_NOT_FOUND};
 use dkrt_tables::{Readers, TableDesc};
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::FakeCore;
@@ -37,6 +40,18 @@ pub enum Fault {
     ClaimNeverReleased,
     /// The service that keeps a limit itself (`Shape::keeps`) does not give its items back.
     KeptNeverReleased,
+    /// Two parameters have one firmware number.
+    SharesRowCode,
+    /// The store states a wider range than the module declared.
+    StatesAWiderRange,
+    /// The store writes before it refuses a track that has no parameter.
+    WritesAndRefuses,
+    /// A parameter stays after its module left.
+    KeepsParameters,
+    /// A parameter has another id after its module is loaded again.
+    IdChangesOnReload,
+    /// The store says that a parameter of a track is one of the kit.
+    CallsATrackKit,
 }
 
 /// Which parts of the toy are there: what its `module.toml` declares and what it does.
@@ -56,9 +71,16 @@ pub struct Shape {
     pub hook: bool,
     /// The hook is for this device only (`devices = ["dn2"]`).
     pub hook_for: Option<&'static str>,
+    /// The parameter store part: two parameters for each item.
+    pub parameters: bool,
 }
 
 impl Shape {
+    /// The parameter store part, and nothing else.
+    pub const PARAMETERS: Shape = Shape {
+        parameters: true,
+        ..Shape::BARE
+    };
     /// The table pool and the hook.
     pub const TABLE: Shape = Shape {
         table_pool: true,
@@ -68,6 +90,7 @@ impl Shape {
         unjudged: false,
         hook: true,
         hook_for: None,
+        parameters: false,
     };
     /// No pool and no hook.
     pub const BARE: Shape = Shape {
@@ -78,6 +101,7 @@ impl Shape {
         unjudged: false,
         hook: false,
         hook_for: None,
+        parameters: false,
     };
     /// A counted pool of 3, claimed by the records and by the service at run time.
     pub const COUNTED: Shape = Shape {
@@ -88,6 +112,7 @@ impl Shape {
         unjudged: false,
         hook: false,
         hook_for: None,
+        parameters: false,
     };
 }
 
@@ -98,6 +123,7 @@ std::thread_local! {
     /// The items the toy holds now, in a static as a service with statics holds them: a case that ends with a module loaded leaves it above 0.
     pub static HELD: Cell<usize> = const { Cell::new(0) };
     static HOOK_CALLS: Cell<u32> = const { Cell::new(0) };
+    static LOADS: Cell<u32> = const { Cell::new(0) };
     static SHAPE: Cell<Shape> = const { Cell::new(Shape::TABLE) };
 }
 
@@ -120,6 +146,8 @@ pub struct Toy {
     items: Vec<(u8, u32)>,
     detaches: u32,
     stops: u32,
+    /// The keys of modules that left, for the fault that keeps their parameters.
+    left: Vec<u32>,
 }
 
 impl<C: CoreApi> Provider<C> for Toy {
@@ -138,6 +166,7 @@ impl<C: CoreApi> Provider<C> for Toy {
             items: Vec::new(),
             detaches: 0,
             stops: 0,
+            left: Vec::new(),
         });
         Ok(())
     }
@@ -219,9 +248,87 @@ impl<C: CoreApi> Records<C> for Toy {
             None => self.items.retain(|i| i.0 != id),
         }
         self.items.push((id, key));
+        LOADS.with(|l| l.set(l.get() + 1));
+        if shape().parameters && fault() == Fault::KeepsParameters {
+            self.left.push(key);
+        }
         HELD.with(|h| h.set(self.items.len()));
         Ok(())
     }
+}
+
+/// The track on which the toy has no parameter.
+pub const ABSENT: u32 = 5;
+const RANGE: (i32, i32) = (0, 1000);
+
+impl Toy {
+    /// The keys that have parameters.
+    fn keys(&self) -> Vec<u32> {
+        if fault() == Fault::KeepsParameters {
+            return self.left.clone();
+        }
+        self.items.iter().map(|i| i.1).collect()
+    }
+
+    /// Two parameters for each key.
+    fn ids(&self) -> Vec<TargetId> {
+        let loads = match fault() {
+            Fault::IdChangesOnReload => LOADS.with(|l| l.get()),
+            _ => 0,
+        };
+        self.keys()
+            .into_iter()
+            .flat_map(|key| [TargetId::new(key, 1 + loads), TargetId::new(key, 2 + loads)])
+            .collect()
+    }
+}
+
+impl<C: CoreApi> ParameterStore<C> for Toy {
+    fn find(&self, id: TargetId) -> Option<Row> {
+        let at = self.ids().iter().position(|&i| i == id)?;
+        Some(Row(at as u32))
+    }
+    fn id_at(&self, index: u32) -> Option<TargetId> {
+        self.ids().get(index as usize).copied()
+    }
+    fn info(&self, _: Row) -> ParameterInfo {
+        ParameterInfo {
+            min: RANGE.0,
+            max: RANGE.1 + i32::from(fault() == Fault::StatesAWiderRange),
+            def: 10,
+            scope: if fault() == Fault::CallsATrackKit {
+                SCOPE_KIT
+            } else {
+                SCOPE_TRACK
+            },
+            ..ParameterInfo::EMPTY
+        }
+    }
+    fn row_code(&self, core: &C, row: Row, track: Track) -> Result<RowCode, Status> {
+        if track.0 == ABSENT {
+            if fault() == Fault::WritesAndRefuses {
+                // SAFETY: a word of the fake memory
+                unsafe { core.wr(0x3800, row.0 + 1) };
+            }
+            return Err(E_NOT_FOUND);
+        }
+        Ok(RowCode(match fault() {
+            Fault::SharesRowCode => 10,
+            _ => 10 + row.0,
+        }))
+    }
+}
+
+/// The parameters of module `a`.
+fn declared() -> Vec<Declared> {
+    [1, 2]
+        .map(|item| Declared {
+            id: TargetId::new(0x100, item),
+            kit: false,
+            min: RANGE.0,
+            max: RANGE.1,
+        })
+        .to_vec()
 }
 
 fn core_release<C: CoreApi>(core: &C) {
@@ -309,7 +416,12 @@ impl Recipe for ToyRecipe {
     type P = Toy;
     const NAME: &'static str = "toy";
     fn parts(b: RowBuilder<Toy>) -> RowBuilder<Toy> {
-        b.records(&KINDS)
+        let b = b.records(&KINDS);
+        if shape().parameters {
+            b.parameters()
+        } else {
+            b
+        }
     }
 }
 
@@ -446,5 +558,11 @@ pub fn run_shaped(f: Fault, shape: Shape) -> ServiceRun {
     if shape.hook && f != Fault::HookNeverFires {
         hooks.fire("cf.toy.hook.x", fire);
     }
-    ServiceRun::new(fixture, m, shape.hook.then(guard), hooks)
+    LOADS.with(|l| l.set(0));
+    let mut run = ServiceRun::new(fixture, m, shape.hook.then(guard), hooks);
+    if shape.parameters {
+        run.parameters = declared();
+        run.absent_track = Some(ABSENT);
+    }
+    run
 }

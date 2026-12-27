@@ -111,7 +111,7 @@ static void column_row_marks(const dk_canvas *c)
     static const char *const keys[COLUMN_ROWS] = {"FUNC+UP", "FLTR", "TRIG+3", "YES"};
     static const dk_column_mark marks[COLUMN_ROWS] = {DK_COLUMN_MARK_CLASH, DK_COLUMN_MARK_STOCK,
                                                       DK_COLUMN_MARK_PAGE, DK_COLUMN_MARK_NONE};
-    /* the list box and the column gaps of the SHORTCUTS page (shortcuts_draw.c) */
+    /* the list box and the column gaps of the SHORTCUTS page */
     const dk_column_spec spec[3] = {
         {DK_COLUMN_FLEX, 0, 2},
         dk_column_mark_spec(c, 4),

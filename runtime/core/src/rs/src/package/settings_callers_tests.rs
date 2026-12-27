@@ -4,6 +4,9 @@ use crate::package::core_api::{CoreApi, REAL_CORE};
 use crate::package::entry;
 use crate::settings::{self, tests as fake};
 use crate::store_tests::Fixture;
+use dkrt_abi::settings_owner::Owner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_OFF};
 use dkrt_sdk::settings as set;
 use std::vec::Vec;
@@ -49,6 +52,8 @@ unsafe fn clean() {
 }
 
 const KEY: *const u8 = b"k\0".as_ptr();
+
+const LFO: Owner = Owner::service(b"lfo");
 
 #[test]
 fn a_module_write_without_a_project_changes_the_record_and_marks_it_changed() {
@@ -175,21 +180,37 @@ fn a_service_key_goes_to_the_record_alone_with_the_key_as_given() {
         .unwrap_or_else(|e| e.into_inner());
     unsafe {
         fake::setup(true);
-        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        assert_eq!(
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
+        );
         let (bytes, dirty, seq) = held();
         assert_eq!(bytes, Some(expected(&[(b"lfo.shapes", &[1, 2, 3])], seq)));
         assert!(dirty && changed_now());
         let mut out = [0u8; 8];
-        assert_eq!(REAL_CORE.settings_get(b"lfo.shapes", &mut out), 3);
+        assert_eq!(
+            REAL_CORE.settings_get(&LFO, b"shapes", &mut out).result(),
+            Ok(3)
+        );
         assert_eq!(&out[..3], &[1, 2, 3]);
-        assert_eq!(REAL_CORE.settings_get(b"nokey", &mut out), E_SET_NOKEY);
+        assert_eq!(
+            REAL_CORE.settings_get(&LFO, b"nokey", &mut out).result(),
+            Err(Refusal::Store(E_SET_NOKEY))
+        );
         assert_eq!(
             fake::overlay_calls(),
             Vec::<std::string::String>::new(),
             "a service never reaches the project layer"
         );
         clean();
-        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        assert_eq!(
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
+        );
         assert!(!held().1, "the value it holds changes nothing");
         fake::teardown();
     }
@@ -264,10 +285,20 @@ fn a_change_is_written_two_seconds_after_the_last_one_and_not_before() {
         written_after_the_delay("a module's second put starts the delay again");
         assert_eq!(entry::module_remove(1, KEY), 0);
         written_after_the_delay("a module's remove");
-        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        assert_eq!(
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
+        );
         ticks(DELAY / 2);
         // the value the record holds does not start the delay again
-        assert_eq!(REAL_CORE.settings_put(b"lfo.shapes", &[1, 2, 3]), 0);
+        assert_eq!(
+            REAL_CORE
+                .settings_put(Scope::Device, &LFO, b"shapes", &[1, 2, 3])
+                .result(),
+            Ok(0)
+        );
         ticks(DELAY - DELAY / 2 - 1);
         let before = settings::DKRT_SET.writes;
         ticks(1);

@@ -1,11 +1,10 @@
 import { trackSetup, withViewObserver } from '@digi/dk-session';
-import { pollUntil, readGrayPng, scheduledTurns } from '@digi/test-support';
-import { oledPixel } from '@digi/workbench-core/oled-frame.ts';
+import { pollUntil, scheduledTurns } from '@digi/test-support';
 import { expect } from 'vitest';
-import fs from 'node:fs';
 import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
+import { compareToGolden, readGolden } from '@digi/regression/runtime/golden-screen.ts';
 import { sendCc } from '@digi/regression/runtime/midi.ts';
 import { knobIndex, soundWord, viewChanged, viewWatch } from '@digi/regression/runtime/machine-list.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -60,7 +59,6 @@ runtimeTests(
       [DEBUG_MODULE, MODULE].map((id) => ({ id, artifact: moduleArtifact(device, id) })),
       { device, session },
     );
-    const goldenDir = new URL(`../../../../../../sdk/stories/golden/${device}/`, import.meta.url);
     const report = async (): Promise<Report> => {
       const reply = await dk.request(REPORT);
       expect(reply.status, 'the module registered its command in init').toBe(0);
@@ -86,37 +84,17 @@ runtimeTests(
       };
     };
     const compare = async (name: string, page: number): Promise<string[]> => {
-      const golden = readGrayPng(fs.readFileSync(new URL(`${name}.png`, goldenDir)));
-      const screen = await session.frameBytes();
+      const golden = readGolden(device, name);
+      const frame = await session.frameBytes();
       const shown = await report();
       if (shown.page !== page || !shown.boxes) return [`${name}: the page drawn last is ${shown.page}, not ${page}`];
-      const boxes = shown.boxes;
-      const lit = boxes.map(() => ({ golden: 0, device: 0 }));
-      let different = 0;
-      const spot = { x0: PAGE.w, y0: PAGE.h, x1: -1, y1: -1 };
-      for (let y = 0; y < PAGE.h; y++)
-        for (let x = 0; x < PAGE.w; x++) {
-          const g = golden.pixels[(PAGE.y + y) * golden.width + PAGE.x + x]! > 127;
-          const d = oledPixel(screen, PAGE.x + x, PAGE.y + y);
-          const i = boxes.findIndex(
-            (b) =>
-              (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) ||
-              (x >= b.x - ICON_BESIDE_TEXT && x < b.x && y >= b.y - 2 && y < b.y + b.h + 2),
-          );
-          if (i >= 0) {
-            if (g) lit[i]!.golden++;
-            if (d) lit[i]!.device++;
-          } else if (g !== d) {
-            different++;
-            spot.x0 = Math.min(spot.x0, x);
-            spot.y0 = Math.min(spot.y0, y);
-            spot.x1 = Math.max(spot.x1, x);
-            spot.y1 = Math.max(spot.y1, y);
-          }
-        }
-      const problems = different ? [`${name}: ${different} pixels differ outside the text boxes, within (${spot.x0}, ${spot.y0}) to (${spot.x1}, ${spot.y1}) of the page`] : [];
-      lit.forEach((b, i) => {
-        if (b.golden > 0 && b.device === 0) problems.push(`${name}: text box ${i} is empty on the device`);
+      const boxes = shown.boxes.map((b) => [b, { x: b.x - ICON_BESIDE_TEXT, y: b.y - 2, w: ICON_BESIDE_TEXT, h: b.h + 4 }]);
+      const compared = compareToGolden(golden, frame, PAGE, boxes);
+      const problems = compared.different
+        ? [`${name}: ${compared.different} pixels differ outside the text boxes, within ${JSON.stringify(compared.within)} of the page`]
+        : [];
+      compared.boxes.forEach((b, i) => {
+        if (b.golden.count > 0 && b.device.count === 0) problems.push(`${name}: text box ${i} is empty on the device`);
       });
       return problems;
     };
