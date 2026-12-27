@@ -40,6 +40,7 @@ const page = [
   '../src/c/shortcut_page.c',
   '../src/c/shortcut_list.c',
   '../src/c/key_text.c',
+  '../src/c/save_refusal.c',
 ];
 
 test('the page: its levels, rows and cursor over a fake service', () => {
@@ -48,4 +49,8 @@ test('the page: its levels, rows and cursor over a fake service', () => {
 
 test('the page: recording, saving and resetting keys', () => {
   run(['record-driver.c', ...page]);
+});
+
+test('the Workbench queries: text fields, the keys of a device and the reasons of a refusal', () => {
+  run(['query-driver.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c']);
 });

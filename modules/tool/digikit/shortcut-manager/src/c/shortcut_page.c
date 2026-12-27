@@ -6,6 +6,7 @@
 #include <dk/shared/keys.h>
 
 #include "key_text.h"
+#include "save_refusal.h"
 
 /* a chain of compares on the mode would become a PC-relative jump table, which is not ColdFire code the packer accepts */
 #pragma GCC optimize("no-jump-tables")
@@ -323,19 +324,19 @@ void shortcut_page_title(const shortcut_page *p, char *out)
     }
 }
 
-/* Why a change was not saved, by the status of dk_bindings_rebind and dk_bindings_reset. */
-static const char *reason(int32_t why)
+/* The words for why a change was not saved. */
+static const char *reason(uint32_t refusal)
 {
-    static const struct {
-        int32_t status;
-        const char *text;
-    } reasons[] = {{DK_E_SET_NO_PROJECT, "NO PROJECT"}, {DK_E_SET_FULL, "NO ROOM"},
-                   {DK_E_NOT_FOUND, "MODULE GONE"},     {DK_E_RUNTIME, "UPDATE DIGIKIT"},
-                   {DK_E_TABLE_FULL, "SHORTCUTS FULL"}, {DK_E_SET_OFF, "CARD ERROR"}};
-    for (uint32_t i = 0; i < sizeof reasons / sizeof reasons[0]; i++)
-        if (reasons[i].status == why)
-            return reasons[i].text;
-    return "TRY AGAIN";
+    static const char *const words[] = {
+        [SAVE_REFUSAL_NO_PROJECT] = "NO PROJECT",
+        [SAVE_REFUSAL_NO_ROOM] = "NO ROOM",
+        [SAVE_REFUSAL_MODULE_GONE] = "MODULE GONE",
+        [SAVE_REFUSAL_UPDATE_DIGIKIT] = "UPDATE DIGIKIT",
+        [SAVE_REFUSAL_SHORTCUTS_FULL] = "SHORTCUTS FULL",
+        [SAVE_REFUSAL_CARD_ERROR] = "CARD ERROR",
+        [SAVE_REFUSAL_TRY_AGAIN] = "TRY AGAIN",
+    };
+    return words[refusal];
 }
 
 void shortcut_page_note(const shortcut_page *p, char *out)
@@ -349,11 +350,12 @@ void shortcut_page_note(const shortcut_page *p, char *out)
         line_text_add(&t, "SAVE THE PROJECT TO KEEP IT");
     } else if (p->mode == SHORTCUT_NOT_SAVED) {
         /* the one change that is half made: every project has the new keys, and this one keeps its own */
-        if (p->why == DK_E_SET_PARTIAL) {
+        const uint32_t refusal = save_refusal(p->why);
+        if (refusal == SAVE_REFUSAL_NOT_IN_THIS_PROJECT) {
             line_text_add(&t, "SAVED, NOT IN THIS PROJECT");
         } else {
             line_text_add(&t, "NOT SAVED: ");
-            line_text_add(&t, reason(p->why));
+            line_text_add(&t, reason(refusal));
         }
     }
 }

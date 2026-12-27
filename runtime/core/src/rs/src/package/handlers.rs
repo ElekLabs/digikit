@@ -31,7 +31,7 @@ pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_machines::build::CollectionSize;
     /// The shortcuts service as the assembly test of the bindings drives it, over the real directory.
     pub(crate) use dkrt_svc_shortcuts::{
-        module_calls::{CaptureResult, Entry, MARK_CHANGED},
+        module_calls::{CaptureResult, CheckResult, Entry, MARK_CHANGED},
         page::TopPage,
         shortcuts::Shortcuts,
         subscription::KeyRoutine,
