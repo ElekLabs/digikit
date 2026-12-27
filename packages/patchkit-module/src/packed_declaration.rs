@@ -154,6 +154,14 @@ impl PackedDeclaration {
         &self.exports
     }
 
+    pub fn declares_machines(&self) -> bool {
+        !self.machines.is_empty()
+    }
+
+    pub fn declares_effects(&self) -> bool {
+        !self.effects.is_empty()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.machines.is_empty()
             && self.effects.is_empty()

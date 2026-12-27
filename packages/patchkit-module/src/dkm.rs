@@ -10,7 +10,7 @@ use crate::image_reader::ImageReader;
 use crate::link;
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::packed_declaration::PackedDeclaration;
-use crate::registration_floor::RegistrationFloor;
+use crate::registration_floor::{RegistrationFloor, declaration_needs};
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -284,7 +284,7 @@ fn table_with_needs(
     kinds_add: &[dkheader::KindDecl],
     callback_order: Option<dkheader::Pair>,
     local: &LocalImports,
-    registration_floor: u32,
+    floors: &[(&str, u32)],
     payloads: &[crate::module::PayloadBody],
     pools: &[dkheader::Resource],
     labels: &[dkheader::Label],
@@ -341,16 +341,17 @@ fn table_with_needs(
             }),
         }
     }
-    if registration_floor != 0 {
-        let service = dkheader::name_hash("runtime");
+    // the least versions the file requires for what it uses or declares: the runtime's, and the services that take its tables
+    for (name, floor) in floors.iter().filter(|(_, floor)| *floor != 0) {
+        let service = dkheader::name_hash(name);
         match needs.iter_mut().find(|n| n.service == service) {
             Some(n) => {
-                n.min_version = n.min_version.max(registration_floor);
+                n.min_version = n.min_version.max(*floor);
                 n.hard = true;
             }
             None => needs.push(dkheader::Need {
                 service,
-                min_version: registration_floor,
+                min_version: *floor,
                 hard: true,
             }),
         }
@@ -1139,6 +1140,7 @@ fn pack_inner(
         })
     });
     let registration_floor = RegistrationFloor {
+        declaration_tables: !declaration.is_empty(),
         query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
         registers_service: !local.owners.is_empty()
             || callback_order.is_some()
@@ -1156,6 +1158,12 @@ fn pack_inner(
         module_bindings: !shortcuts.bindings().is_empty(),
     }
     .runtime();
+    let floors: Vec<(&str, u32)> = declaration_needs(
+        declaration.declares_machines(),
+        declaration.declares_effects(),
+    )
+    .chain([("runtime", registration_floor)])
+    .collect();
     let table = table_with_needs(
         reg,
         &imports,
@@ -1166,7 +1174,7 @@ fn pack_inner(
         &svc_kinds,
         callback_order,
         &local,
-        registration_floor,
+        &floors,
         &o.payloads,
         o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
         o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),

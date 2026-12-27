@@ -122,6 +122,7 @@ const TS_WIDTH: usize = 120;
 #[serde(deny_unknown_fields)]
 struct Sdk {
     runtime: Runtime,
+    declaration_tables: DeclarationTables,
     keys: KeysToml,
     input: InputToml,
     machine: Machine,
@@ -1281,6 +1282,15 @@ pub fn fx(text: &str) -> Result<Fx> {
 pub fn machine(text: &str) -> Result<Machine> {
     Ok(parse(text)?.machine)
 }
+/// `[declaration_tables]`: the first versions that take a content module's declaration tables.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeclarationTables {
+    runtime: String,
+    machines: String,
+    fx: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Runtime {
@@ -1383,6 +1393,36 @@ pub fn module_exports_runtime() -> u32 {
         .expect("sdk/decl [runtime] module_exports")
 }
 
+/// Minimum runtime for a content module that has declaration tables: the one that reads them.
+pub fn declaration_tables_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().declaration_tables.runtime)
+        .expect("sdk/decl [declaration_tables] runtime")
+}
+
+/// The first version of each service that takes declaration tables, packed: `(machines, fx)`.
+pub fn declaration_tables_services() -> (u32, u32) {
+    let tables = sdk_embedded().declaration_tables;
+    let version =
+        |s: &str| parse_runtime(s).expect("sdk/decl [declaration_tables] service version");
+    (version(&tables.machines), version(&tables.fx))
+}
+
+/// A service floor of `[declaration_tables]` against the service's own version: one that a provider of that version cannot meet would refuse every module.
+fn declaration_floor_met(sdk: &Sdk, service: &str, version: u32) -> Result<()> {
+    let floor = match service {
+        "machines" => &sdk.declaration_tables.machines,
+        "fx" => &sdk.declaration_tables.fx,
+        _ => return Ok(()),
+    };
+    let floor = parse_runtime(floor)?;
+    if floor >> 8 != version >> 8 || floor > version {
+        return Err(err!(
+            "{SOURCE}: [declaration_tables] {service} has another MAJOR.MINOR than the service's version, or is above it"
+        ));
+    }
+    Ok(())
+}
+
 /// Minimum runtime for a content module that has default bindings.
 pub fn module_bindings_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_bindings)
@@ -1438,6 +1478,9 @@ fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile
         if let Some(d) = sdk.service.iter_mut().find(|d| d.name == f.service) {
             d.version =
                 parse_runtime(&f.version).map_err(|e| err!("{}: [module] version: {e}", f.path))?;
+        }
+        if let Some(version) = sdk.service.iter().find(|d| d.name == f.service) {
+            declaration_floor_met(&sdk, &f.service, version.version)?;
         }
         let mut seen: Vec<u32> = vec![];
         for r in &f.decl.record {
@@ -1619,12 +1662,19 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
         ));
     }
+    let tables = parse_runtime(&sdk.declaration_tables.runtime)?;
+    if tables > version {
+        return Err(err!(
+            "{SOURCE}: [declaration_tables] runtime must not be above [runtime] version"
+        ));
+    }
     // the loader takes only its own MAJOR and MINOR in word 0x30, so a floor on an older MINOR could never be met: it moves to the new MINOR with `version`
     for (name, floor) in [
         ("processor_part", processor),
         ("command_part", command),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("[declaration_tables] runtime", tables),
     ] {
         if floor >> 8 != version >> 8 {
             return Err(err!(

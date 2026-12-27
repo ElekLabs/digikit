@@ -13,7 +13,7 @@ workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbe
 command_part = "0.21.0" # minimum runtime for a service file that carries the command part (PART_COMMAND = 10), which came with a PATCH: an older header parser refuses an unknown part tag, so the file must meet a version refusal first. As `processor_part`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`
 module_exports = "0.21.1" # minimum runtime for a content module that has exports (the shortcut tables are exports) or the IDENTITY or NAME entry (tags 21 and 22; NAME came with 0.21.1): an older runtime refuses them, so the file must meet a version refusal first. Like `processor_part`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`: at a MINOR bump it moves to the new MINOR with `version`, and it rises above x.y.0 only with a PATCH that changes what an export file needs
 module_bindings = "0.21.1" # minimum runtime for a content module with default bindings (`dk_module_bindings`): an older runtime does not read the table and would load the module with dead keys. Like `module_exports`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`, and it rises above x.y.0 only with a PATCH that changes what the table needs. It is never below `module_exports` (`patchkit gen` checks it)
-version = "0.21.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.21.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
 # (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
 # services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
@@ -24,3 +24,7 @@ version = "0.21.1"  # 0.x (stable is 1.0.0): a MINOR may break (an import change
 # in 0.x, and from 1.0 by the same MAJOR and a provider at least the need's (`dkrt_abi::version::version_satisfies`). The machine structs ([machine]) belong to the machines
 # service and the effect structs ([fx]) to the fx service: a layout change is a MINOR of that service, an appended field a PATCH; the contract words (DK_MACHINE_V1, DK_FX_V1) stay 1.
 
+[declaration_tables] # the first versions that take a content module's declaration tables. `patchkit pack` requires them of a module that has tables: `runtime` as the runtime version (it reads the tables), `machines` of one that declares a machine and `fx` of one that declares an effect. An older one would load the module with nothing in it, so it must refuse it. `patchkit gen` refuses a floor on another MAJOR.MINOR than its owner's version (in 0.x a need is met by its own MINOR only), or above it
+runtime = "0.21.6"
+machines = "0.14.0"
+fx = "0.11.0"

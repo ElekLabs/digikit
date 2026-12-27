@@ -1,8 +1,8 @@
 //! A service version change against packed fixtures: the real packed header tables of the fixtures through the package graph, which decides the needs of a load, no firmware.
 //! A need for a service is met by a provider of the same MINOR and a patch at least the need's (0.x); a module that needs only the runtime does not look at a service.
-use super::assembly_tests::{packed, Fixture, DEVICES, DYN_MACHINE};
+use super::assembly_tests::{packed, Fixture, DEVICES, DYN_MACHINE, FX_GAIN};
 use super::boot_effects_assembly_tests::ENTRY_DEMO;
-use dkheader::{name_hash, write_table, Pair, Table};
+use dkheader::{name_hash, write_table, Need, Pair, Table};
 use dkrt_abi::package::PackageId;
 use dkrt_lifecycle::{Api, LiveSet, PackageGraph, Refusal};
 
@@ -48,6 +48,85 @@ fn comes_up(module: &[u8], service: &str, version: u32) -> Result<(), Refusal> {
         .map(|_| ())
 }
 
+/// The services of this build at their versions, and an older runtime than this build's when `runtime` says one: what refuses the module `file`, if anything.
+fn refusal_of(module: &[u8], runtime: u32, services: &[(&str, u32)]) -> Option<Refusal> {
+    let providers: Vec<Vec<u8>> = services.iter().map(|(s, v)| provider(s, *v)).collect();
+    let mut tables: Vec<(PackageId, &[u8])> = providers
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (PackageId(i as u8 + 1), t.as_slice()))
+        .collect();
+    let id = PackageId(tables.len() as u8 + 1);
+    tables.push((id, module));
+    let core = [Api::new(name_hash("runtime"), runtime)];
+    let g = PackageGraph::from_tables(&tables, &core).unwrap();
+    g.bring_up_order(&[id], &LiveSet::of(&[])).err()
+}
+
+/// The header table of a module that needs `service` at `version`, as one packed with the builder calls does.
+fn needing(service: &str, version: u32) -> Vec<u8> {
+    let needs = [Need {
+        service: name_hash(service),
+        min_version: version,
+        hard: true,
+    }];
+    let mut out = vec![0u8; 512];
+    let n = write_table(
+        &Table {
+            needs: &needs,
+            ..Table::default()
+        },
+        &mut out,
+    )
+    .unwrap();
+    out.truncate(n);
+    out
+}
+
+/// A module with declaration tables is refused by name by a service, and by a runtime, from before the tables: it would load there with nothing in it.
+#[test]
+fn a_module_with_tables_is_refused_by_the_service_and_the_runtime_before_them() {
+    let runtime = dkrt_sdk::RUNTIME_VERSION;
+    for (fixture, service, before, after) in [
+        (DYN_MACHINE, "machines", 0x000D03, 0x000E00),
+        (FX_GAIN, "fx", 0x000A00, 0x000B00),
+    ] {
+        let module = table_of(fixture);
+        assert_eq!(refusal_of(&module, runtime, &[(service, after)]), None);
+        let refused = |runtime, version, name| {
+            assert_eq!(
+                refusal_of(&module, runtime, &[(service, version)]),
+                Some(Refusal::Incompatible {
+                    package: PackageId(2),
+                    service: name_hash(name),
+                }),
+                "{service}"
+            );
+        };
+        refused(runtime, before, service);
+        refused(0x001505, after, "runtime");
+    }
+}
+
+/// A module of the builder calls needs the minor that had them: the services that take tables refuse it by name.
+#[test]
+fn a_module_of_the_builder_calls_is_refused_by_the_services_that_take_tables() {
+    for (service, built_for, now) in [("machines", 0x000D03, 0x000E00), ("fx", 0x000A00, 0x000B00)]
+    {
+        assert_eq!(
+            refusal_of(
+                &needing(service, built_for),
+                dkrt_sdk::RUNTIME_VERSION,
+                &[(service, now)]
+            ),
+            Some(Refusal::Incompatible {
+                package: PackageId(2),
+                service: name_hash(service),
+            })
+        );
+    }
+}
+
 /// The version of `service` that the packed `module` table needs (the surface version it was packed against).
 fn need_of(module: &[u8], service: &str) -> u32 {
     let header = dkheader::PackageHeader::parse(module).unwrap();
@@ -58,7 +137,7 @@ fn need_of(module: &[u8], service: &str) -> u32 {
         .unwrap_or_else(|| panic!("the fixture needs no {service}"))
 }
 
-/// The fixture calls the machine builders: it was packed against the machines service at the surface version of its pack, 0.MINOR.PATCH. A provider of
+/// The fixture declares a machine in tables: it was packed against the machines service at the surface version of its pack, 0.MINOR.PATCH. A provider of
 /// that MINOR with a patch at least the need's meets it; an older patch, the MINOR before or after, or 1.0 does not.
 #[test]
 fn a_fixture_packed_against_machines_is_met_by_its_patches_and_refused_by_another_minor() {
