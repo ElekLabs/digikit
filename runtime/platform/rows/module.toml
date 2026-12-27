@@ -951,6 +951,10 @@ _gn_tail = "hook.cf.machine.site.gain_index.tail"
 _ts_first = "machines.dyn64.index"
 _ts_return = "hook.cf.machine.site.track_type_store.return"
 _ks_return = "hook.cf.machine.site.kit_sound.return"
+_ps_return = "hook.cf.machine.site.paste_sound.return"
+_pu_return = "hook.cf.machine.site.paste_sound_undo.return"
+_copy = "cf.mem.fn.copy"
+_default_sound = "cf.machine.fn.default_sound"
 
 [[op]]
 op = "hook"
@@ -969,6 +973,19 @@ devices = ["st"]
 op = "hook"
 hook = "cf.machine.hook.kit_sound"
 to = "mf_kit_sound"
+devices = ["st"]
+
+# the same rule for the two copies of a whole sound that ask no permit
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.paste_sound"
+to = "mf_paste_sound"
+devices = ["st"]
+
+[[op]]
+op = "hook"
+hook = "cf.machine.hook.paste_sound_undo"
+to = "mf_paste_sound_undo"
 devices = ["st"]
 
 # ---- the dispatch ---------------------------------------------------------------------------------------------------

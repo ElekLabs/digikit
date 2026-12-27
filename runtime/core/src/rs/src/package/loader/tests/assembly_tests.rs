@@ -46,6 +46,7 @@ mod refused_dsp;
 mod relay;
 mod sample_clients;
 mod settings_page;
+mod settings_scopes;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -658,6 +659,10 @@ impl Images for Card {
             addr: dkrt_abi::dev_addr::DevAddr::new(addr),
         })
     }
+    fn arena_bytes(&self) -> u32 {
+        dkrt_sdk::ARENA_BYTES as u32
+    }
+
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
         let addr = addr.get();
         let at = self

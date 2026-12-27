@@ -3,13 +3,13 @@ use super::*;
 use crate::bytes_equal::bytes_equal;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_KEY, E_SET_NOKEY, E_SET_VALUE};
 use dkrt_sdk::settings::{
-    find_from, get16, get32, module_key, put16, put32, shift, KEY_MAX, VALUE_MAX,
+    filed_key, find_from, get16, get32, put16, put32, shift, KEY_MAX, VALUE_MAX,
 };
 
 /// `dk_settings_get` on the project scope: the value of `<owner>/<bare>` into `out`; its length, `E_SET_NOKEY`, `E_SET_KEY` (a key the rules refuse) or `E_SET_VALUE` (`out` too small).
 pub fn get(b: &[u8], owner: &[u8], bare: &[u8], out: &mut [u8]) -> i32 {
     let mut full = [0u8; KEY_MAX];
-    let Some(kn) = module_key(owner, bare, &mut full) else {
+    let Some(kn) = filed_key(owner, bare, &mut full) else {
         return E_SET_KEY;
     };
     let used = get32(b, FMT.o_used()) as usize;
@@ -39,7 +39,7 @@ pub fn get(b: &[u8], owner: &[u8], bare: &[u8], out: &mut [u8]) -> i32 {
 /// (over 1024 bytes) or `E_SET_FULL` (the image would grow past `room`: it is left as it was).
 pub fn put(b: &mut [u8], room: Room, owner: &[u8], bare: &[u8], value: &[u8]) -> Result<bool, i32> {
     let mut full = [0u8; KEY_MAX];
-    let kn = module_key(owner, bare, &mut full).ok_or(E_SET_KEY)?;
+    let kn = filed_key(owner, bare, &mut full).ok_or(E_SET_KEY)?;
     let key = &full[..kn];
     if value.len() > VALUE_MAX {
         return Err(E_SET_VALUE);
@@ -128,7 +128,7 @@ pub(super) fn write_entry(b: &mut [u8], at: usize, key: &[u8], value: &[u8]) {
 /// `dk_settings_remove` on the project scope: `Ok(true)` when the key was there, `Ok(false)` when not, `E_SET_KEY`. The last entry of an owner takes its section with it.
 pub fn remove(b: &mut [u8], owner: &[u8], bare: &[u8]) -> Result<bool, i32> {
     let mut full = [0u8; KEY_MAX];
-    let kn = module_key(owner, bare, &mut full).ok_or(E_SET_KEY)?;
+    let kn = filed_key(owner, bare, &mut full).ok_or(E_SET_KEY)?;
     let used = get32(b, FMT.o_used()) as usize;
     let Some(s) = find_section(b, used, owner) else {
         return Ok(false);

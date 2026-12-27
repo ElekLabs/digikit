@@ -3,7 +3,7 @@
 //! The allocator executes an illegal instruction on a request for 0 bytes and on a free of a pointer it did not give, so this source never asks for 0 and never frees. It returns
 //! NULL when it has no block. The request is `bytes` rounded up to 16, no more: the allocator's blocks are `base + 16 * index` from a 16-byte aligned base (finding 218, DT2, DN2 and Syntakt: its free
 //! refuses a pointer that is not 16-aligned), so the block is aligned as it comes, and a block that is not is refused by `RuntimeMemory` (`UnfitBlock`), never used. No slack is asked for,
-//! so a claim of exactly a power of two takes a block of that size (the arena: 512 KiB). The block is `bytes` rounded up to 16 long and reads zero (the hook at operator new's exit zeroes it, `new_exit`) (the rest of the allocator's block is slack the runtime does not use).
+//! so a claim of exactly a power of two takes a block of that size (the arena: 2 MiB). The block is `bytes` rounded up to 16 long and reads zero (the hook at operator new's exit zeroes it, `new_exit`) (the rest of the allocator's block is slack the runtime does not use).
 
 use super::source::{Block, MemorySource, Span};
 use dkrt_abi::dev_addr::DevAddr;
