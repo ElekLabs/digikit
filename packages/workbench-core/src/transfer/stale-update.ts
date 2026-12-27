@@ -1,9 +1,13 @@
 // The card against the library, for the modules the runtime refused as built for another runtime (`modules/stale-modules.ts`): the rows to match a
 // refused file with its library module, and the update (install from the library, then ONE restart). Both go through the transfer backend: its install
 // builds the module from source, uploads it with the services and port file it needs and verifies it; `addToBootSelection` restarts and reads the verdict.
-import type { ModuleState } from '@digi/dk-session';
+import type { DkSession, ModuleState } from '@digi/dk-session';
+import { checkCardFile } from '../library/compatibility.ts';
+import { headerWithKeys, listModules } from '../modules/card-store.ts';
+import type { HeaderReader } from '../modules/header-reader.ts';
+import { cardHeader, matchCard } from '../modules/match-card.ts';
 import { conflictText } from '../modules/migration.ts';
-import type { TransferEvent, TransferRow } from '../modules/transfer-types.ts';
+import type { LibraryModule, TransferEvent, TransferRow } from '../modules/transfer-types.ts';
 import type { TransferBackendApp } from './transfer-backend.ts';
 import { eventText } from './transfer-core.ts';
 import type { Note } from '../library/module-compiler.ts';
@@ -83,4 +87,28 @@ export async function updateStaleModules(
     if (id) left.set(id, f.reason);
   }
   return { outcomes: outcomes(left), states: restarted.loads };
+}
+
+/**
+ * The library modules whose file on the card a runtime of version `runtime` refuses as built for another one, judged from the file headers by the
+ * loader's own rule (`checkCardFile`): for the time before the restart that brings that runtime's system package, when there is no load verdict yet.
+ * Only the file at the module's own path counts: a second copy, or a file in the old layout, is left to the update after the boot.
+ */
+export async function staleOnCard(
+  s: DkSession,
+  reader: HeaderReader,
+  library: LibraryModule[],
+  runtime: number,
+): Promise<string[]> {
+  const info = await s.info();
+  const headers = new Map<string, Uint8Array>();
+  for (const { path } of await listModules(s, info)) headers.set(path, await headerWithKeys(s, path));
+  const files = [...headers].map(([path, bytes]) => ({ path, header: cardHeader(reader, bytes) }));
+  return [...matchCard(files, library)].flatMap(([path, match]) =>
+    match.kind === 'module' &&
+    match.module.path === path &&
+    checkCardFile(reader, headers.get(path)!, runtime).kind === 'refused'
+      ? [match.module.id]
+      : [],
+  );
 }

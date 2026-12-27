@@ -51,6 +51,7 @@ import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
 import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
 import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { logTransferEvent } from '@digi/workbench-core/transfer/event-log.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
 import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
@@ -309,6 +310,21 @@ export default function WorkbenchShell(
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
+    cardModules: {
+      compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+      replaceStale: (on, version, stop, line) =>
+        app.backend.replaceStaleModules(
+          on,
+          version,
+          (e) => {
+            if (!hasLogLine(e)) return;
+            line(eventText(e));
+            logTransferEvent(app, e);
+          },
+          line,
+          stop,
+        ),
+    },
     logWriter,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),

@@ -89,7 +89,7 @@ test('a failed service refresh is logged and the defaults still run', async () =
   });
   await provision(target, installer, { device: 'dt2', where: 'device', defaults: true });
   expect(target.log).toHaveBeenCalledWith(
-    expect.objectContaining({ level: 'error', text: expect.stringContaining('card busy') }),
+    expect.objectContaining({ level: 'error', text: expect.stringContaining('card busy') as string }),
   );
   assert.deepEqual(order, ['defaults']);
 });
@@ -117,6 +117,42 @@ test('the package step runs inside the target wrapper, and a changed target stop
   );
   expect(wrapped).toHaveBeenCalledOnce();
   expect(target.refreshServices).not.toHaveBeenCalled();
+});
+
+/** The package step with a restart due: it asks for what goes on the card first. */
+const restartDue = async (_session: unknown, _pkg: unknown, options: { beforeWrite?: () => Promise<void> }) => {
+  await options.beforeWrite?.();
+  order.push('package');
+  return true;
+};
+const bootPlan = { device: 'dt2', where: 'emulator', systemPackage: { read: async () => pkg, identity } } as const;
+
+test('with a restart due, the card modules and then the services go on the card before it', async () => {
+  activate.mockImplementation(restartDue);
+  const update = vi.fn(async () => void order.push('modules'));
+  const { target, installer } = setup({ updateCardModules: update });
+  await provision(target, installer, { ...bootPlan, defaults: false, services: 'if-needed' });
+  assert.deepEqual(order, ['modules', 'services', 'package']);
+  expect(update).toHaveBeenCalledExactlyOnceWith(pkg.runtime, expect.anything());
+  // the flash routes give no update: package first, services after it, as before
+  order.length = 0;
+  const flash = setup();
+  await provision(flash.target, flash.installer, { ...bootPlan, defaults: false });
+  assert.deepEqual(order, ['package', 'services']);
+});
+
+test('a failed card update is logged and the package is still written', async () => {
+  activate.mockImplementation(restartDue);
+  const { target, installer } = setup({
+    updateCardModules: async () => {
+      throw new Error('card busy');
+    },
+  });
+  await provision(target, installer, { ...bootPlan, defaults: false });
+  assert.deepEqual(order, ['services', 'package']);
+  expect(target.log).toHaveBeenCalledWith(
+    expect.objectContaining({ level: 'error', text: expect.stringContaining('card busy') as string }),
+  );
 });
 
 test("'if-needed' refreshes the services only when the package changed or modules are to be installed", async () => {

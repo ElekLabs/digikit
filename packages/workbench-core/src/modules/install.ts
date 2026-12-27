@@ -28,6 +28,7 @@ import { cardHeader, matchCard, type CardFile } from './match-card.ts';
 import { longPathOf, resolveModules } from './install-plan.ts';
 import { planMigration, applyMigration, type Migration } from './migration.ts';
 import { cardFacts } from './card-facts.ts';
+import { systemPackageReads } from '../runtime/system-package.ts';
 
 /** The most `progress` events one file's upload emits, plus the one at 100 %. */
 export const PROGRESS_EVENTS = 10;
@@ -96,11 +97,11 @@ async function warnAboutKeys(
 
 /**
  * The services that run now, by the hash of their name: the runtime's own list (MODULES with the services flag), needed by a loaded module or not. Empty when the runtime does
- * not list services (a host then cannot tell, and treats none as running).
+ * not list services (a host then cannot tell, and treats none as running), or runs without its system package (nothing is loaded then).
  */
-async function runningServices(s: DkSession): Promise<Map<number, DkService>> {
-  const { services } = await s.loaded();
-  return new Map((services ?? []).map((svc) => [nameHash(svc.name), svc]));
+async function runningServices(s: DkSession, info: DkInfoFull): Promise<Map<number, DkService>> {
+  const loaded = await systemPackageReads(info).command('MODULES', () => s.loaded());
+  return new Map((loaded?.services ?? []).map((svc) => [nameHash(svc.name), svc]));
 }
 
 /**
@@ -132,7 +133,7 @@ async function uploadProviders(
       continue;
     }
     if (f.path.endsWith(SERVICE_EXT)) {
-      running ??= await runningServices(s);
+      running ??= await runningServices(s, info);
       const live = running.get(nameHash(f.id));
       if (live) {
         if (hash.startsWith(live.hash))
@@ -179,6 +180,74 @@ export async function ensureNeededServices(
   return plan.refused;
 }
 
+/** Put one module at its path (not when the card has the same file hash: a `skip` event) and VERIFY it. Answers whether bytes were sent. */
+async function putModule(
+  s: DkSession,
+  info: DkInfoFull,
+  m: InstallableModule,
+  have: Map<string, { size: number; hash: string }>,
+  emit: Emit,
+): Promise<boolean> {
+  const { id } = m;
+  emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
+  const there = have.get(m.path);
+  const same = !!there && there.size === m.file_size && there.hash === m.hash;
+  if (same) emit({ event: 'skip', id, reason: 'same hash on the card' });
+  else await s.put(m.path, m.bytes, uploadProgress(emit, id, m.file_size));
+  if (hasCap(info, 'VERIFY')) {
+    const got = await s.verify(m.path);
+    const ok = got === m.hash;
+    emit({ event: 'verify', id, path: m.path, ok });
+    if (!ok)
+      throw new DkError({
+        error: `${m.path}: the device reads back hash ${got.slice(0, 8)}, expected ${m.hash.slice(0, 8)}: the card did not keep the file`,
+        kind: 'verify',
+      });
+  }
+  return !same;
+}
+
+/**
+ * New builds over module files that the card holds at the same path, with the services and port file they need. Nothing else is written: no file is
+ * added, moved or deleted and the selection is not read or written, so it also works while the runtime runs without its system package. A module the
+ * service check refuses, or whose path is not on the card, keeps its file. `check` throws to stop between two writes. Answers the ids that were put.
+ */
+export async function replaceInPlace(
+  s: DkSession,
+  reader: HeaderReader,
+  builds: { ids: string[]; library: LibraryModule[]; deps: InstallDeps | undefined },
+  emit: Emit,
+  check: () => void,
+): Promise<string[]> {
+  const { ids, library, deps } = builds;
+  const info = await s.info();
+  requireRuntime(info);
+  const by = new Map(library.map((m) => [m.id, m]));
+  const have = new Map((await listModules(s, info)).map((c) => [c.path, c]));
+  let going = ids.flatMap((id) => {
+    const m = by.get(id);
+    return m && m.group !== null && have.has(m.path) ? [m] : [];
+  });
+  if (deps && going.length) {
+    const plan = resolveModules(
+      reader,
+      going.map((m) => m.id),
+      by,
+      deps,
+      deps.runtimeIdentity(info),
+    );
+    for (const refusal of plan.refused) emit({ event: 'refuse', refusal });
+    going = going.filter((m) => !plan.refused.some((r) => r.module === m.id));
+    check();
+    if (going.length && (plan.order.length || plan.port)) await uploadProviders(s, info, plan.order, plan.port, emit);
+  }
+  for (const m of going) {
+    check();
+    await putModule(s, info, m, have, emit);
+  }
+  return going.map((m) => m.id);
+}
+
 /**
  * For each of `ids`, in order: upload unless the card has the same file hash (a `skip` event), then VERIFY (the device hashes the file from a
  * fresh read of the card; a mismatch is an error). Nothing else: the device's selection is not touched.
@@ -218,7 +287,6 @@ export async function install(
   const longId = longPathOf(ids, by);
   if (longId) throw new DkError({ error: longId.path_error!, kind: 'request' });
   // every module is checked before the card is written: a refused one changes nothing on it
-  const canVerify = hasCap(info, 'VERIFY');
   let order: ServiceFile[] = [];
   let port: PortFile | null = null;
   let refused: ServiceRefusal[] = [];
@@ -278,27 +346,8 @@ export async function install(
   const uploaded: string[] = [];
   const onCard: string[] = [];
   for (const m of going) {
-    const { id } = m;
-    emit({ event: 'upload', id, path: m.path, bytes: m.file_size });
-    const there = have.get(m.path);
-    if (there && there.size === m.file_size && there.hash === m.hash) {
-      emit({ event: 'skip', id, reason: 'same hash on the card' });
-      onCard.push(id);
-    } else {
-      const progress = uploadProgress(emit, id, m.file_size);
-      await s.put(m.path, m.bytes, progress);
-      uploaded.push(id);
-    }
-    if (canVerify) {
-      const got = await s.verify(m.path);
-      const ok = got === m.hash;
-      emit({ event: 'verify', id, path: m.path, ok });
-      if (!ok)
-        throw new DkError({
-          error: `${m.path}: the device reads back hash ${got.slice(0, 8)}, expected ${m.hash.slice(0, 8)}: the card did not keep the file`,
-          kind: 'verify',
-        });
-    }
+    if (await putModule(s, info, m, have, emit)) uploaded.push(m.id);
+    else onCard.push(m.id);
   }
   if (deps && canReadHeaders(info)) await removeUnusedServices(s, reader, info, library, emit);
   emit({ event: 'done', restarted: false, selected: [] });
