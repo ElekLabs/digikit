@@ -15,7 +15,7 @@ const TEST_FILES = [
 ];
 
 /** The builder calls of the services machines and fx: their `provided` imports in the sdk/decl of `root`.
- * An import with `wrapper = "fw"` (`dk_machine_param_get`, `dk_machine_param_set`) reads a value, it builds nothing. */
+ * An import with `wrapper = "fw"` (`dk_machine_page_set_turn_scale`) is called from a page, it builds nothing. */
 function builders(root) {
   return readImports(root)
     .filter((i) => i.provided && ['machines', 'fx'].includes(i.service) && i.wrapper !== 'fw')

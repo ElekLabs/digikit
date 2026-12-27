@@ -891,7 +891,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 1. Add the `ParameterStore` part and the directory of parameters in the system package (4.4), without offsets.
 2. `machines` and `fx` implement it and pass the contract suite.
 3. Remove value actions. A parameter replaces them.
-4. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
+4. Done: `shot`'s sample picker takes the shown value from its click and sets with `turn`, the `native-page` fixture reads with `get`, and `dk_machine_param_get` and `_set` are gone (machines 0.15.0).
 5. Show parameters in the workbench.
 6. Callbacks the firmware makes without an object (`Describe::describe`, the route names of `fx`) get the service's owner from the runtime, so no service keeps state in a static cell that an explicit `clear()` empties (today's pattern in `fx`, `sequencer` and `machines`). An interface change for every service (Em, 2026-12-22).
 

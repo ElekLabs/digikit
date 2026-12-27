@@ -1,14 +1,14 @@
 /* Neutral SDK fixture: the second native page reuses two saved words.
- * LOCAL zoom is UI-only state, independent per source track. The turn callback calls the machines service (dk_machine_param_get), which a native page's turn reaches outside the
- * service's owner. A page turn ends the click flow, so the answer is DK_PARAM_E_STATE: the status itself is the observed value. */
+ * LOCAL zoom is UI-only state, independent per source track. The turn callback reads START by name (dk_param_find, dk_param_get), which asks the machines service from
+ * a native page's turn, outside the service's owner: the status itself is the observed value. */
 #include <stddef.h>
 #include <dk/machines/gen/machine.h>
 #include <dk/page/page.h>
 #include <dk/design/glyph.h>
 #include <dk/core/module.h>
 #include <dk/platform/declaration.h>
+#include <dk/platform/parameters.h>
 #include <dk/platform/host.h>
-#include <dk/platform/param.h>
 #include "frame-layout.h"
 
 /* The state and the canvas the machines service builds have this layout: the numbers of frame-layout.h are the structs as the ColdFire compiler lays them out (the host build
@@ -52,7 +52,7 @@ static int32_t zoom[16];
 /* Exported measurements let the harness check state without inferring numbers from pixels. */
 uint32_t native_draws, native_events, native_track;
 int32_t native_start_seen, native_end_seen, native_zoom_seen, native_level_seen;
-/* What dk_machine_param_get answered in the last turn callback (0x7fffffff before any). */
+/* What reading START by name answered in the last turn callback (0x7fffffff before any): DK_OK or an error. */
 int32_t native_param_seen = 0x7fffffff;
 
 /* Read-only test observation; no parameter or UI mutations through RPC. */
@@ -173,7 +173,10 @@ static void native_input(void *arg, const dk_input_event *event, const dk_page_s
     (void)arg;
     if (event->kind != DK_INPUT_ENCODER || state->track >= 16 || event->control != 0)
         return;
-    native_param_seen = dk_machine_param_get(state->track, 0);
+    dk_param_id start;
+    int32_t value;
+    int32_t rc = dk_param_find("test/native-page", "start", &start);
+    native_param_seen = rc == DK_OK ? dk_param_get(start, state->track, &value) : rc;
     int next = zoom[state->track] + event->delta;
     zoom[state->track] = next < 0 ? 0 : next > 127 ? 127 : next;
     native_events++;

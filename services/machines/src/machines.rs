@@ -114,28 +114,6 @@ impl Machines {
             .commit(core, &self.reg, &self.numbers, module, c, &mut self.voices)
     }
 
-    /// `dk_machine_param_get` and `dk_machine_param_set` of the file, owner half: what the call resolves to (the owner of the parameter rows is the registry state). The firmware half runs
-    /// outside the owner (`parameter_access::read`, `parameter_access::write`).
-    ///
-    /// # Safety
-    /// As `ClickQueue::param_target`.
-    pub unsafe fn param_target<C: CoreApi>(
-        &self,
-        core: &C,
-        track: u32,
-        word: u32,
-    ) -> Result<crate::controls::parameter_access::Target, i32> {
-        self.clicks.param_target(
-            core,
-            &self
-                .reg
-                .params
-                .consumers::<_, { crate::registry::MAX_PARAM }>(core),
-            track,
-            word,
-        )
-    }
-
     /// The owner has opened `params` (`RowTable::open` inside `start_in`): the host test of the service file, whose stub image has no registry for a real start, gives the owner made by hand the table.
     #[cfg(any(test, feature = "test-support"))]
     pub fn bind_params_for_test(&mut self, params: RowTable) {
@@ -257,18 +235,12 @@ impl Machines {
         core.log(
             dkrt_sdk::logk::PARAM_REFUSED,
             dkrt_sdk::logk::F_ERROR,
-            [
-                1,
-                crate::controls::parameter_access::E_ARG as u32,
-                0,
-                slot,
-                raw,
-            ],
+            [1, crate::controls::knob_turns::E_ARG as u32, 0, slot, raw],
         );
-        crate::controls::parameter_access::E_ARG
+        crate::controls::knob_turns::E_ARG
     }
 
-    /// The click state of the machine page: the file's hooks and the exports `dk_machine_param_get` and `dk_machine_param_set` reach it here.
+    /// The click state of the machine page: the file's hooks and its tick reach it here.
     pub fn clicks(&mut self) -> &mut ClickQueue {
         &mut self.clicks
     }
@@ -278,16 +250,13 @@ impl Machines {
         &mut self,
         core: &C,
     ) -> Option<crate::controls::click_queue::Click> {
-        // SAFETY: reads the core's parameter rows
-        unsafe {
-            self.clicks.take_click(
-                core,
-                &self
-                    .reg
-                    .params
-                    .consumers::<_, { crate::registry::MAX_PARAM }>(core),
-            )
-        }
+        self.clicks.take_click(
+            core,
+            &self
+                .reg
+                .params
+                .consumers::<_, { crate::registry::MAX_PARAM }>(core),
+        )
     }
 
     /// The declared range of the parameter row `k`, as the knob steps by it.

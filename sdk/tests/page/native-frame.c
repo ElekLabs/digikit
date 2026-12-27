@@ -1,10 +1,17 @@
 #include <assert.h>
 #include <string.h>
 #include "tests/fixtures/modules/native-page/src/module.c"
-int32_t dk_machine_param_get(uint32_t t, uint32_t w)
+int32_t dk_param_find(const char *module, const char *id, dk_param_id *out)
 {
-    (void)w;
-    return t == 3 ? -0x10001 : 77;
+    assert(!strcmp(module, "test/native-page") && !strcmp(id, "start"));
+    *out = (dk_param_id){.module = 1, .item = 2};
+    return DK_OK;
+}
+int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value)
+{
+    assert(p.module == 1 && p.item == 2);
+    *value = 5 << 8;
+    return track == 3 ? DK_E_RANGE : DK_OK;
 }
 int32_t dk_host_register(uint32_t a, uint32_t b, dk_host_cmd_fn *f)
 {
@@ -73,11 +80,11 @@ int main(void)
     f.size = sizeof(f);
     f.track = 3;
     native_input(NULL, &e, &f);
-    assert(native_param_seen == -0x10001 && native_events == 1 && zoom[3] == 2);
+    assert(native_param_seen == DK_E_RANGE && native_events == 1 && zoom[3] == 2);
     f.track = 4;
     native_input(NULL, &e, &f);
-    assert(native_param_seen == 77);
+    assert(native_param_seen == DK_OK);
     assert(status(0, 0, 0, 0, out) == sizeof(out));
-    assert(out[28] == 0 && out[29] == 0 && out[30] == 0 && out[31] == 77);
+    assert(out[28] == 0 && out[29] == 0 && out[30] == 0 && out[31] == DK_OK);
     return 0;
 }

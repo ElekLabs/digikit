@@ -50,7 +50,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 248] = [
+pub const IMPORT_NAMES: [&str; 246] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -116,8 +116,6 @@ pub const IMPORT_NAMES: [&str; 248] = [
     "dk_project_modules",
     "dk_project_settings",
     "dk_project_read",
-    "dk_machine_param_get",
-    "dk_machine_param_set",
     "dk_record_add",
     "dk_service_declare_kind",
     "dk_service_declare_slot",
@@ -464,7 +462,7 @@ pub const BUILTIN_NAMES: [&str; 158] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 42] = [
+pub const PROVIDED: [(&str, &str); 40] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -472,8 +470,6 @@ pub const PROVIDED: [(&str, &str); 42] = [
     ("project", "dk_project_modules"),
     ("project", "dk_project_settings"),
     ("project", "dk_project_read"),
-    ("machines", "dk_machine_param_get"),
-    ("machines", "dk_machine_param_set"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),
     ("samples", "dk_sample_pool_clear"),

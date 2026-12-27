@@ -13,6 +13,8 @@
  *       dk_param_set(decay, track, 64 << 8);     // knob steps, limited to the knob's range
  *   }
  *
+ * Use them in the `on_click` function of a parameter, in a list that this function opens, or anywhere else in the UI task.
+ *
  * Limits: the calls work only in the UI task. On a device with analog tracks, only its digital tracks can be read and set, and no effect value. */
 #ifndef DK_PARAMETERS_H
 #define DK_PARAMETERS_H

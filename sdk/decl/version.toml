@@ -29,5 +29,5 @@ version = "0.21.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import change
 
 [declaration_tables] # the first versions that take a content module's declaration tables. `patchkit pack` requires them of a module that has tables: `runtime` as the runtime version (it reads the tables), `machines` of one that declares a machine and `fx` of one that declares an effect. An older one would load the module with nothing in it, so it must refuse it. `patchkit gen` refuses a floor on another MAJOR.MINOR than its owner's version (in 0.x a need is met by its own MINOR only), or above it
 runtime = "0.21.6"
-machines = "0.14.0"
+machines = "0.15.0"
 fx = "0.11.0"

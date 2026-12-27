@@ -1,10 +1,10 @@
 # Find, read and set any parameter (plan step 3e)
 
-Status: agreed with Em 2026-12-26. Built: the crate, the package calls and their firmware functions, and the stores of `machines` and `fx`. Not moved: SHOT and the click calls (see "SHOT and the click calls"). The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
+Status: agreed with Em 2026-12-26. Built: the crate, the package calls and their firmware functions, the stores of `machines` and `fx`, and SHOT's sample picker over them; the click calls are gone (see "SHOT and the click"). The model is agreed (plan 4.4, 2026-12-21). This says how it is built. After the [parameter table](parameter-table.md), whose ids it uses.
 
 ## Today
 
-- A module can read and set only its own knobs, only right after a click on its page (`dk_machine_param_get`, `_set`). A knob is named by its position, so a reorder means another knob.
+- Before this work a module could read and set only its own knobs, only right after a click on its page (`dk_machine_param_get`, `_set`, gone in machines 0.15.0). A knob was named by its position, so a reorder meant another knob.
 - An effect's knobs cannot be set from outside at all.
 - MIDI, snapshots, bindings and the workbench would each need a way of their own.
 
@@ -96,13 +96,25 @@ The system package links only through the resident table, so the firmware's func
 - A function that a device does not have is `None`. Without the project, the object function, the setter or the key state, `get` and `set` answer `DK_E_MISSING`. Without `invalidate`, a value is set and the page is drawn at its next redraw.
 - Before the firmware has made the project, `get` and `set` answer `DK_E_SET_NO_PROJECT` and call nothing further.
 
-Only `StoredValue` calls the object function and the setter (ast-grep rule `parameter-firmware-owner`). The click path of `machines` (`dk_machine_param_set`) still calls the setter.
+Only `StoredValue` calls the object function and the setter (ast-grep rule `parameter-firmware-owner`). The knob turn of a module's row in `machines` still calls the setter (`Fw::store`, on the page's own track, which `RowGate` admits), so the rule excepts that one file.
 
-## SHOT and the click calls
+## SHOT and the click
 
-`dk_param_turn` writes what the click path's set writes. The read differs: `dk_machine_param_get` answers what the page shows, `dk_param_get` the stored value. They differ when a step key is held at the click on SMP and that step has a lock: the page then shows the locked slot **[O]** (read from the code and the stock page's behaviour, not run). The list would open on the base slot instead of the locked one, so SHOT and the two click calls stay until that is settled.
+A list that a click opens needs the value the page shows: with a step key held on a locked step that is the lock's value, and `dk_param_get` answers the track's. So the click callback gets it: `void fn(void *arg, uint32_t track, int32_t value)`, read from the page (view vtable 0x54) at the pass that runs the callback. A module compiled with two arguments ignores the third (ColdFire: the caller cleans the stack).
 
-The smallest addition is to hand the click callback the value the page shows (`void fn(void *arg, uint32_t track, int32_t value)`): the service has the page at the click, SHOT then needs no get, and an old callback ignores the third argument. Then SHOT writes with `dk_param_turn`, and `dk_machine_param_get`, `_set` and the lint's exemption go.
+SHOT marks `value` in its sample list and sets the pick with `dk_param_turn`, found by name. Against the removed click calls, from the code (not run on a device):
+
+| Case | Before (click calls) | Now | Same |
+| --- | --- | --- | --- |
+| plain click: the marked entry | the page's value getter | the same getter, handed to the callback | yes |
+| step key held, locked step | the lock's value marked | the same | yes |
+| step key held, step without a lock | the track's value | the same | yes |
+| the pick: what is written | setter switches (1, 1, 1) on the view's object (vtable 0xc4) | the same switches on `object_of`, the function that slot jumps to | yes **[D]** static |
+| live recording; MIDI out | a step lock; sent | the same (`Write::Turn`) | yes |
+| TRK, FUNC or PAGE held at the pick | refused, "RELEASE KEY TO SET SMP" | the same | yes |
+| tracks of a device | 16 (DT2, DN2), 8 (Syntakt) | the same (`WriteGate`) | yes |
+| the track has another machine at the pick (changed while the list was open) | written into that machine's word | refused, "SMP NOT SET" | **no** |
+| the page got a key or turn between the click and the pick | refused, "SMP NOT SET" | written | **no**; the list is modal, so no way to get there is known |
 
 ## Files
 
@@ -126,7 +138,6 @@ runtime/core/src/rs/src/package/parameters/
 
 services/machines/src/
   parameter_store.rs            impl ParameterStore for Machines
-  controls/parameter_access.rs  the click-only calls; goes with them
 
 services/fx/src/
   parameter_store.rs            impl ParameterStore for Fx
@@ -148,7 +159,7 @@ A new kind of owner, for example filters, declares its parameters and adds one `
 
 ## Steps
 
-1. **Module knobs.** The part, the calls, `machines` and `fx` as stores. Open: SHOT's sample picker and the `native-page` fixture move to the calls, and `dk_machine_param_get` and `_set` go.
+1. **Module knobs.** Built: the part, the calls, `machines` and `fx` as stores, SHOT's sample picker and the `native-page` fixture over them; `dk_machine_param_get` and `_set` are gone.
 2. **Stock knobs** on digital tracks, named by machine and label, so that MIDI and snapshots reach a stock filter.
 3. **The workbench** lists parameters from the module files and reads and sets them over the same calls. Value actions go.
 

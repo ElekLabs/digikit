@@ -12,7 +12,6 @@
 //! for the clicked parameter at that pass.
 //!
 //! Without any action or native page, the hooks return after their armed checks.
-use super::parameter_access::{self, Ctx, Held};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::fw::Fw;
@@ -87,8 +86,7 @@ const NO_CLICK: Pending = Pending {
     code: 0,
 };
 
-/// The state of the page's clicks, in the owner: the detector, the action and argument of each parameter row, the click that waits for the next pass and the flow that
-/// `param_get` and `param_set` may serve.
+/// The state of the page's clicks, in the owner: the detector, the action and argument of each parameter row and the click that waits for the next pass.
 pub struct ClickQueue {
     det: Detector,
     /// The address of each row's action (0: none): what a click is matched against.
@@ -98,8 +96,6 @@ pub struct ClickQueue {
     /// The number of parameter rows that have an action: 0 keeps both hooks at one test.
     armed: u32,
     pending: Pending,
-    /// The click flow that `param_get` and `param_set` may serve: from the callback until the page gets input again.
-    held: Held,
 }
 
 impl Default for ClickQueue {
@@ -116,7 +112,6 @@ impl ClickQueue {
             calls: [(ModuleInstance::NONE, 0); limits::PARAM_ROWS],
             armed: 0,
             pending: NO_CLICK,
-            held: Held::new(),
         }
     }
 
@@ -157,11 +152,8 @@ impl ClickQueue {
         // SAFETY: a field of the owner; the volatile write keeps the hooks' reads honest
         unsafe { write_volatile(addr_of_mut!(self.armed), n) };
         // a click of an unloaded module must not run
-        if addr == 0 && old != 0 {
-            if self.pending.callback == old {
-                self.pending = NO_CLICK;
-            }
-            self.held.input(); // the module that owns the flow is going away
+        if addr == 0 && old != 0 && self.pending.callback == old {
+            self.pending = NO_CLICK;
         }
     }
 
@@ -177,7 +169,6 @@ impl ClickQueue {
         if !self.is_armed() {
             return None;
         }
-        self.held.input();
         self.det.key(view as usize, word(ev, 0xc), word(ev, 0x10))
     }
 
@@ -206,27 +197,28 @@ impl ClickQueue {
         }
     }
 
-    /// Hook at the entry of the page's turn handler (stack: view, event): every page turn ends the click flow, including LOCAL and unused custom encoders. Bookkeeping must
+    /// Hook at the entry of the page's turn handler (stack: view, event): every page turn ends a press, including LOCAL and unused custom encoders. Bookkeeping must
     /// precede the consumed return: press A, turn an unused D, release A must never become an SMP click. The native handler (`native_page::turn`) runs after it, outside
     /// the owner.
     pub unsafe fn page_turn_input(&mut self, view: *const u8, ev: *const u8) {
         if self.is_armed() {
-            turn_input(&mut self.det, &mut self.held, view as usize, word(ev, 0xc));
+            turn_input(&mut self.det, view as usize, word(ev, 0xc));
         }
     }
 
-    /// The queued click, taken for the UI pass: its callback, and the argument it was registered with. The flow of `param_get` and `param_set` is open from here until the
-    /// page gets input again, so the list the action opens can set the value when the user picks. `None`: nothing queued, or the row was unloaded. This runs inside the
-    /// owner and only takes the click; the file runs it outside (`Click::run`), so the callback may call `dk_machine_param_get` and `dk_machine_param_set`, which enter the owner.
-    pub unsafe fn take_click<C: CoreApi>(&mut self, core: &C, owners: &[u8]) -> Option<Click> {
+    /// The queued click, taken for the UI pass: its callback, and the argument it was registered with. `None`: nothing queued, or the row was unloaded. This runs inside
+    /// the owner and only takes the click; the file runs it outside (`Click::run`), so the callback may call into the service.
+    pub fn take_click<C: CoreApi>(&mut self, core: &C, owners: &[u8]) -> Option<Click> {
         let p = self.pending;
         if p.callback == 0 {
             return None;
         }
         self.pending = NO_CLICK;
-        let ctx = click_context(core, owners, &p)?;
-        self.held.begin(ctx);
         let k = p.code.wrapping_sub(crate::registry::param_first(core)) as usize;
+        // a row without an owner was given up
+        if owners.get(k).copied().unwrap_or(0) == 0 {
+            return None;
+        }
         let (module, arg) = *self.calls.get(k)?;
         Some(Click {
             action: ClickAction {
@@ -240,24 +232,6 @@ impl ClickQueue {
         })
     }
 
-    /// `dk_machine_param_get` and `dk_machine_param_set`, owner half: what the call resolves to (`parameter_access::target`); the firmware half (`parameter_access::read`, `write`) runs outside the owner.
-    pub unsafe fn param_target<C: CoreApi>(
-        &self,
-        core: &C,
-        owners: &[u8],
-        track: u32,
-        word: u32,
-    ) -> Result<parameter_access::Target, i32> {
-        parameter_access::target(
-            self.held.ctx(),
-            owners,
-            crate::registry::param_first(core),
-            crate::device::machine_tracks::holds(core, track),
-            track,
-            word,
-        )
-    }
-
     /// The click that waits for the next UI pass (for the tests of the registry: what `apply` armed).
     pub fn pending(&self) -> Pending {
         self.pending
@@ -268,27 +242,8 @@ pub(crate) unsafe fn word(p: *const u8, off: usize) -> u32 {
     read_volatile(p.add(off) as *const u32)
 }
 
-pub fn turn_input(detector: &mut Detector, held: &mut Held, view: usize, encoder: u32) {
-    held.input();
+pub fn turn_input(detector: &mut Detector, view: usize, encoder: u32) {
     if encoder.wrapping_sub(1) < ENCODERS {
         detector.turn(view);
     }
-}
-
-/// The context of a click: the owner is the module of the clicked parameter row.
-pub fn context(p: &Pending, owners: &[u8], first: u32) -> Option<Ctx> {
-    let k = p.code.wrapping_sub(first) as usize;
-    match owners.get(k) {
-        Some(&owner) if owner != 0 => Some(Ctx {
-            view: p.view,
-            track: p.track,
-            owner,
-        }),
-        _ => None,
-    }
-}
-
-/// The context of the queued click: the owner is read from the core's parameter rows.
-pub fn click_context<C: CoreApi>(c: &C, owners: &[u8], p: &Pending) -> Option<Ctx> {
-    context(p, owners, crate::registry::param_first(c))
 }

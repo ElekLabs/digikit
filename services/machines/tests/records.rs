@@ -385,18 +385,6 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     // a click on the second parameter queues the callback at the module's load address plus its image offset
     let p = click(&mut owner, &core, (P_DYN0 + 1) as i32, 6, 0);
     assert_eq!((p.callback, p.track, p.code), (BASE + 8, 6, P_DYN0 + 1));
-    assert_eq!(
-        click_queue::click_context(
-            &core,
-            &owner
-                .reg()
-                .params
-                .consumers::<_, { limits::PARAM_ROWS }>(&core),
-            &p
-        )
-        .map(|c| c.owner),
-        Some(OWNER)
-    );
     // remove: the rows are free, the action is disarmed and the queued click of the unloaded module is dropped
     core.calls.borrow_mut().clear();
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
@@ -847,7 +835,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {
         assert_eq!(
             unsafe { owner.set_page_turn_scale(&core, slot, raw) },
-            dkrt_svc_machines::controls::parameter_access::E_ARG
+            dkrt_svc_machines::controls::knob_turns::E_ARG
         );
     }
     let refused = core

@@ -1412,10 +1412,6 @@ pub enum FwCall {
         code: u32,
         track: u32,
     },
-    ObjectValue {
-        obj: usize,
-        code: u32,
-    },
     Store {
         obj: usize,
         code: u32,
@@ -1439,8 +1435,6 @@ pub struct FakeFw {
     pub no_object: bool,
     /// What `page_value` answers.
     pub page_value: i32,
-    /// What `object_value` answers.
-    pub object_value: i32,
     /// What `view_track` answers.
     pub track: u32,
     /// What `param_code` answers.
@@ -1454,7 +1448,6 @@ impl Default for FakeFw {
             held: false,
             no_object: false,
             page_value: 0x0500,
-            object_value: 0xffff_f800u32 as i32, // a negative halfword with garbage above
             track: 0,
             param_code: -1,
             calls: RefCell::new(Vec::new()),
@@ -1489,10 +1482,6 @@ impl Fw for FakeFw {
         } else {
             0x7000
         }
-    }
-    fn object_value(&self, obj: usize, code: u32) -> i32 {
-        self.rec(FwCall::ObjectValue { obj, code });
-        self.object_value
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         self.rec(FwCall::Store {

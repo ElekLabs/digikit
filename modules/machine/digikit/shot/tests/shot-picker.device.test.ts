@@ -74,7 +74,7 @@ runtimeTests(
       expect((await api.status(0)).state, 'pool slot 0 starts unused').toBe(0);
       expect((await api.status(1)).state, 'pool slot 1 starts unused').toBe(0);
 
-      /** SMP of track 1 as the sound object stores it: the word `dk_machine_param_set` writes (a held TRK, FUNC or PAGE refuses it, so the base word stays). */
+      /** SMP of track 1 as the sound object stores it: the word a pick (`dk_param_turn`) writes (a held TRK, FUNC or PAGE refuses it, so the base word stays). */
       const smpWord = deviceProfile('dt2').adapter!.machine!.param_slots![0]!;
       const smp = async () => (await storedKnobWord(runtime, 'dt2', 1, smpWord)) >> 8;
       /** Press D, turn `name` once, release D. */
