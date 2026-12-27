@@ -122,4 +122,5 @@ export const BULK_STATUS = {
   L_E_CLAIMED: -94,
   L_E_PEER_NOT_READY: -95,
   L_E_NO_EXECUTOR: -96,
+  L_E_HELD: -99,
 } as const;

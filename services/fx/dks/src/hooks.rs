@@ -18,7 +18,7 @@
 //! - `fxp_load`, `fxp_init`: the kit's effect values (design section 9 of digikit-project.md). The values are not in any stock file: the loader (which runs on a kit in place: a project
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
-//! - `fxp_assign`: the end of the stock assignment of a kit object to the live kit counts it (`DKRT_FXP_NFILE`, finding 243): Load Kit from the +Drive and the SysEx kit load. A read of
+//! - `fxp_assign`: the end of the stock assignment of a kit object to the live kit counts it (`DKRT_FXP_NFILE`, finding 244): Load Kit from the +Drive and the SysEx kit load. A read of
 //!   a kit file (the Load Kit list reads each row's) runs the loader but assigns nothing.
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The return of each hook is the

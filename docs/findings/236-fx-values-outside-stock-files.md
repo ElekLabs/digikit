@@ -65,7 +65,7 @@ check; p-locks are stock lanes in the pattern record (80 lanes by index, at most
 - Kit copy is a `memcpy` of the whole kit (finding 121 section 5), so row values follow copies.
 
 
-**[C]** (finding 243) The FUNC+NO of sections 7 and 8 is not the undo of a paste. It is the pattern reload from the temporary save. The undo of a paste is the paste key again; it copies the kit in RAM.
+**[C]** (finding 244) The FUNC+NO of sections 7 and 8 is not the undo of a paste. It is the pattern reload from the temporary save. The undo of a paste is the paste key again; it copies the kit in RAM.
 
 ## 7. Emulator run: G1 (kit mirror, copy, undo), G2 (New project), G5 (stamps) **[D]**
 

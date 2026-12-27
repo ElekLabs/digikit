@@ -2,6 +2,17 @@
 # Names follow <cpu>.<subsystem>.<kind>.<name>; was = former names, for reading older docs, never resolved (docs/design/firmware-decls.md).
 
 [[fn]]
+name = "cf.mem.fn.copy"
+codegen = false   # only the assembly of core/rows names it
+cpu = "cf"
+devices = ["st"]
+sig = "u8 *(u8 *dst, u8 *src, u32 n)"
+rule.st = { kind = "cf_func", hash = "15dd6d0fca20a82c6d39d15a7971a3af", offset = 0x0, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: the firmware's memcpy (FUN_4011613c). core/rows calls it for the copy its sound paste hooks displace."
+
+[[fn]]
 name = "cf.mem.fn.free"
 was = ["dkrt.fw.free"]
 cpu = "cf"

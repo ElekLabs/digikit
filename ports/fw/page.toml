@@ -98,7 +98,7 @@ rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset
 devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/services/fx"]
-doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 243). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts."
+doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts."
 
 # The loader of the kit's effect value array (FUN_400daf54(array, storage), called by the kit loader FUN_400db898 for Load Kit, a pattern's kit and a project load):
 # after its table loop, `move.l (0x98,A0),(0x8e,A1)` (6 bytes; A0 = the storage record, A1 = the array). The hook restores the effect values (persistence).

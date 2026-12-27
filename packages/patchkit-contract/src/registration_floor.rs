@@ -3,12 +3,20 @@
 //! file names the runtime that knows them.
 
 use crate::sdkgen::{
-    command_part_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime, processor_part_runtime,
-    resident_query_runtime,
-    service_registration_runtime,
+    command_part_runtime, large_arena_runtime, module_bindings_runtime, module_exports_runtime, module_menu_row_runtime,
+    parameters_part_runtime, processor_part_runtime, resident_query_runtime, service_registration_runtime,
 };
 
-/// What the file uses of the header table beyond the base format.
+/// The module arena of a runtime before `large_arena` (sdk/decl/version.toml): a fact about released runtimes, not a limit of this one.
+const SMALL_ARENA_BYTES: u32 = 524_256;
+
+/// Does a load that takes `arena_total` bytes of the arena (`dkheader::Needs::arena_total`: the blocks with their headers, the number the runtime's fit compares) fit no
+/// arena of a runtime before `large_arena`, even an empty one?
+pub fn needs_large_arena(arena_total: u32) -> bool {
+    arena_total > SMALL_ARENA_BYTES
+}
+
+/// What the file uses of the header table and of the runtime's memory beyond the base.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RegistrationFloor {
     /// An export marked as a resident query facet.
@@ -19,12 +27,16 @@ pub struct RegistrationFloor {
     pub processor_part: bool,
     /// The file carries the command part (`PART_COMMAND`), a tag an older header parser refuses.
     pub command_part: bool,
+    /// The file carries the parameter store part (`PART_PARAMETERS`), which an older runtime would not find.
+    pub parameters_part: bool,
     /// The file is a content module and has at least one export (its shortcut tables): an older runtime refuses it.
     pub module_exports: bool,
     /// The file carries the `IDENTITY` entry (tag 21): an older runtime refuses the tag. The entry came with the module exports, in the same release, so it has the same floor.
     pub module_identity: bool,
     /// The file is a content module with default bindings: an older runtime would accept it and not read them.
     pub module_bindings: bool,
+    /// The file does not fit the module arena of an older runtime ([`needs_large_arena`]).
+    pub large_arena: bool,
     /// The file declares a DIGIKIT menu row: an older runtime would load it and show no row.
     pub menu_row: bool,
 }
@@ -50,6 +62,11 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let parameters = if self.parameters_part {
+            parameters_part_runtime()
+        } else {
+            0
+        };
         let exports = if self.module_exports || self.module_identity {
             module_exports_runtime()
         } else {
@@ -60,15 +77,22 @@ impl RegistrationFloor {
         } else {
             0
         };
+        let large = if self.large_arena {
+            large_arena_runtime()
+        } else {
+            0
+        };
         let menu_row = if self.menu_row {
             module_menu_row_runtime()
         } else {
             0
         };
         registration
+            .max(large)
             .max(menu_row)
             .max(processor)
             .max(command)
+            .max(parameters)
             .max(exports)
             .max(bindings)
     }

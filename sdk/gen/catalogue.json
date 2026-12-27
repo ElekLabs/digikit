@@ -185,12 +185,13 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 2,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -216,12 +217,13 @@
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 1,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -247,7 +249,7 @@
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,

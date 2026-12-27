@@ -10,7 +10,7 @@
 //!
 //! The amount of the effect for track t of a kit is the byte `Sound_t[idx] >> 8` (0 .. 127) of the kit object: each kit has its own, and the words in RAM are the truth
 //! (`KitAmounts` is the only code that reads and writes them). A turn changes the live kit only. The DSP row gets the live kit's amounts (words 19 to 22, finding 62). No Elektron
-//! file holds an amount (finding 243): they are kept in fx's part of the project's `.dkp`, one entry for each send effect (`project_part`), and `fx/send/<module id>` (16 bytes,
+//! file holds an amount (finding 244): they are kept in fx's part of the project's `.dkp`, one entry for each send effect (`project_part`), and `fx/send/<module id>` (16 bytes,
 //! device) is only read, as the amounts of a project that has none of its own. The design is in docs/design/digikit-project.md section 9, "Send amounts for each kit".
 //!
 //! Every UI-loop pass:

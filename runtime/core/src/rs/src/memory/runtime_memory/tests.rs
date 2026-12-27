@@ -19,7 +19,8 @@ fn published() -> u32 {
 }
 
 fn ram() -> Ram {
-    Ram::at(BASE, 1 << 20)
+    // the arena block and room for a package block
+    Ram::at(BASE, ARENA_SPAN + (1 << 19))
 }
 
 /// The arena's span at the start of `ram`, the package's `need` (rounded) after it: what a heap would give for each claim.

@@ -246,7 +246,7 @@ User gains: a stock project or kit file is never touched by us; values follow th
 
 ### Send amounts for each kit
 
-Status: built (agreed by Em 2026-12-26; `services/fx`, README "The send amounts"). What the stock firmware does to the amounts: [finding 243](../findings/243-send-amounts-stock-paths.md).
+Status: built (agreed by Em 2026-12-26; `services/fx`, README "The send amounts"). What the stock firmware does to the amounts: [finding 244](../findings/244-send-amounts-stock-paths.md).
 
 **Before.** fx put one device-wide amount (setting `fx/send/<module id>`) into each kit that became live. It took each other change as a turn and wrote the setting.
 
@@ -268,14 +268,14 @@ The amounts in RAM belong to the send cell that holds them, not to the effect ro
 
 **Loads.** What fx does depends on what stock did.
 
-| Case | Stock operation | Amounts | Signal (finding 243) |
+| Case | Stock operation | Amounts | Signal (finding 244) |
 | --- | --- | --- | --- |
 | a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
 | a | Project load | the same, at `installed` | the loader bits, then `installed` |
 | b | Load preset, track sound reload | that track keeps the amount that it had | the sound loader's count `DKRT_FXP_NSOUND` moves |
 | c | Load Kit from the +Drive, SysEx kit load | no own amounts: the start value | `DKRT_FXP_NFILE` moves |
 
-The hook `fxp_assign` counts `DKRT_FXP_NFILE` at the end of the stock assignment of a kit object to the live kit (`cf.page.site.kit_assign.exit`, finding 243 "The Load Kit list reads kit files"). Its callers are the Kit Load jobs and the SysEx kit load. So the count names a kit that really became the live kit: the loader's runs do not (on DN2 the Load Kit list reads kit files with it). When the count moves, fx gives the live kit the start value at once, however late the job runs. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. **[O]** The Kit Load job that copies one kit to all patterns writes the other patterns' kits without the assignment: they keep zero amounts. Kit manager LOAD TO PATTERN, import and SysEx receive were not run.
+The hook `fxp_assign` counts `DKRT_FXP_NFILE` at the end of the stock assignment of a kit object to the live kit (`cf.page.site.kit_assign.exit`, finding 244 "The Load Kit list reads kit files"). Its callers are the Kit Load jobs and the SysEx kit load. So the count names a kit that really became the live kit: the loader's runs do not (on DN2 the Load Kit list reads kit files with it). When the count moves, fx gives the live kit the start value at once, however late the job runs. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. **[O]** The Kit Load job that copies one kit to all patterns writes the other patterns' kits without the assignment: they keep zero amounts. Kit manager LOAD TO PATTERN, import and SysEx receive were not run.
 
 #### Start value
 
@@ -290,11 +290,11 @@ At `installed`:
 
 `installed` does not reset the fact, so a later `installed` with no stock act between has the same result.
 
-The fact and not the waiting bits decides: a project load runs over many UI passes, and the passes take all kit bits before `installed` (finding 243, "A project load against the fx pass"). Those passes can put amounts of the old project's part into new kits; `installed` then writes all kits again. No save can take them in between: the project service asks for `before_freeze` only for the image of the project that is saved, so after `installed`, and fx refuses a save in a pass that saw loaded kits without `installed` (`FX_PART` reason 5).
+The fact and not the waiting bits decides: a project load runs over many UI passes, and the passes take all kit bits before `installed` (finding 244, "A project load against the fx pass"). Those passes can put amounts of the old project's part into new kits; `installed` then writes all kits again. No save can take them in between: the project service asks for `before_freeze` only for the image of the project that is saved, so after `installed`, and fx refuses a save in a pass that saw loaded kits without `installed` (`FX_PART` reason 5).
 
 A reload of fx needs no carried state. The old file writes the amounts and knob values of all kits into the part when it stops, and the new one finds nothing as the last act, so it writes back the same values.
 
-Measured on both devices (finding 243): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
+Measured on both devices (finding 244): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
 
 Each save writes the entry of each send effect that holds a cell, also when no kit has a line. The defaults of the entry are, for each word, the value that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
 
@@ -314,7 +314,7 @@ Each save writes the entry of each send effect that holds a cell, also when no k
 | Save as a second slot | the entry goes with the file |
 | The part cannot take the entry | refusal; the part stays as it was |
 
-**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each cell holds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 243), so a save reads the RAM of each kit, as for the knob values.
+**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each cell holds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 244), so a save reads the RAM of each kit, as for the knob values.
 
 **Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB, the same as one knob entry. The reserve counts one more entry for each placed send effect. The largest placed data is `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2 ([Room](#room-d)).
 
@@ -479,8 +479,8 @@ The table counts the placed effects only: it leaves 2415 bytes (DT2) and 4741 by
 | Path | Stock does | Our values | What we do |
 | --- | --- | --- | --- |
 | Pattern or kit copy, paste (`memcpy` of the kit) | RAM copy | follow the copy (row values, placed or parked) | nothing |
-| Undo of a paste (the paste key again) | RAM copy of the old kit (**[C]** finding 243) | return with the copy | nothing |
-| Pattern reload from the temporary save (FUNC+NO) | the stock loader in place on a record read from the temporary slot file (finding 236 section 8, 243); **our halfwords stay** | the values before the reload unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
+| Undo of a paste (the paste key again) | RAM copy of the old kit (**[C]** finding 244) | return with the copy | nothing |
+| Pattern reload from the temporary save (FUNC+NO) | the stock loader in place on a record read from the temporary slot file (finding 236 section 8, 244); **our halfwords stay** | the values before the reload unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
 | Clear kit (`0x4008d5c6`, init) | init | defaults | nothing |
 | New project (`0x400e6052`) | init of **all 128 kits** (measured; the caller list had read kit 0 only) | defaults (DT2 stock defaults, DN2 zeros) | install writes all 128 kits at the slot change; the order of the stock init, the slot-setter hook and the install is not measured (no hook in the run): the install must come after the init, as the values prove the init has finished by the first tick after New |
 | Load project, restart, power-on | decode: init and load of each kit | defaults, then our install writes the stored values | install at `LOADED`; at power-on the decode ran before the service attached, so `installed` writes on attach: check G3 |
@@ -494,7 +494,7 @@ The table counts the placed effects only: it leaves 2415 bytes (DT2) and 4741 by
 
 G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx service (finding 236 section 7). Results that change this design:
 - **G1 mirror, copy, undo**: pokes into all 128 kits (DT2 Fx 1 to 23 and 70, DN2 70 to 93) are not reverted, do not crash, do not reach the autosave arena (stock does not see the kit as changed) and are not in the saved slot file
-  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; **[C]** what this run called undo (FUNC+NO) is the pattern reload from the temporary save: the stock loader in place, which writes only stock's fields (findings 236 section 8 and 243). A kit clear
+  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; **[C]** what this run called undo (FUNC+NO) is the pattern reload from the temporary save: the stock loader in place, which writes only stock's fields (findings 236 section 8 and 244). A kit clear
   and a kit-menu copy were not driven. **DN2 kit 0 is `data + 0xef371c`** (live kit pointer equal); the `0xef3750` in the reload `0x400446c2` is kit 0 + `0x34`. [C]
 - **G2 New project**: after New all 128 kits (0, 1, 64 and 127 read) hold the initialiser's values, none of the pokes. The order against the slot-setter hook and the install is **not measured** (no hook in the image).
 - **G5 stamps**: the live stamp equals the stamp the slot gets, before the save, in all five cases (first save, second save, save-as, New then first save, load then save); it changes only at New and at a load. Two slots can

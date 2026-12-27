@@ -4170,6 +4170,80 @@
     },
     {
       "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045b30"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "A sound pasted onto a MIDI track: a track that can hold no machine of ours (8 .. 11) takes the firmware's default sound where the clipboard's has a run-time type.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.paste_sound",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "site": "cf.machine.site.paste_sound",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045670"
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "The undo of a MIDI preset paste: the rule of paste_sound, for the sound the undo buffer holds.",
+      "file": "devices/fw/machine.toml",
+      "kind": "hook",
+      "mark": "D",
+      "mode": "replace",
+      "name": "cf.machine.hook.paste_sound_undo",
+      "regs": {
+        "clobbers": [
+          "d0",
+          "d1",
+          "a0",
+          "a1",
+          "ccr"
+        ],
+        "in": [
+          "a6"
+        ]
+      },
+      "site": "cf.machine.site.paste_sound_undo",
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
         "dt2-1.17": [
           {
             "addr": "0x40016ebc"
@@ -5402,6 +5476,68 @@
         "cf.machine.site.typemap.2",
         "cf.machines.typemap.2"
       ]
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045b30",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `jsr memcpy` of FUN_400459fe, the sound paste onto a MIDI track: (SP) = the track's sound, 4(SP) = the clipboard's sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.paste_sound",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 306
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "st-1.42": [
+          {
+            "addr": "0x40045670",
+            "len": 6
+          }
+        ]
+      },
+      "cpu": "cf",
+      "devices": [
+        "st"
+      ],
+      "doc": "Syntakt: `jsr memcpy` of FUN_400455ba, the undo of a MIDI preset paste on a track, which puts back the whole sound that FUN_40045866 kept: (SP) = the track's sound, 4(SP) = the kept sound, 8(SP) = 0x123; 12(A6) = the track. The whole sound is copied, type byte included, with no permit check.",
+      "file": "devices/fw/machine.toml",
+      "kind": "site",
+      "mark": "D",
+      "name": "cf.machine.site.paste_sound_undo",
+      "rule": {
+        "st": {
+          "kind": "cf_func",
+          "len": 6,
+          "offset": 182
+        }
+      },
+      "subsystem": "machine",
+      "users": [
+        "core/rows"
+      ],
+      "was": []
     },
     {
       "at": {
@@ -11646,7 +11782,7 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 243). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts.",
+      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The fx service counts it and gives the live kit the device-wide send amounts.",
       "file": "devices/fw/page.toml",
       "kind": "site",
       "mark": "D",
@@ -12005,6 +12141,68 @@
       "at": {
         "dn2-1.11": [
           {
+            "addr": "0x40041a40",
+            "len": 4
+          }
+        ],
+        "dn2-1.12": [
+          {
+            "addr": "0x40041a40",
+            "len": 4
+          }
+        ],
+        "dt2-1.17": [
+          {
+            "addr": "0x40045582",
+            "len": 4
+          }
+        ],
+        "st-1.42": [
+          {
+            "addr": "0x4001c422",
+            "len": 4
+          }
+        ]
+      },
+      "bindings": {
+        "c": "dk_fw_param_object_of",
+        "rust": "dkfw::param::object_of"
+      },
+      "cpu": "cf",
+      "doc": "The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class.",
+      "file": "devices/fw/param.toml",
+      "kind": "fn",
+      "mark": "D",
+      "name": "cf.param.fn.object_of",
+      "rule": {
+        "dn2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "dt2": {
+          "kind": "cf_func",
+          "len": 4,
+          "offset": 0
+        },
+        "st": {
+          "kind": "cf_func",
+          "len": 4,
+          "mark": "O",
+          "offset": 0
+        }
+      },
+      "sig": "u8 *(u8 *project, u32 code, u32 track)",
+      "subsystem": "param",
+      "users": [
+        "core/runtime"
+      ],
+      "was": []
+    },
+    {
+      "at": {
+        "dn2-1.11": [
+          {
             "addr": "0x40037326",
             "len": 4
           }
@@ -12033,7 +12231,7 @@
         "rust": "dkfw::param::set_value"
       },
       "cpu": "cf",
-      "doc": "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it in the sound, notifies the project and the observers. obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.",
+      "doc": "The absolute parameter setter the stock page uses after a turn and the sample list uses after a pick: (obj, code, raw, track, 1, 1, 1). Clamps raw to the row range, stores it and posts the change event. The last three arguments are: record a step lock during live recording, send MIDI, post the event (finding 238 section 7). obj is the parameter object of the page (view vtable 0xc4 (view, code, track)). DT2 0x4003b570, DN2 0x40037326.",
       "file": "devices/fw/param.toml",
       "kind": "fn",
       "mark": "D",
@@ -23804,6 +24002,7 @@
       "subsystem": "view",
       "users": [
         "core/digikit-menu",
+        "core/runtime",
         "core/ui",
         "core/services/machines"
       ],
@@ -31519,7 +31718,7 @@
       "name": "link"
     },
     {
-      "count": 98,
+      "count": 102,
       "cpu": "cf",
       "file": "devices/fw/machine.toml",
       "meaning": "the machine framework: dispatch, names, per-type tables, the run-time registry",
@@ -31554,7 +31753,7 @@
       "name": "page"
     },
     {
-      "count": 22,
+      "count": 23,
       "cpu": "cf",
       "file": "devices/fw/param.toml",
       "meaning": "parameter tables, references and bounds",

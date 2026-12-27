@@ -1330,10 +1330,14 @@ struct Runtime {
     command_part: String,
     /// The runtime version that first reads a `dk_module_menu_row`.
     module_menu_row: String,
+    /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
+    parameters_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
     module_exports: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
     module_bindings: String,
+    /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
+    large_arena: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1416,6 +1420,12 @@ pub fn command_part_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.command_part).expect("sdk/decl [runtime] command_part")
 }
 
+/// The runtime version a service file with the parameter store part declares.
+pub fn parameters_part_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.parameters_part)
+        .expect("sdk/decl [runtime] parameters_part")
+}
+
 /// Minimum runtime for a content module that has exports or the identity entry.
 pub fn module_exports_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_exports)
@@ -1426,6 +1436,11 @@ pub fn module_exports_runtime() -> u32 {
 pub fn module_bindings_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_bindings)
         .expect("sdk/decl [runtime] module_bindings")
+}
+
+/// Minimum runtime for a file that does not fit the module arena of an older runtime.
+pub fn large_arena_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.large_arena).expect("sdk/decl [runtime] large_arena")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1646,6 +1661,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] command_part must be between workbench_queries and version"
         ));
     }
+    let parameters = parse_runtime(&sdk.runtime.parameters_part)?;
+    if parameters < queries || parameters > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] parameters_part must be between workbench_queries and version"
+        ));
+    }
     let exports = parse_runtime(&sdk.runtime.module_exports)?;
     if exports < queries || exports > version {
         return Err(err!(
@@ -1658,6 +1679,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
         ));
     }
+    let large = parse_runtime(&sdk.runtime.large_arena)?;
+    if large < bindings || large > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] large_arena must be between module_bindings and version"
+        ));
+    }
     let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
     if menu_row < exports || menu_row > version {
         return Err(err!(
@@ -1668,8 +1695,10 @@ fn parse(text: &str) -> Result<Sdk> {
     for (name, floor) in [
         ("processor_part", processor),
         ("command_part", command),
+        ("parameters_part", parameters),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("large_arena", large),
         ("module_menu_row", menu_row),
     ] {
         if floor >> 8 != version >> 8 {
@@ -2475,6 +2504,8 @@ fn rust_ty(t: &Ty) -> String {
         "bool" => "bool".to_string(),
         "float" => "f32".to_string(),
         b if t.ptr > 0 && b.starts_with("dk_") => "u8".to_string(),
+        // a struct passed by value: the SDK crate defines it
+        b if b.starts_with("dk_") && !t.td => format!("crate::{b}"),
         b if t.td => {
             if t.ptr == 0 {
                 return format!("Option<{}>", camel(b));
