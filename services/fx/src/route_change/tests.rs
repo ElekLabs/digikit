@@ -60,7 +60,7 @@ fn pick_of(id: &str, saved: Option<u8>, route: Route, live: i32) -> Vec<(Vec<u8>
 }
 
 #[test]
-fn a_changed_route_is_saved_once_as_one_byte_and_the_saved_one_is_not_written_again() {
+fn with_no_project_a_changed_route_is_saved_on_the_device_once_as_one_byte() {
     assert_eq!(pick(None, Route::Send, OK), [put(1)]);
     assert_eq!(pick(Some(1), Route::Master, OK), [put(0)]);
     assert_eq!(pick(Some(1), Route::Send, OK), []);
