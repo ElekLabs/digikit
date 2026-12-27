@@ -1,6 +1,5 @@
 //! The popup glue: the owner's calls into the UI of the service file (`dks/src/ui.rs`), which exists on the ColdFire only.
 use super::Event;
-#[cfg(target_arch = "m68k")]
 use super::RouteMenu;
 use crate::effects::Effects;
 use crate::route_change::RouteChange;
@@ -57,18 +56,17 @@ pub(crate) fn apply<C: CoreApi>(
     }
 }
 
-/// `RouteMenu::poll` with the UI of `handle`; nothing for no UI.
-pub(crate) fn poll<C: CoreApi>(change: &mut RouteChange, core: &C, handle: usize) {
-    #[cfg(target_arch = "m68k")]
-    {
-        if handle != 0 {
-            RouteMenu::poll(change, core, &mut HandleUi(handle));
-        }
+/// The end of the reload that was queued, as a toast of `handle`, then the next move a project's install asked for. Both run with no UI too.
+pub(crate) fn poll<C: CoreApi>(
+    change: &mut RouteChange,
+    core: &C,
+    effects: &Effects,
+    handle: usize,
+) {
+    if let Some(finished) = change.poll(core) {
+        toast(handle, &RouteMenu::end_of(&finished));
     }
-    #[cfg(not(target_arch = "m68k"))]
-    {
-        let _ = (change, core, handle);
-    }
+    change.advance(core, effects);
 }
 
 /// The toasts a host build was asked to show: it has no UI, and a test counts them.
