@@ -22,6 +22,7 @@ export { renderLlmsFull, renderLlmsTxt } from './llms-index.ts';
 export { renderBody, renderPageWith, type RenderedPage } from './markdown-page.ts';
 export { pagePath } from './page-path.ts';
 export { renderSite, type Site } from './render-site.ts';
+export { replaceFolder } from './replace-folder.ts';
 export { checkLinks, checkSiteLinks, type BrokenLink } from './check-links.ts';
 export { SymbolIndex } from './symbol-index.ts';
 export { renderFolderIndex, renderRootIndex } from './site-index.ts';
