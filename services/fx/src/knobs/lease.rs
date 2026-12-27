@@ -22,7 +22,7 @@ impl Knobs {
     ) -> Result<[u32; 9], i32> {
         let inf = info(core);
         let n = rd32(b.add(8)) as usize;
-        let first = iw(inf, w::P_FIRST) + (k * WORDS) as u32;
+        let first = Self::row_code(core, k, 0);
         // the page's nine codes: 0 where no knob stands
         let mut codes = [0u32; 9];
         let mut j = 0;
@@ -128,6 +128,6 @@ impl Knobs {
         if inf.is_null() {
             return;
         }
-        super::knob_glyphs::register(iw(inf, w::P_FIRST) + (k * WORDS) as u32, glyphs, n, RAW_MAX);
+        super::knob_glyphs::register(Self::row_code(core, k, 0), glyphs, n, RAW_MAX);
     }
 }

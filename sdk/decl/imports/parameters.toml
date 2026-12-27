@@ -51,7 +51,7 @@ returns = "0, or a negative error. DK_E_HELD: TRK, FUNC or PAGE is held: send th
 [[import]]
 name = "dk_param_turn"
 service = "runtime"
-since = "0.21.4"
+since = "0.21.6"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
 doc = "Sets the value of a parameter as a turn of its knob does: live recording records it as a step lock, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the base value only."

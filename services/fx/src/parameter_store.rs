@@ -3,10 +3,10 @@
 //! place; the code the firmware knows it by is the block's first code plus that. The value is the kit's, on the FX track.
 use crate::effects::ModuleOwner;
 use crate::fx::Fx;
-use crate::image::{info, w, RAW_MAX, WORDS};
+use crate::image::RAW_MAX;
+use crate::knobs::Knobs;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::declared::unit_kind;
-use dkrt_abi::mem::iw;
 use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
 use dkrt_abi::provider::{ParameterStore, Status};
 use dkrt_sdk::E_NOT_FOUND;
@@ -30,7 +30,6 @@ impl<C: CoreApi> ParameterStore<C> for Fx {
         // a knob's row is raw 0 .. 0x7f00; its default is the declared float as the service placed it
         (range.min, range.max, range.def) = (0, RAW_MAX, self.knobs().default_raw(k, j));
         // SAFETY: the table is bound while the service runs, and a knob is there only then
-        let first = unsafe { iw(info(core), w::P_FIRST) };
-        Ok(RowCode(first + (k * WORDS + j) as u32))
+        Ok(RowCode(unsafe { Knobs::row_code(core, k, j) }))
     }
 }

@@ -759,7 +759,10 @@ fn a_click_hands_the_callback_the_value_the_page_shows() {
     let _o = Started::new();
     // the stub image has no registry: code 1 is action slot 2
     DK_SVC_OWNER
-        .with(|m| m.clicks().set(2, action(0x4000)))
+        .with(|m| {
+            own_rows(3);
+            m.clicks().set(2, action(0x4000));
+        })
         .unwrap();
     let fw = ReentrantFw::new();
     for (shown, given) in [(0x0700, 0x0700), (0xffff_f800u32 as i32, -0x800)] {

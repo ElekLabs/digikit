@@ -8,7 +8,8 @@ use crate::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
 /// What a service that owns parameters offers.
 pub trait ParameterStore<C: CoreApi>: Sized {
     /// The firmware's number (the `code` of its setter) of the row that holds the declared parameter `at`. `E_NOT_FOUND` when the service holds no row of it, or when
-    /// `track`, one the gate admitted, has no such parameter (another machine is on it); `None`: of any track. `range` comes in as the module declares it and goes out
+    /// `track`, one the gate admitted, has no such parameter (another machine is on it); `None`: of any track. `E_SET_NO_PROJECT` when the answer needs the
+    /// track and there is no project yet. `range` comes in as the module declares it and goes out
     /// as the row holds it.
     fn row_code(
         &self,

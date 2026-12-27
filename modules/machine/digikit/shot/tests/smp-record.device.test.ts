@@ -1,3 +1,4 @@
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { expect, test } from 'vitest';
 import { liveArtifacts } from '@digi/regression/runtime/artifacts.ts';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
@@ -7,7 +8,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { lockedSteps, startRecording } from '@digi/regression/runtime/flows/step-locks.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { encoder } from '@digi/test-support';
-import { seedStockPool, selectDynamicMachine, wav } from './shot-support.ts';
+import { seedStockPool, wav } from './shot-support.ts';
 
 // SHOT's own pick writes as a turn of SMP does (dk_param_turn): in live recording it locks a step.
 

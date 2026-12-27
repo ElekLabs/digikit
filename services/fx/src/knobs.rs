@@ -29,7 +29,9 @@ pub use project_link::Real;
 pub use project_link::{part_event, Absent, ProjectLink, BEFORE_FREEZE, INSTALLED};
 
 use crate::image::*;
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::mem::iw;
 use dkrt_svc_rows::RowTable;
 use row_values::RowValues;
 
@@ -83,6 +85,14 @@ impl Knobs {
         self.values = RowValues::new();
     }
 
+    /// The parameter code of word `j` of effect row `k`: a row's words follow one another from the block's first code.
+    ///
+    /// # Safety
+    /// The table of `core` is bound.
+    pub(crate) unsafe fn row_code<C: CoreApi>(core: &C, k: usize, j: usize) -> u32 {
+        iw(info(core), w::P_FIRST) + (k * WORDS + j) as u32
+    }
+
     /// Words of effect row `k` that exist: its knobs and MIX.
     #[inline(never)]
     fn has_word(&self, k: usize, j: usize) -> bool {
@@ -99,12 +109,12 @@ impl Knobs {
         c.row0_taken = self.dsp[0];
     }
 
-    /// The float range of knob `j` of effect row `k`: its minimum and its span (f32 bits).
     /// Is word `j` of effect row `k` a knob of the loaded effect (not MIX, and not a word without one)?
     pub(crate) fn is_knob(&self, k: usize, j: usize) -> bool {
         j < usize::from(self.nknob[k])
     }
 
+    /// The float range of knob `j` of effect row `k`: its minimum and its span (f32 bits).
     pub fn range(&self, k: usize, j: usize) -> (u32, u32) {
         (self.min[k][j], self.span[k][j])
     }

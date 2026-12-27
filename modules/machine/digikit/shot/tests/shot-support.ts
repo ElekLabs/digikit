@@ -8,7 +8,6 @@ import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
 import { memory } from '@digi/regression/runtime/memory.ts';
-import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -105,8 +104,6 @@ export function expectSplitPair(name: string, c: Capture, from: number, to: numb
 }
 
 // ---- the device ----------------------------------------------------------------------------------------------------------------
-
-export { selectDynamicMachine };
 
 /**
  * Puts `bytes` into the stock sample folder `folder` once for each of `names` and selects each as the pool entry of the same position, on the devices whose samples live in the stock

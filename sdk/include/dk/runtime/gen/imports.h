@@ -1030,7 +1030,7 @@ int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);
  * @param track the track, from 0. A value of the kit ignores which track it is
  * @param value the raw value: the knob value times 256
  * @return 0, or a negative error, as `dk_param_set`. Nothing is written on an error.
- * @since runtime 0.21.4
+ * @since runtime 0.21.6
  * @note Context: ui.
  */
 int32_t dk_param_turn(dk_param_id p, uint32_t track, int32_t value);

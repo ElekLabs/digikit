@@ -100,7 +100,7 @@ Only `StoredValue` calls the object function and the setter (ast-grep rule `para
 
 ## SHOT and the click
 
-A list that a click opens needs the value the page shows: with a step key held on a locked step that is the lock's value, and `dk_param_get` answers the track's. So the click callback gets it: `void fn(void *arg, uint32_t track, int32_t value)`, read from the page (view vtable 0x54) at the pass that runs the callback. A module compiled with two arguments ignores the third (ColdFire: the caller cleans the stack).
+A list that a click opens needs the value the page shows: with a step key held on a locked step that is the lock's value, and `dk_param_get` answers the track's. So the click callback gets it: `void fn(void *arg, uint32_t track, int32_t value)`, read from the page (view vtable 0x54) at the pass that runs the callback. A module compiled with two arguments is accepted and unharmed: the ColdFire C ABI (cdecl) pushes arguments right to left and the caller removes them, so the old callee finds its two at the same places and never reads the third.
 
 SHOT marks `value` in its sample list and sets the pick with `dk_param_turn`, found by name. Against the removed click calls, from the code (not run on a device):
 

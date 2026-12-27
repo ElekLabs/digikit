@@ -7,6 +7,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::declared::unit_kind;
 use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
 use dkrt_abi::provider::{ParameterStore, Status};
+use dkrt_sdk::proto::E_SET_NO_PROJECT;
 use dkrt_sdk::E_NOT_FOUND;
 
 impl<C: CoreApi> ParameterStore<C> for Machines {
@@ -30,6 +31,10 @@ impl<C: CoreApi> ParameterStore<C> for Machines {
         if let Some(track) = track {
             let types = &self.reg().types;
             let ty = core.track_type(track.0);
+            // the gate admitted the track, so no type means no project yet, not a track without the parameter
+            if ty < 0 {
+                return Err(E_SET_NO_PROJECT);
+            }
             let k = (ty as u32).wrapping_sub(types.first()) as usize;
             if k >= MAX_MACH
                 || types.consumer(core, ty as u32) != at.owner
