@@ -17,6 +17,8 @@ mise run dk:stories                     # the same contract stories drawn by the
 mise run dk:ui-demo                     # the firmware components (confirm, choice, toast), which have no host story
 ```
 
+A story is drawn once per device. One that shows what differs by device asks the host runner: `dk_story_stock_action` (`sdk/stories/story.h`) says what the device's firmware does on a key combination, from the same tables as the runtime (`devices/<device>-keys.toml`).
+
 `stories` opens a small Vite app (`preview/`, from this worktree; `--no-open`, `--port N`). It builds no site: it renders the stories at start and again when a `.c` or `.h` under `sdk/stories` or `sdk/include/dk`
 changes (the renderer's output is in the terminal), and a golden change reloads the images. The app takes its data and image URLs from a host object (`createApp(document, host)`) and keeps no module state.
 
@@ -49,6 +51,8 @@ The sections are, in order: Foundation (the glyph sheets and the text specimens;
 `stories:check` prints one line per story and device (`pass`, `fail`, `missing`, `clipped`). It writes `out/stories/<device>/<story>.actual.png` for every story, a
 `<story>.diff.png` (a lit pixel is a difference) next to a failing one, and `out/stories/manifest.json` (the list the preview reads). `out/` is ignored.
 Goldens are `sdk/stories/golden/<device>/<story>.png`, 1-bit grayscale, lit pixel white; the comparison is on the pixels, exact.
+
+A screen story declared with `DK_STORY_BOXES` is one that a device test compares with its screen. `stories:update` writes the box of each text it draws beside the golden (`<story>.boxes.json`, `[x, y, width, height]` each) and `stories:check` fails one that is out of date (`boxes`). The test reads both (`tests/regression/runtime/golden-screen.ts`).
 `stories:check` is the `test-host` target of `@digi/dkstories`, so `mise run test:changed` and the gate run it when a story, an SDK header, the
 renderer, the design root or the machines canvas changes.
 
@@ -101,15 +105,13 @@ fails (the cross-file rules: one contract file and one contract story per compon
 
 A screen file (`*_screen.c` of the menu or of a module) is proven by its stories: the build fails a screen file that no story includes, and the check fails one whose draw, `<file name>_draw`, no story calls. The folders that hold screen files are in `tools/lint/ui-layers/screen-dirs.txt` ([design system](../../docs/DESIGN-SYSTEM.md)).
 
-The DIGIKIT menu's stories are the device's own screens (`runtime/apps/digikit-menu/src/{browser_view,browser_screen,root_screen,rows_screen}.c`) over the rows its Rust decides (`dkrt-menu-list`): `scenarios/menu.c` drives the MODULES view by keys over a fake card (a status word without a picture does not compile), and `scenarios/menu_proposed.c` draws the other pages from facts the story states.
+The DIGIKIT menu's stories are the device's own screens (`runtime/apps/digikit-menu/src/{browser_view,browser_screen,root_screen,rows_screen}.c`) over the rows its Rust decides (`dkrt-menu-list`): `scenarios/menu.c` drives the MODULES view by keys over a fake card (a status word without a picture does not compile), `scenarios/menu_root.c` draws the DIGIKIT root over a fake module registry, and `scenarios/menu_proposed.c` draws the other pages from facts the story states.
 
 A key-script story proves an interaction on the host: a script of `dk_input_event` values and clock advances is routed through the real behaviours of the `dkcontrols` crate (a parameter page of cells and a side panel through the `Focus` route that `dk_focus` serves; the browser through the device's own `Browser` of `dkrt-menu-list`, driven through the C entry points the MODULES view calls, so its rows on screen, sensitivity, stock list feel and sort are the device's), with the story's own block clock under them, and the real component draws the state after each named step into a golden. A change to a component or a behaviour is then proven by `stories:check`, with no device run. This is the format of every scenario, there is no second one: the demo machine and the demo effect scenarios (`scenarios/demo_machine.c`, `demo_fx.c`) played their own step lists that only changed the view the way the module does; they now route the same turns and page keys through the real parameter page behaviour (the old per-file step structs and `play` functions are gone, their goldens unchanged). Interaction is a scenario: the files are `sdk/stories/scenarios/<fixture>.c`, the frames `<fixture>-scenario-<n>-<key>` (a name must not start with a component header's name, or the story goes to that component's section).
 
 What it proves: the behaviours and the model (what a key or a turn does, over time) and the drawing of the state. It does not prove the C view's own wiring of keys to the behaviour, which still needs its device test.
 
 Layers: the script and the frame functions are C (`sdk/stories/script.h`); the player is Rust (`packages/dkstories/src/script/`): `Player` (one `Focus` over the component the script declares, or the `Browser` of `list_browser.rs`; the cells a page reads, the clock reading), `dk_story_script_play` (the one C entry), `story_clock.rs` (`dk_time_blocks`: 0 at the start of every story, moved by the player, put back by the runner). `dkcontrols::control_event` is the one map from the fields of a `dk_input_event` to the behaviours' event. A frame replays the first n steps on a fresh player, so a frame is a pure function of the script.
-
-A SHORTCUTS script (`scenarios/shortcuts.c`) drives the DIGIKIT > SHORTCUTS page model of `dkrt-menu-list` over its fake source (`shortcuts::fake`, made-up modules and keys); `DK_STEP_CAPTURE` plays the other side of the source, the chord the user completes while the page waits for one (`blocks` indexes the script's `chords`), and `DK_STEP_ANSWER` the user's answer to the stock confirm the page asked for (the firmware's dialog; the frame does not draw it). The frame draws the page with the one draw function of the view (`runtime/apps/digikit-menu/src/shortcuts_draw.c`) over the page that `dk_story_shortcuts_page()` returns after the play.
 
 A script (`scenarios/cells.c` has the value peek and the page change, `browser.c` the list, `panel.c` the side panel, `demo_machine.c` and `demo_fx.c` the module pages):
 

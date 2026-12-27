@@ -12,7 +12,7 @@ fn panic(_: &PanicInfo) -> ! {
 }
 
 pub const MAGIC: u32 = 0x4459_4e4d; // "DYNM"
-/// Distance of the stray store from the counter: far above the module's block, inside the 512 KiB arena.
+/// Distance of the stray store from the counter: far above the module's block, inside the arena.
 pub const STRAY_OFFSET: usize = 0x2_0000;
 
 /// The tick call that makes the stray store (once). The counter is at 15 when the audit arms and about 1200 at its end.

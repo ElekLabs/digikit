@@ -53,6 +53,10 @@ STATUS: dict[int, tuple[str, str]] = {
         "E_SET_NO_PROJECT",
         "a project setting was written with no project to hold it; the value was not saved on the device either",
     ),
+    -100: (
+        "E_SET_PARTIAL",
+        "the value was saved on the device, but the current project keeps its own",
+    ),
 }
 
 LOAD_STATUS: dict[int, tuple[str, str]] = {
@@ -215,7 +219,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
     ),
     -99: (
-        "E_DECL_TWICE",
-        "reserved (a kind declared by a table and also by the builder calls, which are gone); never returned",
+        "E_HELD",
+        "a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up",
     ),
 }

@@ -4,7 +4,7 @@ import { deviceProfile, portAnchorAddress } from '../runtime/device-data.ts';
 import { FIRMWARE, selectDevices } from '../runtime/devices.ts';
 
 // Device facts in devices/*.toml that name firmware addresses must agree with the resolved port of the image the tests run on.
-// The struct offsets of the view stack and of the ConfirmWindow (`view_manager_off`, `list_off`, `list_prev_off`, `node_view_off`, `confirm_result_off`, `confirm_title_off`) stay facts of the file:
+// The struct offsets of the view stack and of the ConfirmWindow (`view_manager_off`, `list_off`, `list_prev_off`, `node_view_off`, `confirm_result_off`, `[ui.confirm]`) stay facts of the file:
 // the notes in devices/digitakt-ii.toml name the code that they were read from.
 describe.each(selectDevices())('%s device facts against the port', (device) => {
   const anchor = (name: string) => portAnchorAddress(device, FIRMWARE[device], name);

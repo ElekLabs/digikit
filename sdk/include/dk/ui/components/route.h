@@ -6,7 +6,7 @@
  */
 #ifndef DK_UI_COMPONENTS_ROUTE_H
 #define DK_UI_COMPONENTS_ROUTE_H
-/* For maintainers: the words are the stock ones of SETTINGS > FX ROUTING (finding 65); the tags are the choice of digikit. The route values are declared in sdk/decl/page.toml. */
+/* For maintainers: the words are the stock ones of DIGIKIT > FX ROUTING (finding 65); the tags are the choice of digikit. The route values are declared in sdk/decl/page.toml. */
 #include <dk/page/gen/page_consts.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/route.h>

@@ -5,8 +5,8 @@
 use crate::package::module_scope::ModuleScope;
 use crate::package::resident;
 use crate::package::{
-    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, reload, scan,
-    settings_overlay, settings_reload,
+    commands, dsp, entry, files, handlers, lifecycle, link, loader, module_cmds, parameters,
+    reload, scan, settings_overlay, settings_reload,
 };
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::hooks::*;
@@ -129,6 +129,8 @@ unsafe extern "C" fn tick(phase: u32) {
         files::tick();
     } else if phase == tick_phase::MODULES {
         entry::tick_all();
+        // after the modules: what they set this pass is drawn once
+        parameters::flush();
     } else {
         handlers::services().tick(phase);
     }

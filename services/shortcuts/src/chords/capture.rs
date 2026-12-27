@@ -7,6 +7,8 @@
 //! The capture belongs to the page that started it (its owner and id, from core/ui's answer at `start`) and ends by itself as soon as that page is no longer on top (`keep_on`, asked at each key
 //! press while the capture is not idle): a page that closes, or is covered, leaves no key swallowed.
 //!
+//! Only the module that owns that page reads or ends it (`owner`); the check is the module calls'.
+//!
 //! Every verb is safe to repeat. A new `start` for the same target and shape keeps a capture that is already waiting; a different one replaces it.
 use crate::key_pair::KeyPair;
 use crate::key_range::KeyRange;
@@ -91,6 +93,11 @@ impl Capture {
         if self.phase != CapturePhase::Idle && !top.is_some_and(|t| self.is_for(t)) {
             self.cancel();
         }
+    }
+
+    /// The module whose page the capture was started on: the one that may read and end it (the record + 1); `None` when idle.
+    pub fn owner(&self) -> Option<u8> {
+        (self.phase != CapturePhase::Idle).then_some(self.page_owner)
     }
 
     fn is_for(&self, page: &TopPage) -> bool {

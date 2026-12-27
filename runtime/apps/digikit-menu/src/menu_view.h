@@ -15,6 +15,11 @@ typedef struct menu_view {
 int menu_view_open(dk_ui *ui, menu_view *v, menu_view **slot, const char *id,
                    void (*draw)(void *, const dk_canvas *),
                    int32_t (*input)(void *, const dk_input_event *));
+/* `menu_view_open` for a view that also has a tick, every `tick_ms`. */
+int menu_view_open_ticking(dk_ui *ui, menu_view *v, menu_view **slot, const char *id,
+                           void (*draw)(void *, const dk_canvas *),
+                           int32_t (*input)(void *, const dk_input_event *), void (*tick)(void *),
+                           uint32_t tick_ms);
 /* Closes the view; nothing for NULL. */
 void menu_view_close(const menu_view *v);
 

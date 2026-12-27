@@ -345,6 +345,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 return self.fail(rec, status);
             }
         }
+        if let Err(status) = self.admit_menu_row(rec, &place) {
+            return self.fail(rec, status);
+        }
         // the services' scratch for the builder calls comes first: a block the arena cannot give refuses the load before `init` ran or anything of the services changed
         let bytes = self.r.module_scratch_bytes(keys);
         let mut scratch = match LoadScratch::place(&mut self.m, bytes) {
@@ -416,6 +419,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             crate::package::entry::publish_tick(rec, tick);
         }
         crate::package::files::ready(rec);
+        crate::package::menu_rows::publish(rec);
         self.changes = self.changes.wrapping_add(1);
         if module {
             s.loads = s.loads.wrapping_add(1);
@@ -449,6 +453,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             crate::package::bindings::withdraw(rec);
             crate::package::declarations::withdraw(rec);
         }
+        crate::package::menu_rows::withdraw(rec);
         let held = !retire_jobs(rec);
         let m: &Module = records::module(rec);
         drop_registrations(rec, m.base, m.size);

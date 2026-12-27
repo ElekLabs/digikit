@@ -93,7 +93,11 @@ if (dir) {
     fs.mkdirSync(dir, { recursive: true });
     // the writes below go through the patched fs but name no repository file that counts: the audit directory is ignored by the compare step
     fs.writeFileSync(
-      path.join(dir, `${testFile.replaceAll('/', '__')}.${body.device ?? 'x'}.json`),
+      // without a device the project tells the targets that share a test file apart (the conformance suites)
+      path.join(
+        dir,
+        `${testFile.replaceAll('/', '__')}.${body.device ?? body.project?.replaceAll('/', '__') ?? 'x'}.json`,
+      ),
       JSON.stringify(body, null, 2),
     );
   });

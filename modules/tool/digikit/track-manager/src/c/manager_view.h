@@ -9,7 +9,7 @@
 /* Keeps the UI handle, the names and the settings handle (all must outlive the module). `names` is saved under the key "names" after a rename. */
 void manager_view_init(dk_ui *ui, track_names *names, dk_settings *settings);
 
-/* Opens the screen on the active track (the SETTINGS row's `open`). */
+/* Opens the screen on the active track (the menu row's `open`). */
 void manager_view_open(void *arg);
 
 #endif

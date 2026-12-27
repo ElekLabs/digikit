@@ -1,0 +1,20 @@
+[package]
+name = "dkrt-parameters"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Find, read and set any parameter by its id: the gate, the stores, the firmware value and the redraw (docs/design/parameter-access.md). The system package links it; the service suite runs it over a service's own store"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+dkrt-abi = { path = "../abi" }
+dkrt-sdk = { path = "../sdk" }
+dkheader = { path = "../../../packages/dkheader" }
+
+[dev-dependencies]
+dkrt-test-support = { path = "../test-support" }
+
+[lints]
+workspace = true

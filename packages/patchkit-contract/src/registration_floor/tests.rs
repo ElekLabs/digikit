@@ -1,6 +1,6 @@
 use super::*;
 use crate::sdkgen::{
-    declaration_tables_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
+    declaration_tables_runtime, large_arena_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
 };
 
 #[test]
@@ -100,4 +100,16 @@ fn declaration_tables_require_the_runtime_and_each_service_of_what_is_declared()
     assert_eq!(names(false, false), Vec::<&str>::new());
     assert_eq!(names(true, false), ["machines"]);
     assert_eq!(names(false, true), ["fx"]);
+}
+
+#[test]
+fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
+    // a load that takes the whole small arena still fits it
+    assert!(!needs_large_arena(SMALL_ARENA_BYTES));
+    assert!(needs_large_arena(SMALL_ARENA_BYTES + 1));
+    let large = RegistrationFloor {
+        large_arena: true,
+        ..Default::default()
+    };
+    assert_eq!(large.runtime(), large_arena_runtime());
 }

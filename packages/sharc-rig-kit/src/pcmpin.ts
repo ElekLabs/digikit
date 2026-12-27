@@ -7,11 +7,11 @@
  * A SHA-256 gates a pin only when it is `exact`. A pin is never set from a hash: it is written from the numeric report of a capture
  * (`pin-cli.ts`) after the report was approved.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { parse } from 'smol-toml';
 import { FS, fft, hanning, peak, rms, wavBytes } from '@digi/signal';
 import { wordsHash } from './analysis.ts';
+import { deviceFacts } from './device-facts.ts';
 import { BANDS, bandHz, bandLevels, type Fingerprint } from './fingerprint.ts';
 import { plotPng } from './plot.ts';
 
@@ -310,16 +310,11 @@ export interface CompareOptions {
 
 /** Frames of one DSP block of a device (its `short` id): the sample rate over `dsp_blocks_per_second` of its `devices/*.toml`. */
 export function deviceBlockFrames(device: string, rate = FS): number {
-  const dir = path.join(import.meta.dirname, '../../../devices');
-  for (const name of readdirSync(dir).filter((n) => n.endsWith('.toml'))) {
-    const t = parse(readFileSync(path.join(dir, name), 'utf8')) as {
-      device?: { short?: string };
-      board?: { dsp_blocks_per_second?: number };
-    };
-    if (t.device?.short === device && t.board?.dsp_blocks_per_second)
-      return Math.round(rate / t.board.dsp_blocks_per_second);
-  }
-  throw new Error(`no device file with a DSP block rate for ${device}`);
+  const blocks = deviceFacts(path.join(import.meta.dirname, '../../..')).find(
+    (f) => f.short === device,
+  )?.blocksPerSecond;
+  if (!blocks) throw new Error(`no device file with a DSP block rate for ${device}`);
+  return Math.round(rate / blocks);
 }
 
 /**

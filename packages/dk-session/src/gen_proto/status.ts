@@ -38,6 +38,7 @@ export const STATUS: [number, string, string][] = [
     'E_SET_NO_PROJECT',
     'a project setting was written with no project to hold it; the value was not saved on the device either',
   ],
+  [-100, 'E_SET_PARTIAL', 'the value was saved on the device, but the current project keeps its own'],
 ];
 
 /** [code, name, text] */
@@ -169,8 +170,8 @@ export const LOAD_STATUS: [number, string, string][] = [
   ],
   [
     -99,
-    'E_DECL_TWICE',
-    'reserved (a kind declared by a table and also by the builder calls, which are gone); never returned',
+    'E_HELD',
+    'a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up',
   ],
 ];
 

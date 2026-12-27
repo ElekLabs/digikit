@@ -6,9 +6,12 @@ use dkrt_abi::service::SettleCtx;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
 use dkrt_sdk::sel::MAP_N;
 use dkrt_sdk::{E_BUSY, OK};
-use dkrt_svc_machines::type_numbers::{TypeNumbers, SETTING};
+use dkrt_svc_machines::type_numbers::TypeNumbers;
 use dkrt_test_support::{FakeCore, ServiceCall, SettleBacking};
 use std::vec::Vec;
+
+/// The stored key of the map.
+const SETTING: &[u8] = b"machines.types";
 
 const A: u32 = 0x00aa_00;
 const B: u32 = 0x00bb_00;
@@ -85,6 +88,28 @@ fn a_boot_without_a_map_gives_the_lowest_numbers_in_load_order_and_saves_the_map
     want[0] = A | FIRST;
     want[1] = B | (FIRST + 1);
     assert_eq!(saved(&core), [want], "the map is saved once");
+}
+
+/// The map is one write of all its words, big endian, under `machines.types` on the device, made by `settle`.
+#[test]
+fn settle_saves_the_whole_map_big_endian_under_machines_types() {
+    let mut numbers = owner::numbers();
+    let core = dt2_core();
+    settle(&mut numbers, &core, &[&[A, B]]);
+    let got: Vec<(Vec<u8>, Vec<u8>)> = core
+        .calls()
+        .iter()
+        .filter_map(|c| match c {
+            ServiceCall::SettingsPut(k, v) => Some((k.clone(), v.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut want: Vec<u8> = [A | FIRST, B | (FIRST + 1)]
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .collect();
+    want.resize(MAP_N * 4, 0);
+    assert_eq!(got, [(b"machines.types".to_vec(), want)]);
 }
 
 #[test]

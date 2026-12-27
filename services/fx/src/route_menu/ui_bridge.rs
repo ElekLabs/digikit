@@ -86,16 +86,16 @@ pub(crate) fn toast(handle: usize, text: &super::Line) {
     }
 }
 
-/// The UI handle for the FX ROUTING row, from the service file (`dks/src/ui.rs`: `dk_ui_open` and `dk_ui_settings_row`, both optional imports): 0 when the image has no UI or refuses the
-/// row. A host build has no file, so no row.
+/// The UI handle of the FX ROUTING popups, from the service file (`dks/src/ui.rs`: `dk_ui_open`, an optional import): 0 when the image has no UI. A host build has no
+/// file, so none.
 pub(crate) fn attach() -> usize {
     #[cfg(target_arch = "m68k")]
     {
         extern "C" {
-            fn dk_fx_routing_attach() -> usize;
+            fn dk_fx_ui_attach() -> usize;
         }
         // SAFETY: a function of the service file, linked with this crate; `init` runs it in the UI task
-        unsafe { dk_fx_routing_attach() }
+        unsafe { dk_fx_ui_attach() }
     }
     #[cfg(not(target_arch = "m68k"))]
     {

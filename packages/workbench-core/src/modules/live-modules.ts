@@ -1,4 +1,5 @@
 // The live operations of the runtime (LOAD, UNLOAD, RELOAD) and what each outcome carries.
+import { loadsName } from './loads-name.ts';
 import { DkError, DkSession, E_CONTRACT, readRuntimeWord, type RuntimeWords } from '@digi/dk-session';
 import { LOAD_STATUS, STATUS } from '@digi/dk-session/gen_proto';
 import { logMark, refusalWord } from './refusal-word.ts';
@@ -94,8 +95,7 @@ export interface ReloadOutcome {
 /** The module the runtime reports its imports need that is not in the image, for the module at `path`; none when it reported nothing or cannot be asked. */
 async function reportedNeeds(s: DkSession, path: string): Promise<string | undefined> {
   try {
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    return (await s.loadStates()).find((m) => m.name === name)?.needs;
+    return (await s.loadStates()).find((m) => loadsName(m.name) === loadsName(path))?.needs;
   } catch {
     return undefined;
   }

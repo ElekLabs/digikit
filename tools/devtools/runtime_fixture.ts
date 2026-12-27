@@ -97,10 +97,15 @@ const outDir = path.resolve(
 );
 const tmpDir = `${outDir}.tmp-${process.pid}`;
 const runDir = `${outDir}.run-${process.pid}`;
-const samples = device === 'dt2' ? path.resolve(root, values.samples ?? 'out/runs/patchkit/samples') : undefined;
-if (samples && !fs.existsSync(samples)) {
-  throw new Error(`${samples} is missing (tools.emulator.card_check.make_samples makes the DT2 card samples)`);
-}
+// The DT2 card folder: the test sounds and this checkout's system package (`cell_card_folder`), or `--samples` as it is.
+const cardFolder = () =>
+  execFileSync(
+    'uv',
+    ['run', 'python', '-c', 'from tools.control.emu_session import cell_card_folder as f; print(f("dt2"))'],
+    { cwd: root, encoding: 'utf8' },
+  ).trim();
+const samples = device === 'dt2' ? (values.samples ? path.resolve(root, values.samples) : cardFolder()) : undefined;
+if (samples && !fs.existsSync(samples)) throw new Error(`${samples} is missing`);
 
 const inputs = resolveInputs(device, firmware);
 const binary = daemonBinary(root, device, values.binary);

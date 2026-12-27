@@ -87,6 +87,12 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
             shortcuts(sdk),
         ),
         file(
+            "ui",
+            "menu_row",
+            "The `dk_menu_row_def` a file exports for its DIGIKIT menu row (`[limits.module_menu_row]`): the layout.",
+            menu_row(sdk),
+        ),
+        file(
             "settings",
             "settings",
             "The settings record (`[settings]`): the area of one copy, the key and value limits and the keys by owner.",
@@ -114,6 +120,7 @@ fn barrel() -> String {
         ("pub ", "load", SHARED, "load"),
         ("pub ", "input", "input", "input"),
         ("pub ", "logk", SHARED, "logk"),
+        ("pub ", "menu_row_consts", "ui", "menu_row"),
         ("", "optional", SHARED, "optional"),
         ("pub ", "proto", SHARED, "proto"),
         ("pub ", "records", SHARED, "records"),
@@ -225,6 +232,12 @@ fn keys(sdk: &Sdk) -> String {
     for (i, n) in sdk.keys.order.iter().enumerate() {
         let _ = writeln!(s, "pub const {n}: u32 = {};", i + 1);
     }
+    for (doc, name, n) in [
+        ("The number of the last logical key.", "COUNT", sdk.keys.order.len()),
+        ("The number of key groups (`DK_KEYGROUP_*`).", "GROUPS", sdk.keys.groups.len()),
+    ] {
+        let _ = writeln!(s, "/// {doc}\npub const {name}: u32 = {n};");
+    }
     s
 }
 
@@ -331,6 +344,15 @@ fn declaration(sdk: &Sdk) -> String {
     for c in &sdk.page.consts {
         let name = c.name.strip_prefix("DK_").unwrap_or(&c.name);
         let _ = writeln!(s, "pub const {name}: u32 = {};", c.value);
+    }
+    s
+}
+
+/// The menu row's layout (`[limits.module_menu_row]`): `u32` byte offsets.
+fn menu_row(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (n, v) in menu_row_limits(sdk) {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
     s
 }

@@ -35,6 +35,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             crate::package::bindings::withdraw(rec);
             crate::package::declarations::withdraw(rec);
         }
+        crate::package::menu_rows::withdraw(rec);
         // 2. fini, 3. free
         if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
             // from here the old code is gone for good: a reload cannot give the tick back

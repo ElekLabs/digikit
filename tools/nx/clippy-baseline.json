@@ -5,7 +5,7 @@
     "clippy::iter_cloned_collect": 1,
     "clippy::large_enum_variant": 1,
     "clippy::manual_is_multiple_of": 4,
-    "clippy::missing_safety_doc": 162,
+    "clippy::missing_safety_doc": 160,
     "clippy::new_without_default": 3,
     "clippy::precedence": 1
   },

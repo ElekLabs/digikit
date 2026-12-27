@@ -5,30 +5,53 @@
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
   },
+  "namedInputs": {
+    "rustTestSources": [
+      "{workspaceRoot}/runtime/core/src/rs/**/*",
+      "{workspaceRoot}/.cargo/**/*",
+      "{workspaceRoot}/rust-toolchain*",
+      { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
+      "{workspaceRoot}/tools/nx/rust-env.mjs",
+      "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
+      "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/sdk/decl/**/*.toml",
+      "{workspaceRoot}/sdk/proto/**/*.proto",
+      "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
+      "{workspaceRoot}/runtime/core/tests/storage/contract.toml",
+      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/module.toml",
+      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/src/**/*"
+    ]
+  },
   "targets": {
+    "rust-tests-compile": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "Compiles the unit tests of the runtime without running them: no pack, no firmware, so CI runs it at level test.",
+      "inputs": [
+        "rustTestSources",
+        "{workspaceRoot}/runtime/core/**/*",
+        "!{workspaceRoot}/runtime/core/**/*.md",
+        "^production",
+        "{workspaceRoot}/tools/nx/{cargo-depfiles,cargo}.mjs",
+        { "externalDependencies": ["smol-toml"] }
+      ],
+      "outputs": [],
+      "options": {
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked --no-run && node tools/nx/cargo-depfiles.mjs compile",
+        "cwd": "."
+      }
+    },
     "rust-tests": {
       "executor": "nx:run-commands",
       "cache": false,
       "inputs": [
-        "{workspaceRoot}/runtime/core/src/rs/**/*",
+        "rustTestSources",
         {
           "input": "production",
           "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "module-tables", "dkdecl", "dkfw"]
         },
-        "{workspaceRoot}/.cargo/**/*",
-        "{workspaceRoot}/rust-toolchain*",
-        { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
-        "{workspaceRoot}/tools/nx/rust-env.mjs",
-        "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
-        "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/sdk/decl/**/*.toml",
-        "{workspaceRoot}/sdk/proto/**/*.proto",
-        "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
-        "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
-        "{workspaceRoot}/runtime/core/tests/storage/contract.toml",
-        "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/module.toml",
-        "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/src/**/*",
         { "dependentTasksOutputFiles": "dist/modules/*/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}.*", "transitive": false }, { "externalDependencies": ["smol-toml"] }],
       "dependsOn": ["test/dyn-dn2:pack", "test/entry-demo:pack", "test/dyn-fx-gain:pack", "test/sine:pack", "test/svc-test:pack", "test/svc-test-user:pack"],
       "outputs": [],
@@ -108,6 +131,7 @@
         "test/local-patch:pack",
         "test/local-patch-user:pack",
         "test/project-user:pack",
+        "test/shortcut-calls:pack",
         "test/relay-chain-first:pack",
         "test/relay-chain-second:pack",
         "test/relay-chain-user:pack",
