@@ -165,7 +165,7 @@ test('a mounted card is held while it starts, loads what the document says, and 
   expect(target.mount(), 'not the workspace card until it runs').toBeUndefined();
   await target.boot('Started at', signal(), made.run);
   expect(made.load).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ path: '/fw.syx', card: '/private/card.img', runtime: true, dsp: false, cold: false }),
+    expect.objectContaining({ path: '/fw.syx', card: '/private/card.img', runtime: true, dsp: false }),
     'Started at',
     { job: made.job, signal: expect.any(AbortSignal) },
   );
@@ -182,30 +182,30 @@ describe('what a load is given, read from the document at that boot', () => {
   const resume = { overlay: 'c'.repeat(64), token: 't'.repeat(32), main: 'm'.repeat(64), core: 'core', savedMs: 1 };
   const card = (patch: object) => workspace({ card: { origin: 'built', checkpoint: null, ...patch } });
   test.each([
-    ['a new card is not set up', workspace(), true, false],
+    ['a new card is not set up', workspace(), true, undefined],
     [
       'an existing card that never was is not set up, though it has a checkpoint',
       card({ checkpoint: 'c'.repeat(64) }),
       true,
-      false,
+      undefined,
     ],
-    ['a set-up card is not set up again', card({ checkpoint: 'c'.repeat(64), setUp: true }), false, false],
+    ['a set-up card is not set up again', card({ checkpoint: 'c'.repeat(64), setUp: true }), false, undefined],
     [
       "an imported card is the user's: it gets no setup",
       workspace({ card: { origin: 'imported', baseSha256: 'b'.repeat(64), checkpoint: null } }),
       false,
-      false,
+      undefined,
     ],
     [
       'a workspace that does not restore its checkpoint boots cold',
       workspace({ restoreCheckpoint: false }),
       true,
-      true,
+      'restore-off',
     ],
   ])('%s', async (_name, open, needsSetUp, cold) => {
     const made = setup(open);
     await made.started();
-    expect(spec(made)).toMatchObject({ cold });
+    expect(spec(made).cold).toBe(cold);
     expect(spec(made).workspace).toMatchObject({ needsSetUp });
   });
 
@@ -236,7 +236,7 @@ describe('what a load is given, read from the document at that boot', () => {
     await made.started();
     expect(spec(made).workspace.resume?.resume?.token).toBe('t'.repeat(32));
     expect(made.document.current()?.emulator?.resume).toBeUndefined();
-    expect(made.coldNotice).toHaveBeenCalledWith('Started cold: firmware changed since the checkpoint.');
+    expect(made.coldNotice).toHaveBeenCalledWith({ text: 'Started cold: firmware changed since the checkpoint.' });
   });
 
   test.each([
@@ -252,7 +252,7 @@ describe('what a load is given, read from the document at that boot', () => {
       });
       await made.started().catch(() => {});
       expect(made.document.current()?.emulator?.resume).toBeUndefined();
-      expect(made.coldNotice).toHaveBeenCalledWith('Started cold: firmware changed since the checkpoint.');
+      expect(made.coldNotice).toHaveBeenCalledWith({ text: 'Started cold: firmware changed since the checkpoint.' });
     },
   );
 
@@ -455,9 +455,9 @@ describe('the running card loads again', () => {
     expect(await made.target.reboot('reload', 'Reloaded at', signal(), made.run)).toBeUndefined();
     await made.target.reboot('cold', 'Cold boot at', signal(), made.run);
     expect(made.load.mock.calls.map(([s, why]) => [s.cold, why, s.card])).toEqual([
-      [false, 'Started at', '/private/card.img'],
-      [false, 'Reloaded at', '/private/card.img'],
-      [true, 'Cold boot at', '/private/card.img'],
+      [undefined, 'Started at', '/private/card.img'],
+      [undefined, 'Reloaded at', '/private/card.img'],
+      ['asked', 'Cold boot at', '/private/card.img'],
     ]);
     made.load.mockResolvedValueOnce({ kind: 'cancelled', started: true });
     expect(await made.target.reboot('reload', 'Reloaded at', signal(), made.run)).toEqual({ kind: 'cancelled' });
@@ -552,7 +552,6 @@ describe('the running card loads again', () => {
         card: undefined,
         runtime: false,
         dsp: false,
-        cold: false,
         workspace: expect.objectContaining({ needsSetUp: false }),
       },
       'Reloaded at',
@@ -824,7 +823,7 @@ describe('a boot another page started', () => {
     await made.target.observe();
     await made.target.adopt(signal(), made.run);
     const [taken] = made.takeOver.mock.calls[0]!;
-    expect(taken).toMatchObject({ path: '/fw.syx', card: '/mount/card.img', cold: false });
+    expect(taken).toMatchObject({ path: '/fw.syx', card: '/mount/card.img' });
     expect(taken.workspace.needsSetUp, 'the same rule as a boot: a built card not yet set up').toBe(true);
     expect(made.booted).toHaveBeenCalledTimes(raised);
     expect(made.load).not.toHaveBeenCalled();

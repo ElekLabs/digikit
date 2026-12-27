@@ -16,7 +16,7 @@ import type { JobHandle, JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
 import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
-import { coldNotice, resumeFacts } from '../../emulator/resume';
+import { coldNotice, resumeFacts, type ColdNotice } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
 import { createStaleModules, type CardModules } from './stale-modules';
 import { errorText } from '@digi/error-text';
@@ -87,7 +87,7 @@ export interface EmulatorTargetDeps {
   /** A cold boot of the card finished (not a resume of its checkpoint): an event for the session, which plans the checkpoint of it. */
   booted(): void;
   /** A start says why it began cold (none: the open's own note). */
-  coldNotice(text: string | undefined): void;
+  coldNotice(notice: ColdNotice | undefined): void;
   /** What the live card showed in the performance view is gone with it. */
   clearCapture(): void;
 }
@@ -171,7 +171,14 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
   function appSpec(how: { cold: boolean }): LoadSpec {
     const app = options.app();
     if (!app.path) throw new Error('No firmware is loaded.');
-    return { path: app.path, card: undefined, runtime: app.runtime, dsp: app.dsp, cold: how.cold, workspace: NO_CARD };
+    return {
+      path: app.path,
+      card: undefined,
+      runtime: app.runtime,
+      dsp: app.dsp,
+      ...(how.cold && { cold: 'asked' as const }),
+      workspace: NO_CARD,
+    };
   }
 
   /**
@@ -195,7 +202,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       ...(how.pin && fw.imageSha256 ? { imageSha256: fw.imageSha256 } : {}),
       // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
       ...(pair && { resumePair: pair }),
-      cold: how.cold || !origin.restoreCheckpoint,
+      // a Cold Boot of this once is the reason, whatever the setting says
+      ...(how.cold ? { cold: 'asked' as const } : !origin.restoreCheckpoint && { cold: 'restore-off' as const }),
       // the one rule of the setup is the document's (`needsSetUp`); the running state is read with the pair, so both are of the same moment
       workspace: { needsSetUp: needsSetUp(origin.card), resume: resumeFacts(doc) },
     };

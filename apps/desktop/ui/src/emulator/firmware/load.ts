@@ -15,7 +15,7 @@ import { booting as startBoot, bootingScreen, type Booting } from '../../startup
 import { failureEntry, firmwareEntry } from '../../log/log-core';
 import type { LogWriter } from '../../log/log';
 import type { SessionRuntime } from '../session';
-import { resumeLine, resumeOutcome, type ResumeFacts, type ResumeOutcome } from '../resume';
+import { resumeLine, resumeOutcome, type ColdBoot, type ResumeFacts, type ResumeOutcome } from '../resume';
 import type { FirmwareBuildInfo } from './build-info';
 import type { Setup } from './provision';
 import type { RunStateOwner, SetupResult } from '../run-state';
@@ -37,8 +37,8 @@ export interface LoadSpec {
   imageSha256?: string;
   /** The saved running state as plain files, offered to the load when the document restores it. */
   resumePair?: WorkspaceResumePair;
-  /** Boot without restoring the checkpoint (the document does not restore it, or a Cold Boot). */
-  cold: boolean;
+  /** Boot without restoring the checkpoint, and why; none: the load may restore it. */
+  cold?: ColdBoot;
   /** What the card adds to a load: whether it is set up, and what its document says of the saved running state. */
   workspace: {
     /** The card was never set up: the defaults are installed after the boot, and the result says so (`installed`). */
@@ -217,7 +217,7 @@ export function createFirmwareLoad(deps: LoadDeps) {
     const stopped = () => signal.aborted || run.signal.aborted;
     deps.message.confirm(`${why} ${new Date().toLocaleTimeString()}`);
     const outcome = resumeOutcome({
-      on: !spec.cold,
+      cold: spec.cold,
       facts: spec.workspace.resume,
       loaded: buildInfo.info()?.runtime?.resume,
     });

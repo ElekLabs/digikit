@@ -360,8 +360,8 @@ const lines = (logInput: { mock: { calls: unknown[][] } }) =>
     .map(([entry]) => (entry as { text?: string }).text)
     .filter((t) => /checkpoint|Cold boot|boot cache/.test(t ?? ''));
 
-test('a workspace open restores its checkpoint by default and the Log says it; the Resume pref off boots and says why', async () => {
-  const { controls, runtime, logWriter, storage, boot } = mountFirmware();
+test('a workspace open restores its checkpoint by default and the Log says it; a workspace with it off boots cold and says why', async () => {
+  const { controls, runtime, logWriter, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
   const facts = {
     resume: {
@@ -381,13 +381,9 @@ test('a workspace open restores its checkpoint by default and the Log says it; t
   );
   expect(lines(logWriter.logInput)).toEqual(['Resumed from checkpoint (saved 14:30)']);
 
-  controls.chooseResume(false);
-  expect(storage.get('digikit.resumeCheckpoint')).toBe('off');
-  await boot(pin({ needsSetUp: false, resume: facts, cold: true })); // the document's choice is the target's `cold`
+  await boot(pin({ needsSetUp: false, resume: facts, cold: 'restore-off' })); // the document's choice is the target's `cold`
   expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ start: 'cold' }));
-  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
-  controls.chooseResume(true);
-  expect(storage.get('digikit.resumeCheckpoint')).toBe('on');
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: restore off');
 });
 
 test('a card that named a checkpoint this load did not use is told so in the result, and the Log says why', async () => {

@@ -72,6 +72,8 @@ The captures recorded in the workspace carry their target (`emulator` or
 **Restore Checkpoint** in the Reload menu is `emulator.restoreCheckpoint` of the open
 workspace; the Reload button's label follows it. **Settings › New workspaces › Restore
 checkpoint** is the default of a new workspace.
+The menu item changes the open workspace only. A workspace with no emulator section has no
+such choice, and the item is grey and says why. Both default to on.
 
 ## How a workspace is saved
 
@@ -154,6 +156,9 @@ When a workspace opens, the page applies its `layout.json`; a workspace without 
 When a workspace that saved its running state starts cold, the notice strip says why in one line,
 for example "Started cold: firmware changed since the checkpoint." (the firmware, the DSP core, the
 card or the checkpoint itself). A start that never had a checkpoint says nothing.
+
+When the workspace has Restore checkpoint off and a saved checkpoint exists, the notice says so and
+offers **Turn on**, which sets it for this workspace, for later starts. A Cold Boot shows none.
 
 ## Start with the card you already have
 

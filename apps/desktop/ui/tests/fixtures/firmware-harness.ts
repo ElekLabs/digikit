@@ -52,7 +52,7 @@ export function pin(overrides: Partial<Omit<LoadSpec, 'workspace'>> & Partial<Lo
     runtime: runtime ?? true,
     dsp: dsp ?? false,
     sourceSha256: 'a'.repeat(64),
-    cold: cold ?? false,
+    ...(cold && { cold }),
     workspace: { needsSetUp: true, resume: undefined, ...hooks },
   };
 }
@@ -63,7 +63,6 @@ export const plain = (path: string): LoadSpec => ({
   card: undefined,
   runtime: true,
   dsp: false,
-  cold: false,
   workspace: { needsSetUp: false, resume: undefined },
 });
 
