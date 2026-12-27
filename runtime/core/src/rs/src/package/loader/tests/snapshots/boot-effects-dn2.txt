@@ -55,8 +55,8 @@ installer calls
   flush 0x4009b4d0 32
   flush 0x40040190 16
   restore
-  flush blk11+0 76756
-  flush blk11+0 76756
+  flush blk11+0 81728
+  flush blk11+0 81728
   mask
   write 0x4006f718 6
   write 0x400e719c 8
@@ -147,12 +147,12 @@ service rows
   project kinds []
 arena blocks
   0x00200000 224 bytes
-  0x00300000 2720 bytes
+  0x00300000 2736 bytes
   0x00500000 122704 bytes
   0x00600000 624 bytes
   0x00800000 123520 bytes
   0x00900000 240 bytes
-  0x00b00000 76768 bytes
+  0x00b00000 81728 bytes
   0x00c00000 448 bytes
   0x00e00000 41680 bytes
   0x00f00000 192 bytes
@@ -189,7 +189,7 @@ records
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
   64 core/services/machines services/machines.dks version 0xd03 base 0x00500000 size 122700 fini 0x00510ede
-  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 76756 fini 0x00b0c8b8
+  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 81728 fini 0x00b0f160
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41676 fini 0x00e00afc
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9022 fini 0x01100428
   68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 123508 fini 0x0080c016
@@ -218,12 +218,12 @@ service rows
   project kinds []
 arena blocks
   0x00200000 224 bytes
-  0x00300000 2720 bytes
+  0x00300000 2736 bytes
   0x00500000 122704 bytes
   0x00600000 624 bytes
   0x00800000 123520 bytes
   0x00900000 240 bytes
-  0x00b00000 76768 bytes
+  0x00b00000 81728 bytes
   0x00c00000 448 bytes
   0x00e00000 41680 bytes
   0x00f00000 192 bytes
@@ -260,7 +260,7 @@ records
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
   64 core/services/machines services/machines.dks version 0xd03 base 0x00500000 size 122700 fini 0x00510ede
-  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 76756 fini 0x00b0c8b8
+  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 81728 fini 0x00b0f160
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41676 fini 0x00e00afc
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9022 fini 0x01100428
   68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 123508 fini 0x0080c016
@@ -284,12 +284,12 @@ service rows
   project kinds []
 arena blocks
   0x00200000 224 bytes
-  0x00300000 2720 bytes
+  0x00300000 2736 bytes
   0x00500000 122704 bytes
   0x00600000 624 bytes
   0x00800000 123520 bytes
   0x00900000 240 bytes
-  0x00b00000 76768 bytes
+  0x00b00000 81728 bytes
   0x00c00000 448 bytes
   0x00e00000 41680 bytes
   0x00f00000 192 bytes
@@ -324,7 +324,7 @@ records
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
   64 core/services/machines services/machines.dks version 0xd03 base 0x00500000 size 122700 fini 0x00510ede
-  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 76756 fini 0x00b0c8b8
+  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 81728 fini 0x00b0f160
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41676 fini 0x00e00afc
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9022 fini 0x01100428
   68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 123508 fini 0x0080c016
@@ -353,12 +353,12 @@ service rows
   project kinds []
 arena blocks
   0x00200000 224 bytes
-  0x00300000 2720 bytes
+  0x00300000 2736 bytes
   0x00500000 122704 bytes
   0x00600000 624 bytes
   0x00800000 123520 bytes
   0x00900000 240 bytes
-  0x00b00000 76768 bytes
+  0x00b00000 81728 bytes
   0x00c00000 448 bytes
   0x00e00000 41680 bytes
   0x00f00000 192 bytes
@@ -395,7 +395,7 @@ records
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
   64 core/services/machines services/machines.dks version 0xd03 base 0x00500000 size 122700 fini 0x00510ede
-  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 76756 fini 0x00b0c8b8
+  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 81728 fini 0x00b0f160
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41676 fini 0x00e00afc
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9022 fini 0x01100428
   68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 123508 fini 0x0080c016
@@ -420,12 +420,12 @@ service rows
   project kinds []
 arena blocks
   0x00200000 224 bytes
-  0x00300000 2720 bytes
+  0x00300000 2736 bytes
   0x00500000 122704 bytes
   0x00600000 624 bytes
   0x00800000 123520 bytes
   0x00900000 240 bytes
-  0x00b00000 76768 bytes
+  0x00b00000 81728 bytes
   0x00c00000 448 bytes
   0x00e00000 41680 bytes
   0x00f00000 192 bytes
@@ -460,7 +460,7 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02600000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   64 core/services/machines services/machines.dks version 0xd03 base 0x00500000 size 122700 fini 0x00510ede
-  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 76756 fini 0x00b0c8b8
+  65 core/services/fx services/fx.dks version 0xa00 base 0x00b00000 size 81728 fini 0x00b0f160
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41676 fini 0x00e00afc
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9022 fini 0x01100428
   68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 123508 fini 0x0080c016
