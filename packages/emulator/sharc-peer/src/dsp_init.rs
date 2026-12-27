@@ -180,7 +180,10 @@ pub fn initialize(
     let env = env_identity(
         std::env::vars_os()
             .filter_map(|(k, v)| Some((k.into_string().ok()?, v.to_string_lossy().into_owned()))),
-        |path| std::fs::read(path).ok().filter(|_| path.is_file()),
+        |path| {
+            // a regular file only: a value may name a pipe or a device
+            path.is_file().then(|| std::fs::read(path).ok()).flatten()
+        },
     );
     let name = entry_name(&KeyParts {
         core: &crate::dsp_core::core_identity(core),
