@@ -184,6 +184,19 @@ function limits(file: string, t: unknown): Readonly<Record<string, number>> {
   return out;
 }
 
+/** The effect places of the chain file beside `file` (`[chain.slots]`, their one home), under the names the device's numbers carry. */
+function chainNumbers(files: Readonly<Record<string, string>>, file: string): Readonly<Record<string, number>> {
+  const chainFile = file.replace(/\.toml$/, '-chain.toml');
+  const text = files[chainFile];
+  if (text === undefined) return {};
+  const chain = need(chainFile, '[chain]', parseToml(text).chain, isTable);
+  const slots = need(chainFile, '[chain.slots]', chain.slots, isTable);
+  return {
+    fx_slots: need(chainFile, '[chain.slots] total', slots.total, isInt),
+    send_slots: need(chainFile, '[chain.slots] send', slots.send, isInt),
+  };
+}
+
 const SLOT_KEYS = ['path', 'count', 'bytes_max', 'rate', 'channels', 'bits', 'byte_order', 'apply'] as const;
 
 function storageSlots(file: string, t: unknown): SlotStorage {
@@ -405,7 +418,7 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       container: container(file, doc.container, caps),
       firmware: fw,
       patchSets: patchSets(file, doc.patch_sets),
-      limits: limits(file, doc.limits),
+      limits: { ...limits(file, doc.limits), ...chainNumbers(files, file) },
     };
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;

@@ -10,7 +10,7 @@ fn services(extra: &str) -> Vec<ServiceFile> {
     ]
 }
 
-const FIXTURE: &str = "[[service.resource]]\nname = \"rows\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\ntitle = \"demo rows\"\nunit = \"rows\"\n[[service.resource]]\nname = \"cost\"\nlimit = 40\nlimit_kind = \"physical\"\ntitle = \"demo load\"\nunit = \"instructions\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n";
+const FIXTURE: &str = "[[service.resource]]\nname = \"rows\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\ntitle = \"demo rows\"\nunit = \"rows\"\n[[service.resource]]\nname = \"cost\"\nlimit = 40\nlimit_kind = \"physical\"\ntitle = \"demo load\"\nunit = \"instructions\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n";
 
 fn sources(services: &[ServiceFile]) -> Sources<'_> {
     Sources {
@@ -38,7 +38,7 @@ fn the_catalogue_lists_the_pools_of_fixture_manifests_with_their_sources() {
     assert_eq!(svc["service"], "demo");
     let rows = &svc["pools"][0];
     assert_eq!(rows["id"], "demo.rows");
-    assert_eq!(rows["limit"], "profile:fx_slots");
+    assert_eq!(rows["limit"], "chain:slots.total");
     assert_eq!(rows["limit_kind"], "budget");
     assert_eq!(rows["label"], "ROWS");
     assert_eq!(rows["title"], "demo rows");
@@ -95,7 +95,7 @@ fn the_typescript_lists_every_pool_by_its_hashes() {
     assert!(ts.contains("id: 'core.arena',"), "{ts}");
     assert!(ts.contains("id: 'demo.rows',"), "{ts}");
     assert!(ts.contains(&format!("hash: {:#010x},", name_hash("rows"))));
-    assert!(ts.contains("limit: 'profile:fx_slots',"));
+    assert!(ts.contains("limit: 'chain:slots.total',"));
     assert!(ts.contains("limit: '40',"));
     assert!(ts.contains("title: 'CPU memory',"));
     assert!(ts.contains("aggregate: 'sum',"));

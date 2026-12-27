@@ -19,6 +19,8 @@ pub struct ServiceFile {
     pub version: String,
     /// `[module] callback_order`: the order of the services' callbacks, which is also the order of their generated `[[service]]` rows.
     pub callback_order: u32,
+    /// The devices `[targets]` names, by short name.
+    pub targets: Vec<String>,
     pub decl: ServiceDecl,
 }
 
@@ -27,6 +29,8 @@ struct Head {
     module: ModuleHead,
     #[serde(default)]
     service: ServiceDecl,
+    #[serde(default)]
+    targets: std::collections::BTreeMap<String, toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -55,13 +59,18 @@ pub fn parse(path: &str, text: &str) -> Result<Option<ServiceFile>> {
         ));
     };
     head.service
-        .validate(&head.module.id, &crate::devdata::has_profile_key)?;
+        .validate(&head.module.id, &crate::devdata::devices_without)?;
     Ok(Some(ServiceFile {
         service,
         path: path.to_string(),
         module: head.module.id.clone(),
         version: head.module.version,
         callback_order: head.module.callback_order,
+        targets: head
+            .targets
+            .keys()
+            .map(|t| t.split('-').next().unwrap_or(t).to_string())
+            .collect(),
         decl: head.service,
     }))
 }

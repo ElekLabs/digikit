@@ -5,7 +5,10 @@ fn decl(toml: &str) -> ServiceDecl {
 }
 
 fn check(toml: &str) -> Result<()> {
-    decl(toml).validate("test/svc", &|k| k == "fx_slots")
+    decl(toml).validate("test/svc", &|k| match k {
+        "rows" => vec![],
+        _ => vec!["devices/x.toml (dx)".into()],
+    })
 }
 
 fn refused(toml: &str, needle: &str) {
@@ -19,7 +22,7 @@ fn the_plan_example_is_accepted() {
         r#"
 [[resource]]
 name = "effect_slots"
-limit = "profile:fx_slots"
+limit = "chain:slots.total"
 [[resource]]
 name = "fx_cost"
 draws_from = "core.dsp_cost"
@@ -31,7 +34,7 @@ scale = 8
 draws_from = "fx_cost"
 [[resource]]
 name = "late"
-limit = "init"
+limit = "device:lfo_waves"
 [[record]]
 name = "effect"
 kind = 1
@@ -65,19 +68,16 @@ fn a_kind_is_sixteen_bits() {
 }
 
 #[test]
-fn profile_keys_must_exist() {
+fn a_device_name_is_a_table_or_a_number_of_every_device() {
     refused(
-        "[[resource]]\nname = \"a\"\nlimit = \"profile:nope\"\n",
-        "no integer `nope`",
+        "[[resource]]\nname = \"a\"\nlimit = \"device:nope\"\n",
+        "no number `nope` in devices/x.toml (dx)",
     );
     refused(
-        "[[resource]]\nname = \"a\"\naggregate = \"max\"\nscale = \"profile:nope\"\n",
-        "no integer `nope`",
+        "[[resource]]\nname = \"a\"\naggregate = \"max\"\nscale = \"device:nope\"\n",
+        "no number `nope`",
     );
-    refused(
-        "[[resource]]\nname = \"a\"\nlimit = \"lots\"\n",
-        "\"table:<name>\" or \"init\"",
-    );
+    check("[[resource]]\nname = \"a\"\nlimit = \"device:page_rows\"\n").unwrap();
 }
 
 #[test]
@@ -126,10 +126,10 @@ fn rows_of_a_shared_table_are_declared_once_for_each_table_and_not_beside_a_tabl
     refused("[[uses]]\ntable = \"a\"\nrows = 0\n", "at least 1");
     refused("[[uses]]\ntable = \"A b\"\nrows = 1\n", "lowercase ascii");
     refused(
-        "[[resource]]\nname = \"p\"\nlimit = \"table:a\"\n[[uses]]\ntable = \"a\"\nrows = 1\n",
+        "[[resource]]\nname = \"p\"\nlimit = \"device:page_rows\"\n[[uses]]\ntable = \"page_rows\"\nrows = 1\n",
         "held whole or shared",
     );
     // another table's limit does not clash
-    check("[[resource]]\nname = \"p\"\nlimit = \"table:b\"\n[[uses]]\ntable = \"a\"\nrows = 1\n")
+    check("[[resource]]\nname = \"p\"\nlimit = \"device:lfo_waves\"\n[[uses]]\ntable = \"a\"\nrows = 1\n")
         .unwrap();
 }

@@ -1,4 +1,4 @@
-//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
+//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `page_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
 use crate::service_declared::Declared;
 use crate::service_fixture::OwnerGuard;
@@ -57,9 +57,9 @@ pub enum Fault {
 /// Which parts of the toy are there: what its `module.toml` declares and what it does.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Shape {
-    /// A pool that is the rows of the table `toy_rows`, taken for each record.
+    /// A pool that is the rows of the table `page_rows`, taken for each record.
     pub table_pool: bool,
-    /// A pool `slots` with this limit (`"3"`, `"profile:fx_slots"`), claimed by each record in the manifest.
+    /// A pool `slots` with this limit (`"3"`, `"chain:slots.total"`), claimed by each record in the manifest.
     pub counted: Option<&'static str>,
     /// The service also claims one unit of `slots` at run time (`pool_claim`) for each record.
     pub runtime_claim: bool,
@@ -137,7 +137,7 @@ fn fault() -> Fault {
 
 const KIND: u32 = 1;
 const KINDS: [(u32, u32); 1] = [(KIND, 12 | KIND_GENERIC)];
-const TABLE: &str = "toy_rows";
+const TABLE: &str = "page_rows";
 /// A consumer nobody takes down: a row leased to it stays.
 const NOBODY: u8 = 59;
 
@@ -461,7 +461,7 @@ name = "dk_service_query_v1"
     );
     if shape.table_pool {
         text += &format!(
-            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"table:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
+            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"device:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
         );
     }
     if let Some(limit) = shape.counted {

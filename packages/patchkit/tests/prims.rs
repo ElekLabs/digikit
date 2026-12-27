@@ -1370,7 +1370,7 @@ fn a_registry_limit_caps_the_entries_at_the_device_files_number() {
     let bad = FW.replace("max = 3", "max = 3\nlimit = \"nope\"");
     expect_err(
         try_module("t/fw", "", &bad, Some(cf_obj())),
-        "is not a device limit",
+        "is a limit of no device file",
     );
 }
 

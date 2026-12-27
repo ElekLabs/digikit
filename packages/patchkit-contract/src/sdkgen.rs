@@ -1155,7 +1155,7 @@ pub struct LimitsMax {
 }
 
 /// The value of the `[limits.max]` key `key`.
-fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
+pub fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
     Some(match key {
         "modules" => m.modules,
         "selection_paths" => m.selection_paths,
@@ -3806,13 +3806,19 @@ fn catalogue_files(
             });
         }
     }
+    let names = tables
+        .iter()
+        .filter_map(|t| t.fields.get("name").and_then(|n| n.as_str()))
+        .map(str::to_string)
+        .collect();
     let doc = crate::catalogue::build(&Sources {
         devices,
         tables,
         services,
         core,
     })?;
-    Ok(vec![
+    let mut files = vec![crate::resource::image_tables_file(names)];
+    files.extend([
         (
             crate::catalogue::JSON_OUT.to_string(),
             crate::catalogue::json_text(&doc),
@@ -3821,7 +3827,8 @@ fn catalogue_files(
             crate::catalogue::TS_OUT.to_string(),
             crate::catalogue::ts_text(&doc),
         ),
-    ])
+    ]);
+    Ok(files)
 }
 
 /// The outputs, reading `sdk/decl` and the runtime's `abi.toml` under the repository root.

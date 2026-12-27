@@ -39,9 +39,8 @@ pub struct DeviceInfo {
     pub build_floor: Option<[u8; 4]>,
     /// `[limits] modules`: module slots of the runtime's tables.
     pub modules: Option<u64>,
-    /// `[limits] fx_slots`: effects the device's chain takes (at most the contract's `DK_FX_MAX`).
-    pub fx_slots: Option<u64>,
-    /// Every key of `[limits]` (`param_rows`, `send_rows`, ...): what a reservation's `count` expression reads.
+    /// Every key of `[limits]` (`param_rows`, `send_rows`, ...) and the chain's numbers (`chain_numbers`): what a reservation's `count` expression and a
+    /// registry's `limit` read.
     pub limits: BTreeMap<String, u64>,
     /// `[patch_sets]`: named module sets as roots (the modules they require are added), e.g. `emulator` and `device`.
     pub patch_sets: BTreeMap<String, Vec<String>>,
@@ -189,18 +188,12 @@ impl DeviceInfo {
     pub fn limit_of(&self, name: &str) -> Option<u64> {
         self.limits.get(name).copied()
     }
-
-    /// A device limit by the name a registry's `limit` key uses; `None` for an unknown name or a device file without it.
-    pub fn limit(&self, name: &str) -> Option<u64> {
-        match name {
-            "fx_slots" => self.fx_slots,
-            _ => None,
-        }
-    }
 }
 
-/// Names a registry's `limit` may use.
-pub const LIMIT_NAMES: [&str; 1] = ["fx_slots"];
+/// Whether a device file has the limit `name`: what a registry's `limit` may name.
+pub fn has_limit(name: &str) -> bool {
+    all().iter().any(|d| d.limit_of(name).is_some())
+}
 
 /// The part of `[rows]` a reservation count reads: each `[[rows.block]]` is `per` times the `[limits]` key `limit`, named `rows_b<N>` (N from 1,
 /// in file order) in a count expression. The other keys of `[rows]` and of a block belong to `patchkit gen` (`devgen.rs`).
@@ -543,9 +536,9 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 }
             },
             modules: f.limits.as_ref().and_then(|l| l.0.get("modules").copied()),
-            fx_slots: f.limits.as_ref().and_then(|l| l.0.get("fx_slots").copied()),
             limits: {
                 let mut limits = f.limits.map(|l| l.0).unwrap_or_default();
+                add_chain_numbers(n, &d.short, &mut limits)?;
                 let reservation = f.rows.as_ref().map(|r| &r.reservation);
                 for (key, value) in reservation.into_iter().flatten() {
                     if !limits.contains_key(key) {
@@ -601,6 +594,48 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
         });
     }
     Ok((ids, out))
+}
+
+/// The chain file of the device `short`, if it has one: (its name, its text).
+fn chain_file(short: &str) -> Option<(String, &'static str)> {
+    let name = format!(
+        "{}-chain.toml",
+        device_file(short)?.trim_end_matches(".toml")
+    );
+    DEVICE_FILES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, text)| (name, *text))
+}
+
+/// The file of `devices/` that describes the device `short` (`digitakt-ii.toml`).
+pub fn device_file(short: &str) -> Option<String> {
+    DEVICE_FILES.iter().find_map(|(name, text)| {
+        let t: toml::Table = toml::from_str(text).ok()?;
+        (t.get("device")?.get("short")?.as_str()? == short).then(|| name.to_string())
+    })
+}
+
+/// Adds the numbers of the chain file of `short` to `numbers`, the limits of the device file `file`. A device file that writes one of them itself is
+/// refused: the chain file is their one home.
+pub fn add_chain_numbers(
+    file: &str,
+    short: &str,
+    numbers: &mut BTreeMap<String, u64>,
+) -> Result<()> {
+    let Some((chain, text)) = chain_file(short) else {
+        return Ok(());
+    };
+    for (name, n) in
+        crate::chain_numbers::chain_numbers(text).map_err(|e| err!("devices/{chain}: {e}"))?
+    {
+        if numbers.insert(name.to_string(), n).is_some() {
+            return Err(err!(
+                "devices/{file}: [limits] {name} comes from [chain.slots] of {chain}; remove it"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The regions of `[adapter.peer_audio]` in the peer's address space: renderer slots, then the receiver, then its state.
@@ -668,6 +703,7 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
                 }
             }
         }
+        add_chain_numbers(n, short, &mut keys).unwrap_or_else(|e| panic!("{}", e.0));
         let voices = raw
             .get("adapter")
             .and_then(|a| a.get("machine"))
@@ -702,31 +738,23 @@ pub fn profile_value(short: &str, key: &str) -> Option<u64> {
     keys.into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// Whether `key` is an integer in `[limits]` or `[digikit]` of every device file that is a runtime target (has `[digikit]`): the names a service
-/// manifest may write as `profile:<key>`.
+/// Whether `key` is a number of every runtime-target device ([`profile_values`], derived ones apart: those a device without them leaves out).
 pub fn has_profile_key(key: &str) -> bool {
-    if DERIVED_PROFILE_KEYS.contains(&key) {
-        return true;
-    }
-    let mut any = false;
-    for (n, text) in DEVICE_FILES {
-        let Ok(raw) = toml::from_str::<toml::Table>(text) else {
-            panic!("devices/{n}: embedded device file does not parse")
-        };
-        if !raw.contains_key("digikit") {
-            continue;
-        }
-        let found = ["limits", "digikit"].iter().any(|t| {
-            raw.get(*t)
-                .and_then(|v| v.get(key))
-                .is_some_and(|v| v.is_integer())
-        });
-        if !found {
-            return false;
-        }
-        any = true;
-    }
-    any
+    DERIVED_PROFILE_KEYS.contains(&key) || devices_without(key).is_empty()
+}
+
+/// The files and devices (`x.toml (x)`) of the runtime targets whose numbers lack `key`.
+pub fn devices_without(key: &str) -> Vec<String> {
+    profile_values()
+        .into_iter()
+        .filter(|(_, keys)| !keys.iter().any(|(k, _)| k == key))
+        .map(|(short, _)| {
+            format!(
+                "devices/{} ({short})",
+                device_file(&short).unwrap_or_default()
+            )
+        })
+        .collect()
 }
 
 /// Every device file's identity (patchable or not), in file-name order.

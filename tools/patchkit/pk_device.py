@@ -32,8 +32,16 @@ def load_all(root: Path = ROOT) -> dict[str, dict]:
     out = {}
     for f in sorted((root / "devices").glob("*.toml")):
         d = tomllib.loads(f.read_text())
-        if "device" in d:
-            out[d["device"]["short"]] = d
+        if "device" not in d:
+            continue
+        chain = f.with_name(f.stem + "-chain.toml")
+        if chain.exists():
+            # the effect places: their one home is the chain file
+            slots = tomllib.loads(chain.read_text())["chain"]["slots"]
+            d.setdefault("limits", {}).update(
+                fx_slots=slots["total"], send_slots=slots["send"]
+            )
+        out[d["device"]["short"]] = d
     return out
 
 

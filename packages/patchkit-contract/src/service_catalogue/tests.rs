@@ -9,7 +9,7 @@ fn service(extra: &str) -> Result<Option<ServiceFile>> {
 #[test]
 fn a_service_manifest_gives_its_records_and_pools() {
     let f = service(
-        "[[service.resource]]\nname = \"rows\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"budget\"\nunit = \"rows\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n",
+        "[[service.resource]]\nname = \"rows\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"budget\"\nunit = \"rows\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n",
     )
     .unwrap()
     .expect("a service");

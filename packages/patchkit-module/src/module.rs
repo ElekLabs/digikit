@@ -146,7 +146,7 @@ impl Manifest {
                 ));
             }
             self.service
-                .validate(&self.module.id, &crate::devdata::has_profile_key)?;
+                .validate(&self.module.id, &crate::devdata::devices_without)?;
         }
         for r in &self.repack {
             let who = &self.module.id;
@@ -558,7 +558,10 @@ impl Manifest {
                 dkheader::SLOTS_MAX
             ));
         }
-        let pools = crate::service_pools::lower(service, &self.service, device)?;
+        let numbers = device
+            .map(patchkit_contract::resource::DeviceLimits::of)
+            .transpose()?;
+        let pools = crate::service_pools::lower(service, &self.service, numbers.as_ref())?;
         Ok(Some(crate::dkm::Provided {
             service: service.clone(),
             callback_order: self.module.callback_order,
@@ -880,7 +883,7 @@ pub struct RegistryDef {
     pub first: ExprSrc,
     /// Most entries the framework can take.
     pub max: u32,
-    /// A device limit (`[limits]` of the device file, see `devdata::LIMIT_NAMES`) that caps the entries on that device below `max`.
+    /// A device limit (`[limits]` of the device file, see `devdata::has_limit`) that caps the entries on that device below `max`.
     #[serde(default)]
     pub limit: Option<String>,
     pub region: String,
@@ -2241,18 +2244,18 @@ mod manifest_tests {
     #[test]
     fn a_service_declares_resources_and_records_that_are_checked() {
         let m = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
         )
         .unwrap();
         assert_eq!((m.service.resource.len(), m.service.record.len()), (1, 1));
         // a pool says why its limit is what it is
         let e =
-            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\n")
+            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\n")
                 .unwrap_err()
                 .to_string();
         assert!(e.contains("`limit_kind` is required"), "{e}");
         let e = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:no_such_key\"\nlimit_kind = \"format\"\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"device:no_such_key\"\nlimit_kind = \"format\"\n",
         )
         .unwrap_err()
         .to_string();

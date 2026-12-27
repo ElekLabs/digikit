@@ -304,8 +304,6 @@ fn a_limit_above_the_contract_maximum_is_refused() {
     Facts::from_texts([first.as_str(), second.as_str()]).unwrap();
     for (what, from, to) in [
         ("modules", modules_from.as_str(), modules_to.as_str()),
-        ("fx_slots", "fx_slots = 3", "fx_slots = 5"),
-        ("send_slots", "send_slots = 2", "send_slots = 3"),
         ("param_rows", param_from.as_str(), param_to.as_str()),
         (
             "dsp_area_bytes",
@@ -332,7 +330,8 @@ fn a_limit_above_the_contract_maximum_is_refused() {
     assert_ne!(bad, second, "page_rows: the test text did not change");
     assert!(Facts::from_texts([first.as_str(), bad.as_str()]).is_err());
     // a value below the maximum is a device choice and is accepted
-    let less = first.replace("fx_slots = 3", "fx_slots = 2");
+    let less = first.replace(&param_from, "param_rows = 24");
+    assert_ne!(less, first);
     Facts::from_texts([less.as_str(), second.as_str()]).unwrap();
 }
 
@@ -438,7 +437,9 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
             &std::fs::read_to_string(root().join(format!("devices/{file}.toml"))).unwrap(),
         )
         .unwrap();
-        let slots = t["limits"]["fx_slots"].as_integer().unwrap() as u64;
+        let numbers =
+            patchkit::resource::DeviceLimits::of(t["device"]["short"].as_str().unwrap()).unwrap();
+        let slots = numbers.number("fx_slots");
         let rows = 8 * slots;
         let send_rows = t["limits"]["send_rows"].as_integer().unwrap() as u64;
         let idx = t["fx"]["value_indices"].as_array().unwrap();
@@ -449,7 +450,7 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
         assert_eq!(t["fx"]["page_first"].as_integer(), Some(first), "{file}");
         // the send page (finding 64): a device that has one lists the Sound indices of its cells and a Sound layout that ends before the Fx array; its cells are parameter rows of core/rows
         if let Some(track_page) = t["fx"].get("track_page").and_then(|v| v.as_integer()) {
-            let send = t["limits"]["send_slots"].as_integer().unwrap() as u64;
+            let send = numbers.number("send_slots");
             let n = t["fx"]["send_indices"].as_array().unwrap().len() as u64;
             // the device reserves send_rows rows (both devices the same number); it uses n of them
             assert!(

@@ -323,12 +323,11 @@ pub fn validate_manifest(m: &Manifest) -> Result<()> {
             return Err(err!("{id}: registry {}: max is 0", r.name));
         }
         if let Some(l) = &r.limit
-            && !crate::devdata::LIMIT_NAMES.contains(&l.as_str())
+            && !crate::devdata::has_limit(l)
         {
             return Err(err!(
-                "{id}: registry {}: limit {l:?} is not a device limit ({})",
-                r.name,
-                crate::devdata::LIMIT_NAMES.join(", ")
+                "{id}: registry {}: limit {l:?} is a limit of no device file",
+                r.name
             ));
         }
         expr::parse(&r.first.text()).map_err(|e| err!("{id}: registry {} first: {e}", r.name))?;
@@ -622,7 +621,7 @@ pub fn collect<'a>(lib: &'a Library, order: &[String], dev: &str) -> Result<Acti
         }
         // a device limit below the framework's maximum (`[limits]` of the device file)
         if let Some(l) = &r.def.limit
-            && let Some(cap) = crate::devdata::by_short(dev).and_then(|d| d.limit(l))
+            && let Some(cap) = crate::devdata::by_short(dev).and_then(|d| d.limit_of(l))
             && r.entries.len() as u64 > cap
         {
             return Err(err!(

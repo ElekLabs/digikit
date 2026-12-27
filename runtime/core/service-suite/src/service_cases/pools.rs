@@ -1,6 +1,6 @@
 //! The pools a service owns (`[[service.resource]]`), judged the way the runtime judges them. A pool is one of these, by where its capacity comes from:
 //!
-//! - a table pool (`limit = "table:NAME"`): the rows of a platform table. The suite fills the table and loads a module; the refusal is the one of the table.
+//! - a table pool (`limit = "device:NAME"` of a table): the rows of a platform table. The suite fills the table and loads a module; the refusal is the one of the table.
 //! - a counted pool (a number, `profile:KEY`, `init`): the service takes its units at run time (`CoreApi::pool_claim`), and the case runs that code. It loads module A, sees what
 //!   the service holds, then sets the pool to the size of that and loads B: the load is refused by a code that says the pool is full, and nothing changes. What the package manager
 //!   judges at load from the numbers of `module.toml` (`dkrt_fit::ledger`) is the tests of that crate's, not the service's: such a pool, and a pool the host cannot judge
@@ -63,7 +63,6 @@ fn judge(run: &ServiceRun, pool: &Pool) -> Judged {
     }
     match &pool.limit {
         Limit::None => Judged::Unjudged("has no limit of its own".into()),
-        Limit::Init => Judged::Counted,
         Limit::Number(0) => Judged::Absent("its limit is 0 here".into()),
         Limit::Number(_) => Judged::Counted,
         Limit::Profile(key) => {

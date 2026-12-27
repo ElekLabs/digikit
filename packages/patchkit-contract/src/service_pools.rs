@@ -5,8 +5,8 @@
 //! A pool with no `limit` has none of its own and draws from another: the item carries [`LIMIT_NONE`] as a number.
 
 use crate::error::*;
+use crate::resource::{Aggregate, DeviceLimits, IMAGE_TABLES, Limit, Resource as Declared, Source};
 use crate::service_decl::ServiceDecl;
-use crate::service_resource::{Aggregate, Quantity, ServiceResource};
 use dkheader::{
     Claim, Label, Resource, TABLE_ROWS_OWNER, aggregate, limit_kind, limit_src, name_hash,
     scale_src,
@@ -25,9 +25,9 @@ pub struct Pools {
 }
 
 /// Lowers the `[[service.resource]]` and `[[service.uses]]` of the service `service` (the name its file provides). The checks of `ServiceDecl::validate` have run: a profile key exists,
-/// `scale` goes with `max`, `draws_from` resolves. `device` is the one the file is packed for, whose values the `device:` limits take (none: the manifest is only checked,
+/// `scale` goes with `max`, `draws_from` resolves. `device` is the numbers of the one the file is packed for, which a packed limit takes (none: the manifest is only checked,
 /// and such a limit is 0).
-pub fn lower(service: &str, decl: &ServiceDecl, device: Option<&str>) -> Result<Pools> {
+pub fn lower(service: &str, decl: &ServiceDecl, device: Option<&DeviceLimits>) -> Result<Pools> {
     let mut pools = Pools::default();
     for r in &decl.resource {
         let who = format!("{service}: [[service.resource]] {:?}", r.name);
@@ -49,49 +49,48 @@ pub fn lower(service: &str, decl: &ServiceDecl, device: Option<&str>) -> Result<
     Ok(pools)
 }
 
-/// The number a `device:<key>` limit writes: the value in the device file of `device`, so that the file is right on any image.
-fn device_number(device: Option<&str>, key: &str, who: &str) -> Result<u32> {
-    let Some(device) = device else { return Ok(0) };
-    patchkit_firmware::devdata::profile_value(device, key)
-        .and_then(|v| u32::try_from(v).ok())
-        .ok_or_else(|| err!("{who}: the device file of {device} has no `{key}`"))
-}
-
 /// Whether a pool of `decl` takes its number from the device the file is packed for.
 pub fn needs_device(decl: &ServiceDecl) -> bool {
-    decl.resource
-        .iter()
-        .any(|r| matches!(&r.limit, Some(Quantity::Text(t)) if t.starts_with("device:")))
+    decl.resource.iter().any(|r| {
+        r.limit
+            .as_ref()
+            .is_some_and(|l| matches!(l.source(IMAGE_TABLES), Ok(Source::Packed(_))))
+    })
 }
 
-fn item(service: &str, r: &ServiceResource, device: Option<&str>, who: &str) -> Result<Resource> {
-    let (limit_src, limit) = match &r.limit {
-        None => (limit_src::NUMBER, LIMIT_NONE),
-        Some(Quantity::Number(n)) => (
-            limit_src::NUMBER,
-            u32::try_from(*n).map_err(|_| err!("{who}: limit {n} is over 32 bits"))?,
-        ),
-        Some(Quantity::Text(t)) if t == "init" => (limit_src::INIT, 0),
-        Some(Quantity::Text(t)) if t.starts_with("device:") => (
-            limit_src::NUMBER,
-            device_number(device, &t["device:".len()..], who)?,
-        ),
-        Some(Quantity::Text(t)) => match (t.strip_prefix("profile:"), t.strip_prefix("table:")) {
-            (Some(key), _) => (limit_src::PROFILE, name_hash(key)),
-            (_, Some(table)) => (limit_src::TABLE, name_hash(table)),
-            _ => return Err(err!("{who}: limit {t:?} is not lowered")),
-        },
+fn number(n: u64, what: &str, who: &str) -> Result<u32> {
+    u32::try_from(n).map_err(|_| err!("{who}: {what} {n} is over 32 bits"))
+}
+
+/// The limit of a pool as the header holds it: (`limit_src`, value). A packed number is 0 with no device (the manifest is only checked).
+fn limit_of(limit: Option<&Limit>, device: Option<&DeviceLimits>, who: &str) -> Result<(u8, u32)> {
+    let Some(limit) = limit else {
+        return Ok((limit_src::NUMBER, LIMIT_NONE));
     };
+    Ok(
+        match limit.source(IMAGE_TABLES).map_err(|e| err!("{who}: {e}"))? {
+            Source::Number(n) => (limit_src::NUMBER, number(n, "limit", who)?),
+            Source::Table(t) => (limit_src::TABLE, name_hash(t)),
+            Source::Profile(key) => (limit_src::PROFILE, name_hash(key)),
+            Source::Packed(name) => {
+                let n = match device {
+                    Some(d) => d.get(name).map_err(|e| err!("{who}: {e}"))?,
+                    None => 0,
+                };
+                (limit_src::NUMBER, number(n, "limit", who)?)
+            }
+        },
+    )
+}
+
+fn item(service: &str, r: &Declared, device: Option<&DeviceLimits>, who: &str) -> Result<Resource> {
+    let (limit_src, limit) = limit_of(r.limit.as_ref(), device, who)?;
     let (scale_src, scale) = match &r.scale {
         None => (scale_src::NONE, 0),
-        Some(Quantity::Number(n)) => (
-            scale_src::NUMBER,
-            u32::try_from(*n).map_err(|_| err!("{who}: scale {n} is over 32 bits"))?,
-        ),
-        Some(Quantity::Text(t)) => match t.strip_prefix("profile:") {
-            Some(key) => (scale_src::PROFILE, name_hash(key)),
-            None => return Err(err!("{who}: scale {t:?} is not lowered")),
-        },
+        Some(Limit::Number(n)) => (scale_src::NUMBER, number(*n, "scale", who)?),
+        // the header has no table or packed scale: a device's number is the image's profile key
+        Some(Limit::Device(key)) => (scale_src::PROFILE, name_hash(key)),
+        Some(Limit::Chain(place)) => (scale_src::PROFILE, name_hash(place.number())),
     };
     let limit_kind = match (r.limit_kind, r.draws_from.as_deref()) {
         (Some(kind), _) => kind.byte(),
