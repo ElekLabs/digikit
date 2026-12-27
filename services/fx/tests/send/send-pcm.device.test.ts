@@ -56,9 +56,9 @@ trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['sen
     // the knob to an end of its range: each turn waits for the amount the page shows, and the knob stops at 0 and 127
     const turnTo = async (track: number, end: 0 | 127) => {
       let shown = await amountShown(session, profile, track);
-      for (let turns = 0; turns < 16 && shown !== end; turns++) {
+      for (let turns = 0; turns < 64 && shown !== end; turns++) {
         const was = shown;
-        await runtime.ui.turn('ENC A', end === 0 ? -127 : 127, {
+        await runtime.ui.turn('ENC A', end === 0 ? -8 : 8, {
           until: {
             state: () => amountShown(session, profile, track),
             done: (now) => now !== was,
