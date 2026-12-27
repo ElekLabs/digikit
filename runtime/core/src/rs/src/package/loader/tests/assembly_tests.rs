@@ -570,7 +570,8 @@ pub(super) struct Card {
     pub(super) allocs: u32,
     /// The allocation (counted by `allocs`) that finds the arena full: a case that needs a refusal for lack of room.
     pub(super) fail_alloc: Option<u32>,
-    /// Every allocation of exactly this many bytes finds the arena full: a case that refuses one block (the load scratch of a module) whatever the count before it.
+    /// Every allocation of this many bytes, in the card's 16-byte units (`live` holds its blocks so), finds the arena full: a case that refuses one block (the load scratch of a
+    /// module, a module's block) whatever the count before it.
     pub(super) fail_size: Option<u32>,
     /// The blocks given back: (address, bytes). Only a load that fails flushes a block after its free (its cleanup), so a golden shows `freed:` only for such a path.
     freed: Vec<(u32, u32)>,
@@ -683,7 +684,7 @@ impl Images for Card {
     }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         self.allocs += 1;
-        if self.fail_alloc == Some(self.allocs) || self.fail_size == Some(n) {
+        if self.fail_alloc == Some(self.allocs) || self.fail_size == Some(n.next_multiple_of(16)) {
             return None;
         }
         let addr = 0x0010_0000 * self.allocs;
@@ -919,6 +920,7 @@ impl Images for Card {
         if self.real_rows && name == "machines" {
             // the machines file provides a `ProviderRow` over its owner, as the fx file does
             let instance = crate::package::handlers::dks_decls::machines_start();
+            crate::package::handlers::dks_decls::machines_open_rows(rec);
             self.provider_recs.push((rec, "machines"));
             return crate::package::collect::dk_provider_declare_row(
                 ctx,
