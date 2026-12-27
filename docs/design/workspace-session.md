@@ -250,7 +250,7 @@ The card follows the workspace through these stages. Each is a step or an event 
 
 ## Quit
 
-`quit.rs` stays as it is: `Idle`, `Asked {id, acked}`, `Approved`, the 3 s acknowledgement and the fallback.
+`quit.rs` stays as it is: `Idle`, `Asked {id, acked}`, `Approved`, the 3 s acknowledgement and the fallback. The fallback that writes at exit (`Tracked::checkpoint`) has one 15 s budget (`QUIT_PATIENCE`): the question for the card, the read of the card and the write without it.
 
 - `bindQuit` acknowledges at once, then sets `decide = () => session.submit({kind: 'quit'})`.
 - The window close button (Windows, Linux), the red button and ⌘Q (macOS) all arrive as one event.

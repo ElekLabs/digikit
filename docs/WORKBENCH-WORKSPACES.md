@@ -36,7 +36,8 @@ mounted card stays mounted.
 - **Quit.** The window's close button (the frame on Windows and Linux, the red button on macOS) and
   Cmd+Q (macOS) go through the page: the app holds the request back and the page asks the question
   above. If the page does not answer within 3 seconds, the app quits and keeps the last document the
-  page sent to its working folder, with the card's overlay.
+  page sent to its working folder, with the card's overlay. That takes at most 15 seconds; a card that
+does not answer in time is left out and the document is kept alone.
 - Save, Close and the native menu wait while the target switches.
 
 ### New Workspace
