@@ -7,6 +7,7 @@
 
 use crate::chunk::chunks;
 use crate::log_schema::LogSchema;
+use crate::status_codes::StatusCodes;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -130,6 +131,7 @@ impl Decl {
 
     /// The contract as one TOML document: the tables of every file in path order, then the imports in the declared order, then the log
     /// kinds, enums and guard kinds of the schema in `sdk/proto/dk/log/` (the tables of `[log]` that it owns; the files hold the rest).
+    /// Two status names with one code are an error.
     pub fn text(&self) -> Result<String> {
         let mut out = String::new();
         let mut imports = vec![];
@@ -171,6 +173,7 @@ impl Decl {
         if let Some(log) = self.log_schema()? {
             out.push_str(&log.toml());
         }
+        StatusCodes::check(&out)?;
         Ok(out)
     }
 

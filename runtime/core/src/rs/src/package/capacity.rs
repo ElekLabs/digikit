@@ -36,8 +36,8 @@ unsafe fn heap_row() -> Figures {
 /// The entries of the sticky type map in use: the nonzero words of its settings key (none stored: 0).
 unsafe fn map_used() -> u32 {
     let mut raw = [0u8; dkrt_sdk::sel::MAP_N * 4];
-    if settings().get(Owner::service(b""), dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32)
-    {
+    let map = Owner::service(dkrt_sdk::sel::MAP_OWNER);
+    if settings().get(map, dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32) {
         return 0;
     }
     raw.chunks_exact(4)
@@ -214,7 +214,11 @@ unsafe fn fit_pools_of(
     // the pools a claim names, then the ones they draw from (the parent chain is short: the ledger allows one level of drawing, and four is the fit's own bound)
     let mut want = [(0u32, 0u32); WANT_MAX];
     let mut nw = 0;
+    // a file that does not load claims nothing
     for e in entries {
+        if e.flags & dkrt_sdk::SCAN_COMPAT == 0 {
+            continue;
+        }
         let k = (e.claims_n as usize).min(SCAN_CLAIMS);
         for c in &e.claims[..k] {
             let (owner, name) = if c.owner == dkheader::TABLE_ROWS_OWNER {

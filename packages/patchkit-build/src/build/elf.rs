@@ -39,6 +39,8 @@ pub struct PSymbol {
     pub section: Option<String>,
     pub value: u64,
     pub global: bool,
+    /// `st_size`: the bytes the symbol covers (0 when the object does not say).
+    pub size: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -264,6 +266,7 @@ pub fn proto_from_elf(blob: &[u8]) -> Result<Proto> {
                 section: Some(name_of(shndx)?),
                 value: sym.st_value(e) as u64,
                 global: sym.st_bind() != elf::STB_LOCAL,
+                size: sym.st_size(e) as u64,
             });
         } else if shndx == 0 {
             out.symbols.push(PSymbol {
@@ -271,6 +274,7 @@ pub fn proto_from_elf(blob: &[u8]) -> Result<Proto> {
                 section: None,
                 value: 0,
                 global: true,
+                size: 0,
             });
         } else if shndx == SHN_COMMON {
             return Err(err!("common symbol {name}: compile with -fno-common"));

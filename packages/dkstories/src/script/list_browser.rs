@@ -45,6 +45,7 @@ impl ListBrowser {
                     mismatch: 0,
                     busy: 0,
                     settings: 0,
+                    incompatible: 0,
                 }
             })
             .collect();

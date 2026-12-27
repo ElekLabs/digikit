@@ -1,4 +1,4 @@
-//! `KeyBindings`: the keys a default key binding names on a device, the layers that resolve an action's keys, and the clash rule (the first owner of clashing keys wins).
+//! `KeyBindings`: the keys a default key binding names on a device, and the clash rule (the first owner of clashing keys wins).
 use dkrt_abi::platform::{DeviceProfile, KeyGroup, KEY_SLOTS};
 use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
 use dkrt_svc_shortcuts::bindings::{lacks_key, Added, Binding, KeyBindings};
@@ -62,13 +62,6 @@ fn a_group_the_device_lacks_or_a_missing_device_makes_a_binding_that_can_never_c
 }
 
 #[test]
-fn the_module_default_is_the_keys_of_an_action_while_it_is_the_only_layer() {
-    let t = KeyBindings::new();
-    let declared = KeyPair::new(TRK as u8, KeyRange::single(PAGE as u8));
-    assert_eq!(t.resolve(0x1234, declared), declared);
-}
-
-#[test]
 fn a_group_clashes_with_a_key_inside_it_and_the_first_owner_keeps_the_keys() {
     let mut t = KeyBindings::new();
     let group = KeyPair::new(TRK as u8, KeyRange::new(TRIG1, 4));
@@ -77,13 +70,9 @@ fn a_group_clashes_with_a_key_inside_it_and_the_first_owner_keeps_the_keys() {
     assert_eq!(t.bind(binding(1, group)), Added::Enabled);
     assert_eq!(t.bind(binding(2, inside)), Added::Clashed { owner: 1 });
     assert_eq!(t.bind(binding(2, outside)), Added::Enabled);
-    t.unbind(1);
-    // the clashed binding works once its keeper is gone
-    assert!(t
-        .completed(
-            u32::from(TRIG1 + 2),
-            |k| k == u32::from(TRK),
-            &Precedence::global_only(),
-        )
-        .is_some());
+    let held = |k: u32| k == u32::from(TRK);
+    let (i, _) = t
+        .completed(u32::from(TRIG1 + 2), held, &Precedence::global_only())
+        .unwrap();
+    assert_eq!(t.get(i).unwrap().owner, 1);
 }

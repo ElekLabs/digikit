@@ -7,7 +7,7 @@
 #include <dk/core/module.h>
 #include <dk/core/log.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 #include <dk/platform/ui.h>
 
 /* the id of the page, declared once: the view desc and the scope of the action use this constant, so they cannot differ */
@@ -90,16 +90,22 @@ const dk_action_def dk_module_actions[] = {
      .on = page_hint,
      .scope = page_id},
 };
-const uint32_t dk_module_actions_count = 3;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "hint", .hold = DK_KEY_TRK, .press = DK_KEY_YES},
-    {.size = sizeof(dk_key_binding_def), .action = "show", .hold = DK_KEY_TRK, .press = DK_KEY_UP},
-    {.size = sizeof(dk_key_binding_def),
-     .action = "page-hint",
-     .hold = DK_KEY_FUNC,
-     .press = DK_KEY_DOWN},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "hint",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_YES}},
+    {.size = sizeof(dk_binding_def),
+     .target = "show",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_UP}},
+    {.size = sizeof(dk_binding_def),
+     .target = "page-hint",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_FUNC, .press = DK_KEY_DOWN}},
 };
-const uint32_t dk_module_key_bindings_count = 3;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
 const dk_module_def dk_module = {.init = init};

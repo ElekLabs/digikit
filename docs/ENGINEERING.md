@@ -108,7 +108,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | A UI layer includes only the layers below it; a screen file includes no key, settings, files, focus or view header | Clang's `-fmodules-decluse` over the map of `tools/lint/ui-layers` (the `ui-layers` target, in `lint`; [design system](DESIGN-SYSTEM.md)) | 1 (an entry of `EXCEPTIONS`) |
 | A `*_screen.c` only draws: no state, no function declared by hand, no `#if` (the row above keeps it from the calls of other layers) | ast-grep `screen-draws-only` | 0 |
 | A story draws each `*_screen.c` of the menu and the modules | the story build (`packages/dkstories/build.rs`, `mise run stories:check`) | 0 |
-| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 17 |
+| Banned call `call_if_bound` | ast-grep `no-call-if-bound`, with the reason in its message (clippy's `disallowed-methods` cannot see `services/*/dks`, a crate outside the workspace) | 0 |
 | No device `cfg` outside `dks/src/device_*.rs` | ast-grep `no-device-cfg` | 0 |
 | A `...Facet` trait has no default method | ast-grep `facet-no-default-method` | 0 |
 | No fallback to a default device | ast-grep `no-default-device` | 1 |

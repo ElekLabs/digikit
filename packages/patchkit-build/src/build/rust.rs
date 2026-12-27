@@ -265,6 +265,7 @@ fn key_of(manifest: &Path, cargo_flags: &[String], generation: u32, lock: &str) 
     h.update(generation.to_le_bytes());
     // the form of the object (section order and names): a change of it re-keys every Rust object
     h.update(super::canon::GENERATION.to_le_bytes());
+    h.update(crate::dko::GENERATION.to_le_bytes());
     // The features of the build are part of what it makes (none: the hash of a build without flags is the same as before).
     for f in cargo_flags {
         h.update(f.as_bytes());

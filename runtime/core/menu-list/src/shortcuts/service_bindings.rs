@@ -9,7 +9,7 @@
 //! - **Stock combinations**: the card has no table of them (the generated per-device table of section 9 comes later), so no keys are stock and the confirm never opens.
 
 use super::{
-    ActionId, ActionRow, BindingSource, Captured, LinkError, Refused, ResidentLink,
+    ActionId, ActionRow, BindingSource, Captured, LinkError, ModuleKey, Refused, ResidentLink,
     MODULE_NAME_BYTES,
 };
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, CURSOR_END, Q_LIST};
@@ -205,6 +205,7 @@ impl<L: ResidentLink> BindingSource for ServiceBindings<L> {
         let row = &self.rows()[index];
         ActionRow {
             id: row.id,
+            module_key: ModuleKey(row.owner),
             module: text(&row.module),
             label: text(&row.label),
             keys: row.keys,

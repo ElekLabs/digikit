@@ -31,6 +31,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             return processor;
         }
         crate::package::module_ui::withdraw(rec);
+        if module {
+            crate::package::bindings::withdraw(rec);
+        }
+        crate::package::menu_rows::withdraw(rec);
         // 2. fini, 3. free
         if m.fini != 0 && self.torn[rec] & TORN_FINI == 0 {
             // from here the old code is gone for good: a reload cannot give the tick back
@@ -89,5 +93,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         if let Some(gone) = gone {
             self.keep_unloaded(rec, &gone);
         }
+        self.changes = self.changes.wrapping_add(1);
     }
 }

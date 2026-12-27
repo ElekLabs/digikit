@@ -16,7 +16,6 @@ mod gen_exports;
 #[rustfmt::skip]
 mod gen_hooks;
 pub mod glyph;
-mod guard;
 mod hooks;
 pub mod native;
 pub mod playhead;

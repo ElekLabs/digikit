@@ -4,7 +4,7 @@
 .equ MainScreenViewPages_key_view, 0x124
 .equ MainScreenViewPages_fx_view, 0x13c
 .equ MainScreenViewPages_master_view, 0x144
-/* cf.view.struct.ParameterPageView: `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2 and DN2. */
+/* cf.view.struct.ParameterPageView: `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220). */
 .equ ParameterPageView_size, 0x94
 .equ ParameterPageView_vptr, 0x0
 .equ ParameterPageView_pages_begin, 0x7c

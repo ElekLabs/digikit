@@ -11,7 +11,10 @@
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
 use crate::dsp::DspState;
-use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
+use crate::settings_owner::Owner;
+use crate::settings_reply::SettingsReply;
+use crate::settings_scope::Scope;
 use crate::storage::Stat;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
@@ -79,8 +82,35 @@ pub trait CoreApi: crate::mem::FwMem {
     fn irq_restore(&self, sr: u32);
 
     // ---- settings --------------------------------------------------------------------------------------------------------
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32;
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32;
+    // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The reply holds the length, or why there is none. No service calls it yet: its first user is the
+    /// switch of the FX routes to project scope (docs/plans/extensible-architecture.md, PR 2b).
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_get(&self, owner: &Owner, key: &[u8], out: &mut [u8]) -> SettingsReply;
+    /// The value of one scope.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &Owner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply;
+    /// Save `value` in one scope. A project write with no project is refused (`Refusal::NoProject`): it does not fall back to the device.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &Owner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply;
 
     // ---- the settings overlay and the live job ----------------------------------------------------------------------------------
     /// A service gives the runtime the table its settings calls forward to (`SettingsOverlay`; valid while the service's file is loaded: the runtime drops it with the record).
@@ -115,8 +145,8 @@ pub trait CoreApi: crate::mem::FwMem {
     /// The load generation of the file in record `owner - 1`: it changes each time a file is loaded into that record (a `u16` that wraps; 0 for no record). A holder of a module's
     /// callback keeps the generation it saw and gives it back to `call_module`.
     fn load_generation(&self, owner: u8) -> u16;
-    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). The only
-    /// way a service runs module code: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
+    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). A service
+    /// runs module code by this and [`CoreApi::call_module_args`] only: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
     /// file of another `generation` than the callback's (nothing runs; the module that gave the callback is gone). Task context only, never from an interrupt hook.
     ///
     /// # Safety
@@ -128,6 +158,18 @@ pub trait CoreApi: crate::mem::FwMem {
         f: ModuleFn,
         arg: *mut u8,
         index: u32,
+    ) -> i32;
+    /// [`CoreApi::call_module`] for a callback that takes two or three words, such as a page's `draw(canvas, state)` or `draw(arg, canvas, state)`: `f(args[0], args[1])` or
+    /// `f(args[0], args[1], args[2])`. The same checks and the same running source; `E_RANGE` (nothing runs) for another count of words.
+    ///
+    /// # Safety
+    /// `f` is code of the module `owner` that was loaded at `generation`, and it takes exactly `args.len()` words.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
     ) -> i32;
 
     // ---- jobs ------------------------------------------------------------------------------------------------------------
@@ -183,6 +225,34 @@ pub trait CoreApi: crate::mem::FwMem {
     /// The consumer of row `at` (module record + 1; 0: free, held or not in the table). One byte: callable from any task.
     fn table_consumer(&self, handle: u32, at: u32) -> u8;
 
+    // ---- the directory and the binding list of the system package (docs/plans/extensible-architecture.md 4.4) ---------------------------
+    // What the loaded modules offer and what controls it by default, read by an input service. The core holds the published values and never calls a service: a service asks, keeps what it
+    // derives under the revision and asks again when the revision has moved. Nothing here hands out a pointer into a module.
+    // All five are UI task only: the directory belongs to that task and masks no interrupt. A call from another task is refused (`E_CONTEXT`; the revision reads 0) and nothing runs.
+    /// A number that moves whenever a module's actions and bindings were published or withdrawn: a counter read, no work.
+    fn bindings_revision(&self) -> u32;
+    /// Copy the bindings whose source is of `kind` (`dkrt_sdk::shortcuts::binding_source`) into `out`, starting at the `from`th of that kind, in module load order, each with the layer that
+    /// decided it (`BindingRow::layer`): how many were copied (fewer than `out.len()` at the end). `Err` is a status for a list that cannot be read; the module defaults alone never fail.
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [crate::binding::BindingRow],
+    ) -> Result<usize, crate::provider::Status>;
+    /// Copy the actions of the loaded modules into `out`, starting at the `from`th, in module load order and in the order each module declares them: how many were copied (fewer than
+    /// `out.len()` at the end). Every action is listed, whether or not a binding names it.
+    fn actions(
+        &self,
+        from: u32,
+        out: &mut [crate::binding::ActionRow],
+    ) -> Result<usize, crate::provider::Status>;
+    /// What the loaded module of `target` declares of its action: the page it is for and its label. `OK`, or `E_NOT_FOUND` for a module that is not loaded or an action it does not declare.
+    fn action(&self, target: crate::binding::TargetId, out: &mut crate::binding::ActionInfo)
+        -> i32;
+    /// Run the action of `target` as its module: its `on` when `down`, else its `off`, with `index`. `OK`, also when it has nothing to run for that edge; `E_NOT_FOUND` (nothing runs) when
+    /// the module is gone, no longer declares it or was loaded anew. UI task only.
+    fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
+
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.
     fn link_set(&self, slot: Slot, value: u32);
@@ -193,11 +263,11 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Drop the live values of the `count` words from `first` of window `win` (their row is gone): nothing more is sent for them.
     fn link_forget(&self, win: u32, first: u32, count: u32);
     /// Queue a request of `owner`. `None` when the queue is full or the request is not valid (an empty or odd-sized transfer, a reserved window).
-    unsafe fn link_submit(&self, owner: Owner, stream: &Stream) -> Option<Ticket>;
+    unsafe fn link_submit(&self, owner: LinkOwner, stream: &Stream) -> Option<Ticket>;
     /// The result of a request, for its owner only. A terminal result is given once.
     fn link_result(&self, t: Ticket) -> LinkResult;
     /// Cancel the queued requests of `owner` and wait for its transfer in flight. `false` when that did not end in time.
-    unsafe fn link_drain(&self, owner: Owner) -> bool;
+    unsafe fn link_drain(&self, owner: LinkOwner) -> bool;
     /// Send `seq` for `owner` and wait for the result (error paths and unload clears). `true` when every step was taken.
-    unsafe fn link_run(&self, owner: Owner, seq: &Sequence) -> bool;
+    unsafe fn link_run(&self, owner: LinkOwner, seq: &Sequence) -> bool;
 }

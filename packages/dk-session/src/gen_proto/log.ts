@@ -84,6 +84,7 @@ export const LOG_KIND = {
   RESTART_SETTLED: 82,
   VIEWPORT_REFUSED: 83,
   FX_PART: 84,
+  BINDINGS_REFUSED: 85,
 } as const;
 
 /** The kind of a LOG event by id: its name and the names of its five arguments ("-": not used). */
@@ -170,6 +171,7 @@ export const LOG_KINDS: Record<number, [string, [string, string, string, string,
   82: ['RESTART_SETTLED', ['outcome', 'reason', 'seq', 'version', 'rsr']],
   83: ['VIEWPORT_REFUSED', ['cause', 'call', '-', '-', '-']],
   84: ['FX_PART', ['reason', 'detail', '-', '-', '-']],
+  85: ['BINDINGS_REFUSED', ['module', 'table', 'entry', 'reason', 'limit']],
 };
 
 /** `MACHINE_FAULT` argument 1, low byte: what the DSP guard found. */

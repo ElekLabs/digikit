@@ -6,6 +6,7 @@
 //! resident core through `crate::` paths until the resident table (S7) replaces them.
 
 pub(crate) mod admission;
+pub(crate) mod bindings;
 pub(crate) mod boot_idx;
 pub(crate) mod boot_steps;
 pub(crate) mod capacity;
@@ -44,6 +45,7 @@ pub(crate) mod fixture_provider;
 pub(crate) mod live_cmds;
 #[cfg(feature = "package-image")]
 mod menu_link;
+pub(crate) mod menu_rows;
 pub(crate) mod module_cmds;
 mod module_scope;
 mod module_ui;
@@ -58,6 +60,8 @@ pub mod scan;
 pub(crate) mod settings;
 #[cfg(test)]
 mod settings_callers_tests;
+#[cfg(test)]
+mod settings_cores_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
 #[cfg(feature = "package-image")]

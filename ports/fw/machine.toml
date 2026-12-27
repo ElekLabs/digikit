@@ -989,3 +989,25 @@ mark = "D"
 context = "task"   # BgWorker, task level (12 hits, project load; O7)
 users = ["core/rows"]
 doc = "The store of a track's machine type: the tracks 8 .. 11 take no type of 64 or more (the store is skipped), the digital tracks 0 .. 7 take any."
+
+[[site]]
+name = "cf.machine.site.kit_sound"
+cpu = "cf"
+devices = ["st"]
+rule = { kind = "cf_func", hash = "41193419c523bee79cb5e190ab91b14f", offset = 0x82, len = 6 }
+mark = "D"
+users = ["core/rows"]
+doc = "Syntakt: `move.l D4,-(SP)`, `move.l D3,-(SP)`, `jsr (A4)` of FUN_400a76a8, the kit loader's loop over its 12 track sounds: D2 = the track, D3 = the sound, D4 = the stored sound, A4 = the sound loader FUN_400a6ff6. A D0 byte of 0 makes the loop give the track the sound of a failed load (FUN_400b3db2)."
+
+[[hook]]
+name = "cf.machine.hook.kit_sound"
+site = "cf.machine.site.kit_sound"
+cpu = "cf"
+mode = "replace"
+exits = ["cf.machine.site.kit_sound + 6"]
+regs = { in = ["a4", "d2", "d3", "d4"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the displaced call is repeated, so the call's own scratch registers
+devices = ["st"]
+mark = "D"
+context = "task"   # [O] not traced to one task: the safe class
+users = ["core/rows"]
+doc = "The load of one sound of a kit: a track that can hold no machine of ours (8 .. 11) answers a failed load for a sound with a run-time type, so the firmware gives it the track's stock sound."

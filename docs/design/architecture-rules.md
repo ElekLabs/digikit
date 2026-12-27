@@ -14,7 +14,7 @@ Status: **agreed with Em, 2026-12-21. Built on lane `arch-rules`, 2026-12-22.** 
 | No new `static mut` | clippy, or ast-grep if none fits | 226 in 73 files |
 | At most 7 arguments | `clippy::too_many_arguments` (clippy's default); an `#[allow]` of it is ast-grep `no-allow-too-many-arguments` | 12 (the clippy ratchet) and 36 allows |
 | Public only if used outside | `unreachable_pub` | not counted |
-| Banned calls, with the reason in the message: `call_if_bound` | ast-grep `no-call-if-bound`: the function lives in a service file crate outside the workspace, which clippy cannot see | 17 in 2 files |
+| Banned calls, with the reason in the message: `call_if_bound` | ast-grep `no-call-if-bound`: the function lives in a service file crate outside the workspace, which clippy cannot see | 0 |
 | No device `cfg` inside behaviour: the device is picked once, in `dks/`, by the alias of a facet | ast-grep | 0 |
 | A trait named `...Facet` has no default method, so a device without an implementation fails the build | ast-grep | 0 of 1 facet |
 | No fallback to a default device: an unknown device is an error | ast-grep | 1 |

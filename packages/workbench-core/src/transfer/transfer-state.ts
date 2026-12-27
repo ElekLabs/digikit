@@ -6,6 +6,7 @@ import type { DeviceListing } from '../modules/device-listing.ts';
 import type { HeaderReader } from '../modules/header-reader.ts';
 import { batch, createSignal } from 'solid-js';
 import { isDeviceId, runtimeDeviceIds } from '../data/device-profiles.ts';
+import { CancelledError } from '../modules/backend.ts';
 import type { JobsApp } from '../jobs/jobs.ts';
 import { updateJob, type JobGroup } from '../jobs/jobs-core.ts';
 import { remembered, type KeyValue } from '../storage.ts';
@@ -154,7 +155,7 @@ export function createTransferState({
     banner.dismiss();
   };
   let readAgain = false;
-  let stopAsked = false;
+  let stop = new AbortController();
 
   /** The library side's own busy action ('' when none): a `library`-group job, never held by the target's job or a device read. */
   const libraryBusy = (): string => jobs.jobs().list.find((j) => j.group === 'library')?.label ?? '';
@@ -184,12 +185,14 @@ export function createTransferState({
 
   /** The user asked to stop the running job (its Cancel button): a job that loops over files checks this before the next one. */
   const askStop = (): void => {
-    stopAsked = true;
+    stop.abort(new CancelledError('Cancelled'));
   };
-  const stopWasAsked = (): boolean => stopAsked;
+  const stopWasAsked = (): boolean => stop.signal.aborted;
+  /** Aborts when the present run is asked to stop. */
+  const stopSignal = (): AbortSignal => stop.signal;
   /** A write job starts: nobody has asked it to stop yet. */
   const beginStopWindow = (): void => {
-    stopAsked = false;
+    stop = new AbortController();
   };
 
   /** The page's read of the device starts: false when a job or a read runs (the read is asked for again at its end, see `endRead`). */
@@ -282,6 +285,7 @@ export function createTransferState({
     jobProgress,
     askStop,
     stopWasAsked,
+    stopSignal,
     beginRead,
     beginReadback,
     readingAfterJob,

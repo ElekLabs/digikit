@@ -77,8 +77,14 @@ pub(super) fn files(sdk: &Sdk) -> Result<Vec<(String, String)>> {
         file(
             "shortcuts",
             "shortcuts",
-            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_key_binding_def`, the limits of one module and the action kinds.",
+            "The shortcut tables a content module exports (`[limits.module_shortcuts]`): the layout of a `dk_action_def` and a `dk_binding_def`, the limits of one module, the action kinds and the binding sources.",
             shortcuts(sdk),
+        ),
+        file(
+            "ui",
+            "menu_row",
+            "The `dk_menu_row_def` a file exports for its DIGIKIT menu row (`[limits.module_menu_row]`): the layout.",
+            menu_row(sdk),
         ),
         file(
             "settings",
@@ -107,6 +113,7 @@ fn barrel() -> String {
         ("pub ", "load", SHARED, "load"),
         ("pub ", "input", "input", "input"),
         ("pub ", "logk", SHARED, "logk"),
+        ("pub ", "menu_row_consts", "ui", "menu_row"),
         ("", "optional", SHARED, "optional"),
         ("pub ", "proto", SHARED, "proto"),
         ("pub ", "records", SHARED, "records"),
@@ -175,6 +182,7 @@ fn limits(sdk: &Sdk) -> String {
         ("MACHINE_TYPES", m.machine_types),
         ("MACHINE_PAGES", m.machine_pages),
         ("SHORTCUT_BINDINGS", m.shortcut_bindings),
+        ("SHORTCUT_ACTIONS", m.shortcut_actions),
         ("LFO_WAVES", m.lfo_waves),
         ("MACHINE_ROWS", m.machine_rows),
         ("PARAM_ROWS", m.param_rows),
@@ -313,13 +321,26 @@ fn load(sdk: &Sdk) -> String {
     s
 }
 
+/// The menu row's layout (`[limits.module_menu_row]`): `u32` byte offsets.
+fn menu_row(sdk: &Sdk) -> String {
+    let mut s = String::new();
+    for (n, v) in menu_row_limits(sdk) {
+        let _ = writeln!(s, "pub const {n}: u32 = {v};");
+    }
+    s
+}
+
 /// The shortcut tables' layout and limits (`[limits.module_shortcuts]`): `u32` byte offsets and counts, the label size and the action kinds.
 fn shortcuts(sdk: &Sdk) -> String {
     let m = &sdk.limits.module_shortcuts;
     let mut s = String::new();
     for (n, v) in shortcut_limits(sdk)
         .into_iter()
-        .filter(|(n, _)| *n != "ACTION_LABEL_BYTES" && !n.starts_with("ACTION_KIND_"))
+        .filter(|(n, _)| {
+            *n != "ACTION_LABEL_BYTES"
+                && !n.starts_with("ACTION_KIND_")
+                && !n.starts_with("BINDING_SOURCE_")
+        })
     {
         let _ = writeln!(s, "pub const {n}: u32 = {v};");
     }
@@ -332,9 +353,14 @@ fn shortcuts(sdk: &Sdk) -> String {
         "pub const ACTION_LABEL_BYTES: usize = {};",
         m.action_label_bytes
     );
-    s.push_str("/// What an action does: it fires (`on`, `off`) or it takes a value in a range (`set`).\npub mod action_kind {\n");
+    s.push_str("/// What an action does: it fires (`on`, `off`). A value goes through a parameter (docs/plans/extensible-architecture.md 4.4).\npub mod action_kind {\n");
     let _ = writeln!(s, "    pub const TRIGGER: u16 = {};", m.action_kind_trigger);
-    let _ = writeln!(s, "    pub const VALUE: u16 = {};", m.action_kind_value);
+    s.push_str("}\n");
+    s.push_str("/// What a binding's source is: the one kind byte of `dk_binding_def`; the four bytes of the source mean what the kind says.\npub mod binding_source {\n");
+    let _ = writeln!(s, "    pub const KEY: u8 = {};", m.binding_source_key);
+    let _ = writeln!(s, "    pub const CC: u8 = {};", m.binding_source_cc);
+    let _ = writeln!(s, "    pub const NRPN: u8 = {};", m.binding_source_nrpn);
+    let _ = writeln!(s, "    pub const NOTE: u8 = {};", m.binding_source_note);
     s.push_str("}\n");
     s
 }

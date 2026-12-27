@@ -4,7 +4,7 @@
 
 #include <dk/core/module.h>
 #include <dk/platform/actions.h>
-#include <dk/platform/key_bindings.h>
+#include <dk/platform/bindings.h>
 #include <dk/platform/ui.h>
 
 #include "mantra.h"
@@ -59,14 +59,14 @@ const dk_action_def dk_module_actions[] = {
      .kind = DK_ACTION_TRIGGER,
      .on = mantra_page_open},
 };
-const uint32_t dk_module_actions_count = 1;
+const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def),
-     .action = "mantra",
-     .hold = DK_KEY_TRK,
-     .press = DK_KEY_PAGE},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def),
+     .target = "mantra",
+     .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 
 const dk_module_def dk_module = {.init = init, .tick = tick};

@@ -30,7 +30,7 @@ pub use dkrt_abi::provider::shortcuts_wire::{Q_CAPTURE, Q_REVISION};
 impl<C: CoreApi, R: KeyRoutine> Query<C> for Shortcuts<R> {
     fn query(&self, core: &C, op: u32, req: &[u8], reply: &mut [u8]) -> Result<usize, Status> {
         match op {
-            Q_LIST => list::list(self, req, reply),
+            Q_LIST => list::list(core, self, req, reply),
             Q_REVISION => {
                 let out = reply.get_mut(..REVISION_REPLY_BYTES).ok_or(E_TOO_BIG)?;
                 out.copy_from_slice(&self.revision().to_be_bytes());

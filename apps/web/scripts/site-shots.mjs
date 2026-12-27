@@ -1,5 +1,5 @@
 // Captures the device screens used by the site and the README: boots DT2 in the coupled emulator (`dk:dev`) with the shipped
-// modules on the card, and copies four images into public/images: the DIGIKIT menu, ABOUT, MEMORY and the MODULES view. In the store every third module in name order, starting
+// modules on the card, and copies four images into public/images: the DIGIKIT menu, ABOUT, MEMORY and the MODULES view. In the store every third module in id order, starting
 // with the first, is selected (`*`), so the MODULES view opens on a loaded module.
 // --list prints the module list and does not start the emulator.
 import { SITE_DEVICES } from '../src/data/site-devices.mjs';
@@ -27,8 +27,7 @@ for (const kind of SHIPPED_KINDS) {
     }
   }
 }
-const leaf = (id) => id.split('/').pop().toLowerCase();
-ids.sort((a, b) => (leaf(a) < leaf(b) ? -1 : leaf(a) > leaf(b) ? 1 : 0));
+ids.sort(); // the MODULES list sorts by AUTHOR-NAME, so the first id is the row under the cursor
 const store = ids.map((id, i) => (i % 3 === 0 ? `${id}*` : id)).join(',');
 
 if (process.argv.includes('--list')) {
@@ -52,7 +51,8 @@ const run = (args) =>
   });
 
 try {
-  run(['--keys', keys]);
+  // the runtime logs a view that opens or closes at the error level
+  run(['--keys', keys, '--expect-log', 'VIEW_OPENED,VIEW_CLOSED']);
 } finally {
   run(['--stop']);
 }

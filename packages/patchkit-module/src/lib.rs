@@ -17,6 +17,7 @@ pub mod key_binding_stock;
 pub mod major3;
 pub mod module;
 pub mod module_identity;
+pub mod module_menu_row;
 pub mod module_shortcuts;
 pub mod module_summary;
 pub mod pack;
@@ -24,8 +25,8 @@ pub mod peer_voice;
 pub mod platform_needs;
 pub mod prim;
 pub mod register;
-mod sample_client;
 pub mod relocator;
+mod sample_client;
 pub mod service_takes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod services;

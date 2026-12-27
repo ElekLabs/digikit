@@ -8,8 +8,8 @@
 //! address: the short-word pc for a text symbol, the byte address for a data symbol or an extern value.
 
 pub use dksharc::dko::{
-    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Names, Origin, Provenance,
-    names_path, origin_path, provenance_path,
+    Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, GENERATION, ISA_CHECK_KEY, Names, Origin,
+    Provenance, names_path, origin_path, provenance_path,
 };
 
 use crate::error::*;

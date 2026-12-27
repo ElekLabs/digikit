@@ -1103,6 +1103,7 @@ mod tests {
             section: section.map(String::from),
             value,
             global,
+            size: 0,
         }
     }
     fn rel(offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {

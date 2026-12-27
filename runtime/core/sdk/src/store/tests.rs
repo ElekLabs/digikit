@@ -2722,3 +2722,85 @@ fn commit_at_a_hint_writes_the_table_where_the_search_would() {
     .h;
     assert_ne!(h.table_first, 3999);
 }
+
+/// The header sectors that cannot be read: bit 0 is A, bit 1 is B.
+static BAD_HEADERS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+unsafe extern "C" fn rd_bad_headers(sector: u32, bytes: u32, buf: *mut u8) -> i32 {
+    let bad = BAD_HEADERS.load(core::sync::atomic::Ordering::Relaxed);
+    if (bad & 1 != 0 && sector == FIRST) || (bad & 2 != 0 && sector == FIRST + LAY.header_b()) {
+        return -1;
+    }
+    rd(sector, bytes, buf)
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Sector {
+    Blank,
+    Foreign,
+    Torn,
+    Good,
+}
+
+/// What `open_headers` says (which copies are usable) over header sectors `a` and `b`, with the sectors of `bad` unreadable.
+fn headers_of(a: Sector, b: Sector, bad: u32) -> Result<(bool, bool), i32> {
+    fresh();
+    for (at, kind) in [(0, a), (LAY.header_b() as usize * 512, b)] {
+        let mut card = CARD.lock().unwrap();
+        let p = unsafe { card.as_mut_ptr().add(at) };
+        match kind {
+            Sector::Blank => {}
+            Sector::Foreign => unsafe { p.write_bytes(0x55, 512) },
+            Sector::Torn | Sector::Good => {
+                unsafe { encode_header(&Hdr::empty(&LAY), p) };
+                if matches!(kind, Sector::Torn) {
+                    card[at + 100] ^= 1;
+                }
+            }
+        }
+    }
+    let mut w = work();
+    BAD_HEADERS.store(bad, core::sync::atomic::Ordering::Relaxed);
+    let io = Io {
+        rd: rd_bad_headers,
+        wr,
+    };
+    let r = unsafe { open_headers(&io, &LAY, w.s.0.as_mut_ptr()) };
+    BAD_HEADERS.store(0, core::sync::atomic::Ordering::Relaxed);
+    r.map(|(a, b)| (a.is_some(), b.is_some()))
+}
+
+#[test]
+fn an_unreadable_b_is_a_read_error_when_a_is_not_usable() {
+    let _g = lock();
+    for a in [Sector::Blank, Sector::Foreign, Sector::Torn] {
+        assert_eq!(headers_of(a, Sector::Good, 2), Err(E_READ), "A {a:?}");
+    }
+}
+
+#[test]
+fn a_usable_a_opens_with_an_unreadable_b() {
+    let _g = lock();
+    assert_eq!(headers_of(Sector::Good, Sector::Good, 2), Ok((true, false)));
+}
+
+#[test]
+fn an_unreadable_a_is_a_read_error() {
+    let _g = lock();
+    assert_eq!(headers_of(Sector::Good, Sector::Good, 1), Err(E_READ));
+    assert_eq!(headers_of(Sector::Blank, Sector::Blank, 3), Err(E_READ));
+}
+
+#[test]
+fn headers_that_both_read_say_no_store_or_a_bad_store() {
+    let _g = lock();
+    assert_eq!(
+        headers_of(Sector::Blank, Sector::Blank, 0),
+        Err(E_NOT_FOUND)
+    );
+    assert_eq!(headers_of(Sector::Torn, Sector::Blank, 0), Err(E_BAD_STORE));
+    assert_eq!(
+        headers_of(Sector::Blank, Sector::Good, 0),
+        Ok((false, true))
+    );
+}

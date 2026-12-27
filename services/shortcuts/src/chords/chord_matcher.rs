@@ -8,7 +8,7 @@ use super::{Capture, CapturePhase, CaptureTarget, ChordScope, KeyState, Preceden
 use crate::bindings::{Binding, KeyBindings};
 use crate::key_range::KeyRange;
 use crate::page::TopPage;
-use dkrt_abi::module_callback::ModuleCallback;
+use dkrt_abi::binding::TargetId;
 
 /// What the key-dispatch hook does with the event.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,11 +19,26 @@ pub enum Verdict {
     Swallow,
 }
 
-/// One call a key event decided on: a module's callback and the index of the press key in the binding's range.
+/// One call a key event decided on: the action to fire, the load of its module the binding was made for, the index of the press key in the binding's range and the edge.
 #[derive(Clone, Copy)]
 pub struct Fire {
-    pub call: Option<ModuleCallback>,
+    pub owner: u8,
+    pub generation: u16,
+    pub target: TargetId,
     pub index: u32,
+    pub down: bool,
+}
+
+impl Fire {
+    fn of(b: &Binding, index: u32, down: bool) -> Fire {
+        Fire {
+            owner: b.owner,
+            generation: b.generation,
+            target: b.target,
+            index,
+            down,
+        }
+    }
 }
 
 /// The calls one event decided on, in order (the `off` of an earlier press of the group, then the `on`).
@@ -109,13 +124,10 @@ impl ChordMatcher {
                     if self.active != NONE {
                         // the earlier press of the group is over: its `off` first, so every `on` has its `off`
                         let earlier = b.keys.press().contains(u32::from(self.active_key));
-                        fires.calls[0] = Some(Fire {
-                            call: b.off,
-                            index: earlier.unwrap_or(0),
-                        });
-                        fires.calls[1] = Some(Fire { call: b.on, index });
+                        fires.calls[0] = Some(Fire::of(&b, earlier.unwrap_or(0), false));
+                        fires.calls[1] = Some(Fire::of(&b, index, true));
                     } else {
-                        fires = Fires::one(Fire { call: b.on, index });
+                        fires = Fires::one(Fire::of(&b, index, true));
                     }
                     self.active = i + 1;
                     self.active_key = key as u8;
@@ -168,11 +180,6 @@ impl ChordMatcher {
         self.capture.cancel();
     }
 
-    /// The module `owner` unloads: a capture for one of its actions ends.
-    pub fn end_capture_of(&mut self, owner: u8) {
-        self.capture.forget_owner(owner);
-    }
-
     /// The logical key `key` went up: the `off` of the active binding when this key or its hold key ended it.
     pub fn release(&mut self, key: u32, table: &KeyBindings) -> Option<Fire> {
         self.held.release(key);
@@ -185,19 +192,15 @@ impl ChordMatcher {
         if u32::from(b.keys.hold()) == key || key == u32::from(self.active_key) {
             let index = b.keys.press().contains(u32::from(self.active_key));
             self.active = NONE;
-            return Some(Fire {
-                call: b.off,
-                index: index.unwrap_or(0),
-            });
+            return Some(Fire::of(&b, index.unwrap_or(0), false));
         }
         None
     }
 
-    /// The active binding ends without its `off`, when it belongs to `owner` (its code is going away). The held keys stay as they are, because the keys are still physically down.
-    pub fn end_owner(&mut self, owner: u8, table: &KeyBindings) {
-        if self.active(table).is_some_and(|b| b.owner == owner) {
-            self.active = NONE;
-        }
+    /// The table was read again: the binding that was active (`was`) is followed to its place in `table`. One that is gone, or whose module was loaded anew, ends without its `off` (its
+    /// code went away). The held keys stay as they are, because the keys are still physically down.
+    pub fn follow(&mut self, was: Option<Binding>, table: &KeyBindings) {
+        self.active = was.and_then(|b| table.position(&b)).map_or(NONE, |i| i + 1);
     }
 
     /// The binding that is active now (for a hint or a test).

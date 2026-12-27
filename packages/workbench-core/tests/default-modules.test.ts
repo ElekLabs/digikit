@@ -12,7 +12,23 @@ import {
   withTick,
   type DefaultOps,
 } from '../src/firmware/default-modules-core.ts';
-import { waitForRuntime } from '../src/firmware/default-modules-session.ts';
+import { buildLibrary, waitForRuntime } from '../src/firmware/default-modules-session.ts';
+
+test('the build line counts the compiles that ended and names the oldest open one', async () => {
+  const lines: string[] = [];
+  await buildLibrary(
+    async (_ids, emit) => {
+      emit({ event: 'build', id: 'em/a' });
+      emit({ event: 'build', id: 'em/b' });
+      emit({ event: 'built', id: 'em/a', done: 1, total: 2 });
+      emit({ event: 'built', id: 'em/b', done: 2, total: 2 });
+      return { library: [], failed: [] };
+    },
+    ['em/a', 'em/b'],
+    (text) => lines.push(text),
+  );
+  assert.deepEqual(lines, ['Compiling a', 'Compiling 1 of 2: a', 'Compiling 2 of 2: b']);
+});
 
 const entries = [
   { id: 'digikit/remote', summary: 'Remote control over USB' },
@@ -38,7 +54,7 @@ class Fake implements DefaultOps {
   paths = new Map([
     ['digikit/remote', 'modules/remote.dkm'],
     ['digikit/debug', 'modules/debug.dkm'],
-    ['fx/other', 'modules/other.dkm'],
+    ['em/other', 'modules/other.dkm'],
   ]);
   card = new Set<string>();
   /** Modules whose file on the card differs from the fresh build: `upload` replaces it. */
@@ -91,7 +107,7 @@ class Fake implements DefaultOps {
 
 test('uploads each module, selects the ones not loaded (the loaded stay), restarts once', async () => {
   const d = new Fake();
-  d.now = ['fx/other'];
+  d.now = ['em/other'];
   const seen: string[] = [];
   const lines = await installDefaults(d, ['digikit/remote', 'digikit/debug'], (p) =>
     seen.push(`${p.done}/${p.total} ${p.text}`),

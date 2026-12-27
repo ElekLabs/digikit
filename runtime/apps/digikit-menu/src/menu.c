@@ -1,6 +1,6 @@
 /* core/digikit-menu: SETTINGS > DIGIKIT, written in C on <dk/platform/ui.h> (core/ui draws it with the firmware's own views).
  *
- * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h), in safe mode with the reason above them. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
+ * DIGIKIT is a view (pages_view.h): the logo and the rows ABOUT, HEALTH, MEMORY, MODULES and SHORTCUTS (a page over the shortcuts service, shortcuts_view.h), in safe mode with the reason above them, and under a dotted line one row for each loaded module that has a page. ABOUT, HEALTH and MEMORY are views of their own; MODULES is the browser view (browser_view.h): one row per .dkm file of the store. The check mark of a row means "loaded"; it
  * starts from the saved selection. RIGHT opens the side panel (LOAD or UNLOAD, SETTINGS... for a loaded module that has a menu function, INFO). The check mark is the only on/off of a module.
  * Nothing is saved until NO leaves the list with changes pending and APPLY n CHANGES? is answered with YES. The change then runs live: the selection is saved, the unloads are queued and then the
  * loads (dkrt_live, one job at a time; the module of the running job reads LOADING or UNLOADING), and the store is scanned again after each job. A job the runtime refuses or that fails ends the
@@ -45,24 +45,23 @@ static uint32_t browser_count(void *ctx)
     return STORE == 1 ? NENT : 0; /* a store error is all the list says, as an empty text */
 }
 
-/* Row i of the browser view: the module's identity (its store path), its label (the file name without the folder and the .dkm), and what the menu knows of it. The texts point into g_ent, which a
+/* Row i of the browser view: the module's identity (its store path), its label (store_name), and what the menu knows of it. The texts point into g_ent, which a
    scan changes; the view reads the rows again after each. */
 static void browser_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
 {
     (void)ctx;
     const uint8_t *path = store_row(i)->path;
-    int len = stem_len(path), start = 0;
-    for (int k = 0; k < len; k++)
-        if (path[k] == '/')
-            start = k + 1;
+    int name_len;
+    const uint8_t *name = store_name((int)i, &name_len);
     out->id = (const char *)path;
     out->id_len = (uint32_t)path_len(path, 63);
-    out->name = (const char *)path + start;
-    out->name_len = (uint32_t)(len - start);
+    out->name = (const char *)name;
+    out->name_len = (uint32_t)name_len;
     out->category = store_row(i)->category;
     out->unmet =
         (store_row(i)->flags & DKRT_SCAN_NEEDS) && (store_row(i)->flags & DKRT_SCAN_NEED_UNMET);
-    out->too_big = NOK[i] || wont((int)i);
+    out->incompatible = NOK[i];
+    out->too_big = wont((int)i);
     DkrtModule mod;
     out->settings = settings_module((int)i, &mod) >= 0;
     *checked = (uint8_t)entry_state((int)i, out);

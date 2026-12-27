@@ -9,6 +9,8 @@ use dkrt_abi::module::Module;
 pub(crate) unsafe fn reset() {
     reset_providers();
     index().reset();
+    crate::package::bindings::reset();
+    crate::package::menu_rows::reset();
 }
 
 /// A block for module `rec` of `image` bytes of image and bss, with a settings part when `ui` gives its (size, alignment), its record enrolled. The memory is leaked: a stale

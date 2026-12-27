@@ -1,7 +1,7 @@
 # shortcuts service
 
 A service of the digikit runtime that owns the key bindings of modules' actions. A module declares what it offers in two const tables, `dk_module_actions` (an action: id, label, kind,
-callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_key_bindings` (the default keys of an action; `sdk/include/dk/platform/key_bindings.h`), and calls nothing:
+callbacks; `sdk/include/dk/platform/actions.h`) and `dk_module_bindings` (what controls an action by default, such as a key chord; `sdk/include/dk/platform/bindings.h`), and calls nothing:
 
 ```c
 static void open_page(void *arg, uint32_t index);
@@ -11,44 +11,41 @@ const dk_action_def dk_module_actions[] = {
 };
 const uint32_t dk_module_actions_count = 1;
 
-const dk_key_binding_def dk_module_key_bindings[] = {
-    {.size = sizeof(dk_key_binding_def), .action = "mantra", .hold = DK_KEY_TRK, .press = DK_KEY_PAGE},
+const dk_binding_def dk_module_bindings[] = {
+    {.size = sizeof(dk_binding_def), .target = "mantra", .source = DK_SOURCE_KEY,
+     .code.key = {.hold = DK_KEY_TRK, .press = DK_KEY_PAGE}},
 };
-const uint32_t dk_module_key_bindings_count = 1;
+const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
 ```
 
 `patchkit pack` reads both tables from the built module and lists their symbols and counts as exports in the file's header table (`dk_module_actions`, `dk_module_actions_count`,
-`dk_module_key_bindings`, `dk_module_key_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this
-service. The core knows nothing of them: when the module attaches, the service finds the tables through the module's `EXPORTS` items (`CoreApi::header_items`: the core copies bytes and parses
-nothing; the format is `packages/dkheader`) and reads the entries, their strings and the callbacks from the module's loaded image. A damaged table (a null or unended string, an entry under the version 1 size) refuses the module. The service decides which keys trigger an action. A binding is a hold key and a press range: one logical key or a
-group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not panel codes; a key group is resolved by
-the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
+`dk_module_bindings`, `dk_module_bindings_count`; a table without entries has none); a non-empty key binding table gives the module a hard need on this service. The runtime core reads and
+checks the tables (the one reader, `runtime/core/src/rs/src/package/bindings/`; a damaged table refuses the module); the service reads none of them. It asks the core (`CoreApi::bindings_revision`,
+`bindings`, `actions`, `action`, `fire`), keeps one table of key bindings derived from those reads, and rebuilds it when the revision has moved, at its tick or at the next key. A binding is a hold key
+and a press range: one logical key or a group of consecutive keys (the 16 track keys), and the callbacks get the index of the pressed key. Key names are the SDK's (`DK_KEY_*`, `DK_KEY_TRIG(n)`), not
+panel codes; a key group is resolved by the device profile (`DeviceProfile::key_group`, from `devices/*-keys.toml`). The plan is [shortcuts](../../docs/plans/shortcuts.md).
 
 This crate is the template for the other services: one owner object, its parts beside it, no statics. A new service copies the layout and replaces the concept files.
 
 ```text
-src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in, attach, detach), `Ticker` and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, `Q_REVISION` the revision of that list, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`); `attach` registers
-                  a module's actions and binds its default keys, `detach` drops both; `subscription.rs` takes the service's row of the shared table `key_subscribers`
-src/tables/       `ModuleTables`: a view over the tables of the module that attaches (found through `ModuleExports`, the exports of its header table; entries, strings and callbacks read from
-                  the loaded image with the SDK's layout); `ModuleKeyBinding`; no state
-src/actions/      `Action` (an action of a loaded module) and `ActionRegistry` (`register`, `remove`, `find`)
-src/bindings/     `KeyBindings` (the key pairs of the modules' bindings: `bind`, `unbind`, `resolve`; the first owner of clashing keys keeps the binding; a binding's `on` and `off` are
-                  `ModuleCallback`s (svc-rt), fired by the UI pass through `CoreApi::call_module`, so they run as their module) and `BindingLayers` (which keys an action has, resolved through an
-                  ordered list of layers: today the module default alone)
-src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `end_owner`), `Capture` (the next chord, taken instead of fired while it waits: `start`, `cancel`; one chord or `NO` ends it; the matcher owns it), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
+src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in; no attach or detach), `refresh`, `Ticker`, and (`query.rs`) `Query` and (`command.rs`) `Command` (`query.rs`: `Q_LIST` every action with its keys, scope, clash and module, `Q_REVISION` the revision of the table, and `Q_CAPTURE`; `command.rs`: `C_CAPTURE_NEXT` and `C_CANCEL_CAPTURE`);
+                  `subscription.rs` takes the service's row of the shared table `key_subscribers`
+src/bindings/     `KeyBindings` (the derived table: `refresh` reads it again from the core, `bind`; the first owner of clashing keys keeps the binding; the UI pass fires a binding's action with `CoreApi::fire`)
+src/core_lists.rs, src/paged.rs  the core's lists of actions and key bindings, a few rows at a time
+src/chords/       `ChordMatcher` (the held keys and the active binding: `press`, `release`, `follow`), `Capture` (the next chord, taken instead of fired while it waits: `start`, `cancel`; one chord or `NO` ends it; the matcher owns it), `KeyState` (which keys are held), `KeyFlags` (the flags of a firmware key event, `classify`), `Precedence` (what may fire at a press: a modal page, the focused control's chords, the page's bindings, then the global ones; docs/plans/shortcuts.md 8.8c)
 src/page/         `TopPage`: the module page on top, as core/ui answers it (`ui_scope_info`); the file's `KeyRoutine::top_page` asks for it, once per press that could complete a binding
 (dkrt-sdk) key_range.rs  `KeyRange`: the press keys of a binding (first key and count); the one range rule (`contains`, `overlaps`, `is_valid`)
 (dkrt-sdk) key_pair.rs   `KeyPair`: the hold key with its press range; the one clash rule (same hold key, shared press key)
 src/lib.rs        docs, `mod` and `pub use` only
 dks/              the service file: `lib.rs` (the `service!` call: parts `Tick`, `Query` and `Command`, no record kind, no export but the resident query), `key_routine.rs` (the key routine's address)
-tests/            host tests over `FakeCore`: `state.rs` (owner logic), `module_tables.rs`, `action_registry.rs`, `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope), `attach.rs` (attach, detach, reload, clash and
-                  fire over the tables of a module), `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `stubs/` (the `dkc_*` imports as host functions); device test in `tests/device`.
+tests/            host tests over `FakeCore`, which lists the modules of `tests/support`: `state.rs` (key presses and what is fired), `derived_table.rs` (rebuilds, clashes, reload), `key_bindings.rs`, `chord_matcher.rs`, `page_scopes.rs` (page-scoped shortcuts: on top, covered, modal, the focused control's chords, clashes per scope),
+                  `query.rs`, `capture.rs`, `contract.rs` (the shared suite on every profile), `file.rs` (the file's key hook over the owner cell: swallow, UI task, refused inside a call, no owner), `subscription.rs`; device test in `tests/device`.
                   `contract.rs` and `file.rs` compile `dks/src/lib.rs` into the test by path (the file has its own cargo workspace, so it cannot be a dependency)
 ```
 
-Calling the module: the key hook only queues (`defer`), the UI pass (`Ticker::tick`, early phase) fires each queued call with `ModuleCallback::call`, in task context. The core enters the
-module (`current_source()` is the binding's module inside the callback, so a callback may use builder calls such as the sequencer's), and refuses an owner that is not loaded.
-`detach` drops the module's bindings and queued calls first. The service never calls a function pointer of a module.
+Calling the module: the key hook only queues (`defer`), the UI pass (`Ticker::tick`, early phase) fires each queued call with `CoreApi::fire`, in task context. The core enters the
+module (`current_source()` is the binding's module inside the callback, so a callback may use builder calls such as the sequencer's) and runs nothing for a target that is gone; the service drops a call
+made for an earlier load of the module's file (`CoreApi::load_generation`). The service holds no function pointer of a module.
 
 What goes where (copy this split):
 
@@ -59,7 +56,7 @@ What goes where (copy this split):
   `stop` gets `None` and answers as "no service" (the hook passes the key, the builder call returns `E_CONTEXT`).
 - `service!(Owner, "shortcuts", &[], parts = [Tick, Query, Command], ...)` lists the parts the owner adopts, in one place: the contract recipe reads them from the row
   (`file::dk_svc_row()`), it does not list them again. `Provider` is always there. A part is a trait the owner
-  implements (`Records`, `Ticker`); here `attach` reads the module's tables and `detach` undoes it.
+  implements (`Records`, `Ticker`); here `attach` and `detach` keep what a module gives a service (this one keeps none).
 - `Provider::can_stop(&self, core)` names no consumer: a service refuses a take-down for every module or for none (no shipped service refused per owner before the provider contract).
 - No device facts in the crate: the key codes and flag bits come from the device profile (`DeviceProfile`) that `core.device_id()` names.
 - A builder call that is a thin wrapper over a free function is generated; one that must reach the owner is hand-written in `dks/src/builder.rs` and named with
@@ -72,7 +69,7 @@ What goes where (copy this split):
 - A provider with no record kinds has no `src/records.rs` and no `pub mod records`/`slots` (`patchkit-tools service-check` accepts it when the manifest gives it no kind and `service!` uses
   `parts = [...]`): its parts (`Dsp`, `Tick`, ...) sit beside the owner, and `service!` takes `&[]` for the kinds. A provider with kinds keeps `records.rs`, `pub mod records` and
   `&KINDS_<NAME>`. A provider with no `provided` imports leaves out `exports`: `service!(Owner, "name", &[], parts = [...], hooks = [...], fills = [...])`.
-- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; the loader's walk (attach, detach, reload) in `attach.rs` over one owner per test and a `FakeCore` with the module's exports and image bytes; the shared
+- Tests: logic in `state.rs` over `Shortcuts::new()` or `Provider::start_in`; what comes and goes in `derived_table.rs` over one owner per test and a `FakeCore`; the shared
   suite in `contract.rs` through `provider_contract` (its fixture functions reach the started owner with `dkrt_test_support::subject`).
 
 - A failed start leaves nothing to drop: write the state fully before returning `Ok`, or return `Err` without partial state (the cell stays empty and `stop` never runs on it).
@@ -118,8 +115,8 @@ Steps for a new service:
 
 1. The owner file `src/<name>.rs`: private state, `Provider` (`start_in`, `detach`) and the other parts in one `impl` block each.
 2. The parts the owner adopts (`Records`, `Ticker`, ...), listed once in the `service!` call.
-3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --problems`. A service that reads tables a module declares
-   (as this one does) needs none: it reads them in `Provider::attach` through `CoreApi::header_items`.
+3. `src/records.rs` (and `src/rule.rs`) when the service owns record kinds: begin, commit, check, apply, and the free `validate` for `patchkit-tools records --problems`. A service that needs what modules declare in tables
+   (as this one does) needs none: the core reads the tables and the service asks it (`CoreApi::actions`, `bindings`).
 4. `src/builder.rs` when modules call a builder function that must reach the owner: `wrapper = "builder"` in `sdk/decl` and a hand-written export in `dks/src/builder.rs`.
 5. The service file in `dks/`: `service!`, hooks and exports reach the owner through `DK_SVC_OWNER.with(...)`; answer "no service" on `None`.
 6. The contract test through `provider_contract`, with fixture functions reaching the owner via `dkrt_test_support::subject`; state and attach tests beside it.
@@ -127,17 +124,17 @@ Steps for a new service:
 
 How it works:
 
-- A module that attaches has its actions registered (`ActionRegistry`) and each default key binding bound (`KeyBindings`) from its tables. A value action (`DK_ACTION_VALUE`) is registered and has no
-  key binding yet. The first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log (`SHORTCUT_CLASH`) and its binding is
-  not active. A binding counts toward the table's size (`[limits.max] shortcut_bindings`), a group included; a table that is full refuses the module (`E_TABLE_FULL`). A binding that names an
-  action the module does not declare, or an action that fires nothing, is no binding.
+- The core lists the bindings in module load order, so the first owner of keys that clash (the same hold key, a shared press key) wins: a second module that asks for them gets a clash log
+  (`SHORTCUT_CLASH`, when the clash appears or its keeper changes) and its binding is not active. Bindings of other sources (CC, NRPN, note) are not asked for. All modules together declare at most `[limits.max] shortcut_bindings` default
+  key bindings (a group counts as one, a clashed or inactive one too) and `shortcut_actions` actions: the core refuses a module past either at its load (`BINDINGS_REFUSED`, `E_TABLE_FULL`), so the
+  table and `Q_LIST` hold everything.
 - A binding whose key the device has no panel code for, or a key group the device lacks, is kept but inactive (`SHORTCUT_INACTIVE` is logged); it works on a device that has the key.
 - The hook sees every key event before the stock firmware. The hold key is never swallowed (the firmware needs it). When a press key completes a binding, that press,
   its repeats and its release are swallowed, so the stock screen never sees them; every other event passes, so [TRK]+[TRIG] still selects a track. While the hold key stays down, each further
   press of a key in the range fires `on` again with its index, after the `off` of the earlier press.
 - The hook does not call modules. It queues `on(arg, index)` (when the binding completes) and `off(arg, index)` (when the pressed key or the hold key is released); the service's tick runs the queue in the UI task,
   in the early phase only.
-- When a module unloads (`detach`), its actions, its bindings and its queued calls are removed; an active binding of it ends without `off` (its code is going away). A reload is a detach and an attach: nothing
-  of the old file stays.
+- When a module unloads or is loaded anew the revision moves. The rebuild leaves nothing of the old file: an active binding of it ends without `off` (its code is gone), a capture for it ends, and
+  its queued calls are not fired.
 
 The neutral crate exports only `dk_module` and names no firmware; the hook and the site come from `ports/fw/input.toml` and the port files.

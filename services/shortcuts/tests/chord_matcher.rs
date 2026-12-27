@@ -72,19 +72,23 @@ fn the_release_of_the_press_key_or_the_hold_key_ends_the_binding_once() {
 }
 
 #[test]
-fn an_active_binding_of_a_module_that_goes_ends_without_a_call() {
+fn an_active_binding_is_followed_to_its_new_place_and_ends_without_a_call_when_it_is_gone() {
     let mut t = KeyBindings::new();
     t.bind(group(4));
     let mut m = ChordMatcher::new();
     m.press(TRK, &t, || None, |_| Precedence::global_only());
     m.press(TRIG1, &t, || None, |_| Precedence::global_only());
-    m.end_owner(5, &t);
-    assert!(
-        m.active(&t).is_some(),
-        "another module's binding is not ended"
-    );
-    m.end_owner(4, &t);
-    assert!(m.active(&t).is_none());
+    let was = m.active(&t).copied();
+    // the table is built again with another module's binding before it
+    let mut moved = KeyBindings::new();
+    let mut other = group(1);
+    other.keys = KeyPair::new(2, KeyRange::single(TRIG1 as u8));
+    moved.bind(other);
+    moved.bind(group(4));
+    m.follow(was, &moved);
+    assert_eq!(m.active(&moved).map(|b| b.owner), Some(4));
+    m.follow(was, &KeyBindings::new());
+    assert!(m.active(&moved).is_none());
 }
 
 #[test]

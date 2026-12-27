@@ -122,13 +122,14 @@
     "services": {
       "globs": [
         "runtime/core/src/rs/src/package/{handlers,provider_rows,fixture_provider,core_api,entry,commands,live_cmds,module_cmds,module_scope,modules_request,hooks,svc_imports,gen_services,settings_overlay,settings_reload,host_dir}.rs",
-        "runtime/core/src/rs/src/package/{handlers,provider_rows,host_dir,module_scope}/**",
+        "runtime/core/src/rs/src/package/{handlers,provider_rows,core_api,host_dir,module_scope}/**",
+        "runtime/core/src/rs/src/package/bindings/**",
         "runtime/core/src/rs/src/{hooks,host_dir}.rs",
         "runtime/core/src/rs/src/{hooks,host_dir}/**",
         "runtime/core/svc-rt/**",
         "runtime/core/abi/src/provider.rs",
         "runtime/core/abi/src/provider/**",
-        "runtime/core/abi/src/{service,service_table,record_mask,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task}.rs",
+        "runtime/core/abi/src/{service,service_table,record_mask,binding,core_api,module_callback,core_imports,gen_core_tables,table_info,table_place,command,gen_svc_abi,shared,site_frame,host_dir,ui_task}.rs",
         "runtime/core/abi/src/site_frame/**",
         "runtime/core/abi/src/host_dir/**",
         "runtime/core/abi/src/service_table/**",
@@ -163,6 +164,8 @@
       "globs": [
         "runtime/core/src/rs/src/package/{menu,menu_link,module_ui,shortcuts_link}.rs",
         "runtime/core/src/rs/src/package/module_ui/**",
+        "runtime/core/src/rs/src/package/menu_rows/**",
+        "runtime/core/sdk/src/menu_row.rs",
         "runtime/core/src/rs/src/menu_exports.rs",
         "runtime/core/build/package.dko.json"
       ],
@@ -238,8 +241,8 @@
         "runtime/core/src/rs/src/package/resident/{card,store,store_writer,sdk_files}.rs",
         "runtime/core/src/rs/src/package/settings.rs",
         "runtime/core/src/rs/src/package/settings/**",
-        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}.rs",
-        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_scope}/**",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_reply,settings_scope}.rs",
+        "runtime/core/abi/src/{settings_owner,settings_refusal,settings_reply,settings_scope}/**",
         "runtime/core/src/cf/*/storage.s",
         "runtime/core/abi/src/{storage,store_path}.rs",
         "runtime/core/abi/src/store_path/**",
@@ -278,8 +281,7 @@
         "runtime/core/src/rs/src/watch/{watcher,blame,diag_link,hang_recorder,health_snapshot,reply_log}.rs"
       ],
       "tests": [
-        "core/runtime-diag-tests:fault-trace.device.test.ts",
-        "digikit/debug:tests/debug-periodic.device.test.ts"
+        "core/runtime-diag-tests:fault-trace.device.test.ts"
       ]
     },
     "platform-seam": {

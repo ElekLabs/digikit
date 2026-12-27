@@ -312,7 +312,7 @@ for a machine, `[[fx]]` entries for an effect, and neither for a tool.
 | tool | ColdFire code. It adds commands, reads the store or reacts to the UI loop. | C | `dk_module` with `init`, `fini`, `tick`, `menu` | `sdk/templates/tool` |
 
 The `core/*` modules are patched into the firmware. They are not content modules. They are described in [modules/README.md](../modules/README.md).
-The author `core` is reserved for them. The author `test` is reserved for fixtures. Use your own author, or `digikit` for the project's modules.
+The author `core` is reserved for them. The author `test` is reserved for fixtures. The author `fx` and the module names `dk` and `fx` are refused, because the device keeps its own settings under `fx/` and `dk/`. Use your own author, or `digikit` for the project's modules.
 
 ## 2. Set up
 
@@ -343,10 +343,10 @@ mise run module:new -- KIND AUTHOR/NAME [--dir DIR] [--title T] [--short S] [--n
 
 | Part | Meaning |
 | --- | --- |
-| `KIND` | `machine`, `fx`, `tool` or `lfo-shape` (an LFO shape module; it goes to `modules/lfo-shape/AUTHOR/NAME`). |
+| `KIND` | `machine`, `fx`, `tool` or `lfo-shape`. `lfo-shape` is the template of an LFO shape pack. The pack is a tool: it goes to `modules/tool/AUTHOR/NAME`. |
 | `AUTHOR/NAME` | The module id. The author has lowercase letters, digits and dashes. The name is lower snake case. `core` and `framework` are refused. |
 | `--dir DIR` | Write `DIR/NAME` instead of the repository folder. |
-| `--title T` | Display name, 1 to 23 characters. Default: the name in Title Case. |
+| `--title T` | Display name, 1 to 19 characters. Default: the name in Title Case. |
 | `--short S` | Short name, 3 to 6 characters of A-Z and 0-9. Default: the first 4 letters of the name in upper case. |
 | `--no-build` | Write the files, but do not compile. |
 
@@ -422,11 +422,11 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | `AUTHOR/NAME`. |
+| `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
-| `name` | Display name. |
+| `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
-| `type` | `machine`, `fx`, `tool` or `lfo-shape` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). `module:check` uses it to choose the conformance suite. |
+| `type` | `machine`, `fx` or `tool` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). An LFO shape pack is a `tool`. The value `lfo-shape` is for old files only. `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
 | `status` | `experimental` or `stable`. |
 | `summary` | One sentence for players, 120 characters at most, ending with a full stop. |
@@ -623,7 +623,7 @@ With the module id, the effect `id` makes the effect ID of saved kits. Never ren
 | Call | Meaning |
 | --- | --- |
 | `dk_fx_add(ctx, index, name, short_name)` | Declares the effect. `index` is `DK_FX_ID_<ID>`. |
-| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in SETTINGS > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
+| `dk_fx_set_routes(fx, allowed, def)` | The routes the user may choose in DIGIKIT > FX ROUTING (`DK_ROUTE_MASTER`, `DK_ROUTE_SEND`, or-ed) and the route at the start. Without this call: master only. |
 | `dk_fx_set_mix(fx, def)` | The default of the framework's MIX knob, 0 to 127. Default: 127. |
 | `dk_fx_add_page(fx, name, short_name)` | The effect's page. `name` is the title, 1 to 23 characters (mixed case: "Freq Shifter"). `short_name` is the tab label, 1 to 3 characters. An effect with a page has its own page after CHO in FUNC + FX. A send route needs a page. |
 | `dk_fx_page_add_param(page, name, short_name, kind, min, max, def)` | A float parameter on the next knob of the page. |
@@ -695,6 +695,18 @@ Draw order, clipping and explicit opaque rectangles are the contract. Firmware c
 A tool has no `[[machine]]` or `[[fx]]`, no DSP and no declaration. It has `[module]`, `[targets]` and one `[[object]]` with `place =
 "cf.expansion"` and a C source. Its entry point is `dk_module` with `init`, `fini`, `tick` and `menu` (section 7.3). The template is
 `sdk/templates/tool`.
+
+A module with a page of its own declares one row of the DIGIKIT menu (`<dk/platform/menu_row.h>`):
+
+```c
+static void open_page(void *arg);
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def), .open = open_page};
+```
+
+The row is there while the module is loaded. Its text is the `[module] name`, and the menu lists the rows of the modules by name under its own rows. `open(arg)` runs in the UI
+task as the module; it usually opens a view (`dk_ui_view_open`). `patchkit pack` refuses a row with no `open`, a module row with a `text`, and a module with a row and no name. A
+service file is the one file that gives `text` (1 to 19 printable characters), as it has no name in its header. `dk_ui_settings_row` is replaced by this row.
 
 ### 5.7 Persistence and limits
 
@@ -852,6 +864,33 @@ writes `workbench/gen/<name>_pb.js`, `<name>_pb.d.ts` (protobuf-es; needs `node`
 (the C structs of the messages, so that a host test of the handlers can include it as the build does) and refuses a method that was removed or moved; `--check` exits 1 when one of these files is missing or stale. To retire a method, keep it in
 the `service` and answer it with an error.
 
+### 5.8b The module page
+
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open. Read with `useQuery` of `@digi/module-ui`:
+
+```tsx
+const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first
+```
+
+The call is made at once, then repeated while the page is open and the window is shown, one read at a time, and `tracks()` changes only when the answer does. Nothing in the module or
+its page says that something changed, so write no timer, no refresh button and no visibility listener.
+
+- A read must be safe to repeat and cheap: it changes nothing on the device. A method that writes declares `idempotency_level = IDEMPOTENT` (5.8a); after it, every read of the page is
+  asked again at once. Never put such a method in `useQuery`.
+- A reply with `loading` set (the device reads its card for it) is asked again soon until it is finished, and after that only every 5 seconds and when the window gets the focus.
+- When a signal or a prop the call reads changes, the value is forgotten and read again.
+- `useLive(read, ms)` asks at its own rate, for a value that moves while it is watched (a playhead).
+- `useQuery(read, { paused: () => editing() })` does not replace a value the user is editing; the new one comes when the edit ends.
+- A change of a setting is checked against the revision of the value the user saw: keep `read.revision` with the value you show and pass it, `settings.put(id, value, revision)`.
+  Without it the last answer received counts, which may be one the page never showed.
+- A long read of your own (many requests, such as a whole file) goes in `client.live.during(() => …)`: no repeated read is asked meanwhile, and long reads run one at a time.
+  The device may keep only one thing it loaded from its card.
+- `tracks.lost()` is true while the device does not answer (the value stays), `tracks.refresh()` asks at once.
+- Outside a component (a store class), use the same thing as `client.live.add(read, { value })`; stop what it returns when the page closes.
+
+The host stops the reads during an upload or a flash. The contract test `apps/desktop/ui/tests/modules/live-pages.test.ts` finds every page by its folder and runs it against its
+`workbench/preview.ts`: the page keeps asking, shows a changed answer of every read it asks again, and stops when closed. The generic settings form reads the same way.
+
 ### 5.9 Module files and `dk_intro_take`
 
 A module's own files live under `data/<module id>/` in the store, not next to the `.dkm`: the `modules/` list holds at most 32 entries. `dk_data_path` (`<dk/platform/data.h>`)
@@ -878,11 +917,11 @@ A module reads the digikit glyphs as data, and draws one with the canvas call `g
 ### 5.10 An LFO shape module
 
 ```sh
-mise run module:new -- lfo-shape alice/wobble     # modules/lfo-shape/alice/wobble
+mise run module:new -- lfo-shape alice/wobble     # modules/tool/alice/wobble
 mise run module:check -- alice/wobble
 ```
 
-A module of kind `lfo-shape` adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
+An LFO shape pack is a tool (`type = "tool"`, `category = "tools"`); `lfo-shape` is the name of its template only. It adds LFO waveforms to the WAVE parameter of the three LFOs of every track. It declares one `[[record]]` with `kind = "lfo_shape"` for each shape; `src/module.c` holds a table `SHAPES` (a 4-character name and 32 literal `int16` samples, Q15, one period) and a table `KEYS` (the `DK_KEY_<ID>` of each record, same order), and `init` adds one record per shape with `dk_record_add`. The README of the module lists each shape's name, its 3-character form and the formula of its samples.
 
 Limits:
 
@@ -1029,7 +1068,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float. An image without the effect pages (`core/dynfx` and the page hooks of the fx service) refuses a module with a page (`E_NO_REGISTRY`). The Digitone II image needs `core/dynfx` in its module list (it is in its `device` patch set).
 - Text is printable ASCII. Write titles in mixed case. The firmware font draws a capital Q like an O.
 - Routes: a send effect gets the sum of the tracks' send amounts as its input block. Its wet output times MIX is added to the FX return. The
-  user chooses the route in SETTINGS > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
+  user chooses the route in DIGIKIT > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty

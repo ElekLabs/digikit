@@ -95,8 +95,13 @@ fn the_fit_verdict_gives_the_reason_a_module_does_not_fit() {
         value(&page(&fx(), &f), "FITS").unwrap(),
         "NO: DSP 400K > 254K FREE"
     );
-    f.fit = Fit::NotCompatible;
+    f.fit = Fit::NotCompatible("");
     assert_eq!(value(&page(&fx(), &f), "FITS").unwrap(), "NOT COMPATIBLE");
+    f.fit = Fit::NotCompatible("BUILT FOR 0.19.0");
+    assert_eq!(
+        value(&page(&fx(), &f), "FITS").unwrap(),
+        "NO: BUILT FOR 0.19.0"
+    );
 }
 
 #[test]

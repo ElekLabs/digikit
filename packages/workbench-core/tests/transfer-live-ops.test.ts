@@ -61,6 +61,7 @@ import {
   applyEvent,
   eventText,
   installOutcome,
+  progressFraction,
   startProgress,
 } from '../src/transfer/transfer-core.ts';
 
@@ -443,6 +444,18 @@ test('a module that did not compile is told with its log, leaves the steps, and 
   expect(eventText({ event: 'build', id: 'em/a' })).toBe('Compiling em/a');
   expect(eventText(event)).toBe('em/bad did not compile and was not installed:\nx.c:1: error: bad');
   expect(applyEvent(start, event).modules.map((m) => m.id)).toEqual(['em/a']);
+  const one = applyEvent(startProgress(['em/a'], false), { event: 'build', id: 'em/a' });
+  expect(one.message).toBe('Compiling a');
+  let p = applyEvent(start, { event: 'build', id: 'em/a' });
+  p = applyEvent(p, { event: 'build', id: 'em/bad' });
+  expect(p.message).toBe('Compiling 1 of 2: a');
+  p = applyEvent(p, { ...event, done: 1, total: 2 });
+  expect(p.message).toBe('Compiling 2 of 2: a');
+  const before = progressFraction(p);
+  p = applyEvent(p, { event: 'built', id: 'em/a', done: 2, total: 2 });
+  expect(p.modules.map((m) => m.state)).toEqual(['built']);
+  expect(progressFraction(p)).toBeGreaterThan(before);
+  expect(applyEvent(p, { event: 'error', message: 'x' }).modules[0]?.state).toBe('failed');
   expect(installOutcome({ uploaded: [], onCard: [], refused: [], failed: ['em/bad'] }, 'done')).toEqual({
     nothing: ['em/bad'],
   });

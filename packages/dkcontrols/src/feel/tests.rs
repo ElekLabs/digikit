@@ -96,9 +96,9 @@ fn the_stepped_feel_is_class_d_in_plain_integers_on_every_device() {
 }
 
 #[test]
-fn the_old_feel_codes_are_the_stepped_feel() {
+fn the_feel_codes_of_runtime_0_20_3_are_refused() {
     for code in [0x100, 0x101, 0x102] {
-        assert_eq!(curve_of_feel(1, code), stepped(1), "code {code:#x}");
+        assert_eq!(curve_of_feel(1, code), None, "code {code:#x}");
     }
     assert_eq!(curve_of_feel(1, 0xff), None);
     assert_eq!(curve_of_feel(1, 0x104), None);

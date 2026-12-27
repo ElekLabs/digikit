@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::vec::Vec;
 
 // the seams between the real packed artifacts (`core/runtime:test-assembly`)
+mod arena_room;
 pub(crate) mod assembly_tests;
 mod boot_effects_assembly_tests;
 mod check;
@@ -34,9 +35,11 @@ mod port;
 mod provider_live;
 mod provider_reload;
 mod refusal_walk;
+mod reload_room;
 mod seam_tests;
 mod service_versions;
 mod settle;
+mod staging_size;
 mod state_reload_assembly_tests;
 mod unload;
 
@@ -171,6 +174,8 @@ struct FakeImages {
     allocs: u32,
     /// The n-th alloc (from 1) returns `None`.
     fail_alloc: Option<u32>,
+    /// Blocks come from the module arena (`RealImages`; the test holds a `TestArena` and ran `arena::init`), not from `live`.
+    arena: bool,
     init: Init,
     log: Vec<Ev>,
     /// The selection index that `BOOT_IDX` held at each `stage` (the index the services read to find the module that loads).
@@ -248,10 +253,20 @@ impl Images for FakeImages {
             None
         }
     }
+    unsafe fn alloc_tail(&mut self, n: u32) -> Option<Block> {
+        if self.arena {
+            RealImages.alloc_tail(n)
+        } else {
+            self.alloc(n)
+        }
+    }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         self.allocs += 1;
         if self.fail_alloc == Some(self.allocs) {
             return None;
+        }
+        if self.arena {
+            return RealImages.alloc(n);
         }
         let addr = FIRST_ADDR * self.allocs;
         let mut mem = vec![0u128; (n as usize + 15) / 16];
@@ -264,6 +279,9 @@ impl Images for FakeImages {
         })
     }
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
+        if self.arena {
+            return RealImages.free(addr);
+        }
         let addr = addr.get();
         let at = self
             .live
@@ -582,6 +600,7 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
         live: Vec::new(),
         allocs: 0,
         fail_alloc: None,
+        arena: false,
         init,
         log: Vec::new(),
         boot_at_stage: Vec::new(),

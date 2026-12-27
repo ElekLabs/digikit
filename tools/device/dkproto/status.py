@@ -45,13 +45,13 @@ STATUS: dict[int, tuple[str, str]] = {
     ),
     -90: ("E_MODULE_UI_METHOD", "the module has no query with this method number"),
     -91: ("E_MODULE_UI_TOO_BIG", "the query reply does not fit the reply budget"),
-    -96: (
-        "E_SET_NO_PROJECT",
-        "a project setting was written with no project to hold it; the value was not saved on the device either. DK_E_NO_EXECUTOR has the same number",
-    ),
     -97: (
         "E_SET_SCOPE",
         "the settings scope is not 1 (project) or 2 (device), or the owner has no such scope",
+    ),
+    -98: (
+        "E_SET_NO_PROJECT",
+        "a project setting was written with no project to hold it; the value was not saved on the device either",
     ),
 }
 
@@ -138,7 +138,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -47: ("E_CARD_RO", "the card's store area is not ours and not blank"),
     -48: (
         "E_CONTRACT",
-        "an argument is wrong, or the module needs another runtime version than this one",
+        "an argument is wrong, or the module is for a different runtime version: update the module, or pack it again",
     ),
     -49: ("E_TABLE", "the runtime's tables failed their check"),
     -73: (
@@ -209,6 +209,6 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -96: (
         "E_NO_EXECUTOR",
-        "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker). DK_E_SET_NO_PROJECT has the same number",
+        "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
     ),
 }

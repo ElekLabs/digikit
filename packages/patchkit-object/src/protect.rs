@@ -472,6 +472,7 @@ mod tests {
             section: None,
             value,
             global: true,
+            size: 0,
         });
         o.relocs.push(DkoReloc {
             section: ".text".into(),

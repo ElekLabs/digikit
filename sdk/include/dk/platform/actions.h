@@ -11,9 +11,12 @@
  *       { .size = sizeof(dk_action_def), .id = "mantra", .label = "Mantra page",
  *         .kind = DK_ACTION_TRIGGER, .on = open_page },
  *   };
- *   const uint32_t dk_module_actions_count = 1;
+ *   const uint32_t dk_module_actions_count = sizeof dk_module_actions / sizeof dk_module_actions[0];
  *
- * The keys of an action are in <dk/platform/key_bindings.h>. A module with actions but no key bindings needs no other module.
+ * Write the count with `sizeof`, as shown. The module packer refuses a count that does not agree with the table.
+ *
+ * The keys of an action are in <dk/platform/bindings.h>. A module with actions but no key bindings needs no other module.
+ * Each action is a trigger. A value is a parameter, not an action.
  * The callbacks run in the UI task. They must be short and must not wait.
  *
  * A page action: set `scope` to the `id` of a view of your module (`dk_ui_view_desc.id`). Use one constant for both, so that the names always agree.
@@ -30,32 +33,26 @@
 #include <stdint.h>
 #include <dk/shared/limits.h>
 
-enum { DK_ACTION_TRIGGER = 1, DK_ACTION_VALUE = 2 };
+enum { DK_ACTION_TRIGGER = 1 };
 _Static_assert(DK_ACTION_TRIGGER == DK_ACTION_KIND_TRIGGER, "action kind trigger");
-_Static_assert(DK_ACTION_VALUE == DK_ACTION_KIND_VALUE, "action kind value");
 
 /** Runs a trigger action, at the press or at the release.
     @param arg the `arg` of the action
     @param index 0 for one key, or the position of the key in its key group, from 0 */
 typedef void dk_action_trigger_fn(void *arg, uint32_t index);
-/** Sets the value of a value action. No service calls it yet.
-    @param arg the `arg` of the action
-    @param index 0
-    @param value the new value */
-typedef void dk_action_value_fn(void *arg, uint32_t index, int32_t value);
 
-/** One action of a module: a trigger or a value. */
+/** One action of a module. */
 typedef struct dk_action_def {
     uint32_t size; /**< `sizeof(dk_action_def)` */
     const char *
         id; /**< the name: lower-case letters, digits, "-" and "_", different for each action of the module */
     const char *label;         /**< the text that a list shows, 1 to 23 printable characters */
-    uint32_t kind;             /**< DK_ACTION_TRIGGER or DK_ACTION_VALUE */
-    int32_t min;               /**< a value action: the lowest value, less than `max` */
-    int32_t max;               /**< a value action: the highest value */
-    dk_action_trigger_fn *on;  /**< a trigger: runs at the press */
-    dk_action_trigger_fn *off; /**< a trigger: runs at the release, or NULL */
-    dk_action_value_fn *set;   /**< a value action: sets the value */
+    uint32_t kind;             /**< DK_ACTION_TRIGGER */
+    uint32_t reserved_a;       /**< 0 */
+    uint32_t reserved_b;       /**< 0 */
+    dk_action_trigger_fn *on;  /**< runs at the press */
+    dk_action_trigger_fn *off; /**< runs at the release, or NULL */
+    void *reserved_c;          /**< NULL */
     void *arg;                 /**< given to each callback, or NULL */
     const char *
         scope; /**< NULL for a global action, or the `id` of a page of your module. Since runtime 0.20.1 */
@@ -68,11 +65,14 @@ _Static_assert(offsetof(dk_action_def, size) == 0, "dk_action_def.size");
 _Static_assert(offsetof(dk_action_def, id) == DK_ACTION_DEF_ID, "dk_action_def.id");
 _Static_assert(offsetof(dk_action_def, label) == DK_ACTION_DEF_LABEL, "dk_action_def.label");
 _Static_assert(offsetof(dk_action_def, kind) == DK_ACTION_DEF_KIND, "dk_action_def.kind");
-_Static_assert(offsetof(dk_action_def, min) == DK_ACTION_DEF_MIN, "dk_action_def.min");
-_Static_assert(offsetof(dk_action_def, max) == DK_ACTION_DEF_MAX, "dk_action_def.max");
+_Static_assert(offsetof(dk_action_def, reserved_a) == DK_ACTION_DEF_RESERVED_A,
+               "dk_action_def.reserved_a");
+_Static_assert(offsetof(dk_action_def, reserved_b) == DK_ACTION_DEF_RESERVED_B,
+               "dk_action_def.reserved_b");
 _Static_assert(offsetof(dk_action_def, on) == DK_ACTION_DEF_ON, "dk_action_def.on");
 _Static_assert(offsetof(dk_action_def, off) == DK_ACTION_DEF_OFF, "dk_action_def.off");
-_Static_assert(offsetof(dk_action_def, set) == DK_ACTION_DEF_SET, "dk_action_def.set");
+_Static_assert(offsetof(dk_action_def, reserved_c) == DK_ACTION_DEF_RESERVED_C,
+               "dk_action_def.reserved_c");
 _Static_assert(offsetof(dk_action_def, arg) == DK_ACTION_DEF_ARG, "dk_action_def.arg");
 _Static_assert(offsetof(dk_action_def, scope) == DK_ACTION_DEF_SCOPE, "dk_action_def.scope");
 #endif

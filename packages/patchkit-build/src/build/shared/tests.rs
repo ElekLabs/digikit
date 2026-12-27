@@ -7,6 +7,7 @@ fn part(defined: &[&str], undefined: &[&str]) -> Dko {
         section: section.map(String::from),
         value: 0,
         global: true,
+        size: 0,
     };
     Dko {
         format: FORMAT,

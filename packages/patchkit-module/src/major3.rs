@@ -397,6 +397,7 @@ mod tests {
             section: Some(section.into()),
             value,
             global: true,
+            size: 0,
         }
     }
 
@@ -657,6 +658,7 @@ mod tests {
         let o = crate::dkm::Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/m".into(),
             version: 0x010203,
             trace: false,

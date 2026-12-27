@@ -8,7 +8,8 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
-use crate::module_shortcuts::ModuleShortcuts;
+use crate::module_menu_row::{MenuRowDecl, RowFile};
+use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -291,6 +292,7 @@ fn table_with_needs(
     shortcuts: &ModuleShortcuts,
     derived: &[dkheader::Claim],
     identity: Option<dkheader::Identity>,
+    display_name: Option<dkheader::DisplayName>,
 ) -> Result<Vec<u8>> {
     use dkheader::{Group, PackageHeader, Pair, Table, write_table};
     let keys = if reg.is_empty() {
@@ -416,6 +418,7 @@ fn table_with_needs(
     let t = Table {
         payloads: &places,
         identity,
+        display_name,
         provides: &provided,
         needs: &needs,
         platform_needs: &platform_needs,
@@ -466,6 +469,8 @@ pub struct Options {
     pub payloads: Vec<crate::module::PayloadBody>,
     /// What a content module is (`[module]` of its `module.toml`): the `IDENTITY` entry. `None` for a service file and for a module the manifest gives none (a framework).
     pub identity: Option<dkheader::Identity>,
+    /// The name a person reads (`[module] name`): the `NAME` entry. `None` where `identity` is.
+    pub display_name: Option<dkheader::DisplayName>,
 }
 
 /// The low 23 bits of a `HOOKS` entry of a service file: the handler's image offset. Bit 23 is `HOOK_OPTIONAL`, the top byte the device mask of the hook.
@@ -782,6 +787,18 @@ pub fn pack_data_only_max(
     )
 }
 
+/// Why `dkheader::valid_module_name` refuses `name`, and what to choose instead.
+fn bad_name(name: &str) -> String {
+    if dkheader::reserved_module_name(name.as_bytes()) {
+        format!(
+            "bad module name {name:?}: {}",
+            dkheader::RESERVED_MODULE_ADVICE
+        )
+    } else {
+        format!("bad module name {name:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /")
+    }
+}
+
 fn pack_inner(
     obj: Option<&Dko>,
     data_only: bool,
@@ -810,6 +827,7 @@ fn pack_inner(
             section: Some(".text".into()),
             value: 0,
             global: true,
+            size: 0,
         }],
         relocs: vec![],
     };
@@ -821,10 +839,7 @@ fn pack_inner(
         ));
     }
     if !dkheader::valid_module_name(o.name.as_bytes()) {
-        return Err(err!(
-            "module name {:?}: 1 to 31 characters of A-Z a-z 0-9 - _ . /",
-            o.name
-        ));
+        return Err(err!("{}", bad_name(&o.name)));
     }
     let defined: BTreeSet<&str> = obj
         .symbols
@@ -923,13 +938,41 @@ fn pack_inner(
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        ModuleShortcuts::extract(&image, &relocs, &sym)?
+        let size = |n: &str| {
+            obj.symbols
+                .iter()
+                .find(|s| s.name == n && s.section.is_some())
+                .and_then(|s| u32::try_from(s.size).ok())
+                .filter(|&bytes| bytes != 0)
+        };
+        ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
             "a service file declares no actions or key bindings: only a content module does"
         ));
     }
+    // the row in the DIGIKIT menu, of a content module or a service file
+    let menu_row = if data_only {
+        None
+    } else {
+        let is_code = |at: u32| {
+            obj.sections.iter().any(|s| {
+                s.kind == "text"
+                    && linked
+                        .places
+                        .get(&s.name)
+                        .is_some_and(|&p| (p..p + u64::from(s.size)).contains(&u64::from(at)))
+            })
+        };
+        let file = match o.service {
+            Some(_) => RowFile::Service,
+            None => RowFile::Module {
+                named: o.display_name.is_some(),
+            },
+        };
+        MenuRowDecl::extract(&image, &relocs, &sym, &is_code, file)?
+    };
     // the ABI fingerprint of a service built with `dkrt-svc-rt`: the value of the data symbol `dk_svc_abi` (a big-endian word in the image)
     let svc_abi = match sym("dk_svc_abi")? {
         None => 0,
@@ -1101,6 +1144,14 @@ fn pack_inner(
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),
     );
+    if let Some((a, b)) = menu_row.map(|row| row.export()) {
+        if exports.iter().any(|p| p.a == a) {
+            return Err(err!(
+                "the service lists dk_module_menu_row in its exports: remove it, the packer exports the row itself"
+            ));
+        }
+        exports.push(dkheader::Pair { a, b });
+    }
     exports.sort_by_key(|p| p.a);
     let callback_order = o.service.as_ref().and_then(|s| {
         s.callback_order.map(|b| dkheader::Pair {
@@ -1123,6 +1174,8 @@ fn pack_inner(
             .any(|s| s.name.contains("DK_SVC_COMMAND")),
         module_exports: o.service.is_none() && !exports.is_empty(),
         module_identity: o.identity.is_some(),
+        module_bindings: !shortcuts.bindings().is_empty(),
+        menu_row: menu_row.is_some(),
     }
     .runtime();
     let table = table_with_needs(
@@ -1143,6 +1196,7 @@ fn pack_inner(
         &shortcuts,
         declared.claims,
         o.identity,
+        o.display_name,
     )?;
     // the boot planner captures the table of every package up to that size: a module with a larger table would not load
     if table.len() > dkheader::table::BOOT_TABLE_MAX {
@@ -1368,7 +1422,7 @@ impl Dkm {
         let name =
             String::from_utf8(name_raw[..nl].to_vec()).map_err(|_| err!("name is not UTF-8"))?;
         if !dkheader::valid_module_name(name.as_bytes()) {
-            return Err(err!("bad module name {name:?}"));
+            return Err(err!("{}", bad_name(&name)));
         }
         let image_size = get(f, H_IMAGE_SIZE) as usize;
         let image = rng(get(f, H_IMAGE_OFF) as usize, image_size)?.to_vec();
@@ -1469,6 +1523,7 @@ pub(crate) mod tests {
             section: section.map(String::from),
             value,
             global: true,
+            size: 0,
         }
     }
     fn rel(section: &str, offset: u64, t: &str, symbol: &str, addend: i64) -> DkoReloc {
@@ -1527,6 +1582,7 @@ pub(crate) mod tests {
         Options {
             payloads: vec![],
             identity: None,
+            display_name: None,
             name: "test/x".into(),
             version: 0x010203,
             trace: false,
@@ -1709,6 +1765,7 @@ pub(crate) mod tests {
         let id = Identity::new(module_type::FX, category::FX, "fadedlimes").unwrap();
         let o = Options {
             identity: Some(id),
+            display_name: None,
             version: 0x0001_0203,
             ..opts()
         };
@@ -2723,6 +2780,7 @@ pub(crate) mod tests {
         };
         assert!(with(&|g| put(g, 4, 2)).contains("format 2 is not supported"));
         assert!(with(&|g| g[H_NAME] = b' ').contains("bad module name"));
+        assert!(with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name"));
         assert!(with(&|g| put(g, H_ROLE, 3)).contains("role 3 is not supported"));
         // the first relocation: past the image, an unknown kind, an import that is not in the import table
         let at = get(&f, H_RELOC_OFF) as usize;

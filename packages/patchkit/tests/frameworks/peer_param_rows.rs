@@ -212,6 +212,7 @@ fn the_hooks_sit_at_their_sites_and_answer_a_run_time_machine_on_the_core() {
     for site in [
         at("cf.machine.site.gain_index"),
         at("cf.machine.site.track_type_store"),
+        at("cf.machine.site.kit_sound"),
         at("cf.param.fn.value_class_b") + 4,
     ] {
         assert_eq!(main.read(site, 2), [0x4e, 0xf9], "{site:#x}");

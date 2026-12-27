@@ -23,46 +23,6 @@ conflicts = []
 # lacks and that is not here stops the build, and so does an entry that every target has.
 # Only the Digitakt II and Digitone II have them: ports/fw has no rule for the Syntakt (st-1.42) for these names yet. An entry goes when a Syntakt rule is declared (the build then says so).
 [[firmware]]
-name = "cf.filter.fn.accessor"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.fn.get"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.fn.list_vector"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.fn.name"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.fn.set"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.site.graph_switch"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.site.list_begin"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.site.list_end"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.site.list_size"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
-name = "cf.filter.site.loader_bound"
-devices = ["dt2", "dn2"]
-
-[[firmware]]
 name = "cf.machine.fn.list.entry"
 devices = ["dt2", "dn2"]
 
@@ -75,11 +35,12 @@ devices = ["st"]
 name = "cf.page.site.source_pages.capacity"
 devices = ["st"]
 
-# Only the Digitakt II has them.
+# Only the Digitakt II and the Syntakt have it.
 [[firmware]]
 name = "cf.machine.fn.current_track_type"
-devices = ["dt2"]
+devices = ["dt2", "st"]
 
+# Only the Digitakt II has it.
 [[firmware]]
 name = "cf.machine.site.clone.5.alt"
 devices = ["dt2"]

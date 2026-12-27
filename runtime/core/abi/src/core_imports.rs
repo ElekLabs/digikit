@@ -40,8 +40,10 @@ macro_rules! core_imports {
             fn dkc_irq_mask() -> u32;
             fn dkc_irq_restore(sr: u32);
             // ---- settings
-            fn dkc_settings_get(key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
-            fn dkc_settings_put(key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32;
+            // `scope` is a `Scope` code; `get` and `get_from` give the length or a refusal's status, `put` 0 or one
+            fn dkc_settings_get(owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
+            fn dkc_settings_get_from(scope: u32, owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, out: *mut u8, out_len: u32) -> i32;
+            fn dkc_settings_put(scope: u32, owner: *const $crate::settings_owner::Owner<'static>, key: *const u8, key_len: u32, value: *const u8, value_len: u32) -> i32;
             // ---- log and source: `args` points at five words
             fn dkc_log(kind: u16, flags: u16, args: *const u32);
             fn dkc_current_source() -> u8;
@@ -87,9 +89,19 @@ macro_rules! core_imports {
             fn dkc_panic() -> !;
             // ---- appended: reload the loaded module `id` (`id_len` bytes) when possible, whether it opened its settings or not (`CoreApi::reload_when_possible`)
             fn dkc_reload_when_possible(id: *const u8, id_len: u32);
+            // ---- appended: the directory and the binding list (`CoreApi::bindings_revision`, `bindings`, `action`, `fire`; the module and item words are the two ids of a `TargetId`)
+            fn dkc_bindings_revision() -> u32;
+            // `out` points at `cap` rows; the count copied, or a negative status.
+            fn dkc_bindings(kind: u32, from: u32, out: *mut $crate::binding::BindingRow, cap: u32) -> i32;
+            fn dkc_action(module: u32, item: u32, out: *mut $crate::binding::ActionInfo) -> i32;
+            fn dkc_fire(module: u32, item: u32, index: u32, down: bool) -> i32;
+            // ---- appended: `CoreApi::actions`. `out` points at `cap` rows; the count copied, or a negative status.
+            fn dkc_actions(from: u32, out: *mut $crate::binding::ActionRow, cap: u32) -> i32;
             // Called in `init` after `Provider::start`, beside `dk_service_declare_hook`: a patch the service takes, `len` (1, 2 or 4) bytes of `value` (big-endian, the low bytes) at the
             // patch site `site` (the `name_hash` of the `[[patch]]` name). The values are run-time facts (table addresses, counts), so they come from `start`, not from the file. A status.
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;
+            // ---- appended: `CoreApi::call_module_args`: `args` points at `count` words
+            fn dkc_call_module_args(owner: u8, generation: u16, f: *const (), args: *const *const u8, count: u32) -> i32;
         } }
     };
 }

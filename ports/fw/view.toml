@@ -247,7 +247,7 @@ users = ["core/services/fx"]
 codegen = false
 doc = "Slot 0 of the `MasterPageView` vtable: the vptr of the master page view."
 
-# DT2 and DN2 have these offsets; the Syntakt is not read.
+# DT2 and DN2 have these offsets. On the Syntakt only ParameterPageView is read.
 [[struct]]
 name = "cf.view.struct.ParameterPageViewVtable"
 size = 0x8c
@@ -267,8 +267,8 @@ fields = [
   { name = "page_index", off = 0x90, type = "u32" },
 ]
 mark = "D"
-users = ["core/services/fx"]
-doc = "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2 and DN2."
+users = ["core/services/fx", "core/services/machines"]
+doc = "`ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220)."
 
 [[struct]]
 name = "cf.view.struct.MainScreenViewPages"

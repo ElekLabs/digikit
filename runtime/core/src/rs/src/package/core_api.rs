@@ -11,7 +11,7 @@ use dkrt_abi::core_api::ItemsTooSmall;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
-use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
@@ -188,15 +188,31 @@ impl CoreApi for RealCore {
     fn irq_restore(&self, sr: u32) {
         PLATFORM.irq_restore(sr)
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        Refusal::status_of(settings().get(SettingsOwner::service(b""), key, out))
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get(*owner, key, out))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        Refusal::status_of(
-            settings()
-                .put(Scope::Device, SettingsOwner::service(b""), key, value)
-                .map(|()| 0),
-        )
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().get_from(scope, *owner, key, out))
+    }
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::of(settings().put(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         crate::package::settings_overlay::set(overlay)
@@ -249,6 +265,15 @@ impl CoreApi for RealCore {
         dlog::call_module(usize::from(owner) - 1, f, arg, index);
         dkrt_sdk::OK
     }
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        args_call::call(self, owner, generation, f, args)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -260,6 +285,30 @@ impl CoreApi for RealCore {
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         worker::cancel(owner, id)
+    }
+    fn bindings_revision(&self) -> u32 {
+        crate::package::bindings::revision()
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        crate::package::bindings::rows(kind, from, out)
+    }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        crate::package::bindings::actions(from, out)
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        crate::package::bindings::action(target, out)
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        crate::package::bindings::fire(target, index, down)
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()
@@ -302,5 +351,6 @@ pub use dkrt_test_support::{FakeCore, ServiceCall};
 #[cfg(test)]
 pub(crate) use crate::test_lock::LOCK as TEST_LOCK;
 
+mod args_call;
 #[cfg(test)]
 mod tests;

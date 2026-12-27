@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::string::String;
 use std::vec::Vec;
 
+mod bindings;
 mod block_clock;
 mod inferred_needs;
 mod lfo_closure_reload;
@@ -35,13 +36,17 @@ mod lfo_shape_capacity;
 mod lifecycle_events;
 mod live_dsp_owner;
 mod local_count;
+mod menu_rows;
+mod page_calls;
 mod payloads;
 mod platform_tables;
 mod processor;
 mod provider_sites;
+mod refused_dsp;
 mod relay;
 mod sample_clients;
 mod settings_page;
+mod settings_scopes;
 mod workbench;
 
 fn repo() -> PathBuf {
@@ -1131,7 +1136,27 @@ pub(super) unsafe fn planned(
     modules: &[&Fixture],
     services: &[Fixture],
 ) -> (Boot, Plan) {
-    planned_over(dev, image, modules, card_of(dev, modules, services))
+    planned_with(dev, image, modules, services, &|_, _| ())
+}
+
+/// [`planned`] with the bytes of each module file (by its leaf) changed by `damage` on the card and at the capture, as a file would be that was damaged after it was packed.
+pub(super) unsafe fn planned_with(
+    dev: Dev,
+    image: &Image,
+    modules: &[&Fixture],
+    services: &[Fixture],
+    damage: &dyn Fn(&str, &mut Vec<u8>),
+) -> (Boot, Plan) {
+    let mut files = card_of(dev, modules, services);
+    for (name, bytes) in files.iter_mut() {
+        if let Some(leaf) = name
+            .strip_prefix("modules/")
+            .and_then(|n| n.strip_suffix(".dkm"))
+        {
+            damage(leaf, bytes);
+        }
+    }
+    planned_over(dev, image, modules, files)
 }
 
 /// [`planned`] over the card `files` of `card_of`, as a case may have changed them.
@@ -2923,7 +2948,7 @@ fn a_card_without_the_fx_service_file_refuses_an_effect_naming_the_service() {
     }
 }
 
-/// The shortcuts seam: a module with default key bindings has a hard need on the service file (the packer writes it from `dk_module_key_bindings`), the file declares no record kind
+/// The shortcuts seam: a module with default key bindings has a hard need on the service file (the packer writes it from `dk_module_bindings`), the file declares no record kind
 /// and exports only the resident query, and it takes no firmware site (its key routine subscribes to `core/input`'s table, `input_keys_info`: the patchkit test `key_subscribers`).
 /// The plan searches for the file, so the module is accepted with it on the card and refused without it.
 #[test]
@@ -3111,6 +3136,8 @@ fn the_header_exports_of_a_service_file_are_its_provided_imports() {
             let listed: std::collections::BTreeSet<u32> = keys
                 .exports()
                 .filter(|entry| entry.b & dkheader::EXPORT_QUERY == 0)
+                // the menu row is data of the file, no import
+                .filter(|entry| entry.a != dkheader::MENU_ROW_EXPORT)
                 .map(|entry| entry.a)
                 .collect();
             let want: std::collections::BTreeSet<u32> =
@@ -3862,7 +3889,7 @@ pub(super) unsafe fn swap_module(l: &mut Boot, k: usize, leaf: &str, mut bytes: 
 
 /// The `since` of every import the runtime image serves (`[[import]]` of `sdk/decl` with a service and not `provided`: a service file's imports are needs of that service), packed major << 16 | minor << 8 | patch, and the runtime version that introduced the
 /// x.y.0 of the runtime's MINOR (the least a packed module with a runtime fact needs), and the two versions that a service-local API and a resident query raise it to.
-fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
+fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 4]) {
     let sdk = sdk_decl();
     let pack = |s: &str| {
         let v: Vec<u32> = s.split('.').map(|n| n.parse().unwrap()).collect();
@@ -3890,6 +3917,7 @@ fn sdk_versions() -> (std::collections::BTreeMap<String, u32>, u32, [u32; 3]) {
             rt("service_registration"),
             rt("resident_query"),
             rt("module_exports"),
+            rt("module_bindings"),
         ],
     )
 }
@@ -3901,7 +3929,7 @@ fn runtime_word_problem(
     f: &[u8],
     since: &std::collections::BTreeMap<String, u32>,
     table: u32,
-    floors: [u32; 3],
+    floors: [u32; 4],
 ) -> Option<String> {
     let word = be(f, dkheader::H_RUNTIME) & !crate::state::FLAG_TRACE;
     let want = import_names(f)
@@ -3998,7 +4026,7 @@ fn a_packed_module_needs_the_newest_since_of_its_imports_and_the_runtime_major_a
         let mut older = since.clone();
         for n in import_names(&file) {
             if let Some(v) = older.get_mut(&n) {
-                *v = table + 1;
+                *v = word + 1;
             }
         }
         assert!(

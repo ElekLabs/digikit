@@ -6,9 +6,11 @@
 //!   no longer on top); the capture is then as it was. The result is read with `Q_CAPTURE`.
 //! - `C_CANCEL_CAPTURE` (no request): end the capture and forget its result.
 use crate::chords::CaptureTarget;
+use crate::core_lists::{actions, key_bindings, key_source};
 use crate::shortcuts::Shortcuts;
 use crate::subscription::KeyRoutine;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{Command, Status};
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND};
 
@@ -28,7 +30,7 @@ impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
             C_CAPTURE_NEXT => {
                 let b = req.get(..CAPTURE_NEXT_REQUEST_BYTES).ok_or(E_CONTRACT)?;
                 let (owner, action) = (b[0], u32::from_be_bytes([b[4], b[5], b[6], b[7]]));
-                let target = self.capture_target(owner, action).ok_or(E_NOT_FOUND)?;
+                let target = capture_target(core, owner, action).ok_or(E_NOT_FOUND)?;
                 let page = R::top_page(core).ok_or(E_CONTEXT)?;
                 self.chords_mut().capture_next(target, &page);
                 Ok(0)
@@ -42,17 +44,17 @@ impl<C: CoreApi, R: KeyRoutine> Command<C> for Shortcuts<R> {
     }
 }
 
-impl<R: KeyRoutine> Shortcuts<R> {
-    /// What a capture for the action `action` of module `owner` needs to know: that a key can fire it, and whether its keys are a group, as its declaration says (so the chord's press is the device's key group).
-    fn capture_target(&self, owner: u8, action: u32) -> Option<CaptureTarget> {
-        let found = self
-            .actions()
-            .find(owner, action)
-            .filter(|a| a.is_trigger())?;
-        Some(CaptureTarget {
-            owner,
-            action,
-            group: found.is_group(),
-        })
-    }
+/// What a capture for the action `action` of module `owner` needs to know: that the module declares it, the load of its file, and whether its keys are a group, as its declared binding
+/// says (so the chord's press is the device's key group).
+fn capture_target<C: CoreApi>(core: &C, owner: u8, action: u32) -> Option<CaptureTarget> {
+    let found = actions(core, 0).find(|a| a.owner.id() == owner && a.target.item.0 == action)?;
+    let group = key_bindings(core, 0).any(|row| {
+        row.target == found.target && u32::from(key_source(row.source).1) > KEY_GROUP_BASE
+    });
+    Some(CaptureTarget {
+        owner,
+        generation: core.load_generation(owner),
+        target: found.target,
+        group,
+    })
 }

@@ -11,6 +11,7 @@ import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { planSymbol, prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
+import { startMono, startStereo } from './shot-start.ts';
 import { RATE, selectDynamicMachine, trackApi, trackRecord, wav } from './shot-support.ts';
 import { errorText } from '@digi/error-text';
 
@@ -57,6 +58,8 @@ const SPECS: Record<string, () => [Uint8Array, number]> = {
   t: () => [wav(5, [440, 660]), 2], // the long tone and the throughput load
   l: () => [wav(4, [220, 330]), 2], // the load that is superseded
   y: () => [wav(1.2, [600, 900]), 2], // the file that supersedes it
+  k: () => [startStereo(), 2], // pulse trains, L and R different: where the sound starts
+  u: () => [startMono(), 1], // the same, mono
   q: () => [wav(10, [440, 660]), 2], // a long load (375 pages, about 2 s of emulated time): the lease test replaces and deletes it while it runs
 };
 

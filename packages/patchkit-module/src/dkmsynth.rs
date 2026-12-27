@@ -214,6 +214,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
                 section: Some(".text".into()),
                 value: 0,
                 global: true,
+                size: 0,
             }],
             relocs: vec![],
         };
@@ -345,6 +346,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models, decl: Option<&Dko>) -> Res
     let opts = Options {
         payloads: vec![],
         identity: None,
+        display_name: None,
         name: spec.name.clone(),
         version: 0x00_01_00,
         trace: false,
@@ -392,6 +394,7 @@ mod tests {
             section: Some(sec.into()),
             value: 0,
             global: true,
+            size: 0,
         };
         let mut obj = Dko {
             format: crate::dko::FORMAT,

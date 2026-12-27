@@ -1,8 +1,8 @@
-//! FX ROUTING: the SETTINGS list of the effects with a page, the popup of the routes one may take, and what a pick does (docs/findings/64-fx-send-page.md for the send routes).
+//! FX ROUTING: the list of the effects with a page, the popup of the routes one may take, and what a pick does (docs/findings/64-fx-send-page.md for the send routes).
 //!
 //! The logic runs over `CoreApi` and the small trait `Ui`; the service file implements `Ui` with the UI SDK (`dks/src/ui.rs`) and calls the three steps from its callbacks:
 //!
-//! - `list` (the SETTINGS row): one row for each effect with a page, `NAME: SEND` or `NAME: MASTER`;
+//! - `list` (the DIGIKIT menu row): one row for each effect with a page, `NAME: SEND` or `NAME: MASTER`;
 //! - `pick_effect` (a row of the list): the routes the effect may take now (`route_choice::choice`);
 //! - `pick_route` (a route): on a change, save `fx/route/<module id>` first, then queue the reload of the effect's module; the reload registers the effect again and reads the key.
 //!
@@ -34,7 +34,7 @@ pub enum Step {
 /// What a UI callback asks of the steps; the owner's `Reentry` queue carries it to `RouteMenu::run`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// The SETTINGS row was opened.
+    /// The DIGIKIT menu row was opened.
     List,
     /// Row `n` of the effect list was chosen.
     Effect(u8),
@@ -69,7 +69,7 @@ impl RouteMenu {
         }
     }
 
-    /// The SETTINGS row was opened: the list of the effects. A toast when no effect has a page.
+    /// The DIGIKIT menu row was opened: the list of the effects. A toast when no effect has a page.
     pub fn list<C: CoreApi, U: Ui>(
         change: &mut RouteChange,
         core: &C,

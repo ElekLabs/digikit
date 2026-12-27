@@ -6,6 +6,7 @@ import { CompileError } from '../src/library/module-compiler.ts';
 import type { DkmodInfo } from '../src/library/dkmod-reader.ts';
 import { memoryTree, normalize, type BuildTree } from '../src/library/wasm/build-tree.ts';
 import { GCC_INCLUDE, LIBGCC, ROOT, buildDkm } from '../src/library/wasm/module-build.ts';
+import { SdkObject } from '../src/library/wasm/sdk-object.ts';
 import {
   PatchkitFailure,
   ToolFailure,
@@ -139,7 +140,14 @@ test('a C module compiles, links the SDK members it calls and the libgcc helpers
     '-g --defined-only helpers.o': ['dk_log', 'main', '__udivdi3', '__umoddi3'],
   });
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
-  const r = await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  const r = await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
 
   const steps = calls.map(
     (c) =>
@@ -197,7 +205,14 @@ test('a module that calls no SDK function and needs no helper goes from its obje
   inputs(tree);
   const { runner, calls } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-b', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-b',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.equal(calls.filter((c) => c.tool === 'objcopy').length, 0);
   assert.equal(calls.filter((c) => c.tool === 'ld' && c.args.includes('--gc-sections')).length, 0);
   // patchkit gets the object of `as`: nothing was linked after it
@@ -214,7 +229,14 @@ test('the pack is given the module.toml of the repository modules in the inputs,
   tree.put(`${ROOT}/modules-in/other/module.toml`, enc.encode('not a repository module'));
   const { runner } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.deepEqual(log.pack[0]!.known.toSorted(), ['lfo', 'tool', 'ui']);
 });
 
@@ -224,7 +246,14 @@ test('several sources are merged with ld -r; the package files and module_ids.h 
   inputs(tree, []);
   const { runner, calls } = fakeTools(tree);
   const { tools, log } = fakePatchkit({ 'module.toml': toml, 'src/a.c': 'a', 'src/b.c': 'b' }, toml, '#define ID 1\n');
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.deepEqual(log.moduleIds, [[toml, 'em/demo']]);
   assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/module_ids.h`)), '#define ID 1\n');
   assert.equal(dec.decode(tree.get(`${MODDIR}/src/b.c`)), 'b');
@@ -254,7 +283,14 @@ test('the generated Workbench files are in build/gen before the C is compiled, t
     '',
     WORKBENCH,
   );
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   for (const [name, text] of Object.entries(WORKBENCH.files))
     assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/${name}`)), text, name);
   const compiled = calls.filter((c) => c.tool === 'cc1').map((c) => c.args[c.args.indexOf('-o') - 1]);
@@ -271,7 +307,14 @@ test('a module with no Workbench declaration compiles no query source and gives 
   inputs(tree, []);
   const { runner, calls } = fakeTools(tree);
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.equal(calls.filter((c) => c.tool === 'cc1').length, 1);
   assert.equal('workbench' in log.pack[0]!, false);
 });
@@ -293,7 +336,14 @@ test('a SHARC+ object goes to patchkit as texts, with the include files of the m
     },
     toml,
   );
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.equal(calls.length, 0, 'no ColdFire tool runs for a SHARC+ source');
   assert.deepEqual(log.sharc[0]!.sources, ['main']);
   assert.equal(log.sharc[0]!.includes['shared.inc'], 'module shared');
@@ -314,6 +364,7 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
       tools: runner,
       patchkit: fakePatchkit(files, C_MODULE).tools,
       tree,
+      sdk: new SdkObject(),
     }),
     (e: unknown) => e instanceof CompileError && e.message.includes('cc1 failed (1):\ndemo.c:1: error: boom'),
   );
@@ -323,7 +374,14 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
     throw new PatchkitFailure('pk_pack', 'no machine page');
   };
   await assert.rejects(
-    buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: fakeTools(tree).runner, patchkit: bad, tree }),
+    buildDkm({
+      dkmod: new Uint8Array(1),
+      device: 'dev-a',
+      tools: fakeTools(tree).runner,
+      patchkit: bad,
+      tree,
+      sdk: new SdkObject(),
+    }),
     (e: unknown) => e instanceof CompileError && e.message === 'pk_pack: no machine page',
   );
 
@@ -332,7 +390,14 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
     throw new Error('out of memory');
   };
   await assert.rejects(
-    buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: fakeTools(tree).runner, patchkit: broken, tree }),
+    buildDkm({
+      dkmod: new Uint8Array(1),
+      device: 'dev-a',
+      tools: fakeTools(tree).runner,
+      patchkit: broken,
+      tree,
+      sdk: new SdkObject(),
+    }),
     (e: unknown) => e instanceof Error && !(e instanceof CompileError) && e.message === 'out of memory',
   );
 });
@@ -348,6 +413,7 @@ test('a payload object that the package does not carry is a compile error', asyn
       tools: fakeTools(tree).runner,
       patchkit: fakePatchkit({ 'module.toml': toml }, toml).tools,
       tree,
+      sdk: new SdkObject(),
     }),
     /build\/payload\.hex is listed in module\.toml/,
   );
@@ -390,7 +456,14 @@ test('a module that includes dk_glyphs.h gets the glyph files, with its own glyp
     'glyphs/x/w.mjs': 'export const w = 2;',
   };
   const { tools, log } = fakePatchkit(files, GLYPH_MODULE, '', null, { includes: true, names: ['dk_glyph_x_one'] });
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
 
   assert.deepEqual(log.glyphJson[0]!.glyphs.map((g) => g.id).toSorted(), ['x/one', 'x/own', 'x/two']);
   assert.equal(dec.decode(tree.get(`${MODDIR}/build/gen/dk_glyphs.h`)), '/* header */');
@@ -414,7 +487,14 @@ test('a module that includes dk_glyphs.h nowhere gets no glyph files and compile
   inputs(tree, []);
   const { runner, calls } = fakeTools(tree);
   const { tools, log } = fakePatchkit({ 'module.toml': C_MODULE, 'src/module.c': 'int x;' }, C_MODULE);
-  await buildDkm({ dkmod: new Uint8Array(1), device: 'dev-a', tools: runner, patchkit: tools, tree });
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
   assert.equal(log.glyphJson.length, 0);
   assert.equal(calls.filter((c) => c.args.some((a) => a.endsWith('dk_glyphs.c'))).length, 0);
   assert.equal(tree.files.has(`${MODDIR}/build/gen/dk_glyphs.h`), false);

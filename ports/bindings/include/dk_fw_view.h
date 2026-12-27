@@ -22,7 +22,7 @@ _Static_assert(offsetof(MainScreenViewPages, key_view) == 0x124, "MainScreenView
 _Static_assert(offsetof(MainScreenViewPages, fx_view) == 0x13c, "MainScreenViewPages.fx_view offset");
 _Static_assert(offsetof(MainScreenViewPages, master_view) == 0x144, "MainScreenViewPages.master_view offset");
 
-/* `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2 and DN2. */
+/* `ParameterPageView` prefix: the `std::vector<u32>` of its page numbers (begin, end, end of capacity; the destructor frees begin with operator delete) and the index of the page it shows. DT2, DN2 and Syntakt 1.42 (constructor 0x4003a472 stores the three words and the index, set-page 0x400378fa reads them, destructor 0x4017c146 frees begin; finding 220). */
 typedef struct ParameterPageView {
     uint32_t vptr;
     uint8_t _pad0[120];

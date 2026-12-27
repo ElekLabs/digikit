@@ -431,6 +431,33 @@ fn the_cursor_stays_on_its_action_when_a_module_goes() {
 }
 
 #[test]
+fn the_cursor_of_the_modules_keeps_its_module_when_an_earlier_one_goes() {
+    let mut page = sample();
+    tap_down(&mut page);
+    assert_eq!(module(&page, page.cursor()).0, "MANTRA");
+    page.source_mut().remove_module("TRACK MANAGER");
+    assert!(page.poll());
+    assert_eq!(
+        (page.cursor(), module(&page, page.cursor()).0),
+        (0, "MANTRA")
+    );
+}
+
+#[test]
+fn the_cursor_of_the_modules_goes_to_the_nearest_row_when_its_module_goes() {
+    let mut page = sample();
+    tap_down(&mut page);
+    tap_down(&mut page);
+    assert_eq!(module(&page, page.cursor()).0, "LFO");
+    page.source_mut().remove_module("LFO");
+    assert!(page.poll());
+    assert_eq!(
+        (page.cursor(), module(&page, page.cursor()).0),
+        (1, "MANTRA")
+    );
+}
+
+#[test]
 fn the_page_goes_back_to_the_modules_when_the_open_action_is_gone() {
     let mut page = sample();
     on(&mut page, "NEXT MANTRA");

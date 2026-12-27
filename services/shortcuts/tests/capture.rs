@@ -2,15 +2,12 @@
 //! `Command` part starts it, key events go through `on_key`, the `Query` part reads it.
 mod support;
 
-use dkrt_abi::module_callback::ModuleCallback;
 use dkrt_abi::platform::DeviceProfile;
-use dkrt_abi::profiles::ALL;
-use dkrt_abi::provider::{Command, ConsumerId, Provider, Query};
+use dkrt_abi::profiles::{ALL, KEY_GROUP_BASE};
+use dkrt_abi::provider::{Command, Query};
 use dkrt_sdk::keys;
-use dkrt_sdk::shortcuts::action_kind;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND};
-use dkrt_svc_shortcuts::actions::Action;
-use dkrt_svc_shortcuts::bindings::{Binding, Clash};
+use dkrt_svc_shortcuts::bindings::Clash;
 use dkrt_svc_shortcuts::chords::{KeyFlags, Precedence, Verdict};
 use dkrt_svc_shortcuts::command::{C_CANCEL_CAPTURE, C_CAPTURE_NEXT};
 use dkrt_svc_shortcuts::key_pair::KeyPair;
@@ -19,7 +16,7 @@ use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_svc_shortcuts::query::{CaptureReply, Q_CAPTURE};
 use dkrt_svc_shortcuts::subscription::KeyRoutine;
 use dkrt_test_support::FakeCore;
-use support::{core_with_table, FakeRoutine, Owner};
+use support::{act, core_with_table, unbound, Act, FakeRoutine, Modules, Owner};
 
 const PAGE: &str = "colours";
 
@@ -46,56 +43,23 @@ fn core() -> FakeCore {
     core
 }
 
-unsafe extern "C" fn nothing(_arg: *mut u8, _index: u32) {}
-
-fn loaded() -> FakeCore {
-    let core = FakeCore::new();
-    for owner in 1..=4 {
-        core.load_module(owner, b"test/module");
-    }
-    core
-}
-
 fn id(name: &str) -> u32 {
     dkrt_abi::provider::name_hash(name)
 }
 
-/// The action `name` of module `owner`, bound to hold `keys[0]` and press `keys[1]` (a group of `count` keys), with callbacks that would queue a call if the chord fired.
-fn declare(s: &mut Owner, owner: u8, name: &str, keys: [u8; 2], count: u8) {
-    let on = unsafe { ModuleCallback::of(&loaded(), owner, nothing, core::ptr::null_mut()) };
-    let action = Action::of(
-        owner,
-        id(name),
-        name.as_bytes(),
-        u32::from(action_kind::TRIGGER),
-        (0, 0),
-        on,
-        None,
-    );
-    s.actions_mut()
-        .register(if count > 1 { action.grouped() } else { action })
-        .unwrap();
-    let mut b = Binding::free();
-    b.owner = owner;
-    b.keys = KeyPair::new(keys[0], KeyRange::new(keys[1], count));
-    b.action = id(name);
-    b.on = on;
-    s.bindings_mut().bind(b);
+/// The module `owner` is loaded with these actions, and the service reads its table.
+fn declare(m: &mut Modules, s: &mut Owner, core: &FakeCore, owner: u8, acts: &[Act]) {
+    m.load(core, owner, acts);
+    s.refresh(core);
 }
 
-/// An action nothing is bound to.
-fn declare_unbound(s: &mut Owner, owner: u8, name: &str) {
-    s.actions_mut()
-        .register(Action::of(
-            owner,
-            id(name),
-            name.as_bytes(),
-            u32::from(action_kind::TRIGGER),
-            (0, 0),
-            None,
-            None,
-        ))
-        .unwrap();
+/// The service and the loaded modules on a core: module 1 has `bound` on TRK + YES, module 2 `wanted` with no keys.
+fn started(core: &FakeCore) -> (Owner, Modules) {
+    let (mut s, mut m) = (Owner::new(), Modules::default());
+    let bound = act("bound", u32::from(TRK), u32::from(YES));
+    declare(&mut m, &mut s, core, 1, &[bound]);
+    declare(&mut m, &mut s, core, 2, &[unbound("wanted")]);
+    (s, m)
 }
 
 fn request(owner: u8, name: &str) -> [u8; 8] {
@@ -149,9 +113,7 @@ fn up(s: &mut Owner, key: u8) {
 #[test]
 fn the_next_chord_is_reported_and_not_fired_and_only_one_chord_is_taken() {
     let core = core();
-    let mut s = Owner::new();
-    declare(&mut s, 1, "bound", [TRK, YES], 1);
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     assert_eq!(state(&s, &core).phase, 1);
     // the chord of a binding: swallowed, nothing is queued for the module, and the page reads it
@@ -186,9 +148,7 @@ fn the_next_chord_is_reported_and_not_fired_and_only_one_chord_is_taken() {
 #[test]
 fn no_cancels_the_capture_and_nothing_fires() {
     let core = core();
-    let mut s = Owner::new();
-    declare(&mut s, 1, "bound", [TRK, YES], 1);
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     down(&mut s, TRK);
     assert_eq!(down(&mut s, NO), Verdict::Swallow);
@@ -208,8 +168,7 @@ fn no_cancels_the_capture_and_nothing_fires() {
 #[test]
 fn starting_and_cancelling_are_safe_to_repeat() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     down(&mut s, TRK);
     // the page asks again while the user holds the first key: the capture goes on
@@ -228,8 +187,7 @@ fn starting_and_cancelling_are_safe_to_repeat() {
 #[test]
 fn a_command_that_is_refused_leaves_the_capture_as_it_was() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     let waiting = state(&s, &core);
     assert_eq!(
@@ -252,8 +210,9 @@ fn a_command_that_is_refused_leaves_the_capture_as_it_was() {
 #[test]
 fn the_chord_of_the_action_itself_is_no_clash_and_a_key_the_device_lacks_is_marked() {
     let core = core();
-    let mut s = Owner::new();
-    declare(&mut s, 1, "mine", [TRK, YES], 1);
+    let (mut s, mut m) = (Owner::new(), Modules::default());
+    let mine = act("mine", u32::from(TRK), u32::from(YES));
+    declare(&mut m, &mut s, &core, 1, &[mine]);
     start(&mut s, &core, 1, "mine");
     down(&mut s, TRK);
     down(&mut s, YES);
@@ -273,48 +232,11 @@ fn the_chord_of_the_action_itself_is_no_clash_and_a_key_the_device_lacks_is_mark
 }
 
 #[test]
-fn a_module_that_unloads_ends_the_capture_for_its_action() {
+fn an_action_whose_declared_binding_is_a_group_is_captured_as_a_group() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
-    start(&mut s, &core, 2, "wanted");
-    down(&mut s, TRK);
-    down(&mut s, YES);
-    assert_eq!(state(&s, &core).phase, 2);
-    Provider::detach(&mut s, &core, ConsumerId::new(2));
-    assert_eq!(
-        state(&s, &core).phase,
-        0,
-        "the result is for an action that is gone"
-    );
-    // another module's unload leaves a waiting capture alone
-    declare_unbound(&mut s, 3, "other");
-    start(&mut s, &core, 3, "other");
-    Provider::detach(&mut s, &core, ConsumerId::new(2));
-    assert_eq!(state(&s, &core).phase, 1);
-}
-
-#[test]
-fn an_action_that_is_not_bound_is_captured_as_a_group_when_its_declaration_says_so() {
-    let core = core();
-    let mut s = Owner::new();
-    // no binding at all: the declaration (its default binding is a group) says what the chord is
-    let on = unsafe { ModuleCallback::of(&loaded(), 1, nothing, core::ptr::null_mut()) };
-    s.actions_mut()
-        .register(
-            Action::of(
-                1,
-                id("pads"),
-                b"pads",
-                u32::from(action_kind::TRIGGER),
-                (0, 0),
-                on,
-                None,
-            )
-            .grouped(),
-        )
-        .unwrap();
-    declare_unbound(&mut s, 1, "single");
+    let (mut s, mut m) = (Owner::new(), Modules::default());
+    let pads = act("pads", u32::from(TRK), KEY_GROUP_BASE + 1);
+    declare(&mut m, &mut s, &core, 1, &[pads, unbound("single")]);
     start(&mut s, &core, 1, "pads");
     down(&mut s, TRK);
     down(&mut s, TRIG1 + 2);
@@ -328,8 +250,7 @@ fn an_action_that_is_not_bound_is_captured_as_a_group_when_its_declaration_says_
 #[test]
 fn a_capture_is_refused_when_no_page_is_on_top() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     FakeRoutine::answer(None);
     assert_eq!(
         s.command(&core, C_CAPTURE_NEXT, &request(2, "wanted"), &mut []),
@@ -341,8 +262,7 @@ fn a_capture_is_refused_when_no_page_is_on_top() {
 #[test]
 fn a_capture_goes_on_while_its_page_is_on_top() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     down(&mut s, TRK);
     assert_eq!(down(&mut s, YES), Verdict::Swallow);
@@ -352,9 +272,7 @@ fn a_capture_goes_on_while_its_page_is_on_top() {
 #[test]
 fn a_capture_ends_when_its_page_closes_and_the_next_key_is_not_swallowed() {
     let core = core();
-    let mut s = Owner::new();
-    declare(&mut s, 1, "bound", [TRK, YES], 1);
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     down(&mut s, TRK);
     // the page closes (a stock view is on top): the key is the bindings' again
@@ -372,8 +290,7 @@ fn a_capture_ends_when_its_page_closes_and_the_next_key_is_not_swallowed() {
 #[test]
 fn a_capture_ends_when_another_page_covers_its_page() {
     let core = core();
-    let mut s = Owner::new();
-    declare_unbound(&mut s, 2, "wanted");
+    let (mut s, _m) = started(&core);
     start(&mut s, &core, 2, "wanted");
     // another module's page, and another page of the same module
     FakeRoutine::answer(Some(TopPage::new(support::owner(3), id(PAGE), 0, 0, false)));

@@ -48,6 +48,7 @@ impl<S: BindingSource> ShortcutsPage<S> {
         // if-chains, not `match`: a match over the list's actions compiles to a jump table in the code section, which the ColdFire image check refuses
         let action = self.modules.route(now, event);
         if action == ListAction::Moved {
+            self.module_anchor = self.selected_module();
             PageAction::Moved
         } else if action == ListAction::Back {
             PageAction::Close

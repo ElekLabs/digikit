@@ -2,6 +2,9 @@
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 /// The imports (`dkrt_abi::core_imports`): the names the runtime's `SVC_IMPORTS` resolves when the file is loaded.
@@ -110,21 +113,54 @@ impl CoreApi for ImportCore {
             let _ = sr;
         }
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        dkc_settings_get(
+    #[inline]
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get(
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             out.as_mut_ptr(),
             out.len() as u32,
-        )
+        ))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        dkc_settings_put(
+    #[inline]
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_get_from(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
+            key.as_ptr(),
+            key.len() as u32,
+            out.as_mut_ptr(),
+            out.len() as u32,
+        ))
+    }
+    #[inline]
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::new(dkc_settings_put(
+            scope.code(),
+            core::ptr::from_ref(owner).cast(),
             key.as_ptr(),
             key.len() as u32,
             value.as_ptr(),
             value.len() as u32,
-        )
+        ))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         dkc_settings_overlay_set(overlay)
@@ -177,6 +213,16 @@ impl CoreApi for ImportCore {
     ) -> i32 {
         dkc_call_module(owner, generation, f, arg, index)
     }
+    #[inline(always)]
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        dkc_call_module_args(owner, generation, f, args.as_ptr(), args.len() as u32)
+    }
     unsafe fn job_post(
         &self,
         owner: u8,
@@ -188,6 +234,36 @@ impl CoreApi for ImportCore {
     }
     unsafe fn job_cancel(&self, owner: u8, id: u32) -> i32 {
         dkc_job_cancel(owner, id)
+    }
+    fn bindings_revision(&self) -> u32 {
+        unsafe { dkc_bindings_revision() }
+    }
+    fn bindings(
+        &self,
+        kind: u8,
+        from: u32,
+        out: &mut [dkrt_abi::binding::BindingRow],
+    ) -> Result<usize, i32> {
+        match unsafe { dkc_bindings(u32::from(kind), from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
+    fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        match unsafe { dkc_actions(from, out.as_mut_ptr(), out.len() as u32) } {
+            n if n < 0 => Err(n),
+            n => Ok(n as usize),
+        }
+    }
+    fn action(
+        &self,
+        target: dkrt_abi::binding::TargetId,
+        out: &mut dkrt_abi::binding::ActionInfo,
+    ) -> i32 {
+        unsafe { dkc_action(target.module.0, target.item.0, out) }
+    }
+    fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
+        unsafe { dkc_fire(target.module.0, target.item.0, index, down) }
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }
