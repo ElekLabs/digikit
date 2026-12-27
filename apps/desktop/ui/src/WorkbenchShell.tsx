@@ -653,7 +653,7 @@ export default function WorkbenchShell(
       cardModules: {
         rows: () => cardRows(app.backend),
         compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
-        compile: (device, ids, signal) => compileStaleModules(app.loadCompiled, device, ids, signal),
+        compile: (on, ids, stop) => compileStaleModules(app.loadCompiled, on, ids, stop),
         update: (_device, ids, line) =>
           updateStaleModules(
             app.backend,

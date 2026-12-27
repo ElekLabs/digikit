@@ -277,16 +277,16 @@ describe("the runtime's verdict on the modules of a boot, as an event the target
     { index: 0, name: 'a-pluck.dkm', state: 'REFUSED', result: STALE_CODES[0]!, detail: [0, 0] },
   ];
   const row = { id: 'a/pluck', card_path: 'modules/machine/a-pluck.dkm' } as never;
-  const used = (options: Parameters<typeof setup>[1] = {}) =>
-    setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }), options);
+  const used = (how: Parameters<typeof setup>[1] = {}) =>
+    setup(workspace({ card: { origin: 'built', checkpoint: null, setUp: true } }), how);
 
   test('the stale modules are compiled once the card booted and the compiler is built, and the build ends with the card', async () => {
     const made = used({ compilerReady: true });
     made.runtime.modulesLoaded.mockResolvedValue(refused);
     made.cardModules.rows.mockResolvedValue([row]);
-    let signal: AbortSignal | undefined;
+    let given: AbortSignal | undefined;
     made.cardModules.compile.mockImplementation((_device: string, _ids: string[], stop: AbortSignal) => {
-      signal = stop;
+      given = stop;
       return new Promise<string[]>(() => {});
     });
     await made.started();
@@ -294,7 +294,7 @@ describe("the runtime's verdict on the modules of a boot, as an event the target
     expect(made.cardModules.compile.mock.calls[0]![1]).toEqual(['a/pluck']);
     expect(made.cardModules.update, 'nothing is installed').not.toHaveBeenCalled();
     await made.target.detach();
-    expect(signal!.aborted).toBe(true);
+    expect(given!.aborted).toBe(true);
   });
 
   test('a build ahead that fails is one Log line; without a compiler nothing is built', async () => {
