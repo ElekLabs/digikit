@@ -245,7 +245,7 @@ pub struct ParamDef {
     pub min: i64,
     pub max: i64,
     pub default: i64,
-    /// The symbol of the click callback (a `DK_PARAM_ACTION` record), `void fn(u32 track)`.
+    /// The symbol of the click callback (a `DK_PARAM_ACTION` record), `void fn(void *arg, u32 track)` (`dk_param_click_fn`).
     pub action: Option<String>,
     /// The glyph (a `DK_PARAM_GLYPH` record, `dk_glyph`); `None`: the encoder.
     pub glyph: Option<u32>,
