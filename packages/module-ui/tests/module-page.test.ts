@@ -32,6 +32,12 @@ describe('module page definitions', () => {
       expect(modulePageIcon({ icon })).toBeUndefined();
     expect(modulePageIcon(undefined)).toBeUndefined();
   });
+  it('gives a string of at most the length limit unchanged, and none longer', () => {
+    const longest = 'M'.repeat(1024);
+    expect(modulePageIcon({ icon: 'M2 2H14' })).toBe('M2 2H14');
+    expect(modulePageIcon({ icon: longest })).toBe(longest);
+    expect(modulePageIcon({ icon: `${longest}M` })).toBeUndefined();
+  });
   it('mounts the page into an element with a client of the channel and unmounts it', () => {
     let props: ModulePageProps | undefined;
     const page = definePage({
