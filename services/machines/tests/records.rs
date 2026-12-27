@@ -431,7 +431,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
         no_lfo: [false; limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
-    owner.builder().set_args_for_test(args);
+    owner.open_collection().set_args_for_test(args);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let g = owner.glyphs();
     assert_eq!(
@@ -836,7 +836,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         no_lfo: [false; limits::PARAM_ROWS],
     };
     args.bound[0] = (2, 16);
-    owner.builder().set_args_for_test(args);
+    owner.open_collection().set_args_for_test(args);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let turn = |owner: &mut Machines, code: u32, enc: u32, counts: i32, now: i32, partner: i32| unsafe {
         // the knob at rest swallows the first counts: settle it with one event
@@ -888,7 +888,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     core.tables().vacate(PackageId(OWNER - 1), false);
     assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
     owner
-        .builder()
+        .open_collection()
         .set_args_for_test(dkrt_svc_machines::declared::ApplyArgs {
             click: [0; 32],
             native: [0; 8],
@@ -965,7 +965,7 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
             no_lfo: [false; limits::PARAM_ROWS],
         };
         args.no_lfo[NO as usize] = true;
-        owner.builder().set_args_for_test(args);
+        owner.open_collection().set_args_for_test(args);
         assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
         for k in 0..kinds.len() as u32 {
             let at = P_TABLE + (P_DYN0 + k) * size + 0x24;

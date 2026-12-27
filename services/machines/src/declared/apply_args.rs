@@ -23,7 +23,7 @@ pub struct ApplyArgs {
     pub no_lfo: [bool; limits::PARAM_ROWS],
 }
 
-pub fn apply_args(b: &Build, p: &Profile, plan: &Plan) -> ApplyArgs {
+pub fn apply_args(b: &Collection, p: &Profile, plan: &Plan) -> ApplyArgs {
     let mut a = ApplyArgs {
         click: [0; MAX_CLICKS],
         native: [0; MAX_NATIVE_PAGES],

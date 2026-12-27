@@ -4,7 +4,7 @@
 use dkrt_abi::declared::{
     unit_kind, DeclaredBind, DeclaredMachine, DeclaredPage, DeclaredParameter,
 };
-use dkrt_svc_machines::declared::{Build, CollectionSize};
+use dkrt_svc_machines::declared::{Collection, CollectionSize};
 use dkrt_svc_rows::Carver;
 use dkrt_test_support::{load_scratch, DeclaredFake, FakeCore};
 
@@ -91,7 +91,7 @@ impl Module {
 }
 
 /// An empty collection with room for every pool of the largest device, over a scratch block that is never freed.
-pub fn collection() -> Box<Build> {
+pub fn collection() -> Box<Collection> {
     let size = CollectionSize::pools();
     // SAFETY: the block is leaked and `size.bytes()` long
     Box::new(unsafe {
@@ -103,14 +103,14 @@ pub fn collection() -> Box<Build> {
 }
 
 /// `b` filled from the entries the core gives for `module`, as the commit fills it.
-pub fn declare(b: &mut Build, module: &Module) -> Result<(), i32> {
+pub fn declare(b: &mut Collection, module: &Module) -> Result<(), i32> {
     let core = FakeCore::new();
     let counts = module.0.counts();
     core.declared.borrow_mut().insert(1, module.0.clone());
     b.declare(&core, 1, counts)
 }
 
-pub fn declared(module: &Module) -> Box<Build> {
+pub fn declared(module: &Module) -> Box<Collection> {
     let mut b = collection();
     declare(&mut b, module).expect("collected");
     b

@@ -35,7 +35,7 @@ fn the_owner_made_in_place_over_other_bytes_is_the_start_state() {
         "no reload is awaited"
     );
     assert_eq!((fx.sends().used(), fx.knobs().id(0)), (0, 0));
-    assert!(fx.builder().build().is_empty());
+    assert!(fx.open_collection().collection().is_empty());
     // the guard has seen nothing: the first fault is logged
     let core = FakeCore::new();
     let mut words = [0u32; DIAG_WORDS];

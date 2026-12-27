@@ -21,7 +21,7 @@ machines.rs      the owner; machines/ holds its `impl` blocks: carry.rs exports 
 registry.rs      the registry helpers (`mach_owner`) and the glyph table type of the parameter rows
 published.rs     what the MODULES reply reads, published by whoever changes a machine or voice row
 module_report.rs the MODULES reply: the voice rows a module owns, the guard's fault count, the types
-declared/        a module's machines as the service takes them (`Builder`, the collection `Build`, `declare`, `lower`, the commit)
+declared/        a module's machines as the service takes them (`OpenCollection`, `Collection`, `declare`, `lower`, the commit)
 type_numbers.rs  `TypeNumbers`, the owner of the sticky type numbers (its table is DKRT_ASSIGN); type_numbers/:
   carry.rs         the bytes a reload hands to the next copy
   type_tables.rs   the whole row of `machine_types` for a type, and the per-type tables behind it

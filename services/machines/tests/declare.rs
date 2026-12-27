@@ -1,4 +1,4 @@
-//! What `Build::declare` marks and refuses, past what the lowering tests (`collection.rs`) and the check of the tables (`packages/module-tables`) say.
+//! What `Collection::declare` marks and refuses, past what the lowering tests (`collection.rs`) and the check of the tables (`packages/module-tables`) say.
 mod declared;
 
 use declared::{collection, declare, declared, Module};

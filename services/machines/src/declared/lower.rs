@@ -84,7 +84,7 @@ pub fn machine_key(keys: &KeysCopy, m: &CMachine) -> u32 {
 }
 
 /// The knob page of machine `m`: the index of its page that is no canvas page, None without one. A machine has one at most.
-pub(super) fn knob_page(b: &Build, m: usize) -> Option<usize> {
+pub(super) fn knob_page(b: &Collection, m: usize) -> Option<usize> {
     b.pages[..b.np]
         .iter()
         .position(|g| g.owner as usize == m && !g.canvas)
@@ -93,7 +93,7 @@ pub(super) fn knob_page(b: &Build, m: usize) -> Option<usize> {
 /// Lower the collection into `o`: the records of PARAM, MACHINE, PAGE, ACTION and native page kinds. `o` without a buffer only measures. `base` turns callback addresses into image
 /// offsets. `voice[m]`: the DSP section has a voice for machine `m` (only then may it render with its own DSP routine). The errors are refusals of the commit.
 pub fn lower(
-    b: &Build,
+    b: &Collection,
     p: &Profile,
     keys: &KeysCopy,
     voice: &[bool; MAX_M],

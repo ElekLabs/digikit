@@ -1,5 +1,5 @@
-//! The effects of one module as the fx service takes them (docs/plans/sdk.md 6.3): the collection (`Build`), filled from the entries of the module's declaration tables
-//! (`Build::declare`), and its commit.
+//! The effects of one module as the fx service takes them (docs/plans/sdk.md 6.3): the collection (`Collection`), filled from the entries of the module's declaration tables
+//! (`Collection::declare`), and its commit.
 //!
 //! `Records::begin` opens the collection for module record `rec`, `Records::commit` fills it and lowers it to the effect records of the `register` section in two passes over
 //! the loader's `RecordSink` (`PREPARE` measures, `WRITE` writes and declares the route flags and defaults of the effects' DSP rows). The loader gives the block to the

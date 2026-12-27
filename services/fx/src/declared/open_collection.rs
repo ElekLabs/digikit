@@ -1,33 +1,33 @@
-//! The `Builder`: the collection of the module that loads and the record it is open for.
+//! The `OpenCollection`: the collection of the module that loads and the record it is open for.
 use super::*;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_svc_rows::gate::Gate;
 use dkrt_svc_rows::Carver;
 
-/// The collection of the module that loads and the record it is open for: the part of the owner `Fx` that the passes of a commit reach (`Fx::builder`).
-pub struct Builder {
-    pub(crate) build: Build,
+/// The collection of the module that loads and the record it is open for: the part of the owner `Fx` that the passes of a commit reach (`Fx::open_collection`).
+pub struct OpenCollection {
+    pub(crate) collection: Collection,
     pub(crate) gate: Gate,
-    /// The glyphs of the knobs of the last commit's effects (`Build::glyphs`), for `apply`: the collection is closed by then.
+    /// The glyphs of the knobs of the last commit's effects (`Collection::glyphs`), for `apply`: the collection is closed by then.
     pub(crate) glyphs: [[u32; FX_KNOBS]; MAX_FX],
 }
 
-impl Builder {
-    pub const fn new() -> Builder {
-        Builder {
-            build: Build::empty(),
+impl OpenCollection {
+    pub const fn new() -> OpenCollection {
+        OpenCollection {
+            collection: Collection::empty(),
             gate: Gate::new(),
             glyphs: [[0; FX_KNOBS]; MAX_FX],
         }
     }
 
-    /// Make the builder at `at`, field by field: nothing of it goes over the stack, and the glyph table is zero bytes.
+    /// Make it at `at`, field by field: nothing of it goes over the stack, and the glyph table is zero bytes.
     ///
     /// # Safety
-    /// `at` is valid for one `Builder`.
-    pub(crate) unsafe fn make_in(at: *mut Builder) {
+    /// `at` is valid for one `OpenCollection`.
+    pub(crate) unsafe fn make_in(at: *mut OpenCollection) {
         use core::ptr::addr_of_mut;
-        addr_of_mut!((*at).build).write(Build::empty());
+        addr_of_mut!((*at).collection).write(Collection::empty());
         addr_of_mut!((*at).gate).write(Gate::new());
         addr_of_mut!((*at).glyphs).write_bytes(0, 1);
     }
@@ -38,13 +38,13 @@ impl Builder {
     }
 
     /// The collection (host tests read it).
-    pub fn build(&self) -> &Build {
-        &self.build
+    pub fn collection(&self) -> &Collection {
+        &self.collection
     }
 
     /// The collection, for a host test that fills it by hand.
-    pub fn build_mut(&mut self) -> &mut Build {
-        &mut self.build
+    pub fn collection_mut(&mut self) -> &mut Collection {
+        &mut self.collection
     }
 
     /// `Records::begin`: forget what an earlier module collected, lay the collection (`size`) over `scratch` and open it for module record `rec`.
@@ -54,13 +54,13 @@ impl Builder {
     /// loader frees it after the last phase of the commit, and every end of that load closes the collection first (the commit's `DECLARE` pass, or `detach` of the module).
     pub unsafe fn begin(&mut self, rec: usize, size: &CollectionSize, scratch: &mut [u8]) {
         let mut carver = Carver::over_raw(scratch.as_mut_ptr(), scratch.len());
-        self.build = size.lay(&mut carver);
+        self.collection = size.lay(&mut carver);
         self.gate.begin(rec);
     }
 
     /// Close the collection: the arrays are dropped (the scratch block goes back to the arena).
     pub fn end(&mut self) {
-        self.build = Build::empty();
+        self.collection = Collection::empty();
         self.gate.end();
     }
 }

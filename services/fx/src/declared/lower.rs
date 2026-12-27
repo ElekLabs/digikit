@@ -18,7 +18,7 @@ pub fn fx_id(keys: &KeysCopy, f: &CFx) -> u32 {
 
 /// Lower the collection into `o`: the EFFECT record of each effect (its tab label is the first three characters of its short name). `o` without a buffer only measures. The
 /// errors are refusals of the commit.
-pub fn lower(b: &Build, keys: &KeysCopy, o: &mut RecordSink) -> Result<(), Status> {
+pub fn lower(b: &Collection, keys: &KeysCopy, o: &mut RecordSink) -> Result<(), Status> {
     let mut f = 0;
     while f < b.nf {
         let fx = &b.fxs[f];
@@ -88,7 +88,7 @@ pub fn fx_flags(allowed: u32, def: u32) -> u32 {
 }
 
 /// The words p0 .. of an effect's row: the defaults of the knobs of its page (float bits), 0 after them.
-pub fn fx_defaults(b: &Build, f: usize) -> [u32; 8] {
+pub fn fx_defaults(b: &Collection, f: usize) -> [u32; 8] {
     let mut out = [0u32; 8];
     let mut n = 0;
     let mut i = 0;

@@ -1,4 +1,4 @@
-//! [`Build::declare`]: the collection of a module's effects, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`): for each entry, the
+//! [`Collection::declare`]: the collection of a module's effects, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`): for each entry, the
 //! effect and the knobs of its page. The system package read and checked the tables: no module memory is read.
 //!
 //! The order of the parameter table is the order of the effect's words, and a saved project keeps a value by that place (`knobs/part_bytes`). A declaration has no page of
@@ -16,7 +16,7 @@ use dkrt_svc_rows::declared_entry::given;
 /// The MIX knob of an effect that does not set one.
 const MIX_UNSET: u32 = 127;
 
-impl Build {
+impl Collection {
     /// Fill the collection from the effects the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of effects keeps
     /// an empty collection; one whose table and keys table differ in length is `E_DECL_ID`, and more knobs than a page holds is `E_DECL_FULL`. Safe to repeat: the later
     /// passes of a commit find it filled.

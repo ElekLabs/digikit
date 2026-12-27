@@ -20,13 +20,13 @@ use dkrt_test_support::{load_scratch, start_boxed, FakeCore, OwnerBox};
 use std::boxed::Box;
 use std::vec::Vec;
 
-/// `Builder::begin` over a scratch block with room for every pool, as the loader lends one.
+/// `OpenCollection::begin` over a scratch block with room for every pool, as the loader lends one.
 fn begin_pools(owner: &mut Machines, rec: usize) {
     let size = CollectionSize::pools();
     // SAFETY: the block is leaked, `size.bytes()` long
     unsafe {
         owner
-            .builder()
+            .open_collection()
             .begin(rec, &size, load_scratch(size.bytes()))
     }
 }
@@ -107,12 +107,12 @@ fn analog_module() -> Module {
     d
 }
 
-fn analog() -> Box<Build> {
+fn analog() -> Box<Collection> {
     declared(&analog_module())
 }
 
 /// The records `lower` writes for the collection (header words not written) and how many; the plan.
-fn lowered(b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> (Vec<u8>, u32, Plan) {
+fn lowered(b: &Collection, p: &Profile, k: &KeysCopy, base: u32) -> (Vec<u8>, u32, Plan) {
     let mut plan = Plan::new();
     let mut measured = RecordSink::measure();
     lower(b, p, k, &[true; MAX_M], base, &mut measured, &mut plan).unwrap();
@@ -127,7 +127,7 @@ fn lowered(b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> (Vec<u8>, u32, Pl
     (buf, out.count, plan)
 }
 
-fn lower_err(b: &Build, p: &Profile, k: &KeysCopy) -> Result<(), i32> {
+fn lower_err(b: &Collection, p: &Profile, k: &KeysCopy) -> Result<(), i32> {
     let mut sink = RecordSink::measure();
     lower(b, p, k, &[true; MAX_M], 0, &mut sink, &mut Plan::new())
 }
@@ -182,7 +182,7 @@ fn an_entry_past_a_pool_is_refused() {
 }
 
 /// `check_commit` for a device with page rows.
-fn check_paged(b: &Build, k: &KeysCopy, free: &Free) -> i32 {
+fn check_paged(b: &Collection, k: &KeysCopy, free: &Free) -> i32 {
     check_commit(b, &DN2, k, free)
 }
 
@@ -310,7 +310,7 @@ fn a_digitakt_machine_lowers_to_the_records_the_packer_wrote() {
 }
 
 /// A machine whose second param (word 1, default 64) is the tune role.
-fn tuned() -> Box<Build> {
+fn tuned() -> Box<Collection> {
     let mut d = Module::new();
     let m = d.machine("Tuned", "TUND");
     d.knob_page(m, "Tuned", "T");
@@ -431,7 +431,7 @@ fn the_apply_args_name_the_feel_role_of_each_param() {
     assert_eq!([role(0), role(1), role(2)], [6, 0, 4]);
 }
 
-fn shot() -> Box<Build> {
+fn shot() -> Box<Collection> {
     let mut d = Module::new();
     let m = d.machine("Shot", "SHOT");
     d.knob_page(m, "SHOT", "S");
@@ -520,7 +520,7 @@ fn a_digitone_machine_with_canvas_pages_lowers_pages_and_native_records() {
 }
 
 /// `analog` with a canvas page of `flags` that binds its control `local` to `slot`.
-fn with_canvas(flags: u32, local: u32, slot: usize) -> Box<Build> {
+fn with_canvas(flags: u32, local: u32, slot: usize) -> Box<Collection> {
     let mut d = analog_module();
     d.canvas(
         0,
@@ -603,7 +603,7 @@ fn a_digitone_knob_page_has_the_short_name_and_title_it_was_given() {
     assert_eq!(&buf[page + 8 + 4 * 10 + 24..][..5], b"Sine\0");
 }
 
-fn sine() -> Box<Build> {
+fn sine() -> Box<Collection> {
     let mut d = Module::new();
     let m = d.machine("Sine", "SIN");
     d.knob_page(m, "Sine", "SNE");
@@ -749,7 +749,7 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
         "the action of the second param, as an image offset"
     );
     // the callback argument waits for `apply`
-    assert_eq!(owner.builder().args().map(|a| a.click[0]), Some(5));
+    assert_eq!(owner.open_collection().args().map(|a| a.click[0]), Some(5));
     // the declare pass (after the walker's check) closes the collection
     assert_eq!(
         commit(
@@ -762,7 +762,7 @@ fn the_commit_measures_then_writes_the_same_records_declares_the_rows_and_closes
         ),
         OK
     );
-    assert!(owner.builder().build().machines.is_empty());
+    assert!(owner.open_collection().collection().machines.is_empty());
 }
 
 #[test]
@@ -802,7 +802,10 @@ fn a_parameters_glyph_waits_in_the_apply_arguments_in_file_order_and_adds_no_rec
         ),
         OK
     );
-    let glyphs = owner.builder().args().map(|a| (a.glyph[0], a.glyph[1]));
+    let glyphs = owner
+        .open_collection()
+        .args()
+        .map(|a| (a.glyph[0], a.glyph[1]));
     assert_eq!(
         glyphs,
         Some((0, 0x7000)),
@@ -832,7 +835,7 @@ fn the_commit_refuses_without_a_registry_a_bad_entry_and_a_provider_with_machine
         ),
         E_NO_REGISTRY
     );
-    owner.builder().end();
+    owner.open_collection().end();
     // an entry the collection refuses is the commit's result, before anything is checked
     let mut core = FakeCore::new();
     let mut owner = started(&mut core, &DT2);
@@ -850,7 +853,7 @@ fn the_commit_refuses_without_a_registry_a_bad_entry_and_a_provider_with_machine
         ),
         E_FORMAT
     );
-    owner.builder().end();
+    owner.open_collection().end();
     // a module that declared no machine commits nothing and needs no registry
     let core = FakeCore::new();
     begin_pools(&mut owner, 0);
@@ -883,7 +886,7 @@ fn the_commit_refuses_without_a_registry_a_bad_entry_and_a_provider_with_machine
         ),
         E_FORMAT
     );
-    owner.builder().end();
+    owner.open_collection().end();
 }
 
 // ---- golden lowered records -----------------------------------------------------------------------------------------------------
@@ -898,7 +901,13 @@ fn hex(b: &[u8]) -> std::string::String {
 }
 
 /// The lines of one case: its records, what the commit takes from the collection for the voice rows and the callback arguments.
-fn golden_case(name: &str, b: &Build, p: &Profile, k: &KeysCopy, base: u32) -> std::string::String {
+fn golden_case(
+    name: &str,
+    b: &Collection,
+    p: &Profile,
+    k: &KeysCopy,
+    base: u32,
+) -> std::string::String {
     use std::fmt::Write;
     let mut s = std::string::String::new();
     writeln!(s, "case {name}").unwrap();
@@ -997,7 +1006,7 @@ fn golden_text() -> std::string::String {
 }
 
 /// `tests/fixtures/modules/commit-demo`: the machine with three parameters (one latched, one with a click action).
-fn commit_demo() -> Box<Build> {
+fn commit_demo() -> Box<Collection> {
     let mut d = Module::new();
     let m = d.machine("Commit", "CMT");
     d.knob_page(m, "Commit", "CMT");
@@ -1196,7 +1205,7 @@ fn a_module_that_declares_more_than_its_header_counts_is_refused_at_the_commit_a
         E_DECL_USES
     );
     assert!(
-        owner.builder().build().is_empty(),
+        owner.open_collection().collection().is_empty(),
         "a refused fill keeps nothing"
     );
 }
@@ -1210,7 +1219,7 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_entries_it_has_
     // SAFETY: the block is leaked; it holds two machines, less than the machines array was sized for: an array that does not fit whole has no room at all
     unsafe {
         owner
-            .builder()
+            .open_collection()
             .begin(0, &size, load_scratch(2 * size_of::<CMachine>()))
     };
     let k = keys(&[KEY], (1, 1, 0));
@@ -1226,16 +1235,16 @@ fn a_block_shorter_than_the_collection_was_sized_for_refuses_the_entries_it_has_
         ),
         E_DECL_USES
     );
-    assert_eq!(owner.builder().build().nm, 0);
+    assert_eq!(owner.open_collection().collection().nm, 0);
 }
 
 #[test]
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
     let mut owner = Box::new(owner::owner());
     begin_pools(&mut owner, 0);
-    assert!(!owner.builder().build().machines.is_empty());
-    owner.builder().end();
-    assert!(owner.builder().build().machines.is_empty());
+    assert!(!owner.open_collection().collection().machines.is_empty());
+    owner.open_collection().end();
+    assert!(owner.open_collection().collection().machines.is_empty());
 }
 
 /// A bound between two parameters of one machine is declared once on both and reaches `apply` in file order.

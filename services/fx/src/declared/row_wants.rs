@@ -3,7 +3,7 @@
 //! The service leases one row of `fx_param_rows` for each knob of an effect's page and one for its MIX, and one row of `send_param_rows` for an effect that may run on a send bus
 //! (`pages::apply`, `sends::apply`). `RowWants::of` counts them from the collection, so the numbers are what the module declared, not a limit. The commit logs them (`MODULE_FX_ROWS`); the
 //! packer writes them into the module's header as claims, and the ledger refuses a shortage before the load. The apply-time lease stays as the backstop.
-use crate::declared::{Build, ROUTE_SEND};
+use crate::declared::{Collection, ROUTE_SEND};
 
 /// The rows one module's effects take, over all its effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -14,7 +14,7 @@ pub struct RowWants {
 
 impl RowWants {
     /// The rows of the effects of collection `b`.
-    pub fn of(b: &Build) -> RowWants {
+    pub fn of(b: &Collection) -> RowWants {
         let mut w = RowWants::default();
         let mut f = 0;
         while f < b.nf {

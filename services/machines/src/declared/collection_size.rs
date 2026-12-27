@@ -45,13 +45,13 @@ impl CollectionSize {
     ///
     /// # Safety
     /// `carver` was made over a block that stays valid until the collection's `end` (`Carver::over_raw`).
-    pub unsafe fn lay(&self, carver: &mut Carver<'static>) -> Build {
+    pub unsafe fn lay(&self, carver: &mut Carver<'static>) -> Collection {
         // all-zero bytes are a valid element of each (integers and flags)
-        Build {
+        Collection {
             machines: carver.take::<CMachine>(self.machines),
             pages: carver.take::<CPage>(self.pages),
             params: carver.take::<CParam>(self.params),
-            ..Build::empty()
+            ..Collection::empty()
         }
     }
 }

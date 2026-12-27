@@ -1,4 +1,4 @@
-//! What a module declared of the effects (`Build`), laid over the load scratch block: each effect and the knobs of its page.
+//! What a module declared of the effects (`Collection`), laid over the load scratch block: each effect and the knobs of its page.
 use crate::image::{KIND_EFFECT, SERVICE_EFFECT};
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::keys::KeysCopy;
@@ -65,7 +65,7 @@ pub(crate) const P0: CParam = CParam {
 
 /// What a module declared of the effects. The arrays are slices of the load scratch block (`CollectionSize::lay`): a module has as many effects as its header table lists keys,
 /// with `FX_KNOBS` knobs each.
-pub struct Build {
+pub struct Collection {
     pub fxs: &'static mut [CFx],
     pub nf: usize,
     pub params: &'static mut [CParam],
@@ -111,20 +111,20 @@ impl CollectionSize {
     ///
     /// # Safety
     /// `carver` was made over a block that stays valid until the collection's `end` (`Carver::over_raw`).
-    pub unsafe fn lay(&self, carver: &mut Carver<'static>) -> Build {
+    pub unsafe fn lay(&self, carver: &mut Carver<'static>) -> Collection {
         // all-zero bytes are a valid element of each (integers and flags)
-        Build {
+        Collection {
             fxs: carver.take::<CFx>(self.fxs),
             params: carver.take::<CParam>(self.params),
-            ..Build::empty()
+            ..Collection::empty()
         }
     }
 }
 
-impl Build {
+impl Collection {
     /// A collection with no room: the state outside a module's load.
-    pub const fn empty() -> Build {
-        Build {
+    pub const fn empty() -> Collection {
+        Collection {
             fxs: &mut [],
             nf: 0,
             params: &mut [],

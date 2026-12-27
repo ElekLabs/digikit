@@ -1,6 +1,6 @@
 //! The effects a module declares and their commit over a `FakeCore`: the collection, the lowering to the effect records of the `register` section (and the effects' lines of
 //! `tests/fixtures/records/lowered.golden`, recorded from the builder calls these tables replaced) and the passes of `Records::commit`. Each test makes its own owner or
-//! builder: the collection is not shared.
+//! collection: it is not shared.
 mod claimed;
 mod declared;
 use claimed::claim_row;
@@ -31,8 +31,8 @@ fn keys(fk: &[u32]) -> KeysCopy {
     k
 }
 
-/// `Builder::begin` over a scratch block with room for every slot of the largest chain, as the loader lends one.
-fn begin_slots(b: &mut Builder, rec: usize) {
+/// `OpenCollection::begin` over a scratch block with room for every slot of the largest chain, as the loader lends one.
+fn begin_slots(b: &mut OpenCollection, rec: usize) {
     let size = CollectionSize::slots();
     // SAFETY: the block is leaked, `size.bytes()` long
     unsafe { b.begin(rec, &size, load_scratch(size.bytes())) }
@@ -48,11 +48,11 @@ fn rd(b: &[u8], at: usize) -> u32 {
     u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
 
-/// A builder over every slot of a chain, filled from the entries of `module`.
-fn declared(module: &Module) -> Box<Builder> {
+/// An open collection over every slot of a chain, filled from the entries of `module`.
+fn declared(module: &Module) -> Box<OpenCollection> {
     let core = FakeCore::new();
     let mut counts = module.0.counts();
-    let mut b = Box::new(Builder::new());
+    let mut b = Box::new(OpenCollection::new());
     let size = CollectionSize {
         fxs: usize::from(counts.effects),
         params: CollectionSize::slots().params,
@@ -61,7 +61,9 @@ fn declared(module: &Module) -> Box<Builder> {
     unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
     counts.machines = 0;
     core.declared.borrow_mut().insert(1, module.0.clone());
-    b.build_mut().declare(&core, 1, counts).expect("collected");
+    b.collection_mut()
+        .declare(&core, 1, counts)
+        .expect("collected");
     b
 }
 
@@ -76,7 +78,7 @@ fn shifter(d: &mut Module, mix: Option<u32>) {
 }
 
 /// A module of two effects, the second the shifter.
-fn second_of_two(mix: Option<u32>) -> Box<Builder> {
+fn second_of_two(mix: Option<u32>) -> Box<OpenCollection> {
     let mut d = Module::new();
     d.effect("Other", "OTH");
     shifter(&mut d, mix);
@@ -84,7 +86,7 @@ fn second_of_two(mix: Option<u32>) -> Box<Builder> {
 }
 
 /// The effect records `lower` writes (header words not written) and how many.
-fn lowered(b: &Build, k: &KeysCopy) -> (Vec<u8>, u32) {
+fn lowered(b: &Collection, k: &KeysCopy) -> (Vec<u8>, u32) {
     let mut measured = RecordSink::measure();
     lower(b, k, &mut measured).unwrap();
     let mut buf = std::vec![0u8; measured.at];
@@ -109,7 +111,7 @@ fn every_effect_of_a_chain_with_a_full_page_fits() {
     }
     let b = declared(&d);
     assert_eq!(
-        (b.build().nf, b.build().nparam),
+        (b.collection().nf, b.collection().nparam),
         (dkrt_abi::dsp::MAX_FX, dkrt_abi::dsp::MAX_FX * FX_KNOBS)
     );
 }
@@ -117,7 +119,7 @@ fn every_effect_of_a_chain_with_a_full_page_fits() {
 #[test]
 fn an_effect_lowers_to_an_effect_record_in_keys_order() {
     let b = second_of_two(None);
-    let f = b.build();
+    let f = b.collection();
     let (buf, count) = lowered(f, &keys(&[0x77, FXID]));
     assert_eq!((count, buf.len()), (2, 16 + 2 * 0x1a4));
     let e = 16 + 0x1a4;
@@ -149,8 +151,14 @@ fn an_effect_lowers_to_an_effect_record_in_keys_order() {
 fn the_mix_of_an_entry_sets_the_mix_default_of_the_effect_record_and_127_without_it() {
     let k = keys(&[0x77, FXID]);
     let mix = 16 + 0x1a4 + 12;
-    assert_eq!(rd(&lowered(second_of_two(None).build(), &k).0, mix), 127);
-    assert_eq!(rd(&lowered(second_of_two(Some(64)).build(), &k).0, mix), 64);
+    assert_eq!(
+        rd(&lowered(second_of_two(None).collection(), &k).0, mix),
+        127
+    );
+    assert_eq!(
+        rd(&lowered(second_of_two(Some(64)).collection(), &k).0, mix),
+        64
+    );
 }
 
 #[test]
@@ -163,7 +171,7 @@ fn an_effect_without_routes_runs_on_the_master_only_and_one_with_routes_follows_
     d.routes(c, ROUTE_SEND, ROUTE_SEND);
     let f = declared(&d);
     // no flag bit: master only, default master
-    let flags: Vec<u32> = f.build().fxs[..3]
+    let flags: Vec<u32> = f.collection().fxs[..3]
         .iter()
         .map(|fx| fx_flags(fx.allowed, fx.def))
         .collect();
@@ -319,8 +327,8 @@ fn hex(b: &[u8]) -> std::string::String {
 }
 
 /// The lines of one case: the records and DSP rows of the effects of `b` from place `from` on.
-fn golden_case(name: &str, b: &Builder, k: &KeysCopy, from: usize) -> std::string::String {
-    let f = b.build();
+fn golden_case(name: &str, b: &OpenCollection, k: &KeysCopy, from: usize) -> std::string::String {
+    let f = b.collection();
     use std::fmt::Write;
     let mut s = std::string::String::new();
     writeln!(s, "case {name}").unwrap();
@@ -356,7 +364,7 @@ fn golden_case(name: &str, b: &Builder, k: &KeysCopy, from: usize) -> std::strin
 }
 
 /// `tests/fixtures/modules/commit-demo`: the effect with routes and one knob.
-fn commit_demo() -> Box<Builder> {
+fn commit_demo() -> Box<OpenCollection> {
     let mut d = Module::new();
     let fx = d.effect("Commit FX", "CFX");
     d.routes(fx, ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND);
@@ -365,7 +373,7 @@ fn commit_demo() -> Box<Builder> {
 }
 
 fn golden_text() -> std::string::String {
-    let none = Builder::new();
+    let none = OpenCollection::new();
     let mut s = std::string::String::new();
     for case in [
         "dt2-analog",
@@ -433,11 +441,11 @@ fn the_scratch_is_the_bytes_of_the_effects_the_header_lists() {
 
 #[test]
 fn the_collection_is_dropped_when_it_ends_and_its_arrays_are_not_read_again() {
-    let mut b = Box::new(Builder::new());
+    let mut b = Box::new(OpenCollection::new());
     begin_slots(&mut b, 0);
-    assert!(!b.build().fxs.is_empty());
+    assert!(!b.collection().fxs.is_empty());
     b.end();
-    assert!(b.build().fxs.is_empty());
+    assert!(b.collection().fxs.is_empty());
 }
 
 #[test]
@@ -448,7 +456,7 @@ fn a_knobs_glyph_is_kept_by_effect_index_and_knob_place() {
     d.knob(fx, "A", "A", DK_PERCENT, [0.0, 1.0, 0.0]);
     let s = d.knob(fx, "S", "S", DK_PERCENT, [0.0, 1.0, 0.0]);
     d.glyph(s, 0x7000);
-    let g = declared(&d).build().glyphs();
+    let g = declared(&d).collection().glyphs();
     assert_eq!(g[1], [0, 0x7000, 0, 0, 0, 0, 0]);
     assert_eq!(g[0], [0; FX_KNOBS]);
 }

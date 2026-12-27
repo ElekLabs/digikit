@@ -1,4 +1,4 @@
-//! The machines of one module as the machines service takes them: the collection (`Build`), filled from the entries of the module's declaration tables (`Build::declare`),
+//! The machines of one module as the machines service takes them: the collection (`Collection`), filled from the entries of the module's declaration tables (`Collection::declare`),
 //! its commit checks and its lowering (docs/plans/sdk.md 6.3).
 //!
 //! `Records::begin` opens the collection for module record `rec`; `Records::commit` fills it, checks it and lowers it to the records of the `register` section (kinds PARAM,

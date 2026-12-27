@@ -9,7 +9,7 @@ use dkrt_sdk::*;
 
 /// The commit of module record `rec` (`Records::commit`): `PREPARE` checks the collection and measures its records, `WRITE` writes them, counts the rows and keeps the callback
 /// arguments for `apply`; `DECLARE` (after the registry walker's check) declares the voice rows' ranges. The collection is closed after the `DECLARE` pass.
-impl Builder {
+impl OpenCollection {
     pub unsafe fn commit<C: CoreApi>(
         &mut self,
         core: &C,
@@ -23,10 +23,10 @@ impl Builder {
             return OK; // no `module_begin` for this record: nothing was collected
         }
         // fill the collection from the module's tables, once
-        if let Err(e) = self.build.declare(core, rec as u8 + 1, c.declared) {
+        if let Err(e) = self.collection.declare(core, rec as u8 + 1, c.declared) {
             return e;
         }
-        let b = &self.build;
+        let b = &self.collection;
         if b.is_empty() {
             self.end();
             return OK;

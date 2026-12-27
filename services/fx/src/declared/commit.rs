@@ -6,7 +6,7 @@ use dkrt_abi::service::{commit_phase, ModuleCommitCtx};
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::*;
 
-impl Builder {
+impl OpenCollection {
     /// The commit of module record `rec` (`Records::commit`): `PREPARE` checks the collection and measures its records, `WRITE` writes them; `DECLARE` (after the registry walker's
     /// check) declares the route flags and defaults of the effects' DSP rows. The collection is closed after the `DECLARE` pass.
     ///
@@ -25,8 +25,8 @@ impl Builder {
             return Ok(()); // no `begin` for this record: there is no collection
         }
         // fill the collection from the module's tables, once
-        self.build.declare(core, rec as u8 + 1, c.declared)?;
-        let b = &self.build;
+        self.collection.declare(core, rec as u8 + 1, c.declared)?;
+        let b = &self.collection;
         // a provider adds no effect of its own
         if rec >= PROVIDER_BASE {
             return if b.is_empty() { Ok(()) } else { Err(E_FORMAT) };

@@ -17,7 +17,7 @@ fn voice_range(q: &CParam, p: &Profile) -> (i32, i32) {
 
 /// The range of each word of machine `m` as the voice reads it, in word order (a word past the machine's parameters is as wide as the host takes, 0 to 0xffff). The peer-CPU voice host
 /// clamps by word, where the voice row of the other devices clamps by knob position (`voice_declared`).
-pub fn voice_word_ranges(b: &Build, p: &Profile, plan: &Plan, m: usize) -> [(i32, i32); 8] {
+pub fn voice_word_ranges(b: &Collection, p: &Profile, plan: &Plan, m: usize) -> [(i32, i32); 8] {
     let mut ranges = [(0, 0xffff); 8];
     let mut i = 0;
     while i < b.nparam {
@@ -35,7 +35,7 @@ pub fn voice_word_ranges(b: &Build, p: &Profile, plan: &Plan, m: usize) -> [(i32
 
 /// The eight knob ranges and the latch mask of machine `m` for its voice row: knob position j holds `min | max << 16` of the param on it (0: none or out of range);
 /// bit w of the mask is the machine's word w.
-pub fn voice_declared(b: &Build, p: &Profile, plan: &Plan, m: usize) -> ([u32; 8], u32) {
+pub fn voice_declared(b: &Collection, p: &Profile, plan: &Plan, m: usize) -> ([u32; 8], u32) {
     let mut rng = [0u32; 8];
     let mut latched = 0u32;
     let mut i = 0;
@@ -62,7 +62,7 @@ pub(super) unsafe fn machines_with_rows<C: CoreApi>(
     numbers: &TypeNumbers,
     voices: &Voices,
     rec: usize,
-    b: &Build,
+    b: &Collection,
     keys: &KeysCopy,
 ) -> [bool; MAX_M] {
     let mut voice = [false; MAX_M];

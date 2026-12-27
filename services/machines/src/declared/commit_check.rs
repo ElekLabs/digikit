@@ -16,13 +16,13 @@ pub struct Free {
 }
 
 /// The rows the module's own declarations use, as `[uses]` counts them: (machine rows, param rows, page rows) of the lowered records.
-pub fn counts_of(b: &Build, p: &Profile) -> (u32, u32, u32) {
+pub fn counts_of(b: &Collection, p: &Profile) -> (u32, u32, u32) {
     let pages = if p.pages { b.nm as u32 } else { 0 };
     (b.nm as u32, b.nparam as u32, pages)
 }
 
 /// The checks of 6.3 that need only the collection, the header's keys table and the free rows. Returns OK or the refusal.
-pub fn check_commit(b: &Build, p: &Profile, keys: &KeysCopy, free: &Free) -> i32 {
+pub fn check_commit(b: &Collection, p: &Profile, keys: &KeysCopy, free: &Free) -> i32 {
     // every machine index of the collection is a row of the keys table
     let mut i = 0;
     while i < b.nm {

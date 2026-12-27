@@ -29,10 +29,10 @@ fn module(knobs: usize, routes: Option<(u32, u32)>) -> Module {
     d
 }
 
-fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<Builder> {
+fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<OpenCollection> {
     let module = module(knobs, routes);
     let core = FakeCore::new();
-    let mut b = Box::new(Builder::new());
+    let mut b = Box::new(OpenCollection::new());
     let size = CollectionSize {
         fxs: 1,
         params: CollectionSize::slots().params,
@@ -40,7 +40,7 @@ fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<Builder> {
     // SAFETY: the block is leaked, `size.bytes()` long
     unsafe { b.begin(0, &size, load_scratch(size.bytes())) };
     core.declared.borrow_mut().insert(1, module.0.clone());
-    b.build_mut()
+    b.collection_mut()
         .declare(&core, 1, module.0.counts())
         .expect("collected");
     b
@@ -49,25 +49,25 @@ fn effect(knobs: usize, routes: Option<(u32, u32)>) -> Box<Builder> {
 #[test]
 fn an_effect_takes_a_row_for_each_knob_and_one_for_mix_and_a_send_row_when_it_may_run_on_a_send_bus(
 ) {
-    let w = RowWants::of(effect(3, Some((ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND))).build());
+    let w = RowWants::of(effect(3, Some((ROUTE_SEND | ROUTE_MASTER, ROUTE_SEND))).collection());
     assert_eq!((w.param_rows(), w.send_rows()), (4, 1));
-    let w = RowWants::of(effect(1, Some((ROUTE_SEND, ROUTE_SEND))).build());
+    let w = RowWants::of(effect(1, Some((ROUTE_SEND, ROUTE_SEND))).collection());
     assert_eq!((w.param_rows(), w.send_rows()), (2, 1));
 }
 
 #[test]
 fn an_effect_on_the_master_only_takes_no_send_row() {
-    let w = RowWants::of(effect(2, Some((ROUTE_MASTER, ROUTE_MASTER))).build());
+    let w = RowWants::of(effect(2, Some((ROUTE_MASTER, ROUTE_MASTER))).collection());
     assert_eq!((w.param_rows(), w.send_rows()), (3, 0));
     // with no route declared the effect runs on the master only
-    let w = RowWants::of(effect(2, None).build());
+    let w = RowWants::of(effect(2, None).collection());
     assert_eq!((w.param_rows(), w.send_rows()), (3, 0));
 }
 
 #[test]
 fn a_collection_with_no_effect_takes_nothing() {
-    let b = Builder::new();
-    assert!(RowWants::of(b.build()).is_none());
+    let b = OpenCollection::new();
+    assert!(RowWants::of(b.collection()).is_none());
 }
 
 #[test]

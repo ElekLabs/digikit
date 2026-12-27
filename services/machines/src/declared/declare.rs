@@ -1,4 +1,4 @@
-//! `Build::declare`: the collection of a module's machines, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`). The system package
+//! `Collection::declare`: the collection of a module's machines, filled from the entries of its declaration tables that the core gives (`CoreApi::declared_*`). The system package
 //! read and checked the tables: no module memory is read and no device fact.
 //!
 //! The order of the table is the order of the DSP words. Each machine with parameters gets its knob page, made from them: the page's name and tab are the machine's two labels, or the
@@ -16,7 +16,7 @@ use dkrt_svc_rows::declared_entry::given;
 /// No place in the collection.
 const NONE: u8 = u8::MAX;
 
-impl Build {
+impl Collection {
     /// Fill the collection from the machines the module of `owner` (record index + 1) declares, `counts` entries of each table. A module with no table of machines keeps
     /// an empty collection, and an entry the core cannot give (the module damaged it since its load) is `E_FORMAT`. The first refusal ends the fill and leaves the collection
     /// empty. Safe to repeat: the later passes of a commit find it filled.

@@ -84,7 +84,7 @@ pub fn image(core: &mut FakeCore) {
             m.insert(row + 0x70, 0xff);
         }
     }
-    // the builder profile (`Profile` of `tests/collection.rs`)
+    // the collection's profile (`Profile` of `tests/collection.rs`)
     t[w::P_CLONE] = 3;
     t[w::P_LEVEL] = 10;
     t[w::P_OWN] = dn2 as u32;

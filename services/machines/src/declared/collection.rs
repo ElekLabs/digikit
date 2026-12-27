@@ -1,4 +1,4 @@
-//! What a module declared of the machines: the collected machines, pages and parameters (`Build`), laid over the load scratch block.
+//! What a module declared of the machines: the collected machines, pages and parameters (`Collection`), laid over the load scratch block.
 use dkrt_sdk::*;
 
 /// The most machines, pages and parameters of one module on any device: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows). The collection holds
@@ -97,8 +97,8 @@ const P0: CParam = CParam {
     no_lfo: false,
 };
 
-/// What a module declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses. They are valid from `Builder::begin` to `Builder::end`, which every end of the load reaches before the loader frees the block.
-pub struct Build {
+/// What a module declared of the machines. The arrays are slices of the load scratch block (`CollectionSize::lay`), so the collection holds what the module said it uses. They are valid from `OpenCollection::begin` to `OpenCollection::end`, which every end of the load reaches before the loader frees the block.
+pub struct Collection {
     pub machines: &'static mut [CMachine],
     pub nm: usize,
     pub pages: &'static mut [CPage],
@@ -109,10 +109,10 @@ pub struct Build {
     pub declared: bool,
 }
 
-impl Build {
+impl Collection {
     /// A collection with no room: the state outside a module's load.
-    pub const fn empty() -> Build {
-        Build {
+    pub const fn empty() -> Collection {
+        Collection {
             machines: &mut [],
             nm: 0,
             pages: &mut [],
