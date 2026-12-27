@@ -1053,6 +1053,10 @@
    "owner": "rust:packages/emulator/sharc-rt",
    "purpose": "Build-time value from sharc-rt/build.rs (build flags) that the core library header carries"
   },
+  "SHARC_PEER_ENGINE_SHA256": {
+   "owner": "rust:packages/emulator/sharc-peer",
+   "purpose": "Build-time value from sharc-peer/build.rs (host engine source hash) in the name of a stored initialised DSP state"
+  },
   "SHARC_RT_RUSTC": {
    "owner": "rust:packages/emulator/sharc-rt",
    "purpose": "Build-time value from sharc-rt/build.rs (rustc version) that the core library header carries"
