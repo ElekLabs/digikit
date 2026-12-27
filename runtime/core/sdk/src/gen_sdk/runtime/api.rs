@@ -255,7 +255,7 @@ pub type DkParamGetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, 
 /// `dk_param_set`: Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again.
 pub type DkParamSetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
 
-/// `dk_param_turn`: Sets the value of a parameter as a turn of its knob does: live recording records it as a step lock, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the base value only.
+/// `dk_param_turn`: Sets the value of a parameter as a turn of its knob does. Live recording records it as a step lock, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the base value only.
 pub type DkParamTurnFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
 
 /// `dk_bindings_rebind`: Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing.
