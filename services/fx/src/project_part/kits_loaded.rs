@@ -20,8 +20,7 @@ impl KitSet {
 
 /// The kits the loader ran on.
 pub(crate) fn take<C: CoreApi>(core: &C) -> KitSet {
-    // SAFETY: the static is this crate's
-    take_set(core, unsafe { addr_of_mut!(DKRT_FXP_KITS) } as *mut u8)
+    take_set(core, addr_of_mut!(DKRT_FXP_KITS).cast::<u8>())
 }
 
 /// The kits that a kit from a file was copied into.

@@ -145,7 +145,7 @@ impl Sends {
     ///
     /// # Safety
     /// The UI task runs it.
-    pub(crate) unsafe fn to_save<'a, C: CoreApi>(
+    pub(crate) unsafe fn for_save<'a, C: CoreApi>(
         &mut self,
         core: &'a C,
         kits: ProjectKits,

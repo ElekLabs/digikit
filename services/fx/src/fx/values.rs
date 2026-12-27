@@ -61,10 +61,10 @@ impl Fx {
         notices: &mut Notices,
     ) {
         let link = self.project;
-        let Some((knobs, knob_words)) = self.knobs.to_save(core, kits) else {
+        let Some((knobs, knob_words)) = self.knobs.for_save(core, kits) else {
             return;
         };
-        let mut sends = self.sends.to_save(core, kits);
+        let mut sends = self.sends.for_save(core, kits);
         let mut read = Ok(());
         for placed in [true, false] {
             read = read.and(knobs.collect(core, link, &knob_words, placed, notices));
