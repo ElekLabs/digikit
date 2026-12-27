@@ -111,8 +111,12 @@ impl PackedTables {
             .unwrap_or_else(|_| panic!("missing {path:?}: pack the module first"));
         // SAFETY: `file` holds its length, and lives past the reads of its relocations
         let (head, relocations) = unsafe {
-            let head = dkrt_abi::image::head(file.as_ptr(), file.len() as u32)
-                .unwrap_or_else(|e| panic!("{path:?}: status {e}"));
+            let head = dkrt_abi::image::head(
+                file.as_ptr(),
+                file.len() as u32,
+                dkrt_sdk::ARENA_BYTES as u32,
+            )
+            .unwrap_or_else(|e| panic!("{path:?}: status {e}"));
             let relocations = dkrt_abi::image::BaseRelocations::of(file.as_ptr(), &head);
             (head, relocations)
         };
