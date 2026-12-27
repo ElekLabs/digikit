@@ -7,8 +7,8 @@ import { type Session } from '@digi/test-support/device';
 import { peakBetween, stereoOnset, toneAmplitude } from '@digi/signal';
 import { expect } from 'vitest';
 import type { PatchedSession, TestRuntime } from '@digi/test-support/device/test-runtime';
-import { record } from '@digi/regression/runtime/artifacts.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
@@ -106,30 +106,7 @@ export function expectSplitPair(name: string, c: Capture, from: number, to: numb
 
 // ---- the device ----------------------------------------------------------------------------------------------------------------
 
-/** Row of the first dynamic machine in the machine list: after the stock rows (DT2 7, DN2 5, finding 33). */
-const DYNAMIC_ROW = { dt2: 7, dn2: 5 } as const;
-
-/** The panel path of sample-playback.test.ts: FUNC+SRC, the sole dynamic machine, on the selected track (TRIG 1). */
-export async function selectDynamicMachine(runtime: Pick<TestRuntime, "session" | "ui">, artifacts: string): Promise<string> {
-  const { session } = runtime;
-  const ui = panelKeys(runtime);
-  await ui.tap('NO');
-  await session.client.inputButton(session.key('FUNC'), true);
-  try {
-    await ui.settle(5);
-    await ui.tap('SRC');
-  } finally {
-    await session.client.inputButton(session.key('FUNC'), false);
-  }
-  await ui.settle(205);
-  for (let i = 0; i < 16; i++) await ui.tap('UP');
-  for (let i = 0; i < DYNAMIC_ROW[session.options.device as 'dt2' | 'dn2']; i++) await ui.tap('DOWN');
-  await ui.tap('YES', 300);
-  await ui.tap('YES', 300);
-  const page = await session.client.framebufferGet({ hash: true, data: true });
-  record(artifacts, 'machine-page', page);
-  return page.sha256 ?? '';
-}
+export { selectDynamicMachine };
 
 /**
  * Puts `bytes` into the stock sample folder `folder` once for each of `names` and selects each as the pool entry of the same position, on the devices whose samples live in the stock

@@ -4,20 +4,19 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
+import { lockedSteps, startRecording } from '@digi/regression/runtime/flows/step-locks.ts';
 import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { loadProject, ProjectLog, savePanelProject, type ProtocolRun } from '@digi/regression/runtime/project-kit.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
-import { encoder } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { seedStockPool, selectDynamicMachine, wav } from '../../../../modules/machine/digikit/shot/tests/shot-support.ts';
 
-// A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn), and SHOT's own pick, which writes as a turn does.
+// A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn).
 
 const MODULES = {
   set: ['digikit/debug', 'test/sine', 'test/param-user'],
-  shot: ['digikit/debug', 'digikit/shot', 'test/track-select', 'test/stock-pool'],
 };
 /** The values of test/param-user. */
 const SET = 0x2000;
@@ -38,30 +37,6 @@ cardRigs(
       const depth = (await rt.ui.stack()).length;
       await rt.ui.tap('DOWN', { held: 'TRK', until: { stack: (now) => now.length === depth + 1, what: 'the page opens' } });
       await rt.ui.tap(key, { until: { stack: (now) => now.length === depth, what: 'the page writes and closes' } });
-    };
-
-    /** Live recording on: REC held, PLAY. */
-    const startRecording = async (rt: TestRuntime) => {
-      const rec = rt.session.key('REC');
-      await rt.session.client.inputButton(rec, true);
-      await panelKeys(rt).tap('PLAY');
-      await rt.session.client.inputButton(rec, false);
-    };
-
-    /** The steps that show another machine page while their TRIG is held than the page shows: the steps with a lock. */
-    const lockedSteps = async (rt: TestRuntime) => {
-      const frame = async () => (await rt.session.client.framebufferGet({ hash: true })).sha256;
-      const plain = await frame();
-      const locked: number[] = [];
-      for (let step = 1; step <= 16; step++) {
-        const key = rt.session.key(`TRIG ${step}`);
-        await rt.session.client.inputButton(key, true);
-        await panelKeys(rt).settle(200);
-        if ((await frame()) !== plain) locked.push(step);
-        await rt.session.client.inputButton(key, false);
-        await panelKeys(rt).settle(200);
-      }
-      return locked;
     };
 
     test('a set is drawn by the page, is saved with the project and comes back at a load; a turn writes the word too', async () => {
@@ -94,22 +69,6 @@ cardRigs(
       await write(rt, 'UP');
       await panelKeys(rt).tap('STOP');
       expect((await lockedSteps(rt)).length, 'the turn is recorded on a step').toBeGreaterThan(0);
-    });
-
-    test("SHOT's pick in live recording locks the step", async () => {
-      const rt = await run.load('param-shot', spec(MODULES.shot));
-      await seedStockPool(rt, 'KICKS', ['K1', 'K2'], wav(1, [440, 660]));
-      await selectDynamicMachine(rt, liveArtifacts(rt.session, 'param-shot'));
-      expect(await lockedSteps(rt), 'no step has a lock before').toEqual([]);
-      await startRecording(rt);
-      const depth = (await rt.ui.stack()).length;
-      // the click on SMP opens the slot list; one encoder step down and YES picks the other sample
-      await rt.ui.tap('PUSH D', { until: { stack: (now) => now.length === depth + 1, what: 'the click opens the slot list' } });
-      await rt.session.client.inputTurn(encoder('ENC D'), 1);
-      await panelKeys(rt).settle(200);
-      await rt.ui.tap('YES', { until: { stack: (now) => now.length === depth, what: 'the pick closes the list' } });
-      await panelKeys(rt).tap('STOP');
-      expect((await lockedSteps(rt)).length, 'the pick is recorded on a step').toBeGreaterThan(0);
     });
   },
 );
