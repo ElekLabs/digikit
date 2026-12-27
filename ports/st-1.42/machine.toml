@@ -54,6 +54,16 @@ mark = "D"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.fn.default_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x400b3db2
+len = 6
+sha256 = "fc01a954be2131cd9207ff1f931dad29463c1cf4cb585ae8bbaa9519c8fd99be"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.fn.dispatch"
 cpu = "cf"
 kind = "code"
@@ -254,6 +264,26 @@ mark = "V"
 rule = "fw/machine:cf_func"
 
 [[anchor]]
+name = "cf.machine.site.paste_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x40045b30
+len = 6
+sha256 = "bc2082b6a4065d7cd840888c9794063d4fde00de80bf846abb3aa694d6c95d75"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
+name = "cf.machine.site.paste_sound_undo"
+cpu = "cf"
+kind = "code"
+addr = 0x40045670
+len = 6
+sha256 = "bc2082b6a4065d7cd840888c9794063d4fde00de80bf846abb3aa694d6c95d75"
+mark = "D"
+rule = "fw/machine:cf_func"
+
+[[anchor]]
 name = "cf.machine.site.ram_clear_size"
 cpu = "cf"
 kind = "code"
@@ -438,6 +468,18 @@ clobbers = ["d0"]
 [[hook]]
 name = "cf.machine.hook.kit_sound"
 site = "cf.machine.site.kit_sound"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.paste_sound"
+site = "cf.machine.site.paste_sound"
+mode = "replace"
+clobbers = ["d0", "d1", "a0", "a1", "ccr"]
+
+[[hook]]
+name = "cf.machine.hook.paste_sound_undo"
+site = "cf.machine.site.paste_sound_undo"
 mode = "replace"
 clobbers = ["d0", "d1", "a0", "a1", "ccr"]
 

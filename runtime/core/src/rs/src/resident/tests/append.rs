@@ -404,26 +404,26 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
 
 /// The module records left `PackageState` for `ModuleEntry` (reached through `DKRT_INDEX`) and `DkrtBootInfo` lost its rows for `BootSummary`: a view layout change is a major bump
 /// (`resident.rs`, "Shared views"), so the major was 3; the 64-record layout (`DKRT_INDEX` and `BootSummary` rows sized by `REC_CEIL`/`BOOT_ROWS`, the paged selection and loads calls)
-/// made it 4. A package built for major 4 is refused by a core of major 3 (which has the old views) and by a core of a later major, with the version reason: no package reads a view
+/// made it 4; the 2 MiB arena made it 5 (`resident.rs`: a released package holds the 512 KiB it was compiled with). A package built for major 5 is refused by a core of major 4 and by a core of a later major, with the version reason: no package reads a view
 /// laid out for another major.
 #[test]
 fn a_change_of_a_shared_view_layout_is_a_major_version() {
     assert_eq!(
         dkrt_abi::resident::RESIDENT_MAJOR,
-        4,
-        "the views are sized for 64 module records: the major is 4"
+        5,
+        "the views are sized for 64 module records and the package asks for the arena's size: the major is 5"
     );
     let mut previous_core = copy();
-    previous_core.header.major = 3;
+    previous_core.header.major = 4;
     let refused = open(&previous_core, RESIDENT_MINOR)
         .err()
-        .expect("a major-4 package on a major-3 core is refused");
+        .expect("a major-5 package on a major-4 core is refused");
     assert_eq!(
         (refused.reason, refused.found, refused.need),
-        (Reason::Major, 3, 4)
+        (Reason::Major, 4, 5)
     );
     let mut newer_core = copy();
-    newer_core.header.major = 5;
+    newer_core.header.major = 6;
     assert_eq!(
         open(&newer_core, RESIDENT_MINOR).err().map(|r| r.reason),
         Some(Reason::Major)

@@ -200,8 +200,9 @@ fn the_next_boot_reports_that_the_named_module_was_running() {
     let site = (oldest..=newest).rev().find_map(|seq| {
         let mut b = [0u8; 32];
         unsafe {
-            let at = |i| dkrt_abi::mem::rd32(b.as_ptr().add(i));
-            (crate::dlog::copy_event(seq, b.as_mut_ptr())
+            let event = b.as_mut_ptr();
+            let at = |i| dkrt_abi::mem::rd32(event.cast_const().add(i));
+            (crate::dlog::copy_event(seq, event)
                 && u32::from(u16::from_be_bytes([b[8], b[9]])) == u32::from(logk::CRASH_MOD)
                 && at(12) == 0x100)
                 .then(|| at(28))

@@ -1,5 +1,7 @@
 use super::*;
-use crate::sdkgen::{minor_runtime, module_bindings_runtime, module_exports_runtime};
+use crate::sdkgen::{
+    large_arena_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
+};
 
 #[test]
 fn a_file_with_none_of_the_features_declares_no_floor() {
@@ -80,4 +82,16 @@ fn a_module_with_default_bindings_needs_the_runtime_that_reads_them_not_just_one
         ..Default::default()
     };
     assert_eq!(floor.runtime(), module_bindings_runtime());
+}
+
+#[test]
+fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
+    // a load that takes the whole small arena still fits it
+    assert!(!needs_large_arena(SMALL_ARENA_BYTES));
+    assert!(needs_large_arena(SMALL_ARENA_BYTES + 1));
+    let large = RegistrationFloor {
+        large_arena: true,
+        ..Default::default()
+    };
+    assert_eq!(large.runtime(), large_arena_runtime());
 }
