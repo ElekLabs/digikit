@@ -317,9 +317,7 @@ export default function WorkbenchShell(
           on,
           version,
           (e) => {
-            if (!hasLogLine(e)) return;
-            line(eventText(e));
-            logTransferEvent(app, e);
+            if (hasLogLine(e)) logTransferEvent(app, e, line);
           },
           line,
           stop,
