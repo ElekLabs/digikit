@@ -262,6 +262,8 @@ Status: built (agreed by Em 2026-12-26; `services/fx`, README "The send amounts"
 
 The amounts in RAM belong to the send cell that holds them, not to the effect row. A cell keeps the amounts of its effect after the effect leaves (parked), as a row does with knob values. When another effect arrives in the cell, the parked amounts go into the part first. So an unload, a reload and a route change keep the amounts of all kits.
 
+Until then fx treats the amounts of a parked effect as those of a placed one: loads, kit changes and saves change them in the same way. The kits in RAM are their truth, also in a project whose part cannot be written.
+
 #### Loads and clears
 
 **Clears.** A clear of a kit, a pattern or a track makes the amounts zero. Zero is then the kit's own amount. The undo is stock's and puts the amounts back in RAM. fx has no code for a clear or an undo.
@@ -273,9 +275,12 @@ The amounts in RAM belong to the send cell that holds them, not to the effect ro
 | a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
 | a | Project load | the same, at `installed` | the loader bits, then `installed` |
 | b | Load preset, track sound reload | that track keeps the amount that it had | the sound loader's count `DKRT_FXP_NSOUND` moves |
-| c | Load Kit from the +Drive, SysEx kit load | no own amounts: the start value | `DKRT_FXP_NFILE` moves |
+| c | Load Kit from the +Drive, LOAD KIT TO PATTERN (the current pattern), SysEx kit load | no own amounts: the start value | `DKRT_FXP_NFILE` moves |
+| c | KIT MANAGER, LOAD TO EMPTY: the kits of the empty patterns | the start value | the bit of the kit in `DKRT_FXP_FILE_KITS` |
 
-The hook `fxp_assign` counts `DKRT_FXP_NFILE` at the end of the stock assignment of a kit object to the live kit (`cf.page.site.kit_assign.exit`, finding 244 "The Load Kit list reads kit files"). Its callers are the Kit Load jobs and the SysEx kit load. So the count names a kit that really became the live kit: the loader's runs do not (on DN2 the Load Kit list reads kit files with it). When the count moves, fx gives the live kit the start value at once, however late the job runs. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. **[O]** The Kit Load job that copies one kit to all patterns writes the other patterns' kits without the assignment: they keep zero amounts. Kit manager LOAD TO PATTERN, import and SysEx receive were not run.
+The hook `fxp_assign` counts `DKRT_FXP_NFILE` at the end of the stock assignment of a kit object to the live kit (`cf.page.site.kit_assign.exit`, finding 244 "The Load Kit list reads kit files"). Its callers are the Kit Load jobs and the SysEx kit load. So the count names a kit that really became the live kit: the loader's runs do not (on DN2 the Load Kit list reads kit files with it). When the count moves, fx gives the live kit the start value at once, however late the job runs. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. The job of LOAD TO EMPTY writes the kits of the other empty patterns with a plain copy; the hook `fxp_copy` on that copy (`cf.page.site.kit_load_empty.copy`) marks each kit after it, and the pass gives it the start value. **[O]** Import from another project and SysEx receive were not run.
+
+What a load still owes a kit (the amounts it had, after four still passes) belongs to the kit it was noted for. fx writes it there when the live kit changes, before an effect arrives in a cell, and before a save.
 
 #### Start value
 
@@ -296,7 +301,7 @@ A reload of fx needs no carried state. The old file writes the amounts and knob 
 
 Measured on both devices (finding 244): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
 
-Each save writes the entry of each send effect that holds a cell, also when no kit has a line. The defaults of the entry are, for each word, the value that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
+Each save writes the entry of each send effect whose amounts a cell holds, placed or parked, also when no kit has a line. It writes the entries of the placed effects, knob values and amounts, before those of the parked ones. The defaults of the entry are, for each word, the value that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
 
 **Edge cases.**
 
@@ -312,9 +317,11 @@ Each save writes the entry of each send effect that holds a cell, also when no k
 | A device with no `fx/send` setting | the device-wide amount is zero |
 | A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
 | Save as a second slot | the entry goes with the file |
-| The part cannot take the entry | refusal; the part stays as it was |
+| The part cannot take the entry | refusal; the part stays as it was; also at the last save of fx, with the same toast |
+| A pattern change or a save right after a preset load | the kit of the load gets the track's amount first |
+| Route to master, then a preset load or a Load Kit, then a save | the parked amounts follow the load as placed ones do |
 
-**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each cell holds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 244), so a save reads the RAM of each kit, as for the knob values.
+**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each row or cell holds, and the arrive, install, reload and collect rules of both kinds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 244), so a save reads the RAM of each kit, as for the knob values.
 
 **Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB, the same as one knob entry. The reserve counts one more entry for each placed send effect. The largest placed data is `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2 ([Room](#room-d)).
 

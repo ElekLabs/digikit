@@ -85,7 +85,7 @@ A pattern reload from the temporary save (FUNC+NO), on both devices: no `vfunc_2
 
 So on DN2 the return address of the loader inside `vfunc_28` is no sign of a load: `vfunc_28` is slot 4 of `KitLibrary`, which the list (`FUN_400f8082`, the kit's name), rename, tags and SysEx also call. Opening the list reset the live kit's amounts to the device amount with nothing loaded. DT2 shows names without reading the files.
 
-**The assignment.** `FUN_40031cd6` on DN2 and `FUN_40036bfc` on DT2, `f(KitActive, kit)`, copy the whole kit object over the live kit. Static callers, four on each device: the two Kit Load jobs with one kit (DN2 `0x40089bd6`, `0x400846f2`), the job that copies it to all patterns (`0x4008474c`, the assignment for the active one, a plain copy for the others) and the SysEx kit load (`0x400d72c0`, which reads the file with `vfunc_28` first). The fx hook is at its copied-path exit (`lea (0x10,SP),SP; moveq 1,D0`, DN2 `0x40031d84`, DT2 `0x40036caa`). A kit reload runs the loader in place and does not reach it.
+**The assignment.** `FUN_40031cd6` on DN2 and `FUN_40036bfc` on DT2, `f(KitActive, kit)`, copy the whole kit object over the live kit. Static callers, four on each device: the two Kit Load jobs with one kit (DN2 `0x40089bd6`, `0x400846f2`), the job that copies it to all patterns (`0x4008474c`, the assignment for the active one, a plain copy for the others) and the SysEx kit load (`0x400d72c0`, which reads the file with `vfunc_28` first). The job that copies it to all patterns is KIT MANAGER, LOAD TO EMPTY ("LOAD TO ALL EMPTY PATTERNS?"; DN2 `0x4008474c`, DT2 `0x4008e9ea`): for each of the 128 patterns that is empty, it assigns the kit for the current pattern and copies the kit object (DN2 `0x5d71` bytes, DT2 `0x5574`) into each other one (`jsr` at DN2 `0x4008482e`, DT2 `0x4008eb3a`, the kit number in D2). **[D]** (read, not run here). LOAD KIT TO PATTERN asks only to confirm (DN2 1.12, screen), and loads into the current pattern. The fx hook is at its copied-path exit (`lea (0x10,SP),SP; moveq 1,D0`, DN2 `0x40031d84`, DT2 `0x40036caa`). A kit reload runs the loader in place and does not reach it.
 
 ## A project load against the fx pass **[D] [C]**
 
@@ -102,4 +102,4 @@ After a confirmed CLEAR the screen is the main screen, and SETTINGS opens the CL
 
 - An undo of SETTINGS > PATTERN > CLEAR: none was found (the same menu command clears again).
 - A command that copies one kit onto another without its pattern: none was found. The kit manager works on +Drive files.
-- Kit manager LOAD TO PATTERN, import from another project, SysEx receive, a hardware power cut. The job that copies a kit to all patterns was read, not run.
+- Import from another project, SysEx receive, a hardware power cut.

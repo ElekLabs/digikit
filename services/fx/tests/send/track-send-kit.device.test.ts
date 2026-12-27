@@ -2,6 +2,8 @@ import path from 'node:path';
 import { savePanelProject } from '@digi/regression/runtime/project-menus.ts';
 import { encoder, word } from '@digi/test-support';
 import { expect, test } from 'vitest';
+import type { TestRuntime } from '@digi/test-support/device/test-runtime';
+import { stackChanged } from '@digi/regression/runtime/ui.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { REDRAW, SETTLE } from '@digi/regression/runtime/panel-waits.ts';
 import { FX_COUNTS } from '@digi/regression/runtime/fx-pages-ui.ts';
@@ -9,13 +11,22 @@ import { FX } from '@digi/regression/runtime/fixtures.ts';
 import { shot } from '@digi/regression/runtime/fx-session.ts';
 import { amountShown, kitMenu, kitSlotOne, selectTrack, setAmount } from '@digi/regression/runtime/fx-track-ui.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
-import { closeToMain } from '@digi/regression/runtime/menu-cursor.ts';
+import { closeToMain, guestPanelCursor } from '@digi/regression/runtime/menu-cursor.ts';
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
-import { sendKey, trackRouteSuite } from './track-send-support.ts';
+import { SEEDED, sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
 
-trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link', savesProject: true }, (t) => {
+/** KIT > SAVE into the first slot of the +Drive. */
+async function saveKitToSlotOne(runtime: TestRuntime) {
+  await kitMenu(runtime, 1);
+  await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
+  await kitSlotOne(runtime);
+  await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
+  await runtime.ui.tap('YES', { until: { ms: 1500, why: REDRAW } });
+}
+
+trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 'seeded'], base: false, dsp: 'link', savesProject: true }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
   test('each pattern keeps its own amounts and a loaded kit file gets the start amounts', async () => {
@@ -27,13 +38,7 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       const { profile, artifacts } = context;
       await pageTwo(runtime);
       await setAmount(runtime, profile, 'ENC A', 0, 40);
-      await kitMenu(runtime, 1);
-      await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
-      await kitSlotOne(runtime);
-      await shot(session, artifacts, 'kit-save-slot');
-      await runtime.ui.tap('YES', { until: { ms: 600, why: REDRAW } });
-      await runtime.ui.tap('YES', { until: { ms: 1500, why: REDRAW } });
-      await shot(session, artifacts, 'kit-saved');
+      await saveKitToSlotOne(runtime);
       await runtime.ui.wait({ ms: 500, why: SETTLE });
       await selectTrack(runtime, 2);
       await pageTwo(runtime);
@@ -92,6 +97,47 @@ trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send'],
       expect((await amounts(runtime))[0]).toBe(30);
       expect((await settings(runtime, 'kit-after')).entries.get(sendKey), 'a turn writes no setting').toBeUndefined();
     }
+  });
+
+  // The kits of empty patterns are written by a plain copy of the firmware, which a hook sees: only the firmware shows where that happens
+  test('a kit loaded to all empty patterns gets the start amounts', async () => {
+    console.info('track FX leg:', 'load to all empty patterns');
+    const { runtime } = await boot('empty', [FX], 'seeded');
+    const { session } = runtime;
+    const { profile, artifacts } = context;
+    await pageTwo(runtime);
+    await saveKitToSlotOne(runtime);
+    await closeToMain(runtime);
+    const kit = () => word(session, profile.fx.kit_ptr);
+    const selectPattern = async (n: number) => {
+      const before = await kit();
+      await runtime.ui.tap('PTN', { until: { stack: stackChanged, what: 'the pattern view' } });
+      await runtime.ui.tap(`TRIG ${n}`, { until: { state: kit, done: (now) => now !== before, what: 'another kit' } });
+      await closeToMain(runtime);
+    };
+    await selectPattern(2);
+    await pageTwo(runtime);
+    await setAmount(runtime, profile, 'ENC A', 0, 50);
+    await selectPattern(1);
+    // KIT > MANAGE, the first slot, its menu, LOAD TO EMPTY
+    await kitMenu(runtime, 2);
+    await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the kit manager' } });
+    await kitSlotOne(runtime);
+    const panel = guestPanelCursor(runtime);
+    for (const [key, row] of [['RIGHT', 0], ['DOWN', 1], ['DOWN', 2], ['DOWN', 3]] as const)
+      await runtime.ui.tap(key, {
+        until: { state: panel.selected, done: (at) => at === row, what: `the slot menu is on row ${row}` },
+      });
+    await runtime.ui.tap('YES', { until: { stack: stackChanged, what: 'the question' } });
+    await shot(session, artifacts, 'load-to-empty');
+    await runtime.ui.tap('YES', {
+      until: { state: () => word(session, sym('fxp_nfile')), done: (n) => n !== 0, what: 'the live kit is assigned' },
+    });
+    await closeToMain(runtime);
+    await selectPattern(2);
+    await expect
+      .poll(() => amountShown(session, profile, 0), { message: 'the copied kit gets the start amounts' })
+      .toBe(SEEDED);
   });
 
   test('project save controls stay ordered: base, none, amount, send', async () => {
