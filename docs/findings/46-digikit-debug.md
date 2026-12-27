@@ -179,8 +179,10 @@ nothing, clears the counter at its first pass and keeps the selection.
 **What the emulator models and does not.** A soft reset in the emulator is a cold boot of the same patched firmware (finding 37). The emulator now carries
 the device file's `keep_base .. +keep_bytes` across it, so the runtime sees what a device that keeps RAM would show; `[O]` as above for the device. An exception
 is a fault of the run by default (an exception in the firmware is a bug the harness must see: the step fails with `exception vector N`); the RPC
-`cpu.exceptions {deliver: true}` makes the CPU run the guest's handler, kept for every runtime installed afterwards. An unmapped read is not an exception for the
-guest in the emulator (the board returns a bus fault that ends the run), so the second kind of crash in the module is a division by zero, not an access error.
+`cpu.exceptions {deliver: true}` makes the CPU run the guest's handler, kept for every runtime installed afterwards. An unmapped data access is not an exception for the
+guest in the emulator: the boot's bus maps a zeroed page and goes on (`LoggingBus` `zero_page_mmio`) **[C]**. A PC outside the RAM the image
+executes stops the run (`UnsupportedGuestPc`) with no exception for the guest. So the second kind of crash in the module is a division by zero, not an access
+error, and the fault outside module code is an illegal instruction in an arena block.
 Harness gotchas found on the way **[D]**: a `step` submitted while a cold boot runs on its worker waits and then runs against the new machine with a budget
 counted from the old one (hundreds of millions of instructions: a second crash before the rig has looked); the controller finishes its worker only when a
 command wakes it (a `status` request will do). `BootRig.wait_reset` does both right.

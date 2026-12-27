@@ -958,7 +958,7 @@ void dk_playhead_select(int32_t track);
  * @return 0 or more: the stores that changed, DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits. A
  * change to the project stays only after a save of the project. Negative: see
  * \<dk/platform/bindings.h\>. An error changes nothing, but for DK_E_SET_PARTIAL.
- * @since runtime 0.21.3
+ * @since runtime 0.21.4
  * @note Context: ui.
  */
 int32_t dk_bindings_rebind(uint32_t module, uint32_t action, uint32_t scope, const uint8_t *source);
@@ -969,7 +969,7 @@ int32_t dk_bindings_rebind(uint32_t module, uint32_t action, uint32_t scope, con
  * @param module names the module: `module` of a `dk_shortcut_entry`
  * @param action names the action: `action` of the same entry
  * @return as `dk_bindings_rebind`
- * @since runtime 0.21.3
+ * @since runtime 0.21.4
  * @note Context: ui.
  */
 int32_t dk_bindings_reset(uint32_t module, uint32_t action);
@@ -978,7 +978,7 @@ int32_t dk_bindings_reset(uint32_t module, uint32_t action);
  * Tells which stores can take a change of keys now.
  *
  * @return DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits; 0 from a task that is not the UI task
- * @since runtime 0.21.3
+ * @since runtime 0.21.4
  * @note Context: ui.
  */
 uint32_t dk_bindings_stores(void);

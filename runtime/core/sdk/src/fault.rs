@@ -5,6 +5,7 @@
 //!   0 `FLT1`   1 kind (1 CPU crash, 2 DSP stopped) | site << 8 | core step << 16   2 id (DSP: machine type, or the row's byte offset in the effect table; 0 for a CPU crash)
 //!   3 module step (the number the module stored with `DK_STEP`; 0 none)   4 the program counter (CPU crash), or the raw `last` word of the DSP site
 //!   5 runtime version   6..9 the name of the module in which it happened (16 bytes, NUL padded; empty: none)
+//! A CPU crash with site `SITE_RUNNING` names the module that was running: the PC is in no module (the firmware or the runtime, on that module's call).
 //! The core step is the DSP table's stage: 4 the core is about to call the module (CALL), 5 it returned (RET).
 
 pub const KEY: &[u8] = b"dk/fault";
@@ -48,6 +49,8 @@ pub const SITE_NONE: u32 = 0;
 pub const SITE_VOICE: u32 = 1;
 pub const SITE_FX_MASTER: u32 = 2;
 pub const SITE_FX_SEND: u32 = 3;
+/// A CPU crash only: the named module was running and does not hold the PC.
+pub const SITE_RUNNING: u32 = 4;
 
 pub const STAGE_CALL: u32 = 4;
 pub const STAGE_RET: u32 = 5;
@@ -219,9 +222,9 @@ fn core_step(stage: u32) -> &'static str {
     }
 }
 
-/// The ABOUT rows of a fault (`FAULT: ...`, `IN <MODULE>`, and the place: `PC` of a CPU crash, or the site and the step of a DSP stop).
+/// The ABOUT rows of a fault (`FAULT: ...`, `IN <MODULE>` or `WHILE <MODULE>` + `WAS RUNNING`, and the place: `PC` of a CPU crash, or the site and the step of a DSP stop).
 /// Every row is at most `ROW` (18) characters: ABOUT rows are cut at about 18 characters on DT2.
-/// Returns the rows made (0 to 3; a panic makes 2).
+/// Returns the rows made: 3, 2 for a panic, 4 for a crash while a module was running.
 pub fn rows(f: &Fault, out: &mut [Row; ROWS]) -> usize {
     let mut r0 = Row::new();
     r0.s(match f.kind {
@@ -231,7 +234,11 @@ pub fn rows(f: &Fault, out: &mut [Row; ROWS]) -> usize {
     });
     out[0] = r0;
     let mut r1 = Row::new();
-    if f.name[0] != 0 {
+    let running = f.kind == KIND_CPU && f.site == SITE_RUNNING && f.name[0] != 0;
+    if running {
+        r1.s("WHILE ");
+        name_text(&f.name, &mut r1, ROW - 6);
+    } else if f.name[0] != 0 {
         r1.s("IN ");
         name_text(&f.name, &mut r1, ROW - 3);
     } else if f.kind == KIND_CPU {
@@ -264,6 +271,13 @@ pub fn rows(f: &Fault, out: &mut [Row; ROWS]) -> usize {
                 r2.s(core_step(f.stage));
             }
         }
+    }
+    if running {
+        let mut said = Row::new();
+        said.s("WAS RUNNING");
+        out[2] = said;
+        out[3] = r2;
+        return 4;
     }
     out[2] = r2;
     3

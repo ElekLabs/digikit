@@ -1,7 +1,10 @@
 /**
  * The refusal fixtures of the loader and the boot plan (docs/plans/runtime-and-services.md section 8, item R11): for every load status of `[load.status]`
  * one proof that a module is refused with that code (must fail) and one that the same module loads without the fault (must pass), or the reason why a code
- * has no module-file fixture. `refusal-table.test.ts` fails when a code has no row, when a row names a test that is gone, and when an exempt code gives no reason.
+ * has no module-file fixture.
+ *
+ * Two checks read this table. `tests/regression/host/refusal-table.test.ts` fails when a code has no row and when an exempt code gives no reason.
+ * The lint check `workspace:test-contract` (tools/lint/refusal-proofs.mjs) fails when a row names a test that is gone or a test file that does not name the code.
  *
  * A proof is a device test (`*.device.test.ts`: a packed or patched `.dkm` through the real loader, asserting the module's state and code) or, for a code that no
  * file can cause, a host test of the layer that returns it. `kind` says which.

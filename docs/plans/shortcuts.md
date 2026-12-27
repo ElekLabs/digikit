@@ -765,10 +765,10 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 **The module:** written in C like the other managers, with the screens and texts of 9.6. It needs the shortcuts service, because it calls the service's imports: the list with keys and marks, its revision, capture with its result and the stock name. The changes are imports of the core: rebind, reset, and which stores can take a change. No rule or state of the bindings is in the module: `UserBindings`, `Directory` and `BindingList` stay in the package, so saved keys work when the module is not loaded. The module is not loaded by default.
 
-**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.3; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row SHORTCUT MANAGER in DIGIKIT.
+**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.4; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row SHORTCUT MANAGER in DIGIKIT.
 
 - The calls: `dk_shortcuts_*` (<dk/platform/shortcuts.h>) over the service's list and capture, and `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores` (<dk/platform/bindings.h>), served by the package. Only the module whose page is on top starts a capture, and only that module reads or ends it (another gets `DK_E_CONTEXT`; a cancel does nothing). A capture ends at the next UI pass after its page is gone.
-- The lists are `dk_focus` lists, whose rows the module draws itself as column rows: `dk_focus_list_shown` and `dk_focus_list_top` (runtime 0.21.3) are the window.
+- The lists are `dk_focus` lists, whose rows the module draws itself as column rows: `dk_focus_list_shown` and `dk_focus_list_top` (runtime 0.21.4) are the window.
 - **[C]** Gone: the page of the system package (`menu-list/src/shortcuts*`, `shortcuts_link`, `shortcuts_view`, `shortcuts_draw`, `RootAction::Shortcuts`), its stories, and the service's `Query` and `Command` parts with `shortcuts_wire`. Where 9.6 says "the page", it is the module's now (`shortcut_page.c`).
 - **Left for the next resident major** (flashed): the entries `service_query` and `service_command` of the resident table, which have no user.
 

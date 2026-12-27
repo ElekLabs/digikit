@@ -107,7 +107,8 @@ mod tests {
             Vec::<&str>::new()
         );
         // a DSP section that differs is a difference
-        let (d1, d2) = (file(&t[..n], &[0u8; 16]), file(&t[..n], &[1u8; 16]));
+        let dsp = |bss| crate::dkm::tests::dsp_section(bss, 0);
+        let (d1, d2) = (file(&t[..n], &dsp(100)), file(&t[..n], &dsp(200)));
         assert_eq!(differing_parts(&d1, &d2).unwrap(), vec!["dsp"]);
     }
 }

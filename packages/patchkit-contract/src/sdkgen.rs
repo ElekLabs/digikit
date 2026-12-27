@@ -1333,6 +1333,8 @@ struct Runtime {
     module_exports: String,
     /// The runtime version that first reads a content module's `dk_module_bindings`.
     module_bindings: String,
+    /// The runtime version that first has the 2 MiB module arena: the floor of a file that does not fit the 512 KiB one.
+    large_arena: String,
 }
 /// The runtime version of a parsed file as (major, minor, patch).
 fn runtime_parts(sdk: &Sdk) -> Result<(u8, u8, u8)> {
@@ -1425,6 +1427,11 @@ pub fn module_exports_runtime() -> u32 {
 pub fn module_bindings_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.module_bindings)
         .expect("sdk/decl [runtime] module_bindings")
+}
+
+/// Minimum runtime for a file that does not fit the module arena of an older runtime.
+pub fn large_arena_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.large_arena).expect("sdk/decl [runtime] large_arena")
 }
 
 pub fn workbench_queries_runtime() -> u32 {
@@ -1657,6 +1664,12 @@ fn parse(text: &str) -> Result<Sdk> {
             "{SOURCE}: [runtime] module_bindings must be between module_exports and version"
         ));
     }
+    let large = parse_runtime(&sdk.runtime.large_arena)?;
+    if large < bindings || large > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] large_arena must be between module_bindings and version"
+        ));
+    }
     let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
     if menu_row < exports || menu_row > version {
         return Err(err!(
@@ -1669,6 +1682,7 @@ fn parse(text: &str) -> Result<Sdk> {
         ("command_part", command),
         ("module_exports", exports),
         ("module_bindings", bindings),
+        ("large_arena", large),
         ("module_menu_row", menu_row),
     ] {
         if floor >> 8 != version >> 8 {
