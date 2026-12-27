@@ -1806,7 +1806,7 @@ impl Library {
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
             // the manifest does not name it, so it is read here and not through the reader of what the manifest names
-            m.id_list = std::fs::read_to_string(dir.join(crate::module_declaration::ID_LIST)).ok();
+            m.id_list = std::fs::read_to_string(dir.join(crate::packed_declaration::ID_LIST)).ok();
             m.dir = dir;
             m.provenance = provenance.into_inner();
             m.names = names.into_inner();

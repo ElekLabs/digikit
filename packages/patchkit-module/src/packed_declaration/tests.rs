@@ -1,17 +1,17 @@
 //! What a declaration must agree with outside its image: the rows of `[uses]`, the ids of module.toml and the committed list. The rules of the tables are `module_tables::check`'s.
 
-use super::{ID_LIST, ModuleDeclaration, Unit};
+use super::{ID_LIST, PackedDeclaration, Unit};
 use crate::module::Module;
 
 const HEAD: &str = "[module]\nid = \"test/m\"\nversion = \"0.1.0\"\nname = \"M\"\ncategory = \"test\"\ntype = \"machine\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\n[[machine]]\nid = \"pluck\"\n[[fx]]\nid = \"ascend\"\n";
 const LIST: &str = "machine pluck\neffect ascend\nparameter pluck decay\nparameter ascend rate\n";
 
-fn declared() -> ModuleDeclaration {
+fn declared() -> PackedDeclaration {
     let unit = |id: &str, routes| Unit {
         id: id.into(),
         routes,
     };
-    ModuleDeclaration {
+    PackedDeclaration {
         machines: vec![unit("pluck", 0)],
         effects: vec![unit("ascend", 2)],
         parameters: vec![
@@ -93,7 +93,7 @@ fn a_missing_list_an_unlisted_id_and_a_removed_one_are_refused() {
         "{why}"
     );
     // a module that lost its tables keeps its list
-    let why = ModuleDeclaration::default()
+    let why = PackedDeclaration::default()
         .agrees_with(&module("", Some(LIST)), Some("dn2"), false)
         .unwrap_err()
         .0;
@@ -103,7 +103,7 @@ fn a_missing_list_an_unlisted_id_and_a_removed_one_are_refused() {
 #[test]
 fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_built_for_an_older_sdk()
 {
-    let why = ModuleDeclaration::default()
+    let why = PackedDeclaration::default()
         .agrees_with(&module(DN2, None), Some("dn2"), false)
         .unwrap_err()
         .0;
@@ -112,7 +112,7 @@ fn a_module_that_lists_a_machine_and_declares_no_table_for_it_is_refused_as_buil
         "{why}"
     );
     // a module that lists no machine or effect needs no table of them
-    let settings = ModuleDeclaration {
+    let settings = PackedDeclaration {
         parameters: vec![("-".into(), "mode".into())],
         ..Default::default()
     };
@@ -141,7 +141,7 @@ fn the_written_list_is_the_one_that_the_next_pack_accepts() {
     declared().write_ids(&dir).unwrap();
     let list = std::fs::read_to_string(dir.join(ID_LIST)).unwrap();
     assert_eq!(refusal(DN2, Some(&list), "dn2"), None);
-    ModuleDeclaration::default().write_ids(&dir).unwrap();
+    PackedDeclaration::default().write_ids(&dir).unwrap();
     assert!(!dir.join(ID_LIST).exists());
     std::fs::remove_dir(&dir).unwrap();
 }

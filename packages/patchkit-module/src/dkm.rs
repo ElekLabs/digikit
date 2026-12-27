@@ -8,8 +8,8 @@ use crate::dko::Dko;
 use crate::error::*;
 use crate::image_reader::ImageReader;
 use crate::link;
-use crate::module_declaration::ModuleDeclaration;
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
+use crate::packed_declaration::PackedDeclaration;
 use crate::registration_floor::RegistrationFloor;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -940,9 +940,9 @@ fn pack_inner(
     };
     // what a content module declares in tables; a data-only module and a service declare nothing
     let declaration = if data_only {
-        ModuleDeclaration::default()
+        PackedDeclaration::default()
     } else {
-        ModuleDeclaration::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
+        PackedDeclaration::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
     if o.service.is_some() && !declaration.is_empty() {
         return Err(err!(

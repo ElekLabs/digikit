@@ -746,7 +746,7 @@ plan.json {}",
             if opts.write_ids
                 && let Some(m) = lib.get(id)
             {
-                patchkit::module_declaration::ModuleDeclaration::of_packed(&packed.dkm)?
+                patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?
                     .write_ids(&m.dir)?;
             }
             if let Some(p) = flag(rest, "--addrmap") {

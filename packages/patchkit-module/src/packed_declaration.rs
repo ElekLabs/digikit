@@ -1,5 +1,6 @@
-//! [`ModuleDeclaration`]: the machines, effects, parameters and custom pages a content module declares as const tables (sdk/include/dk/platform/declaration.h), read from the built image
-//! at pack time and judged by `module_tables::check` (docs/design/parameter-table.md). What needs the module's manifest and files is in `against_manifest`.
+//! [`PackedDeclaration`]: the declaration of a packed module with its manifest: the machines, effects, parameters and custom pages a content module declares as const tables
+//! (sdk/include/dk/platform/declaration.h), read from the built image at pack time and judged by `module_tables::check` (docs/design/parameter-table.md). What needs the module's
+//! manifest and files is in `against_manifest`.
 
 mod against_manifest;
 mod refusal;
@@ -21,7 +22,7 @@ struct Unit {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ModuleDeclaration {
+pub struct PackedDeclaration {
     machines: Vec<Unit>,
     effects: Vec<Unit>,
     /// (the unit's id, `-` for a setting of the module; the parameter's id), in table order
@@ -78,7 +79,7 @@ fn tables() -> [(TableKind, PackedTable); 4] {
     ]
 }
 
-impl ModuleDeclaration {
+impl PackedDeclaration {
     /// Reads and judges the tables of the module, as `ModuleShortcuts::extract` reads the action tables: `relocs` are the relocations (image offset, kind) and `symbol` gives the
     /// image offset of a global symbol. A module with no table has an empty result.
     pub fn extract(
@@ -86,7 +87,7 @@ impl ModuleDeclaration {
         relocs: &[(u32, u32)],
         symbol: &dyn Fn(&str) -> Result<Option<u32>>,
         sizes: TableSizes,
-    ) -> Result<ModuleDeclaration> {
+    ) -> Result<PackedDeclaration> {
         let r = ImageReader::new(image, relocs);
         let described = tables();
         let mut found = [module_tables::Table::NONE; 4];
@@ -103,7 +104,7 @@ impl ModuleDeclaration {
         // the check read every entry, so each reads again
         let read = |p: module_tables::Problem| refusal::of(&declaration, &p);
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-        let mut out = ModuleDeclaration {
+        let mut out = PackedDeclaration {
             pages: declaration.count(TableKind::Pages),
             exports,
             ..Default::default()
@@ -131,7 +132,7 @@ impl ModuleDeclaration {
     }
 
     /// The declaration of a packed file, found by its `EXPORTS` items (its counts were checked against the object when it was packed).
-    pub fn of_packed(dkm: &crate::dkm::Dkm) -> Result<ModuleDeclaration> {
+    pub fn of_packed(dkm: &crate::dkm::Dkm) -> Result<PackedDeclaration> {
         let header = dkheader::PackageHeader::parse(&dkm.register).ok();
         let exports = header
             .and_then(|t| t.items(dkheader::tag::EXPORTS))

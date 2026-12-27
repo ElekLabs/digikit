@@ -1,6 +1,6 @@
 //! What a declaration must agree with outside its image: the `[[machine]]` and `[[fx]]` of module.toml, the rows of `[uses]` and the committed id list.
 
-use super::ModuleDeclaration;
+use super::PackedDeclaration;
 use crate::error::*;
 use crate::module::Module;
 use dkrt_sdk::declaration as layout;
@@ -17,9 +17,9 @@ struct Rows {
     fx_send: u32,
 }
 
-impl ModuleDeclaration {
+impl PackedDeclaration {
     /// Refuse a module whose declaration disagrees with its manifest or its id list, for `device`. A module with neither a table nor a list passes. With `write_ids` the caller
-    /// writes the list anew from this declaration ([`ModuleDeclaration::write_ids`]), so the committed one is not held against it.
+    /// writes the list anew from this declaration ([`PackedDeclaration::write_ids`]), so the committed one is not held against it.
     pub(crate) fn agrees_with(
         &self,
         module: &Module,
