@@ -69,6 +69,8 @@ fn a_failed_group_reports_the_log_for_a_missing_file_only() {
 #[test]
 fn a_missing_group_says_what_to_run() {
     let root = scratch("missing");
+    // left over from another build
+    write(&root.join("dist/gcc-wasm/cc1.wasm"), b"c");
     mark(&root, "compiler", "missing", "");
     let assets = Assets::new(None, Some(root.clone()));
     assert_eq!(assets.status().compiler, GroupStatus::Missing);

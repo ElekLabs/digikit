@@ -33,6 +33,7 @@
         "{workspaceRoot}/tools/patchkit/pk_toolchains.py",
         "{workspaceRoot}/tools/patchkit/compiler-store.mjs",
         "{workspaceRoot}/tools/patchkit/compiler-release.mjs",
+        "{workspaceRoot}/tools/patchkit/process-claim.mjs",
         { "externalDependencies": [] }
       ],
       "outputs": ["{workspaceRoot}/dist/gcc-wasm"],

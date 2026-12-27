@@ -2,17 +2,20 @@
 // The compiler store: every built WebAssembly module toolchain of the clone, `<git common dir>/compiler-store/<recipe key>/`, shared by all
 // worktrees. The recipe key is what a build is made from (the recipe files and the pins), the same on every host, so a toolchain is reused until
 // that changes, whatever the Nx key does, and one that CI built serves every checkout (compiler-release.mjs). An entry appears by one rename of a
-// whole copy.
+// verified copy, and is verified again each time it is used: a damaged one is discarded, so that the next source serves and can publish it again.
+// `toolchain.json` covers the tools only (its sha256 keys the app's module cache), so libgcc and the headers have their own record, CONTENTS_FILE,
+// written when a toolchain is first copied or built here; one without it (packed before) passes on the other checks and gets the record then.
 //   compiler-store.mjs host               the host kind of the build (the wasi-sdk pins are per host)
 //   compiler-store.mjs key                the recipe key
 //   compiler-store.mjs stamp M68K_BIN     the stamp of a work folder: the recipe key, then what this host builds it with (gcc_wasm_build.sh)
 //   compiler-store.mjs ensure WORK DIST   DIST carries this key: from itself, else from the store, else from the pinned release, else built from
-//                                         source in WORK
+//                                         source in WORK, by one process at a time
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claimNumbered, startOf } from './process-claim.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const RECIPE = [
@@ -25,6 +28,9 @@ export const RECIPE = [
 ];
 /** The file of a packed toolchain that says which recipe made it. */
 export const KEY_FILE = 'recipe.key';
+/** The file of a packed toolchain that records the hash of its libgcc and headers. */
+export const CONTENTS_FILE = 'contents.sha256';
+const LIBGCC = 'libgcc-cf54418.a';
 const TOOLS = ['cc1', 'as', 'ld', 'nm', 'objcopy'];
 
 export const sha256 = (...parts) => {
@@ -62,32 +68,52 @@ export function workStamp({ root = ROOT, m68k } = {}) {
   return `${recipeKey({ root })} ${host}`;
 }
 
-/** Whether `folder` is a whole packed toolchain of `key`: an interrupted copy or cache replay is none. */
-export function carries(folder, key) {
+/** The hash of libgcc and of every header, by name and content. */
+function contentsOf(folder) {
+  const headers = readdirSync(join(folder, 'include'), { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => relative(folder, join(e.parentPath, e.name)));
+  const files = [LIBGCC, ...headers.toSorted()];
+  return sha256(files.map((f) => `${f} ${sha256(readFileSync(join(folder, f)))}`).join('\n'));
+}
+
+/** Whether `folder` is a whole packed toolchain of any recipe: an interrupted copy or cache replay is none. */
+export function usable(folder) {
   try {
-    if (readFileSync(join(folder, KEY_FILE), 'utf8').trim() !== key) return false;
     const { sha256: tools } = JSON.parse(readFileSync(join(folder, 'toolchain.json'), 'utf8'));
-    return (
-      existsSync(join(folder, 'libgcc-cf54418.a')) &&
-      existsSync(join(folder, 'include')) &&
-      sha256(...TOOLS.map((t) => readFileSync(join(folder, `${t}.wasm`)))) === tools
-    );
+    if (sha256(...TOOLS.map((t) => readFileSync(join(folder, `${t}.wasm`)))) !== tools) return false;
+    const contents = contentsOf(folder);
+    const record = join(folder, CONTENTS_FILE);
+    return !existsSync(record) || readFileSync(record, 'utf8').trim() === contents;
   } catch {
     return false;
   }
 }
 
-/** A copy of `from` at `to` that appears whole, by one rename. */
-function copyWhole(from, to) {
-  const tmp = `${to}.tmp-${process.pid}`;
-  mkdirSync(dirname(to), { recursive: true });
-  rmSync(tmp, { recursive: true, force: true });
+/** Whether `folder` is a whole packed toolchain of `key`. */
+export function carries(folder, key) {
   try {
-    cpSync(from, tmp, { recursive: true });
-    renameSync(tmp, to);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    return readFileSync(join(folder, KEY_FILE), 'utf8').trim() === key && usable(folder);
+  } catch {
+    return false;
   }
+}
+
+/** Record the contents of a toolchain that has no record yet. */
+function seal(folder) {
+  const record = join(folder, CONTENTS_FILE);
+  if (existsSync(record)) return;
+  writeFileSync(`${record}.tmp-${process.pid}`, `${contentsOf(folder)}\n`);
+  renameSync(`${record}.tmp-${process.pid}`, record);
+}
+
+/** A verified copy of `from`, a toolchain of `key`, at `tmp`. */
+function stage(from, tmp, key) {
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(dirname(tmp), { recursive: true });
+  cpSync(from, tmp, { recursive: true });
+  if (!carries(tmp, key)) throw new Error(`${from} is not a whole toolchain of recipe ${key}`);
+  seal(tmp);
 }
 
 export class CompilerStore {
@@ -97,25 +123,55 @@ export class CompilerStore {
     this.#dir = dir;
   }
 
+  /** Whether the store has a whole toolchain of `key`; a damaged entry is discarded. */
   has(key) {
-    return existsSync(join(this.#dir, key));
+    const entry = join(this.#dir, key);
+    if (!existsSync(entry)) return false;
+    if (carries(entry, key)) {
+      seal(entry);
+      return true;
+    }
+    console.error(`compiler-store: discarding the damaged entry ${entry}`);
+    const bad = `${entry}.bad-${process.pid}`;
+    renameSync(entry, bad);
+    rmSync(bad, { recursive: true, force: true });
+    return false;
   }
 
-  /** Keep the toolchain in `from` as the entry of `key`; an entry that is there stays. */
+  /** Keep the toolchain in `from` as the entry of `key`; a whole entry that is there stays. */
   publish(key, from) {
     if (this.has(key)) return;
+    const entry = join(this.#dir, key);
+    const tmp = `${entry}.tmp-${process.pid}`;
     try {
-      copyWhole(from, join(this.#dir, key));
+      stage(from, tmp, key);
+      renameSync(tmp, entry);
     } catch (e) {
       // another process published it meanwhile
       if (!this.has(key)) throw e;
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   }
 
-  /** Replace `to` with the entry of `key`. */
+  /** Replace `to` with the entry of `key`; a failure leaves `to` as it was. */
   restore(key, to) {
-    rmSync(to, { recursive: true, force: true });
-    copyWhole(join(this.#dir, key), to);
+    const tmp = `${to}.tmp-${process.pid}`;
+    const old = `${to}.old-${process.pid}`;
+    try {
+      stage(join(this.#dir, key), tmp, key);
+      const had = existsSync(to);
+      if (had) renameSync(to, old);
+      try {
+        renameSync(tmp, to);
+      } catch (e) {
+        if (had) renameSync(old, to);
+        throw e;
+      }
+      rmSync(old, { recursive: true, force: true });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
 }
 
@@ -124,11 +180,12 @@ export const sourceBuildNeeded = ({ key, dist, store }) => !carries(dist, key) &
 
 /**
  * Make `dist` the toolchain of `key`. `prebuilt()` puts a downloaded one into the store and says whether it did. `build()` builds and packs it from
- * source into `dist` and says which key the build used.
+ * source into `dist` and says which key the build used; `lock()` says whether this process may, and it holds until the process ends.
  * @returns {Promise<'current' | 'restored' | 'downloaded' | 'built'>}
  */
-export async function ensureCompiler({ key, dist, store, prebuilt, build }) {
+export async function ensureCompiler({ key, dist, store, prebuilt, build, lock }) {
   if (carries(dist, key)) {
+    seal(dist);
     store.publish(key, dist);
     return 'current';
   }
@@ -140,8 +197,15 @@ export async function ensureCompiler({ key, dist, store, prebuilt, build }) {
     store.restore(key, dist);
     return 'downloaded';
   }
+  if (!lock()) throw new Error('another build of the module compiler runs: wait for it to end, then run this again');
+  // a build that just ended may have published it
+  if (store.has(key)) {
+    store.restore(key, dist);
+    return 'restored';
+  }
   const made = build();
   writeFileSync(join(dist, KEY_FILE), `${made}\n`);
+  seal(dist);
   store.publish(made, dist);
   return 'built';
 }
@@ -171,6 +235,10 @@ async function main([command, ...args]) {
     dist,
     store,
     prebuilt: () => fetchPrebuilt({ key, pin: readPin(), store }),
+    lock: () => {
+      mkdirSync(work, { recursive: true });
+      return claimNumbered(work, 'ensure.claim', { pid: process.pid, started: startOf(process.pid) });
+    },
     build: () => {
       nativeToolchain();
       run('gcc_wasm_build.sh', work);

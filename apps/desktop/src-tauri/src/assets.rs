@@ -197,17 +197,18 @@ impl Assets {
                 "Workbench assets are still building (see {LOG}); try again when it finishes."
             ));
         }
+        let hint = match group {
+            Group::Compiler => "mise run wb:compiler",
+            Group::App => "mise run wb:assets",
+        };
         let path = checkout.join(in_checkout);
-        if exists(&path) {
+        // a `missing` group has no usable build: what is on disk is left over from another, and is not served
+        if status != GroupStatus::Missing && exists(&path) {
             return Ok(path);
         }
         if let GroupStatus::Failed { log } = status {
             return Err(format!("{name}: the asset build failed, see {log}"));
         }
-        let hint = match group {
-            Group::Compiler => "mise run wb:compiler",
-            Group::App => "mise run wb:assets",
-        };
         Err(format!("{name}: not built (build it: {hint})"))
     }
 }
