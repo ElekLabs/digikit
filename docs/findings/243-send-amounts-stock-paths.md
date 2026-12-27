@@ -75,7 +75,9 @@ DT2 1.17, DSP mode `link`, the flow of `project-values.device.test.ts` (LOAD PRO
 - The loads of one project run over many UI passes: the passes took 9, 10, 10, 10, 10, 10, 10, 9, 10, 10, 5, 5, 10, 10 and 1 kit bits (129 in all).
 - `installed` came in the pass after the last of these. **No kit bit waited at `installed`.**
 
-So the start value rule of [digikit-project](../design/digikit-project.md) section 9 ("the loader ran on kits of this project: their bits still wait") does not hold for LOAD PROJECT. At the passes before `installed` the part in the image is not yet the part of the loaded project. With the rule as written, a Clear kit and then a load of another project moves `NINIT` and leaves no bit, so fx would write nothing and the loaded project would keep amounts from the project before it. The design now keeps what stock did last (loaded or built) instead. Not measured on DN2.
+So the start value rule of [digikit-project](../design/digikit-project.md) section 9 ("the loader ran on kits of this project: their bits still wait") does not hold for LOAD PROJECT. At the passes before `installed` the part in the image is not yet the part of the loaded project. With the rule as written, a Clear kit and then a load of another project moves `NINIT` and leaves no bit, so fx would write nothing and the loaded project would keep amounts from the project before it. The design now keeps what stock did last (loaded or built) instead. The pass order was not recorded on DN2; its outcome was (`services/fx/tests/send/send-amounts-project.device.test.ts`, emulator, DN2 1.12: a clear kit and then a LOAD PROJECT gives the loaded project's amounts).
+
+After a confirmed CLEAR the screen is the main screen, and SETTINGS opens the CLEAR menu again (DT2 1.17 screen shots).
 
 ## Not measured **[O]**
 
