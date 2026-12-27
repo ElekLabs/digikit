@@ -402,6 +402,23 @@ test('a failing tool or patchkit call is a CompileError with the tool text; anot
   );
 });
 
+test('the committed id list of the package goes to patchkit beside the objects', async () => {
+  const tree = memoryTree();
+  inputs(tree);
+  const { runner } = fakeTools(tree, { '-g --defined-only sdk.o': ['dk_log'] });
+  const files = { 'module.toml': C_MODULE, 'src/module.c': 'int x;', 'declared_ids.txt': 'machine pluck\n' };
+  const { tools, log } = fakePatchkit(files, C_MODULE);
+  await buildDkm({
+    dkmod: new Uint8Array(1),
+    device: 'dev-a',
+    tools: runner,
+    patchkit: tools,
+    tree,
+    sdk: new SdkObject(),
+  });
+  assert.equal(log.pack[0]!.files['declared_ids.txt'], 'machine pluck\n');
+});
+
 test('a payload object that the package does not carry is a compile error', async () => {
   const toml = `[[object]]\npath = "build/payload.hex"\nsources = []\n`;
   const tree = memoryTree();

@@ -69,6 +69,7 @@
         "{workspaceRoot}/runtime/core/fit/**/*",
         "{workspaceRoot}/ports/bindings/rs/**/*",
         "{workspaceRoot}/packages/dkheader/**/*",
+        "{workspaceRoot}/packages/module-tables/**/*",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/config/test-source-patterns.json",
         "{workspaceRoot}/sdk/decl/**/*.toml",

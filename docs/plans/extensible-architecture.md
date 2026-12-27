@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 and 1 are done. Phase 2 and the first services of Phase 3 are being built; nothing of them is merged.** Agreed and open decisions are in [section 10](#10-decisions-for-em). Phase 1 is done and the parameter model is approved.
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 to 2 are done but for two parts, and most of Phase 3 is on main** ([where it stands](#where-it-stands-2026-12-26)). Agreed and open decisions are in [section 10](#10-decisions-for-em).
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -315,7 +315,9 @@ The loader has room for 12 providers. Seven services and the port file use 8 [sc
 - **Claim.** What a module needs is in its header, judged before it loads. What depends on the user is claimed at run time with `pool_claim`.
 - **Refuse.** The refusal names the pool. Every service refuses the same way.
 - **Return.** When a module unloads, its claims go back.
-- **Report.** The menu and the workbench show what is used, and by whom. Today a run-time claim is counted against the service, not the module it was made for. Whether the ledger needs the module's name is settled in PR 3c.
+- **Report.** The menu and the workbench show what is used, and by whom. The ledger remembers the module of each claim, a run-time claim included (Em, 2026-12-26). Today it knows only how many.
+- **What a claim says** (direction, Em, 2026-12-26; built as far as a user needs it, first with the pools of `shortcuts`): *what* (one job, such as "shape the steps"), *where* (track 3, or the whole device), *how* (alone or shared) and *by whom*. Two modules clash only over the same job in the same place, so shaping the steps of a track does not stop a filter on it. A place in the sound path is the same thing seen from the chain (4.8).
+- **The service decides, the ledger shows.** Whether a job can be shared, in which order and who gets it stays with the service that owns it. The ledger records it and decides nothing beyond "is there room".
 
 A service with no resources says so, and leaving it out fails the check. An internal queue that a module never meets is not a resource.
 
@@ -328,6 +330,19 @@ A service with no resources says so, and leaving it out fails the check. An inte
 The interrupt does not read claims today. It reads only the sequencer's skip mask and step masks [scouted], and that stays so.
 
 **Why there are only 8 extra machines.** The stock firmware does keep machine data in several fixed tables (finding 100). `core/rows` already copies those tables and points the firmware at the copies. The 8 is our own reservation. DT2 already reserves 16 type rows, but only 8 have DSP voices [checked]. More needs extra DSP rows and a bigger saved map, so it belongs in the planned flash.
+
+**Load only what is needed, and nothing twice** (Em, 2026-12-26 and 27). A user installs the system and the modules they want. Each module brings its services, and they leave with the last module that needs them.
+
+- **A service is one concept, and the unit that is loaded.** A new feature (MIDI, filters, snapshots, a crossfader) is a service of its own, so it is there only for those who use it. Needs go down, never sideways: no service needs another one.
+- **A service leaves with its last module** (agreed 2026-12-27, being built). It is asked and answers for itself; the core knows no names. `samples`, `sequencer`, `lfo` and `shortcuts` go. Three stay for now, each until its reason is gone (Em, 2026-12-27, for the first two):
+  - `fx`, because it holds the turned knobs of the effects in its own memory. On the emulator they came back at their defaults when `fx` left with the last effect. It leaves once the project keeps them (`docs/design/project-parts.md`).
+  - `project`, because modules that save settings per project do not say so. The packer adds the need from the calls a module makes, with the rebuild of all modules at the end of the builder calls. Then `project` leaves like the others.
+  - `machines`, because it makes the empty, silent placeholder (MISSING) of a machine that is not loaded. That is the job of whoever is always there: it moves to the base system (`core/rows` and the DSP side, flashed). It also covers a boot without any machine module, where a track with a type of ours now gets a row that sounds like a stock machine [from the code, not tried]. A piece of its own; the silence in the DSP is looked at first.
+- **Services are not cut into parts that load by claim.** Measured on 2026-12-26 (static, Digitakt II): of the code of its services SHOT uses 99%, Ascend at best 87%, Mantra 79%, Pluck 74%; Track Solo 21% of 28 KB. Cutting `machines` as finely as possible would save a simple machine about 25 KB and SHOT nothing, for a new kind of file and one owner object cut in pieces. Looked at again if a service grows a large part that few modules use.
+- **Work that two services both do is written once.** Reading a module's tables is in the system: linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. Reading and setting parameters (3e) is the second case. Drawing a module's page is the third: `machines` and `fx` each have their own today.
+- **What goes into the system** is what loading itself or almost every module needs, and nothing else. It is about 595 KB (code 348, constants 88, working memory 159), of which the menu, pages and shortcuts are about 75 KB. The first savings are three fixed blocks: the loader's (82 KB), the file jobs' (47 KB, initialised, so also in the file) and the lifecycle's (34 KB).
+- **A module depends on the contract, not on a file.** In the source that is so: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so moving a call to another one means rebuilding every module. Design to Em, for the SDK break at the end of the builder calls.
+- **One name per resource, in one place** (Em). An effect place has six names today: the service's pool, the record's claim, `[limits]`, `[chain.slots]`, the module's `[[fx]]`, the reserved rows. The name is the *resource*; "capability" is taken by four other things.
 
 ### 4.6 The standard service
 
@@ -403,6 +418,16 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 - Anything a module can be refused for is a declared pool (4.5).
 - Six or more arguments means a missing type.
 - A service may use another service, but only through its declared, versioned calls and as a hard need. Never its state, hooks or statics. One does since the module fx values moved into the `.dkp`: `fx` calls the record part of `project` (`dk_project_part_register`, `_bytes`, `_splice`), so `fx.dks` hard-needs `project.dks`, which loads before it, and a reload of `project` reloads `fx`, which registers again. Card preparation follows the needs of services (module, then `fx`, then `project`). What several services need goes through the core.
+
+**Ending work in progress** (Em, 2026-12-27). Every service with work that goes on after a call (a sample load, a save) can end it, in the same three steps:
+
+| Step | Question or order | `samples` | `project` |
+| --- | --- | --- | --- |
+| a module leaves | `detach`: end what runs for this module | cancels its loads | nothing: a save belongs to the project |
+| may it go now? | the service answers for itself | yes, `detach` cancels | not while it saves |
+| the service itself leaves | `can_stop`: is anything still running? | waits for the cancelled load | stays |
+
+Cancel or finish is the service's choice, since a load can be thrown away and a save cannot. A service without such work writes nothing. To add to the standard suite: after `detach` nothing of the service writes for that module any more, and the service stops being busy after a limited number of ticks. That test would have found the fault of 2026-12-27, where `samples` could be freed under a running load.
 
 ### 4.7 Device differences
 
@@ -490,6 +515,14 @@ How our own buses, effects in series and rerouting could fit in later is agreed 
 
 The chain knows no module, and a module knows no stage by name: it says what it is (`machine`, `filter`, `effect`), and the chain says where that goes on this device.
 
+**Added on 2026-12-26 (Em):**
+
+- **Where the knobs of an opening appear is a fact of the device**, so it belongs beside the opening in the chain data. On the Digitakt II and Digitone II an effect on the master has its knobs under FUNC+MOD, one on a send under FUNC+FX, with the amount of each track under FX. `fx` has this in its code today (`page_plan.rs`). A change of route then has two results from one fact, the DSP schedule and the pages, each worked out by a pure function and neither stored. It moves with the first step of filters (Phase 5), the second reader.
+- **A place in the sound path is a resource whose number the chain knows** (Em). There are two kinds of resource: a *place* (an effect on the master or on a send, later a filter on a track) and *room* (memory, parameter rows, sample clients, key bindings, processing time). A place gets its limit from the chain, so the pool, the refusal and the picture in the workbench come from one fact. Room has nothing to do with where sound flows and stays as it is. Today the numbers are written twice (`[limits] fx_slots`, `send_slots` and `[chain.slots]`): until the first step of filters, which removes one of them, a check compares them.
+- **A third kind of opening, *balance*:** one control sets the level of several tracks at the same point, for example a crossfader between two groups of tracks. It is a parameter and a level per track, not code in each machine. Not planned; it is a test of the model.
+- **The sequencer is part of the device model** (Em, 2026-12-27), in front of the chain: how many steps, tracks and pages a pattern has and what can be changed is described as device data. `sequencer` changes it, as `machines` and `fx` change the chain. Today these numbers are constants in the service's code.
+- **Two kinds of path.** The chain is where sound flows. What starts a note or sets a value (sequencer, keys, MIDI, LFO, snapshot) is not in it: it asks for *start a note on a track* or *set a parameter*. The second has one owner with PR 3e. The first has none yet: the MIDI design (6b, 6c) gives it one before the service is built.
+
 **Who owns what.** The same five questions apply to anything a module can place. Each has one owner.
 
 1. **What is possible?** Device data. Fixed.
@@ -566,6 +599,7 @@ One coordinated break, in Phase 3, for the calls that load from the card. Each s
 - **Base value plus offset,** as in the [CLAP plugin standard](https://cleveraudio.org/1-feature-overview/_modulation/).
 - **Ports and adapters:** logic behind traits with fakes. `sequencer` is the model.
 - **Pure decisions:** what to do is a function with no effects, as `Planner` is. The owner carries it out.
+- **Screens as model, view model and view (MVVM),** on the device and in the workbench: a service holds the state, a pure function makes what is shown, the screen draws it and passes on what the user did. Not MVC: the firmware owns the screen and the keys.
 - **Pure decisions for screens** (Em, 2026-12-25): what should be visible is a pure function of the model, and one owner makes the screen match; the screen decides nothing. The model reads the firmware's state where the firmware owns it, and keeps no second copy. This is the idea of MVVM as a rule, not a framework. For effects: `packages/chain` decides the place, a page plan turns places into page lists, `ViewPages` puts them into the firmware's open views.
 - **Capability checks before loading,** which the package graph does.
 - **Typed IDs,** so a machine number cannot be passed as a filter number.
@@ -681,19 +715,20 @@ A change to one idea should touch one place, plus what is generated from it. The
 
 ## 7. Phases
 
-### Where it stands (2026-12-26)
+### Where it stands (2026-12-27)
 
 - **Done:** Phases 0 to 2, the shared settings interface (2b) included, except the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
 - **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
-- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); the rest of 3d (the parameter table and the SDK break); 3e.
-- **Agreed, not built:** the [parameter table](../design/parameter-table.md) (rest of 3d, 5 PRs). It waits for the shared bindings of the shortcuts session (`feat/binding-model`), whose reader is its base.
+- **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523).
+- **In review or checks:** the [parameter table](../design/parameter-table.md), first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560, 3e); a service leaves with its last module (#1559); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (lane `st-paste`).
+- **Being built:** the system reads a module's tables once, `machines` and `fx` use the entries, all modules move, then the builder calls go (lane `table-services`, one PR; needs Em's yes on the size).
+- **Left of Phase 3:** `machines` and `fx` as parameter stores (3e); the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `shortcuts` on the service suite; `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
 - **Waiting on others:** `shortcuts` on the service suite, after the shortcuts session's PRs; Phase 5 filters.
 - **Built, not merged:** the user's changes of the binding list ([shortcuts](shortcuts.md) 9.6).
-- **Built:** S8, the [service template and its generator](../design/service-template.md) (#1523).
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
-- **Not started:** 3e, the nine general tests of T3, Phases 4 to 7.
+- **Not started:** the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
 - **Learned on the way:** run `test:integration` before a merge, since the merge check does not cover all of it; a pure move can re-key a test when the compiler emits other bytes; a folder is checked for import loops like a file.
 
@@ -891,6 +926,10 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 *Proof:* host tests, one device run.
 
 **Done when:** an author learns one table, any parameter can be listed, read and set, and the targets in 6.2 for parameters are met.
+
+**The end of Phase 3: count, then review** (Em, 2026-12-26)
+
+Before the first feature, on a throwaway branch: add a parameter to a machine and to an effect, a module, a firmware value for a service, an SDK call and a service, and count the hand-edited places against the targets in 6.2. No phase has done this so far. A miss is fixed or written down with its reason. Then one review of the whole architecture against sections 1 and 4.
 
 ### Features: after Phase 3
 
