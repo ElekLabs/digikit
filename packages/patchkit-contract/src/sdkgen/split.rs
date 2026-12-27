@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 /// The file (relative to `sdk/decl/`) of a table.
 fn route(c: &Chunk) -> Result<String> {
     let file = match c.top() {
-        "runtime" => "version.toml".to_string(),
+        "runtime" | "declaration_tables" => "version.toml".to_string(),
         "load" | "format" | "spans" => "runtime.toml".to_string(),
         "service" | "core_table" | "core_pool" => "services.toml".to_string(),
         "keys" | "limits" | "settings" | "records" | "log" | "machine" | "fx" | "sample"

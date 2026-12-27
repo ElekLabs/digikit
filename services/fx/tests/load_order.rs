@@ -12,7 +12,7 @@ use dkrt_svc_fx::view_pages::ViewFacts;
 use dkrt_test_support::contract::{locked, Dsp, Lifecycle, Module};
 use dkrt_test_support::{subject, FakeCore, Provided};
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::*;
 
 /// The words of the table of the effect pages that name where a write lands (the word map of `image/bound_table_words.rs`: they are what the hooks read).

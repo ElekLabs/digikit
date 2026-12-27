@@ -215,7 +215,7 @@ About 10-12 agent hours: format and codec 3 h, writer, queue and tick 4 h, `serv
 No digikit state is per project today:
 
 - Module selection: the card's selection record.
-- FX routes `fx/route/<id>` and send amounts `fx/send/<id>`: settings record, device scope. The send amount is never written to Elektron files.
+- FX routes `fx/route/<id>`: settings record, device scope. Send amounts: per kit in fx's record part of the `.dkp`; `fx/send/<id>` is only the start value. No amount is written to Elektron files.
 - LFO shape numbers `lfo.shapes` and machine type numbers: sticky, device scope.
 
 A stock save loses nothing that digikit holds. The job of the project service is to make the chosen parts project-scoped.

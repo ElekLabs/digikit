@@ -17,7 +17,6 @@ txt *t_b(txt *t, const uint8_t *s, int max);
 txt *t_needs(txt *t, const uint8_t *s);
 txt *t_num(txt *t, uint32_t v);
 txt *t_int(txt *t, int32_t v);
-char upper(char c);
 /* Copies `s` into the `max` bytes at `dst`, cut and NUL filled. */
 void copy_text(uint8_t *dst, int max, const char *s);
 

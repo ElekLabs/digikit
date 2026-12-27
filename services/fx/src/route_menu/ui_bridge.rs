@@ -71,6 +71,10 @@ pub(crate) fn poll<C: CoreApi>(change: &mut RouteChange, core: &C, handle: usize
     }
 }
 
+/// The toasts a host build was asked to show: it has no UI, and a test counts them.
+#[cfg(not(target_arch = "m68k"))]
+pub static HOST_TOASTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
 /// Show `text` as a toast with the UI of `handle`; nothing for no UI.
 pub(crate) fn toast(handle: usize, text: &super::Line) {
     #[cfg(target_arch = "m68k")]
@@ -83,6 +87,7 @@ pub(crate) fn toast(handle: usize, text: &super::Line) {
     #[cfg(not(target_arch = "m68k"))]
     {
         let _ = (handle, text);
+        HOST_TOASTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
 }
 

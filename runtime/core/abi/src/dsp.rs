@@ -7,7 +7,6 @@ pub const INFO_MAGIC: u32 = 0x4444_5350; // "DDSP"
 pub const STATE_MAGIC: u32 = 0x444b_4453; // "DKDS"
 /// Free voice rows core/dyndsp reserves: one per run-time machine type (a module's voice takes a row).
 pub const MAX_ROWS: usize = MACHINE_ROWS;
-pub const MAX_VOICES: usize = MAX_ROWS;
 pub const MAX_RELOCS: u32 = dkheader::MAX_RELOCS;
 pub const MAX_IMPORTS: u32 = dkheader::MAX_IMPORTS;
 pub const GRANULE: u32 = dkheader::GRANULE;

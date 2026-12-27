@@ -7,7 +7,7 @@
 //! - `module_calls`: the list's verbs as a module calls them (`dk_bindings_*`).
 //! - `binding_list`: [`BindingList`], the pure resolver of `rows` over the directory and the user's changes.
 //! - `user_bindings`: [`UserBindings`], the user's changes (`rebind`, `reset`, `of_module`, `project_changed`); `saved_bindings`: the saved form of one module's changes in one scope.
-//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `module_tables`: the generic reads of the tables in a module's image.
+//! - `reason`: why a module's tables are refused. `source`: a kind and four bytes. `Unplaced` (`package::unplaced`): a staged file's reads (also the menu row's).
 //!
 //! The directory belongs to the UI task and no interrupt is masked for it: the loader writes it there (the boot hook, which runs in the main-OS task, the UI task itself; the live
 //! jobs and the DSP steps of the UI loop) and a service reads it there. A call of `CoreApi` from another task is refused (the resident core knows the task). `admit` (after
@@ -19,13 +19,13 @@ mod directory;
 mod load_order;
 mod module_bindings;
 pub(crate) mod module_calls;
-pub(in crate::package) mod module_tables;
 mod reason;
 mod saved_bindings;
 mod source;
 mod totals;
 mod user_bindings;
 
+pub(in crate::package) use crate::package::unplaced::Unplaced;
 pub(crate) use binding_list::BindingList;
 pub(crate) use directory::Directory;
 pub(crate) use module_bindings::ModuleBindings;

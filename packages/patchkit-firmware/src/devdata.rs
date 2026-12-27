@@ -50,6 +50,8 @@ pub struct DeviceInfo {
     pub dsp_blocks_per_second: Option<u64>,
     /// `[adapter.machine] voices`: voices of the machine adapter.
     pub machine_voices: Option<u64>,
+    /// How many knobs a machine of a module has for its parameters: the length of `param_slots` of `[adapter.machine]` or `[modules.knobs]`.
+    pub machine_param_slots: Option<u64>,
     /// `[adapter.peer_audio] pool_entries`: sample pool entries of each voice type of a peer device.
     pub peer_pool_entries: Option<u64>,
     /// The peer's program regions that `[adapter.peer_audio]` reserves, as `(name, lo, hi)` of the peer's address space: the renderer slots, the copied receiver and its
@@ -229,6 +231,7 @@ struct File {
     patch: Option<Patch>,
     card: Option<CardDoc>,
     adapter: Option<AdapterDoc>,
+    modules: Option<ModulesDoc>,
     board: Option<BoardDoc>,
     #[serde(default)]
     firmware: Vec<FirmwareDoc>,
@@ -263,6 +266,15 @@ struct PeerAudioDoc {
 #[derive(Deserialize)]
 struct MachineDoc {
     voices: Option<u64>,
+    param_slots: Option<Vec<u64>>,
+}
+#[derive(Deserialize)]
+struct ModulesDoc {
+    knobs: Option<KnobsDoc>,
+}
+#[derive(Deserialize)]
+struct KnobsDoc {
+    param_slots: Option<Vec<u64>>,
 }
 #[derive(Deserialize)]
 struct SamplePoolDoc {
@@ -566,6 +578,18 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
                 .as_ref()
                 .and_then(|a| a.machine.as_ref())
                 .and_then(|m| m.voices),
+            machine_param_slots: f
+                .modules
+                .as_ref()
+                .and_then(|m| m.knobs.as_ref())
+                .and_then(|k| k.param_slots.as_ref())
+                .or_else(|| {
+                    f.adapter
+                        .as_ref()
+                        .and_then(|a| a.machine.as_ref())
+                        .and_then(|m| m.param_slots.as_ref())
+                })
+                .map(|slots| slots.len() as u64),
             peer_pool_entries: f
                 .adapter
                 .as_ref()

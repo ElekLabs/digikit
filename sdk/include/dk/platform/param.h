@@ -3,7 +3,7 @@
  *
  * These functions read and write a parameter of your machine after a click of its knob.
  *
- * Use them in a function that you give to `dk_machine_param_on_click`, or in a list that this function opens. The calls are `dk_machine_param_get` and `dk_machine_param_set` (<dk/machines/gen/imports.h>).
+ * Use them in the `on_click` function of a parameter, or in a list that this function opens. The calls are `dk_machine_param_get` and `dk_machine_param_set` (<dk/machines/gen/imports.h>).
  * `word` counts the parameters of your module in the order of declaration. Values are raw: the value in the unit of the parameter times 256. A parameter with the range 0 to 15 has the raw values 0 to 0x0f00.
  *
  * Limits: the calls work only in the UI task, from the click until the page gets its next key or turn. */

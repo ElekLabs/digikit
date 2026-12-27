@@ -38,6 +38,15 @@ impl Backing {
         matches!(self, Backing::Store(_))
     }
 
+    /// Is a load, a clear or a lease of this backing outstanding? Then the service cannot be taken down: its adapter or its store is
+    /// still served by the tick, and an adapter writes into the tracks.
+    pub(crate) fn busy(&self, tracks: &Tracks) -> bool {
+        match self {
+            Backing::Card => tracks.loading(),
+            Backing::Store(store) => store.busy(),
+        }
+    }
+
     /// `dk_sample_pool_open`.
     pub(crate) fn open_first<C: CoreApi>(
         &mut self,

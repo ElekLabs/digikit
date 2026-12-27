@@ -184,7 +184,14 @@ function fmt(v: number): string {
   return `${(v >>> 16) & 0xff}.${(v >>> 8) & 0xff}`;
 }
 
-/** Same major, minor not older; a need with no version (0) takes any. */
+/** The loader's rule for a service (`provider_meets` of runtime/core/abi/src/version.rs): below 1.0 the same minor and a patch not older, from 1.0 the same major and not
+ * older; a need with no version (0) takes any. A service of another 0.x minor may have dropped what the module calls. */
+function providerFits(have: number, min: number): boolean {
+  if (min >>> 16 === 0) return min === 0 || (have >>> 8 === min >>> 8 && (have & 255) >= (min & 255));
+  return versionFits(have, min);
+}
+
+/** The runtime itself: same major, minor not older; a need with no version (0) takes any. */
 function versionFits(have: number, min: number): boolean {
   return min === 0 || (have >>> 16 === min >>> 16 && have >>> 0 >= min >>> 0);
 }
@@ -257,7 +264,7 @@ export function resolveServices(
         const s = provider.get(n.hash32);
         if (!s)
           return { module: id, service: SERVICE_NAMES.get(n.hash32 >>> 0) ?? hex(n.hash32), kind: 'unknown-hash' };
-        if (!versionFits(s.version, n.minVersion))
+        if (!providerFits(s.version, n.minVersion))
           return { module: id, service: s.stem, kind: 'version', need: fmt(n.minVersion), have: fmt(s.version) };
         // abi 0: the file defines no `dk_svc_abi` (a service in C); the runtime's loader accepts it too (RealRegistry::abi_ok)
         if (rt.fingerprint !== null && s.abi !== 0 && s.abi !== rt.fingerprint)

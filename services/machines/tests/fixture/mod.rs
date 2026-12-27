@@ -1,5 +1,5 @@
 //! What `machines` gives the shared suite: four example machines and what the service holds. The call lists in `modules.rs` stand for the shared fixture
-//! `tests/fixtures/modules/sine` (`src/module.c`): each makes the builder calls through the owner's builder.
+//! `tests/fixtures/modules/sine` (`src/module.c`): each makes the builder calls through the owner's collection.
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`.
 #![allow(dead_code, unused_imports)]

@@ -1,9 +1,10 @@
 //! The menu row of a loading file (`menu_rows`): where the loader finds its exports and its name, for a module and for a service file.
 use super::role::kept_table;
 use super::*;
-use crate::package::bindings::module_tables::ModuleMemory;
+use crate::package::bindings::Unplaced;
 use crate::package::menu_rows::{self, RowFile};
 use dkheader::{table::BOOT_TABLE_MAX, tag, DisplayName, DISPLAY_NAME_BYTES};
+use module_tables::LoadedModule;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Would the load take the menu row of the checked file `c` that is about to replace the one in `rec`? Asked before anything is taken down; `exports` are the
@@ -15,7 +16,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         exports: &[u8],
         file: RowFile,
     ) -> Result<(), i32> {
-        let memory = ModuleMemory::staged_file(c.f, &c.head);
+        let memory = Unplaced::staged_file(c.f, &c.head);
         menu_rows::would_admit(
             &crate::package::core_api::REAL_CORE,
             rec,
@@ -56,7 +57,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         };
         let path = records::path(rec);
         // the image stays in its block until the record is released, after `fail` or `release_record` withdrew the row
-        let memory = ModuleMemory::of(
+        let memory = LoadedModule::<Unplaced>::placed(
             core::ptr::NonNull::new_unchecked(place.mem),
             place.base,
             place.image_size + place.bss,

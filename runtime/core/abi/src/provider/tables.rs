@@ -4,6 +4,7 @@
 mod command;
 mod describe;
 mod dsp;
+mod leave;
 mod lifecycle;
 mod parameter_store;
 mod payloads;
@@ -16,6 +17,7 @@ mod tick;
 pub use command::{CommandV1, COMMAND_NEWEST};
 pub use describe::{DescribeV1, DESCRIBE_NEWEST};
 pub use dsp::{DspV1, DSP_NEWEST};
+pub use leave::{LeaveV1, LEAVE_NEWEST};
 pub use lifecycle::{LifecycleV1, LIFECYCLE_NEWEST};
 pub use parameter_store::{ParameterStoreV1, PARAMETERS_NEWEST};
 pub use payloads::{PayloadsV1, PAYLOADS_NEWEST};

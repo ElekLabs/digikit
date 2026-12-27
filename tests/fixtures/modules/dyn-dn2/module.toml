@@ -18,7 +18,7 @@ conflicts = []
 
 # Test fixture (docs/design/digikit-registry.md, finding 33): a machine of its own type (the runtime assigns the number in the dynamic range of
 # runtime/platform/rows/types.toml when it loads the module) with one parameter page, as digikit/pluck has
-# on the Digitone II, but loaded from the card. The declaration is builder calls in init (src/module.c).
+# on the Digitone II, but loaded from the card. The declaration is the tables of src/module.c.
 # The DSP is test/sine's, read from its folder; its symbols start with `sn`, so `dsp` names the prefix.
 [[machine]]
 id = "dyn_pluck"

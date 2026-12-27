@@ -129,6 +129,32 @@ fn a_row_is_published_and_withdrawn_with_its_file_and_a_file_loaded_again_has_a_
 }
 
 #[test]
+fn a_module_rows_text_is_the_name_of_its_packed_file() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(*dev, &image, &[&ROW_MODULE], &SERVICES);
+            let mut rt = Box::new(Rt::new(&mut l as *mut _));
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&boot_record(&[
+                ROW_MODULE.leaf,
+            ])));
+            crate::package::boot_idx::set(u32::MAX);
+            // the menu reads the name from the header tables of the device's one loader, not of the test's: that one gets the table of the same file at the same selection index
+            let file = packed(*dev, ROW_MODULE.leaf, "dkm", ROW_MODULE.nx);
+            let device = crate::package::loader::loader();
+            device.reset_plan();
+            device.tables.keep(0, &table_of(&file));
+            device.tables.set_accepted(0, true);
+            let texts: Vec<String> = shown().into_iter().map(|r| r.1).collect();
+            device.reset_plan();
+            assert_eq!(texts, ["Action tables"], "{}", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+#[test]
 fn a_bad_row_refuses_the_load_and_a_reload_before_the_old_module_goes() {
     let _g = clean();
     for dev in DEVICES.iter().filter(|d| d.has_firmware()) {

@@ -14,7 +14,7 @@ mod seam;
 pub(crate) use fake::*;
 pub(crate) use files::*;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 pub(crate) use rig::*;
 
 mod cases;

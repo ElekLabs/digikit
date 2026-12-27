@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime",
-  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkrt-svc-project", "dkheader", "dkfw", "core/services/project"],
+  "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkrt-svc-project", "dkheader", "module-tables", "dkfw", "core/services/project"],
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
   },
@@ -50,7 +50,7 @@
         "rustTestSources",
         {
           "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "dkdecl", "dkfw"]
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "module-tables", "dkdecl", "dkfw"]
         },
         { "dependentTasksOutputFiles": "dist/modules/*/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}.*", "transitive": false }, { "externalDependencies": ["smol-toml"] }],
       "dependsOn": ["test/dyn-dn2:pack", "test/entry-demo:pack", "test/dyn-fx-gain:pack", "test/sine:pack", "test/svc-test:pack", "test/svc-test-user:pack"],
@@ -83,7 +83,7 @@
         "{workspaceRoot}/runtime/core/src/rs/**/*",
         {
           "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "dkfw"]
+          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "module-tables", "dkfw"]
         },
         "{workspaceRoot}/.cargo/**/*",
         "{workspaceRoot}/rust-toolchain*",
@@ -113,6 +113,7 @@
         "test/lfo-shape-b:pack",
         "test/shortcut-demo:pack",
         "test/action-tables:pack",
+        "test/declared-tables:pack",
         "test/svc-test-user:pack",
         "test/svc-test:pack",
         "test/syspkg:pack",
@@ -122,6 +123,7 @@
         "test/local-ping-user:pack",
         "test/local-ping-user-b:pack",
         "test/local-ping-old-user:pack",
+        "test/native-page:pack",
         "test/local-payload:pack",
         "test/local-payload-user:pack",
         "test/local-step:pack",

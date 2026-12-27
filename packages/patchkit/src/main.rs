@@ -38,7 +38,7 @@ const USAGE: &str = "usage: patchkit [--root DIR] COMMAND ...
                                          tables, matched to the modules with `role = \"service\"` and `service = NAME`) and those named by --module (id) or --service (name): one JSON line each
                                          {service, module_id, store_path}; with --pack-dir each is also written as DIR/<name>.dks and the line has file;
                                          explicit names alone without files or --pack-dir are a manifest lookup
-  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm
+  pack    MODULE_ID -o OUT.dkm [--addrmap map.json] [--name N] [--device SHORT] [--trace] [--write-ids] [--manifest PATH]...   the module's ColdFire object as a run-time .dkm (--write-ids: write declared_ids.txt anew)
                                          (a `role = \"service\"` module packs to a .dks: OUT must end in .dks; any other module: not .dks);
                                          builds the objects that are stale first (content modules: cache out/cache/dko)
                                          (a `dynamic = true` module: its machine and param records for --device)
@@ -710,6 +710,7 @@ plan.json {}",
                 device: flag(rest, "--device"),
                 name: flag(rest, "--name"),
                 trace: rest.iter().any(|a| a == "--trace"),
+                write_ids: rest.iter().any(|a| a == "--write-ids"),
                 ports: Some(
                     patchkit::port::Registry::from_dir(&a.root.join("ports")).map_err(|e| e.0),
                 ),
@@ -742,6 +743,12 @@ plan.json {}",
                 }
             }
             write(&out, &packed.bytes)?;
+            if opts.write_ids
+                && let Some(m) = lib.get(id)
+            {
+                patchkit::packed_declaration::PackedDeclaration::of_packed(&packed.dkm)?
+                    .write_ids(&m.dir)?;
+            }
             if let Some(p) = flag(rest, "--addrmap") {
                 packed.write_addrmap(std::path::Path::new(&p))?;
             }
@@ -885,24 +892,7 @@ plan.json {}",
             let dev = flag(rest, "--device").ok_or_else(|| Error(USAGE.into()))?;
             let out = flag(rest, "-o").ok_or_else(|| Error(USAGE.into()))?;
             let models = patchkit::typed::Models::from_dir(&a.root.join("devices"))?;
-            // a spec with machines packs the object of the fixture synth-decl (built when stale)
-            let decl_id = patchkit::dkmsynth::DECL_MODULE.to_string();
-            let decl = if spec.machines > 0 {
-                let lib = selected_library(
-                    &a.root,
-                    &selected_source(rest)?,
-                    false,
-                    std::slice::from_ref(&decl_id),
-                    std::slice::from_ref(&decl_id),
-                )?;
-                let m = lib
-                    .get(&decl_id)
-                    .ok_or_else(|| Error(format!("no module {decl_id}")))?;
-                m.objects.iter().find(|o| o.arch == "cf").cloned()
-            } else {
-                None
-            };
-            let file = patchkit::dkmsynth::synth(&spec, &dev, &models, decl.as_ref())?;
+            let file = patchkit::dkmsynth::synth(&spec, &dev, &models)?;
             if rest.iter().any(|a| a == "--size") {
                 let d = patchkit::dkm::Dkm::parse(&file)?;
                 println!(

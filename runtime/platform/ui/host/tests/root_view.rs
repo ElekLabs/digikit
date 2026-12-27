@@ -62,6 +62,13 @@ fn yes_on_a_module_row_opens_that_modules_page() {
 }
 
 #[test]
+fn a_module_row_shows_its_name_in_capitals() {
+    let (_g, _) = root_with(&["Project manager"]);
+    down(FIXED);
+    assert!(drew("PROJECT MANAGER"));
+}
+
+#[test]
 fn back_from_a_page_the_cursor_is_on_the_same_row_also_when_rows_came_and_went() {
     let (_g, paths) = root_with(&["MIDDLE", "LAST"]);
     down(FIXED + 1);
@@ -80,7 +87,7 @@ fn back_from_a_page_the_cursor_is_on_the_same_row_also_when_rows_came_and_went()
 
 #[test]
 fn a_refusal_says_so_under_the_rows_name() {
-    let (_g, _) = root_with(&["TRACKS"]);
+    let (_g, _) = root_with(&["Tracks"]);
     with_menu_rows(|rows| rows.refuse(E_BUSY));
     drew("TRACKS");
     down(FIXED);

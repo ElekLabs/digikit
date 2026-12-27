@@ -13,7 +13,7 @@ import {
   readRuntimeWord,
 } from '@digi/dk-session';
 import { CAP, MAX_CHUNK, PROTO_VERSION } from '@digi/dk-session/gen_proto';
-import type { DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
+import { registry, type DeviceProfile } from '@digi/workbench-core/data/device-profiles.ts';
 import { headerInfo, portPath, servicePath } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { HeaderReader } from '@digi/workbench-core/modules/header-reader.ts';
 import { modulePath } from '@digi/workbench-core/modules/module-path.ts';
@@ -159,7 +159,8 @@ async function seedStore(library: PreviewLibrary, headers: HeaderReader, profile
     }
   }
   const abi = await serviceAbi(library, device);
-  return { files, selected, abi, boot: bootModules(headers, files, selected) };
+  // what `changes()` answers: the change number of the module set, and when the card booted
+  return { files, selected, abi, boot: bootModules(headers, files, selected), changes: 0, bootedAt: Date.now() };
 }
 
 /** `headers` is the decoder of patchkit.wasm (the preview loads it once, in the background). */
@@ -203,6 +204,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (!card.files.has(path)) card.selected.delete(path);
     }
     card.boot = bootModules(await headersReady, card.files, card.selected);
+    card.bootedAt = Date.now();
     publishBoot(key, card.boot.modules);
   }
 
@@ -235,6 +237,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
       if (name && op === 'unload') card.boot.modules = card.boot.modules.filter((m) => m.name !== name);
       if (name && op === 'load' && !card.boot.modules.some((m) => m.name === name))
         card.boot.modules.push(...bootModules(headers, card.files, new Map([[path, undefined]])).modules);
+      card.changes++;
       return { result: 0, unloaded: false };
     };
 
@@ -322,6 +325,12 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
         await wait(100, signal);
         files.delete(path);
       },
+      async changes() {
+        if (sim.dev === 'noreply') throw timeout();
+        const card = await store();
+        // 1500 audio blocks a second since the boot, as the runtime counts them
+        return { modules: card.changes, blocks: Math.round((Date.now() - card.bootedAt) * 1.5) };
+      },
       async modules() {
         return (await store()).boot.modules;
       },
@@ -340,7 +349,7 @@ export function createPreviewStores(library: PreviewLibrary, headersReady: Promi
           cap('core.selection', 8, selected.size, 0),
           cap(
             'core.arena',
-            512 * KiB,
+            registry.get(profile.short).limits.arena_bytes ?? 0,
             modules.reduce((total, module) => total + module.cf_size, 0),
           ),
           cap('core.stage', 256 * KiB),

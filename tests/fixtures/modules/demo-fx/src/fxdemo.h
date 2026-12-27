@@ -13,7 +13,7 @@ enum { FXDEMO_PAGES = 2, FXDEMO_PARAMS = 4, FXDEMO_OPTIONS = DK_TABLE_OPTIONS, F
 
 /** The kind of value a parameter shows: it picks the widget. */
 typedef enum fxdemo_kind {
-    FXDEMO_MIX, /**< the effect's MIX knob (the framework's: `dk_fx_set_mix`), a knob */
+    FXDEMO_MIX, /**< the effect's MIX knob (the framework's: the effect's `mix_def`), a knob */
     FXDEMO_KNOB, /**< a continuous parameter of the effect's page, drawn with the glyph of its skin */
     FXDEMO_CHOICE /**< one of FXDEMO_OPTIONS, shown as the icon of the option */
 } fxdemo_kind;

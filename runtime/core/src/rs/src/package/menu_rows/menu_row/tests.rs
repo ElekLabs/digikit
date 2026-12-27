@@ -1,5 +1,7 @@
 use super::*;
+use crate::package::bindings::Unplaced;
 use core::ptr::NonNull;
+use module_tables::LoadedModule;
 
 const BASE: u32 = 0x4000_0000;
 const ROW: u32 = 8;
@@ -28,8 +30,13 @@ impl Image {
             .collect();
         let len = self.bytes.len() as u32;
         // SAFETY: the vector outlives the reads of this call
-        let memory =
-            unsafe { ModuleMemory::of(NonNull::new(self.bytes.as_mut_ptr()).unwrap(), BASE, len) };
+        let memory = unsafe {
+            LoadedModule::<Unplaced>::placed(
+                NonNull::new(self.bytes.as_mut_ptr()).unwrap(),
+                BASE,
+                len,
+            )
+        };
         MenuRow::parse(&memory, &exports, file).map_err(|refusal| refusal.reason)
     }
 }
@@ -55,8 +62,9 @@ fn a_file_with_no_export_has_no_row() {
     let mut image = Image::new(BASE, 0, "");
     let len = image.bytes.len() as u32;
     // SAFETY: the vector outlives the read
-    let memory =
-        unsafe { ModuleMemory::of(NonNull::new(image.bytes.as_mut_ptr()).unwrap(), BASE, len) };
+    let memory = unsafe {
+        LoadedModule::<Unplaced>::placed(NonNull::new(image.bytes.as_mut_ptr()).unwrap(), BASE, len)
+    };
     assert_eq!(MenuRow::parse(&memory, &[], MODULE), Ok(None));
 }
 

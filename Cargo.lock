@@ -1588,6 +1588,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -3328,6 +3329,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3955,6 +3965,7 @@ dependencies = [
  "dksharc",
  "flate2",
  "machine",
+ "module-tables",
  "object",
  "patchkit-build",
  "patchkit-contract",
