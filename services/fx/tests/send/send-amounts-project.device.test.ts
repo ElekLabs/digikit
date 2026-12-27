@@ -114,6 +114,8 @@ cardRigs(
           await open('YES');
         }
         await open('YES');
+        // the screen is the main screen again, and SETTINGS would open where the clear was: back out of it, so the next flow starts at the top
+        await open('SETTINGS');
         await closeToMain(rt);
       };
       /** The kit menu of the PRESET key, on entry 0 (load) or 1 (save), its slot 1, confirmed. */
