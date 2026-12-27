@@ -188,6 +188,7 @@ impl Engine {
             let kind = JobKind::Boot {
                 cache: cache.map(|c| c.path().to_path_buf()),
                 limit: BOOT_LIMIT,
+                initial_buttons: initial_buttons.to_vec(),
             };
             return Ok(Some(self.start_job(kind, None, partial, "firmware.load")));
         }

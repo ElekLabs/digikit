@@ -11,7 +11,7 @@ import { stateName } from '@digi/regression/runtime/load-states.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
 
 /**
- * Safe mode by the REC key (the rest of safe-mode.device.test.ts runs on link). The key is pressed before the cold boot through the daemon's
+ * Safe mode by the REC key (the other ways are in safe-mode.device.test.ts). The key is pressed before the cold boot through the daemon's
  * `initial_buttons`.
  */
 const E_SAFE_MODE = -44;

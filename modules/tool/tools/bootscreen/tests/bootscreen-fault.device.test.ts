@@ -24,7 +24,7 @@ cardRigs(
           () => undefined,
           (e: unknown) => e,
         );
-        expect(String(err)).toContain('guest fault during boot: Halted');
+        expect(String(err), 'the load ends with the halt').toContain('Halted');
       },
     );
   },

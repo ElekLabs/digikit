@@ -4,7 +4,7 @@ use std::{path::PathBuf, time::Instant};
 
 use serde_json::Value;
 
-use super::{CheckpointJob, EngineResult, FlashBoot, Sampler};
+use super::{CheckpointJob, EngineResult, FlashBoot, InitialButtons, Sampler};
 
 /// Most guest instructions a cold boot may take before it is called stuck.
 pub const BOOT_LIMIT: u64 = 3_000_000_000;
@@ -26,6 +26,8 @@ pub enum JobKind {
     Boot {
         cache: Option<PathBuf>,
         limit: u64,
+        /// The keys the load holds from the first instruction: a guest reset before ready boots again with them.
+        initial_buttons: InitialButtons,
     },
     /// Step to a quiet point and save the running pair.
     #[cfg_attr(not(feature = "sharc"), allow(dead_code))]
