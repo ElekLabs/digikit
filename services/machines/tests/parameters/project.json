@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/machines-parameters-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/services/machines", "digikit/shot", "core/services/project", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-project", "dkrt-parameters"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["set-value.device.test.ts"],
+        "devices": ["dt2", "dn2"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's setter and parameter object: the stock page draws the set value, the stock project save and load keep it, and a write in live recording locks a step (the gate, the declarations and the rows are host and assembly tests)",
+        "modules": ["test/sine", "test/param-user", "digikit/shot", "test/track-select", "test/stock-pool", "core/services/machines", "core/services/project", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [
+          { "module": "digikit/debug", "reason": "loaded for its debug service (the log and panel hooks of the project flows)" }
+        ]
+      }
+    ]
+  }
+}

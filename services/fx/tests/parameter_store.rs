@@ -49,8 +49,8 @@ fn each_effect_of_a_module_has_its_own_parameters() {
                 .map(|code| code.0)
         })
     });
-    // the test image starts the knob rows at code 0; eight words to an effect row
-    assert_eq!(found, [Ok(0), Ok(8), Ok(9)]);
+    // the test image starts the knob rows at code 40; eight words to an effect row
+    assert_eq!(found, [Ok(40), Ok(48), Ok(49)]);
     // past the knobs of an effect there is only MIX, which no module declares
     let mix = l.driver.with_instance(|fx| {
         let at = ParameterPlace {
