@@ -1,4 +1,4 @@
-import { emulatorSetHas, viewClassOf, viewStackFacts, word } from '@digi/test-support';
+import { emulatorSetHas, viewClassOf, viewStackFacts } from '@digi/test-support';
 import { devicesOf } from '@digi/regression/runtime/devices.ts';
 import { emulatorRead } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
@@ -26,14 +26,13 @@ import {
   settingsRecord,
   slotFile,
 } from '@digi/regression/runtime/project-kit.ts';
-import { packageSymbol } from '@digi/regression/runtime/runtime-plan.ts';
 import { ringWatch } from '@digi/regression/runtime/runtime-menu.ts';
 import { stackKey } from '@digi/regression/runtime/ui.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
- * The shortcut manager on the device: DIGIKIT > SHORTCUT MANAGER over the shortcuts service and the binding list. The page's rules are host tests (tests/logic.hostc.test.ts); what the
- * firmware shows here is that the module's row opens its view and NO closes it, that the stock confirm asks about keys the instrument uses, that keys kept for every project fire
+ * The shortcut manager on the device: DIGIKIT > SHORTCUT MANAGER over the shortcuts service and the binding list. The page's rules are host tests (tests/logic.hostc.test.ts); that a module's row opens its page
+ * and NO closes it is runtime/apps/digikit-menu/tests/zero. What the firmware shows here is that the stock confirm asks about keys the instrument uses, that keys kept for every project fire
  * and survive a restart, that [FUNC]+[NO] gives the module's keys back, and that keys kept for one project go with that project's file. The action is `hint` of the fixture
  * `test/shortcut-demo` ([TRK]+[YES]; its `on` logs "on"). `digikit/debug` is on the card for the log of the project service, `test/project-user` to bring that service. No SHARC.
  *
@@ -211,16 +210,6 @@ cardRigs('shortcut manager', { devices: devicesOf((d) => emulatorSetHas(d, 'core
     let log = await bootLog(h, rt);
     // the project gets a slot, so the page asks where to save
     await saveProjectAs(rt, SLOT_PLAIN, { events: log });
-
-    // the row opens the page, NO closes it, twice: the second open needs the first view's state free
-    await openDigikitRow(rt, ROW, { moduleRows: [ROW] });
-    const root = await rt.ui.stack();
-    for (const turn of ['first', 'second']) {
-      await rt.ui.tap('YES', { until: { stack: (now) => now.length === root.length + 1, what: `the page opened, the ${turn} time` } });
-      await rt.ui.tap('NO', { until: { stack: (now) => stackKey(now) === stackKey(root), what: `the page closed, the ${turn} time` } });
-    }
-    expect(await word(rt.session, await packageSymbol(rt.session, h.plan, 'MENU_POPUPS')), 'the menu opened no dialog').toBe(0);
-    await closeToMain(rt);
 
     // every project: a combination the instrument uses, kept after its confirm
     let menu = await openPage(rt);

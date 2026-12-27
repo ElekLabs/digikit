@@ -194,6 +194,8 @@ fn the_next_boot_reports_that_the_named_module_was_running() {
     });
     unsafe {
         write_volatile(addr_of_mut!(IN_EXC), 0);
+        // the settings as before the boot has read the card: `at_boot` then keeps the fault in RAM and writes no sector (this test has no card)
+        *addr_of_mut!(crate::settings::DKRT_SET) = crate::settings::State::INITIAL;
         assert!(at_boot(), "the record is found");
     }
     let (oldest, newest) = crate::dlog::range();
