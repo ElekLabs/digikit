@@ -4,23 +4,41 @@ A ColdFire and a SHARC database offer the same views, so that a reader (the Work
 inner table. This module is the one place that defines them. Each generator collects a `Content` from its
 own tables (tools/coldfire/reader_content.py, tools/sharc_dev/reader_content.py) and `publish` writes it.
 
-    x_function   one function: entry, size in bytes, name and where it comes from, role, description,
-                 instruction count, estimated instructions of one call, the paired function
+    x_function   one function: entry, size in bytes, `name` (bare, no `~`) with its `name_source`, `mark`
+                 (sure or guess) and, for a name taken from another image, `carried_from_release` and
+                 `carried_from_entry`; `label`, the decoder's guess, only where there is no name; role,
+                 description, instruction count, estimated instructions of one call, the paired function.
+                 A reader that marks a guess (`~`) does so itself, from `mark`, and for every `label`
     x_edge       a call or jump between functions. `to_addr` is the exact target, NULL when it is not
                  known. `to_entry` is the entry of the function that holds the target, also when the target is
                  in its middle; NULL when the target is not known or lies in no function
     x_parameter  a parameter of a page, per track or of the master
-    x_reads      which function reads which parameter, and how
+    x_reads      which function reads which parameter, and how: loads that the code shows
+    x_responds   which function's stores differ when a parameter changes, one row per function, parameter and
+                 case that showed it. `how` is derives (in some case it wrote only values that then hold still) or
+                 signal; `first_ms` is the earliest of the cases that showed `how`, NULL when not measured. Both
+                 are the combined answer, the same on every row of a function and parameter: a reader combines
+                 nothing. It is no load: draw no data path from it
     x_evidence   how we know: names, declarations and notes of a function, with where each comes from
     x_string     a string and the function that refers to it
     x_meta       version of these views, release, image hash, build date, each missing part, and `stale`
-    x_search     full-text table over functions, parameters and strings; query it as `search_query` does
+    x_search     full-text (trigram) table over functions, parameters and strings. A reader owns the query and
+                 the ranking; a term under three characters needs LIKE, as MATCH cannot find it
 
 A part that a database does not have is an empty view and a `missing:<view or column>` row in x_meta.
 Addresses are the processor's own: byte addresses on ColdFire, short words on SHARC. `size` is bytes.
 `cost` is a static estimate of the instructions that one call executes in the function's own code, NULL
 when a loop count is not a constant. Values of `x_edge.kind`: call, jump, indirect_call, indirect_jump;
-of `name_source`: declared, finding, note, carried, symbol, rule; of `scope`: track, master.
+of `name_source`: declared, finding, note, observed, carried, symbol; of `scope`: track, master.
+Values of
+`x_evidence.kind`: name, label (the decoder's guess, no name), declared, note, observed; an `observed` row has
+`entry` NULL when no function differed.
+
+Version 2 adds x_responds, the name source `observed` and the evidence kind `observed`. In x_function, `mark`
+replaces `name_mark`, `label` takes the decoder's guesses out of `name` (the name source `rule` is gone) and
+`carried_from_*` is new. A fact to come, such as "checked by a person", is a new column.
+
+`uv run python -m tools.firmware.reader_views` prints the schema of the views as SQL, for a reader's test data.
 
 A reader first reads `views_version` from x_meta. A database without x_meta, or with another number, was
 built by another version of the code: the reader shows the command that adds the views again
@@ -28,7 +46,7 @@ built by another version of the code: the reader shows the command that adds the
 row: a table that the views were made from (SOURCES) changed after that. Triggers on those tables and a
 view that counts them find this, so a step that writes them need not know about the views. A change of the
 files of the repository (ports/, names) is not seen: `fw build` or the command renews the views. Any change of a column, of its meaning or of
-the values of `kind`, `name_source` or `scope` needs a new VERSION.
+the values of `kind`, `how`, `mark`, `name_source` or `scope` needs a new VERSION.
 """
 
 from __future__ import annotations
@@ -39,15 +57,21 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-VERSION = 1
+VERSION = 2
+SURE_SOURCES = frozenset(
+    {"declared", "finding"}
+)  # the values of name_source that are no guess
 
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "x_function": (
         ("entry", "INTEGER"),
         ("size", "INTEGER"),
         ("name", "TEXT"),
+        ("label", "TEXT"),
         ("name_source", "TEXT"),
-        ("name_mark", "TEXT"),
+        ("mark", "TEXT"),
+        ("carried_from_release", "TEXT"),
+        ("carried_from_entry", "INTEGER"),
         ("role", "TEXT"),
         ("text", "TEXT"),
         ("insns", "INTEGER"),
@@ -71,6 +95,13 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
         ("alias", "TEXT"),
     ),
     "x_reads": (("entry", "INTEGER"), ("parameter_id", "TEXT"), ("how", "TEXT")),
+    "x_responds": (
+        ("entry", "INTEGER"),
+        ("parameter_id", "TEXT"),
+        ("case_id", "TEXT"),
+        ("how", "TEXT"),
+        ("first_ms", "REAL"),
+    ),
     "x_evidence": (
         ("entry", "INTEGER"),
         ("kind", "TEXT"),
@@ -85,12 +116,11 @@ INDEXES = {
     "x_edge": ("from_entry", "to_entry"),
     "x_parameter": ("id",),
     "x_reads": ("entry", "parameter_id"),
+    "x_responds": ("entry", "parameter_id"),
     "x_evidence": ("entry",),
     "x_string": ("entry",),
 }
 SEARCH_COLUMNS = ("kind", "entry", "id", "title", "body")
-# The trigram index finds a part of a word from this many characters on; a shorter term is compared.
-MIN_TERM = 3
 # The inner tables that the fillers read, of both kinds of database. `publish` refuses to read another one.
 SOURCES = (
     "bblocks",
@@ -112,6 +142,9 @@ SOURCES = (
     "matches",
     "mem_access",
     "meta",
+    "name_origins",
+    "observed",
+    "observed_names",
     "param_reads",
     "params",
     "ported",
@@ -138,30 +171,9 @@ def parameter_id(page: str, name: str, mirror_index: int) -> str:
     return "%s/%s@%d" % (page, name, mirror_index)
 
 
-def search_query(text: str, limit: int) -> tuple[str, list[str | int]] | None:
-    """The one query of a reader, for what a person typed: every term must be found, in the title or the body.
-    Returns the SQL and its parameters, or None when there is no term. The best matches come first when a
-    term has MIN_TERM characters or more, else the shortest titles."""
-    terms = text.split()
-    if not terms:
-        return None
-    where: list[str] = []
-    values: list[str | int] = []
-    indexed = [t for t in terms if len(t) >= MIN_TERM]
-    if indexed:
-        where.append("x_search MATCH ?")
-        values.append(" ".join('"%s"' % t.replace('"', '""') for t in indexed))
-    for term in terms:
-        if len(term) < MIN_TERM:
-            where.append("(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')")
-            like = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-            values += ["%%%s%%" % like] * 2
-    order = "rank" if indexed else "length(title), title"
-    sql = (
-        "SELECT kind, entry, id, title FROM x_search WHERE %s "
-        "ORDER BY %s, kind, entry, id LIMIT ?" % (" AND ".join(where), order)
-    )
-    return sql, [*values, limit]
+def mark_of(name_source: str) -> str:
+    """`mark` of a name, on both processors: sure when it is declared or checked, else a guess."""
+    return "sure" if name_source in SURE_SOURCES else "guess"
 
 
 def publish(
@@ -241,30 +253,59 @@ def _write(db: sqlite3.Connection, content: Content) -> None:
         "views_version": str(VERSION),
         **{"missing:" + p: why for p, why in {**empty, **content.missing}.items()},
     }
-    for view, columns in VIEWS.items():
-        table = "xr_" + view[2:]
-        names = [c for c, _t in columns]
-        quoted = ", ".join('"%s"' % c for c in names)
+    for view in VIEWS:
         db.execute("DROP VIEW IF EXISTS %s" % view)
-        db.execute("DROP TABLE IF EXISTS %s" % table)
-        db.execute(
-            "CREATE TABLE %s (%s)" % (table, ", ".join('"%s" %s' % c for c in columns))
-        )
+        db.execute("DROP TABLE IF EXISTS %s" % _table(view))
+    for statement in schema():
+        db.execute(statement)
+    for view, columns in VIEWS.items():
+        names = [c for c, _t in columns]
         rows: Sequence[Mapping[str, Any]] = content.rows.get(view, [])
         if view == "x_meta":
             rows = [{"key": k, "value": v} for k, v in sorted(meta.items())]
         db.executemany(
-            "INSERT INTO %s VALUES (%s)" % (table, ",".join("?" * len(names))),
+            "INSERT INTO %s VALUES (%s)" % (_table(view), ",".join("?" * len(names))),
             (tuple(r[c] for c in names) for r in rows),
         )
-        for column in INDEXES.get(view, ()):
-            db.execute("CREATE INDEX %s_%s ON %s(%s)" % (table, column, table, column))
-        db.execute("CREATE VIEW %s AS SELECT %s FROM %s" % (view, quoted, table))
-    db.execute(
-        "CREATE VIRTUAL TABLE x_search USING fts5(kind UNINDEXED, entry UNINDEXED, "
-        "id UNINDEXED, title, body, tokenize='trigram')"
-    )
     db.executemany("INSERT INTO x_search VALUES (?,?,?,?,?)", _search_rows(content))
+
+
+def _table(view: str) -> str:
+    return "xr_" + view[2:]
+
+
+def schema() -> list[str]:
+    """The statements that make the empty views and the search table: what the writer runs."""
+    out = []
+    for view, columns in VIEWS.items():
+        table = _table(view)
+        quoted = ", ".join('"%s"' % c for c, _t in columns)
+        out.append(
+            "CREATE TABLE %s (%s)" % (table, ", ".join('"%s" %s' % c for c in columns))
+        )
+        out.extend(
+            "CREATE INDEX %s_%s ON %s(%s)" % (table, column, table, column)
+            for column in INDEXES.get(view, ())
+        )
+        out.append("CREATE VIEW %s AS SELECT %s FROM %s" % (view, quoted, table))
+    out.append(
+        "CREATE VIRTUAL TABLE x_search USING fts5(%s, tokenize='trigram')"
+        % ", ".join(
+            c + (" UNINDEXED" if c in ("kind", "entry", "id") else "")
+            for c in SEARCH_COLUMNS
+        )
+    )
+    return out
+
+
+def schema_sql() -> str:
+    """`schema` as a script, with the version row, for a reader's test data."""
+    lines = [
+        "-- Generated: uv run python -m tools.firmware.reader_views",
+        *(statement + ";" for statement in schema()),
+        "INSERT INTO xr_meta VALUES ('views_version', '%d');" % VERSION,
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _address(value: int) -> str:
@@ -276,12 +317,13 @@ def _join(*parts: str | None) -> str:
 
 
 def _search_rows(content: Content) -> list[tuple[Any, ...]]:
-    """A function is found by its name, address, role, description, evidence and the parameters it reads."""
+    """A function is found by its name, address, role, description, evidence and the parameters it reads or
+    responds to."""
     parameters = {p["id"]: p for p in content.rows.get("x_parameter", [])}
     about: dict[int, list[str]] = defaultdict(list)
     for e in content.rows.get("x_evidence", []):
         about[e["entry"]].append(e["text"])
-    for r in content.rows.get("x_reads", []):
+    for r in [*content.rows.get("x_reads", []), *content.rows.get("x_responds", [])]:
         p = parameters.get(r["parameter_id"])
         if p:
             about[r["entry"]].append(
@@ -295,7 +337,7 @@ def _search_rows(content: Content) -> list[tuple[Any, ...]]:
                 "function",
                 entry,
                 None,
-                f["name"] or "FUN_%x" % entry,
+                f["name"] or f["label"] or "FUN_%x" % entry,
                 _join(_address(entry), f["role"], f["text"], *about.get(entry, ())),
             )
         )
@@ -314,3 +356,7 @@ def _search_rows(content: Content) -> list[tuple[Any, ...]]:
             ("string", s["entry"], None, s["text"], "0x%x" % s["address"]),
         )
     return out
+
+
+if __name__ == "__main__":
+    print(schema_sql(), end="")

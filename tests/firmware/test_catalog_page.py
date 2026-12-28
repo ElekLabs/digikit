@@ -638,3 +638,12 @@ function boot(claude) {
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("row, kept", [({}, False), ({"obs": []}, True)])
+def test_the_page_holds_observation_code_only_with_observations(
+    row: dict, kept: bool
+) -> None:
+    template = "a\n// observed:begin\nextra\n// observed:end\nb __SUBTITLE__ __DATA__"
+    page = catalog_page.render(template, {"rows": [row]}, "s")
+    assert ("extra\n" in page) is kept and "observed:" not in page

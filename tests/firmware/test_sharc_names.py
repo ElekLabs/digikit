@@ -1,5 +1,7 @@
 """Name precedence of tools/sharc_dev/sharc_names.py, on made-up data."""
 
+import pytest
+
 from tools.sharc_dev import sharc_names as sn
 
 
@@ -67,3 +69,45 @@ def test_finding_names_are_read_from_the_file_of_the_image(tmp_path) -> None:
         0x10: sn.Name("n", "finding", "72", "D", "t")
     }
     assert sn.finding_names("other", str(tmp_path)) == {}
+
+
+def candidate(
+    source: str, confidence: str = "", carried_from: tuple[str, int] | None = None
+) -> sn.Name:
+    text = " ".join(filter(None, (source, confidence, carried_from and "paired")))
+    return sn.Name(text, source, "", "O", "does it.", confidence, carried_from)
+
+
+BEST_FIRST = [
+    candidate("port"),
+    candidate("finding"),
+    candidate("note"),
+    candidate("carried", "medium"),
+    candidate("observed"),
+    candidate("observed", carried_from=("dt2-0", 1)),
+    candidate("carried", "low"),
+    candidate("rule"),
+]
+
+
+@pytest.mark.parametrize(
+    "better, worse",
+    list(zip(BEST_FIRST, BEST_FIRST[1:], strict=False)),
+    ids=lambda name: name.name,
+)
+def test_a_hand_read_name_ranks_above_an_observation_unless_it_is_doubtful(
+    better: sn.Name, worse: sn.Name
+) -> None:
+    assert sn.choose([{1: worse}, {1: better}]) == {1: better}
+
+
+def test_an_observed_name_reaches_the_strict_pair_only_and_says_from_where() -> None:
+    peer = {0x100: sn.Name("filter: derives base", "observed", "", "D", "")}
+    paired = sn.observed_on_peer(
+        {0x10: (0x100, "strict"), 0x20: (0x100, "shape")}, peer, "dt2-0"
+    )
+    assert list(paired) == [0x10]
+    assert (paired[0x10].source, paired[0x10].carried_from) == (
+        "observed",
+        ("dt2-0", 0x100),
+    )
