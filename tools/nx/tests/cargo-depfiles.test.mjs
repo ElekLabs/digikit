@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkCrate, checkRuntimeTests } from '../cargo-depfiles.mjs';
+import { checkCrate, checkRuntimeTests, clippyProblems } from '../cargo-depfiles.mjs';
 
 // A made-up target dir that holds the dep-info of this build and of another one, which read a file that is no input.
 const repo = resolve(import.meta.dirname, '../../..');
@@ -58,7 +58,21 @@ describe.each([
     expect(check(JSON.stringify(message))).toEqual([]);
   });
 
+  it('reads the hashed file of an uplifted binary beside the one cargo wrote for it', () => {
+    const bin = resolve(deps, '../helper');
+    writeFileSync(bin, 'bytes');
+    writeFileSync(join(deps, 'helper-0000000000000003'), 'bytes');
+    writeFileSync(`${bin}.d`, `${bin}: ${join(repo, dir, 'src/lib.rs')}\n`);
+    depFile('helper-0000000000000003', `${dir}/src/lib.rs`, UNDECLARED);
+    const message = { ...JSON.parse(unit(dir, name, 'x')), filenames: [bin], executable: bin };
+    expect(check(JSON.stringify(message)).join()).toContain(`reads ${UNDECLARED}, not an input`);
+  });
+
   it('fails a unit that left no dep-info', () => {
     expect(check(unit(dir, name, 'gone')).join()).toContain('no dep-info for this build');
   });
+});
+
+it('fails a clippy run that did not complete, whatever it read', () => {
+  expect(clippyProblems('dkheader', { incomplete: true, stdout: '' }).join()).toContain('needs a run that completed');
 });

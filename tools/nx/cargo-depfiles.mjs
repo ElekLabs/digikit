@@ -121,8 +121,10 @@ const twinDepFiles = (file) => {
 // The dep-info of units of a build; a unit without one is a problem, for nothing then proves what it read.
 const readUnits = (units, problems) =>
   units.flatMap((u) => {
-    let found = u.depFiles.filter((f) => existsSync(f));
-    if (!found.length && u.executable && existsSync(u.executable)) found = twinDepFiles(u.executable);
+    const found = u.depFiles.filter((f) => existsSync(f));
+    // cargo writes an uplifted binary's `foo.d` itself, without the `# env-dep:` lines of rustc's file: read the twin's too
+    if (u.executable && existsSync(u.executable))
+      found.push(...twinDepFiles(u.executable).filter((f) => !found.includes(f)));
     if (!found.length) problems.push(`${u.name}: no dep-info for this build (looked for ${u.depFiles.join(', ')})`);
     return found.map((f) => ({ file: basename(f), dir: u.dir, ...parseDepFile(readFileSync(f, 'utf8')) }));
   });
@@ -202,7 +204,13 @@ const CACHED = {
   clippy: () => Object.keys(HERMETIC).filter(clippyCached),
 };
 
-const clippyMessages = async (name) => (await import('./clippy.mjs')).runCrate(name, byName.get(name));
+/** The problems of a clippy run of crate `name` (runCrate of clippy.mjs): one that did not complete proves nothing. */
+export const clippyProblems = (name, { incomplete, stdout }) =>
+  incomplete
+    ? [`${name}: cargo clippy exited with an error: the input check needs a run that completed`]
+    : checkCrate(name, 'clippy', stdout);
+
+const clippyRun = async (name) => (await import('./clippy.mjs')).runCrate(name, byName.get(name));
 
 // The daemon: every repository file the build read is in a crate of digi-control's graph (the `^default` input) or matches
 // DAEMON_NODSP_EXTRA. Cargo reads `tests.rs` and `README.md` files of the crates too (module and doc includes), so `production` is not enough.
@@ -302,8 +310,9 @@ const main = async (argv) => {
     for (const name of names.length ? names : CACHED[k]()) {
       if (!byName.has(name)) continue;
       checks++;
-      const messages = k === 'tests' ? testMessages(name) : (await clippyMessages(name)).stdout;
-      bad.push(...checkCrate(name, k, messages));
+      bad.push(
+        ...(k === 'tests' ? checkCrate(name, k, testMessages(name)) : clippyProblems(name, await clippyRun(name))),
+      );
     }
   const daemon = kind ? undefined : checkDaemon(bad);
   if (bad.length) {
