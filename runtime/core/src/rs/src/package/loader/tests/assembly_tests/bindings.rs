@@ -8,6 +8,7 @@ use crate::package::handlers::test_seams::{
     CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;
+use crate::package::reload::Change;
 use crate::settings::tests as layer;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::boot_paths::BootPaths;
@@ -204,7 +205,7 @@ fn a_key_fires_the_action_of_its_module_and_stops_when_the_module_unloads() {
                 "{}",
                 dev.name
             );
-            assert_eq!(rt.unload(1), OK, "{}", dev.name);
+            assert_eq!(rt.unload(1), Change::Over(OK), "{}", dev.name);
             answer_from_the_directory(&core);
             assert!(tap(&mut s, &core, &p, PAGE).is_empty(), "{}", dev.name);
             assert_eq!(tap(&mut s, &core, &p, YES).len(), 2, "{}", dev.name);

@@ -12,7 +12,12 @@ from typing import Any
 
 from tools.firmware import reader_views
 from tools.firmware.query_db import _has
-from tools.sharc_dev import sharc_observed, sharc_params
+from tools.sharc_dev import (
+    sharc_names,
+    sharc_observations,
+    sharc_params,
+    sharc_working_names,
+)
 from tools.sharc_dev.sharc_cost import fn_cost
 
 L1_ALIAS = 0x28000000
@@ -58,8 +63,8 @@ def _functions(
         catalog = {
             row[0]: row[1:]
             for row in db.execute(
-                "SELECT addr, known_name, name_source, name_mark, role, name_text, "
-                "pair_addr FROM catalog"
+                "SELECT addr, known_name, name_source, role, name_text, pair_addr "
+                "FROM catalog"
             )
         }
         row = db.execute(
@@ -67,23 +72,31 @@ def _functions(
         ).fetchone()
         peer = row[0] if row and row[0] else None
     else:
-        for column in ("name", "role", "text", "pair_entry"):
+        for column in ("name", "label", "role", "text", "pair_entry"):
             content.missing["x_function." + column] = NO_CATALOG
     if catalog and peer is None:
         content.missing["x_function.pair_entry"] = "no paired catalog: fw build --other"
+    origins = _origins(db, image)
     for entry, insns in db.execute(
         "SELECT entry_sw, n_insns FROM functions WHERE image=? ORDER BY entry_sw",
         (image,),
     ).fetchall():
-        name, source, mark, role, text, pair = catalog.get(entry, (None,) * 6)
+        name, source, role, text, pair = catalog.get(entry, (None,) * 5)
+        label = None
+        if source == "rule":
+            name, label, source = None, name, None
+        origin = origins.get(entry, (None, None))
         cost = fn_cost(db, image, entry, follow_calls=False).self_cost
         content.rows["x_function"].append(
             {
                 "entry": entry,
                 "size": sizes.get(entry),
                 "name": name,
+                "label": label,
                 "name_source": _SOURCES.get(source, source),
-                "name_mark": mark,
+                "mark": sharc_names.mark_of(source) if source else None,
+                "carried_from_release": origin[0],
+                "carried_from_entry": origin[1],
                 "role": role,
                 "text": text or None,
                 "insns": insns,
@@ -92,6 +105,19 @@ def _functions(
                 "pair_entry": pair if peer else None,
             }
         )
+
+
+def _origins(db: sqlite3.Connection, image: str) -> dict[int, tuple[str, int]]:
+    if not _has(db, "name_origins"):
+        return {}
+    return {
+        entry: (release, at)
+        for entry, release, at in db.execute(
+            "SELECT function_sw, carried_from_release, carried_from_entry "
+            "FROM name_origins WHERE image=?",
+            (image,),
+        )
+    }
 
 
 def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) -> None:
@@ -220,34 +246,30 @@ def _responds(
     at_offset: dict[int, list[str]],
     content: reader_views.Content,
 ) -> None:
-    """One row per observation and parameter: the observed word by its names, and by its frame offset when
-    the case says one."""
+    """The combined answer per function and parameter, on a row per case."""
     if not _has(db, "observed"):
         return
-    found: dict[tuple[int, str, str, str], float | None] = {}
-    for row in sharc_observed.load(db):
-        how = {"derive": "derives", "signal": "signal"}.get(row.cls)
-        if how is None or row.function is None:
-            continue
-        names = sharc_observed.names_of(row.parameter)
-        offset = sharc_observed.case_offset(row.case)
-        keys = (
-            [k for keys in at_offset.values() for k in keys]
-            if offset is None
-            else at_offset.get(offset, [])
-        )
-        for key in keys:
-            if (parameters[key]["page"], parameters[key]["name"]) in names:
-                found[(row.function, key, how, row.case)] = row.first_ms
-    for (entry, key, how, case), first_ms in sorted(found.items()):
-        content.rows["x_responds"].append(
+    rows = sharc_observations.load(db)
+
+    def keys(row: sharc_observations.Observation) -> list[str]:
+        """The observed word by its names, and by its frame offset when the case says one."""
+        names = sharc_observations.names_of(row.parameter)
+        offset = sharc_observations.case_offset(row.case)
+        known = list(parameters) if offset is None else at_offset.get(offset, [])
+        return [
+            k for k in known if (parameters[k]["page"], parameters[k]["name"]) in names
+        ]
+
+    for response in sharc_observations.responses(rows, keys):
+        content.rows["x_responds"].extend(
             {
-                "entry": entry,
-                "parameter_id": key,
-                "how": how,
-                "first_ms": first_ms,
+                "entry": response.function,
+                "parameter_id": response.parameter,
                 "case_id": case,
+                "how": response.how,
+                "first_ms": response.first_ms,
             }
+            for case in response.cases
         )
 
 
@@ -255,16 +277,24 @@ def _evidence(
     db: sqlite3.Connection, image: str, content: reader_views.Content
 ) -> None:
     out = content.rows["x_evidence"]
+    facts: list[tuple[int | None, str, str, str]] = []
     if _has(db, "observed"):
-        rows = sharc_observed.load(db)
-        facts: list[tuple[int | None, str, str]] = [
-            (r.function, r.text(), r.ref()) for r in sharc_observed.responses(rows)
+        rows = sharc_observations.load(db)
+        facts += [
+            (r.function, "observed", *sharc_observations.describe(r))
+            for r in sharc_observations.responses(rows)
         ]
-        facts += [(None, text, ref) for text, ref in sharc_observed.no_effects(rows)]
-        out.extend(
-            {"entry": entry, "kind": "observed", "text": text, "ref": ref}
-            for entry, text, ref in facts
-        )
+        facts += [
+            (None, "observed", *fact) for fact in sharc_observations.no_effects(rows)
+        ]
+    facts += [
+        (entry, "name", *fact)
+        for entry, fact in sharc_working_names.beside_the_name(db).items()
+    ]
+    out.extend(
+        {"entry": entry, "kind": kind, "text": text, "ref": ref}
+        for entry, kind, text, ref in facts
+    )
     if not _has(db, "function_anchors"):
         content.missing["x_evidence"] = NO_CATALOG
         return

@@ -1,5 +1,6 @@
 //! What `local-count` gives the shared suite: four modules of items, and what the service holds.
 use dkrt_sdk::records::KIND_LOCAL_COUNT_ITEM as ITEM;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{key_module, subject, Changed, FakeCore, Modules, ServiceFixture};
 use dkrt_svc_local_count::LocalCount;
 
@@ -10,6 +11,7 @@ pub struct LocalCountFixture;
 
 impl ServiceFixture for LocalCountFixture {
     type Service = LocalCount;
+    const WORK: Work = Work::Nothing("a counter");
 
     /// An item is its key, so no module can differ from another of the same key (`Changed::Nothing`). `refused` holds more items than the service's pool of 4.
     fn modules() -> Modules {

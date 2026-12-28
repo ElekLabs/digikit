@@ -1,4 +1,5 @@
-"""sharc_observed.py: what was observed in the emulator, as facts and working names of SHARC functions.
+"""sharc_observations.py: what was observed in the emulator: the files, their checks, the table and the
+combined answer per function and parameter.
 
 The files are local, `out/firmware/<release>/dsp/observed/*.tsv`, and are never committed: a rebuild of the
 database reads them again. A first line `# run: 2026-12-29T07:11` may give the date of the run; a file
@@ -19,14 +20,8 @@ parameter did to one function in one case:
 `take` rows say nothing about a function: the frame copy sees every parameter. A `none` row is kept as a fact of
 its case ("no effect in this case"); it does not prove that nothing responds.
 
-The working name of a function (source `observed`, sharc_names.py) comes from the parameters it derives from,
-by the first rule that fits. A function that only changes the signal gets no name.
-
-    parameters derived from          name (Workbench adds `~`)
-    one page                         filter: derives frequency, resonance, type +2
-    pages of one kind (PAGE_KINDS)   fx: derives depth, speed +3
-    MANY parameters or more          derives many parameters (15)
-    else                             derives from several pages (2)
+A function `derives` from a parameter when it did so in any case, else it changes the `signal`; `responses` is the
+one place that decides. Working names made from these facts: sharc_working_names.py.
 """
 
 from __future__ import annotations
@@ -41,27 +36,16 @@ from typing import NamedTuple
 
 from tools.firmware.query_db import ROOT, FwError
 from tools.patchkit.port_files import has_port, load_head
-from tools.sharc_dev.sharc_names import Name
 
 COLUMNS = ("image", "case", "parameter", "function", "class", "first_ms", "words")
 CLASSES = ("take", "derive", "signal", "none", "pcm-only")
 NO_EFFECT = ("none", "pcm-only")
-
-# The naming rules' numbers and words; the rules are the table above.
-PAGE_KINDS = {
-    **dict.fromkeys(("Chorus", "Delay", "Reverb", "FX"), "fx"),
-    **dict.fromkeys(
-        ("Sample", "Slice", "MSlice", "Repitch", "Stretch", "Werp", "Bank", "Slot"),
-        "source",
-    ),
-}
-MANY = 4
-MAX_NAME = 46  # with the `~` of a symbol: under 48 characters
-# Of the names that one frame word has, the one that a working name uses; else the first.
-PREFERRED = ("Resonance", "Filter Type", "Mix Volume")
+RUN_LINE = "# run: "
+# The classes that say what a parameter did to a function, and the word for it.
+HOW = {"derive": "derives", "signal": "signal"}
 
 
-class Row(NamedTuple):
+class Observation(NamedTuple):
     image: str
     case: str
     parameter: str
@@ -82,11 +66,11 @@ def accepted_images(image: str, database_sha256: str) -> set[str]:
     return out
 
 
-def _row(fields: Sequence[str]) -> Row:
+def _row(fields: Sequence[str]) -> Observation:
     image, case, parameter, function, cls, first_ms, words = fields
     if cls not in CLASSES:
         raise ValueError("unknown class %r" % cls)
-    return Row(
+    return Observation(
         image,
         case,
         parameter,
@@ -97,10 +81,7 @@ def _row(fields: Sequence[str]) -> Row:
     )
 
 
-RUN_LINE = "# run: "
-
-
-def _file(path: Path) -> tuple[datetime, list[tuple[int, Row]]]:
+def _file(path: Path) -> tuple[datetime, list[tuple[int, Observation]]]:
     """The run date and the numbered rows of one file."""
     lines = path.read_text().splitlines()
     date = datetime.min
@@ -145,11 +126,11 @@ def read(
     functions: Collection[int],
     parameters: Collection[str] | None,
     report: Callable[[str], None] = print,
-) -> list[Row]:
+) -> list[Observation]:
     """The rows of the files of `directory` that belong to `images`, under the one hash `image`, and name one
     of `functions`; sorted. `parameters` are the `Page:Name` of frame_params, None when there is no table."""
     # (case, parameter) -> run date and the rows of that date, each with its file
-    cases: dict[tuple[str, str], tuple[datetime, list[tuple[Path, Row]]]] = {}
+    cases: dict[tuple[str, str], tuple[datetime, list[tuple[Path, Observation]]]] = {}
     for path in sorted(directory.glob("*.tsv")):
         date, rows = _file(path)
         other = unknown = 0
@@ -174,16 +155,18 @@ def read(
             report("%s: ignored %d rows of another image" % (path, other))
         if unknown:
             report("%s: ignored %d rows that name no function" % (path, unknown))
-    out: set[Row] = set()
+    out: set[Observation] = set()
     for (case, parameter), (_date, group) in cases.items():
         _agree(case, parameter, group)
         out.update(row for _path, row in group)
-    return sorted(out, key=_order)
+    return sorted(out, key=order)
 
 
-def _agree(case: str, parameter: str, group: Sequence[tuple[Path, Row]]) -> None:
+def _agree(
+    case: str, parameter: str, group: Sequence[tuple[Path, Observation]]
+) -> None:
     """One result per function, and none beside "no function differs"."""
-    seen: dict[int | None, tuple[Path, Row]] = {}
+    seen: dict[int | None, tuple[Path, Observation]] = {}
     for path, row in group:
         first_path, first = seen.setdefault(row.function, (path, row))
         silent = next((p for p, r in group if r.cls in NO_EFFECT), None)
@@ -200,7 +183,7 @@ def case_offset(case: str) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def _order(row: Row) -> tuple:
+def order(row: Observation) -> tuple:
     offset = case_offset(row.case)
     return (
         offset is None,
@@ -215,7 +198,7 @@ def _order(row: Row) -> tuple:
     )
 
 
-def write(db: sqlite3.Connection, rows: Sequence[Row]) -> None:
+def write(db: sqlite3.Connection, rows: Sequence[Observation]) -> None:
     """The table `observed`; with no rows it does not exist."""
     db.execute("DROP TABLE IF EXISTS observed")
     if not rows:
@@ -227,12 +210,12 @@ def write(db: sqlite3.Connection, rows: Sequence[Row]) -> None:
     db.executemany("INSERT INTO observed VALUES (?,?,?,?,?,?,?)", rows)
 
 
-def load(db: sqlite3.Connection) -> list[Row]:
+def load(db: sqlite3.Connection) -> list[Observation]:
     query = (
         "SELECT image, case_name, parameter, function_sw, class, first_ms, words "
         "FROM observed"
     )
-    return sorted((Row(*r) for r in db.execute(query)), key=_order)
+    return sorted((Observation(*r) for r in db.execute(query)), key=order)
 
 
 def names_of(parameter: str) -> list[tuple[str, str]]:
@@ -255,105 +238,60 @@ def _words(parameter: str) -> str:
     )
 
 
-def _label(parameter: str) -> str:
-    """The one short word of a frame word in a name: "resonance", "type"."""
-    found = names_of(parameter)
-    names = [n for _p, n in found]
-    name = next((n for n in PREFERRED if n in names), names[0])
-    for page, _n in found:
-        name = name.removeprefix(page + " ")
-    return name.lower().rstrip(".")
-
-
-def _scoped(scope: str, labels: Sequence[str]) -> str:
-    """As many labels as fit, then how many are left out."""
-    head = "%s: derives " % scope
-    for shown in range(len(labels), 0, -1):
-        rest = len(labels) - shown
-        text = head + ", ".join(labels[:shown]) + (" +%d" % rest if rest else "")
-        if len(text) <= MAX_NAME:
-            return text
-    return text[:MAX_NAME]
-
-
-def working_name(parameters: Sequence[str]) -> str:
-    """The name of a function that derives from these frame words (in frame order)."""
-    pages = {page for p in parameters for page, _n in names_of(p)}
-    if len(pages) == 1:
-        scope = next(iter(pages)).lower()
-    else:
-        kinds = {PAGE_KINDS.get(page) for page in pages}
-        kind = next(iter(kinds)) if len(kinds) == 1 else None
-        if kind is None:
-            if len(parameters) >= MANY:
-                return "derives many parameters (%d)" % len(parameters)
-            return "derives from several pages (%d)" % len(parameters)
-        scope = kind
-    return _scoped(scope, list(dict.fromkeys(_label(p) for p in parameters)))
-
-
-def working_names(rows: Iterable[Row]) -> dict[int, Name]:
-    """Per function that derives state from a parameter, its working name."""
-    derived: dict[int, dict[str, None]] = {}
-    for row in sorted(rows, key=_order):
-        if row.cls == "derive" and row.function is not None:
-            derived.setdefault(row.function, {})[row.parameter] = None
-    return {
-        entry: Name(
-            working_name(list(parameters)),
-            "observed",
-            "parameters it derives from: %d" % len(parameters),
-            "D",
-            "",
-        )
-        for entry, parameters in derived.items()
-    }
-
-
 class Response(NamedTuple):
     """What one parameter did to one function, over all its cases."""
 
     function: int
-    parameter: str
-    how: str  # derives (in any case), else signal
-    first_ms: float | None  # None: not measured
-    cases: tuple[str, ...]
-
-    def text(self) -> str:
-        did = "derives state" if self.how == "derives" else "changes the signal"
-        after = "" if self.first_ms is None else ", first after %.3f ms" % self.first_ms
-        return "responds to %s: %s%s" % (_words(self.parameter), did, after)
-
-    def ref(self) -> str:
-        return "observed, case " + ", ".join(self.cases)
+    parameter: str  # the key that `keys` of `responses` gave
+    how: str  # derives, else signal
+    first_ms: float | None  # of the deciding cases; None: not measured
+    cases: tuple[str, ...]  # every case that showed it
+    deciding: tuple[str, ...]  # the cases that showed `how`
 
 
-def responses(rows: Iterable[Row]) -> list[Response]:
-    """One per function and parameter, by function and then frame order."""
-    found: dict[tuple[int, str], list[Row]] = {}
-    for row in sorted(rows, key=_order):
-        if row.cls in ("derive", "signal") and row.function is not None:
-            found.setdefault((row.function, row.parameter), []).append(row)
+def responses(
+    rows: Iterable[Observation],
+    keys: Callable[[Observation], Iterable[str]] = lambda row: (row.parameter,),
+) -> list[Response]:
+    """One per function and key of a parameter, by function and then frame order."""
+    found: dict[tuple[int, str], list[Observation]] = {}
+    for row in sorted(rows, key=order):
+        if row.cls in HOW and row.function is not None:
+            for key in keys(row):
+                found.setdefault((row.function, key), []).append(row)
     out = []
-    for (function, parameter), group in found.items():
+    for (function, key), group in found.items():
         derives = [r for r in group if r.cls == "derive"]
         best = derives or group
         out.append(
             Response(
                 function,
-                parameter,
-                "derives" if derives else "signal",
+                key,
+                HOW[best[0].cls],
                 min((r.first_ms for r in best if r.first_ms is not None), default=None),
-                tuple(r.case for r in best),
+                tuple(dict.fromkeys(r.case for r in group)),
+                tuple(dict.fromkeys(r.case for r in best)),
             )
         )
     return sorted(out, key=lambda r: r.function)
 
 
-def no_effects(rows: Iterable[Row]) -> list[tuple[str, str]]:
+def describe(response: Response) -> tuple[str, str]:
+    """(text, ref) of a response whose key is the observed parameter."""
+    did = "derives state" if response.how == "derives" else "changes the signal"
+    after = (
+        "" if response.first_ms is None else ", first after %.3f ms" % response.first_ms
+    )
+    return (
+        "responds to %s: %s%s" % (_words(response.parameter), did, after),
+        "observed, case " + ", ".join(response.deciding),
+    )
+
+
+def no_effects(rows: Iterable[Observation]) -> list[tuple[str, str]]:
     """(text, ref) of each case in which no function differed."""
     out = []
-    for row in sorted(rows, key=_order):
+    for row in sorted(rows, key=order):
         if row.cls in NO_EFFECT:
             what = "only the sound differs" if row.cls == "pcm-only" else "no effect"
             out.append(

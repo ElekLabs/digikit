@@ -281,7 +281,7 @@ impl Matrix {
     fn sample_cases(&self, spec: &MachineSpec, defaults: &Row, out: &mut Vec<Case>) {
         let find = |id| spec.params.iter().find(|p| p.id == id);
         let (Some(_), Some(_), Some(end), Some(_), Some(pitch)) = (
-            find("sample"),
+            find("smp"),
             find("start"),
             find("end"),
             find("play"),
@@ -304,7 +304,7 @@ impl Matrix {
             overrides(
                 defaults,
                 &[
-                    ("sample", 0),
+                    ("smp", 0),
                     ("start", start),
                     ("end", end),
                     ("play", play),
@@ -404,10 +404,10 @@ impl Words {
                 ),
                 Self::Walk { step, sample, .. } => {
                     if sample {
-                        row.push(("sample".into(), 0));
+                        row.push(("smp".into(), 0));
                     }
                     for (p, position) in spec.params.iter().zip(&mut positions) {
-                        if sample && p.id == "sample" {
+                        if sample && p.id == "smp" {
                             continue;
                         }
                         let (lo, hi) = (f64::from(p.lo), f64::from(p.hi));

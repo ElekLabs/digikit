@@ -89,8 +89,8 @@ def _functions(
                 (image,),
             )
         )
-    carried: dict[int, tuple[str, str]] = {
-        entry: (name, "%s 0x%08x, %s" % (short_image(src), at, method))
+    carried: dict[int, tuple[str, str, int, str]] = {
+        entry: (name, short_image(src), at, method)
         for entry, name, src, at, method in db.execute(
             "SELECT entry, name, from_image, from_entry, method FROM ported "
             "WHERE image=? ORDER BY name DESC",
@@ -128,8 +128,11 @@ def _functions(
             "entry": entry,
             "size": size,
             "name": None,
+            "label": None,
             "name_source": None,
-            "name_mark": None,
+            "mark": None,
+            "carried_from_release": None,
+            "carried_from_entry": None,
             "role": roles.get(namespace) or None,
             "text": None,
             "insns": insns.get(entry),
@@ -140,17 +143,19 @@ def _functions(
         ref = None
         if entry in declared:
             a = declared[entry]
-            row.update(name=a["name"], name_source="declared", name_mark=a.get("mark"))
+            row.update(name=a["name"], name_source="declared", mark="sure")
             row["text"] = a["doc"] or None
         elif entry in found:
-            row.update(name=found[entry], name_source="finding")
+            row.update(name=found[entry], name_source="finding", mark="sure")
             ref = "tools/coldfire/cf_names*.py"
         elif entry in carried:
-            row.update(name=carried[entry][0], name_source="carried", name_mark="O")
-            ref = carried[entry][1]
+            name, release, at, method = carried[entry]
+            row.update(name=name, name_source="carried", mark="guess")
+            row.update(carried_from_release=release, carried_from_entry=at)
+            ref = "%s 0x%08x, %s" % (release, at, method)
         elif name and not name.startswith("FUN_"):
             # Thousands of these: name_source says all that is known.
-            row.update(name=name, name_source="symbol")
+            row.update(name=name, name_source="symbol", mark="guess")
         if entry in pairs:
             row["pair_release"], row["pair_entry"] = pairs[entry]
         if ref:

@@ -41,7 +41,8 @@ impl Parameters {
         Ok(target)
     }
 
-    /// The parameter after `after`, over all modules; the first one after an all-zero id. `E_NOT_FOUND` after the last, and for an `after` that is gone.
+    /// The parameter after `after`, over all modules; the first one after an all-zero id. `E_NOT_FOUND` after the last, and for an `after` that is gone. It follows the last
+    /// knob of that name: a file from elsewhere may name two alike, and the list must still end.
     pub fn next(
         &self,
         declarations: &impl Declarations,
@@ -50,10 +51,15 @@ impl Parameters {
     ) -> Result<TargetId, Status> {
         WriteGate::caller(moment)?;
         let mut listing = Listing::new(declarations);
-        if after != START {
-            listing.seek(after)?;
+        let (mut passed, mut next) = (after == START, None);
+        while let Some(read) = listing.advance() {
+            if read == after {
+                (passed, next) = (true, None);
+            } else if passed && next.is_none() {
+                next = Some(read);
+            }
         }
-        listing.advance().ok_or(E_NOT_FOUND)
+        next.ok_or(E_NOT_FOUND)
     }
 
     /// The facts of `id`, written to `out`; a refusal leaves it as it was. The range and the default are those of the firmware's row.

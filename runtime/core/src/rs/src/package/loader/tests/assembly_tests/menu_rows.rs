@@ -3,6 +3,7 @@
 use super::*;
 use crate::package::lifecycle::Rt;
 use crate::package::menu_rows::DeviceMenuRows;
+use crate::package::reload::Change;
 use dkrt_menu_list::{MenuRowKey, MenuRows, RowText, ROOT_TEXT_BYTES};
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
 
@@ -94,7 +95,7 @@ fn a_row_is_published_and_withdrawn_with_its_file_and_a_file_loaded_again_has_a_
 
             // a module taken down and loaded again
             let before = DeviceMenuRows.revision();
-            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             assert_eq!(shown(), [(service_row, "SVC TEST".to_string())]);
             assert_ne!(DeviceMenuRows.revision(), before, "{}", dev.name);
             assert_eq!(DeviceMenuRows.open(module), E_NOT_FOUND, "{}", dev.name);
@@ -108,7 +109,7 @@ fn a_row_is_published_and_withdrawn_with_its_file_and_a_file_loaded_again_has_a_
             let path = "services/svc-test.dks\0";
             assert_eq!(
                 rt.reload_closure(service, path.as_ptr()),
-                OK,
+                Change::Over(OK),
                 "{}",
                 dev.name
             );
@@ -250,7 +251,7 @@ fn a_service_reload_keeps_the_row_of_a_refused_file_and_drops_it_for_a_file_with
             assert_eq!(l.provider_check(service, path.as_ptr()), OK, "{}", dev.name);
             assert_eq!(
                 rt.reload_closure(service, path.as_ptr()),
-                OK,
+                Change::Over(OK),
                 "{}",
                 dev.name
             );

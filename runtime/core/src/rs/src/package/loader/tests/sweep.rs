@@ -1,9 +1,9 @@
-//! The services whose memory is still held at the end of a change: `Rt::sweep` asks them again.
+//! A service whose memory is not free yet: the manager's `step` asks again, and the sweep at the end of a change waits for it.
 use super::*;
 
-/// A service whose start is refused while a worker job of it runs cannot be taken off the arena yet: no other path asks it again.
+/// A service whose start is refused while a worker job of it runs cannot be taken off the arena yet.
 #[test]
-fn the_sweep_frees_the_memory_of_a_service_that_could_not_leave_at_once() {
+fn step_frees_the_memory_of_a_service_that_could_not_leave_at_once() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     unsafe {
         crate::worker::test_reset();
@@ -21,6 +21,7 @@ fn the_sweep_frees_the_memory_of_a_service_that_could_not_leave_at_once() {
         assert_eq!(records::module(PROVIDER_BASE).used, 1);
         crate::worker::test_pump();
         crate::worker::test_pump();
+        rt.dsp_step(crate::package::handlers::tests::two());
         assert_eq!(rt.sweep(), OK);
         assert_eq!(records::module(PROVIDER_BASE).used, 0);
         assert!(holds_only_rows(&l.m.live), "the arena has its bytes back");

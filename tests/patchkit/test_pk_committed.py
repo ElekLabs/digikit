@@ -64,24 +64,27 @@ def test_knobs_follow_the_codes_and_a_page_device_reads_its_page():
         "dt2": {"slot_base": 0, "count": 8, "to": "machine"},
         "dn2": {"slot_base": 25, "count": 8, "to": "page"},
     }
+    declared = "# ids\nmachine tone\nparameter tone cut\nparameter - mode\nparameter tone res\n"
     g = pk_committed.gallery(
-        "a/tone", ["tone"], {"dt2": machine_row, "dn2": page_row}, models
+        "a/tone",
+        ["tone"],
+        pk_committed.knob_ids(declared, ["tone"]),
+        {"dt2": machine_row, "dn2": page_row},
+        models,
     )
-    assert [p["id"] for p in g["params"]["dt2"]] == [
-        "cut_off_1",
-        "cut_off_2",
-    ]  # equal names get the slot
+    # the ids are the declared ones; the two knobs have one label
+    assert [p["id"] for p in g["params"]["dt2"]] == ["cut", "res"]
     dt2 = g["machines"][0]["devices"]["dt2"]
     assert dt2["knobs"][:3] == [
         {"slot": 0, "stock": 0xCA},
-        {"slot": 1, "param": "cut_off_1"},
-        {"slot": 2, "param": "cut_off_2"},
+        {"slot": 1, "param": "cut"},
+        {"slot": 2, "param": "res"},
     ]
     assert len(dt2["knobs"]) == 8 and dt2["page"] is None
     dn2 = g["machines"][0]["devices"]["dn2"]
     assert dn2["knobs"] == [
         None,
-        {"slot": 26, "param": "cut_off_1"},
+        {"slot": 26, "param": "cut"},
     ]  # trailing empty knobs dropped
     assert dn2["page"] == {"name": "T", "title": "Tone"}
 

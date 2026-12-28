@@ -210,6 +210,31 @@ fn next_lists_every_declared_parameter_once() {
     assert_eq!(gone, Err(E_NOT_FOUND));
 }
 
+/// A file from elsewhere may name two knobs of a module alike; the packer refuses it.
+#[test]
+fn next_ends_when_two_knobs_of_a_module_have_one_name() {
+    const TWICE: Tables = Tables(&[Module {
+        owner: 1,
+        id: 1,
+        entries: &[
+            (MACHINE, 0, 2),
+            (MACHINE, 0, 3),
+            (MACHINE, 1, 2),
+            (MACHINE, 1, 4),
+        ],
+    }]);
+    let parameters = Parameters::new();
+    let mut listed = vec![];
+    let mut at = START;
+    while let Ok(id) = parameters.next(&TWICE, &here(), at) {
+        assert!(listed.len() < 8, "the list does not end: {listed:?}");
+        listed.push(id);
+        at = id;
+    }
+    // what stands between the two is left out; no name comes twice
+    assert_eq!(listed, [TargetId::new(1, 2), TargetId::new(1, 4)]);
+}
+
 #[test]
 fn info_is_the_declaration_with_what_the_row_holds() {
     let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));

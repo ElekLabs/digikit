@@ -111,7 +111,7 @@ def generate(check: bool) -> None:
         ch = f'channel = "{channel}"\n' if channel else ""
         return f'kind = "matches-table"\nfile = "ref/{fname}.f32"\n{r}{ch}atol = 0'
 
-    DEF = {"sample": 0, "start": 0, "end": 0x7F00, "play": t.FWD, "pitch": 0x4000}
+    DEF = {"smp": 0, "start": 0, "end": 0x7F00, "play": t.FWD, "pitch": 0x4000}
 
     def playback(
         name, devices, note=60, blocks=8, shot_kw=None, pool_kw=None, **params
@@ -122,7 +122,7 @@ def generate(check: bool) -> None:
             s, note=note, blocks=blocks, **params
         )
         assert np.array_equal(gl, wl) and np.array_equal(gr, wr)
-        p = {**DEF, "sample": kw.get("index", 0) << 8, **params}
+        p = {**DEF, "smp": kw.get("index", 0) << 8, **params}
         want = t.expected_rate(
             note, p["pitch"], kw.get("rate", t.RATE_HZ), p["play"] >> 8 <= 1
         )
@@ -232,13 +232,13 @@ def generate(check: bool) -> None:
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": 2 << 8},
+                    "params": {**DEF, "smp": 2 << 8},
                     "blocks": 8 + e,
                 },
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": 5 << 8},
+                    "params": {**DEF, "smp": 5 << 8},
                     "blocks": 8 + e,
                 },
             ],
@@ -272,7 +272,7 @@ def generate(check: bool) -> None:
                 {
                     "note": 60,
                     "vel": 100,
-                    "params": {**DEF, "sample": w},
+                    "params": {**DEF, "smp": w},
                     "blocks": 8 + e,
                 }
                 for w, _ in picks
@@ -295,7 +295,7 @@ def generate(check: bool) -> None:
             f"an unpublished or out-of-range SMP plays the nearest published entry: {label}",
             PAIRED,
             [pool_text()],
-            [{"note": 60, "vel": 100, "params": {**DEF, "sample": smp}, "blocks": 8}],
+            [{"note": 60, "vel": 100, "params": {**DEF, "smp": smp}, "blocks": 8}],
             [
                 f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-l.f32"\natol = 0',
                 f'kind = "matches-table"\nfile = "ref/default-{slug(PAIRED[0])}-r.f32"\nchannel = "right"\natol = 0',

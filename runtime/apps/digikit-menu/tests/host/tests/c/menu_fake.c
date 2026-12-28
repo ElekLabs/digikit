@@ -756,6 +756,15 @@ void fk_boot_needs(int k, const char *name)
     if ((uint32_t)k >= fk.boot.count)
         fk.boot.count = (uint32_t)k + 1;
 }
+/* The boot row of selection index k as the runtime leaves it for a module it holds until a restart. */
+void fk_boot_held(int k)
+{
+    fk.boot.results[k] = DKRT_E_RELOAD_RETAINED;
+    fk.boot.states[k] = DKRT_STATE_FAILED;
+    if ((uint32_t)k >= fk.boot.count)
+        fk.boot.count = (uint32_t)k + 1;
+}
+
 /* The boot plan refused selection index k: the fake's pool with a label (MACH) is full. */
 void fk_boot_full(int k)
 {
