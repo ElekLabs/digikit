@@ -209,7 +209,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let out = match m.refresh_graph() {
             Ok(()) => {
                 l.set_phase(PhaseKind::Live);
-                let out = m.reload(id);
+                let out = m.reload(id).map(drop);
                 l.set_phase(PhaseKind::Closed);
                 out
             }
@@ -225,7 +225,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return Change::Waiting;
         }
         if down || out.is_ok() {
-            let code = self.reload_end(out.map(drop), rec, members);
+            let code = self.reload_end(out, rec, members);
             return if self.reload.is_waiting() {
                 Change::Waiting
             } else {
@@ -233,7 +233,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             };
         }
         // refused before the take-down: the old file stays loaded with its own table
-        let code = self.reload_end(out.map(drop), rec, members);
+        let code = self.reload_end(out, rec, members);
         l.provider_table_restore(rec, &old[..old_len]);
         m.manifest_mut().reread(BOOT_ROWS);
         Change::Unchanged(super::codes::after_restore(code, m.refresh_graph()))
