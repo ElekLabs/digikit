@@ -45,6 +45,27 @@ pub(super) struct Click {
     pub(super) arg: Option<String>,
 }
 
+/// The native id of the host's own Quit item. Not a page command: every page item's id is a `Click` in JSON.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
+pub(super) const HOST_QUIT: &str = "host-quit";
+
+/// Whose item was chosen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
+#[derive(Debug, PartialEq)]
+pub(super) enum Chosen {
+    Quit,
+    Page(Click),
+}
+
+/// What the native item `id` stands for; none for an item of the standard menus, which is the system's.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
+pub(super) fn chosen(id: &str) -> Option<Chosen> {
+    if id == HOST_QUIT {
+        return Some(Chosen::Quit);
+    }
+    serde_json::from_str(id).ok().map(Chosen::Page)
+}
+
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS renderer builds from it
 /// What the entry already drawn needs to become `new`.
 #[derive(Debug, PartialEq)]

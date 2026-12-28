@@ -389,7 +389,7 @@ backend = "panel-uart"
 # Names come from `[keys] order` of sdk/sdk.toml. core/ui needs YES, NO, RIGHT and LEVEL_PUSH (the second YES key, id 49 here) by name.
 [input.keys]
 PAGE_TRIG = 1
-SRC = 2   # the panel prints SYN on this device; the logical key is the same (the firmware calls the page SourcePageView on both)
+SRC = 2
 FLTR = 3
 AMP = 4
 FX = 5
@@ -437,6 +437,11 @@ ENC6 = 46
 ENC7 = 47
 ENC8 = 48
 LEVEL_PUSH = 49
+
+# What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
+[input.key_labels]
+# Read on a Digitone II panel; the faceplate legend agrees. The logical key stays SRC (the firmware calls the page SourcePageView on both).
+SRC = "SYN"
 
 # The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
 # core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.

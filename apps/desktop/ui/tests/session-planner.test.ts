@@ -17,7 +17,7 @@ import {
   workspace,
   stepsOf,
 } from './fixtures/session-facts';
-import { LIBRARY_JOB } from '../src/session/resources';
+import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 const refusal = (why: string, reason?: string, holder?: string) => ({
   kind: 'refused',
@@ -424,6 +424,21 @@ describe('Quit', () => {
       },
       { kind: 'hostQuit' },
     ]);
+  });
+
+  test('a mounted card that cannot be read is left to the host to keep; Not Save keeps nothing', () => {
+    const rebooting = { label: 'Loading', cancellable: true, claims: EMULATOR_JOB };
+    const slot = facts({ ...s.slotRunning(), holds: [rebooting] });
+    expect(stepsOf(plan(slot, { kind: 'quit' }, {}))).toEqual([
+      expect.objectContaining({ kind: 'persist', capture: 'none' }),
+      { kind: 'hostQuit', hostKeeps: true },
+    ]);
+    const saved = facts({ ...s.savedRunning(), holds: [rebooting] });
+    expect(stepsOf(plan(saved, { kind: 'quit' }, { leave: 'save' }))).toContainEqual({
+      kind: 'hostQuit',
+      hostKeeps: true,
+    });
+    expect(stepsOf(plan(saved, { kind: 'quit' }, { leave: 'discard' }))).toContainEqual({ kind: 'hostQuit' });
   });
 
   test('the empty slot and a clean saved workspace quit at once', () => {

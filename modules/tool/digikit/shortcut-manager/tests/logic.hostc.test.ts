@@ -7,10 +7,11 @@ import { test } from 'vitest';
 const here = import.meta.dirname;
 
 /** Builds the sources for the host and runs them; a failed check of a driver aborts it. */
-function run(sources: readonly string[]) {
+function run(sources: readonly string[], generated: Readonly<Record<string, string>> = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shortcut-manager-'));
   try {
     const binary = path.join(directory, 'logic');
+    for (const [name, text] of Object.entries(generated)) fs.writeFileSync(path.join(directory, name), text);
     execFileSync('cc', [
       '-std=c11',
       '-Wall',
@@ -19,6 +20,10 @@ function run(sources: readonly string[]) {
       '-Wno-unknown-pragmas',
       '-I',
       path.join(here, '../../../../../sdk/include'),
+      '-I',
+      path.join(here, '../workbench/gen'),
+      '-I',
+      directory,
       ...sources.map((source) => path.join(here, source)),
       '-o',
       binary,
@@ -40,6 +45,7 @@ const page = [
   '../src/c/shortcut_page.c',
   '../src/c/shortcut_list.c',
   '../src/c/key_text.c',
+  '../src/c/save_refusal.c',
 ];
 
 test('the page: its levels, rows and cursor over a fake service', () => {
@@ -48,4 +54,17 @@ test('the page: its levels, rows and cursor over a fake service', () => {
 
 test('the page: recording, saving and resetting keys', () => {
   run(['record-driver.c', ...page]);
+});
+
+test('the Workbench queries: text fields, the keys of a device and the reasons of a refusal', () => {
+  run(['query-driver.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c']);
+});
+
+test('the Workbench queries: the handlers over a fake service', () => {
+  run(['queries-driver.c', 'fake_service.c', '../src/c/shortcut_queries.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c', '../src/c/key_text.c']);
+});
+
+test('the module registers its queries after its Workbench registration, then its page names the keys of its device', () => {
+  // the build writes the descriptor from the module's declaration; its bytes are not what this test reads
+  run(['registration-driver.c', '../src/c/shortcuts_view.c', '../src/c/shortcuts_fill.c', ...page], { 'workbench_descriptor.h': 'static const unsigned char dk_workbench_descriptor[] = {0};\n' });
 });

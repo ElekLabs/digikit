@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EMU_SLOT } from '../device-tests.mjs';
 import { isEmulatorBounded, parseGraph } from '../heavy-tasks.mjs';
-import { gateEnv, graphArgs, needsHeavySlot, runSize } from '../nx.mjs';
+import { gateEnv, graphArgs, needsHeavySlot, runSize, runTags } from '../nx.mjs';
 import { nextestThreads } from '../resources.mjs';
 
 describe('runSize', () => {
@@ -172,5 +172,25 @@ describe('needsHeavySlot', () => {
     ).toBe(true);
     expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(/^nx: .*boom$/);
+  });
+});
+
+describe('runTags', () => {
+  const query = () => JSON.stringify(['dkprof', 'core/runtime']);
+
+  it.each([
+    [['run', 'core/runtime:rust-tests'], ['rust-cached']],
+    [['run-many', '-t', 'rust-tests', '-p', 'core/runtime,dkprof'], ['rust-cached']],
+    [['run-many', '-t', 'rust-tests', '-p', 'core/runtime,periph'], []],
+    [['run', 'core/runtime:test-assembly'], []],
+  ])('%j takes the tag from the projects', (args, tags) => {
+    expect(runTags(args, query)).toEqual(tags);
+  });
+
+  it('gives no tag when the graph cannot be read, so the run counts as heavy', () => {
+    const broken = () => {
+      throw new Error('no graph');
+    };
+    expect(runTags(['run', 'core/runtime:rust-tests'], broken)).toEqual([]);
   });
 });

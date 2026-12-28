@@ -6,6 +6,7 @@
 #include <dk/shared/keys.h>
 
 #include "key_text.h"
+#include "save_refusal.h"
 
 /* a chain of compares on the mode would become a PC-relative jump table, which is not ColdFire code the packer accepts */
 #pragma GCC optimize("no-jump-tables")
@@ -159,9 +160,10 @@ static int take_keys(shortcut_page *p)
     return 1;
 }
 
-void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx)
+void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx, uint32_t device)
 {
     p->fx = fx;
+    p->list.device = device;
     p->opening++;
     p->unread = 1;
     p->level = SHORTCUT_MODULES;
@@ -248,11 +250,11 @@ static void open_module(shortcut_page *p, uint32_t row)
     p->level = SHORTCUT_ACTIONS;
 }
 
-/* YES on an action: the service takes the next keys. Nothing when no change can be kept. */
+/* YES on an action: the service takes the next keys. Nothing when no change can be kept, or the device cannot have keys for the action. */
 static void record(shortcut_page *p, uint32_t row)
 {
     const dk_shortcut_entry *e = action_at(p, row);
-    if (!e || !can_change(p))
+    if (!e || !can_change(p) || (e->marks & DK_SHORTCUT_NO_GROUP))
         return;
     p->record_module = e->module;
     p->record_action = e->action;
@@ -312,30 +314,31 @@ void shortcut_page_title(const shortcut_page *p, char *out)
     uint32_t first = 0;
     if (p->mode == SHORTCUT_CHOOSING) {
         line_text_add(&t, "SAVE ");
-        key_text_add(&t, p->chord.hold, p->chord.press, p->chord.press_count);
+        key_text_add(&t, p->list.device, p->chord.hold, p->chord.press, p->chord.press_count);
         line_text_add(&t, " FOR");
         return;
     }
     line_text_add(&t, "SHORTCUTS");
     if (p->level == SHORTCUT_ACTIONS && open_span(p, &first)) {
         line_text_add(&t, " > ");
-        line_text_add(&t, p->list.entry[first].module_id);
+        line_text_add(&t, p->list.entry[first].module_name);
     }
 }
 
-/* Why a change was not saved, by the status of dk_bindings_rebind and dk_bindings_reset. */
-static const char *reason(int32_t why)
+/* The words for why a change was not saved. */
+static const char *reason(uint32_t refusal)
 {
-    static const struct {
-        int32_t status;
-        const char *text;
-    } reasons[] = {{DK_E_SET_NO_PROJECT, "NO PROJECT"}, {DK_E_SET_FULL, "NO ROOM"},
-                   {DK_E_NOT_FOUND, "MODULE GONE"},     {DK_E_RUNTIME, "UPDATE DIGIKIT"},
-                   {DK_E_TABLE_FULL, "SHORTCUTS FULL"}, {DK_E_SET_OFF, "CARD ERROR"}};
-    for (uint32_t i = 0; i < sizeof reasons / sizeof reasons[0]; i++)
-        if (reasons[i].status == why)
-            return reasons[i].text;
-    return "TRY AGAIN";
+    static const char *const words[] = {
+        [SAVE_REFUSAL_NO_PROJECT] = "NO PROJECT",
+        [SAVE_REFUSAL_NO_ROOM] = "NO ROOM",
+        [SAVE_REFUSAL_MODULE_GONE] = "MODULE GONE",
+        [SAVE_REFUSAL_UPDATE_DIGIKIT] = "UPDATE DIGIKIT",
+        [SAVE_REFUSAL_SHORTCUTS_FULL] = "SHORTCUTS FULL",
+        [SAVE_REFUSAL_CARD_ERROR] = "CARD ERROR",
+        [SAVE_REFUSAL_TRY_AGAIN] = "TRY AGAIN",
+        [SAVE_REFUSAL_WRONG_KEYS] = "WRONG KEYS",
+    };
+    return words[refusal];
 }
 
 void shortcut_page_note(const shortcut_page *p, char *out)
@@ -349,11 +352,12 @@ void shortcut_page_note(const shortcut_page *p, char *out)
         line_text_add(&t, "SAVE THE PROJECT TO KEEP IT");
     } else if (p->mode == SHORTCUT_NOT_SAVED) {
         /* the one change that is half made: every project has the new keys, and this one keeps its own */
-        if (p->why == DK_E_SET_PARTIAL) {
+        const uint32_t refusal = save_refusal(p->why);
+        if (refusal == SAVE_REFUSAL_NOT_IN_THIS_PROJECT) {
             line_text_add(&t, "SAVED, NOT IN THIS PROJECT");
         } else {
             line_text_add(&t, "NOT SAVED: ");
-            line_text_add(&t, reason(p->why));
+            line_text_add(&t, reason(refusal));
         }
     }
 }

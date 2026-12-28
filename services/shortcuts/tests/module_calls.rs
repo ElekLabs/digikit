@@ -9,8 +9,8 @@ use dkrt_sdk::keys::{NO, TRK, YES};
 use dkrt_sdk::logk;
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_shortcuts::module_calls::{
-    CaptureResult, Entry, CAPTURE_CLASH, MARK_CHANGED, MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM,
-    MARK_PAGE_ONLY, MARK_STOCK,
+    CaptureResult, Entry, CAPTURE_CLASH, MARK_CHANGED, MARK_CLASH, MARK_GROUP, MARK_INACTIVE,
+    MARK_NO_GROUP, MARK_NO_ROOM, MARK_PAGE_ONLY, MARK_STOCK,
 };
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, ServiceCall};
@@ -42,7 +42,7 @@ fn entry(size: usize) -> Entry {
         marks: 0,
         pad: [0; 2],
         label: [0; 24],
-        module_id: [0; 32],
+        module_name: [0; 32],
     }
 }
 
@@ -102,7 +102,7 @@ fn the_list_gives_each_action_with_its_module_its_keys_and_its_marks() {
         ),
         (TRK, YES, 1)
     );
-    assert!(first.module_id.starts_with(b"test/module\0"));
+    assert!(first.module_name.starts_with(b"test/module\0"));
     assert!(first.label.starts_with(b"first\0"));
     assert_eq!(
         first.marks & (MARK_PAGE_ONLY | MARK_CHANGED),
@@ -114,6 +114,31 @@ fn the_list_gives_each_action_with_its_module_its_keys_and_its_marks() {
     // a window: the next page starts where the last one ended, and the end is empty
     assert_eq!(list(&s, &core, 2, 8), rows[2..]);
     assert_eq!(list(&s, &core, 3, 8), []);
+}
+
+#[test]
+fn an_action_is_listed_under_the_modules_name_and_says_whether_it_takes_a_key_group() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s, _) = started(&[
+        (1, &[act("one", TRK, YES)]),
+        (
+            2,
+            &[
+                act("bank", TRK, KEY_GROUP_BASE + 2),
+                act("lacking", TRK, KEY_GROUP_BASE + 6),
+            ],
+        ),
+    ]);
+    core.titles.borrow_mut().push((2, b"Mantra".to_vec()));
+    let rows = list(&s, &core, 0, 8);
+    // a file without a name keeps its id
+    assert!(rows[0].module_name.starts_with(b"test/module\0"));
+    assert!(rows[1].module_name.starts_with(b"Mantra\0"));
+    let shape: Vec<u8> = rows
+        .iter()
+        .map(|r| r.marks & (MARK_GROUP | MARK_NO_GROUP))
+        .collect();
+    assert_eq!(shape, [0, MARK_GROUP, MARK_GROUP | MARK_NO_GROUP]);
 }
 
 #[test]

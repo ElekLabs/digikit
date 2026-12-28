@@ -44,7 +44,8 @@ function enter(facts: SessionFacts, command: Command): Entry | Refusal {
   const first = facts.state.kind === 'starting';
   const own = first ? STARTING[command.kind] : undefined;
   if (own) {
-    const how = admit(asOpen(facts), command.kind, own);
+    // a Quit has nothing to keep before the first workspace, and waits for nothing: it goes beside whatever the start runs, hung or not
+    const how = command.kind === 'quit' ? 'beside' : admit(asOpen(facts), command.kind, own);
     return typeof how === 'object' ? how : { how, body: (answers) => starting(facts, command, answers)! };
   }
   // the app always has a workspace open: only Startup, before it, makes one

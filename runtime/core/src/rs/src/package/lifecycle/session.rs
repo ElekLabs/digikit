@@ -273,14 +273,31 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
     }
 
     /// The memory of `package` after its stop, as the manager's take-down frees it: kept when the stop answered busy (it ran the DSP's invalidation, which must not be asked again in the
-    /// same pass: the live job's retry, `retry_free`, runs the stop once more), else released.
+    /// same pass: the live job's retry, `retry_retained`, runs the stop once more), else released.
     pub(super) unsafe fn free_after_stop(&mut self, package: PackageId) {
         let rec = package.0 as usize;
         self.retained[rec] = self.stop_busy[rec] || !(*self.loader).package_free(package);
     }
 
-    /// Run `free` of `package` again: a `stop` that answered busy and a record that could not be released are tried once more. Used by the live job's retry.
-    pub(super) unsafe fn retry_free(&mut self, package: PackageId) {
+    /// Try again to release the memory of `package` when it is still held. Whether it is held after that.
+    pub(super) unsafe fn retry_retained(&mut self, package: PackageId) -> bool {
+        if self.retained(package) {
+            self.retry_free(package);
+        }
+        self.retained(package)
+    }
+
+    /// `retry_retained` for every service file's record. Whether any of them is still held.
+    pub(super) unsafe fn retry_retained_services(&mut self) -> bool {
+        let mut held = false;
+        for rec in PROVIDER_BASE..REC_MAX {
+            held |= self.retry_retained(PackageId(rec as u8));
+        }
+        held
+    }
+
+    /// Run `free` of `package` again: a `stop` that answered busy and a record that could not be released are tried once more.
+    unsafe fn retry_free(&mut self, package: PackageId) {
         let l = &mut *self.loader;
         let rec = package.0 as usize;
         if self.stop_busy[rec] {

@@ -167,5 +167,5 @@ cardRigs(
   { dsp: 'link', devices: ['dt2', 'dn2'], roots: RT, symbols: [...CARD_SYMBOLS, 'voices.rows', 'dyndsp_info', ...RING_SYMBOLS] },
   cases,
 );
-// The Syntakt boots cold (no DSP, no machines service): the restart, the note and its settle are the same code path; the voice rows are not there to read.
-cardRigs('boot restart', { dsp: 'cold', devices: ['st'], roots: RT, symbols: [...CARD_SYMBOLS, ...RING_SYMBOLS] }, cases);
+// On the Syntakt the restart, the note and its settle are the same code path; the voice rows are not there to read.
+cardRigs('boot restart', { dsp: 'link', devices: ['st'], roots: RT, symbols: [...CARD_SYMBOLS, ...RING_SYMBOLS] }, cases);

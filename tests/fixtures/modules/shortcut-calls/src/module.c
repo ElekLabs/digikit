@@ -52,9 +52,12 @@ static void page_tick(void *arg)
     if (dk_shortcuts_capture_result(&capture) != 0 || capture.phase != DK_SHORTCUT_CAPTURE_DONE)
         return;
     dk_shortcuts_capture_cancel();
-    dk_log(0, "saved",
-           (uint32_t)dk_bindings_rebind(first.module, first.action, DK_BINDINGS_DEVICE,
-                                        capture.source));
+    dk_shortcut_check check = {.size = sizeof check};
+    if (dk_shortcuts_check(first.module, first.action, capture.hold, capture.press, &check) != 0)
+        return;
+    dk_log(
+        0, "saved",
+        (uint32_t)dk_bindings_rebind(first.module, first.action, DK_BINDINGS_DEVICE, check.source));
 }
 
 static void open_page(void *arg, uint32_t index)

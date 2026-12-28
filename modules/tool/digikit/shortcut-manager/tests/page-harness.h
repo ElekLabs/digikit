@@ -17,7 +17,7 @@ static page_lists lists;
 
 static inline void open_page(void)
 {
-    shortcut_page_open(&page, &fake_effects);
+    shortcut_page_open(&page, &fake_effects, 1);
     page_lists_open(&lists, 0, &page);
 }
 
