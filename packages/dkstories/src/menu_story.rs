@@ -83,6 +83,7 @@ pub fn story_of(status: Status) -> &'static str {
         Status::Waiting => "menu-status-waiting",
         Status::Loading => "menu-status-loading",
         Status::Unloading => "menu-status-unloading",
+        Status::RestartNeeded => "menu-status-restart-needed",
         Status::NotLoaded => "menu-status-not-loaded",
         Status::UnloadsAtRestart => "menu-status-unloads-at-restart",
         Status::NotCompatible => "menu-status-not-compatible",

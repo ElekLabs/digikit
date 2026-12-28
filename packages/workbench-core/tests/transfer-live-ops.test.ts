@@ -406,7 +406,13 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
 
 test('a module the runtime holds until a restart is marked though it is still listed as loaded', () => {
   const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
-  const held = { name: 'em-draw.dkm', state: 'FAILED' as const, result: -87, detail: [0, 0] as [number, number] };
+  const held = {
+    index: 0,
+    name: 'em-draw.dkm',
+    state: 'FAILED' as const,
+    result: -87,
+    detail: [0, 0] as [number, number],
+  };
   const card = [{ path: m.path, size: 99, hash: 'h' }];
   const [listed] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
   expect(listed).toMatchObject({ loaded: true, load_state: 'FAILED' });
