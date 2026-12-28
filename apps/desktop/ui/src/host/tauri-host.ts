@@ -244,6 +244,12 @@ export function createTauriHost(): Host {
         stop: () => invoke('remote_audio_stop'),
         status: () => invoke('remote_audio_status'),
       },
+      midiIn: {
+        list: () => invoke('midi_inputs'),
+        listen: (name) => invoke('midi_listen', { name }),
+        close: () => invoke('midi_unlisten'),
+        recv: (ms) => invoke('midi_listen_recv', timeout(ms)),
+      },
       midi: {
         ports: () => invoke('midi_ports'),
         open: (name) => invoke('midi_open', { name }),
