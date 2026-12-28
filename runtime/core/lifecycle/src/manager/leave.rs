@@ -1,5 +1,12 @@
-//! The one way out of a package: unpublish (vacate its rows, deactivate), restore its entries, wait for the readers of its rows, stop, release its claims, free. The
-//! readers come before the stop, since one that holds an old row may still be inside the package's code; the claims go back once nothing can use them. Each step that answers "not yet" leaves
+//! The one way out of a package: detach it, let a service finish its own work, unpublish it (vacate its rows, deactivate), restore its entries, wait for the readers of
+//! its rows, stop, release its claims, free.
+//!
+//! A wait is asked while everything it needs still runs. A service's own work may end only through its tick, and a consumer's detach may begin such work, so the
+//! service is asked `can_stop` after its consumers have left and before `deactivate` stops the tick. The yes and the `deactivate` are in one call: the ticks and the
+//! calls that begin work run on the task that runs this one, so nothing begins work between the two. What a hook records from another task is not work of the service
+//! until its tick takes it.
+//!
+//! The readers come before the stop, since one that holds an old row may still be inside the package's code; the claims go back once nothing can use them. Each step that answers "not yet" leaves
 //! the package in its state; the next call goes on there.
 use super::{LifecycleError, PackageManager};
 use crate::install::InstallError;
@@ -86,20 +93,22 @@ where
         Ok(outcome)
     }
 
-    /// Detach from the services, then nothing of `p` is public. A pending detach keeps it in `Detaching`, attached and live.
+    /// Detach from the services, wait for the own work of a service, then nothing of `p` is public. A pending detach or work that goes on keeps it in `Detaching`,
+    /// public and ticking.
     fn unpublish(&mut self, p: PackageId, reached: State) -> Result<(), LifecycleError> {
         if self.progress.attached(p) {
             let services = self.attach_order(p);
             if self.host.detach(p, services.as_slice()) == Step::Pending {
                 // a service is not done giving back (a payload retire)
-                self.progress.set(p, State::Detaching);
-                return Err(LifecycleError::Busy {
-                    package: p,
-                    task: None,
-                });
+                return Err(self.stay_detaching(p));
             }
         }
         self.progress.set_attached(p, false);
+        // a module's `can_stop` asks what the services do for every module, so only a service is asked here; before `Activated` no tick runs
+        let service = self.graph.node(p).is_some_and(|n| n.provides().is_some());
+        if service && reached >= State::Activated && self.host.can_stop(p).is_err() {
+            return Err(self.stay_detaching(p));
+        }
         if reached >= State::Started {
             // the rows the package leases and, for a service, holds: new readers see the vacant values before anything else is undone
             self.host.vacate(p);
@@ -108,6 +117,14 @@ where
             self.host.deactivate(p);
         }
         Ok(())
+    }
+
+    fn stay_detaching(&mut self, p: PackageId) -> LifecycleError {
+        self.progress.set(p, State::Detaching);
+        LifecycleError::Busy {
+            package: p,
+            task: None,
+        }
     }
 
     fn restore(&mut self, p: PackageId) -> Result<(), LifecycleError> {

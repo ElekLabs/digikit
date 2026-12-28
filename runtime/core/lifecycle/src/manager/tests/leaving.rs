@@ -305,3 +305,75 @@ fn a_hold_in_the_middle_of_a_reload_brings_nothing_back_and_blocks_nothing_else(
     pm.load(id(4)).unwrap();
     pm.unload(id(4)).unwrap();
 }
+
+/// One UI pass as the runtime makes it: the ticks, then the manager's step.
+fn pass(pm: &mut FakeManager, probe: &Probe) -> Option<crate::OperationReport> {
+    probe.tick();
+    pm.step()
+}
+
+/// The service `ref` and its one consumer, whose detach leaves the service `ticks` ticks of work.
+fn working_bench(ticks: usize) -> (FakeManager, Probe) {
+    let (mut pm, probe) = world(&[reference(), user(2)]);
+    pm.load(id(2)).unwrap();
+    probe.work_on_detach(id(2), id(1), ticks);
+    probe.clear();
+    (pm, probe)
+}
+
+#[test]
+fn a_service_ends_its_own_work_while_its_tick_runs_and_is_stopped_in_the_pass_it_says_yes() {
+    // the three ways a service leaves in the same take-down as its last consumer
+    let ways: [fn(&mut FakeManager) -> Result<crate::OperationReport, LifecycleError>; 3] = [
+        |pm| pm.unload(id(2)),
+        |pm| pm.unload(id(1)),
+        |pm| pm.reload(id(1)),
+    ];
+    for (way, take_down) in ways.into_iter().enumerate() {
+        let (mut pm, probe) = working_bench(3);
+        assert_eq!(
+            err(take_down(&mut pm)),
+            LifecycleError::Busy {
+                package: id(1),
+                task: None
+            },
+            "{way}"
+        );
+        // the consumer is gone; the service is still public and its tick runs
+        assert_eq!(pm.state_of(id(2)), None, "{way}");
+        assert_eq!(pm.state_of(id(1)), Some(State::Detaching), "{way}");
+        assert!(probe.ticks(id(1)), "{way}");
+        assert!(!probe.vacated().contains(&id(1)), "{way}");
+        for _ in 0..2 {
+            let r = pass(&mut pm, &probe).expect("it leaves");
+            assert_eq!(r.pending(), Some(id(1)), "{way}");
+            assert!(probe.ticks(id(1)), "{way}");
+        }
+        probe.clear();
+        let r = pass(&mut pm, &probe).expect("its work ended");
+        assert_eq!(r.pending(), None, "{way}");
+        assert!(r.restart_needed().is_empty(), "{way}");
+        // the yes and the deactivate are of one pass, nothing between them
+        let calls = probe.calls();
+        assert_eq!(
+            position(&calls, CanStop(id(1))) + 1,
+            position(&calls, Deactivate(id(1))),
+            "{way}: {calls:?}"
+        );
+        assert!(before(&calls, Stop(id(1)), Free(id(1))), "{way}: {calls:?}");
+        let back = (way == 2).then_some(State::Active);
+        assert_eq!(pm.state_of(id(1)), back, "{way}");
+    }
+}
+
+#[test]
+fn a_service_whose_work_does_not_end_is_held_with_its_tick_running() {
+    let (mut pm, probe) = working_bench(usize::MAX);
+    assert!(pm.unload(id(2)).is_err());
+    let held = (0..=ATTACH_LIMIT)
+        .find_map(|_| pass(&mut pm, &probe).filter(|r| !r.restart_needed().is_empty()));
+    assert_eq!(held.expect("held").restart_needed().as_slice(), ids(&[1]));
+    assert_eq!(pm.state_of(id(1)), Some(State::Detaching));
+    assert!(probe.ticks(id(1)));
+    assert!(!probe.calls().contains(&Deactivate(id(1))));
+}

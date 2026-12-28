@@ -266,6 +266,7 @@ export async function saveProjectAs(
 /**
  * LOAD PROJECT slot `slot`. The list holds the saved projects in slot order (`saved`), the cursor starts on the current one (`from`), and YES loads at once (no confirmation when
  * nothing is unsaved). With `events` the end is PROJECT_LOADED of the slot.
+ * `dirty` answers the question without `events` too (a run without the project service). No test calls it so; one debug run proved it (finding 238 section 6.1).
  */
 export async function loadProject(
   rt: Rt,

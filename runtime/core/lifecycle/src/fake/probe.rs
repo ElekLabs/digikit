@@ -53,6 +53,12 @@ struct Inner {
     stays: Vec<PackageId>,
     walks: Vec<(PackageId, Vec<PackageId>)>,
     admits: Vec<PackageId>,
+    /// The packages whose tick runs: activated and not deactivated.
+    ticking: Vec<PackageId>,
+    /// (consumer, service, ticks): the detach of the consumer leaves the service this much work.
+    work_on_detach: Vec<(PackageId, PackageId, usize)>,
+    /// The ticks left of each service's work.
+    work: Vec<(PackageId, usize)>,
 }
 
 /// The call log and the faults of one fake world. Clones share the same state.
@@ -143,6 +149,35 @@ impl Probe {
         Self::count_down(&mut self.0.borrow_mut().free_pending, package)
     }
 
+    /// The next detach of `consumer` leaves `service` with work of its own that ends after `ticks` ticks of the service ([`Probe::tick`]) and by nothing else: it may
+    /// not stop before that.
+    pub fn work_on_detach(&self, consumer: PackageId, service: PackageId, ticks: usize) {
+        self.0
+            .borrow_mut()
+            .work_on_detach
+            .push((consumer, service, ticks));
+    }
+
+    /// One UI pass of the ticks: the work of each package whose tick runs goes one step on.
+    pub fn tick(&self) {
+        let i = &mut *self.0.borrow_mut();
+        for (p, left) in &mut i.work {
+            if i.ticking.contains(p) {
+                *left = left.saturating_sub(1);
+            }
+        }
+    }
+
+    /// Whether the tick of `package` runs.
+    pub fn ticks(&self, package: PackageId) -> bool {
+        self.0.borrow().ticking.contains(&package)
+    }
+
+    pub(super) fn working(&self, package: PackageId) -> bool {
+        let i = self.0.borrow();
+        i.work.iter().any(|&(p, left)| p == package && left > 0)
+    }
+
     /// `quiet` answers `Stuck` for `package` from now on (after its waits).
     pub fn stick(&self, package: PackageId) {
         self.0.borrow_mut().stuck.push(package);
@@ -222,6 +257,20 @@ impl Probe {
     pub(super) fn record(&self, call: SeamCall) -> Result<(), Status> {
         let mut i = self.0.borrow_mut();
         i.calls.push(call);
+        match call {
+            SeamCall::Activate(p) => i.ticking.push(p),
+            SeamCall::Deactivate(p) => i.ticking.retain(|&q| q != p),
+            SeamCall::Detach(c) => {
+                let i = &mut *i;
+                i.work_on_detach.retain(|&(consumer, service, ticks)| {
+                    if consumer == c {
+                        i.work.push((service, ticks));
+                    }
+                    consumer != c
+                });
+            }
+            _ => {}
+        }
         match i.faults.iter().position(|(c, _)| *c == call) {
             Some(k) => Err(i.faults.remove(k).1),
             None => Ok(()),

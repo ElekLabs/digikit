@@ -238,13 +238,14 @@ fn a_busy_restore_during_the_unwind_is_finished_by_a_retry_that_then_frees_the_o
             Unbind(id(2)),
             Free(id(2)),
             Detach(id(1)),
+            CanStop(id(1)),
             Deactivate(id(1)),
             Restore(id(1)),
             Stop(id(1)),
             Unbind(id(1)),
             Free(id(1)),
         ],
-        "the retry asks nothing again: 2 was deactivated before its restore went busy"
+        "the retry asks nothing of 2 again (it was deactivated before its restore went busy); 1 is asked for its own work"
     );
     assert_eq!(pm.restore_pending(), None);
     assert!(pm.live().is_empty());

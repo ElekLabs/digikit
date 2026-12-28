@@ -20,7 +20,8 @@ pub enum State {
     Attaching,
     /// Attached to every service it needs: up.
     Active,
-    /// Its detach answered pending: the take-down waits for a retry, which asks the services again before it goes on.
+    /// Its detach answered pending, or a service's own work goes on after its consumers left ([`PackageCode::can_stop`](crate::PackageCode::can_stop)): the take-down
+    /// waits, and nothing of the package is unpublished or stopped yet.
     Detaching,
     /// Taken down as far as the restore of its entries: waiting for a retry.
     RestorePending,

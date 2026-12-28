@@ -43,7 +43,8 @@ pub trait PackageCode {
     /// `Pending`); repeating it is harmless. `Step::Pending` means a service is not done giving back (a payload retire): the take-down waits and calls `detach` again.
     fn detach(&mut self, consumer: PackageId, services: &[PackageId]) -> dkrt_abi::provider::Step;
 
-    /// Whether `package` may go down now (the service's `can_stop`).
+    /// Whether `package` may go down now (the service's `can_stop`). A service is asked again, until it says yes, after its consumers have left and before
+    /// `deactivate`: its work may end only through its tick.
     fn can_stop(&mut self, package: PackageId) -> Result<(), Status>;
 
     /// Whether the service `package` may go when nothing needs it (`Provider::can_leave`).

@@ -31,8 +31,6 @@ enum Which {
     /// In `Attaching`, with no failed attach.
     Attaching,
     AttachFailed,
-    /// In `Attaching`, a failed attach included.
-    Open,
 }
 
 /// The progress of every package that is not absent: placed, being brought up or down, active or waiting for a restore.
@@ -78,16 +76,13 @@ impl Progress {
                 continue;
             };
             let leaving = s.state >= State::Detaching;
-            let attaching = s.state == State::Attaching;
             // an if chain, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
             let keep = if which == Which::Held {
                 s.held
             } else if which == Which::Leaving {
                 leaving && !s.held
-            } else if which == Which::Open {
-                attaching
             } else {
-                attaching && s.failed.is_some() == (which == Which::AttachFailed)
+                s.state == State::Attaching && s.failed.is_some() == (which == Which::AttachFailed)
             };
             if keep {
                 out.push(s.package);
@@ -196,7 +191,10 @@ impl Progress {
 
     /// Whether a package is in `Attaching`.
     pub(super) fn any_attaching(&self) -> bool {
-        !self.select(Which::Open).is_empty()
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| s.state == State::Attaching)
     }
 
     /// Records that the attach of `p` failed for `reason`: `attaching` leaves it out from now on.

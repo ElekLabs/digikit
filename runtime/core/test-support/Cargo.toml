@@ -14,6 +14,8 @@ dkrt-sdk = { path = "../sdk" }
 dkrt-link = { path = "../link", features = ["fake"] }
 dkrt-tables = { path = "../tables" }
 dkrt-table-fakes = { path = "../table-fakes" }
+# the outliving-work case leaves a service through the real package manager over its recording seams (this crate is only ever a dev-dependency)
+dkrt-lifecycle = { path = "../lifecycle", features = ["fake"] }
 dkheader = { path = "../../../packages/dkheader" }
 module-tables = { path = "../../../packages/module-tables", features = ["entries"] }
 

@@ -22,6 +22,8 @@ fn take_down_detaches_before_restore_restores_before_stop_and_unbinds_before_fre
             Unbind(id(2)),
             Free(id(2)),
             Detach(id(1)),
+            // the service is asked again once its consumers have left, before its tick stops
+            CanStop(id(1)),
             Deactivate(id(1)),
             Restore(id(1)),
             Stop(id(1)),
