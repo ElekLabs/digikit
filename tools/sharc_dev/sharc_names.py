@@ -1,12 +1,19 @@
 """sharc_names.py: the name or description a SHARC function has, and where it comes from.
 
-Sources, best first (`SOURCES` is the one place that orders them):
+A hand-read name says how a function works, an observation says what for. Best first (`ORDER` is the one
+place that orders them):
 
     port     a declared `dsp.*.fn.*` anchor of ports/ at the function's entry
     finding  read by hand and written down: tools/sharc_dev/names/<image>.toml, with the finding
     note     an authoring note of this image (function_notes, <image>.notes.sqlite)
-    carried  an authoring note of an older image whose function has the same relocation hash, one to one
+    carried  an authoring note of an older image whose function has the same relocation hash, one to one,
+             with high or medium confidence
+    observed the parameters it was seen to derive state from in the emulator (sharc_observed.py); then, as
+             source `carried`, the observed name of the function of the paired device that matches strictly
+    carried  such a note with another confidence
     rule     the decoder's label (tools/sharc_dev/sharcinv.py)
+
+When a carried note wins over an observation, its description also says what was observed.
 
 The catalog keeps the winner in its `known_*` columns and in the table `function_names`, which Workbench and the
 address map of the profiler read. There a name that is no declared or checked one starts with `~` (`symbol_name`). Everything is rebuilt from these sources; none of them is a generated file.
@@ -24,7 +31,19 @@ from typing import Any, NamedTuple
 from tools.firmware.artifacts import database_path
 from tools.firmware.query_db import SHARC_DIR, _has, open_ro
 
-SOURCES = ("port", "finding", "note", "carried", "rule")
+SOURCES = ("port", "finding", "note", "carried", "observed", "rule")
+ORDER = (
+    "port",
+    "finding",
+    "note",
+    "carried",
+    "observed",
+    "carried observed",
+    "carried low",
+    "rule",
+)
+TRUSTED = frozenset({"high", "medium"})  # confidences that outrank an observation
+OBSERVED = "observed"  # the confidence of a name that was carried from an observation
 NAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names")
 # The image whose notes are carried to an image, by relocation hash.
 NOTES_FROM = {"dt2-1.17": "dt2-1.16", "dn2-1.12": "dt2-1.16"}
@@ -37,14 +56,37 @@ class Name(NamedTuple):
     ref: str  # finding, anchor mark, or the note's confidence
     mark: str
     text: str  # the description
+    confidence: str = ""  # of a carried name: of its note, or OBSERVED
+
+
+def rank(name: Name) -> int:
+    """Place of a name in ORDER."""
+    tier = name.source
+    if tier == "carried":
+        if name.confidence == OBSERVED:
+            tier = "carried observed"
+        elif name.confidence not in TRUSTED:
+            tier = "carried low"
+    return ORDER.index(tier)
 
 
 def choose(candidates: Sequence[Mapping[int, Name]]) -> dict[int, Name]:
-    """Per function, the name of the source that comes first in SOURCES."""
+    """Per function, the name that comes first in ORDER. A carried note also says what was observed."""
     out: dict[int, Name] = {}
     every = [(entry, name) for found in candidates for entry, name in found.items()]
-    for entry, name in sorted(every, key=lambda x: (x[0], SOURCES.index(x[1].source))):
+    every.sort(key=lambda x: (x[0], rank(x[1])))
+    for entry, name in every:
         out.setdefault(entry, name)
+    for entry, name in every:
+        won = out[entry]
+        if (
+            (name.source == "observed" or name.confidence == OBSERVED)
+            and won.source == "carried"
+            and won.confidence != OBSERVED
+            and "Observed: " not in won.text
+        ):
+            text = " ".join(filter(None, (won.text, "Observed: %s." % name.name)))
+            out[entry] = won._replace(text=text)
     return out
 
 
@@ -108,8 +150,27 @@ def carried_names(
                 "%s 0x%06x, confidence %s" % (old_image, entry, row[5] or "?"),
                 "O",
                 row[2] or "",
+                row[5] or "",
             )
     return out
+
+
+def carried_pairs(
+    pair: Mapping[int, tuple[int, str]], peer_names: Mapping[int, Name], peer: str
+) -> dict[int, Name]:
+    """Names of `peer` moved to the functions that match strictly (equal and unique relocation hash)."""
+    return {
+        entry: Name(
+            peer_names[other].name,
+            "carried",
+            "%s 0x%06x, %s" % (peer, other, peer_names[other].source),
+            peer_names[other].mark,
+            "",
+            OBSERVED,
+        )
+        for entry, (other, method) in pair.items()
+        if method == "strict" and other in peer_names
+    }
 
 
 def rule_names(labels: Mapping[int, str]) -> dict[int, Name]:

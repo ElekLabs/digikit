@@ -50,7 +50,9 @@ in the catalog). The first source that has one wins (`tools/sharc_dev/sharc_name
 | `port` | a declared `dsp.*.fn.*` anchor of `ports/` at the entry |
 | `finding` | `tools/sharc_dev/names/<image>.toml`: read by hand, in our words, with the finding |
 | `note` | an authoring note of this image |
-| `carried` | a 1.16 note of the function with the same relocation hash, with its confidence (needs the `dt2-1.16` database) |
+| `carried` | a 1.16 note of the function with the same relocation hash, with high or medium confidence (needs the `dt2-1.16` database) |
+| `observed` | the parameters the function was seen to derive state from in the emulator ([observations](#emulator-observations)) |
+| `carried` | then the observed name of the function of the paired device that matches strictly (needs both releases in one run, `--other-syx` or `fw build --other`), then a 1.16 note with another confidence |
 | `rule` | the decoder's label |
 
 The same names go to the table `function_names`, so Workbench and `review.addrmap.json` show them. The column
@@ -73,6 +75,28 @@ with loop body size, literal or symbolic trip counts, and unresolved calls.
 Use `fw cost ADDR -i RELEASE --core dsp --format json` to include callees or
 substitute trip counts. Values are instruction estimates. Board cycles
 require a profile from hardware. [Firmware cost and symbol workflow](ADDRMAP.md#open-a-profile-hotspot)
+
+### Emulator observations
+
+Put files of what a run in the emulator showed in `out/firmware/<release>/dsp/observed/*.tsv`, then build the
+catalog again (`fw build` or `fw review --syx`). They stay local: never commit them. A rebuild of the database
+reads them again. The columns, separated by tabs, are `image`, `case`, `parameter`, `function`, `class`,
+`first_ms` and `words`; [tools/sharc_dev/sharc_observed.py](../tools/sharc_dev/sharc_observed.py) defines
+them and the rules of the working names. A row counts when `image` is the sha256 of the release's firmware file
+or of its DSP image; the build prints how many rows it ignored.
+
+A first line `# run: <date>` may date a file; a file without it counts as the oldest. For the same case and
+parameter the newest run wins, and rows of one run that disagree stop the build. A parameter name that
+`frame_params` does not have stops it too, with the nearest known name.
+
+A hand-read name says how a function works, an observation says what for. When a carried note wins over an
+observation, its description ends with `Observed: <name>.` and the evidence stays.
+
+The page and `x_evidence` (kind `observed`) say per function which parameters it responds to, and in which
+case. `derives` means that the function wrote only values that then hold still (parameter state), `signal` that
+it wrote values that keep changing. The view `x_responds` has them per case; `x_reads` holds only loads that the
+code shows. A case in which no function differed is kept as an evidence row without a function. It does not
+prove that nothing responds to the parameter.
 
 ## Build the databases
 
@@ -152,11 +176,15 @@ Firmware and generated output are local to the checkout.
 ## Reader views
 
 Both kinds of `firmware.sqlite` offer the same read-only views, so that a program never reads an inner
-table: `x_function`, `x_edge`, `x_parameter`, `x_reads`, `x_evidence`, `x_string`, `x_meta`, and the
+table: `x_function`, `x_edge`, `x_parameter`, `x_reads`, `x_responds`, `x_evidence`, `x_string`, `x_meta`, and the
 full-text table `x_search`. [tools/firmware/reader_views.py](../tools/firmware/reader_views.py) defines
 the columns, their version and the search query. Read `views_version` in `x_meta` first, then check that
 it has no `stale` row: that row means an analysis step changed the database after the views were written
 (run the command below). A part that a database lacks is an empty view with a `missing:` row in `x_meta`.
+
+The views are at version 2. It added `x_responds` (`entry`, `parameter_id`, `how`, `first_ms`, `case_id`),
+the name source `observed` and the evidence kind `observed`; no column of version 1 changed. The command below
+lifts a version 1 database.
 
 `fw build` writes the views. To add them to databases that an older version of the code built, or to renew
 them:

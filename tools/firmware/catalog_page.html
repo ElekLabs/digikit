@@ -656,6 +656,9 @@
         // sharc:begin
         ...(r.known ? [r.known.name, r.known.src, r.known.text] : []),
         r.params,
+        // observed:begin
+        ...(r.obs || []),
+        // observed:end
         // sharc:end
         groupTitle(groupById.get(r.g)),
         ...r.lab.flatMap((l) => [l.role, l.anchor, l.sig, l.ev, l.use]),
@@ -899,6 +902,18 @@
             ]
           : null,
         r.params ? [el('dt', { text: 'Reads parameters' }), el('dd', { text: r.params })] : null,
+        // observed:begin
+        r.obs
+          ? [
+              el('dt', { text: 'Observed' }),
+              el(
+                'dd',
+                {},
+                r.obs.map((line) => el('div', { text: line })),
+              ),
+            ]
+          : null,
+        // observed:end
         // sharc:end
         lab.sig ? [el('dt', { text: 'Signature' }), el('dd', { class: 'mono', text: lab.sig })] : null,
         lab.ev ? [el('dt', { text: 'Evidence' }), el('dd', { text: lab.ev })] : null,

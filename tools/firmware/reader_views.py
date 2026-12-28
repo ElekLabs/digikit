@@ -10,7 +10,10 @@ own tables (tools/coldfire/reader_content.py, tools/sharc_dev/reader_content.py)
                  known. `to_entry` is the entry of the function that holds the target, also when the target is
                  in its middle; NULL when the target is not known or lies in no function
     x_parameter  a parameter of a page, per track or of the master
-    x_reads      which function reads which parameter, and how
+    x_reads      which function reads which parameter, and how: loads that the code shows
+    x_responds   which function's stores differ when a parameter changes, as observed in one case: `how` is
+                 derives (it writes only values that then hold still) or signal; `first_ms` is NULL when not
+                 measured. It is no load: draw no data path from it
     x_evidence   how we know: names, declarations and notes of a function, with where each comes from
     x_string     a string and the function that refers to it
     x_meta       version of these views, release, image hash, build date, each missing part, and `stale`
@@ -20,7 +23,10 @@ A part that a database does not have is an empty view and a `missing:<view or co
 Addresses are the processor's own: byte addresses on ColdFire, short words on SHARC. `size` is bytes.
 `cost` is a static estimate of the instructions that one call executes in the function's own code, NULL
 when a loop count is not a constant. Values of `x_edge.kind`: call, jump, indirect_call, indirect_jump;
-of `name_source`: declared, finding, note, carried, symbol, rule; of `scope`: track, master.
+of `name_source`: declared, finding, note, observed, carried, symbol, rule; of `scope`: track, master.
+An x_evidence row of kind `observed` has `entry` NULL when no function differed.
+
+Version 2 adds x_responds, the name source `observed` and the evidence kind `observed`.
 
 A reader first reads `views_version` from x_meta. A database without x_meta, or with another number, was
 built by another version of the code: the reader shows the command that adds the views again
@@ -39,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-VERSION = 1
+VERSION = 2
 
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "x_function": (
@@ -71,6 +77,13 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
         ("alias", "TEXT"),
     ),
     "x_reads": (("entry", "INTEGER"), ("parameter_id", "TEXT"), ("how", "TEXT")),
+    "x_responds": (
+        ("entry", "INTEGER"),
+        ("parameter_id", "TEXT"),
+        ("how", "TEXT"),
+        ("first_ms", "REAL"),
+        ("case_id", "TEXT"),
+    ),
     "x_evidence": (
         ("entry", "INTEGER"),
         ("kind", "TEXT"),
@@ -85,6 +98,7 @@ INDEXES = {
     "x_edge": ("from_entry", "to_entry"),
     "x_parameter": ("id",),
     "x_reads": ("entry", "parameter_id"),
+    "x_responds": ("entry", "parameter_id"),
     "x_evidence": ("entry",),
     "x_string": ("entry",),
 }
@@ -112,6 +126,7 @@ SOURCES = (
     "matches",
     "mem_access",
     "meta",
+    "observed",
     "param_reads",
     "params",
     "ported",
@@ -276,12 +291,13 @@ def _join(*parts: str | None) -> str:
 
 
 def _search_rows(content: Content) -> list[tuple[Any, ...]]:
-    """A function is found by its name, address, role, description, evidence and the parameters it reads."""
+    """A function is found by its name, address, role, description, evidence and the parameters it reads or
+    responds to."""
     parameters = {p["id"]: p for p in content.rows.get("x_parameter", [])}
     about: dict[int, list[str]] = defaultdict(list)
     for e in content.rows.get("x_evidence", []):
         about[e["entry"]].append(e["text"])
-    for r in content.rows.get("x_reads", []):
+    for r in [*content.rows.get("x_reads", []), *content.rows.get("x_responds", [])]:
         p = parameters.get(r["parameter_id"])
         if p:
             about[r["entry"]].append(
