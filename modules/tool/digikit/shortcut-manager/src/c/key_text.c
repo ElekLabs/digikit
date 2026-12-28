@@ -1,9 +1,9 @@
 /* key_text: see key_text.h. */
 #include "key_text.h"
 
-#include <dk/shared/keys.h>
+#include <dk/shared/key_labels.h>
 
-/* The logical keys as the panel labels them, by key number (sdk/decl/keys.toml; 0 is no key). */
+/* The logical keys by key number (sdk/decl/keys.toml; 0 is no key), as most panels print them: where a device prints another name, dk_key_label has it. */
 static const char *const names[] = {
     "",         "TRIG",       "SRC",      "FLTR",    "AMP",     "FX",      "MOD",     "PRESET",
     "SETTINGS", "TEMPO",      "YES",      "UP",      "NO",      "LEFT",    "DOWN",    "RIGHT",
@@ -15,8 +15,11 @@ static const char *const names[] = {
 };
 _Static_assert(sizeof names / sizeof names[0] == DK_KEY_LEVEL_PUSH + 1, "one name for each key");
 
-static const char *name_of(uint32_t key)
+static const char *name_of(uint32_t device, uint32_t key)
 {
+    const char *printed = dk_key_label(device, key);
+    if (printed)
+        return printed;
     return key < sizeof names / sizeof names[0] ? names[key] : "?";
 }
 
@@ -42,18 +45,18 @@ static const char *run_number(const char *first, const char *last)
     return last[stem] ? last + stem : 0;
 }
 
-void key_text_add(line_text *t, uint32_t hold, uint32_t press, uint32_t count)
+void key_text_add(line_text *t, uint32_t device, uint32_t hold, uint32_t press, uint32_t count)
 {
     if (hold) {
-        line_text_add(t, name_of(hold));
+        line_text_add(t, name_of(device, hold));
         line_text_add(t, "+");
     }
-    const char *first = name_of(press);
+    const char *first = name_of(device, press);
     line_text_add(t, first);
     if (count <= 1)
         return;
     /* consecutive numbered keys read as TRIG 1-16; others as A-B */
-    const char *last = name_of(press + count - 1);
+    const char *last = name_of(device, press + count - 1);
     const char *number = run_number(first, last);
     line_text_add(t, "-");
     line_text_add(t, number ? number : last);
