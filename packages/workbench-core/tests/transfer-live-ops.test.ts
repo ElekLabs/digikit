@@ -408,9 +408,9 @@ test('a module the runtime holds until a restart is marked though it is still li
   const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
   const held = { name: 'em-draw.dkm', state: 'FAILED' as const, result: -87, detail: [0, 0] as [number, number] };
   const card = [{ path: m.path, size: 99, hash: 'h' }];
-  const [row] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
-  expect(row).toMatchObject({ loaded: true, load_state: 'FAILED' });
-  expect(deviceTags(row!).map((t) => t.text)).toContain('restart needed');
+  const [listed] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
+  expect(listed).toMatchObject({ loaded: true, load_state: 'FAILED' });
+  expect(deviceTags(listed!).map((t) => t.text)).toContain('restart needed');
 });
 
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than the ceiling of a saved selection', async () => {
