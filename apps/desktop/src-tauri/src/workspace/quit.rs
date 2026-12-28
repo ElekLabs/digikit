@@ -4,8 +4,9 @@
 //! shutdown) does not ask: it raises only `RunEvent::Exit`, where the exit fallback runs. The page answers
 //! at once that it is handling it (`workspace_quit_ack`); then it may ask the user, save, and finally calls `workspace_quit` to quit or
 //! to stay. A page that does not acknowledge within the deadline is not there: the quit goes on, and the exit fallback
-//! (`Tracked::checkpoint`) keeps the tracked document. It keeps nothing when the page decided the quit (`page_decided`): the page saved,
-//! or the user discarded. The page cannot hold the quit forever: it resets the state when it starts
+//! (`Tracked::checkpoint`) keeps the tracked document. It keeps nothing when the page approved the quit (`page_decided`): the page kept
+//! what was to be kept, or the user discarded. A page that quits without having read a mounted card (it boots, or another owner holds
+//! the emulator) does not approve: it takes `workspace_quit_fallback`, so the exit fallback keeps the card. The page cannot hold the quit forever: it resets the state when it starts
 //! (`workspace_quit_listen`, a reload forgets its question), a close or quit while it decides asks it again (it must acknowledge within
 //! the deadline or the fallback runs), `workspace_quit_cancel` is the user's Cancel. A decision or quit that fails takes `workspace_quit_fallback` at once: the exit fallback
 //! keeps the tracked document and the app exits, so a page that always fails cannot trap the user.
@@ -35,7 +36,7 @@ enum Phase {
 enum Approval {
     /// The page's decision: it kept what was to be kept.
     Page,
-    /// The page did not answer or failed: the exit fallback keeps the workspace.
+    /// The page did not answer, failed, or could not read the card: the exit fallback keeps the workspace.
     Fallback,
 }
 
@@ -126,7 +127,8 @@ impl Quit {
         quit
     }
 
-    /// The page's decision failed: the quit goes on at once, to the exit fallback. Whether to exit now.
+    /// The page leaves the keeping to the exit fallback (its decision failed, or it could not read the card): the quit goes on at once.
+    /// Whether to exit now.
     pub(super) fn fail(&self) -> bool {
         self.settle(Phase::Approved(Approval::Fallback));
         true
@@ -203,7 +205,8 @@ pub(crate) async fn workspace_quit_cancel(quit: State<'_, Quit>) -> Result<(), S
     Ok(())
 }
 
-/// The page's decision or quit failed: exit now; the exit fallback (`Tracked::checkpoint`) keeps the tracked document.
+/// The page's decision or quit failed, or it could not read the card it was to keep: exit now; the exit fallback
+/// (`Tracked::checkpoint`) keeps the tracked document and the card.
 #[tauri::command]
 pub(crate) async fn workspace_quit_fallback(
     app: AppHandle,

@@ -182,7 +182,7 @@ test("Don't Save deletes the working folder only after the autosave write that r
   await vi.advanceTimersByTimeAsync(1000);
   expect(order, 'the folder is not deleted under a write that runs').toEqual(['write starts']);
   finish();
-  expect(await quitting).toBe(true);
+  expect(await quitting).toBe('quit');
   expect(order).toEqual(['write starts', 'write ends', 'discard']);
   workspace.setName('Late edit');
   await vi.advanceTimersByTimeAsync(130_000);
@@ -211,12 +211,12 @@ test('a write that takes more than 30 s asks before quit goes on: Keep Waiting w
   });
   await vi.advanceTimersByTimeAsync(30_000);
   expect(slow, 'Keep Waiting asks again after the next 30 s').toHaveBeenCalledTimes(2);
-  expect(await quitting, 'Cancel stays').toBe(false);
+  expect(await quitting, 'Cancel stays').toBe('stay');
   expect(host.discardRecovery).not.toHaveBeenCalled();
   slow.mockResolvedValueOnce('leave');
   const again = workspace.quit();
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(await again, 'Quit Anyway').toBe(true);
+  expect(await again, 'Quit Anyway').toBe('quit');
 });
 
 test('a Close with a write that takes too long names Close Anyway', async () => {

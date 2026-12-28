@@ -69,6 +69,10 @@ fn a_quit_the_page_did_not_decide_keeps_the_running_state() {
     };
     assert!(quit.expired(id));
     assert_eq!(exit_after(&quit), (true, true));
+    // a page that failed, or could not read the card it was to keep
+    let quit = Quit::default();
+    quit.fail();
+    assert_eq!(exit_after(&quit), (true, true));
 }
 
 #[test]
