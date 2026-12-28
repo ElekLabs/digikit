@@ -163,24 +163,8 @@ where
                     self.host.services_up(&self.graph, &self.live);
                 }
             }
-            if let Some(package) = self
-                .graph
-                .hard_services_of(p)
-                .find(|&s| self.progress.held(s))
-            {
-                report
-                    .refused
-                    .push(p, LifecycleError::RestartNeeded { package });
-                continue;
-            }
-            if let Some(service) = refused_need(&self.graph, p, &report.refused) {
-                report.refused.push(
-                    p,
-                    LifecycleError::NeedRefused {
-                        package: p,
-                        service,
-                    },
-                );
+            if let Some(why) = self.need_missing(p, &report.refused) {
+                report.refused.push(p, why);
                 continue;
             }
             match self.bring_up_package(p) {
@@ -259,6 +243,22 @@ where
             self.pending_take_down = Some(work);
         }
         report.pending = self.progress.pending();
+    }
+
+    /// Why a hard need keeps `p` from coming up: a service that is held for a restart, or one this operation refused.
+    fn need_missing(&self, p: PackageId, refused: &RefusedList) -> Option<LifecycleError> {
+        for s in self.graph.hard_services_of(p) {
+            if self.progress.held(s) {
+                return Some(LifecycleError::RestartNeeded { package: s });
+            }
+            if refused.contains(s) {
+                return Some(LifecycleError::NeedRefused {
+                    package: p,
+                    service: s,
+                });
+            }
+        }
+        None
     }
 
     /// The steps of one package. A failure takes down exactly the steps done (the same code as a take-down, started at the state reached); a step that

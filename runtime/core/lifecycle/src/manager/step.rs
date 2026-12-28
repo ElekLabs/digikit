@@ -26,10 +26,7 @@ where
     /// A failed attach waits for a take-down that is pending already (one at a time): the package stays in `Attaching` as a failed attach (it is not attached
     /// again) and a later pass takes it down.
     pub fn step(&mut self) -> Option<OperationReport> {
-        if self.pending_take_down.is_none()
-            && !self.progress.any_attaching()
-            && !self.progress.any_held()
-        {
+        if self.pending_take_down.is_none() && !self.progress.any_open() {
             return None;
         }
         let mut report = OperationReport::default();
@@ -74,22 +71,23 @@ where
         self.progress.set_held(p);
         self.live.insert(p);
         report.restart_needed.push(p);
-        let Some(mut work) = self.pending_take_down else {
+        let Some(work) = &mut self.pending_take_down else {
             return;
         };
+        // consumers come first in `todo`: one pass finds what the kept ones need
         let mut keeps = Steps::new();
         keeps.push(p);
-        // consumers come first in `todo`: one pass finds what the kept ones need
-        for q in work.todo {
-            if keeps
-                .as_slice()
-                .iter()
-                .any(|&k| self.graph.services_of(k).any(|s| s == q))
-            {
+        let todo = work.todo;
+        for &q in todo.as_slice() {
+            let mut needed = false;
+            for &k in keeps.as_slice() {
+                needed |= self.graph.services_of(k).any(|s| s == q);
+            }
+            if needed {
                 keeps.push(q);
             }
         }
-        for q in keeps {
+        for &q in keeps.as_slice() {
             work.todo.remove(q);
         }
         if work.op == super::pending_take_down::Op::Reload {
@@ -98,6 +96,5 @@ where
                 .push(p, LifecycleError::RestartNeeded { package: p });
             work.op = super::pending_take_down::Op::Unload;
         }
-        self.pending_take_down = Some(work);
     }
 }
