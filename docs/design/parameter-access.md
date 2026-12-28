@@ -48,7 +48,7 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 
 1. `set` writes the base value, never a step lock, also while a step key is held. `turn` is for a value the user chose: in live recording it is recorded as a step lock and it changes the track's value too, as the firmware's setter always does (finding 238 section 7), and it goes out over MIDI. All other rules hold for both.
 2. It goes through the firmware's own setter, which limits the value and marks the kit as changed, so saving works as for a turn.
-3. While TRK, FUNC or PAGE is held it answers "held". A caller such as MIDI keeps its last value and sends it when the key is up.
+3. While TRK, FUNC or PAGE is held, `turn` answers "held", as the stock page refuses its own knob then. `set` and a received value land, as a stock CC does, so no caller keeps a value back (agreed 2026-12-29; corrects the earlier rule, which refused every write).
 4. It runs in the UI task only. Another caller is refused, not queued in secret.
 5. If the page on screen shows the knob, it is drawn again, once per pass however many values changed.
 6. A module that is not loaded, or a track with another machine: refused, nothing written.
@@ -70,7 +70,7 @@ module, MIDI, snapshot -> dk_param_* -> Parameters -> Declarations: which parame
 | `Parameters` | carries out one request, start to end | `find`, `next`, `info`, `get`, `set` (the base value, or as a turn) |
 | `Declarations` | what the loaded modules declare with tables (trait; the core's own reads are it) | `parameter`, `module`, `locate` |
 | `Stores` | the running services that own rows | `row_code` |
-| `WriteGate` | the rules of `set`: task, held key, barred track. A pure decision | `judge` |
+| `WriteGate` | the rules of a call: task, barred track, and for a turn a held key. A pure decision | `judge` |
 | `PageRefresh` | one redraw per pass, only for the page on screen | `ask`, `flush` |
 | `StoredValue` | one value in the firmware: the only code that calls its getter and setter | `read`, `write` |
 | `ParameterStore` | what a service with parameters must answer (trait) | `row_code` |

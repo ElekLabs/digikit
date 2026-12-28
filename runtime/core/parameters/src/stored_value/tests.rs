@@ -11,7 +11,7 @@ fn admitted(track: u32) -> AdmittedTrack {
         scope: SCOPE_TRACK,
         ..ParameterInfo::EMPTY
     };
-    WriteGate::judge(&moment, &info, Track(track), false).unwrap()
+    WriteGate::judge(&moment, &info, Track(track), None).unwrap()
 }
 
 #[test]

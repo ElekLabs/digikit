@@ -252,7 +252,7 @@ pub type DkParamInfoFn = unsafe extern "C" fn(p: crate::dk_param_id, out: *mut u
 /// `dk_param_get`: Reads the stored value of a parameter, not what an LFO makes of it. The value is raw: the knob value times 256.
 pub type DkParamGetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: *mut i32) -> i32;
 
-/// `dk_param_set`: Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again.
+/// `dk_param_set`: Writes the base value of a parameter, never a step lock, also while a key is held. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again.
 pub type DkParamSetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
 
 /// `dk_param_turn`: Sets the value of a parameter as a turn of its knob does. In live recording it locks the step and also changes the value of the track, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the base value only.

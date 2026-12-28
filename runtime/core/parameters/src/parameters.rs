@@ -86,7 +86,7 @@ impl Parameters {
         id: TargetId,
         track: Track,
     ) -> Result<i32, Status> {
-        Ok(Self::place(device, moment, id, track, false)?.read())
+        Ok(Self::place(device, moment, id, track, None)?.read())
     }
 
     /// Write `value`, which the firmware limits to the parameter's range, as `write` says. A refusal writes nothing.
@@ -99,7 +99,7 @@ impl Parameters {
         value: i32,
         write: Write,
     ) -> Result<(), Status> {
-        Self::place(device, moment, id, track, true)?.write(value, write);
+        Self::place(device, moment, id, track, Some(write))?.write(value, write);
         self.refresh.ask();
         Ok(())
     }
@@ -112,7 +112,7 @@ impl Parameters {
         moment: &Moment<impl Fn() -> bool>,
         id: TargetId,
         track: Track,
-        write: bool,
+        write: Option<Write>,
     ) -> Result<StoredValue<'f, F>, Status> {
         WriteGate::caller(moment)?;
         let mut info = ParameterInfo::EMPTY;
