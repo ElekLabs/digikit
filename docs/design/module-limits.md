@@ -104,7 +104,7 @@ label = "WIDG"
 
 A platform table with no rows is not in the image. The device says so under the table's name (`page_rows = 0`), and the build and the load read that as 0.
 
-`module check` and `module pack` of a single manifest check its shape only: the numbers need the device files and the tables of every platform module, which `patchkit gen` reads.
+`module check` of a single manifest checks its shape only. `patchkit gen` checks the numbers against the platform manifests as it reads them, and the pack against the tables as `gen` last wrote them.
 
 ### Two places
 
