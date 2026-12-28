@@ -39,6 +39,8 @@ impl Drop for Hold {
     fn drop(&mut self) {
         unsafe { BLOCKS = (0, 0) }
         crate::package::fake_checked_images::watch(DevAddr::NULL);
+        // the loader is one static: a processor job a test holds would keep record 0 of the next one
+        unsafe { (*crate::package::loader::real()).processor_reclaimed(0) }
     }
 }
 
