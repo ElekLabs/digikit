@@ -7,6 +7,7 @@ import StatusBar from '../src/shell/StatusBar';
 const bar = (over: Record<string, unknown>) => {
   const onShowLog = vi.fn();
   const onShowPerformance = vi.fn();
+  const onOpenJob = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   render(
@@ -21,6 +22,8 @@ const bar = (over: Record<string, unknown>) => {
         statusMessage=""
         unreadErrors={0}
         onShowLog={onShowLog}
+        jobOpens="the Log"
+        onOpenJob={onOpenJob}
         onShowPgo={() => {}}
         onShowPerformance={onShowPerformance}
         {...(over as object)}
@@ -28,7 +31,7 @@ const bar = (over: Record<string, unknown>) => {
     ),
     root,
   );
-  return { root, onShowLog, onShowPerformance };
+  return { root, onShowLog, onShowPerformance, onOpenJob };
 };
 const job = (progress?: number) => ({
   id: 1,
@@ -38,14 +41,15 @@ const job = (progress?: number) => ({
   progress,
 });
 
-test('a job shows a meter, its percent and +N only; the label is the tooltip; a click opens the Log', () => {
-  const { root, onShowLog } = bar({ currentJob: job(0.42), jobCount: 3 });
+test('a job shows a meter, its percent and +N only; the label is the tooltip; a click opens the job', () => {
+  const { root, onOpenJob } = bar({ currentJob: job(0.42), jobCount: 3 });
   const el = root.querySelector('.job') as HTMLButtonElement;
   expect(el.textContent?.replace(/\s/g, '')).toBe('42%+2');
   expect(el.title).toBe('Importing hello.dkmod');
   expect(el.querySelector('.meter.indeterminate')).toBeNull();
+  expect(el.getAttribute('aria-label')).toBe('Importing hello.dkmod, open the Log');
   el.click();
-  expect(onShowLog).toHaveBeenCalledOnce();
+  expect(onOpenJob).toHaveBeenCalledOnce();
 });
 
 test('a job without progress shows an indeterminate meter and no text', () => {

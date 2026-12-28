@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The Firmware page's tabs over a fake host and a fake emulator flash: a flash that is sending goes on while another tab is open,
-// and a request from elsewhere in the app opens the catalog.
-import { createComponent, createSignal } from 'solid-js';
+// The Firmware page over a fake host and a fake emulator flash: a flash goes on whatever page is open, and a request from elsewhere in
+// the app opens the catalog.
+import { Show, createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createAssetStatus } from '@digi/workbench-core/assets/asset-status.ts';
@@ -13,7 +13,9 @@ import type { PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts'
 import type { EmulatorFlash } from '@digi/workbench-core/firmware/env.ts';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
+import { startProgress } from '@digi/workbench-core/transfer/transfer-core.ts';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
+import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { createDesktopApps } from '../../src/desktop-app';
 import type { ModuleBuildDeps } from '../../src/desktop-env';
 import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
@@ -42,17 +44,17 @@ const sha256 = 'b'.repeat(64);
 
 function mount(catalog = true) {
   let report!: (state: FlashState) => void;
-  let finish!: (state: FlashState) => void;
   let fail!: (error: Error) => void;
   let signal!: AbortSignal;
+  let flashes = 0;
   const emulatorFlash: EmulatorFlash = {
     status: () => Promise.reject(new Error('not asked')),
     probe: async () => ({ kind: 'connected', d: { port: 'Emulator', model: 'dn2', os: '1.12' } }),
     flash: (_binding, _prepared, abort, progress) =>
-      new Promise((resolve, reject) => {
+      new Promise((_resolve, reject) => {
+        flashes++;
         signal = abort;
         report = progress;
-        finish = (state) => resolve({ state });
         fail = reject;
       }),
   };
@@ -82,7 +84,9 @@ function mount(catalog = true) {
   const firmware = createFirmwareApp({ ...apps.firmware.env, emulatorFlash, defaultModules: undefined }, apps.app);
   apps.app.target.startOn({ kind: 'emulator' });
   const [request, setRequest] = createSignal<FirmwareRequest>();
-  const backToProfile = vi.fn();
+  // the shell's pages, as far as the Firmware page goes: it is shown, or the Transfer page (or another) is
+  const [open, setOpen] = createSignal<'firmware' | 'transfer' | 'other'>('firmware');
+  const backToProfile = vi.fn(() => void setOpen('other'));
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
@@ -91,16 +95,28 @@ function mount(catalog = true) {
         app: apps.app,
         firmware,
         get children() {
-          return createComponent(FirmwareWorkspace, {
-            shown: true,
-            host,
-            get request() {
-              return request();
-            },
-            imageFor: () => Promise.resolve(undefined),
-            settings: () => {},
-            backToProfile: () => void backToProfile(),
-          });
+          return [
+            createComponent(Show, {
+              get when() {
+                return open() === 'transfer';
+              },
+              get children() {
+                return createComponent(TransferPage, {});
+              },
+            }),
+            createComponent(FirmwareWorkspace, {
+              get shown() {
+                return open() === 'firmware';
+              },
+              host,
+              get request() {
+                return request();
+              },
+              imageFor: () => Promise.resolve(undefined),
+              settings: () => void setOpen('other'),
+              backToProfile,
+            }),
+          ];
         },
       }),
     root,
@@ -132,8 +148,8 @@ function mount(catalog = true) {
     get('button', 'Restore Stock on Emulator').click();
     await vi.waitFor(() => expect(report).toBeDefined());
   }
-  const send = (sent: number) =>
-    report({ phase: 'sending', sent, total: 1000, startedMs: 0, nowMs: 1000, unit: 'bytes' });
+  const send = (sent: number, flashing = false) =>
+    report({ phase: 'sending', sent, flashing, total: 1000, startedMs: 0, nowMs: 1000, unit: 'bytes' });
   const progress = () => get('progressbar').getAttribute('aria-valuenow');
   return {
     root,
@@ -144,37 +160,78 @@ function mount(catalog = true) {
     startFlash,
     send,
     progress,
-    finish: (state: FlashState) => finish(state),
+    apps,
+    firmware,
+    open: setOpen,
+    flashes: () => flashes,
     fail: (error: Error) => fail(error),
     signal: () => signal,
   };
 }
 
-test.each(['finishes', 'fails'] as const)('a flash that %s while the Catalog tab is open', async (end) => {
+test('a flash goes on while other pages are open, and the page shows the same run on return', async () => {
   const page = mount();
   await page.startFlash();
   page.send(250);
   expect(page.progress()).toBe('25');
-
-  page.get('radio', 'Catalog').click();
+  // what an earlier install left on the Transfer page does not overwrite the flash's progress in the status bar
+  page.apps.app.state.setProgress(startProgress([], true));
+  page.open('transfer');
+  await vi.waitFor(() => expect(page.root.textContent).toContain('Transfer'));
   expect(page.all('progressbar')).toHaveLength(0);
+  // an emulator flash reports on its emulator job, which the status bar shows; its target job (the one a hardware flash reports on)
+  // gets nothing from the Transfer page
+  expect(page.apps.app.jobs.currentJob()).toMatchObject({ group: 'emulator', owner: 'firmware', progress: 0.25 });
+  const target = page.apps.app.jobs.jobs().list.find((job) => job.group === 'target');
+  expect(target?.owner).toBe('firmware');
+  expect(target?.progress).toBeUndefined();
   page.send(600);
-  expect(page.signal().aborted).toBe(false);
-  page.get('radio', 'Flash').click();
+  page.open('firmware');
   expect(page.progress()).toBe('60');
+  expect(page.all('button', 'Cancel')).toHaveLength(1);
 
-  page.get('radio', 'Catalog').click();
-  if (end === 'finishes') page.finish({ phase: 'done', message: 'Stock firmware is back.', lines: [] });
-  else page.fail(new Error('The emulator stopped answering.'));
-  // the page reads the state the app holds, so the result is there however late the tab is opened again
-  await vi.waitFor(() => expect(page.root.textContent).not.toContain('Cancel'));
-  page.get('radio', 'Flash').click();
-  await vi.waitFor(() =>
-    expect(page.root.textContent).toContain(
-      end === 'finishes' ? 'Stock firmware is back.' : 'The emulator stopped answering.',
-    ),
-  );
+  // no second flash: the page offers none, and asking the state does nothing
+  expect(page.all('button', 'Restore Stock on Emulator')).toHaveLength(0);
+  await page.firmware.state.startFlash();
+  expect(page.flashes()).toBe(1);
+
+  // the Catalog tab's two ways out
+  for (const way of ['Firmware Settings', 'Back to Profile']) {
+    page.setRequest({ sha256, entry: 4096, path: '/review.html' });
+    page.get('button', way).click();
+    expect(page.all('progressbar')).toHaveLength(0);
+    page.setRequest({ tab: 'flash' });
+    page.open('firmware');
+    expect(page.progress()).toBe('60');
+  }
+
+  expect(page.signal().aborted).toBe(false);
+  page.get('button', 'Cancel').click();
+  expect(page.signal().aborted).toBe(true);
+});
+
+test('a flash that fails while another page is open shows it on return', async () => {
+  const page = mount();
+  await page.startFlash();
+  page.send(250);
+  page.open('transfer');
+  page.fail(new Error('The emulator stopped answering.'));
+  await vi.waitFor(() => expect(page.apps.app.jobs.currentJob()).toBeUndefined());
+  page.open('firmware');
+  expect(page.root.textContent).toContain('The emulator stopped answering.');
   expect(page.all('button', 'Close')).toHaveLength(1);
+});
+
+test('closing the window stops a flash that is sending, but not one the device has accepted', async () => {
+  const page = mount();
+  await page.startFlash();
+  page.send(1000, true);
+  page.open('transfer');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(page.signal().aborted).toBe(false);
+  page.send(250);
+  window.dispatchEvent(new Event('pagehide'));
+  expect(page.signal().aborted).toBe(true);
 });
 
 test('a function request opens the catalog with the way back to the profile', async () => {
@@ -185,6 +242,7 @@ test('a function request opens the catalog with the way back to the profile', as
   expect(page.backToProfile).toHaveBeenCalledOnce();
 
   page.setRequest({ tab: 'flash' });
+  page.open('firmware');
   expect(page.get('radio', 'Flash').getAttribute('aria-checked')).toBe('true');
   // a firmware picked from Settings names no function, so there is no profile to go back to
   page.setRequest({ sha256 });

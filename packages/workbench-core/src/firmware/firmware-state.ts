@@ -33,6 +33,9 @@ import { errorText } from '@digi/error-text';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
+/** The owner of a flash's jobs: the app knows them by it and leads to the Firmware page from them. */
+export const FIRMWARE_JOB = 'firmware';
+
 /** A flash that stopped or failed: the job around it ends with `message`, and the page shows `state`. */
 class FlashEnded extends Error {
   readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>;
@@ -227,6 +230,14 @@ export function createFirmwareState({
     const rpc = !!emulator || flashRoute === 'rpc';
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
+    // The window closes (on the site also: another page opens) while the image is sent: the device gets End with commit 0 and keeps its
+    // flash. Nothing else of the app stops a flash but its Cancel button.
+    const closing = () => {
+      const r = run();
+      if (r.phase === 'sending' && !r.flashing) cancelFlash();
+    };
+    const host = typeof window === 'undefined' ? undefined : window;
+    host?.addEventListener('pagehide', closing);
     try {
       const flash = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
         controller = new AbortController();
@@ -390,11 +401,15 @@ export function createFirmwareState({
       };
       const label = emulator && p.restore ? 'Restoring stock firmware' : 'Flashing firmware';
       const lockedTarget = (emulatorJob?: JobHandle) =>
-        transfer.jobs.runJob(label, { group: 'target', cancel: cancelFlash }, (job) =>
+        transfer.jobs.runJob(label, { group: 'target', owner: FIRMWARE_JOB, cancel: cancelFlash }, (job) =>
           untrack(() => work(emulatorJob ?? job, emulatorJob && job)),
         );
       final = emulator
-        ? await transfer.jobs.runJob(label, { group: 'emulator', cancel: cancelFlash }, lockedTarget)
+        ? await transfer.jobs.runJob(
+            label,
+            { group: 'emulator', owner: FIRMWARE_JOB, cancel: cancelFlash },
+            lockedTarget,
+          )
         : await lockedTarget();
     } catch (e) {
       if (e instanceof FlashEnded) final = e.state;
@@ -404,6 +419,8 @@ export function createFirmwareState({
         // refused before it began: `runJob` wrote no line for it
         log({ level: 'error', text: `${what} failed: ${final.message}` });
       } else throw e;
+    } finally {
+      host?.removeEventListener('pagehide', closing);
     }
     setAck(false);
     // the device is another device now (or the same one, restarted): read it again

@@ -3,18 +3,14 @@
 import { For, Show, createComputed, createSignal, on, type JSX } from 'solid-js';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
-import { running } from '@digi/workbench-core/firmware/firmware-core.ts';
-import { useFirmwareApp } from '@digi/workbench-core/transfer/app-context.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 
 export type FirmwareTabId = 'flash' | 'catalog';
 
-/** Open this function in the firmware views: a catalog selection, and the processor it is of when the caller knows. */
-export type FunctionRequest = CatalogSelection & { cpu?: 'cf' | 'sharc' };
-/** What the shell asks of the page. Each new object is a new request. */
-export type FirmwareRequest = { tab: 'flash' } | FunctionRequest;
+/** What the shell asks of the page: the flash page, or a function in the catalog. Each new object is a new request. */
+export type FirmwareRequest = { tab: 'flash' } | CatalogSelection;
 
 /** Why `tab` cannot be opened on this host, or undefined when it can. */
 export function firmwareTabUnavailable(host: Host, tab: FirmwareTabId): string | undefined {
@@ -25,8 +21,6 @@ export function firmwareTabUnavailable(host: Host, tab: FirmwareTabId): string |
 interface FirmwareTab {
   id: FirmwareTabId;
   label: string;
-  /** The tab's view stays mounted, hidden, while this is true and another tab is open. */
-  busy?(): boolean;
   view(): JSX.Element;
 }
 
@@ -41,7 +35,6 @@ export default function FirmwareWorkspace(props: {
   /** Back to the profile the open function came from. */
   backToProfile(): void;
 }): JSX.Element {
-  const fw = useFirmwareApp();
   const [tab, setTab] = createSignal<FirmwareTabId>('flash');
   const [selection, setSelection] = createSignal<CatalogSelection>();
   const [fromProfile, setFromProfile] = createSignal(false);
@@ -62,8 +55,7 @@ export default function FirmwareWorkspace(props: {
   );
 
   const tabs: readonly FirmwareTab[] = [
-    // leaving the flash page while it sends cancels the send, so it stays mounted
-    { id: 'flash', label: 'Flash', busy: () => running(fw.state.run()), view: () => <FirmwarePage /> },
+    { id: 'flash', label: 'Flash', view: () => <FirmwarePage /> },
     {
       id: 'catalog',
       label: 'Catalog',
@@ -92,13 +84,7 @@ export default function FirmwareWorkspace(props: {
             <Segmented label="Firmware view" options={available()} value={open()} onChange={setTab} />
           </div>
         </Show>
-        <For each={tabs}>
-          {(item) => (
-            <Show when={open() === item.id || item.busy?.()}>
-              <div style={{ display: open() === item.id ? 'contents' : 'none' }}>{item.view()}</div>
-            </Show>
-          )}
-        </For>
+        <For each={tabs}>{(item) => <Show when={open() === item.id}>{item.view()}</Show>}</For>
       </div>
     </Show>
   );
