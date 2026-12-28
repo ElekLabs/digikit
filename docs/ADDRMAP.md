@@ -208,7 +208,7 @@ node tools/devtools/wb.mjs --format json profile report CAPTURE.json \
 ```
 
 `hotspots` keeps the sampled PC, owner, function entry, offset, measurement
-unit and, for catalog candidates, the HTML path and fragment. ColdFire
+unit and, for functions in the catalog, the HTML path and fragment. ColdFire
 addresses count bytes and SHARC PCs count short words. Match the map to
 the capture's stock firmware hash. Supply module maps with another `--map`
 and keep the capture's load table and the `.dkm` hashes for those maps. The

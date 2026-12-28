@@ -518,7 +518,7 @@ fn a_module_without_settings_registers_queries_and_answers_a_setting_as_unknown(
     }
     static TABLE: [Query; 2] = [Query::new(1, call), Query::new(2, call)];
     let _guard = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     enroll_blocks();
     let mut reg = Registry::EMPTY;
