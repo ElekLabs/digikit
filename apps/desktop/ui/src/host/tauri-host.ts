@@ -5,6 +5,12 @@ import { listen } from '@tauri-apps/api/event';
 import type { SaveResult } from '@digi/module-ui';
 import { createSaveFiles } from './save-files';
 import { createFirmwareSymbols } from '../firmware/firmware-symbols';
+import type {
+  FirmwareDatabase,
+  FirmwareFunction,
+  FirmwareParameter,
+  FirmwareResults,
+} from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
 import { takeCheckRequest, type CheckTakes } from '@digi/workbench-core/host/target-fixture.ts';
@@ -162,6 +168,13 @@ export function createTauriHost(): Host {
       releases: () => invoke<SymbolRelease[]>('symbols_releases'),
       catalogFrame,
       openReview: (path, sha256, entry) => invoke<void>('symbols_open_review', { path, sha256, entry }),
+      index: {
+        databases: (source) => invoke<FirmwareDatabase[]>('firmware_index_databases', { source }),
+        search: (source, query) => invoke<FirmwareResults>('firmware_index_search', { source, query }),
+        function: (source, cpu, entry) =>
+          invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry }),
+        parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),
+      },
     }),
     analyzer: {
       open: (source) => analyzerCall('analyzer_open', { source }),

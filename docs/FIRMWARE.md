@@ -178,6 +178,11 @@ sqlite3 out/firmware/dt2-1.17/dsp/firmware.sqlite \
 term of one or two characters is compared with `LIKE`, as `MATCH` cannot find it. Keep the `LIMIT`: a term that nearly every function
 has, such as `FUN_`, is ranked over all of them and takes about 0.5 s on a main OS database.
 
+The Workbench desktop app reads these views on **Firmware → Explore**: one search over both programs of a
+release, a page per function and per parameter, and the profiler's DSP hotspot links. It takes the
+databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
+command to run.
+
 ## Query the catalog
 
 ```sh

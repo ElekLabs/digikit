@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+// The Explore tab of the Firmware page over a fake index: search, the keyboard, a function page, and the
+// profiler's way in.
+import { createComponent, createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
+import { afterEach, expect, test, vi } from 'vitest';
+import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
+import type { Host } from '@digi/workbench-core/host/host.ts';
+import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
+
+// the Flash tab needs the whole app and has its own tests (firmware-workspace.test.tsx)
+vi.mock('@digi/workbench-core/ui/firmware/FirmwarePage.tsx', () => ({ default: () => null }));
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+const sha256 = FAKE_RELEASES[0].sha256;
+
+function mount(options: { noMain?: boolean } = {}) {
+  const host = {
+    symbols: {
+      explore: createFakeExplore(options),
+      profiles: async () => [],
+      catalogFrame: () => new Promise<string>(() => {}),
+    },
+  } as unknown as Host;
+  const [request, setRequest] = createSignal<FirmwareRequest>();
+  const backToProfile = vi.fn();
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(
+    () =>
+      createComponent(FirmwareWorkspace, {
+        shown: true,
+        host,
+        get request() {
+          return request();
+        },
+        imageFor: () => Promise.resolve(undefined),
+        settings: () => {},
+        backToProfile,
+      }),
+    root,
+  );
+  cleanups.push(() => {
+    dispose();
+    root.remove();
+  });
+
+  const selectors: Record<string, string> = {
+    button: 'button:not([role])',
+    heading: 'h2',
+    combobox: 'select',
+    searchbox: 'input[type="search"]',
+    region: 'section[aria-label]',
+    article: 'article',
+  };
+  /** By role and accessible name (its start, so that a badge may follow). */
+  const all = (role: string, name?: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selectors[role] ?? `[role="${role}"]`)).filter((element) => {
+      const label = element.getAttribute('aria-label') ?? element.textContent;
+      return name === undefined || label.startsWith(name);
+    });
+  const get = (role: string, name?: string) => {
+    const found = all(role, name);
+    expect(found, `${role} ${name ?? ''}`).toHaveLength(1);
+    return found[0];
+  };
+  const find = (role: string, name?: string) => vi.waitFor(() => get(role, name));
+  async function search(text: string) {
+    get('radio', 'Explore').click();
+    const field = (await find('searchbox', 'Search firmware')) as HTMLInputElement;
+    field.value = text;
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    return field;
+  }
+  const key = (element: Element, name: string) =>
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  const focused = () => document.activeElement!;
+  const details = () => get('article', 'Details').textContent;
+  return { all, get, find, search, key, focused, details, setRequest, backToProfile };
+}
+
+test('results are grouped, and the keyboard moves through them and opens one', async () => {
+  const page = mount();
+  const field = await page.search('cutoff');
+  await page.find('group', 'Parameters');
+  page.get('group', 'DSP');
+  page.get('group', 'Main processor');
+
+  field.focus();
+  page.key(field, 'ArrowDown');
+  expect(page.focused().textContent).toContain('Filter · Frequency');
+  page.key(page.focused(), 'ArrowDown');
+  page.key(page.focused(), 'ArrowDown');
+  expect(page.focused().textContent).toContain('Convert filter cutoff');
+  page.key(page.focused(), 'Enter');
+  await page.find('heading', 'Convert filter cutoff');
+  expect(page.get('option', 'Convert filter cutoff').getAttribute('aria-selected')).toBe('true');
+  // only one option is in the tab order
+  expect(page.all('option').filter((option) => option.getAttribute('tabindex') === '0')).toHaveLength(1);
+  page.key(page.focused(), 'Escape');
+  expect(page.focused()).toBe(field);
+});
+
+test('a function page links onward and counts what is unknown', async () => {
+  const page = mount();
+  await page.search('cutoff');
+  (await page.find('option', 'Convert filter cutoff')).click();
+  await page.find('heading', 'Convert filter cutoff');
+  expect(page.details()).toContain('3 calls with unknown target');
+  expect(page.details()).toContain('64 instructions per call, in its own code (estimate)');
+
+  page.get('button', 'Voice block').click();
+  await page.find('heading', 'Voice block');
+  expect(page.details()).toContain('none found');
+
+  (await page.find('option', 'Convert filter cutoff')).click();
+  await page.find('heading', 'Convert filter cutoff');
+  page.get('button', 'same function').click();
+  await vi.waitFor(() =>
+    expect((page.get('combobox', 'Firmware') as HTMLSelectElement).value).toBe(FAKE_RELEASES[1].sha256),
+  );
+  await page.find('heading', 'Convert filter cutoff');
+});
+
+test('a missing database is named with its command, and the other one still answers', async () => {
+  const page = mount({ noMain: true });
+  await page.search('filter');
+  const notice = await page.find('region', 'Main processor database');
+  expect(notice.textContent).toContain('fw build --device dt2 --firmware 1.17 --core main');
+  await page.find('group', 'DSP');
+  expect(page.all('group', 'Main processor')).toHaveLength(0);
+});
+
+test('a hotspot opens the function page with the way back, else the catalog', async () => {
+  const page = mount();
+  page.setRequest({ sha256, entry: 0x1c24e9, path: '/review.html' });
+  await page.find('heading', 'Convert filter cutoff');
+  page.get('button', 'Back to Profile').click();
+  expect(page.backToProfile).toHaveBeenCalledOnce();
+
+  // the database has no function there
+  page.setRequest({ sha256, entry: 4096, path: '/review.html' });
+  await vi.waitFor(() => expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true'));
+});
