@@ -479,7 +479,7 @@ def analyse(image: str) -> Analysis:
     )
     memory = im._mem()
     before: dict[int, Any] = {}
-    accesses = []
+    accesses: list[tuple[int, int, Any, int]] = []
     for step in sharc_flow.walk(im.db, image, memory):
         before[step.sw] = step.before
         accesses.extend(sharc_params.load_accesses([step]))
