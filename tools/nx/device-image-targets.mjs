@@ -19,6 +19,7 @@ const SCRIPTS = [
   '{workspaceRoot}/tools/nx/image-jobs.mjs',
   '{workspaceRoot}/tools/nx/device-inputs.mjs',
   '{workspaceRoot}/tools/nx/device-files.mjs',
+  '{workspaceRoot}/tools/nx/graph-build.mjs',
   '{workspaceRoot}/tools/nx/port-entries.mjs',
   '{workspaceRoot}/tools/nx/module-manifests.mjs',
 ];
@@ -72,6 +73,7 @@ export const deviceImageTargets = () => {
         '{workspaceRoot}/tools/nx/device-images.mjs',
         '{workspaceRoot}/tools/nx/device-inputs.mjs',
         '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/graph-build.mjs',
         { dependentTasksOutputFiles: 'dist/bytes/images-*.sha256', transitive: false },
         { externalDependencies: ['smol-toml'] },
       ],
