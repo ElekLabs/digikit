@@ -22,8 +22,6 @@ from tools.sharc_dev.sharc_cost import fn_cost
 
 L1_ALIAS = 0x28000000
 NO_CATALOG = "no catalog yet: run fw build"
-# The catalog's names of the sources (tools/sharc_dev/sharc_names.py) that readers know by another word.
-_SOURCES = {"port": "declared"}
 
 
 def publish(db: sqlite3.Connection) -> None:
@@ -85,6 +83,7 @@ def _functions(
         label = None
         if source == "rule":
             name, label, source = None, name, None
+        source = source and sharc_names.view_source(source)
         origin = origins.get(entry, (None, None))
         cost = fn_cost(db, image, entry, follow_calls=False).self_cost
         content.rows["x_function"].append(
@@ -93,8 +92,8 @@ def _functions(
                 "size": sizes.get(entry),
                 "name": name,
                 "label": label,
-                "name_source": _SOURCES.get(source, source),
-                "mark": sharc_names.mark_of(source) if source else None,
+                "name_source": source,
+                "mark": reader_views.mark_of(source) if source else None,
                 "carried_from_release": origin[0],
                 "carried_from_entry": origin[1],
                 "role": role,
@@ -105,6 +104,25 @@ def _functions(
                 "pair_entry": pair if peer else None,
             }
         )
+    _say_missing_origins(image, peer, content)
+
+
+def _say_missing_origins(
+    image: str, peer: str | None, content: reader_views.Content
+) -> None:
+    """A catalog from before `name_origins` has carried names that do not say where from."""
+    if all(
+        row["carried_from_release"]
+        for row in content.rows["x_function"]
+        if row["name_source"] == "carried"
+    ):
+        return
+    why = "an older catalog: uv run python -m tools.coldfire.fw build -i %s%s" % (
+        image,
+        " --other %s" % peer if peer else "",
+    )
+    for column in ("carried_from_release", "carried_from_entry"):
+        content.missing["x_function." + column] = why
 
 
 def _origins(db: sqlite3.Connection, image: str) -> dict[int, tuple[str, int]]:
@@ -302,11 +320,12 @@ def _evidence(
         "SELECT addr, known_name, name_source, name_ref FROM catalog "
         "WHERE known_name IS NOT NULL ORDER BY addr"
     ):
-        source = _SOURCES.get(source, source)
+        kind = "label" if source == "rule" else "name"
+        source = sharc_names.view_source(source)
         out.append(
             {
                 "entry": entry,
-                "kind": "name",
+                "kind": kind,
                 "text": name,
                 "ref": "%s: %s"
                 % (source, "finding " + ref if source == "finding" else ref),

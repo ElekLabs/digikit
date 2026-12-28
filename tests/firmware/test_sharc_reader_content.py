@@ -5,6 +5,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import pytest
+
 from tools.firmware import add_reader_views
 from tools.sharc_dev import sharc_names as sn
 from tools.sharc_dev import sharc_observations as so
@@ -70,6 +72,41 @@ def test_names_have_clean_fields(tmp_path: Path) -> None:
             ("biquad step", None, "carried", "guess", "dt2-0", 1, "One step."),
             (None, "filter", None, None, None, None, None),
         ]
+
+
+def test_a_decoder_label_is_evidence_of_its_own_kind(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite"
+    names = {16: NOTE, 32: sn.Name("filter", "rule", "sharcinv", "O", "")}
+    with closing(made(path, [], names)) as db, db:
+        db.execute(
+            "CREATE TABLE function_anchors "
+            "(function_sw, site_sw, name, mark, description)"
+        )
+        db.execute(
+            "CREATE TABLE function_notes "
+            "(image, function_sw, summary, evidence, author)"
+        )
+    add_reader_views.add(str(path))
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute(
+            "SELECT entry, kind FROM x_evidence ORDER BY entry"
+        ).fetchall() == [(16, "name"), (32, "label")]
+
+
+@pytest.mark.parametrize("has_origins", [True, False])
+def test_a_carried_name_without_an_origin_says_how_to_fill_it(
+    tmp_path: Path, has_origins: bool
+) -> None:
+    path = tmp_path / "db.sqlite"
+    with closing(made(path, [], {16: NOTE})) as db, db:
+        if not has_origins:  # a catalog from before the table
+            db.execute("DROP TABLE name_origins")
+    add_reader_views.add(str(path))
+    with closing(sqlite3.connect(path)) as db:
+        meta = dict(db.execute("SELECT key, value FROM x_meta"))
+        for column in ("carried_from_release", "carried_from_entry"):
+            why = meta.get("missing:x_function." + column, "")
+            assert ("fw build -i img" in why) is not has_origins
 
 
 def test_responses_are_their_own_view_with_one_answer_on_every_case(

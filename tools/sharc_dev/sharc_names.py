@@ -26,6 +26,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import closing
 from typing import Any, NamedTuple
 
+from tools.firmware import reader_views
 from tools.firmware.artifacts import database_path
 from tools.firmware.query_db import SHARC_DIR, _has, open_ro
 
@@ -41,9 +42,8 @@ ORDER = (
     "rule",
 )
 TRUSTED = frozenset({"high", "medium"})  # confidences that outrank an observation
-SURE = frozenset(
-    {"port", "finding"}
-)  # declared or checked; every other name is a guess
+# The sources that readers of the views know by another word.
+_VIEW_SOURCES = {"port": "declared"}
 NAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names")
 # The image whose notes are carried to an image, by relocation hash.
 NOTES_FROM = {"dt2-1.17": "dt2-1.16", "dn2-1.12": "dt2-1.16"}
@@ -70,9 +70,9 @@ def rank(name: Name) -> int:
     return ORDER.index(tier)
 
 
-def mark_of(source: str) -> str:
-    """sure or guess."""
-    return "sure" if source in SURE else "guess"
+def view_source(source: str) -> str:
+    """The name_source of the reader views."""
+    return _VIEW_SOURCES.get(source, source)
 
 
 def choose(candidates: Sequence[Mapping[int, Name]]) -> dict[int, Name]:
@@ -207,7 +207,7 @@ def _note_rows(db: sqlite3.Connection, image: str) -> dict[int, Sequence[Any]]:
 def symbol_name(entry: int, name: Name) -> str:
     """The name Workbench and the profiler show: bare for a declaration or a finding, else after `~`.
     A rule label is shared by many functions, so it keeps the address."""
-    if mark_of(name.source) == "sure":
+    if reader_views.mark_of(view_source(name.source)) == "sure":
         return name.name
     if name.source == "rule":
         return "~FUN_%06x (%s)" % (entry, name.name)

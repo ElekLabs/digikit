@@ -128,6 +128,21 @@ def search(db: sqlite3.Connection, term: str) -> list[tuple]:
     ).fetchall()
 
 
+@pytest.mark.parametrize(
+    "name_source, mark",
+    [
+        ("declared", "sure"),
+        ("finding", "sure"),
+        ("note", "guess"),
+        ("carried", "guess"),
+        ("observed", "guess"),
+        ("symbol", "guess"),
+    ],
+)
+def test_only_declared_and_checked_names_are_sure(name_source: str, mark: str) -> None:
+    assert rv.mark_of(name_source) == mark
+
+
 def test_every_view_has_the_columns_of_the_contract(made) -> None:
     db = made[0]
     for view, columns in rv.VIEWS.items():
