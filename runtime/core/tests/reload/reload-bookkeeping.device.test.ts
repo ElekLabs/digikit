@@ -14,7 +14,7 @@ import { buildPanelProject, loadPanelProject, PLACEHOLDER_PC, savePanelProject, 
 import { cardRig } from '@digi/regression/runtime/card-rig.ts';
 import { RT } from '@digi/regression/runtime/runtime-roots.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
-import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
+import { FIRMWARE, FULL_TIER, describeOn } from '@digi/regression/runtime/devices.ts';
 import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { planSymbol, prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
@@ -29,11 +29,11 @@ import { epochOf, moduleRows, popcount, reloadChecked } from './reload-support.t
  * - (a) a code-only module (`test/lfo-shape`) reloads: result 0 with the old module torn down, no new boot, no row or placeholder left over, the machine selection view still remembered.
  * - (c) the reload of the machine `test/sine` is refused while the transport plays (`E_RELOAD_PLAYING`, the old module is live and the counter did not move) and goes through after STOP. This
  *   is the one proof that the firmware's transport state reaches the refusal; the order and wording of the refusals are unit tests.
- * - (d) five more reloads of the machine: the machine type, its voice row and what the image has in use stay as they were.
+ * - (d) five more reloads of the machine (20 in the full tier): the machine type, its voice row and what the image has in use stay as they were before the first reload.
  * - an absent machine module reads MISSING, and a project that uses a reloaded machine still finds it (below).
  */
 const E_RELOAD_PLAYING = loadCode('E_RELOAD_PLAYING');
-const RELOADS = 5;
+const RELOADS = FULL_TIER ? 20 : 5;
 const CAPACITY_POOLS = ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena'];
 
 async function expectReloadRefusals(rt: TestRuntime): Promise<void> {
@@ -46,6 +46,8 @@ async function expectReloadRefusals(rt: TestRuntime): Promise<void> {
   const epoch = await epochOf(rt);
   const before = await moduleRows(rt);
   record(artifacts, 'modules-before', before);
+
+  const start = await rt.dk.capacity();
 
   // (a) a code-only module
   await reloadChecked(rt, plan, shapePath, '(a) code-only module', epoch);
@@ -61,8 +63,7 @@ async function expectReloadRefusals(rt: TestRuntime): Promise<void> {
   await rt.ui.tap('STOP', { until: { ms: 300, why: 'the second STOP resets the transport' } });
   await reloadChecked(rt, plan, machinePath, '(c) after STOP', epoch);
 
-  // (d) more reloads of the machine: a reload that leaks DSP area, arena or a row shows in what the image accounts for
-  const start = await rt.dk.capacity();
+  // (d) more reloads of the machine: a reload that leaks DSP area, arena or a row shows in what the image accounts for, against the state before the first reload
   for (let cycle = 1; cycle <= RELOADS; cycle++) {
     await reloadChecked(rt, plan, machinePath, `(d) reload ${cycle}`, epoch);
     const now = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;
