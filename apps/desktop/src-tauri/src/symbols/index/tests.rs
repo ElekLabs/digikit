@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
+use super::responds::{How, Responder};
 use super::source::State;
 use super::*;
 use crate::symbols::unique_port;
@@ -157,21 +158,51 @@ fn describes_a_function_and_counts_what_is_unknown() {
 }
 
 #[test]
-fn leads_from_the_nearest_parameter_reader_down_to_the_function() {
+fn draws_the_path_from_the_reader_through_the_derivers_to_the_sound() {
     let release = Release::new();
     let path = |entry| {
         let page = release.index().function(Processor::Sharc, entry).unwrap();
         page.unwrap().path.map(|path| {
-            let chain: Vec<_> = path.functions.iter().map(|f| f.entry).collect();
-            (path.parameter.name, chain)
+            let steps: Vec<_> = path.steps.iter().map(|s| s.function.entry).collect();
+            (path.parameter.name, steps, path.sound, path.tests)
         })
     };
-    assert_eq!(path(0x1100), Some(("Frequency".into(), vec![0x1100])));
+    let frequency = |steps: &[i64]| Some(("Frequency".into(), steps.to_vec(), true, 2));
+    assert_eq!(path(0x1100), frequency(&[0x1100, 0x1300, 0x1200]));
+    // a function that only changes the signal stands before the sound
+    assert_eq!(path(0x1500), frequency(&[0x1100, 0x1300, 0x1200, 0x1500]));
+    // nothing observed: the load alone
     assert_eq!(
-        path(0x1500),
-        Some(("Frequency".into(), vec![0x1100, 0x1200, 0x1500]))
+        path(0x1000),
+        Some(("Decay Time".into(), vec![0x1000], false, 0))
     );
-    assert_eq!(path(0x1300), None);
+    assert_eq!(path(0x1400), None);
+}
+
+#[test]
+fn keeps_observed_responses_apart_from_loads() {
+    let release = Release::new();
+    let index = release.index();
+    let page = index.function(Processor::Sharc, 0x1200).unwrap().unwrap();
+    assert!(page.reads.is_empty());
+    // derived state first; of the two cases the earlier time
+    let responds: Vec<_> = page
+        .responds
+        .iter()
+        .map(|r| (r.parameter.name.as_str(), r.how, r.first_ms))
+        .collect();
+    assert_eq!(
+        responds,
+        [
+            ("Frequency", How::Derives, Some(5.0)),
+            ("Q", How::Signal, None)
+        ]
+    );
+    let id = &release.search("Frequency").parameters[0].id;
+    let parameter = index.parameter(id).unwrap().unwrap();
+    let entries = |list: &[Responder]| list.iter().map(|r| r.function.entry).collect::<Vec<_>>();
+    assert_eq!(entries(&parameter.derives), [0x1300, 0x1200]);
+    assert_eq!(entries(&parameter.signal), [0x1500]);
 }
 
 #[test]
@@ -223,7 +254,7 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
             State::Stale,
         ),
         (
-            "UPDATE xr_meta SET value = '0' WHERE key = 'views_version'",
+            "UPDATE xr_meta SET value = '1' WHERE key = 'views_version'",
             State::OtherVersion,
         ),
     ] {
@@ -236,7 +267,7 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
                 .contains("tools.firmware.add_reader_views '")
         );
         release.change("DELETE FROM xr_meta WHERE key = 'stale'");
-        release.change("UPDATE xr_meta SET value = '1' WHERE key = 'views_version'");
+        release.change("UPDATE xr_meta SET value = '2' WHERE key = 'views_version'");
     }
 
     release.change("UPDATE xr_meta SET value = 'dn2-1.12' WHERE key = 'release'");

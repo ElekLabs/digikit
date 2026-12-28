@@ -1,4 +1,4 @@
--- A made-up database with the reader views (tools/firmware/reader_views.py, version 1).
+-- A made-up database with the reader views (tools/firmware/reader_views.py, version 2).
 -- No firmware data. The test sets image_sha256.
 CREATE TABLE xr_function ("entry" INTEGER, "size" INTEGER, "name" TEXT, "name_source" TEXT, "name_mark" TEXT, "role" TEXT, "text" TEXT, "insns" INTEGER, "cost" INTEGER, "pair_release" TEXT, "pair_entry" INTEGER);
 INSERT INTO xr_function VALUES (1073745920, 64, 'Build the audio frame', 'declared', NULL, NULL, NULL, 20, NULL, NULL, NULL);
@@ -14,6 +14,8 @@ INSERT INTO xr_parameter VALUES ('Amp/Decay Time@52', 'Amp', 'Decay Time', 'DEC'
 CREATE VIEW x_parameter AS SELECT "id", "page", "name", "short", "scope", "alias" FROM xr_parameter;
 CREATE TABLE xr_reads ("entry" INTEGER, "parameter_id" TEXT, "how" TEXT);
 CREATE VIEW x_reads AS SELECT "entry", "parameter_id", "how" FROM xr_reads;
+CREATE TABLE xr_responds ("entry" INTEGER, "parameter_id" TEXT, "how" TEXT, "first_ms" REAL, "case_id" TEXT);
+CREATE VIEW x_responds AS SELECT "entry", "parameter_id", "how", "first_ms", "case_id" FROM xr_responds;
 CREATE TABLE xr_evidence ("entry" INTEGER, "kind" TEXT, "text" TEXT, "ref" TEXT);
 CREATE VIEW x_evidence AS SELECT "entry", "kind", "text", "ref" FROM xr_evidence;
 CREATE TABLE xr_string ("address" INTEGER, "entry" INTEGER, "text" TEXT);
@@ -27,9 +29,10 @@ INSERT INTO xr_meta VALUES ('missing:x_edge.unresolved', 'a call through a regis
 INSERT INTO xr_meta VALUES ('missing:x_evidence', 'none found in this database');
 INSERT INTO xr_meta VALUES ('missing:x_function.cost', 'no static estimate for ColdFire code');
 INSERT INTO xr_meta VALUES ('missing:x_reads', 'no ColdFire analysis records who reads a parameter');
+INSERT INTO xr_meta VALUES ('missing:x_responds', 'none found in this database');
 INSERT INTO xr_meta VALUES ('missing:x_string', 'none found in this database');
 INSERT INTO xr_meta VALUES ('release', 'dt2-1.17');
-INSERT INTO xr_meta VALUES ('views_version', '1');
+INSERT INTO xr_meta VALUES ('views_version', '2');
 CREATE VIEW x_meta AS SELECT "key", "value" FROM xr_meta;
 CREATE VIRTUAL TABLE x_search USING fts5(kind UNINDEXED, entry UNINDEXED, id UNINDEXED, title, body, tokenize='trigram');
 INSERT INTO x_search VALUES ('function', 1073745920, NULL, 'Build the audio frame', '0x40001000 FUN_40001000');

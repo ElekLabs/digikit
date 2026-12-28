@@ -1,18 +1,17 @@
-use std::collections::{HashSet, VecDeque};
-
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::{
-    FirmwareIndex, FunctionRef, ParameterRef, Processor, search::parameter_ref, source::Source,
+    FirmwareIndex, FunctionRef, ParameterRef, Processor,
+    path::{Path, path},
+    responds::{Response, responses},
+    search::parameter_ref,
+    source::Source,
     sql_error,
 };
 
 /// The most callers or callees a page lists; the rest is counted.
 const LINKS: usize = 40;
-/// How far up the callers the search for a function that reads a parameter goes.
-const PATH_DEPTH: usize = 3;
-const PATH_VISITS: usize = 200;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Read {
@@ -57,15 +56,6 @@ pub(crate) struct Evidence {
     pub(crate) reference: String,
 }
 
-/// How a parameter reaches the function: the function that reads it, then the calls down to this one.
-#[derive(Debug, Serialize)]
-pub(crate) struct Path {
-    pub(crate) parameter: ParameterRef,
-    /// The parameters of the first function that the path does not name.
-    pub(crate) others: usize,
-    pub(crate) functions: Vec<FunctionRef>,
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Function {
@@ -81,6 +71,9 @@ pub(crate) struct Function {
     pub(crate) path: Option<Path>,
     pub(crate) reads: Vec<Read>,
     pub(crate) reads_note: Option<String>,
+    /// The parameters it was seen to respond to: those it works state out from first.
+    pub(crate) responds: Vec<Response>,
+    pub(crate) responds_note: Option<String>,
     pub(crate) callers: Links,
     /// Places that call it and lie in no known function.
     pub(crate) callers_outside: i64,
@@ -131,6 +124,8 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
                     path: None,
                     reads: Vec::new(),
                     reads_note: None,
+                    responds: Vec::new(),
+                    responds_note: None,
                     callers: Links::default(),
                     callers_outside: 0,
                     callees: Links::default(),
@@ -158,6 +153,10 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
     page.reads = reads(db, entry)?;
     if page.reads.is_empty() {
         page.reads_note = source.missing("x_reads");
+    }
+    page.responds = responses(db, entry)?;
+    if page.responds.is_empty() {
+        page.responds_note = source.missing("x_responds");
     }
     page.callers = links(
         source,
@@ -205,7 +204,7 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    page.path = path(source, db, entry)?;
+    page.path = path(source, db, entry, &page.reads, &page.responds)?;
     Ok(Some(page))
 }
 
@@ -258,41 +257,4 @@ fn outside(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Outside>> {
         })
     })?;
     rows.collect()
-}
-
-/// Up the callers, nearest first, to a function that reads a parameter.
-fn path(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option<Path>> {
-    let mut callers = db.prepare(
-        "SELECT DISTINCT from_entry FROM x_edge \
-         WHERE to_entry = ?1 AND from_entry IS NOT NULL ORDER BY from_entry",
-    )?;
-    let mut seen = HashSet::from([entry]);
-    let mut queue = VecDeque::from([vec![entry]]);
-    while let Some(chain) = queue.pop_front() {
-        let first = chain[0];
-        let mut found = reads(db, first)?;
-        if !found.is_empty() {
-            let others = found.len() - 1;
-            return Ok(Some(Path {
-                parameter: found.swap_remove(0).parameter,
-                others,
-                functions: chain
-                    .into_iter()
-                    .map(|entry| source.function_ref(entry))
-                    .collect::<rusqlite::Result<_>>()?,
-            }));
-        }
-        if chain.len() > PATH_DEPTH {
-            continue;
-        }
-        let above = callers
-            .query_map([first], |row| row.get::<_, i64>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for caller in above {
-            if seen.len() < PATH_VISITS && seen.insert(caller) {
-                queue.push_back([&[caller], chain.as_slice()].concat());
-            }
-        }
-    }
-    Ok(None)
 }

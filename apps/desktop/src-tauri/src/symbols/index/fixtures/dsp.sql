@@ -1,4 +1,4 @@
--- A made-up database with the reader views (tools/firmware/reader_views.py, version 1).
+-- A made-up database with the reader views (tools/firmware/reader_views.py, version 2).
 -- No firmware data. The test sets image_sha256.
 CREATE TABLE xr_function ("entry" INTEGER, "size" INTEGER, "name" TEXT, "name_source" TEXT, "name_mark" TEXT, "role" TEXT, "text" TEXT, "insns" INTEGER, "cost" INTEGER, "pair_release" TEXT, "pair_entry" INTEGER);
 INSERT INTO xr_function VALUES (4096, 64, 'Voice block', 'declared', NULL, 'voice', NULL, 20, 20, NULL, NULL);
@@ -26,6 +26,13 @@ CREATE TABLE xr_reads ("entry" INTEGER, "parameter_id" TEXT, "how" TEXT);
 INSERT INTO xr_reads VALUES (4352, 'Filter/Frequency@36', 'direct load of its frame word');
 INSERT INTO xr_reads VALUES (4096, 'Amp/Decay Time@52', 'direct load of its frame word');
 CREATE VIEW x_reads AS SELECT "entry", "parameter_id", "how" FROM xr_reads;
+CREATE TABLE xr_responds ("entry" INTEGER, "parameter_id" TEXT, "how" TEXT, "first_ms" REAL, "case_id" TEXT);
+INSERT INTO xr_responds VALUES (4608, 'Filter/Frequency@36', 'derives', 5.0, 'turn-1');
+INSERT INTO xr_responds VALUES (4608, 'Filter/Frequency@36', 'derives', 9.0, 'turn-2');
+INSERT INTO xr_responds VALUES (4864, 'Filter/Frequency@36', 'derives', 2.0, 'turn-1');
+INSERT INTO xr_responds VALUES (5376, 'Filter/Frequency@36', 'signal', NULL, 'turn-1');
+INSERT INTO xr_responds VALUES (4608, 'Filter/Q@38', 'signal', NULL, 'turn-3');
+CREATE VIEW x_responds AS SELECT "entry", "parameter_id", "how", "first_ms", "case_id" FROM xr_responds;
 CREATE TABLE xr_evidence ("entry" INTEGER, "kind" TEXT, "text" TEXT, "ref" TEXT);
 INSERT INTO xr_evidence VALUES (4352, 'name', 'Convert filter cutoff', 'finding: example');
 CREATE VIEW x_evidence AS SELECT "entry", "kind", "text", "ref" FROM xr_evidence;
@@ -38,7 +45,7 @@ INSERT INTO xr_meta VALUES ('core', 'dsp');
 INSERT INTO xr_meta VALUES ('cpu', 'sharc');
 INSERT INTO xr_meta VALUES ('image_sha256', '');
 INSERT INTO xr_meta VALUES ('release', 'dt2-1.17');
-INSERT INTO xr_meta VALUES ('views_version', '1');
+INSERT INTO xr_meta VALUES ('views_version', '2');
 CREATE VIEW x_meta AS SELECT "key", "value" FROM xr_meta;
 CREATE VIRTUAL TABLE x_search USING fts5(kind UNINDEXED, entry UNINDEXED, id UNINDEXED, title, body, tokenize='trigram');
 INSERT INTO x_search VALUES ('function', 4096, NULL, 'Voice block', '0x1000 FUN_1000
@@ -48,10 +55,14 @@ INSERT INTO x_search VALUES ('function', 4352, NULL, 'Convert filter cutoff', '0
 Turns the knob word into a coefficient
 Convert filter cutoff
 Filter Frequency FREQ cutoff');
-INSERT INTO x_search VALUES ('function', 4608, NULL, 'Convert knob value', '0x1200 FUN_1200');
-INSERT INTO x_search VALUES ('function', 4864, NULL, 'envelope or gain', '0x1300 FUN_1300');
+INSERT INTO x_search VALUES ('function', 4608, NULL, 'Convert knob value', '0x1200 FUN_1200
+Filter Frequency FREQ cutoff
+Filter Q Q resonance');
+INSERT INTO x_search VALUES ('function', 4864, NULL, 'envelope or gain', '0x1300 FUN_1300
+Filter Frequency FREQ cutoff');
 INSERT INTO x_search VALUES ('function', 5120, NULL, 'FUN_1400', '0x1400 FUN_1400');
-INSERT INTO x_search VALUES ('function', 5376, NULL, 'Filter', '0x1500 FUN_1500');
+INSERT INTO x_search VALUES ('function', 5376, NULL, 'Filter', '0x1500 FUN_1500
+Filter Frequency FREQ cutoff');
 INSERT INTO x_search VALUES ('parameter', NULL, 'Filter/Frequency@36', 'Filter Frequency', 'FREQ
 cutoff
 track');

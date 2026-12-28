@@ -7,7 +7,7 @@ use super::{FunctionRef, Processor};
 use crate::symbols::{PortFingerprint, database::open_read_only};
 
 /// The `views_version` this reader understands (tools/firmware/reader_views.py `VERSION`).
-const VIEWS_VERSION: &str = "1";
+const VIEWS_VERSION: &str = "2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

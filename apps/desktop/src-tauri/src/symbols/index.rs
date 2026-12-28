@@ -4,6 +4,8 @@
 pub(crate) mod commands;
 mod function;
 mod parameter;
+mod path;
+mod responds;
 mod search;
 mod source;
 

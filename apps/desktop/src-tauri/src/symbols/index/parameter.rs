@@ -1,7 +1,12 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::{FirmwareIndex, FunctionRef, ParameterRef, search::parameter_ref, sql_error};
+use super::{
+    FirmwareIndex, FunctionRef, ParameterRef,
+    responds::{How, Responder, responders},
+    search::parameter_ref,
+    sql_error,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +17,10 @@ pub(crate) struct Parameter {
     pub(crate) alias: Option<String>,
     pub(crate) readers: Vec<FunctionRef>,
     pub(crate) readers_note: Option<String>,
+    /// Seen to work state out from it, the earliest first.
+    pub(crate) derives: Vec<Responder>,
+    /// Seen to change the signal with it.
+    pub(crate) signal: Vec<Responder>,
 }
 
 impl FirmwareIndex {
@@ -29,11 +38,17 @@ impl FirmwareIndex {
                 alias,
                 readers: Vec::new(),
                 readers_note: None,
+                derives: Vec::new(),
+                signal: Vec::new(),
             });
             for entry in readers(db, id).map_err(sql_error)? {
                 page.readers
                     .push(source.function_ref(entry).map_err(sql_error)?);
             }
+            page.derives
+                .extend(responders(source, db, id, How::Derives).map_err(sql_error)?);
+            page.signal
+                .extend(responders(source, db, id, How::Signal).map_err(sql_error)?);
         }
         if let Some(page) = found.as_mut()
             && page.readers.is_empty()
