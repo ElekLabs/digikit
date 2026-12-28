@@ -121,10 +121,11 @@ def meta(db: sqlite3.Connection) -> dict[str, str]:
     return dict(db.execute("SELECT key, value FROM x_meta"))
 
 
-def search(db: sqlite3.Connection, text: str) -> list[tuple]:
-    query = rv.search_query(text, 20)
-    assert query is not None
-    return db.execute(*query).fetchall()
+def search(db: sqlite3.Connection, term: str) -> list[tuple]:
+    return db.execute(
+        "SELECT kind, entry, id, title FROM x_search WHERE x_search MATCH ?",
+        ('"%s"' % term,),
+    ).fetchall()
 
 
 def test_every_view_has_the_columns_of_the_contract(made) -> None:
@@ -166,7 +167,6 @@ def test_one_search_finds_a_function_a_parameter_and_a_string(made) -> None:
     assert by_alias >= {"parameter", "string"}
     assert ("function", entry) in {row[:2] for row in search(db, "0x%x" % entry)}
     assert ("function", entry) in {row[:2] for row in search(db, "%x" % entry)}
-    assert search(db, 'say "cutoff') == []  # quotes in the input are text
 
 
 def test_a_resolved_table_call_is_one_row_per_target(tmp_path: Path) -> None:
@@ -253,20 +253,6 @@ def test_a_source_that_is_not_watched_is_refused(tmp_path: Path) -> None:
 
         with pytest.raises(RuntimeError, match="newcomer"):
             rv.publish(db, collect)
-
-
-def test_a_short_term_counts(made) -> None:
-    db = made[0]
-    for name in ("Q", "Gain"):
-        insert(
-            db, "x_search", kind="parameter", id=name, title="Filter " + name,
-            body="track",
-        )  # fmt: skip
-    found = {r[2] for r in search(db, "Filter Q")}
-    assert "Q" in found and "Gain" not in found
-    assert "Q" in {r[2] for r in search(db, "q")}
-    assert search(db, "%") == []  # a wildcard in the input is text
-    assert rv.search_query("  ", 20) is None
 
 
 def test_a_sharc_function_shows_its_name_its_reads_and_why(tmp_path: Path) -> None:

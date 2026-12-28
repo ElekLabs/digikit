@@ -763,14 +763,15 @@ def add_sharc_costs(artifacts: FirmwareArtifacts, rows: list[Row]) -> None:
 
 def add_observations(artifacts: FirmwareArtifacts, rows: list[Row]) -> None:
     """The observed responses of each function, when the catalog has them."""
-    from tools.sharc_dev import sharc_observed
+    from tools.sharc_dev import sharc_observations, sharc_working_names
 
     with closing(open_ro(str(artifacts.database_path()))) as db:
-        if not _has(db, "observed"):
-            return
         found: dict[int, list[str]] = defaultdict(list)
-        for r in sharc_observed.responses(sharc_observed.load(db)):
-            found[r.function].append("%s (%s)" % (r.text(), r.ref()))
+        for entry, fact in sharc_working_names.beside_the_name(db).items():
+            found[entry].append("%s (%s)" % fact)
+        if _has(db, "observed"):
+            for r in sharc_observations.responses(sharc_observations.load(db)):
+                found[r.function].append("%s (%s)" % sharc_observations.describe(r))
     for row in rows:
         lines = found.get(int(row["addr"], 16))
         if lines:

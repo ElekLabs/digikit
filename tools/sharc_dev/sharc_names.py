@@ -1,19 +1,17 @@
 """sharc_names.py: the name or description a SHARC function has, and where it comes from.
 
-A hand-read name says how a function works, an observation says what for. Best first (`ORDER` is the one
-place that orders them):
+A hand-read name says how a function works, an observation says what for. Both stay facts: the observed name is
+kept beside the one that wins (sharc_working_names.py). Best first (`ORDER` is the one place that orders them):
 
     port     a declared `dsp.*.fn.*` anchor of ports/ at the function's entry
     finding  read by hand and written down: tools/sharc_dev/names/<image>.toml, with the finding
     note     an authoring note of this image (function_notes, <image>.notes.sqlite)
     carried  an authoring note of an older image whose function has the same relocation hash, one to one,
              with high or medium confidence
-    observed the parameters it was seen to derive state from in the emulator (sharc_observed.py); then, as
-             source `carried`, the observed name of the function of the paired device that matches strictly
+    observed the parameters it was seen to derive state from in the emulator; then, also `observed`, such a name
+             of the function of the paired device that matches strictly
     carried  such a note with another confidence
     rule     the decoder's label (tools/sharc_dev/sharcinv.py)
-
-When a carried note wins over an observation, its description also says what was observed.
 
 The catalog keeps the winner in its `known_*` columns and in the table `function_names`, which Workbench and the
 address map of the profiler read. There a name that is no declared or checked one starts with `~` (`symbol_name`). Everything is rebuilt from these sources; none of them is a generated file.
@@ -38,12 +36,14 @@ ORDER = (
     "note",
     "carried",
     "observed",
-    "carried observed",
+    "observed paired",
     "carried low",
     "rule",
 )
 TRUSTED = frozenset({"high", "medium"})  # confidences that outrank an observation
-OBSERVED = "observed"  # the confidence of a name that was carried from an observation
+SURE = frozenset(
+    {"port", "finding"}
+)  # declared or checked; every other name is a guess
 NAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names")
 # The image whose notes are carried to an image, by relocation hash.
 NOTES_FROM = {"dt2-1.17": "dt2-1.16", "dn2-1.12": "dt2-1.16"}
@@ -56,37 +56,31 @@ class Name(NamedTuple):
     ref: str  # finding, anchor mark, or the note's confidence
     mark: str
     text: str  # the description
-    confidence: str = ""  # of a carried name: of its note, or OBSERVED
+    confidence: str = ""  # of a carried note
+    carried_from: tuple[str, int] | None = None  # (release, entry) it was taken from
 
 
 def rank(name: Name) -> int:
     """Place of a name in ORDER."""
     tier = name.source
-    if tier == "carried":
-        if name.confidence == OBSERVED:
-            tier = "carried observed"
-        elif name.confidence not in TRUSTED:
-            tier = "carried low"
+    if tier == "observed" and name.carried_from:
+        tier = "observed paired"
+    elif tier == "carried" and name.confidence not in TRUSTED:
+        tier = "carried low"
     return ORDER.index(tier)
 
 
+def mark_of(source: str) -> str:
+    """sure or guess."""
+    return "sure" if source in SURE else "guess"
+
+
 def choose(candidates: Sequence[Mapping[int, Name]]) -> dict[int, Name]:
-    """Per function, the name that comes first in ORDER. A carried note also says what was observed."""
+    """Per function, the name that comes first in ORDER."""
     out: dict[int, Name] = {}
     every = [(entry, name) for found in candidates for entry, name in found.items()]
-    every.sort(key=lambda x: (x[0], rank(x[1])))
-    for entry, name in every:
+    for entry, name in sorted(every, key=lambda x: (x[0], rank(x[1]))):
         out.setdefault(entry, name)
-    for entry, name in every:
-        won = out[entry]
-        if (
-            (name.source == "observed" or name.confidence == OBSERVED)
-            and won.source == "carried"
-            and won.confidence != OBSERVED
-            and "Observed: " not in won.text
-        ):
-            text = " ".join(filter(None, (won.text, "Observed: %s." % name.name)))
-            out[entry] = won._replace(text=text)
     return out
 
 
@@ -151,22 +145,18 @@ def carried_names(
                 "O",
                 row[2] or "",
                 row[5] or "",
+                (old_image, entry),
             )
     return out
 
 
-def carried_pairs(
+def observed_on_peer(
     pair: Mapping[int, tuple[int, str]], peer_names: Mapping[int, Name], peer: str
 ) -> dict[int, Name]:
-    """Names of `peer` moved to the functions that match strictly (equal and unique relocation hash)."""
+    """Observed names of `peer` for the functions that match strictly (equal and unique relocation hash)."""
     return {
-        entry: Name(
-            peer_names[other].name,
-            "carried",
-            "%s 0x%06x, %s" % (peer, other, peer_names[other].source),
-            peer_names[other].mark,
-            "",
-            OBSERVED,
+        entry: peer_names[other]._replace(
+            ref="%s 0x%06x, observed" % (peer, other), carried_from=(peer, other)
         )
         for entry, (other, method) in pair.items()
         if method == "strict" and other in peer_names
@@ -217,8 +207,27 @@ def _note_rows(db: sqlite3.Connection, image: str) -> dict[int, Sequence[Any]]:
 def symbol_name(entry: int, name: Name) -> str:
     """The name Workbench and the profiler show: bare for a declaration or a finding, else after `~`.
     A rule label is shared by many functions, so it keeps the address."""
-    if name.source in ("port", "finding"):
+    if mark_of(name.source) == "sure":
         return name.name
     if name.source == "rule":
         return "~FUN_%06x (%s)" % (entry, name.name)
     return "~" + name.name
+
+
+def write_origins(
+    db: sqlite3.Connection, image: str, names: Mapping[int, Name]
+) -> None:
+    """The table `name_origins`: where each winning name was carried from."""
+    db.execute("DROP TABLE IF EXISTS name_origins")
+    db.execute(
+        "CREATE TABLE name_origins (image TEXT, function_sw INTEGER, "
+        "carried_from_release TEXT, carried_from_entry INTEGER)"
+    )
+    db.executemany(
+        "INSERT INTO name_origins VALUES (?,?,?,?)",
+        (
+            (image, entry, *n.carried_from)
+            for entry, n in sorted(names.items())
+            if n.carried_from
+        ),
+    )
