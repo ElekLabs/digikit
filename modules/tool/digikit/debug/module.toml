@@ -1,7 +1,7 @@
 [module]
 id = "digikit/debug"
 version = "0.1.0"
-name = "Debug log"
+name = "Debug Log"
 category = "tools"
 type = "tool"
 author = "digikit"

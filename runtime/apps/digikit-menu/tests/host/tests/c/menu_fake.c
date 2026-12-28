@@ -1,27 +1,28 @@
 /* Host test of core/digikit-menu: the menu's own C source, compiled here with fakes of the runtime's dkrt_* calls and of
-   dk_ui_stock_row. The fake <dk/platform/ui.h> (src/lib.rs) shows the screens, and runtime/platform/ui/host/tests/menu.rs presses the keys.
+   dk_ui_stock_row. The fake <dk/platform/ui.h> (src/lib.rs) shows the screens, and runtime/apps/digikit-menu/tests/host/tests/menu.rs presses the keys.
    The menu source is included, not linked, so that fk_reset can clear its statics between tests. */
 /* an address of a module's menu function is 32 bits on the device; here the fake modules use 1 for fake_module_menu */
 #include <stdint.h>
 #include <dk/platform/ui.h>
 static void fake_module_menu_call(uint32_t a, dk_ui_menu *m);
 #define DK_CALL_MENU(a, c, m) (void)(c), fake_module_menu_call((a), (m))
-#include "../../../../../apps/digikit-menu/src/text_builder.c"
-#include "../../../../../apps/digikit-menu/src/result_words.c"
-#include "../../../../../apps/digikit-menu/src/module_names.c"
-#include "../../../../../apps/digikit-menu/src/say.c"
-#include "../../../../../apps/digikit-menu/src/store.c"
-#include "../../../../../apps/digikit-menu/src/page_facts.c"
-#include "../../../../../apps/digikit-menu/src/module_settings.c"
-#include "../../../../../apps/digikit-menu/src/info_facts.c"
-#include "../../../../../apps/digikit-menu/src/apply_flow.c"
-#include "../../../../../apps/digikit-menu/src/menu.c"
-#include "../../../../../apps/digikit-menu/src/menu_view.c"
-#include "../../../../../apps/digikit-menu/src/browser_view.c"
-#include "../../../../../apps/digikit-menu/src/browser_screen.c"
-#include "../../../../../apps/digikit-menu/src/pages_view.c"
-#include "../../../../../apps/digikit-menu/src/root_screen.c"
-#include "../../../../../apps/digikit-menu/src/rows_screen.c"
+#include "../../../../src/capitals.c"
+#include "../../../../src/text_builder.c"
+#include "../../../../src/result_words.c"
+#include "../../../../src/module_names.c"
+#include "../../../../src/say.c"
+#include "../../../../src/store.c"
+#include "../../../../src/page_facts.c"
+#include "../../../../src/module_settings.c"
+#include "../../../../src/info_facts.c"
+#include "../../../../src/apply_flow.c"
+#include "../../../../src/menu.c"
+#include "../../../../src/menu_view.c"
+#include "../../../../src/browser_view.c"
+#include "../../../../src/browser_screen.c"
+#include "../../../../src/pages_view.c"
+#include "../../../../src/root_screen.c"
+#include "../../../../src/rows_screen.c"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,12 +64,6 @@ static struct {
     int debug; /* 1: a debug module is loaded (dkrt_diag) */
 } fk;
 static int settings_runs, settings_acts;
-
-static int ui_token;
-dk_ui *dk_ui_core_handle(void)
-{
-    return (dk_ui *)&ui_token;
-}
 
 static dk_ui_action_fn *stock_fn;
 

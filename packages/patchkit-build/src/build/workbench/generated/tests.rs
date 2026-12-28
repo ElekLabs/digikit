@@ -40,7 +40,7 @@ fn a_package_in_memory_gives_the_files_the_native_build_writes() {
         &MapFiles(&files),
         &options,
         "test/settings-a",
-        Some("Boot settings"),
+        Some("Boot Settings"),
     )
     .unwrap()
     .unwrap();
@@ -48,7 +48,7 @@ fn a_package_in_memory_gives_the_files_the_native_build_writes() {
         &DirFiles(&dir),
         &options,
         "test/settings-a",
-        Some("Boot settings"),
+        Some("Boot Settings"),
     )
     .unwrap()
     .unwrap();
@@ -68,7 +68,7 @@ fn a_package_in_memory_gives_the_files_the_native_build_writes() {
     assert!(memory.descriptor.as_ref().is_some_and(|d| !d.is_empty()));
     // the native build's include folder holds the same text
     let header =
-        super::super::Header::read(&root(), &dir, "test/settings-a", Some("Boot settings"))
+        super::super::Header::read(&root(), &dir, "test/settings-a", Some("Boot Settings"))
             .unwrap()
             .unwrap();
     for (name, text) in &memory.files {

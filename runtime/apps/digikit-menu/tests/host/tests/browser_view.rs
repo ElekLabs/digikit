@@ -1,8 +1,8 @@
 //! The MODULES browser view (runtime/apps/digikit-menu/src/browser_view.c) over the real model (`dkrt-menu-list`) and the real design-system components, on a canvas that records its text
-//! (tests/c/browser_fake.c). The decisions it owns: which module the cursor is on after a key, what a YES does, what the screen says about a module, and that every way of closing gives the memory back.
-use dkui_host::driver::*;
-use dkui_host::modules_view::{open_views, pick_root};
-use dkui_host::*;
+//! (runtime/platform/ui/host/tests/c/browser_fake.c). The decisions it owns: which module the cursor is on after a key, what a YES does, what the screen says about a module, and that every way of closing gives the memory back.
+use dkmenu_host::driver::*;
+use dkmenu_host::modules_view::{open_views, pick_root};
+use dkmenu_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
 extern "C" {

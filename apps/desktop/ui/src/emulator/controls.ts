@@ -31,7 +31,6 @@ export function createEmulatorControls(options: {
     | 'defaultRestore'
     | 'chooseDefaultRuntime'
     | 'chooseDefaultDsp'
-    | 'chooseDefaultRestore'
     | 'loadOnStart'
     | 'useDsp'
     | 'info'
@@ -85,8 +84,8 @@ export function createEmulatorControls(options: {
   };
   const chooseResume = (on: boolean) => {
     if (signal.aborted) return;
-    if (workspace?.restoreCheckpoint() !== undefined) void workspace.setRestoreCheckpoint(on).catch(fail);
-    else firmware.chooseDefaultRestore(on);
+    // the open workspace's choice only: the default of a new workspace is changed in Settings
+    void workspace?.setRestoreCheckpoint(on).catch(fail);
   };
 
   return {

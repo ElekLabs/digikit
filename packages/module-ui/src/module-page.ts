@@ -18,6 +18,8 @@ export interface ModulePageDefinition {
   readonly id: string;
   readonly api: typeof MODULE_PAGE_API;
   readonly Page: Component<ModulePageProps>;
+  /** The path data of the module's sidebar icon: one 16x16 stroke drawing (docs/MODULE-AUTHORING.md). Workbench reads it with `modulePageIcon`. */
+  readonly icon?: string;
   /**
    * Renders the page into `element` with a client of `channel` and returns its dispose. It runs on the Solid copy that came with the page, so a page
    * bundle that carries its own runtime (an imported module's page) mounts without sharing a reactive root with Workbench.
@@ -56,4 +58,16 @@ export function isModulePage(value: unknown): value is ModulePageDefinition {
     typeof page.Page === 'function' &&
     typeof page.mount === 'function'
   );
+}
+
+/** The longest icon Workbench draws, in characters: far above what a 16x16 drawing needs. */
+const MODULE_ICON_LIMIT = 1024;
+
+/**
+ * The sidebar icon a page brings, or undefined (Workbench then draws its module icon). A page can come from an imported module, so the value
+ * is untrusted: only a non-empty string of at most `MODULE_ICON_LIMIT` characters passes, to be used as the `d` attribute of a path.
+ */
+export function modulePageIcon(page: { readonly icon?: unknown } | undefined): string | undefined {
+  const icon = page?.icon;
+  return typeof icon === 'string' && icon.length > 0 && icon.length <= MODULE_ICON_LIMIT ? icon : undefined;
 }

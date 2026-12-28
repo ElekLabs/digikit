@@ -16,7 +16,7 @@ import type { JobHandle, JobLogger } from '@digi/workbench-core/jobs/jobs.ts';
 import type { StaleModules } from '@digi/workbench-core/modules/stale-modules.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../../emulator/firmware';
-import { coldNotice, resumeFacts } from '../../emulator/resume';
+import { coldNotice, resumeFacts, type ColdNotice } from '../../emulator/resume';
 import { createCleanStop, type CleanStopDeps } from './clean-stop';
 import { createStaleModules, type CardModules } from './stale-modules';
 import { errorText } from '@digi/error-text';
@@ -87,7 +87,7 @@ export interface EmulatorTargetDeps {
   /** A cold boot of the card finished (not a resume of its checkpoint): an event for the session, which plans the checkpoint of it. */
   booted(): void;
   /** A start says why it began cold (none: the open's own note). */
-  coldNotice(text: string | undefined): void;
+  coldNotice(notice: ColdNotice | undefined): void;
   /** What the live card showed in the performance view is gone with it. */
   clearCapture(): void;
 }
@@ -159,7 +159,7 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
     abandon: (card, cause) => abandon(card, cause),
   });
   /** The card's modules the runtime refused as stale, and their update (`stale-modules.ts`): read for the open workspace's device, while the emulator is the app's target. */
-  const stale = createStaleModules({ ...options, device: () => document.current()?.device });
+  const stale = createStaleModules({ ...options, device: () => document.current()?.device, booting });
 
   /** The workspace follows its firmware file: the unsaved one. A saved workspace pins its build. */
   const follows = () => {
@@ -171,7 +171,14 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
   function appSpec(how: { cold: boolean }): LoadSpec {
     const app = options.app();
     if (!app.path) throw new Error('No firmware is loaded.');
-    return { path: app.path, card: undefined, runtime: app.runtime, dsp: app.dsp, cold: how.cold, workspace: NO_CARD };
+    return {
+      path: app.path,
+      card: undefined,
+      runtime: app.runtime,
+      dsp: app.dsp,
+      ...(how.cold && { cold: 'asked' as const }),
+      workspace: NO_CARD,
+    };
   }
 
   /**
@@ -195,7 +202,8 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
       ...(how.pin && fw.imageSha256 ? { imageSha256: fw.imageSha256 } : {}),
       // the saved running state, when the document restores it: the controller takes it into its store if it matches the boot
       ...(pair && { resumePair: pair }),
-      cold: how.cold || !origin.restoreCheckpoint,
+      // a Cold Boot of this once is the reason, whatever the setting says
+      ...(how.cold ? { cold: 'asked' as const } : !origin.restoreCheckpoint && { cold: 'restore-off' as const }),
       // the one rule of the setup is the document's (`needsSetUp`); the running state is read with the pair, so both are of the same moment
       workspace: { needsSetUp: needsSetUp(origin.card), resume: resumeFacts(doc) },
     };
@@ -205,13 +213,15 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
   async function loadCard(
     card: string | undefined,
     firmwarePath: string,
-    how: { cold: boolean; pin: boolean },
+    how: { cold: boolean; pin: boolean; retriesUnpinned?: boolean },
     why: string,
     signal: AbortSignal,
     run: TargetRun,
   ): Promise<LoadResult> {
-    if (card === undefined) return firmware.load(appSpec(how), why, { job: run.job!, signal });
-    const spec = await cardSpec(card, firmwarePath, how);
+    const retriesUnpinned = how.retriesUnpinned;
+    if (card === undefined)
+      return firmware.load({ ...appSpec(how), retriesUnpinned }, why, { job: run.job!, signal });
+    const spec = { ...(await cardSpec(card, firmwarePath, how)), retriesUnpinned };
     return loadingCard(spec, signal, () => firmware.load(spec, why, { job: run.job!, signal }));
   }
 
@@ -238,7 +248,10 @@ export function createEmulatorTarget(options: EmulatorTargetDeps): EmulatorTarge
 
   /** The first boot of a mounted card: retry once without the image pin when the unsaved workspace follows the build. */
   async function start(mounted: Mounted, why: string, signal: AbortSignal, run: TargetRun, cold: boolean) {
-    const load = (pin: boolean) => loadCard(mounted.card, mounted.firmwarePath, { cold, pin }, why, signal, run);
+    const load = (pin: boolean) => {
+      const retriesUnpinned = pin && follows();
+      return loadCard(mounted.card, mounted.firmwarePath, { cold, pin, retriesUnpinned }, why, signal, run);
+    };
     let result = await load(true);
     // the unsaved workspace follows the current build: it drops the pin and starts again. A saved one keeps its pin and offers the action.
     if (result.kind === 'refused' && onRefusedStart(result.reason, follows()) === 'retry-unpinned') {

@@ -1,4 +1,4 @@
-//! Acting on the open MODULES view as a user does, by keys on the fake view pool (tests/c/browser_fake.c), and reading what it shows (tests/c/menu_fake.c): a module is named by the text of its
+//! Acting on the open MODULES view as a user does, by keys on the fake view pool (runtime/platform/ui/host/tests/c/browser_fake.c), and reading what it shows (tests/c/menu_fake.c): a module is named by the text of its
 //! row, since the view sorts them.
 
 use std::ffi::{c_char, c_int, CStr};

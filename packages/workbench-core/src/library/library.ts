@@ -6,7 +6,7 @@ import type { HeaderReader } from '../modules/header-reader.ts';
 import { PORT_EXT, SERVICE_EXT, headerInfo, libraryModule, type LibraryModule } from '../modules/dktransfer.ts';
 import type { Needs } from '../modules/fit.ts';
 import { sha256Hex } from '../runtime/local-inputs.ts';
-import { createBuildCache } from './build-cache.ts';
+import { buildKey, createBuildCache } from './build-cache.ts';
 import {
   UNCHECKED,
   checkModules,
@@ -21,6 +21,7 @@ import type { LibraryEntry } from './library-entry.ts';
 import { groupOfType, manifestDevices, moduleTypeNames, type ModuleManifest } from './manifest.ts';
 import type { LibrarySource } from './library-source.ts';
 import { CompileError, type CompilerProvider, type ModuleCompiler, type Note } from './module-compiler.ts';
+import { createSharedWork } from './shared-work.ts';
 import { errorText } from '@digi/error-text';
 
 /** What the library asks of the target: which device, and the versions the build cache keys on. */
@@ -110,6 +111,8 @@ export function createLibrary({
   keepMap,
 }: LibraryDeps): Library {
   const cache = createBuildCache(blobs);
+  /** The builds that run, by their cache key: a second asker of one joins it. */
+  const building = createSharedWork<{ dkm: Uint8Array; addrmap?: string }>();
 
   /** The package's `.dkm` for the target's device: from the cache, else built and kept. */
   async function build(
@@ -126,12 +129,18 @@ export function createLibrary({
       sdkVersion: target.sdkVersion,
       toolchainId: compiler.toolchainId,
     };
-    const have = await cache.get(parts);
-    if (have) return have;
-    const { dkm, addrmap } = await compiler.compile(bytes, target.device, signal);
-    const built = { dkm, ...(addrmap !== undefined ? { addrmap } : {}) };
-    await cache.put(parts, built);
-    return built;
+    return building(
+      await buildKey(parts),
+      async (stop) => {
+        const have = await cache.get(parts);
+        if (have) return have;
+        const { dkm, addrmap } = await compiler.compile(bytes, target.device, stop);
+        const built = { dkm, ...(addrmap !== undefined ? { addrmap } : {}) };
+        await cache.put(parts, built);
+        return built;
+      },
+      signal,
+    );
   }
 
   /** The listing of a source module (a package or folder): what its manifest says, and whether it is for the target's device. */
