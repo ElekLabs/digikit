@@ -3,6 +3,8 @@
 // started. The preview replaces this module (preview/memory-backend.mock.ts).
 import { DkError, hasCap, type DkSession } from '@digi/dk-session';
 import { buildBars, memoryWarning, type Bar, type KnownModule } from './memory-core';
+import { POOLS } from '@digi/workbench-core/gen_resources.ts';
+import { heldOf } from '@digi/workbench-core/modules/holders.ts';
 import { latestDeviceHealth } from '../target/device-health';
 import type { LibraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
 
@@ -28,7 +30,8 @@ export async function readMemory(
       kind: 'request',
     });
   const pools = await s.capacity();
-  const loaded = hasCap(info, 'MODULES') ? (await s.modules()).map((m) => m.name) : [];
+  const modules = hasCap(info, 'MODULES') ? await s.modules() : [];
+  const loaded = modules.map((m) => m.name);
   let known: KnownModule[] = [];
   if (loaded.length)
     try {
@@ -45,7 +48,7 @@ export async function readMemory(
   const health = hasCap(info, 'LOG') ? await latestDeviceHealth(s).catch(() => undefined) : undefined;
   return {
     port: info.port,
-    bars: buildBars(pools, loaded, known),
+    bars: buildBars(pools, loaded, known, POOLS, heldOf(modules)),
     loaded: loaded.length,
     warning: memoryWarning(health?.flags ?? null),
   };

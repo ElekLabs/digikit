@@ -56,6 +56,7 @@ export function combineView(
     device: info.port,
     runtime: fmtVersion(info.runtime),
     loaded,
+    ...(device.held ? { held: device.held } : {}),
     free_bytes: storeFree(info, cap).free,
     capacity: cap,
     usage: usageOf(everything, storeFree(info, cap)),
@@ -108,7 +109,7 @@ export function combineView(
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
   const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
-  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime);
+  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime, device.held);
   return {
     ...identity,
     ...merged,

@@ -182,5 +182,5 @@ export function refusalNamesOf(view: TransferView | undefined): RefusalNames {
     for (const sv of r.card_services ?? []) names.add(sv.label);
     if (r.card_path?.endsWith('.dks')) names.add((r.card_path.split('/').pop() ?? r.card_path).slice(0, -4));
   }
-  return { services: [...names] };
+  return { services: [...names], ...(view?.held ? { held: view.held } : {}) };
 }

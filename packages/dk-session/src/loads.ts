@@ -107,7 +107,13 @@ export type PoolName = (owner: number, name: number) => string | undefined;
 const hex = (n: number): string => `0x${n.toString(16)}`;
 
 /** Why a module is not active, in words about the module; undefined for ACTIVE. The one place of these texts: Transfer shows it, the menu's short forms follow it. */
-export function moduleReason(m: ModuleState, words?: RuntimeWords, poolName?: PoolName): string | undefined {
+export function moduleReason(
+  m: ModuleState,
+  words?: RuntimeWords,
+  poolName?: PoolName,
+  /** Who holds the pool (owner hash, name hash), in a sentence; undefined when it is not known. */
+  heldBy?: PoolName,
+): string | undefined {
   if (m.state === 'ACTIVE') return undefined;
   if (m.state === 'DSP_LOADING') return 'its DSP part is still loading';
   if (m.state === 'SELECTED' || m.state === 'PLANNED' || m.state === 'INIT') return 'loading has not finished';
@@ -117,7 +123,8 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords, poolName?: Po
     if (m.result === E_PLAN_FIT) {
       const named = poolName?.(m.detail[0], m.detail[1]);
       const what = named ?? `pool ${hex(m.detail[1])} of ${hex(m.detail[0])}`;
-      return `no room: ${what} is full (what is short is held by its owner)`;
+      const holders = heldBy?.(m.detail[0], m.detail[1]);
+      return `no room: ${what} is full${holders ? `. ${holders}` : ' (what is short is held by its owner)'}`;
     }
     if (m.result === E_PLAN_KIND)
       return `its records of kind ${m.detail[1]} of the service ${hex(m.detail[0])} have no owner: no loaded service takes that kind`;
@@ -151,8 +158,13 @@ export function loadResultText(code: number): string {
 }
 
 /** One line for the Transfer list and the log: `pluck refused: no room: ...`, `usb-fast not loaded: ...`. Undefined for a module that is active or loading. */
-export function moduleStateText(m: ModuleState, words?: RuntimeWords, poolName?: PoolName): string | undefined {
-  const why = moduleReason(m, words, poolName);
+export function moduleStateText(
+  m: ModuleState,
+  words?: RuntimeWords,
+  poolName?: PoolName,
+  heldBy?: PoolName,
+): string | undefined {
+  const why = moduleReason(m, words, poolName, heldBy);
   if (why === undefined || m.state === 'DSP_LOADING') return undefined;
   const lead = m.state === 'REFUSED' ? 'refused' : m.state === 'SKIPPED' ? 'skipped' : 'not loaded';
   return `${stateModule(m)} ${lead}: ${why}`;

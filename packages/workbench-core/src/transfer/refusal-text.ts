@@ -2,6 +2,7 @@
 // The words name the service, file or pool the rule is about; a name the workbench cannot resolve from its 16-bit hash is told by the hash.
 import { refusalDetail, nameHash } from '@digi/dk-session';
 import { POOLS, type PoolInfo } from '../gen_resources.ts';
+import { holdersText, type Held } from '../modules/holders.ts';
 
 /** The core's record in a refusal word: a pool owned by the runtime itself. */
 const CORE_PACKAGE = 0xff;
@@ -9,6 +10,8 @@ const CORE_PACKAGE = 0xff;
 /** The names a refusal's 16-bit hashes resolve against: the service stems and file names the workbench knows. */
 export interface RefusalNames {
   services: readonly string[];
+  /** What the loaded modules hold (`heldOf`), for the sentence of a full pool; absent when it is not known. */
+  held?: readonly Held[];
 }
 
 /** The package byte of a pool that no service declares (the runtime's `pool_detail`): there is no record to name. */
@@ -59,7 +62,9 @@ export function refusalReason(word: number | undefined, module: string, names: R
       const what = pool.title ?? pool.label;
       const label = what ? ` (${what})` : '';
       if (d.package === NO_SERVICE_PACKAGE) return `${me} uses ${pool.id}${label}, which no service it needs offers.`;
-      return `Not enough ${pool.unit} for ${me}: ${pool.id}${label} is short. Unload a module that uses it.`;
+      const holders = names.held && holdersText(names.held, pool.ownerHash, pool.hash);
+      const full = holders ? `${what ?? pool.id} is full: ${holders}.` : `${pool.id}${label} is short.`;
+      return `Not enough ${pool.unit} for ${me}: ${full} Unload a module that uses it.`;
     }
     case 'store busy':
       return 'The card is busy. Try again.';

@@ -11,6 +11,7 @@ import { HEALTH_FLAG } from '@digi/dk-session/gen_host_dir';
 import type { PoolEntry } from '@digi/dk-session';
 import { POOLS, type PoolInfo } from '@digi/workbench-core/gen_resources.ts';
 import type { Needs } from '@digi/workbench-core/modules/fit.ts';
+import { holdersOf, placesText, type Held, type Holder } from '@digi/workbench-core/modules/holders.ts';
 
 // ARENA_HDR (the arena's block header): the `largest` of `core.arena` is a payload, while `free` adds up block sizes. `core.dsp_area`'s `largest` is a raw gap.
 
@@ -31,6 +32,8 @@ export interface Segment {
   label: string;
   kind: SegmentKind;
   amount: number;
+  /** The places it holds of a resource with places, from 1; absent for a count. */
+  places?: number[];
 }
 
 export interface Bar {
@@ -104,6 +107,8 @@ export function buildBars(
   loaded: string[],
   library: KnownModule[],
   catalogue: readonly PoolInfo[] = POOLS,
+  /** What the device says each loaded module holds (`heldOf`); it goes before the library's needs. */
+  held: readonly Held[] = [],
 ): Bar[] {
   const bars: Bar[] = [];
   for (const c of pools) {
@@ -114,12 +119,19 @@ export function buildBars(
     const free = Math.max(0, c.limit - used);
     const segments: Segment[] = [];
     let known = 0;
+    const holders = new Map<string, Holder>(holdersOf(held, c.owner, c.name).map((h) => [h.module, h]));
     for (const name of loaded) {
       const m = library.find((x) => x.name === name);
-      if (!m?.needs) continue;
-      const amount = Math.min(take(m.needs, info), used - known);
+      const holder = holders.get(name);
+      const amount = Math.min(holder?.units ?? (m?.needs ? take(m.needs, info) : 0), used - known);
       if (amount <= 0) continue;
-      segments.push({ id: name, label: m.label, kind: m.group ? KINDS[m.group] : 'other', amount });
+      segments.push({
+        id: name,
+        label: m?.label ?? name,
+        kind: m?.group ? KINDS[m.group] : 'other',
+        amount,
+        ...(holder?.places.length ? { places: holder.places } : {}),
+      });
       known += amount;
     }
     if (used > known) segments.push({ id: 'other', label: 'Other', kind: 'other', amount: used - known });
@@ -192,7 +204,7 @@ export function moduleRows(bar: Bar): ModuleRow[] {
     id: s.id,
     label: s.label,
     kind: s.kind,
-    text: amountText(bar, s.amount),
+    text: s.places ? `${amountText(bar, s.amount)} (${placesText(s.places)})` : amountText(bar, s.amount),
     amount: s.amount,
   }));
   const named = rows

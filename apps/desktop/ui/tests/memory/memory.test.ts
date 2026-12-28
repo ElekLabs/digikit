@@ -359,3 +359,12 @@ test('the memory warning names a damaged runtime memory and a corrupt heap, from
   assert.match(both, /damaged/);
   assert.match(both, /corrupt/);
 });
+
+test('what the device says a module holds is its segment, with its places, over what its file says', () => {
+  const [owner, pool] = id2('machines.types');
+  const held = [{ module: 'test/sine', claims: [{ owner, pool, place: 2, units: 1 }] }];
+  const bars = buildBars(sampleCaps, loaded, library, undefined, held);
+  assert.deepEqual(moduleRows(by(bars, 'machines.types')), [
+    { id: 'test/sine', label: 'sine', kind: 'machine', text: '1 (place 2)' },
+  ]);
+});
