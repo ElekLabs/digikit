@@ -138,7 +138,7 @@ describe('runOverlapped when a chain throws', () => {
 describe('tallyLine on the compactor output', () => {
   it('counts what the compactor prints for passed and failed tasks', () => {
     const printed = [];
-    const compactor = new NxCompactor({ print: (l) => printed.push(l) });
+    const compactor = new NxCompactor({ print: (l) => printed.push(l), ticks: true });
     compactor.push('✔  nx run a:ok  [local cache]\n✖  nx run proj:target\n');
     compactor.end(1);
     const tally = newTally();

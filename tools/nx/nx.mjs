@@ -321,6 +321,7 @@ async function main() {
     print: (line) => console.log(line),
     logPath,
     hint: hintFor,
+    ticks: [env.CI, env.DIGI_NX_TICKS].some(Boolean),
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });

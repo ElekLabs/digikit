@@ -91,10 +91,9 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
-// The line the compactor prints for a failed task, and the pattern that reads it back (the gate cancels its device part on it): both
-// live here so the text cannot change without the test that drives the compactor noticing.
+// The compactor prints a passed task only when asked (`ticks`: CI, and the gate, which counts them and keeps them off its own stdout).
+export const PASSED_TASK_LINE = /^✔ \S+:\S+ .*at \d+ s$/;
 export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
-export const FAILED_TASK_LINE = /^(?:\[\w+\]\s+)?✖ \S+:\S+  at \d+ s$/;
 
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
 const taskId = (id) => id.replace(/^([^:]+:[^:]+):[^:]+$/, '$1');
@@ -114,8 +113,9 @@ export function parseNxLog(text) {
 // The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints one line per task
 // as the task finishes and the first failure block of each failed task. `elapsed()` gives seconds since start.
 export class NxCompactor {
-  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined }) {
+  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined, ticks = false }) {
     this.print = print;
+    this.ticks = ticks;
     this.hint = hint;
     this.logPath = logPath;
     this.elapsed = elapsed;
@@ -186,8 +186,9 @@ export class NxCompactor {
     task.output ??= task.lines.join('\n');
     if (!this.tasks.includes(task)) this.tasks.push(task);
     const at = Math.round(this.elapsed());
-    if (task.ok) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
-    else {
+    if (task.ok) {
+      if (this.ticks) this.print(`✔ ${task.id}${task.cache ? `  ${task.cache}` : ''}  at ${at} s`);
+    } else {
       this.print(failedTaskLine(task.id, at));
       if (task.line) this.print(`  full log: ${this.logPath ?? '(none)'}, section from line ${task.line}`);
       const block = task.output ? firstFailure(task.output) : '';
@@ -220,8 +221,9 @@ export class NxCompactor {
       for (const l of this.other.slice(-BLOCK_LINES)) this.print(l);
     }
     const failed = this.tasks.filter((t) => !t.ok).length;
+    const cached = this.tasks.filter((t) => t.ok && t.cache.includes('cache')).length;
     this.print(
-      `nx: ${this.tasks.length - failed} ok, ${failed} failed, ${Math.round(this.elapsed())} s${this.logPath ? `; full output ${this.logPath}` : ''}`,
+      `nx: ${this.tasks.length - failed} ok${cached ? ` (${cached} cached)` : ''}, ${failed} failed, ${Math.round(this.elapsed())} s${this.logPath ? `; full output ${this.logPath}` : ''}`,
     );
   }
 }
