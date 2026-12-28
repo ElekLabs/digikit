@@ -19,6 +19,12 @@ pub fn set(short: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// `dk_story_device` of story.h.
+#[no_mangle]
+pub extern "C" fn dk_story_device() -> u32 {
+    RUNTIME_ID.load(Ordering::Relaxed)
+}
+
 /// `dk_story_stock_action` of story.h.
 #[no_mangle]
 pub extern "C" fn dk_story_stock_action(

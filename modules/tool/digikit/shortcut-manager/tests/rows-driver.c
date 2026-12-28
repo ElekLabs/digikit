@@ -8,12 +8,30 @@
 #include "../src/c/key_text.h"
 #include "../src/c/shortcut_list.h"
 
-static void keys_read(uint32_t hold, uint32_t press, uint32_t count, const char *want)
+/* The numbers of dk_module_ctx_device. */
+enum { DIGITAKT_II = 1, DIGITONE_II = 2, SYNTAKT = 3 };
+
+static void keys_read_on(uint32_t device, uint32_t hold, uint32_t press, uint32_t count,
+                         const char *want)
 {
     char out[KEY_TEXT_BYTES];
     line_text t = line_text_make(out, sizeof out);
-    key_text_add(&t, hold, press, count);
+    key_text_add(&t, device, hold, press, count);
     assert(strcmp(out, want) == 0);
+}
+
+static void keys_read(uint32_t hold, uint32_t press, uint32_t count, const char *want)
+{
+    keys_read_on(DIGITAKT_II, hold, press, count, want);
+}
+
+/* A key reads as the panel of the device prints it (devices/<device>.toml [input.key_labels]). */
+static void panel_names(void)
+{
+    keys_read_on(DIGITAKT_II, DK_KEY_FUNC, DK_KEY_SRC, 1, "FUNC+SRC");
+    keys_read_on(DIGITONE_II, DK_KEY_FUNC, DK_KEY_SRC, 1, "FUNC+SYN");
+    keys_read_on(SYNTAKT, DK_KEY_FUNC, DK_KEY_SRC, 1, "FUNC+SYN");
+    keys_read_on(DIGITONE_II, DK_KEY_SRC, DK_KEY_FLTR, 1, "SYN+FLTR");
 }
 
 static void key_texts(void)
@@ -87,6 +105,7 @@ static void marks_in_order(void)
 int main(void)
 {
     key_texts();
+    panel_names();
     modules_are_runs();
     marks_in_order();
     return 0;

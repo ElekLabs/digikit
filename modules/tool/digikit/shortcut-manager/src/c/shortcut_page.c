@@ -160,9 +160,10 @@ static int take_keys(shortcut_page *p)
     return 1;
 }
 
-void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx)
+void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx, uint32_t device)
 {
     p->fx = fx;
+    p->list.device = device;
     p->opening++;
     p->unread = 1;
     p->level = SHORTCUT_MODULES;
@@ -313,7 +314,7 @@ void shortcut_page_title(const shortcut_page *p, char *out)
     uint32_t first = 0;
     if (p->mode == SHORTCUT_CHOOSING) {
         line_text_add(&t, "SAVE ");
-        key_text_add(&t, p->chord.hold, p->chord.press, p->chord.press_count);
+        key_text_add(&t, p->list.device, p->chord.hold, p->chord.press, p->chord.press_count);
         line_text_add(&t, " FOR");
         return;
     }

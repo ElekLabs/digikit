@@ -415,6 +415,9 @@ export interface NativeMenuCommand {
   arg?: string;
 }
 
+/** The page's answer to a quit: stay; quit, all that was to be kept is kept; or quit and the host keeps the tracked document and card. */
+export type QuitDecision = 'stay' | 'quit' | 'keep';
+
 export interface WorkspaceHost {
   /** A click in the native menu (macOS): the command and its argument. The returned function stops listening. */
   onMenuCommand?(receive: (command: NativeMenuCommand) => void): Promise<() => void>;
@@ -425,7 +428,7 @@ export interface WorkspaceHost {
    * page's answer to whether the app may quit now (after it asked the user and saved). A host that gets no call back in time quits anyway.
    * The returned function stops listening.
    */
-  onQuitRequested?(decide: () => Promise<boolean>): Promise<() => void>;
+  onQuitRequested?(decide: () => Promise<QuitDecision>): Promise<() => void>;
   pick(kind: 'open' | 'save' | 'export' | 'image' | 'folder', name?: string): Promise<string | null>;
   open(file: string): Promise<SavedWorkspace>;
   /** A new workspace (a new card, nothing else): its folder, read as an open gives it. A copy of an open workspace is `saveAs`. */

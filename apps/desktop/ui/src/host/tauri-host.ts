@@ -96,8 +96,10 @@ export function createTauriHost(): Host {
           if (deciding) return;
           deciding = true;
           try {
-            const quit = await decide();
-            await invoke('workspace_quit', { confirm: quit });
+            const decision = await decide();
+            // the fallback route is also the page's own way to leave the keeping to the host
+            if (decision === 'keep') await fallback();
+            else await invoke('workspace_quit', { confirm: decision === 'quit' });
           } catch {
             await fallback();
           } finally {

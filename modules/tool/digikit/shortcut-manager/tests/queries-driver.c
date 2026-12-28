@@ -27,6 +27,15 @@ int32_t dk_shortcuts_list(uint32_t first, void *out, uint32_t max)
     return n < 0 ? n : (int32_t)i;
 }
 
+/* The device that the handlers run on, as the runtime numbers it: 1 until a test sets it. */
+static uint32_t device = 1;
+
+uint32_t dk_module_ctx_device(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    return device;
+}
+
 uint32_t dk_shortcuts_revision(void)
 {
     return fake.revision;
@@ -145,6 +154,21 @@ static void the_keys_in_pages(void)
     assert(!strcmp(group->name, "TRIG 1-16") && group->name_len == 9);
 }
 
+/* The Workbench page takes a key's name from the device that answers: the panel of the Digitone II prints SYN on SRC. */
+static void the_keys_as_the_panel_prints_them(void)
+{
+    static const char *const printed[] = {"SRC", "SYN", "SYN"};
+    const shortcuts_KeysRequest request = {0};
+    for (device = 1; device <= 3; device++) {
+        shortcuts_KeysReply reply;
+        memset(&reply, 0, sizeof reply);
+        assert(shortcuts_keys(0, &request, &reply) == 0);
+        assert(reply.keys[DK_KEY_SRC - 1].code == DK_KEY_SRC);
+        assert(!strcmp(reply.keys[DK_KEY_SRC - 1].name, printed[device - 1]));
+    }
+    device = 1;
+}
+
 /* ---- check and save ---- */
 
 typedef struct target {
@@ -228,6 +252,7 @@ int main(void)
 {
     the_list_in_pages_with_its_marks();
     the_keys_in_pages();
+    the_keys_as_the_panel_prints_them();
     a_check_names_the_clash_and_each_refusal_has_its_reason();
     a_save_passes_the_checked_source_and_a_reset_the_action();
     return 0;

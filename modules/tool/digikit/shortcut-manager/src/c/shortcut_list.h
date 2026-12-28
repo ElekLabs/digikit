@@ -7,6 +7,7 @@
 #include "shortcuts_screen.h"
 
 typedef struct shortcut_list {
+    uint32_t device; /* whose panel names the keys (dk_module_ctx_device) */
     uint32_t count;
     dk_shortcut_entry entry[DK_MAX_SHORTCUT_ACTIONS];
 } shortcut_list;

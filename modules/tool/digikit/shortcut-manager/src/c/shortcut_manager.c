@@ -22,7 +22,7 @@ static int32_t init(dk_module_ctx *ctx)
     r = dk_workbench_register_queries(ctx, dk_workbench_queries, DK_WORKBENCH_QUERY_COUNT);
     if (r != DK_OK)
         return r;
-    shortcuts_view_init(ui);
+    shortcuts_view_init(ui, dk_module_ctx_device(ctx));
     return DK_OK;
 }
 
