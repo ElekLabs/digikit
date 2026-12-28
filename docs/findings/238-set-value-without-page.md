@@ -56,9 +56,13 @@ Values in raw units (unit * 256). `LEV` is the stock row 0xd1 (DT2: LEV; on DN2 
 - Shot's picker with a held key: the refusal is the machines service's (`HeldKeys` before `fw.store`); the setter itself writes with a mode key held. The existing device tests (`shot-picker.device.test.ts`, DT2; `syntakt/smp-click.device.test.ts`) prove the flow with its page under the list; with no page the same call works (section 4), so moving `get` and `set` to the Project-based object removes the page from the path and keeps the refusal where it is.
 - The getter has no port anchor. The plan's step 4 of PR 3e needs `cf.param.fn.object_of` (hash rules for the three addresses above) in `ports/fw/param.toml`.
 
-### 6.1 Save and load by name on DN2 1.12: not proven **[O]**
+### 6.1 Save and load by name on DN2 1.12 **[D]**
 
-Tried once through `dk_param_set` (`test/param-user`, `test/sine`, the emulator patch set image, DSP mode `link`, debug runs not committed): the value landed in the sound, but the stock save ended without a `PROJECT_SAVED` from the project service within 30 s of emulated time, so no load was run. With the project confirm and name dialogs the screen returned to the page, still named UNTITLED; with SAVE PROJECT AS it returned to the PROJECT menu. Not separated: the test's image (the project service's own tests use the `rt` image) or the product.
+Run once (debug run, not committed; `test/param-user`, `test/sine`, DSP mode `link`): a value set with `dk_param_set` was saved with the project (`PROJECT_SAVED`, slot 0, result 0), another value was turned in, and after a load of the project the sound held the set value (0x2000) again.
+
+This needs the `project` service to be up, which a service is only when a loaded module needs it: here `test/project-user` was on the card too. The first tries loaded no such module, so the service was not up and no event came, though the card's selection named it.
+
+**[O]** The same run without the service: the stock Save Project As, another value, and the load of slot 001 by the panel left the sound at that other value (0x3000). Without the service the test has no event for the end of the save or of the load, so it does not show whether the stock save, the load or the restored sound failed.
 
 ## 7. Saving, effect knobs and the object function (second probe)
 

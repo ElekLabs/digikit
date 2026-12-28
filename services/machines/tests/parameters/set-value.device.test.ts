@@ -12,7 +12,7 @@ import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 // A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn). Only what the firmware shows: its page and the step locks of its pattern. Not run here: save
-// and load (the word lies in the sound; run on DT2 only, finding 238 sections 6.1 and 7.2) and the switches of each call, which are host tests.
+// and load (the word lies in the sound; run once on each device, finding 238 sections 6.1 and 7.2) and the switches of each call, which are host tests.
 
 const MODULES = ['digikit/debug', 'test/sine', 'test/param-user'];
 /** The values of test/param-user. */
