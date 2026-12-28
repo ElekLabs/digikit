@@ -192,7 +192,9 @@ macro_rules! service {
                 <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::stop(instance, &$crate::ImportCore)
             });
             // The invariant of the take-down: the manager stops a package only when its readers are gone, so no call into a live instance runs here. A refusal
-            // would skip `Provider::stop` before the memory goes, so a debug build stops on it.
+            // would skip `Provider::stop` before the memory goes, so a debug build stops on it. It holds because the manager stops from the UI task, where an interrupt has
+            // already run to its end and a task above it (MIDI, intro) is inside a service only if it sleeps there: the one sleeping call a service can reach, the store lock
+            // of a setting, is a single try on the MIDI task. A part or an export that sleeps for a caller above the UI task breaks this.
             ::core::debug_assert!(stopped || !live);
         }
 

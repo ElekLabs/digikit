@@ -65,6 +65,7 @@ pub const DYN_TYPE_FIRST: u32 = DT2.dyn_type_first;
 impl ServiceFixture for MachinesFixture {
     type Service = Machines;
     const WORK: Work =
+        // a processor's retirement does go on after the call: the loader owns that wait (`Loader::retire_processor`, asked until OK before the memory goes)
         Work::Nothing("it starts no load or save: every write ends with its call or its pass");
 
     /// `a_changed` has the key of `a` (`sine`), the same rows and other names, default and range; `b` is another module with a second parameter; `refused` has a keys table without
