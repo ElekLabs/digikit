@@ -932,6 +932,7 @@ fn start_dsp_hands_a_package_with_a_dsp_part_to_the_dsp_loader_once_and_a_packag
         let (.., mut host) = s.seams();
         assert!(!host.start_dsp(id(0)), "no DSP part: nothing is queued");
         assert_eq!(crate::package::dsp::ds().phase, 0);
+        #[allow(clippy::drop_non_drop)] // ends the borrow of `s` that `host` holds
         drop(host);
         s.dsp_wanted[0] = true;
         let (.., mut host) = s.seams();
