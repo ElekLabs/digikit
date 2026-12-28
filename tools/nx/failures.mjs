@@ -1,5 +1,5 @@
 // Compact test output: the first failure block of a task's output, and the filter that turns Nx's
-// `static-failures-only` stream into one line per task plus a failure block (used by tools/nx/nx.mjs).
+// `static-failures-only` stream into a line and a failure block per failed task; a passed task prints no line (used by tools/nx/nx.mjs).
 //   node tools/nx/failures.mjs <log file | project:target> [--lines N]
 // A log file is a launcher run log (out/runs/nx/*.log), an Nx terminal output (.nx/cache/terminalOutputs/*)
 // or any tool output. `project:target` reads the newest launcher run log that has a failed section for it.
@@ -110,8 +110,8 @@ export function parseNxLog(text) {
   return compactor.tasks;
 }
 
-// The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints one line per task
-// as the task finishes and the first failure block of each failed task. `elapsed()` gives seconds since start.
+// The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints a line and the first
+// failure block for each failed task as it finishes, and no line for a passed one unless `ticks`. `elapsed()` gives seconds since start.
 export class NxCompactor {
   constructor({ print, logPath, elapsed = () => 0, hint = () => undefined, ticks = false }) {
     this.print = print;

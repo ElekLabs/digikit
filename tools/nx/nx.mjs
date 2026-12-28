@@ -158,8 +158,8 @@ export function usesRemote(args, env) {
   );
 }
 
-// Task runs print compact output: one line per task and the first failure block of each failed task
-// (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
+// Task runs print compact output: no line for a passed task, a line and the first failure block for each
+// failed one (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
 // keeps Nx's own output, as does any other `--output-style` or NX_DEFAULT_OUTPUT_STYLE.
 export function compactArgs(args, env) {
   const verbose = args.includes('--verbose') || (env.DIGI_NX_VERBOSE && env.DIGI_NX_VERBOSE !== '0');
