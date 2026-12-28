@@ -128,7 +128,7 @@ const fetchOwn = () => {
   }
 };
 
-const runCrate = (name, dir) => {
+export const runCrate = (name, dir) => {
   const gen = LINKS_GEN.has(name) ? ['--gen'] : [];
   const env = { ...process.env };
   // the desktop crate embeds the UI at compile time (tauri reads `frontendDist`): an empty directory stands in, so no UI build runs first
@@ -156,10 +156,11 @@ const runCrate = (name, dir) => {
     ],
     { cwd: root, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 },
   );
-  const found = diagnostics(done.stdout ?? '', `${dir}/`);
+  const stdout = done.stdout ?? '';
+  const found = diagnostics(stdout, `${dir}/`);
   // a build that failed without a diagnostic (a missing tool, a lockfile) is a failure, not a clean crate
   const broken = done.status !== 0 && found.length === 0;
-  return { found, broken, incomplete: done.status !== 0, stderr: done.stderr ?? '' };
+  return { found, broken, incomplete: done.status !== 0, stdout, stderr: done.stderr ?? '' };
 };
 
 const main = async (argv) => {
@@ -187,7 +188,7 @@ const main = async (argv) => {
       console.error('usage: node tools/nx/clippy.mjs CRATE | --write [--allow-increase CRATE]... [CRATE...]');
       process.exit(2);
     }
-    const { found, broken, incomplete, stderr } = runCrate(name, dirs[name]);
+    const { found, broken, incomplete, stdout, stderr } = runCrate(name, dirs[name]);
     if (broken) {
       console.error(
         stderr
@@ -228,7 +229,7 @@ const main = async (argv) => {
         process.exit(1);
       }
       const { checkCrate } = await import('./cargo-depfiles.mjs');
-      const bad = checkCrate(name, 'clippy');
+      const bad = checkCrate(name, 'clippy', stdout);
       if (bad.length) {
         console.error(bad.join('\n'));
         process.exit(1);

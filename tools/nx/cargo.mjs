@@ -556,6 +556,12 @@ export const TEST_FEATURES = {
   'digi-engine': 'sharc', // load/patched_cold tests
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
+/** The cargo arguments of a crate's cached tests: what `rust-tests` runs and what cargo-depfiles.mjs asks cargo about again. */
+export const cachedTestArgs = (name) => {
+  const lib = !(name in HERMETIC);
+  const features = lib ? LIB_TESTS[name].features && ` --features ${LIB_TESTS[name].features}` : withFeatures(name);
+  return `-p ${name}${lib ? ' --lib' : ''}${features ?? ''} --release --locked --offline --target-dir dist/cargo-tests`;
+};
 
 // Crates that link the generated SHARC core (`sharc-gen`): their cargo commands run with `--gen` (tools/nx/rust-env.mjs).
 const EMBEDS_UI = new Set(['digiemu-desktop']);
@@ -752,7 +758,7 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
       name in HERMETIC
         ? cachedTests(
             name,
-            `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+            `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run ${cachedTestArgs(name)}${
               ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
             } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
             reads(name),
@@ -760,7 +766,7 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
         : name in LIB_TESTS
           ? cachedTests(
               name,
-              `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+              `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run ${cachedTestArgs(name)} && node tools/nx/cargo-depfiles.mjs tests ${name}`,
               reads(name),
               LIB_TESTS[name].env,
             )
