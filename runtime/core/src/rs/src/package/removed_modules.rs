@@ -1,16 +1,16 @@
-//! The package's [`RemovedModules`]: in the RAM a soft reset keeps, above the crash record and below the RAM probe (`fault.rs`). Its writers are the live job (an unload or a
+//! The package's [`RemovedModules`]: in its region of the RAM a soft reset keeps (`dkrt_abi::keep_layout`). Its writers are the live job (an unload or a
 //! load that was queued) and the DIGIKIT menu's save of the selection (an untick or a tick, also in safe mode); a service reads it (`CoreApi::module_removed`). UI task only.
 #[cfg(not(test))]
 use crate::package::resident::platform::PLATFORM;
+use dkrt_abi::keep_layout;
 #[cfg(not(test))]
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::removed_modules::RemovedModules;
 
-/// Where the set sits in the keep area: the crash record ends below 0x300, the probe word is at 0xf00.
-const KEEP_AT: u32 = 0xd00;
 #[cfg(not(test))]
 const BYTES: u32 = core::mem::size_of::<RemovedModules>() as u32;
-const _: () = assert!(KEEP_AT as usize + core::mem::size_of::<RemovedModules>() <= 0xf00);
+const _: () =
+    assert!(core::mem::size_of::<RemovedModules>() <= keep_layout::REMOVED_MODULES.bytes as usize);
 
 /// Where the set is on this device. The keep area's base comes from the device's profile, which the package finds by the device's id; `None` for a device it has no profile of.
 #[cfg(not(test))]
@@ -19,7 +19,7 @@ unsafe fn at() -> Option<u32> {
     dkrt_abi::profiles::ALL
         .iter()
         .find(|profile| profile.id == id)
-        .map(|profile| profile.keep_base + KEEP_AT)
+        .map(|profile| profile.keep_base + keep_layout::REMOVED_MODULES.at)
 }
 
 /// Run `change` on the set and give its memory to RAM. Without a place for it, `change` runs on a set that is dropped at once.

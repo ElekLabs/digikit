@@ -131,6 +131,7 @@
         "runtime/core/src/rs/src/package/removed_modules.rs",
         "runtime/core/abi/src/removed_modules.rs",
         "runtime/core/abi/src/removed_modules/**",
+        "runtime/core/abi/src/keep_layout.rs",
         "runtime/core/abi/src/declared.rs",
         "runtime/core/src/rs/src/package/parameters/**",
         "runtime/core/sdk/src/param_id.rs",

@@ -51,3 +51,23 @@ fn a_full_set_keeps_the_newest_removals() {
     assert!(!set.removed(1, A));
     assert!(set.removed(1, &[b'm', 1]));
 }
+
+#[test]
+fn memory_with_a_wrong_magic_or_of_one_repeated_byte_holds_no_removals() {
+    let mut set = RemovedModules::new();
+    set.removed(1, A);
+    set.remove(A);
+    set.magic ^= 1;
+    assert!(!set.removed(1, A));
+    for byte in [0x00u8, 0x5a, 0xff] {
+        let word = u32::from_ne_bytes([byte; 4]);
+        let mut garbage = RemovedModules {
+            magic: word,
+            check: word,
+            project: word,
+            count: word,
+            ids: [word; REC_CEIL],
+        };
+        assert!(!garbage.removed(word, A), "{byte:#x}");
+    }
+}

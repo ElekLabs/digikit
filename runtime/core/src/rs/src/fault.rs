@@ -20,6 +20,7 @@ use crate::module_entries::ModuleEntries;
 use crate::{platform::st, platform::PLATFORM};
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::keep_layout;
 use dkrt_abi::module::Module;
 use dkrt_abi::platform::Platform;
 use dkrt_sdk::fault::Hang;
@@ -29,8 +30,8 @@ use dkrt_sdk::*;
 pub const MAGIC: u32 = 0x4352_5348; // "CRSH"
 const VERSION: u32 = 2;
 const PROBE_MAGIC: u32 = 0x4b45_4550; // "KEEP"
-/// Where the probe sits in the keep area (the record is below it).
-const PROBE_AT: u32 = 0xf00;
+/// Where the probe sits in the keep area; the record is at its start (`dkrt_abi::keep_layout`).
+const PROBE_AT: u32 = keep_layout::RAM_PROBE.at;
 
 // word indices of the record
 const W_MAGIC: usize = 0;
@@ -66,6 +67,9 @@ const W_HDIAG: usize = W_HKIND + 7; // the DSP diagnostic words (DIAG_WORDS)
 const W_HNAME: usize = W_HDIAG + dkrt_sdk::fault::DIAG_WORDS; // NAME_WORDS words: the module's name after its last `/`, what ABOUT shows the start of
 const W_CRC: usize = W_HNAME + NAME_WORDS;
 const REC_WORDS: usize = W_CRC + 1;
+const _: () = assert!(
+    keep_layout::CRASH_RECORD.at == 0 && REC_WORDS * 4 <= keep_layout::CRASH_RECORD.bytes as usize
+);
 
 /// The record area of a host test: the keep area of the device is device RAM.
 #[cfg(test)]
