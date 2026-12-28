@@ -130,6 +130,7 @@ export class SampleDevice {
       stockName: this.#stockName(keys),
       clash: earlier.some((other) => overlap(this.#effective(other), keys)),
       group: entry.keys.count > 1,
+      noGroup: entry.noGroup ?? false,
       pageOnly: entry.pageOnly ?? false,
       changed: !!(entry.project ?? entry.every),
     };

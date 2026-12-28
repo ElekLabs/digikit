@@ -23,6 +23,8 @@ export interface SampleAction {
   /** The keys of the module. */
   keys: Keys;
   pageOnly?: boolean;
+  /** The instrument has none of the key groups the action takes. */
+  noGroup?: boolean;
 }
 
 export interface SampleInstrument {

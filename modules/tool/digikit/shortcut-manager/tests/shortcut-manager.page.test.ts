@@ -119,15 +119,8 @@ describe('a change', () => {
   });
 
   it('offers no change for an action whose key group the instrument lacks', async () => {
-    const device = sample();
-    const host = open(device, {
-      handlers: {
-        list: async (request) => {
-          const reply = await device.handlers.list(request);
-          return { ...reply, actions: reply.actions?.map((a) => (a.group ? { ...a, noGroup: true } : a)) };
-        },
-      },
-    });
+    const actions = instruments.dn2.actions.map((a) => ({ ...a, noGroup: a.keys.count > 1 }));
+    const host = open(new SampleDevice(instruments.dn2, actions));
     await vi.waitFor(() => expect(row(host, 'Solo a track')?.textContent).toContain('does not have the keys'));
     expect(button(row(host, 'Solo a track'), 'Edit')).toBeUndefined();
     expect(button(row(host, 'Mantra page'), 'Edit')).toBeDefined();
