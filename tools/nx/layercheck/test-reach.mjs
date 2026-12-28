@@ -137,7 +137,7 @@ function quickTypeScript(files, read, isQuickTest) {
 /** Whether files of the crate `dir` are tests of level `test`; `inSrc` for a unit test in its sources. */
 function quickCrate(root, dir, file, tables) {
   const manifest = parse(readFileSync(join(root, dir, 'Cargo.toml'), 'utf8'));
-  const name = manifest.package?.name;
+  const name = 'package' in manifest ? manifest.package.name : undefined;
   // a standalone crate is cached, so of level `test`, when it is the module's own (tools/nx/modules.mjs)
   if (manifest.workspace) return existsSync(join(root, dir, 'module.toml'));
   if (name in tables.HERMETIC) {
@@ -264,7 +264,7 @@ export function testReaches(root, tables = CRATE_TABLES) {
       crate !== undefined &&
       (crate.split('/').includes('tests') || harnessCrates.has(crate));
     const isTest =
-      file.split('/').slice(0, -1).includes('tests') || (file.endsWith('/tests.rs') && crate !== undefined);
+      Boolean(file.split('/').slice(0, -1).includes('tests')) || (file.endsWith('/tests.rs') && crate !== undefined);
     if (!isTest && !isBuild) continue;
     const raw = read(file);
     if (!raw.includes('..') || !quick(file, ext, crate, isBuild)) continue;
