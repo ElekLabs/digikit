@@ -24,7 +24,7 @@ import sqlite3
 import sys
 from collections.abc import Callable, Sequence
 from contextlib import closing
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from tools.firmware import catalog as shared
 from tools.firmware.artifacts import FirmwareArtifacts, database_path
@@ -41,6 +41,7 @@ from tools.firmware.query_db import (
     SHARC_DIR,
     short_image,
 )
+from tools.sharc_dev import sharc_flow, sharc_jumps, sharc_names, sharc_params
 from tools.sharc_dev.fw_query import Sharc, port_anchors
 from tools.sharc_dev.fw_query import anchor_sw as anchor_sw
 
@@ -107,6 +108,12 @@ CATALOG_COLUMNS = (
     ("prof_insns", "INTEGER"),
     ("hints", "TEXT"),
     ("candidate", "INTEGER"),
+    ("known_name", "TEXT"),
+    ("name_source", "TEXT"),
+    ("name_ref", "TEXT"),
+    ("name_mark", "TEXT"),
+    ("name_text", "TEXT"),
+    ("params", "TEXT"),
 )
 
 
@@ -421,6 +428,78 @@ def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
     return ids
 
 
+def dsp_names(image: str, d: DspImg) -> dict[int, sharc_names.Name]:
+    """The known name of each function of `image` that has one."""
+    with closing(Sharc(image)) as src:
+        anchors, notes = src.declared_anchors(), src.note_records()
+    findings = sharc_names.finding_names(image)
+    # The file is written by hand, so a wrong address in it is an error.
+    wrong = sorted(set(findings) - set(d.fn))
+    if wrong:
+        raise ValueError(
+            "%s: names file addresses that are no function: %s"
+            % (image, ", ".join(map(hex, wrong)))
+        )
+    found = sharc_names.choose(
+        [
+            sharc_names.port_names(anchors),
+            findings,
+            sharc_names.note_names(notes),
+            sharc_names.carried_from(image, d.hs),
+            sharc_names.rule_names({f: v[3] for f, v in d.fn.items()}),
+        ]
+    )
+    return {f: name for f, name in found.items() if f in d.fn}
+
+
+class Analysis(NamedTuple):
+    """Facts of one image that need the register walk."""
+
+    base: int  # DSP address of the frame copy
+    params: list[sharc_params.Param]
+    reads: set[tuple[int, int, int]]  # function, frame offset, site
+    jumps: list[sharc_jumps.Site]
+
+    def read_labels(self) -> dict[int, str]:
+        """Per function, the parameters whose frame words it reads directly."""
+        labels = sharc_params.labels(self.params, sharc_params.read_aliases())
+        found: dict[int, set[str]] = collections.defaultdict(set)
+        for function, offset, _sw in self.reads:
+            found[function].update(labels.get(offset, ()))
+        return {f: "; ".join(sorted(v)) for f, v in found.items() if v}
+
+
+def analyse(image: str) -> Analysis:
+    """Walk the functions once: the frame words each reads, and what its indirect jumps are."""
+    from tools.sharc_dev import sharc
+
+    layout, params, base = sharc_params.frame_table(image)
+    im = sharc.load(
+        image, sections_dir=os.path.join(ROOT, "out", "sections"), db_dir=SHARC_DIR
+    )
+    memory = im._mem()
+    before: dict[int, Any] = {}
+    accesses = []
+    for step in sharc_flow.walk(im.db, image, memory):
+        before[step.sw] = step.before
+        accesses.extend(sharc_params.load_accesses([step]))
+    jumps = sharc_jumps.sites(im.db, image, memory, before)
+    # Loads at a fixed address, also from instructions outside the walk.
+    accesses.extend(
+        (function, sw, address, 2)
+        for function, sw, address in im.db.execute(
+            "SELECT i.function_sw, m.sw, m.abs_address FROM mem_access m "
+            "JOIN insn i ON i.image=m.image AND i.sw=m.sw AND i.aligned=1 "
+            "WHERE m.image=? AND m.direction='load' AND m.abs_address IS NOT NULL "
+            "AND i.function_sw IS NOT NULL",
+            (image,),
+        )
+    )
+    im.close()
+    reads = sharc_params.direct_reads(accesses, base, layout)
+    return Analysis(base, params, reads, jumps)
+
+
 def dsp_rows(
     image: str,
     d: DspImg,
@@ -428,6 +507,8 @@ def dsp_rows(
     pair: dict[int, tuple[int, str]],
     old: dict[str, list[int]] | None,
     prof: collections.Counter[int],
+    names: dict[int, sharc_names.Name] | None = None,
+    reads: dict[int, str] | None = None,
 ) -> list[dict[str, Any]]:
     """One catalog row per function of `d`; `pair` maps an address to (address on `other`, method)."""
     depth = dsp_depths(image, d)
@@ -460,6 +541,7 @@ def dsp_rows(
         anchors = d.anch.get(f, [])
         reasons = sorted(tags.get(f, ()))
         role = function_role(image, f, label, depth)
+        known = (names or {}).get(f)
         rows.append(
             {
                 "addr": f,
@@ -492,6 +574,12 @@ def dsp_rows(
                 "prof_insns": prof[f] if prof else None,
                 "hints": ";".join(dsp_hints(d, f, label)),
                 "candidate": int(bool(reasons)),
+                "known_name": known.name if known else None,
+                "name_source": known.source if known else None,
+                "name_ref": known.ref if known else None,
+                "name_mark": known.mark if known else None,
+                "name_text": known.text if known else None,
+                "params": (reads or {}).get(f),
             }
         )
     ids = dsp_groups(d, [cast(int, r["addr"]) for r in rows if r["candidate"]])
@@ -536,9 +624,11 @@ def write_function_index(
     d: DspImg,
     pair: dict[int, tuple[int, str]],
     db: sqlite3.Connection,
+    names: dict[int, sharc_names.Name] | None = None,
 ) -> None:
     """Publish the full inventory and annotations in the SHARC database."""
     depth = dsp_depths(image, d)
+    names = dsp_names(image, d) if names is None else names
     with closing(Sharc(image)) as src:
         anchors_by_entry = src.declared_anchors()
         notes = src.note_records()
@@ -547,10 +637,8 @@ def write_function_index(
         db.executemany(
             "INSERT INTO function_names VALUES (?,?,?,?)",
             (
-                (image, entry, name, "declared")
-                for entry, anchors in anchors_by_entry.items()
-                for name, site, _, _ in anchors
-                if site == entry and ".fn." in name
+                (image, entry, sharc_names.symbol_name(entry, n), n.source)
+                for entry, n in sorted(names.items())
             ),
         )
         db.execute("DROP TABLE IF EXISTS function_notes")
@@ -638,6 +726,12 @@ def catalog(
         if not os.path.exists(database_path(n, "sharc", SHARC_DIR)):
             report("no sharcdb for %s: run sharc.load(%r) first" % (n, n))
             return 2
+    analyses = {name: analyse(name) for name in names}
+    # The table targets are call and jump edges, so they go in before the call graph is read.
+    for n, a in analyses.items():
+        with closing(sqlite3.connect(database_path(n, "sharc", SHARC_DIR))) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            sharc_jumps.write(db, n, a.jumps)
     images = {name: collect_dsp(name) for name in names}
     for n, d in images.items():
         peer = next((name for name in names if name != n), None)
@@ -645,11 +739,14 @@ def catalog(
         pair = pair_up(d, o) if o is not None else {}
         path = (profiles or {}).get(n)
         prof = read_profile(path, d) if path else collections.Counter()
-        rows = dsp_rows(n, d, o, pair, old_groups(n), prof)
+        a = analyses[n]
+        known = dsp_names(n, d)
+        rows = dsp_rows(n, d, o, pair, old_groups(n), prof, known, a.read_labels())
         with closing(sqlite3.connect(database_path(n, "sharc", SHARC_DIR))) as db, db:
             db.execute("BEGIN IMMEDIATE")
             n_groups = write_dsp_catalog(n, rows, d, out_dir, db)
-            write_function_index(n, peer, d, pair, db)
+            write_function_index(n, peer, d, pair, db, known)
+            sharc_params.write(db, n, a.params, a.base, a.reads)
         counts: dict[str, int] = {}
         for r in rows:
             for t in filter(None, r["tags"].split(",")):
@@ -665,7 +762,27 @@ def catalog(
                 " ".join("%s=%d" % kv for kv in sorted(counts.items())),
             )
         )
+        report(summary(n, rows, a))
     return 0
+
+
+def summary(image: str, rows: list[dict[str, Any]], a: Analysis) -> str:
+    """Counts of names by source, of parameter readers and of indirect jumps."""
+    sources = collections.Counter(r["name_source"] for r in rows)
+    kinds = collections.Counter(
+        ("table " + s.kind) if s.targets else s.kind for s in a.jumps
+    )
+    return (
+        "%s: names %s | parameter words=%d readers=%d read words=%d | indirect %s"
+        % (
+            image,
+            " ".join("%s=%d" % (s, sources[s]) for s in sharc_names.SOURCES),
+            len({p.offset for p in a.params}),
+            sum(bool(r["params"]) for r in rows),
+            len({o for _f, o, _s in a.reads} & {p.offset for p in a.params}),
+            " ".join("%s=%d" % kv for kv in sorted(kinds.items())),
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

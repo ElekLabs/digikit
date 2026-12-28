@@ -42,6 +42,25 @@ anchor, on the voice, master or frame call path, hot in a profile or called from
 holds these reasons. The page opens with **Candidates only** on; clear it to see every function. A search says
 how many matches the filter hides.
 
+Each row also shows the name or description the function already has, with its source as a badge (`name_source`
+in the catalog). The first source that has one wins (`tools/sharc_dev/sharc_names.py`):
+
+| Source | From |
+| --- | --- |
+| `port` | a declared `dsp.*.fn.*` anchor of `ports/` at the entry |
+| `finding` | `tools/sharc_dev/names/<image>.toml`: read by hand, in our words, with the finding |
+| `note` | an authoring note of this image |
+| `carried` | a 1.16 note of the function with the same relocation hash, with its confidence (needs the `dt2-1.16` database) |
+| `rule` | the decoder's label |
+
+The same names go to the table `function_names`, so Workbench and `review.addrmap.json` show them. The column
+`params` names the parameters whose words of the ColdFire-to-DSP frame the function loads at an exact address, so
+a search for `cutoff` or `Frequency` finds the reader. A word that reaches a function through memory is not listed.
+The table `frame_params` holds the frame words (offset, stride per track, parameter, page, source, mark); print it
+with `uv run python -m tools.sharc_dev.sharc_params dt2-1.17`. It needs the ColdFire database of the release (and
+its parameter atlas or `params` table). The table `indirect_jumps` says which indirect jumps are returns, which
+read a jump table with a compare bound, and which are unknown.
+
 Search the HTML by address, name or role. **Address map (JSON)** opens the same
 symbol data used by the CLI. Function links end in `#r-0x<entry>`, using the entry address shown in the review
 TSV. Keep the two review paths relative to each other when moving paired
