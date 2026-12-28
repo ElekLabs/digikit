@@ -46,6 +46,7 @@ the default directory for every native `*_OUT` that is unset.
 | `model` | per-frame DSP tier counters | `model.csv` | `DIGI_DSP_MODEL_LOG` |
 | `wwatch=ADDR[:N],..` | changes to DSP words: icount, PC, unit | `wwatch.csv` | `SHARC_WWATCH`, `_OUT` |
 | `pcdump=PC,..` | registers at those PCs, the PC and loop stack depth, and a `#stack-max` line (`pcdump=0` records only that; `{pid}` in `_OUT` is the process id) | `pcdump.csv` | `SHARC_PCDUMP`, `_OUT`, `_ICOUNT=lo:hi`, `_LIMIT`, `_MEM=addr:words` |
+| `storelog=SPEC` | one row per instruction and stored word: order, icount, PC, address, width, old and new value ([Store log](#store-log)) | `storelog.csv` | `SHARC_STORELOG`, `_OUT`, `_ADDR`, `_ICOUNT=lo:hi`, `_LIMIT` |
 | `fastcov` | fast-tier coverage, refusals, exits, interpreter histogram | `stderr.log` | `SHARC_FAST_LOG=summary`, `SHARC_FAST_COV`, `SHARC_FAST_HIST` |
 | `fastlog` | fast-tier summary | `stderr.log` | `SHARC_FAST_LOG=summary` |
 | `fasttime` | per-slot host time of the fast tier | `stderr.log` | `SHARC_FAST_TIME=1`: on engine drop, prints a `fast time` table per fast-tier slot, sorted by host ticks: PC, `auto` or `list`, `loop` or `cfg`, region length, calls, guest instructions, ticks, ticks per guest instruction, and the tick rate |
@@ -53,6 +54,33 @@ the default directory for every native `*_OUT` that is unset.
 | `hist` | interpreted instructions per PC | `stderr.log` | `SHARC_FAST_HIST` |
 | `dump` | fast-tier kernels and real calls (wasm gate input) | `fastdump/` | `SHARC_FAST_DUMP`; needs the `fast-dump` feature (coupled.py adds it) |
 | `pcm` | the rendered audio | `../audio.wav` | `--wav` |
+
+### Store log
+
+```
+uv run python -m tools.emulator.coupled scenario NAME --diag storelog=all
+SHARC_STORELOG_ICOUNT=758000000:759000000 SHARC_STORELOG_ADDR=0x246400-0x2467ff \
+  uv run python -m tools.emulator.coupled scenario NAME --diag storelog=0x1cd906-0x1cdbb1
+```
+
+SPEC is `all`, or hex software PCs and inclusive `lo-hi` ranges. `SHARC_STORELOG_ADDR` filters by byte address in the same form (an address also matches its
+`0x28000000` alias), `SHARC_STORELOG_ICOUNT` is the window in DSP instructions and `SHARC_STORELOG_LIMIT` the number of rows (default 1000000). The engine
+reads these variables itself, so set them in the environment of the run. `{pid}` in `_OUT` is the process id.
+
+`logs/storelog.csv` has `order,icount,pc,addr,width,old,new`, in the order stored:
+
+```
+1,758000012,0x1c24f0,0x250758,4,0x3f7e0000,0x3f200000
+2,758000013,0x1c24f1,MMR,,,
+```
+
+(Made-up values.) A row is the bytes one instruction stored in one 32-bit word: a SIMD pair is two rows, a byte store has width 1, and a store of the value
+already there is a row. `old` is `?` for a byte that had no value. An MMR write has no address, and an address filter leaves those rows out.
+
+`--diag storelog` runs the DSP in the interpreter only (it turns the compiled blocks and the fast tier off), and the engine does not skip idle loops while the
+log is on, so a run is many times slower: keep the window short. The last lines report a cut log (`#limit reached`) and instructions of the window that ran
+outside the interpreter (`#not-interpreted N`, their stores are missing). Writes by the FIR and IIR accelerators' DMA are not instructions and are not logged:
+`wwatch` sees them.
 
 Not a `spikes` name: `SHARC_UNINIT=<hex seed>` makes DSP bytes that no boot block loaded and no store wrote read as a seeded non-zero pattern
 instead of zero (default off, part of the render cache key); `SHARC_UNINIT_LOG=FILE` lists the first reads (finding 49).

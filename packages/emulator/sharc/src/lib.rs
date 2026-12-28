@@ -37,6 +37,7 @@ mod irq_probe;
 mod live_capture;
 mod pc_dump;
 mod reply_watch;
+mod store_log;
 pub use sharc_rt::sha256;
 pub mod vectors;
 mod write_watch;
@@ -366,6 +367,8 @@ pub struct Engine {
     rwatch: Option<Box<reply_watch::ReplyWatch>>,
     /// SHARC_PCDUMP / SHARC_PCDUMP_OUT (diagnostic): see `pc_dump`.
     pcdump: Option<Box<pc_dump::PcDump>>,
+    /// SHARC_STORELOG / SHARC_STORELOG_OUT (diagnostic): see `store_log`.
+    storelog: Option<Box<store_log::StoreLog>>,
     /// SHARC_CYCMIX (diagnostic): see `cycmix`.
     cycmix: Option<Box<cycmix::CycMix>>,
     /// SHARC_IRQ_PROBE (diagnostic): interrupts at arbitrary instruction boundaries, see `irq_probe`.
@@ -625,6 +628,7 @@ impl Engine {
             wwatch: write_watch::WriteWatch::from_env(),
             rwatch: reply_watch::ReplyWatch::from_env(),
             pcdump: pc_dump::PcDump::from_env(),
+            storelog: store_log::StoreLog::from_env(),
             cycmix: cycmix::CycMix::from_env(),
             irq_probe: irq_probe::IrqProbe::from_env(),
             diag_on: false,
@@ -1077,7 +1081,8 @@ impl Engine {
                 if value == -1 {
                     self.idle_head = None;
                 } else if (0..=0x00ff_ffff).contains(&value) {
-                    self.idle_head = Some(value as u32);
+                    // The store log needs every instruction interpreted: no idle skip.
+                    self.idle_head = self.storelog.is_none().then_some(value as u32);
                 } else {
                     return -1;
                 }
@@ -2189,7 +2194,11 @@ impl Engine {
             if self.diag_on {
                 self.diag_step(pc_before);
             }
-            if let Err(t) = exec_insn(&mut self.s, insn) {
+            let done = match &mut self.storelog {
+                Some(log) => log.step(&mut self.s, insn, exec_insn),
+                None => exec_insn(&mut self.s, insn),
+            };
+            if let Err(t) = done {
                 self.trapped(t);
                 break;
             }

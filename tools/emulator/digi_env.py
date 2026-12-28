@@ -540,6 +540,22 @@ DIAG: dict[
         _w(SHARC_PCDUMP="", SHARC_PCDUMP_OUT="pcdump.csv"),
         "registers at the listed PCs (SHARC_PCDUMP_ICOUNT/LIMIT/MEM tune it)",
     ),
+    "storelog": (
+        True,
+        False,
+        lambda a, logs: {
+            "SHARC_STORELOG": a,
+            "SHARC_STORELOG_OUT": str(logs / "storelog.csv"),
+            # Only interpreter steps are logged: no compiled tier.
+            "DIGI_EMU_FAST": "0",
+            "SHARC_AOT": "0",
+            "SHARC_FAST_AUTO": "0",
+            "SHARC_FAST_REGIONS": "",
+            "SHARC_FAST_FALLBACK_REGIONS": "",
+            "SHARC_BLOCKTRANS": "",
+        },
+        "stored words of the listed PCs or all (SHARC_STORELOG_ADDR/ICOUNT/LIMIT tune it)",
+    ),
     "fastcov": (
         False,
         True,

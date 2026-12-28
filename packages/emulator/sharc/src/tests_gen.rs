@@ -14,7 +14,7 @@ use crate::tests_gen_vectors::VECTORS;
 use std::collections::BTreeMap;
 
 const SPIN_ALIAS: u32 = 0x2800_0000;
-const DATA: u32 = 0x25_f000;
+pub(crate) const DATA: u32 = 0x25_f000;
 const DATA_WORDS: u32 = 0x100;
 const PEYEN: u32 = 0x20_0000;
 
@@ -38,7 +38,13 @@ const SPIN: [u16; 3] = [0x073e, 0, 0];
 
 /// CFG 1: the runtime's own configuration (bank and stack models, and the
 /// explicit_memory_model setting of the generated image, if any).
-fn engine_cfg(parcels: &[u16], mode1: u32, seed: u64, fast: bool, cfg: u8) -> crate::Engine {
+pub(crate) fn engine_cfg(
+    parcels: &[u16],
+    mode1: u32,
+    seed: u64,
+    fast: bool,
+    cfg: u8,
+) -> crate::Engine {
     let mut bytes = Vec::new();
     for p in parcels.iter().chain(SPIN.iter()) {
         bytes.extend_from_slice(&p.to_le_bytes());
