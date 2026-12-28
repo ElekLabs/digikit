@@ -92,8 +92,12 @@ export const LEVELS = {
     ...TIERS.changed,
     targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
   },
-  // `test:changed` runs the same targets as `test`: the affected ones.
-  changed: { ...TIERS.changed, targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')] },
+  // `test:changed` runs the same static checks as `test`, and of the affected quick tests those of the changed folders (local-tests.mjs).
+  changed: {
+    ...TIERS.changed,
+    targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
+    byFolder: true,
+  },
   integration: { targets: OF_LEVEL('integration'), access: 'rw', narrow: false },
   e2e: { targets: E2E_TARGETS, access: 'rw', narrow: false, pgo: true, ownedDevice: true },
 };
@@ -454,6 +458,10 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     if (!sharded.length) console.log(`gate: shard ${shard.index}/${shard.count} has no tasks`);
     specs.splice(0, specs.length, ...(explain ? [] : sharded));
+  }
+  if (tier?.byFolder && !explain && !shard) {
+    const { byFolder } = await import('./local-tests.mjs');
+    specs.splice(0, specs.length, ...byFolder(specs, baseArgs()));
   }
   const commands = specs.map(renderCommand);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
