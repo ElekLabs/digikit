@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -440,6 +441,9 @@ def build_payload(
             }
         )
         if cpu == "sharc":
+            # A catalog from before this column held only candidates.
+            if r.get("candidate"):
+                out_rows[-1]["cand"] = r["candidate"] == "1"
             out_rows[-1]["dsp"] = {
                 key: r.get(key, "")
                 for key in ("bytes", "callers", "callees", "loops", "do", "prof_insns")
@@ -596,17 +600,28 @@ def device_title(image: str) -> str:
     return "%s OS %s%s" % (DEVICE_NAMES.get(prefix, prefix), version, core)
 
 
-def subtitle(image: str, other: str) -> str:
+def subtitle(image: str, other: str, cpu: str = "cf") -> str:
+    what = "functions" if cpu == "sharc" else "candidates"
     if not other:
-        return "%s candidates." % device_title(image)
-    return "%s candidates, paired with %s." % (
+        return "%s %s." % (device_title(image), what)
+    return "%s %s, paired with %s." % (
         device_title(image),
+        what,
         device_title(other),
     )
 
 
+# Lines from a `sharc:begin` to a `sharc:end` comment of the template are only for SHARC pages.
+SHARC_BLOCK = re.compile(
+    r"^[ \t]*(?://|<!--) sharc:begin(?: -->)?\n(.*?)^[ \t]*(?://|<!--) sharc:end(?: -->)?\n",
+    re.MULTILINE | re.DOTALL,
+)
+
+
 def render(template: str, payload: Mapping[str, Any], sub: str) -> str:
     data = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
+    keep = r"\1" if payload.get("cpu") == "sharc" else ""
+    template = SHARC_BLOCK.sub(keep, template)
     return template.replace("__SUBTITLE__", html.escape(sub)).replace("__DATA__", data)
 
 
@@ -801,7 +816,7 @@ def export_review(
     if addrmap is not None:
         payload["address_map_url"] = quote(addrmap.name)
     template = Path(TEMPLATE).read_text(encoding="utf-8")
-    sub = subtitle(image, other)
+    sub = subtitle(image, other, cpu)
     page = render(template, payload, ("SHARC · " if cpu == "sharc" else "") + sub)
     out.parent.mkdir(parents=True, exist_ok=True)
     page_bytes = page.encode("utf-8")

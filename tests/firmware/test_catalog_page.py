@@ -121,6 +121,7 @@ def payload(full=True, cpu="cf"):
                 loops="1",
                 do="1",
                 prof_insns="80",
+                candidate="0" if record["addr"] == "0x30" else "1",
             )
     return catalog_page.build_payload(
         "dt2-1.17",
@@ -463,6 +464,17 @@ def test_pair_outside_inventory_retains_evidence_without_dead_link(tmp_path):
     assert catalog_page.read_tsv(str(path))[0]["pair_review_link"] == ""
 
 
+def test_render_keeps_the_sharc_blocks_for_sharc_pages_only():
+    template = (
+        "a\n  <!-- sharc:begin -->\n  <b/>\n  <!-- sharc:end -->\n"
+        "c\n  // sharc:begin\n  d();\n  // sharc:end\ne\n"
+    )
+    assert catalog_page.render(template, {"cpu": "cf"}, "") == "a\nc\ne\n"
+    assert catalog_page.render(template, {"cpu": "sharc"}, "") == (
+        "a\n  <b/>\nc\n  d();\ne\n"
+    )
+
+
 def test_render_escapes_html_without_changing_payload():
     data = payload()
     page = catalog_page.render(
@@ -507,6 +519,7 @@ class Element {
   addEventListener(k,v) { this.events[k] = v; }
   scrollIntoView() {}
   click() {}
+  get lastChild() { return this.children.at(-1); }
 }
 const storage = new Map();
 storage.set('digikit-catalog-decisions-' + review, JSON.stringify({
@@ -514,7 +527,7 @@ storage.set('digikit-catalog-decisions-' + review, JSON.stringify({
 }));
 let exported;
 function boot(claude) {
-  const ids = ['q','f-lab','f-open','f-grade','f-rel','groups','detail','progress','foot','banner','export','import','storage-mode','cf-discovery','find-bitmaps','find-params'];
+  const ids = ['q','f-lab','f-open','f-grade','f-rel','groups','detail','progress','foot','banner','export','import','storage-mode','cf-discovery','find-bitmaps','find-params','f-cand','f-cand-label','hidden-hits'];
   const roots = Object.fromEntries(ids.map(id => [id,new Element('root')]));
   roots['f-lab'].checked = true;
   roots.import.disabled = true;
@@ -545,6 +558,24 @@ function boot(claude) {
     roots.q.value = 'q31 converter';
     roots.q.events.input();
     assert.equal(roots.detail.children[1].children.length,1);
+    roots.q.value = '';
+    roots.q.events.input();
+    // The deep link to 0x30, no candidate, turned the filter off. With the filter on, a search says what it hides.
+    assert.equal(roots['f-cand-label'].hidden,false);
+    assert.equal(roots['f-cand'].checked,false);
+    roots['f-cand'].checked = true;
+    roots['f-cand'].events.input();
+    assert.equal(roots['hidden-hits'].hidden,true);
+    assert(all(roots.progress).some(n=>n.text?.includes('2 candidates')));
+    roots.q.value = '0x30';
+    roots.q.events.input();
+    assert.equal(vm.runInContext('state.group',context),null);
+    assert.equal(roots['hidden-hits'].hidden,false);
+    assert(all(roots['hidden-hits']).some(n=>n.textContent?.startsWith('1 match is hidden')));
+    all(roots['hidden-hits']).find(n=>n.id==='show-all').events.click();
+    assert.equal(roots['f-cand'].checked,false);
+    assert.equal(roots['hidden-hits'].hidden,true);
+    assert.equal(vm.runInContext('state.group',context),-1);
     roots.q.value = '';
     roots.q.events.input();
   }

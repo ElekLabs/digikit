@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""sharc_catalog.py: candidate anchor functions in out/sharcdb/<image>.sqlite.
+"""sharc_catalog.py: the function catalog in out/sharcdb/<image>.sqlite.
 
     uv run python -m tools.sharc_dev.sharc_catalog dt2-1.17 dn2-1.12
     uv run python -m tools.sharc_dev.sharc_catalog dt2-1.17 dn2-1.12 --profile dt2-1.17=out/prof.txt
     uv run python -m tools.coldfire.fw catalog -i dt2-1.17 --cpu sharc --grade
 
 Builds the full function index and the `catalog` and `catalog_groups` tables
-for each image and writes the TSV and graph JSON files next to them. The rows are the functions near an existing
-anchor, on the voice, master or frame call path, hot in a profile, or called
-from many places. Inputs: out/sharcdb/<image>.sqlite (also of the old image),
+for each image and writes the TSV and graph JSON files next to them. Every function of the database has a row.
+Column `candidate` is 1 for the functions near an existing anchor, on the voice, master or frame call path, hot
+in a profile, or called from many places; `tags` holds the reasons. Inputs: out/sharcdb/<image>.sqlite (also of the old image),
 ports/<image>.toml. The ColdFire catalogue is tools/coldfire/atlas.py;
 the shared part is tools/firmware/catalog.py.
 """
@@ -106,6 +106,7 @@ CATALOG_COLUMNS = (
     ("abs_dm", "INTEGER"),
     ("prof_insns", "INTEGER"),
     ("hints", "TEXT"),
+    ("candidate", "INTEGER"),
 )
 
 
@@ -367,7 +368,7 @@ def dsp_hints(d: DspImg, f: int, label: str) -> list[str]:
 def dsp_tags(
     d: DspImg, depth: dict[str, dict[int, int]], hot: Sequence[int]
 ) -> dict[int, set[str]]:
-    """Tags per candidate function."""
+    """Tags per candidate function: a function with a tag is a candidate."""
     tags: dict[int, set[str]] = collections.defaultdict(set)
     for f in d.anch:
         tags[f].add("anchor")
@@ -406,6 +407,18 @@ def function_role(
     )
 
 
+def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
+    """Group id per function. Candidates and the rest are clustered apart, so that the groups of the candidates,
+    and the labels written on them, do not depend on the other functions."""
+    chosen = set(candidates)
+    ids: dict[int, int] = {}
+    for part in (sorted(chosen), [f for f in d.starts if f not in chosen]):
+        first = max(ids.values(), default=-1) + 1
+        groups = louvain_groups(part, group_edges(part, d.callee_n))
+        ids.update({a: g + first if g >= 0 else -1 for a, g in groups.items()})
+    return ids
+
+
 def dsp_rows(
     image: str,
     d: DspImg,
@@ -414,12 +427,12 @@ def dsp_rows(
     old: dict[str, list[int]] | None,
     prof: collections.Counter[int],
 ) -> list[dict[str, Any]]:
-    """Catalog rows of `d`; `pair` maps an address to (address on `other`, method)."""
+    """One catalog row per function of `d`; `pair` maps an address to (address on `other`, method)."""
     depth = dsp_depths(image, d)
     hot = [f for f, _n in prof.most_common(HOT_COUNT)]
     tags = dsp_tags(d, depth, hot)
     rows = []
-    for f in sorted(tags):
+    for f in d.starts:
         _end, size, name, label = d.fn[f]
         h = d.hs.get(f)
         group = d.groups.get(h, []) if h else []
@@ -443,13 +456,14 @@ def dsp_rows(
                     both = int(okind == kind and oord == ordinal and oh == h)
         grade = catalog_grade(kind, stable, method, both)
         anchors = d.anch.get(f, [])
+        reasons = sorted(tags.get(f, ()))
         role = function_role(image, f, label, depth)
         rows.append(
             {
                 "addr": f,
                 "name": name,
                 "size": size,
-                "tags": ",".join(sorted(tags[f])),
+                "tags": ",".join(reasons),
                 "reloc_hash": h,
                 "hash_count": len(group),
                 "stable": stable,
@@ -461,7 +475,7 @@ def dsp_rows(
                 "rule_ordinal": ordinal,
                 "rule_both": both,
                 "anchor_grade": grade,
-                "score": dsp_score(grade, method, sorted(tags[f]), anchors),
+                "score": dsp_score(grade, method, reasons, anchors),
                 "group": -1,
                 "bytes": d.blen.get(f),
                 "role": role,
@@ -475,12 +489,12 @@ def dsp_rows(
                 "abs_dm": d.abs_dm[f],
                 "prof_insns": prof[f] if prof else None,
                 "hints": ";".join(dsp_hints(d, f, label)),
+                "candidate": int(bool(reasons)),
             }
         )
-    addrs = [cast(int, r["addr"]) for r in rows]
-    ids = louvain_groups(addrs, group_edges(addrs, d.callee_n))
-    for r, a in zip(rows, addrs, strict=True):
-        r["group"] = ids.get(a, -1)
+    ids = dsp_groups(d, [cast(int, r["addr"]) for r in rows if r["candidate"]])
+    for r in rows:
+        r["group"] = ids[cast(int, r["addr"])]
     return rows
 
 
@@ -636,13 +650,14 @@ def catalog(
             write_function_index(n, peer, d, pair, db)
         counts: dict[str, int] = {}
         for r in rows:
-            for t in r["tags"].split(","):
+            for t in filter(None, r["tags"].split(",")):
                 counts[t] = counts.get(t, 0) + 1
         report(
-            "%s: rows=%d anchor_grade=%d groups=%d tags: %s"
+            "%s: rows=%d candidates=%d anchor_grade=%d groups=%d tags: %s"
             % (
                 n,
                 len(rows),
+                sum(r["candidate"] for r in rows),
                 sum(r["anchor_grade"] for r in rows),
                 n_groups,
                 " ".join("%s=%d" % kv for kv in sorted(counts.items())),
