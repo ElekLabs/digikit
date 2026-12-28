@@ -2,7 +2,7 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/services/fx-parameters-tests",
   "tags": ["test-only"],
-  "implicitDependencies": ["core/services/fx", "core/services/project", "core/runtime-package", "dkrt-svc-fx", "dkrt-svc-project", "dkrt-parameters"],
+  "implicitDependencies": ["core/services/fx", "core/services/project", "core/services/shortcuts", "core/runtime-package", "dkrt-svc-fx", "dkrt-svc-project", "dkrt-parameters"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -10,7 +10,7 @@
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "link",
         "firmwareOnly": "the kit's effect value written through the firmware's setter with no effect page open: fx passes it on, and the stock project save and load keep it (the gate, the declarations and the rows are host and assembly tests)",
-        "modules": ["test/dyn-fx-gain", "test/param-user", "core/services/fx", "core/services/project", "digikit/debug"],
+        "modules": ["test/dyn-fx-gain", "test/param-user", "core/services/fx", "core/services/project", "core/services/shortcuts", "digikit/debug"],
         "plusdrive": true,
         "incidental": [
           { "module": "digikit/debug", "reason": "loaded for its debug service (the log and panel hooks of the project flows)" }
