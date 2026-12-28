@@ -79,7 +79,7 @@ test('a knob has a value only for what it sent to; a typed value is always sent'
   controller.enter(0, 64);
   controller.turn(0, 64);
   expect(events).toHaveLength(2);
-  setSettings({ ...settings(), channel: 2 });
+  setSettings((before) => ({ ...before, channel: 2 }));
   expect(controller.value(0)).toBeUndefined();
   controller.turn(0, 64);
   expect(events).toHaveLength(3);

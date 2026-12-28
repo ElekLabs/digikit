@@ -45,10 +45,10 @@ export function createParameterSelection() {
       const wanted = outside.get(channel);
       if (!fromOutside || !DATA.has(number) || !wanted || same(wanted, receiver.get(channel))) return [message];
       receiver.set(channel, wanted);
-      const [high, low] = wanted.rpn ? [101, 100] : [99, 98];
+      const [high, low] = wanted.rpn ? ([101, 100] as const) : ([99, 98] as const);
       return [
-        ...(wanted.msb === undefined ? [] : [[status, high!, wanted.msb]]),
-        ...(wanted.lsb === undefined ? [] : [[status, low!, wanted.lsb]]),
+        ...(wanted.msb === undefined ? [] : [[status, high, wanted.msb]]),
+        ...(wanted.lsb === undefined ? [] : [[status, low, wanted.lsb]]),
         message,
       ];
     },
