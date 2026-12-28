@@ -56,17 +56,6 @@ where
         self.take_down(PendingTakeDown::unload(order))
     }
 
-    /// Asks the pending take-down's step again, outside [`PackageManager::step`] and without counting a pass. The report holds everything the take-down
-    /// brought down, including what earlier attempts finished. Refused with [`LifecycleError::NothingPending`] when no take-down waits.
-    pub fn retry_pending(&mut self) -> Result<OperationReport, LifecycleError> {
-        if self.pending_take_down.is_none() {
-            return Err(LifecycleError::NothingPending);
-        }
-        let mut report = OperationReport::default();
-        self.run_pending_take_down(&mut report)?;
-        Ok(report)
-    }
-
     /// Whether `id` and its live consumers may go down now: the refusals of [`PackageManager::take_down_closure`] and the questions of [`PackageManager::unload`] for the
     /// closure that `take_down_closure` takes down. Nothing is touched. A caller that must refuse before it changes anything (the live job's check) asks this first.
     pub fn check_stop(&mut self, id: PackageId) -> Result<(), LifecycleError> {

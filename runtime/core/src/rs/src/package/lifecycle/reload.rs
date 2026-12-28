@@ -9,6 +9,7 @@ use crate::package::admission::Admission;
 use crate::package::loader::{Images, PhaseKind, Registry, TABLE_MAX};
 use crate::package::records;
 use crate::package::records::is_service_rec;
+use crate::package::reload::Change;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::{PROVIDER_BASE, REC_MAX};
@@ -138,33 +139,40 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         unsafe { self.reload.reset(&mut self.session.carried, l) };
     }
 
-    /// Reload service record `rec` from the file at `path` with its consumers (`Loader::provider_prepare`, then `PackageManager::reload`), called once per UI pass by the live job.
-    /// `OK`; `E_BUSY` while a restore waits for a task to park (nothing is lost, the job asks again and the same call finishes it); or the refusal in the loader's codes. A refusal
-    /// before the take-down leaves everything as it was (`reload_torn()` false); after it the closure is down.
-    pub unsafe fn reload_closure(&mut self, rec: usize, path: *const u8) -> i32 {
+    /// Reload service record `rec` from the file at `path` with its consumers (`Loader::provider_prepare`, then `PackageManager::reload`), called once per UI pass by the live job
+    /// until it is over. A refusal before the take-down leaves everything as it was (`Change::Unchanged`); after it the closure is down or the manager is still at it.
+    pub unsafe fn reload_closure(&mut self, rec: usize, path: *const u8) -> Change {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
-            return E_NOT_FOUND;
+            return Change::Unchanged(E_NOT_FOUND);
         };
         if self.reload.is_waiting() {
             // the manager's `step` drives the take-down and the bring-up again (`Rt::step_packages`)
             if m.restore_pending().is_some() {
-                return E_BUSY;
+                return Change::Waiting;
             }
             if let Some(refused) = self.reload_fault.take() {
-                return self.reload_end(Err(refused), rec, &[]);
+                return Change::Over(self.reload_end(Err(refused), rec, &[]));
             }
             if self.closure_attaching(rec) {
-                return E_BUSY;
+                return Change::Waiting;
             }
             if !m.live().contains(id) {
                 // an attach was refused or did not end, and the manager took the closure down: the reload did not end well
-                return self.reload_end(Err(LifecycleError::NotLive { package: id }), rec, &[]);
+                return Change::Over(self.reload_end(
+                    Err(LifecycleError::NotLive { package: id }),
+                    rec,
+                    &[],
+                ));
             }
-            return self.reload_end(Ok(OperationReport::default()), rec, &[]);
+            return Change::Over(self.reload_end(Ok(OperationReport::default()), rec, &[]));
         }
         if !is_service_rec(rec) || !m.live().contains(id) {
-            return E_NOT_FOUND;
+            return Change::Unchanged(E_NOT_FOUND);
+        }
+        // another take-down is not over: nothing is touched
+        if m.restore_pending().is_some() {
+            return Change::Unchanged(E_BUSY);
         }
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
@@ -172,7 +180,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // as a module unload: a member whose file or I/O step still runs, or whose memory is held, is not taken down (nothing has changed)
         for &r in members {
             if !self.loader().package_retire_ready(PackageId(r as u8)) {
-                return E_BUSY;
+                return Change::Unchanged(E_BUSY);
             }
         }
         let l = self.loader();
@@ -181,13 +189,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let old_len = l.provider_table_into(rec, &mut old);
         let r = l.provider_prepare(rec, path);
         if r != OK {
-            return r;
+            return Change::Unchanged(r);
         }
         // the state the old copies hand over gets its room before anything is taken down: a full arena is a refusal, as it is for any other check
         let carry = self.session.carried.reserve(members, ServiceCopy::of, l);
         if carry != OK {
             l.provider_table_restore(rec, &old[..old_len]);
-            return carry;
+            return Change::Unchanged(carry);
         }
         self.reload.call();
         for &r in members {
@@ -218,16 +226,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         if out.is_ok() && !down && self.closure_attaching(rec) {
             // up again, but a member still attaches its payloads: the job asks again
             self.reload.wait_attaching(&mut self.session.carried, l);
-            return E_BUSY;
+            return Change::Waiting;
         }
         if down || out.is_ok() {
-            return self.reload_end(out, rec, members);
+            let code = self.reload_end(out, rec, members);
+            return if self.reload.is_waiting() {
+                Change::Waiting
+            } else {
+                Change::Over(code)
+            };
         }
         // refused before the take-down: the old file stays loaded with its own table
         let code = self.reload_end(out, rec, members);
         l.provider_table_restore(rec, &old[..old_len]);
         m.manifest_mut().reread(BOOT_ROWS);
-        super::codes::after_restore(code, m.refresh_graph())
+        Change::Unchanged(super::codes::after_restore(code, m.refresh_graph()))
     }
 
     /// The reload failed and the restore is not pending: the members that are not back are down for good. The boot record says what is true for each: a consumer that was ACTIVE is

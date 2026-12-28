@@ -491,6 +491,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             self.with_boot_idx(id, |l| {
                 l.quiesce_service(rec);
                 l.exports.withdraw(rec);
+                // no page of it is built while its rows drain: the code stays only until its stop
+                crate::package::module_ui::withdraw(rec);
+                crate::package::menu_rows::withdraw(rec);
             });
         }
     }

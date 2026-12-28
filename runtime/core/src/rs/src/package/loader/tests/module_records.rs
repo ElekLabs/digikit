@@ -1,6 +1,7 @@
 //! A module's record at the tail of its arena block: placed with the block, released with it.
 use super::*;
 use crate::package::records::RecordBlock;
+use crate::package::reload::Change;
 use dkrt_abi::state::BootRow;
 
 /// Module `a` of these tests: a 32-byte image and no settings part.
@@ -53,7 +54,7 @@ fn a_loaded_module_has_its_record_in_the_block_and_an_unload_returns_the_whole_b
         let mut rt = adopt(&mut l, &[0]);
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(0), OK);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         let kept = records::index().get(0).expect("the module's row stays");
         assert!(
             kept.is_imageless(),
@@ -76,7 +77,7 @@ fn a_reload_places_a_new_record_and_the_old_block_is_free() {
         let old = crate::package::records::module(0).base;
         l.p.clock.set(None);
         assert_eq!(l.reload_quiesce(0), OK);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         l.retire_index(0);
         assert_eq!(rt.live_load(0, PATH.as_ptr()), OK);
         let record = records::index()

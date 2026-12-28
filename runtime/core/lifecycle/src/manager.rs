@@ -160,6 +160,14 @@ where
         self.progress.state(package)
     }
 
+    /// Whether `package` is on its way out: a step of its own is open, or the pending take-down still has it to do.
+    pub fn is_leaving(&self, package: PackageId) -> bool {
+        self.progress.state(package) >= Some(State::Detaching)
+            || self
+                .pending_take_down
+                .is_some_and(|w| w.todo.as_slice().contains(&package))
+    }
+
     /// Whether `package` needs a restart to be gone (see [`PackageManager::step`]).
     pub fn restart_needed(&self, package: PackageId) -> bool {
         self.progress.held(package)

@@ -228,7 +228,7 @@ fn a_busy_restore_during_the_unwind_is_finished_by_a_retry_that_then_frees_the_o
         LifecycleError::RestorePending { package: id(2) }
     );
     probe.clear();
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2, 1]));
     assert_eq!(
         probe.calls(),
@@ -272,7 +272,7 @@ fn a_busy_restore_in_a_boot_refuses_what_is_left_and_the_retry_finishes_it() {
         Some(id(2)),
         "the boot says a take-down waits"
     );
-    pm.retry_pending().unwrap();
+    ended(&mut pm);
     assert!(pm.live().is_empty());
     pm.boot(&[id(2), id(3)]).unwrap();
     assert_eq!(live(&pm, &[1, 2, 3]), [1, 2, 3]);
@@ -347,7 +347,7 @@ fn a_busy_orphan_restore_after_a_boot_is_reported_as_pending() {
     let report = pm.boot(&[id(2)]).unwrap();
     assert_eq!(report.pending(), Some(id(1)));
     assert_eq!(pm.restore_pending(), Some(id(1)));
-    pm.retry_pending().unwrap();
+    ended(&mut pm);
     assert!(pm.live().is_empty());
 }
 

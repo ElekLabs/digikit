@@ -68,6 +68,19 @@ fn before(calls: &[SeamCall], a: SeamCall, b: SeamCall) -> bool {
     position(calls, a) < position(calls, b)
 }
 
+/// One pass that ends the pending take-down.
+fn ended(pm: &mut FakeManager) -> crate::OperationReport {
+    let r = pm.step().expect("something waits");
+    assert_eq!(r.pending(), None, "the take-down is over");
+    r
+}
+
+/// One pass after which the take-down still waits for `package`.
+fn still_pending(pm: &mut FakeManager, package: PackageId) {
+    let r = pm.step().expect("something waits");
+    assert_eq!(r.pending(), Some(package));
+}
+
 fn err(r: Result<crate::OperationReport, LifecycleError>) -> LifecycleError {
     r.expect_err("the operation should be refused")
 }

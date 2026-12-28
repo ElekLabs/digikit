@@ -1,6 +1,7 @@
 use super::*;
 use crate::package::declarations;
 use crate::package::lifecycle::Rt;
+use crate::package::reload::Change;
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::declared::{text, unit_kind, DeclaredCounts, DeclaredParameter};
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
@@ -52,7 +53,7 @@ fn a_packed_module_gives_its_declaration_from_its_load_until_it_goes() {
                 "{}",
                 dev.name
             );
-            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             assert_eq!(parameter(1, 1), Err(E_NOT_FOUND), "{}", dev.name);
             assert_eq!(declarations::counts(0), DeclaredCounts::default());
         }

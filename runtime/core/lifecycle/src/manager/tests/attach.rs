@@ -149,15 +149,9 @@ fn a_detach_that_answers_pending_keeps_the_take_down_waiting_and_a_retry_resumes
         LifecycleError::RestorePending { package: id(2) }
     );
     // the second detach still answers pending, the third is done
-    assert_eq!(
-        err(pm.retry_pending()),
-        LifecycleError::Busy {
-            package: id(2),
-            task: None
-        }
-    );
+    still_pending(&mut pm, id(2));
     probe.clear();
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2]));
     let calls = probe.calls();
     assert_eq!(

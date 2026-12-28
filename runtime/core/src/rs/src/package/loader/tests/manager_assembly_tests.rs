@@ -12,6 +12,7 @@ use super::assembly_tests::*;
 use super::*;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::{Rt, RtManifest, Session};
+use crate::package::reload::Change;
 use dkrt_lifecycle::{PackageId, PackageManager};
 
 /// The attach and detach counters of the provider fixture, asked through the query part of its row in the runtime's table.
@@ -913,7 +914,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             );
 
             // the job's UNLOAD: the module goes, the service its closure does not include stays
-            assert_eq!(rt.unload(0), dkrt_sdk::OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             let m = rt.manager().unwrap();
             assert!(
                 !m.live().contains(id(0)) && m.live().contains(service),
@@ -923,7 +924,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             assert_eq!(records::module(0).used, 0);
             assert_eq!(
                 rt.unload(0),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}: a second ask finds nothing left",
                 dev.name
             );
@@ -967,8 +968,8 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
             );
 
             // both go, and the last of them leaves the service up (the live job unloads no service); a file that is not on the card is refused and leaves nothing
-            assert_eq!(rt.unload(0), dkrt_sdk::OK);
-            assert_eq!(rt.unload(1), dkrt_sdk::OK);
+            assert_eq!(rt.unload(0), Change::Over(OK));
+            assert_eq!(rt.unload(1), Change::Over(OK));
             assert!(rt.manager().unwrap().live().contains(service));
             // the end of the change: the service leaves, and a later live load brings it up again
             assert_eq!(rt.sweep(), dkrt_sdk::OK, "{}", dev.name);
@@ -981,7 +982,7 @@ fn the_live_jobs_steps_unload_a_module_and_load_it_again_and_another_with_the_se
                 dev.name
             );
             assert!(rt.manager().unwrap().live().contains(service));
-            assert_eq!(rt.unload(1), dkrt_sdk::OK);
+            assert_eq!(rt.unload(1), Change::Over(OK));
             assert_eq!(rt.sweep(), dkrt_sdk::OK, "{}", dev.name);
             assert_eq!(
                 rt.live_load(2, b"modules/not-there.dkm\0".as_ptr()),
@@ -1088,7 +1089,7 @@ fn a_service_reload_runs_the_new_file_and_the_consumer_binds_to_its_export() {
             );
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}",
                 dev.name
             );
@@ -1161,13 +1162,13 @@ fn a_service_reload_that_is_refused_before_the_take_down_leaves_both_up_and_a_me
             // the new file is not on the card: refused with nothing changed
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, b"services/not-there.dks\0".as_ptr()),
-                dkrt_sdk::E_NOT_FOUND,
+                Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
                 "{}",
                 dev.name
             );
             assert_eq!(
                 rt.reload_closure(0, b"modules/x.dkm\0".as_ptr()),
-                dkrt_sdk::E_NOT_FOUND,
+                Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
                 "{}: a module is no service",
                 dev.name
             );
@@ -1290,10 +1291,13 @@ fn a_service_reload_that_leaves_the_consumer_down_says_so_in_the_boot_record() {
             let r = rt.reload_closure(PROVIDER_BASE, path.as_ptr());
             assert_ne!(
                 r,
-                dkrt_sdk::OK,
+                Change::Over(dkrt_sdk::OK),
                 "{}: the consumer cannot come back",
                 dev.name
             );
+            let Change::Over(r) = r else {
+                panic!("{}: the reload is over: {r:?}", dev.name);
+            };
             assert!(rt.reload_torn(), "{}", dev.name);
             assert!(
                 !rt.manager().unwrap().live().contains(id(0)),
@@ -1341,7 +1345,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
-                dkrt_sdk::E_BUSY,
+                Change::Unchanged(dkrt_sdk::E_BUSY),
                 "{}",
                 dev.name
             );
@@ -1361,7 +1365,7 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
             crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
-                dkrt_sdk::OK,
+                Change::Over(OK),
                 "{}",
                 dev.name
             );
@@ -1490,7 +1494,12 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
                 dev.name
             );
             crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
-            assert_eq!(rt.unload(0), dkrt_sdk::E_BUSY, "{}", dev.name);
+            assert_eq!(
+                rt.unload(0),
+                Change::Unchanged(dkrt_sdk::E_BUSY),
+                "{}",
+                dev.name
+            );
             // nothing of the module was taken down: the manager still holds it and its service, the record is whole, and the abort gives the tick back
             let m = rt.manager().unwrap();
             assert!(
@@ -1508,7 +1517,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
             );
             // once the DSP is free the unload goes through
             crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
-            assert_eq!(rt.unload(0), dkrt_sdk::OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             assert!(!rt.manager().unwrap().live().contains(user), "{}", dev.name);
         }
         clean_state();

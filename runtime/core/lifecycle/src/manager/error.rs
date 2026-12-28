@@ -59,8 +59,6 @@ pub enum LifecycleError {
     },
     /// A take-down is not over: no other operation may run until `step` has ended it.
     RestorePending { package: PackageId },
-    /// `retry_pending` was called and no take-down waits.
-    NothingPending,
     /// The package did not finish leaving within the pass limit (or its restore failed): it stays, with the services it needs, until a restart.
     RestartNeeded { package: PackageId },
     /// The package is not up.

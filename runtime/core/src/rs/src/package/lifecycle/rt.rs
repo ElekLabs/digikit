@@ -8,6 +8,7 @@ use crate::package::admission::Admission;
 use crate::package::dsp;
 use crate::package::handlers::ServiceTable;
 use crate::package::loader::{Images, Loader, PhaseKind, ProcessorEvent, Registry};
+use crate::package::reload::Change;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use dkrt_abi::boot_path::path_hash;
@@ -15,7 +16,6 @@ use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::state::{path_leaf, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
@@ -193,7 +193,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let report = match (init, self.mgr()) {
             (Ok(()), Some(m)) => m.boot(&roots[..n]),
             (Err(e), _) => Err(e),
-            (Ok(()), None) => Err(LifecycleError::NothingPending),
+            (Ok(()), None) => Err(LifecycleError::NotLive {
+                package: PackageId(0),
+            }),
         };
         l.set_phase(PhaseKind::Closed);
         // a boot that did not get as far as its first module still numbers the keys of the modules (none stay)
@@ -415,21 +417,21 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
-    /// Take module record `rec` down for the live job: its live consumers and the module itself, no service (`take_down_closure`). The steps that can answer busy run first, while the
-    /// module is whole, so that the job can give its tick back. `OK` when it is gone, or `E_BUSY` while the job must ask again.
-    pub unsafe fn unload(&mut self, rec: usize) -> i32 {
+    /// Take module record `rec` down for the live job, called each pass until it is over: its live consumers and the module itself, no service
+    /// (`take_down_closure`). The steps that can answer busy run first, while the module is whole, so that the job can give its tick back.
+    pub unsafe fn unload(&mut self, rec: usize) -> Change {
         let id = PackageId(rec as u8);
         let Some(m) = self.mgr() else {
-            return E_NOT_FOUND;
+            return Change::Unchanged(E_NOT_FOUND);
         };
         if m.restart_needed(id) {
-            return E_RELOAD_RETAINED;
+            return Change::Over(E_RELOAD_RETAINED);
         }
         if !m.live().contains(id) {
-            return OK;
+            return Change::Over(OK);
         }
-        if m.state_of(id) >= Some(dkrt_lifecycle::State::Detaching) {
-            return E_BUSY;
+        if m.is_leaving(id) {
+            return Change::Waiting;
         }
         if !self
             .session
@@ -437,15 +439,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             .as_mut()
             .is_some_and(|l| l.package_retire_ready(id))
         {
-            return E_BUSY;
+            return Change::Unchanged(E_BUSY);
         }
         match m.take_down_closure(id) {
             // the consumers that went with the module are no longer active in the boot record (the job marks the module itself)
             Ok(report) => {
                 self.settle_down(id, &report);
-                OK
+                Change::Over(OK)
             }
-            Err(e) => code_of(&e),
+            Err(LifecycleError::Busy { .. }) => Change::Waiting,
+            Err(e) => Change::Unchanged(code_of(&e)),
         }
     }
 
@@ -571,32 +574,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
-    /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back (none needs a restart).
+    /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record, but not `id` and not one the report refused (those get their own
+    /// code); whether every one's memory is back (none needs a restart). Each has finished its stop, so none holds a processor any more.
     unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
-        self.settle_down_once(id, report, &mut RecordMask::EMPTY)
-    }
-
-    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (their records), so a consumer in the `taken_down` list of every refusal is
-    /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
-    unsafe fn settle_down_once(
-        &mut self,
-        id: PackageId,
-        report: &OperationReport,
-        done: &mut RecordMask,
-    ) -> bool {
         for &d in report.taken_down().as_slice() {
-            if d != id && (d.0 as usize) < PROVIDER_BASE && first_settle(done, d) {
-                // a consumer that went down with the package holds no processor any more; the retirement is silent (no trace), so it is the same for a quiet retry of a pending take-down
-                if let Some(l) = self.session.loader.as_mut() {
-                    l.processor_dropped(d.0 as usize);
-                }
-                let k = self
-                    .session
-                    .loader
-                    .as_ref()
-                    .map_or(u8::MAX, |l| l.sel_index(d.0 as usize));
-                if k != u8::MAX {
-                    crate::package::resident::boot::report_taken_down(k as u32, E_MISSING);
+            let own_code = d == id || report.refused().iter().any(|r| r.package == d);
+            if !own_code && (d.0 as usize) < PROVIDER_BASE {
+                if let Some(idx) = self.boot_index(d) {
+                    crate::package::resident::boot::report_taken_down(idx, E_MISSING);
                 }
             }
         }
@@ -641,11 +626,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
-        let mut settled = RecordMask::EMPTY;
+        if let Some(first) = report.refused().first() {
+            self.settle_down(first.package, &report);
+        }
         for r in report.refused() {
-            let code = code_of(&r.reason);
-            self.settle_down_once(r.package, &report, &mut settled);
-            self.report_failed(r.package, code);
+            self.report_failed(r.package, code_of(&r.reason));
         }
         for &p in report.restart_needed().as_slice() {
             // a module that is up shows it too, not only one whose load was not over
@@ -667,7 +652,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 self.end_down(w, false);
             } else if m.restore_pending().is_none() {
                 // the take-down it waited for is over, or left this record out: ask for it
-                self.settle_down_once(id, &report, &mut settled);
+                self.settle_down(id, &report);
                 if let Down::Done(reclaimed) = self.take_down_dsp(w.rec) {
                     self.dsp_down = None;
                     let kept = report.restart_needed().as_slice().contains(&id);
@@ -974,13 +959,6 @@ fn past_restore<P: PackagePlatform, M: Images, R: Registry>(
     id: PackageId,
 ) -> bool {
     m.state_of(id) >= Some(dkrt_lifecycle::State::Stopping)
-}
-
-/// Whether consumer `d` is settled for the first time in `done`; puts it in the set. A package at or past `PROVIDER_BASE` is not a consumer and is never in it.
-fn first_settle(done: &mut RecordMask, d: PackageId) -> bool {
-    let first = !done.contains(d.0 as usize);
-    done.insert(d.0 as usize);
-    first
 }
 
 /// One UI-loop pass of the DSP loader, through the lifecycle once the boot has started it (a safe boot has no DSP load and starts none).

@@ -176,14 +176,16 @@ impl Ops for RealOps {
             Target::Module(rec) => crate::package::records::menus_held(rec),
         }
     }
-    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
-        crate::package::lifecycle::get()
-            .map_or(dkrt_sdk::E_NOT_FOUND, |rt| rt.reload_closure(rec, path))
+    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> Change {
+        match crate::package::lifecycle::get() {
+            Some(rt) => rt.reload_closure(rec, path),
+            None => Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
+        }
     }
-    unsafe fn unload(&mut self, rec: usize) -> i32 {
+    unsafe fn unload(&mut self, rec: usize) -> Change {
         match crate::package::lifecycle::get() {
             Some(rt) => rt.unload(rec),
-            None => dkrt_sdk::E_NOT_FOUND,
+            None => Change::Unchanged(dkrt_sdk::E_NOT_FOUND),
         }
     }
     unsafe fn retain_unload(&mut self, rec: usize) -> bool {
