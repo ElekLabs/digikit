@@ -234,13 +234,11 @@ const listCargo = async (graph) => {
         how.kind === 'nextest' ? parseNextest(done.stdout) : parseLibtest(done.stdout, `${project.name}/lib`);
       for (const c of found) {
         // core/runtime: the assembly tests are the test-assembly target, the rest rust-tests
-        // (the `contract_tests` module needs the packs: rust-tests-integration)
         const assembly = how.kind === 'libtest' && c.name.includes('assembly_tests');
-        const contract = how.kind === 'libtest' && c.name.startsWith('contract_tests::');
         cases.push({
           runner: how.kind === 'nextest' ? 'nextest' : 'cargo-test',
           project: project.name,
-          target: assembly ? 'test-assembly' : contract ? 'rust-tests-integration' : target,
+          target: assembly ? 'test-assembly' : target,
           ...c,
         });
       }
@@ -328,8 +326,6 @@ const scanRust = (graph) => {
     } else if (project?.targets['rust-tests-integration'] && /^(tests|src\/bin)\//.test(rel))
       target = 'rust-tests-integration';
     else if (project?.name === 'core/runtime' && file.includes('assembly_tests')) target = 'test-assembly';
-    else if (project?.name === 'core/runtime' && rel === 'src/rs/src/contract_tests.rs')
-      target = 'rust-tests-integration';
     for (const name of names) cases.push({ runner: 'rust', project: project?.name, target, file, name });
   }
   return cases;
