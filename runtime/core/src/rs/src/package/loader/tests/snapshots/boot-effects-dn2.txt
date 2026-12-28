@@ -39,8 +39,8 @@ installer calls
   flush 0x40017040 32
   flush 0x401dbc60 16
   restore
-  flush blk8+0 127828
-  flush blk8+0 127828
+  flush blk8+0 128052
+  flush blk8+0 128052
   mask
   write 0x4009b55c 8
   write 0x4004027e 8
@@ -153,7 +153,7 @@ arena blocks
   0x00300000 2816 bytes
   0x00500000 118624 bytes
   0x00600000 528 bytes
-  0x00800000 127840 bytes
+  0x00800000 128064 bytes
   0x00900000 240 bytes
   0x00b00000 80688 bytes
   0x00c00000 416 bytes
@@ -176,7 +176,7 @@ contexts and ticks
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+30014
+  68 magic 0x444b4358 rec 68 tick blk8+30434
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 0 reloads 0
@@ -195,7 +195,7 @@ records
   65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41764 fini 0x00e009de
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 128052 fini 0x00809cd8
   69 port ports/dn2-1.12.dkport version 0x100 base 0x00200000 size 214 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -224,7 +224,7 @@ arena blocks
   0x00300000 2816 bytes
   0x00500000 118624 bytes
   0x00600000 528 bytes
-  0x00800000 127840 bytes
+  0x00800000 128064 bytes
   0x00900000 240 bytes
   0x00b00000 80688 bytes
   0x00c00000 416 bytes
@@ -247,7 +247,7 @@ contexts and ticks
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+30014
+  68 magic 0x444b4358 rec 68 tick blk8+30434
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 1 reloads 1
@@ -266,7 +266,7 @@ records
   65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
   66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41764 fini 0x00e009de
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 128052 fini 0x00809cd8
   69 port ports/dn2-1.12.dkport version 0x100 base 0x00200000 size 214 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -298,7 +298,7 @@ arena blocks
   0x00300000 2816 bytes
   0x00500000 118624 bytes
   0x00600000 528 bytes
-  0x00800000 127840 bytes
+  0x00800000 128064 bytes
   0x00900000 240 bytes
   0x00b00000 80688 bytes
   0x00c00000 416 bytes
@@ -317,7 +317,7 @@ contexts and ticks
   64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+30014
+  68 magic 0x444b4358 rec 68 tick blk8+30434
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 3 4 64 65 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 4 ui 0 core_cause 0 stable 0 unloads 2 reloads 2
@@ -334,7 +334,7 @@ records
   64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
   65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 128052 fini 0x00809cd8
   69 port ports/dn2-1.12.dkport version 0x100 base 0x00200000 size 214 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -375,7 +375,7 @@ arena blocks
   0x00300000 2816 bytes
   0x00500000 118624 bytes
   0x00600000 528 bytes
-  0x00800000 127840 bytes
+  0x00800000 128064 bytes
   0x00900000 240 bytes
   0x00b00000 80688 bytes
   0x00c00000 416 bytes
@@ -398,7 +398,7 @@ contexts and ticks
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+30014
+  68 magic 0x444b4358 rec 68 tick blk8+30434
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 2 reloads 3
@@ -417,7 +417,7 @@ records
   65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
   66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41764 fini 0x026009de
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 128052 fini 0x00809cd8
   69 port ports/dn2-1.12.dkport version 0x100 base 0x00200000 size 214 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -442,7 +442,7 @@ arena blocks
   0x00300000 2816 bytes
   0x00500000 118624 bytes
   0x00600000 528 bytes
-  0x00800000 127840 bytes
+  0x00800000 128064 bytes
   0x00900000 240 bytes
   0x00b00000 80688 bytes
   0x00c00000 416 bytes
@@ -464,7 +464,7 @@ contexts and ticks
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+30014
+  68 magic 0x444b4358 rec 68 tick blk8+30434
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 4 ui 0 core_cause 0 stable 0 unloads 3 reloads 4
@@ -482,7 +482,7 @@ records
   65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
   66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41764 fini 0x026009de
   67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 128052 fini 0x00809cd8
   69 port ports/dn2-1.12.dkport version 0x100 base 0x00200000 size 214 fini 0x00000000
 card sectors
   5094 b6b695370e18
