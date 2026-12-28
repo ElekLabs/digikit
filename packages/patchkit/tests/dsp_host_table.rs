@@ -51,17 +51,14 @@ fn the_dsp_host_table_of_the_peer_image_is_a_version_1_peer_table_with_voice_and
         .find(|dev| dev.identity.capabilities.dsp == "peer")
         .expect("a peer audio target");
     // The newest stock image of the target (names are the device name and the version), and the device file by its short name.
-    let mut images: Vec<_> = std::fs::read_dir(root.join("firmware"))
-        .unwrap()
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(&target.name) && n.ends_with(".syx"))
-        })
-        .collect();
-    images.sort();
+    let mut images = patchkit::test_input::stock_image_paths(&root);
+    images.retain(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with(&target.name))
+    });
     let Some(Ok(raw)) = images.last().map(std::fs::read) else {
+        patchkit::test_input::skip(&format!("a stock image of {}", target.name));
         return;
     };
     let lib = common::library::committed_repo();

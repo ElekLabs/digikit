@@ -29,7 +29,7 @@ fn a_dynamic_module_is_not_lowered_and_not_patched() {
     );
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     for file in ["Digitakt_II_OS1.17.syx"] {
-        let Ok(raw) = std::fs::read(root().join("firmware").join(file)) else {
+        let Some(raw) = patchkit::test_input::stock_image(&root(), file) else {
             continue;
         };
         let e = apply::apply(&raw, &reg, &lib, &["t/dyn".to_string()])
@@ -64,7 +64,7 @@ fn core_rows_reserves_rows_and_the_runtime_links_optionally() {
     let reg = Registry::from_dir(&root().join("ports")).unwrap();
     let mut ran = 0;
     for file in ["Digitakt_II_OS1.17.syx"] {
-        let Ok(raw) = std::fs::read(root().join("firmware").join(file)) else {
+        let Some(raw) = patchkit::test_input::stock_image(&root(), file) else {
             continue;
         };
         let want = |ids: &[&str]| -> Vec<String> {

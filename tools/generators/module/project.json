@@ -26,7 +26,7 @@
         "{workspaceRoot}/vitest.host/module-generator-integration.json",
         "{workspaceRoot}/sdk/templates/**/*",
         "moduleBuildSources",
-        "m68kToolchain",
+        "coldfireToolchain",
         "{workspaceRoot}/{packages,apps}/**/{Cargo.toml,build.rs}",
         "{workspaceRoot}/packages/**/*.{rs,s}",
         "{workspaceRoot}/packages/patchkit/src/fwref.html",
@@ -36,7 +36,6 @@
         "{workspaceRoot}/tools/{devtools,emulator,firmware,patchkit}/*.{py,sh}",
         "{workspaceRoot}/tools/device/{dklog_kinds.py,dkproto/**/*.py}",
         "{workspaceRoot}/tools/lint/service-*-baseline.json",
-        "{workspaceRoot}/tools/nx/{modules,cargo,module-build}.mjs",
         "{workspaceRoot}/config/rust-host.json",
         "{workspaceRoot}/.config/nextest.toml",
         "{workspaceRoot}/.cargo/**/*",
@@ -51,23 +50,10 @@
         {
           "runtime": "node tools/nx/cargo-profile-env.mjs"
         },
+        "{workspaceRoot}/nx.json",
+        "{workspaceRoot}/tools/nx/{*,plugins/**/*}.mjs",
         {
-          "env": "RUSTFLAGS"
-        },
-        {
-          "env": "CARGO_ENCODED_RUSTFLAGS"
-        },
-        {
-          "env": "CARGO_BUILD_TARGET"
-        },
-        {
-          "env": "RUSTC_WRAPPER"
-        },
-        {
-          "env": "RUSTC_WORKSPACE_WRAPPER"
-        },
-        {
-          "env": "UV_PROJECT_ENVIRONMENT"
+          "runtime": "node tools/nx/env-reads.mjs --crate patchkit --crate patchkit-tools tools/generators/module tools/__init__.py tools/patchkit/patchkit.py tools/patchkit/modroots.py tools/emulator/digi_env.py tools/emulator/emulator_config.py tools/emulator/native_target.py tools/firmware/config.py tools/firmware/device.py tools/devtools/stablebin.py tools/devtools/portable_flock.py"
         },
         {
           "dependentTasksOutputFiles": "dist/patchkit/patchkit"
@@ -80,7 +66,11 @@
       "options": {
         "forwardAllArgs": false,
         "command": "pnpm exec vitest run --config vitest.host.config.ts --project module-generator-integration",
-        "cwd": "."
+        "cwd": ".",
+        "env": {
+          "DIGI_REQUIRE_INPUTS": "1",
+          "DIGI_REQUIRE_TOOLCHAINS": "1"
+        }
       },
       "dependsOn": [
         {

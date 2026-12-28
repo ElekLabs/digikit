@@ -32,7 +32,7 @@ fn lib() -> &'static Library {
 }
 
 fn stock(file: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(file)).ok()
+    patchkit::test_input::stock_image(&root(), file)
 }
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
@@ -421,18 +421,16 @@ fn the_summary_tiles_the_image_and_a_checkout_prepare_makes_the_same_image() {
 
 /// The stock images in `firmware/` that a port knows (any device), as (file name, bytes).
 fn known_stock_images() -> Vec<(String, Vec<u8>)> {
+    for d in patchkit::devdata::all() {
+        patchkit::test_input::acceptance_image(&root(), reg(), &d.short);
+    }
     let mut out = vec![];
-    for e in std::fs::read_dir(root().join("firmware"))
-        .unwrap()
-        .flatten()
-    {
-        let name = e.file_name().to_string_lossy().into_owned();
-        let Ok(bytes) = std::fs::read(e.path()) else {
+    for path in patchkit::test_input::stock_image_paths(&root()) {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        if name.ends_with(".syx")
-            && Firmware::parse(&bytes).is_ok_and(|fw| reg().find(&fw.syx_sha256).is_some())
-        {
+        if Firmware::parse(&bytes).is_ok_and(|fw| reg().find(&fw.syx_sha256).is_some()) {
             out.push((name, bytes));
         }
     }

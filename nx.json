@@ -77,10 +77,10 @@
       "{workspaceRoot}/tools/patchkit/toolchain/**/*",
       "{workspaceRoot}/config/test-source-patterns.json"
     ],
-    "m68kToolchain": [
+    "coldfireToolchain": [
       "{workspaceRoot}/tools/nx/firmware-hash.mjs",
       {
-        "runtime": "node tools/nx/firmware-hash.mjs out/tools/m68k-elf/bin/* out/tools/m68k-elf/libexec/gcc/m68k-elf/*/cc1 out/tools/m68k-elf/lib/libgcc-cf54418.a out/tools/m68k-elf/lib/gcc/m68k-elf/*/include/*.h"
+        "runtime": "node tools/nx/firmware-hash.mjs out/tools/m68k-elf/bin/* out/tools/m68k-elf/libexec/gcc/m68k-elf/*/cc1 out/tools/m68k-elf/lib/libgcc-cf54418.a out/tools/m68k-elf/lib/gcc/m68k-elf/*/include/*.h out/tools/codegen-gcc/rustc_codegen_gcc/target/debug/librustc_codegen_gcc.dylib out/tools/codegen-gcc/rustc_codegen_gcc/target/debug/librustc_codegen_gcc.so out/tools/codegen-gcc/jitlib/libgccjit.so"
       }
     ],
     "source": ["default", "!{projectRoot}/**/*.md", "!{projectRoot}/**/surface.toml"],

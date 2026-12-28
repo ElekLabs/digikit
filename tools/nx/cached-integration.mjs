@@ -3,6 +3,8 @@
 // stays uncached. `dependsOn` builds what the tests read and git does not hold, so that the key holds its bytes.
 export const CACHED_INTEGRATION = {
   patchkit: {
+    // a test that lacks an input fails instead of skipping: no skipped run is stored as a pass (patchkit's test_input)
+    env: { DIGI_REQUIRE_INPUTS: '1' },
     dependsOn: [
       // the core objects the tests link and apply (docs/LAYOUT.md "The objects store")
       { projects: ['core/*', 'core/services/*'], target: 'build-objects' },
@@ -12,7 +14,7 @@ export const CACHED_INTEGRATION = {
     inputs: [
       // what the tests' module builds compile and the installed compiler (nx.json)
       'moduleBuildSources',
-      'm68kToolchain',
+      'coldfireToolchain',
       '{workspaceRoot}/packages/patchkit/tests/fixtures/**/*',
       // node: the glyph render (dkglyph) and the wasm decode of format_v4
       '{workspaceRoot}/packages/dkglyph/{package.json,cli/**/*,src/**/*}',
@@ -23,13 +25,10 @@ export const CACHED_INTEGRATION = {
       { dependentTasksOutputFiles: '**/build/*.dko.json' },
       { dependentTasksOutputFiles: 'apps/web/public/patchkit.wasm' },
       '{workspaceRoot}/mise.toml',
-      // the stock images (the tests skip without them), the module root and binary overrides, the ISR replay image a developer names
-      { runtime: 'node tools/nx/firmware-hash.mjs --stock --overrides $DIGI_STORAGE_FAULT_ISR_SYX' },
-      { env: 'DIGI_FIRMWARE_DIR' },
-      { env: 'DIGI_STORAGE_FAULT_ISR_SYX' },
-      { env: 'DIGI_OBJECT_STORE' },
-      { env: 'DIGI_OBJECT_REMOTE' },
-      { env: 'UPDATE_VECTORS' },
+      // the stock images and the module root and binary overrides
+      { runtime: 'node tools/nx/firmware-hash.mjs --stock --overrides' },
+      // every variable the tests and the crates they compile read
+      { runtime: 'node tools/nx/env-reads.mjs --crate patchkit' },
       // the host C compiler of the glyph and wire harnesses
       { runtime: 'cc --version' },
     ],

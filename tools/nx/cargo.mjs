@@ -787,7 +787,7 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
           ...CC_ENV,
           ...CACHED_INTEGRATION[name].inputs,
         ],
-        LIB_TESTS[name].env,
+        { ...LIB_TESTS[name].env, ...CACHED_INTEGRATION[name].env },
       );
     const rustTestsIntegration = (name) => ({
       executor: 'nx:run-commands',
