@@ -50,8 +50,13 @@ def test_notes_are_carried_only_between_hashes_that_are_unique_on_both_sides() -
 def test_rule_labels_skip_the_unclassified_and_keep_the_address() -> None:
     names = sn.rule_names({0x10: "filter", 0x20: sn.UNLABELLED, 0x30: ""})
     assert list(names) == [0x10]
-    assert sn.symbol_name(0x10, names[0x10]) == "FUN_000010 (filter)"
-    assert sn.symbol_name(0x10, name("finding", "biquad")) == "biquad"
+    assert sn.symbol_name(0x10, names[0x10]) == "~FUN_000010 (filter)"
+
+
+def test_only_declared_and_checked_names_are_bare_in_symbols() -> None:
+    bare = {s: sn.symbol_name(0x10, name(s, "n")) for s in ("port", "finding")}
+    marked = {s: sn.symbol_name(0x10, name(s, "n")) for s in ("note", "carried")}
+    assert set(bare.values()) == {"n"} and set(marked.values()) == {"~n"}
 
 
 def test_finding_names_are_read_from_the_file_of_the_image(tmp_path) -> None:

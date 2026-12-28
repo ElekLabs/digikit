@@ -43,6 +43,10 @@ ALIASES = os.path.join(
 )
 
 
+class MissingInput(FwError):
+    """The ColdFire side of the release is not built here."""
+
+
 class Copy(NamedTuple):
     scope: str  # track, master
     offset: int  # frame byte offset (of track 0)
@@ -289,12 +293,16 @@ def _coldfire_query(image: str, table: str, sql: str) -> list[tuple[Any, ...]]:
             with closing(open_ro(path)) as db:
                 if _has(db, table):
                     return db.execute(sql).fetchall()
-    raise FwError("%s: no ColdFire table %s in %s" % (image, table, " or ".join(paths)))
+    raise MissingInput(
+        "%s: no ColdFire table %s in %s" % (image, table, " or ".join(paths))
+    )
 
 
 def handler_listing(image: str, call: int) -> str:
     """The listing of the function that holds `call`: from the database, or from the dump it was built from."""
     path = database_path(image, "cf", CF_DIR)
+    if not os.path.exists(path) or not os.path.getsize(path):
+        raise MissingInput("%s: no ColdFire database %s" % (image, path))
     with closing(open_ro(path)) as db:
         row = db.execute(
             'SELECT disasm_path FROM functions WHERE entry<=? AND "end">? '
@@ -311,7 +319,7 @@ def handler_listing(image: str, call: int) -> str:
                 return body[0]
     dump = Path(ROOT) / "out" / "ghidra" / (image + "-emac") / row[0]
     if not dump.is_file():
-        raise FwError("%s: no listing %s" % (image, dump))
+        raise MissingInput("%s: no ColdFire listing %s" % (image, dump))
     return dump.read_text()
 
 
@@ -336,11 +344,15 @@ def frame_table(image: str) -> tuple[Layout, list[Param], int]:
 def write(
     db: sqlite3.Connection,
     image: str,
-    params: Sequence[Param],
+    params: Sequence[Param] | None,
     base: int,
     reads: Iterable[tuple[int, int, int]],
 ) -> None:
+    """Publish `frame_params` and `param_reads`; with no `params` (no ColdFire side) neither table exists."""
     db.execute("DROP TABLE IF EXISTS frame_params")
+    db.execute("DROP TABLE IF EXISTS param_reads")
+    if params is None:
+        return
     db.execute("""CREATE TABLE frame_params (
         image TEXT, "offset" INTEGER, stride INTEGER, tracks INTEGER, scope TEXT,
         mirror_index INTEGER, parameter TEXT, short_name TEXT, page TEXT, source TEXT,
@@ -350,7 +362,6 @@ def write(
         "INSERT INTO frame_params VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         ((image, *p, base + p.offset) for p in params),
     )
-    db.execute("DROP TABLE IF EXISTS param_reads")
     db.execute(
         'CREATE TABLE param_reads (image TEXT, function_sw INTEGER, "offset" INTEGER, sw INTEGER)'
     )

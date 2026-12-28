@@ -9,7 +9,7 @@ Sources, best first (`SOURCES` is the one place that orders them):
     rule     the decoder's label (tools/sharc_dev/sharcinv.py)
 
 The catalog keeps the winner in its `known_*` columns and in the table `function_names`, which Workbench and the
-address map of the profiler read. Everything is rebuilt from these sources; none of them is a generated file.
+address map of the profiler read. There a name that is no declared or checked one starts with `~` (`symbol_name`). Everything is rebuilt from these sources; none of them is a generated file.
 """
 
 from __future__ import annotations
@@ -154,7 +154,10 @@ def _note_rows(db: sqlite3.Connection, image: str) -> dict[int, Sequence[Any]]:
 
 
 def symbol_name(entry: int, name: Name) -> str:
-    """The name Workbench and the profiler show. A rule label is shared by many functions, so it keeps the address."""
+    """The name Workbench and the profiler show: bare for a declaration or a finding, else after `~`.
+    A rule label is shared by many functions, so it keeps the address."""
+    if name.source in ("port", "finding"):
+        return name.name
     if name.source == "rule":
-        return "FUN_%06x (%s)" % (entry, name.name)
-    return name.name
+        return "~FUN_%06x (%s)" % (entry, name.name)
+    return "~" + name.name

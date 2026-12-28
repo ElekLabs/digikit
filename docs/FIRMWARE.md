@@ -58,8 +58,9 @@ The same names go to the table `function_names`, so Workbench and `review.addrma
 a search for `cutoff` or `Frequency` finds the reader. A word that reaches a function through memory is not listed.
 The table `frame_params` holds the frame words (offset, stride per track, parameter, page, source, mark); print it
 with `uv run python -m tools.sharc_dev.sharc_params dt2-1.17`. It needs the ColdFire database of the release (and
-its parameter atlas or `params` table). The table `indirect_jumps` says which indirect jumps are returns, which
-read a jump table with a compare bound, and which are unknown.
+its parameter atlas or `params` table); without it, as after a build from a SysEx alone, the catalog prints one
+`no parameter table` line and has no `params`. The table `indirect_jumps` says which indirect jumps are returns,
+which read a jump table with a compare bound, and which are unknown.
 
 Search the HTML by address, name or role. **Address map (JSON)** opens the same
 symbol data used by the CLI. Function links end in `#r-0x<entry>`, using the entry address shown in the review

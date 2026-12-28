@@ -1,15 +1,19 @@
 """sharc_jumps.py: what each indirect jump of a SHARC image is.
 
-`return`: the compiler's return jump, `(M14, I12)` (docs/findings/53-stock-dsp-shape.md). `table`: the target comes
-from a table at a known address, and a compare before it gives the number of entries. `unknown`: everything else.
+`return`: the compiler's return jump, `(M14, I12)`, with I12 loaded from the saved return address `DM(I6, M7)` on
+every path to it (docs/findings/53-stock-dsp-shape.md). `table`: the target comes from a table at a known address,
+and a compare before it gives the number of entries. `unknown`: everything else.
 Nothing is guessed: a table without a bound, or with an entry that is no instruction, stays unknown.
 
-Writes the table `indirect_jumps` and rewrites the `edges` rows of the sites it resolves. Both come from the `insn`
-table, so a second run gives the same rows.
+Writes the table `indirect_jumps` and rewrites the `edges` rows of the sites it resolves. An edge it writes ends
+with `; was <the decoder's note>`; each run first puts those rows back, so a database that was written before and a
+fresh one end up with the same edges.
 """
 
 from __future__ import annotations
 
+import bisect
+import collections
 import json
 import re
 import sqlite3
@@ -26,9 +30,10 @@ from tools.sharc_dev.sharc_core.values import Affine, Const
 WINDOW = 14
 MAX_ENTRIES = 256
 INDIRECT_FORMS = ("9a_abs", "9b_abs")
-RETURN_NOTE = "return through (M14, I12)"
-# The edges this module owns: the decoder's indirect jumps, and what an earlier run made of them.
-OWN_EDGES = "(kind='indirect' OR note='%s' OR note LIKE 'table %%')" % RETURN_NOTE
+WAS = "; was "
+# The edges this module wrote (their note keeps the decoder's).
+OWN_EDGES = "coalesce(note,'') LIKE '%; was PM(I%'"
+SAVED_RETURN = "DM(I6, M7)"
 
 
 class Line(NamedTuple):
@@ -54,15 +59,51 @@ def constant(line: Line, register: str) -> int | None:
     return None
 
 
-def is_return(register: str, modifier: str, earlier: Sequence[Line]) -> bool:
-    """`(M14, I12)`, unless I12 was last loaded from somewhere that is not the frame."""
+def is_return(
+    register: str,
+    modifier: str,
+    block: int,
+    before: Sequence[str],
+    texts: Mapping[int, Sequence[str]],
+    preds: Mapping[int, Sequence[tuple[int, str]]],
+) -> bool:
+    """A jump through `(M14, I12)` where I12 holds the saved return address on every path.
+
+    `before` are the instructions of the site's block ahead of it, `texts` those of each block and `preds` the
+    (block, kind) pairs that lead to a block. B12 counts as I12: a write to B12 loads I12 too.
+    """
     if (register, modifier) != ("I12", "M14"):
         return False
-    for line in reversed(earlier[-WINDOW:]):
-        found = re.search(r"\bI12 = DM\((I\d+),", line.text)
-        if found:
-            return found.group(1) == "I6"
-    return True
+    todo: list[tuple[int, Sequence[str], str]] = [(block, before, "I12")]
+    seen: set[tuple[int, str]] = set()
+    loaded = False
+    while todo:
+        block, lines, wanted = todo.pop()
+        names = "I12|B12" if wanted == "I12" else "B12"
+        for text in reversed(lines):
+            found = re.search(r"\b(?:%s) = (DM\([^)]*\)|[^;]+)" % names, text)
+            if not found:
+                continue
+            value = found.group(1).split(" u=")[0].strip()
+            if value == "B12" and wanted == "I12":
+                wanted = names = "B12"
+                continue
+            if value != SAVED_RETURN:
+                return False
+            loaded = True
+            if not text.startswith("IF "):
+                break
+        else:
+            # No load that always runs: every way into the block must have one.
+            if not preds.get(block):
+                return False
+            for pred, kind in preds[block]:
+                if kind == "call_return":
+                    return False
+                if (pred, wanted) not in seen:
+                    seen.add((pred, wanted))
+                    todo.append((pred, texts.get(pred, ()), wanted))
+    return loaded
 
 
 def bound(index: str, earlier: Sequence[Line]) -> int | None:
@@ -115,13 +156,15 @@ def classify(
     function: int | None,
     fields: Mapping[str, Any],
     call: bool,
+    returns: bool,
     earlier: Sequence[Line],
     word: Any,
     code: Any,
 ) -> Site:
-    """One indirect jump site. `word(address)` reads the image, `code` holds the instruction addresses."""
-    register, modifier = "I%d" % (8 + fields["pmi"]), "M%d" % (8 + fields["pmm"])
-    if is_return(register, modifier, earlier):
+    """One indirect jump site. `word(address)` reads the image, `code` holds the instruction addresses and
+    `returns` is what is_return says of it."""
+    register = "I%d" % (8 + fields["pmi"])
+    if returns:
         return Site(sw, function, "return")
     kind = "call" if call else "jump"
     found = table_of(register, earlier)
@@ -147,18 +190,40 @@ def sites(
     wanted = {
         sw
         for (sw,) in db.execute(
-            "SELECT from_sw FROM edges WHERE image=? AND " + OWN_EDGES, (image,)
-        )
-    }
-    # The decoder notes the call idiom on the edge; a table edge of an earlier run keeps it as its kind.
-    calls = {
-        sw
-        for (sw,) in db.execute(
-            "SELECT from_sw FROM edges WHERE image=? AND (note LIKE '%indirect call%' "
-            "OR (kind='call' AND note LIKE 'table %'))",
+            "SELECT from_sw FROM edges WHERE image=? AND (kind='indirect' OR "
+            + OWN_EDGES
+            + ")",
             (image,),
         )
     }
+    # The decoder notes the call idiom on the edge.
+    calls = {
+        sw
+        for (sw,) in db.execute(
+            "SELECT from_sw FROM edges WHERE image=? AND note LIKE '%indirect call%'",
+            (image,),
+        )
+    }
+    ends: dict[int, int] = dict(
+        db.execute("SELECT start_sw, end_sw FROM bblocks WHERE image=?", (image,))
+    )
+    starts = sorted(ends)
+
+    def block_of(sw: int) -> int:
+        i = bisect.bisect_right(starts, sw) - 1
+        return starts[i] if i >= 0 and sw < ends[starts[i]] else sw
+
+    texts: dict[int, list[str]] = collections.defaultdict(list)
+    for sw, _function, _form, _fields, text in rows:
+        if text:
+            texts[block_of(sw)].append(text)
+    preds: dict[int, list[tuple[int, str]]] = collections.defaultdict(list)
+    for start, to, kind in db.execute(
+        "SELECT from_block, to_block, kind FROM succ WHERE image=? "
+        "AND to_block IS NOT NULL ORDER BY from_block, to_block, kind",
+        (image,),
+    ):
+        preds[to].append((start, kind))
 
     def word(address: int) -> int | None:
         state = State(0, {}, concrete=memory, assume_nw32=True)
@@ -171,18 +236,58 @@ def sites(
     out = []
     lines: list[Line] = []
     current = None
+    in_block: list[str] = []
+    block = None
     for sw, function, form, fields, text in rows:
         if function != current:
             lines, current = [], function
+        if block_of(sw) != block:
+            in_block, block = [], block_of(sw)
         if form in INDIRECT_FORMS and sw in wanted:
             decoded = sharcinv.merge_fields(json.loads(fields or "{}"))
             if "pmi" in decoded and "pmm" in decoded:
+                returns = is_return(
+                    "I%d" % (8 + decoded["pmi"]),
+                    "M%d" % (8 + decoded["pmm"]),
+                    block,
+                    in_block,
+                    texts,
+                    preds,
+                )
                 out.append(
-                    classify(sw, function, decoded, sw in calls, lines, word, code)
+                    classify(
+                        sw,
+                        function,
+                        decoded,
+                        sw in calls,
+                        returns,
+                        lines,
+                        word,
+                        code,
+                    )
                 )
         if text:
             lines.append(Line(sw, text, before.get(sw, {})))
+            in_block.append(text)
     return out
+
+
+def restore(db: sqlite3.Connection, image: str) -> None:
+    """Put the decoder's indirect edge back where an earlier run wrote its own."""
+    rows = db.execute(
+        "SELECT from_sw, delayed, cond, from_function, note FROM edges "
+        "WHERE image=? AND " + OWN_EDGES,
+        (image,),
+    ).fetchall()
+    db.execute("DELETE FROM edges WHERE image=? AND " + OWN_EDGES, (image,))
+    original = {row[0]: row for row in rows}
+    db.executemany(
+        "INSERT INTO edges VALUES (?,?,NULL,'indirect',?,?,?,NULL,?)",
+        (
+            (image, sw, delayed, cond, function, note.partition(WAS)[2])
+            for sw, delayed, cond, function, note in original.values()
+        ),
+    )
 
 
 def write(db: sqlite3.Connection, image: str, found: Iterable[Site]) -> None:
@@ -211,30 +316,44 @@ def write(db: sqlite3.Connection, image: str, found: Iterable[Site]) -> None:
     def owner(sw: int) -> int | None:
         return next((a for a, b in starts if a <= sw < b), None)
 
+    restore(db, image)
     for site in found:
         if site.kind != "return" and not site.targets:
             continue
         old = db.execute(
-            "SELECT delayed, cond FROM edges WHERE image=? AND from_sw=? AND "
-            + OWN_EDGES,
+            "SELECT delayed, cond, note FROM edges "
+            "WHERE image=? AND from_sw=? AND kind='indirect'",
             (image, site.sw),
         ).fetchone()
         if old is None:
             continue
+        delayed, cond, note = old
         db.execute(
-            "DELETE FROM edges WHERE image=? AND from_sw=? AND " + OWN_EDGES,
+            "DELETE FROM edges WHERE image=? AND from_sw=? AND kind='indirect'",
             (image, site.sw),
         )
-        rows = [(None, "return", None, RETURN_NOTE)]
+        targets = list(dict.fromkeys(site.targets))
+        rows = [(None, "return", None, "return")]
         if site.kind != "return":
+            choice = ", one of %d" % len(targets) if len(targets) > 1 else ""
             rows = [
-                (t, site.kind, owner(t), "table 0x%x" % site.table)
-                for t in dict.fromkeys(site.targets)
+                (t, site.kind, owner(t), "table 0x%x%s" % (site.table, choice))
+                for t in targets
             ]
         db.executemany(
             "INSERT INTO edges VALUES (?,?,?,?,?,?,?,?,?)",
             (
-                (image, site.sw, to, kind, *old, site.function, function, note)
-                for to, kind, function, note in rows
+                (
+                    image,
+                    site.sw,
+                    to,
+                    kind,
+                    delayed,
+                    cond,
+                    site.function,
+                    function,
+                    what + WAS + note,
+                )
+                for to, kind, function, what in rows
             ),
         )

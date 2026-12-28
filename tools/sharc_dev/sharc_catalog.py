@@ -22,12 +22,14 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from contextlib import closing
+from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from tools.firmware import catalog as shared
-from tools.firmware.artifacts import FirmwareArtifacts, database_path
+from tools.firmware.artifacts import CatalogExports, FirmwareArtifacts, database_path
 from tools.firmware.catalog import (
     STRONG_PAIR,
     catalog_grade,
@@ -194,8 +196,25 @@ def anchor_functions(image: str, d: DspImg) -> dict[int, list[str]]:
     return out
 
 
-def collect_dsp(image: str) -> DspImg:
-    """Read the sharcdb of `image` and its port file."""
+def call_edges(
+    rows: Sequence[tuple[int, int, int]],
+    jumps: Sequence[sharc_jumps.Site],
+    owner: Callable[[int], int | None],
+) -> list[tuple[int, int]]:
+    """(from, to) function pairs in site order: the decoder's edges (site, from, to) and the table targets."""
+    found = list(rows)
+    for site in jumps:
+        if site.function is None:
+            continue
+        for target in dict.fromkeys(site.targets):
+            to = owner(target)
+            if to is not None and to != site.function:
+                found.append((site.sw, site.function, to))
+    return [(f, t) for _sw, f, t in sorted(found, key=lambda x: x[0])]
+
+
+def collect_dsp(image: str, jumps: Sequence[sharc_jumps.Site] = ()) -> DspImg:
+    """Read the sharcdb of `image` and its port file; `jumps` adds the targets read from tables."""
     from tools.sharc_dev import sharc
 
     im = sharc.load(
@@ -227,17 +246,18 @@ def collect_dsp(image: str) -> DspImg:
     callee_n: dict[int, collections.Counter[int]] = collections.defaultdict(
         collections.Counter
     )
-    for f, t in db.execute(
-        "SELECT from_function, to_function FROM edges WHERE image=? AND kind IN ('call','jump') "
+    decoded = db.execute(
+        "SELECT from_sw, from_function, to_function FROM edges WHERE image=? AND kind IN ('call','jump') "
         "AND to_function IS NOT NULL AND from_function IS NOT NULL AND from_function!=to_function "
-        "ORDER BY from_sw",
+        "AND NOT " + sharc_jumps.OWN_EDGES + " ORDER BY from_sw",
         (image,),
-    ):
-        if f in d.fn and t in d.fn:
-            if t not in callees[f]:
-                callees[f].append(t)
-            callers[t].add(f)
-            callee_n[f][t] += 1
+    ).fetchall()
+    for caller, t in call_edges(decoded, jumps, d.owner):
+        if caller in d.fn and t in d.fn:
+            if t not in callees[caller]:
+                callees[caller].append(t)
+            callers[t].add(caller)
+            callee_n[caller][t] += 1
     d.callees, d.callers, d.callee_n = dict(callees), dict(callers), dict(callee_n)
     d.insn = count_insns(
         db.execute(
@@ -456,24 +476,35 @@ class Analysis(NamedTuple):
     """Facts of one image that need the register walk."""
 
     base: int  # DSP address of the frame copy
-    params: list[sharc_params.Param]
+    params: list[sharc_params.Param] | None  # None: no ColdFire side to make it from
     reads: set[tuple[int, int, int]]  # function, frame offset, site
     jumps: list[sharc_jumps.Site]
 
     def read_labels(self) -> dict[int, str]:
         """Per function, the parameters whose frame words it reads directly."""
-        labels = sharc_params.labels(self.params, sharc_params.read_aliases())
+        labels = sharc_params.labels(self.params or (), sharc_params.read_aliases())
         found: dict[int, set[str]] = collections.defaultdict(set)
         for function, offset, _sw in self.reads:
             found[function].update(labels.get(offset, ()))
         return {f: "; ".join(sorted(v)) for f, v in found.items() if v}
 
 
-def analyse(image: str) -> Analysis:
+def frame_table_or_none(
+    image: str, report: Callable[[str], None]
+) -> tuple[sharc_params.Layout, list[sharc_params.Param], int] | None:
+    """The parameter table, or one line that says why there is none."""
+    try:
+        return sharc_params.frame_table(image)
+    except sharc_params.MissingInput as exc:
+        report("%s: no parameter table: %s" % (image, exc))
+        return None
+
+
+def analyse(image: str, report: Callable[[str], None] = print) -> Analysis:
     """Walk the functions once: the frame words each reads, and what its indirect jumps are."""
     from tools.sharc_dev import sharc
 
-    layout, params, base = sharc_params.frame_table(image)
+    table = frame_table_or_none(image, report)
     im = sharc.load(
         image, sections_dir=os.path.join(ROOT, "out", "sections"), db_dir=SHARC_DIR
     )
@@ -484,6 +515,10 @@ def analyse(image: str) -> Analysis:
         before[step.sw] = step.before
         accesses.extend(sharc_params.load_accesses([step]))
     jumps = sharc_jumps.sites(im.db, image, memory, before)
+    if table is None:
+        im.close()
+        return Analysis(0, None, set(), jumps)
+    layout, params, base = table
     # Loads at a fixed address, also from instructions outside the walk.
     accesses.extend(
         (function, sw, address, 2)
@@ -592,12 +627,10 @@ def write_dsp_catalog(
     image: str,
     rows: list[dict[str, Any]],
     d: DspImg,
-    out_dir: str | None,
+    exports: CatalogExports,
     db: sqlite3.Connection,
 ) -> int:
     """Write tables, TSV and graph JSON of `image`; return the group count."""
-    exports = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
-    exports.catalog.parent.mkdir(parents=True, exist_ok=True)
     shared.write_catalog(
         db,
         str(exports.catalog),
@@ -726,13 +759,8 @@ def catalog(
         if not os.path.exists(database_path(n, "sharc", SHARC_DIR)):
             report("no sharcdb for %s: run sharc.load(%r) first" % (n, n))
             return 2
-    analyses = {name: analyse(name) for name in names}
-    # The table targets are call and jump edges, so they go in before the call graph is read.
-    for n, a in analyses.items():
-        with closing(sqlite3.connect(database_path(n, "sharc", SHARC_DIR))) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            sharc_jumps.write(db, n, a.jumps)
-    images = {name: collect_dsp(name) for name in names}
+    analyses = {name: analyse(name, report) for name in names}
+    images = {name: collect_dsp(name, analyses[name].jumps) for name in names}
     for n, d in images.items():
         peer = next((name for name in names if name != n), None)
         o = images[peer] if peer else None
@@ -742,11 +770,7 @@ def catalog(
         a = analyses[n]
         known = dsp_names(n, d)
         rows = dsp_rows(n, d, o, pair, old_groups(n), prof, known, a.read_labels())
-        with closing(sqlite3.connect(database_path(n, "sharc", SHARC_DIR))) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            n_groups = write_dsp_catalog(n, rows, d, out_dir, db)
-            write_function_index(n, peer, d, pair, db, known)
-            sharc_params.write(db, n, a.params, a.base, a.reads)
+        n_groups = publish(n, peer, d, pair, rows, known, a, out_dir)
         counts: dict[str, int] = {}
         for r in rows:
             for t in filter(None, r["tags"].split(",")):
@@ -766,6 +790,35 @@ def catalog(
     return 0
 
 
+def publish(
+    image: str,
+    peer: str | None,
+    d: DspImg,
+    pair: dict[int, tuple[int, str]],
+    rows: list[dict[str, Any]],
+    names: dict[int, sharc_names.Name],
+    analysis: Analysis,
+    out_dir: str | None,
+) -> int:
+    """Everything of one image in one transaction; the export files move in after it. Returns the group count."""
+    final = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
+    final.catalog.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
+        staged = CatalogExports(*(Path(staging) / path.name for path in final))
+        path = database_path(image, "sharc", SHARC_DIR)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            sharc_jumps.write(db, image, analysis.jumps)
+            groups = write_dsp_catalog(image, rows, d, staged, db)
+            write_function_index(image, peer, d, pair, db, names)
+            sharc_params.write(
+                db, image, analysis.params, analysis.base, analysis.reads
+            )
+        for source, target in zip(staged, final, strict=True):
+            os.replace(source, target)
+    return groups
+
+
 def summary(image: str, rows: list[dict[str, Any]], a: Analysis) -> str:
     """Counts of names by source, of parameter readers and of indirect jumps."""
     sources = collections.Counter(r["name_source"] for r in rows)
@@ -777,9 +830,9 @@ def summary(image: str, rows: list[dict[str, Any]], a: Analysis) -> str:
         % (
             image,
             " ".join("%s=%d" % (s, sources[s]) for s in sharc_names.SOURCES),
-            len({p.offset for p in a.params}),
+            len({p.offset for p in a.params or ()}),
             sum(bool(r["params"]) for r in rows),
-            len({o for _f, o, _s in a.reads} & {p.offset for p in a.params}),
+            len({o for _f, o, _s in a.reads} & {p.offset for p in a.params or ()}),
             " ".join("%s=%d" % kv for kv in sorted(kinds.items())),
         )
     )
