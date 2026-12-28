@@ -132,9 +132,7 @@ fn the_status_row_has_the_words_of_the_list() {
 #[test]
 fn a_value_longer_than_its_room_is_cut_not_overrun() {
     let mut f = facts();
-    f.fit = Fit::Wont(
-        "01234567890123456789012345678901234567890123456789012345678901234567890123456789",
-    );
+    f.fit = Fit::Wont("0123456789012345678901234567890123456789012345678901234567890");
     let v = value(&page(&fx(), &f), "FITS").unwrap();
     assert_eq!(v.len(), super::VALUE_MAX);
 }

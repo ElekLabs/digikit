@@ -1,6 +1,5 @@
 //! The upload commands about modules: MODULES, LOADS and SELECT, and the commands that modules register (`dk_host_register`).
 
-use crate::package::lifecycle::{claim_words, CLAIM_WORDS_MAX};
 use crate::package::modules_request::{ModulesRequest, KIND_MODULE, KIND_SERVICE};
 use crate::package::resident::transport::{rbody, reply};
 use crate::package::resident::{boot, dlog};
@@ -102,25 +101,6 @@ pub(crate) unsafe fn put_record(
     let sections = put_sections(table, fixed.index + 1, &mut out[head..])?;
     put_fixed(fixed, out);
     Some(head + sections)
-}
-
-/// The section of the core in the record at `out` (`head` bytes before its sections, `len` in all): what the module holds of the services' pools (`claim_words`), under the
-/// name hash of `core`. Nothing for a module that holds nothing. The new length, or `None` when it does not fit `out`.
-pub(crate) fn add_claims(out: &mut [u8], head: usize, len: usize, words: &[u32]) -> Option<usize> {
-    if words.is_empty() {
-        return Some(len);
-    }
-    let end = len + 5 + 4 * words.len();
-    if end > out.len() || out[head] == u8::MAX {
-        return None;
-    }
-    out[len..len + 4].copy_from_slice(&dkrt_abi::plan::CORE.to_be_bytes());
-    out[len + 4] = words.len() as u8;
-    for (k, word) in words.iter().enumerate() {
-        out[len + 5 + 4 * k..len + 9 + 4 * k].copy_from_slice(&word.to_be_bytes());
-    }
-    out[head] += 1;
-    Some(end)
 }
 
 /// One loaded service as a record of the MODULES reply into `out`: the fixed part of a module record with the service's name, version, extent and, in place of the Workbench
@@ -240,10 +220,7 @@ pub(crate) unsafe fn cmd_modules(seq: u32, body: *const u8, blen: usize) -> i32 
         let put = if i >= dkrt_abi::PROVIDER_BASE {
             put_service_record(&fixed, out)
         } else {
-            let mut words = [0; CLAIM_WORDS_MAX];
-            let n = claim_words(i, &mut words);
             put_record(&table, &fixed, out)
-                .and_then(|len| add_claims(out, fixed.len(), len, &words[..n]))
         };
         let Some(len) = put else {
             break;

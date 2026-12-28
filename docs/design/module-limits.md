@@ -144,13 +144,15 @@ The lfo service sizes its store by the contract ceiling and not by the largest d
 
 ## Who has a full resource
 
-Agreed 2026-12-28: at most 2.5 KB for all of this per device; the device shows only the message of a full resource, the full list is in the workbench.
+Agreed 2026-12-28: at most 2.5 KB for all of this per device; the device shows only the message of a full resource, the full list is in the workbench, and that list costs the device nothing.
 
-**Device.** The module's INFO page adds the largest holder to the text that says a resource is full, after `FITS NO:` or `RESULT`: `REFUSED FULL LFO, LFO SHAPES 1 USES 8 +1 MORE`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
+**Device.** The module's INFO page adds the largest holder to the text that says a resource is full, after `FITS NO:` or `RESULT`: `REFUSED FULL LFO, LFO SHAPES 1 USES 8`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
 
-Left out to keep the size (the first build was 6.3 KB): the resource's long title (`LFO SHAPES FULL`), a line for each holder, a second holder, holders among ticked but not yet loaded files, the name of a limit that the image does not know, and the holder in the MODULES dialog.
+Left out to keep the size (the first build was 6.3 KB): the resource's long title (`LFO SHAPES FULL`), how many others hold some, holders among ticked but not yet loaded files, the name of a limit that the image does not know, and the holder in the MODULES dialog.
 
-**Workbench.** Each MODULES record of a module that holds something has a section of `core` (three words a claim: service, pool, `place << 16 | units`). The refusal texts name the holders and the Memory panel uses the amounts and places. A runtime without the section leaves the texts as they were; a workbench without this ignores it.
+**Workbench.** The device sends nothing for it: the MODULES reply is as it was. The workbench reads each loaded module's claims from the header of its card file, or from the library build of the same name and version (`holders.ts`), and the refusal texts name them: `lfo_shapes_1 uses 8 shapes`. What CAPACITY counts beyond them is said as a number (`1 more in use`), and a module whose file the workbench does not have is named (`what x uses is not known`). When the files claim more than the device counts, they are not what is loaded, and nothing is said.
+
+Not known to the workbench: who holds a claim made while the device runs (a send place) and which place it is.
 
 ## For the user
 

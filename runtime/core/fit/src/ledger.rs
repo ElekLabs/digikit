@@ -167,36 +167,27 @@ impl ResourceLedger {
         })
     }
 
-    /// What `consumer` holds: for each claim the pool, the units and the place (plus one, 0 for a count). The one walk over the claims for a reader.
-    pub fn claims_of(&self, consumer: OwnerId) -> impl Iterator<Item = (PoolKey, u32, u8)> + '_ {
-        self.claims
-            .iter()
-            .flatten()
-            .filter(move |c| c.consumer() == consumer)
-            .filter_map(|c| Some((self.pools[c.pool()]?.key, c.units, c.place)))
-    }
-
-    /// Who holds most of the pool `key`: the consumer and its units (of equals the lowest id), and how many others hold some.
-    pub fn largest_holder(&self, key: PoolKey) -> Option<(OwnerId, u32, u32)> {
+    /// Who holds most of the pool `key`, and its units (of equals, the one with the earlier claim).
+    pub fn largest_holder(&self, key: PoolKey) -> Option<(OwnerId, u32)> {
         let i = self.find(key)?;
         let mut best = None;
-        let mut holders = 0u32;
-        for id in 0..MAX_CONSUMERS {
-            let consumer = OwnerId(id as u8);
+        let mut most = 0;
+        for c in self.claims.iter().flatten() {
+            if c.pool() != i {
+                continue;
+            }
             let mut units = 0u32;
-            for c in self.claims.iter().flatten() {
-                if c.pool() == i && c.consumer() == consumer {
-                    units = units.saturating_add(c.units);
+            for o in self.claims.iter().flatten() {
+                if o.pool() == i && o.consumer() == c.consumer() {
+                    units = units.saturating_add(o.units);
                 }
             }
-            if units != 0 {
-                holders += 1;
-                if best.is_none_or(|(_, most)| units > most) {
-                    best = Some((consumer, units));
-                }
+            if units > most {
+                most = units;
+                best = Some((c.consumer(), units));
             }
         }
-        best.map(|(consumer, units)| (consumer, units, holders - 1))
+        best
     }
 
     /// Claims one unit of the pool `key` for `consumer` while it runs. `place` says which one it holds, plus one, and 0 for a resource that is only counted. A place

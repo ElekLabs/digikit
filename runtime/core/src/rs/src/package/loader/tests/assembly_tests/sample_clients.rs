@@ -103,11 +103,10 @@ fn a_sample_machine_that_does_not_fit_is_refused_by_the_pool_and_leaves_nothing(
             );
             // who the menu says has it
             let (samples, clients) = (name_hash("samples"), name_hash("clients"));
-            let (module, units, more) =
-                crate::package::lifecycle::holder_of(&mut rt, samples, clients)
-                    .expect("the clients are held");
+            let (module, units) = crate::package::lifecycle::holder_of(&mut rt, samples, clients)
+                .expect("the clients are held");
             assert!(module.starts_with(b"test/track-select\0"), "{}", dev.name);
-            assert_eq!((units, more), (claim_limit(&before), 0), "{}", dev.name);
+            assert_eq!(units, claim_limit(&before), "{}", dev.name);
             assert_eq!(rt.live_load(1, path.as_ptr()), E_PLAN_FIT, "{}", dev.name);
             assert_eq!(
                 pools(&mut rt),

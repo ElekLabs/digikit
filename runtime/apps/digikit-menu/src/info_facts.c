@@ -6,6 +6,7 @@
 #include "dkrt.h"
 #include "dkm_apply.h"
 #include "info_facts.h"
+#include "module_names.h"
 #include "result_words.h"
 #include "store.h"
 #include "text_builder.h"
@@ -66,31 +67,24 @@ static void why_not(txt *t, uint32_t needs_runtime)
     t_num(t, needs_runtime & 255);
 }
 
-/* The package (`dkrt_holder` of core/runtime): the id of the loaded module that holds most of the pool, its units and how many others hold some; 0 when none does. */
-const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units, uint32_t *more);
+/* The package (`dkrt_holder` of core/runtime): the id of the loaded module that holds most of the pool and its units; 0 when none does. */
+const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units);
 
-/* Who has a full resource, after the text that says it is full: `, LFO SHAPES 1 USES 8 +1 MORE`. Nothing for a pool no loaded module holds. */
+/* Who has a full resource, after the text that says it is full: `, LFO SHAPES 1 USES 8`. Nothing for a pool no loaded module holds. */
 static void holder_text(txt *t, uint32_t owner, uint32_t name)
 {
-    uint32_t units, more;
-    const uint8_t *file = dkrt_holder(owner, name, &units, &more);
-    if (!file)
+    uint32_t units;
+    const uint8_t *id = dkrt_holder(owner, name, &units);
+    if (!id)
         return;
     t_s(t, ", ");
-    /* the record's name is the module's id, `author/name`: the name alone is said */
-    int from = 0;
-    for (int i = 0; i < 32 && file[i]; i++)
-        if (file[i] == '/')
-            from = i + 1;
-    for (int i = from; i < from + 16 && i < 32 && file[i]; i++)
-        t_c(t, file[i] == '_' || file[i] == '-' ? ' ' : upper((char)file[i]));
+    int from = t->n;
+    name_of(id, path_len(id, 32), 16, 1, t);
+    for (int i = from; i < t->n; i++)
+        if (t->b[i] == '_' || t->b[i] == '-')
+            t->b[i] = ' ';
     t_s(t, " USES ");
     t_num(t, units);
-    if (more) {
-        t_s(t, " +");
-        t_num(t, more);
-        t_s(t, " MORE");
-    }
 }
 
 void info_gather(int i, info_facts *f)

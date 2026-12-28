@@ -339,7 +339,7 @@ fn the_info_page_of_a_module_that_does_not_fit_names_who_has_the_resource() {
     let rows = info_rows();
     assert!(
         rows.iter()
-            .any(|r| r == "FITS NO: CPU 900K > 512K FREE, LFO SHAPES 1 USES 8 +1 MORE"),
+            .any(|r| r == "FITS NO: CPU 900K > 512K FREE, LFO SHAPES 1 USES 8"),
         "{rows:?}"
     );
 }

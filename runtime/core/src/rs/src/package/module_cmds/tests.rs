@@ -21,24 +21,6 @@ mod sections {
     }
 
     #[test]
-    fn what_a_module_holds_is_a_section_of_the_core_after_the_others() {
-        let mut out = [0u8; 32];
-        out[0] = 7; // the head of the record
-        out[1] = 1; // one section before
-        assert_eq!(
-            add_claims(&mut out, 1, 4, &[]),
-            Some(4),
-            "nothing held: nothing added"
-        );
-        assert_eq!(out[1], 1);
-        assert_eq!(add_claims(&mut out, 1, 4, &[9, 8]), Some(17));
-        let mut want = std::vec![7u8, 2, 0, 0];
-        want.extend(section("core", &[9, 8]));
-        assert_eq!(out[..17], want[..]);
-        assert_eq!(add_claims(&mut out, 1, 28, &[9]), None, "no room");
-    }
-
-    #[test]
     fn a_service_with_words_for_the_record_gives_a_section_and_a_silent_one_gives_none() {
         let _g = crate::test_lock::LOCK
             .lock_with_package()

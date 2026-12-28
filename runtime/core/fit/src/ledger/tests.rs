@@ -755,7 +755,7 @@ fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
 }
 
 #[test]
-fn the_largest_holder_is_the_one_with_most_units_and_the_others_are_counted() {
+fn the_largest_holder_is_the_one_with_most_units_over_all_its_claims() {
     let key = PoolKey::new(Owner::Core, 1);
     let mut ledger = ResourceLedger::new();
     ledger
@@ -765,8 +765,8 @@ fn the_largest_holder_is_the_one_with_most_units_and_the_others_are_counted() {
     ledger.claim(OwnerId(7), &[Want::new(key, 2)]).unwrap();
     ledger.claim_place(OwnerId(3), key, 1).unwrap();
     ledger.claim_place(OwnerId(3), key, 2).unwrap();
-    // equals: the lower id
-    assert_eq!(ledger.largest_holder(key), Some((OwnerId(3), 2, 1)));
-    ledger.claim(OwnerId(7), &[Want::new(key, 1)]).unwrap();
-    assert_eq!(ledger.largest_holder(key), Some((OwnerId(7), 3, 1)));
+    // equals: the earlier claim
+    assert_eq!(ledger.largest_holder(key), Some((OwnerId(7), 2)));
+    ledger.claim_place(OwnerId(3), key, 3).unwrap();
+    assert_eq!(ledger.largest_holder(key), Some((OwnerId(3), 3)));
 }

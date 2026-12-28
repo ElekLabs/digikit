@@ -8,7 +8,9 @@ import { refusalReason } from '../src/transfer/refusal-text.ts';
 import { dkm, headers } from './library-fixtures.ts';
 
 const lfo = { owner: poolHash('lfo'), pool: poolHash('shapes') };
-const count = (used: number): PoolEntry[] => [{ owner: lfo.owner, name: lfo.pool, limit: 8, used, largest: 0 }];
+const count = (used: number): PoolEntry[] => [
+  { owner: lfo.owner, name: lfo.pool, limit: 8, used, largest: 0, limitKind: 0 },
+];
 const holds = (module: string, units: number): Held => ({ module, claims: [{ ...lfo, units }] });
 const unread: Held = { module: 'c', claims: null };
 const text = (held: Held[], used?: number) =>

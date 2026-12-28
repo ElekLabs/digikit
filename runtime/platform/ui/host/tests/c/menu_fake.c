@@ -453,11 +453,10 @@ void fk_holder(const char *file)
     snprintf(g_holder, sizeof g_holder, "%s", file);
 }
 
-const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units, uint32_t *more)
+const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units)
 {
     (void)owner, (void)name;
     *units = 8;
-    *more = 1;
     return g_holder[0] ? (const uint8_t *)g_holder : 0;
 }
 

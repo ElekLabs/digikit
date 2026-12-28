@@ -37,39 +37,6 @@ fn service_report(service: u32, name: u32) -> Option<PoolReport> {
     manager.ledger().pool_report(key)
 }
 
-/// The most claims of one module the MODULES record carries: more than a module has resources and send cells.
-const CLAIM_ROWS: usize = 16;
-/// The words of one claim there.
-const CLAIM_WORDS: usize = 3;
-pub(crate) const CLAIM_WORDS_MAX: usize = CLAIM_ROWS * CLAIM_WORDS;
-
-/// What module record `rec` holds of the services' pools into `out`, `CLAIM_WORDS` words each: the service's name hash, the pool's, and `place << 16 | units` (the place
-/// plus one, 0 for a count; units above 0xffff read 0xffff). Returns the words written.
-#[inline(never)]
-pub(crate) fn claim_words(rec: usize, out: &mut [u32; CLAIM_WORDS_MAX]) -> usize {
-    let mut n = 0;
-    let Some(manager) = get().and_then(|rt| rt.manager()) else {
-        return 0;
-    };
-    for (key, units, place) in manager.ledger().claims_of(OwnerId(rec as u8)) {
-        let Owner::Package(owner) = key.owner() else {
-            continue;
-        };
-        let service = manager
-            .graph()
-            .node(PackageId(owner.0))
-            .and_then(|node| node.provides());
-        let (Some(service), Some(row)) = (service, out.get_mut(n..n + CLAIM_WORDS)) else {
-            continue;
-        };
-        row[0] = service.name();
-        row[1] = key.name();
-        row[2] = u32::from(place) << 16 | units.min(0xffff);
-        n += CLAIM_WORDS;
-    }
-    n
-}
-
 /// The DSP load the loaded packages hold, as CAPACITY's `DSP_COST` entry reports it: `used` of the core pool `core.dsp_cost` (`max(per-voice machine cost) * voices + sum(effect
 /// costs)`, which the pools that draw from it add up), and the largest per-voice machine cost (the largest claim of the machines' `voice_cost` pool). `(0, 0)`: no lifecycle yet.
 pub(crate) fn dsp_load() -> (u32, u32) {
