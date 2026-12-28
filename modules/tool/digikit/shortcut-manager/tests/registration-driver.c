@@ -35,9 +35,16 @@ int32_t dk_workbench_register_queries(dk_module_ctx *ctx, const dk_workbench_que
     return refuse_queries;
 }
 
-void shortcuts_view_init(dk_ui *ui)
+uint32_t dk_module_ctx_device(dk_module_ctx *ctx)
+{
+    (void)ctx;
+    return 1;
+}
+
+void shortcuts_view_init(dk_ui *ui, uint32_t device)
 {
     (void)ui;
+    (void)device;
     views++;
 }
 

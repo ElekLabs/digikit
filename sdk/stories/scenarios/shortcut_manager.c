@@ -51,7 +51,7 @@ static void play_over(void (*sample)(void), const dk_canvas *c, uint32_t stores_
 {
     sample();
     fake.stores = stores_of;
-    shortcut_page_open(&story_page, &fake_effects);
+    shortcut_page_open(&story_page, &fake_effects, dk_story_device());
     page_lists_open(&story_lists, 0, &story_page);
     for (uint32_t i = 0; i < n && i < step_count; i++) {
         const step *s = &steps[i];
