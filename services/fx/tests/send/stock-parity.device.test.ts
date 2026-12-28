@@ -45,7 +45,7 @@ const NOTES = 15;
 const momentOf = (first: number, k: number) => ({ frame: first + k * 1613, offset: (k * 13_007) % BLOCK_INSNS });
 
 // An idle UI pass of the runtime with no module loaded: about 15 600 instructions on DN2 and 14 900 on DT2 at the median. A pass that works
-// with nothing waiting (37 000 before #1593) delays the notes.
+// with nothing waiting (more than twice this before #1593) delays the notes.
 const IDLE_PASS_INSNS = 20_000;
 const IDLE_PASSES = 30;
 

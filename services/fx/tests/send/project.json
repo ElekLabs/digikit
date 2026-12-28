@@ -44,7 +44,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)",
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs, src/sends/tests.rs; the gain law is on the rig)",
         "files": [
           "track-send-kit.device.test.ts"
         ],
@@ -63,7 +63,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the FX1 page pixels under a master effect (the host cannot reach those; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs)",
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those; route flags, the send limit and the saved send value are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs, src/sends/tests.rs)",
         "files": [
           "track-send-knobs.device.test.ts"
         ],
@@ -82,7 +82,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "track DSP amounts of the second send cell written into firmware memory (the host cannot reach those raw addresses; route flags and the send limit are host-tested: services/fx/tests/builder.rs, table.rs)",
+        "firmwareOnly": "track DSP amounts of the second send cell written into firmware memory (the host cannot reach those raw addresses; route flags and the send limit are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs)",
         "files": [
           "second-send-effect.device.test.ts"
         ],
