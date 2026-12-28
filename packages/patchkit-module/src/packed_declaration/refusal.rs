@@ -3,6 +3,27 @@
 use crate::error::*;
 use module_tables::{Declaration, Memory, Problem, Rule, TableKind};
 
+/// Two knobs that the device cannot tell apart: the later one is `entry`.
+fn taken<M: Memory>(declaration: &Declaration<'_, M>, entry: u32, earlier: u32) -> String {
+    let words = |i| {
+        let p = declaration.parameter(i).ok()?;
+        let text = |bytes| String::from_utf8_lossy(bytes).into_owned();
+        Some((text(p.id()), p.unit().map_or("a setting".into(), text)))
+    };
+    let (Some((first, one)), Some((second, other))) = (words(earlier), words(entry)) else {
+        return "an id is declared twice".into();
+    };
+    if first != second {
+        return format!("{first:?} of {one} and {second:?} of {other} have one hash: rename one");
+    }
+    let by = if one == other {
+        format!("twice by {one}")
+    } else {
+        format!("by {one} and by {other}")
+    };
+    format!("{first:?} is used {by}: give each knob its own id; the label may stay the same")
+}
+
 pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem) -> Error {
     let table = match problem.table {
         TableKind::Machines => "dk_module_machines",
@@ -18,10 +39,11 @@ pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem)
         TableKind::Parameters => declaration.parameter(problem.entry).map(|p| p.id()),
         TableKind::Pages => Err(*problem),
     };
-    let named = id.map_or_else(
-        |_| String::new(),
-        |id| format!(" ({:?})", String::from_utf8_lossy(id)),
-    );
+    // the words of a taken id name it themselves
+    let id = id.ok().filter(|_| !matches!(problem.rule, Rule::ParameterIdTaken(_)));
+    let named = id.map_or_else(String::new, |id| {
+        format!(" ({:?})", String::from_utf8_lossy(id))
+    });
     let why = match problem.rule {
         Rule::Unreadable(field, fault) => format!(
             "the field at byte {field} does not read: {}",
@@ -29,6 +51,7 @@ pub(super) fn of<M: Memory>(declaration: &Declaration<'_, M>, problem: &Problem)
         ),
         Rule::BadId => "an id is 1 to 31 characters of a-z, 0-9, `-` and `_`".into(),
         Rule::DuplicateId => "the id, or its hash, is declared twice".into(),
+        Rule::ParameterIdTaken(earlier) => taken(declaration, problem.entry, earlier),
         Rule::BadText => "a label is empty, too long for its field or not printable ASCII".into(),
         Rule::UnknownUnit => "`unit` names no machine or effect of the module (a page: no machine)".into(),
         Rule::FieldOfNoKind(field) => format!("{field} means nothing for this kind: leave it 0"),

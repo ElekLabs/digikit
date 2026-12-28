@@ -24,6 +24,9 @@
  * The order of the parameters of a machine or an effect is the order of its DSP words.
  *
  * An id is 1 to 31 characters: lower-case letters, digits, "-" and "_". A saved project names your machine, effect or parameter by its id. Thus you cannot remove, rename or reorder an id. You can add an id after the others.
+ *
+ * Each parameter in your module has its own id, in all your machines and effects. Settings are included. The label can be the same: two machines can each show "Decay", with the ids
+ * "kick-decay" and "snare-decay". The packer refuses a module that uses a parameter id two times.
  * Your module keeps the list of its ids in the file `declared_ids.txt`, beside `module.toml`. Commit this file with your source. To write it, run
  * `mise run module:pack -- <author/name> --device dt2 --write-ids`. It has one id on each line, in table order:
  *
@@ -77,7 +80,7 @@ typedef struct dk_effect_def {
  */
 typedef struct dk_parameter_def {
     uint32_t size;     /**< `sizeof(dk_parameter_def)` */
-    const char *id;    /**< the id, different for each parameter of the unit */
+    const char *id;    /**< the id, different for each parameter of the module */
     const char *unit;  /**< the id of the machine or effect, or NULL for a setting */
     const char *label; /**< the name: 1 to 31 characters, 1 to 23 for an effect */
     const char

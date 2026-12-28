@@ -507,6 +507,17 @@ The `[[machine]]` entries and the machine table hold the same ids in the same or
 `module.toml`, which `mise run module:pack -- ID --device dt2 --write-ids` writes: a saved project names a value by its id, so you can add an
 id but not remove, rename or reorder one.
 
+Give each knob its own id. The device names a knob by the module and the id only, thus an id is used one time in the module, in all its
+machines, effects and settings. The label can be the same on two knobs:
+
+```c
+    {.size = sizeof(dk_parameter_def), .id = "kick-decay",  .unit = "kick",  .label = "Decay", .short_label = "DEC", .max = 127 << 8},
+    {.size = sizeof(dk_parameter_def), .id = "snare-decay", .unit = "snare", .label = "Decay", .short_label = "DEC", .max = 127 << 8},
+```
+
+If two knobs have one id, the packer stops with `"decay" is used by kick and by snare: give each knob its own id; the label may stay the
+same`.
+
 The fields of `dk_machine_def`:
 
 | Field | Meaning |
