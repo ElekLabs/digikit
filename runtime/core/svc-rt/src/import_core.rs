@@ -61,6 +61,13 @@ impl CoreApi for ImportCore {
     unsafe fn module_name(&self, owner: u8) -> *const u8 {
         dkc_module_name(owner)
     }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        unsafe { dkc_module_title(owner, out.as_mut_ptr()) }
+    }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         dkc_module_of(ctx)
     }

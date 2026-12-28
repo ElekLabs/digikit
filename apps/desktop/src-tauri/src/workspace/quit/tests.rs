@@ -106,3 +106,28 @@ fn a_failed_decision_takes_the_fallback_and_the_exit() {
     assert!(quit.fail(), "the failure exits");
     assert_eq!(quit.request(), Request::Allow, "the exit is not held back");
 }
+
+#[test]
+fn only_the_pages_own_decision_leaves_the_exit_fallback_nothing_to_keep() {
+    // no quit was asked for (Quit in the Dock, a logout)
+    let quit = Quit::default();
+    assert!(!quit.page_decided());
+    // the page is still deciding
+    assert!(matches!(quit.request(), Request::Ask(_)));
+    quit.ack();
+    assert!(!quit.page_decided());
+    quit.answer(true);
+    assert!(quit.page_decided());
+    // the page's decision failed
+    let quit = Quit::default();
+    assert!(matches!(quit.request(), Request::Ask(_)));
+    quit.fail();
+    assert!(!quit.page_decided());
+    // the page never answered
+    let quit = Quit::default();
+    let Request::Ask(id) = quit.request() else {
+        panic!()
+    };
+    assert!(quit.expired(id));
+    assert!(!quit.page_decided());
+}

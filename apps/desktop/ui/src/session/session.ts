@@ -4,7 +4,12 @@
 // refuse. The read side (what the menus, the notice strip and the dialogs show) and the calls firmware makes of the workspace (the start, a new
 // firmware, the ticks, the file watcher, a reset) are here too. Everything is built from `deps`: no module-level state, so a test gives fakes.
 import { createEffect, createMemo, createSignal } from 'solid-js';
-import { isEmpty, type DspReportSource, type WorkspaceHost } from '@digi/workbench-core/host/workspace.ts';
+import {
+  isEmpty,
+  type DspReportSource,
+  type QuitDecision,
+  type WorkspaceHost,
+} from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
 import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
@@ -119,27 +124,32 @@ const leaveActionOf = (command: Command): LeaveAction =>
 
 export function createWorkspaceSession(deps: SessionDeps) {
   const { host, document, workspaces, firmware } = deps;
-  const act = (
-    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery' | 'updateCardModules',
-    label: string,
-  ): NoticeAction => ({
+  const act = (command: Command, label: string): NoticeAction => ({
     label,
-    run: () => void submit({ kind }),
-    disabled: () => !explain({ kind }).enabled,
+    run: () => void submit(command),
+    disabled: () => !explain(command).enabled,
   });
   const view = createSessionView({
     notices: deps.notices,
     failureActions: (action) =>
       action === 'locate-firmware'
-        ? [act('locateFirmware', 'Locate Firmware…')]
+        ? [act({ kind: 'locateFirmware' }, 'Locate Firmware…')]
         : action === 'use-current-firmware'
-          ? [act('useCurrentFirmware', 'Use Current Firmware')]
+          ? [act({ kind: 'useCurrentFirmware' }, 'Use Current Firmware')]
           : [],
-    recoveryActions: () => [act('restoreRecovery', 'Restore Unsaved Changes'), act('discardRecovery', 'Discard')],
+    recoveryActions: () => [
+      act({ kind: 'restoreRecovery' }, 'Restore Unsaved Changes'),
+      act({ kind: 'discardRecovery' }, 'Discard'),
+    ],
+    restoreActions: () => [act({ kind: 'setRestoreCheckpoint', restore: true }, 'Turn on')],
+    restoreOn: () => document.current()?.emulator?.restoreCheckpoint,
   });
   const draftDialog = createDraftDialog();
-  /** The session's state beyond what the document and the queue say: `quitting` is entered by the Quit's last step. */
-  const [state, setState] = createSignal<'running' | 'quitting'>('running');
+  /**
+   * The session's state beyond what the document and the queue say: quitting is entered by the Quit's last step, with who keeps the
+   * workspace (`hostKeeps`: the host, because the card could not be read).
+   */
+  const [state, setState] = createSignal<'running' | 'quitting' | 'hostKeeps'>('running');
   const workingCopy = createWorkingCopy({ host, document });
   const jobs = createSessionJobs(deps.jobs);
   /** What the open workspace's document declares: the emulator and the device are its targets, and a write asks the one it has. */
@@ -206,7 +216,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
         sides: () => (beside ? beside.others() : queued ? queue.sides() : []),
       },
       targets: () => ({ emulator: emulator.facts(), device: device.facts() }),
-      quitting: () => state() === 'quitting',
+      quitting: () => state() !== 'running',
       slot: isSlot,
       slotRoot: workspaces.slotRoot,
       card: emulator.mount,
@@ -238,7 +248,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     logJob: deps.logJob,
     prepareCard: deps.prepareCard,
     announce: deps.announce,
-    enterQuitting: () => setState('quitting'),
+    enterQuitting: (hostKeeps) => setState(hostKeeps ? 'hostKeeps' : 'quitting'),
     ask: {
       confirm: deps.confirm,
       decide: deps.decide,
@@ -263,11 +273,12 @@ export function createWorkspaceSession(deps: SessionDeps) {
   });
 
   /** The host keeps the latest document and its place in memory: when this page cannot answer at quit, the host persists it. */
-  createEffect(() => {
+  const track = () => {
     const doc = document.current();
     const root = document.root();
-    void host.track(doc && root ? doc : null, doc && root ? root : null).catch(() => {});
-  });
+    return host.track(doc && root ? doc : null, doc && root ? root : null);
+  };
+  createEffect(() => void track().catch(() => {}));
 
   async function submit(command: Command): Promise<Result> {
     const result = await queue.submit(command);
@@ -282,7 +293,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   createStaleModulesNotice({
     notices: deps.notices,
     stale: () => emulator.facts().staleModules,
-    action: act('updateCardModules', 'Update Card Modules'),
+    action: act({ kind: 'updateCardModules' }, 'Update Card Modules'),
   });
   createSetupNotice({
     notices: deps.notices,
@@ -306,8 +317,14 @@ export function createWorkspaceSession(deps: SessionDeps) {
     explain,
     /** The guard of a handler that is not a session command (the Rename popover): it acts only where the planner enables it. */
     act: guarded(explain, deps.announce),
-    /** The app is asked to close or quit: whether it may now. */
-    quit: () => ran({ kind: 'quit' }),
+    /** The app is asked to close or quit: whether it may now, and who keeps the workspace. */
+    quit: async (): Promise<QuitDecision> => {
+      if (!(await ran({ kind: 'quit' }))) return 'stay';
+      if (state() !== 'hostKeeps') return 'quit';
+      // the host writes what it tracks: it has the latest document before it goes, also when the quit's own cleanup made it drop it
+      await track();
+      return 'keep';
+    },
     /** The workspace's emulator is starting: its card is mounted or booting and not yet running. */
     starting: emulator.starting,
     /** The runtime and DSP choices the mounted card booted with; none while no card runs. */

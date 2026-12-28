@@ -3,9 +3,11 @@
 //! tests (`relay/entry/tests.rs`, `relay/pool/tests.rs`); these cover the seam between them and the installer.
 use super::*;
 use crate::fake_platform::{FakePlatform, PlatformCall};
+use crate::test_lock::LOCK;
 use dkheader::{CTX_IRQ, CTX_UI};
 use dkrt_abi::profiles;
 use std::boxed::Box;
+use std::sync::MutexGuard;
 use std::vec::Vec;
 
 const BASE: u32 = 0x4100_0000;
@@ -37,6 +39,14 @@ fn policy_hook(addr: u32, ctx: u8, relay: bool, policy: RelayPolicy) -> HookItem
             HookMode::Plain
         },
     }
+}
+
+/// The test lock with the package installed (the installer asks the resident's table) and no log sink: the installer logs its gate (`trace::emit`), and a sink that another test has set would run on this thread.
+fn turn() -> MutexGuard<'static, ()> {
+    let guard = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: the lock is held, so no other test uses the sinks
+    unsafe { crate::dlog::test_reset_sinks() };
+    guard
 }
 
 fn fake() -> FakePlatform {
@@ -125,6 +135,7 @@ fn the_initial_installer_is_the_all_zero_value() {
 
 #[test]
 fn a_claim_writes_the_entry_then_patches_the_site_to_its_thunk_then_sets_the_row() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -158,6 +169,7 @@ fn a_claim_writes_the_entry_then_patches_the_site_to_its_thunk_then_sets_the_row
 
 #[test]
 fn locating_again_keeps_the_pool_and_its_claims() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -170,6 +182,7 @@ fn locating_again_keeps_the_pool_and_its_claims() {
 
 #[test]
 fn a_second_relay_hook_on_an_owned_site_is_refused() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -188,6 +201,7 @@ fn a_second_relay_hook_on_an_owned_site_is_refused() {
 
 #[test]
 fn stop_takes_the_row_out_and_keeps_the_patch_and_the_entry_and_a_reinstall_adds_the_row_alone() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -213,6 +227,7 @@ fn stop_takes_the_row_out_and_keeps_the_patch_and_the_entry_and_a_reinstall_adds
 
 #[test]
 fn a_relay_hook_without_a_pool_or_in_a_full_pool_is_refused_with_no_call() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(1);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -236,6 +251,7 @@ fn a_relay_hook_without_a_pool_or_in_a_full_pool_is_refused_with_no_call() {
 
 #[test]
 fn a_batch_of_an_idle_relay_site_a_new_one_and_a_plain_hook_pairs_each_hook_with_its_step() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe {
@@ -285,6 +301,7 @@ fn a_batch_of_an_idle_relay_site_a_new_one_and_a_plain_hook_pairs_each_hook_with
 #[test]
 fn a_replacing_check_lets_a_hook_take_over_a_leaving_relay_site_only_at_the_same_address_and_length(
 ) {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, true)).unwrap() };
@@ -311,6 +328,7 @@ fn a_replacing_check_lets_a_hook_take_over_a_leaving_relay_site_only_at_the_same
 
 #[test]
 fn a_site_that_changes_before_the_mask_is_refused_and_claims_no_entry() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(1);
     *f.race_at_mask.borrow_mut() = Some(Box::new(|f| f.put_code(SITE + 3, &[0x77])));
@@ -330,6 +348,7 @@ fn a_site_that_changes_before_the_mask_is_refused_and_claims_no_entry() {
 
 #[test]
 fn two_services_on_a_chain_site_keep_the_callback_order_through_stop_and_reload() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(1);
     let chain = |ctx| policy_hook(SITE, ctx, true, RelayPolicy::Chain);
@@ -363,6 +382,7 @@ fn two_services_on_a_chain_site_keep_the_callback_order_through_stop_and_reload(
 
 #[test]
 fn a_full_row_pool_refuses_at_plan_time_before_anything_is_written() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     let chain = policy_hook(SITE, CTX_UI, true, RelayPolicy::Chain);
@@ -387,6 +407,7 @@ fn a_full_row_pool_refuses_at_plan_time_before_anything_is_written() {
 
 #[test]
 fn a_ui_site_is_written_and_stopped_with_no_wait_and_a_task_site_only_with_the_tasks_parked() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     let unparked = [Park {
@@ -447,6 +468,7 @@ fn a_ui_site_is_written_and_stopped_with_no_wait_and_a_task_site_only_with_the_t
 
 #[test]
 fn a_hook_that_is_not_a_relay_hook_jumps_to_its_entry_and_touches_no_pool() {
+    let _turn = turn();
     let f = fake();
     let mut ins = installer(2);
     unsafe { install(&mut ins, &f, 1, hook(SITE, CTX_IRQ, false)).unwrap() };

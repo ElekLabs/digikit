@@ -58,22 +58,20 @@ export function runSize(args) {
   return projects.length * targets.length;
 }
 
-// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects hermetic crates only
-// (a tag filter naming it, or explicit projects all of them), so their rust-tests count as unit level.
-async function runTags(args) {
+// The tags every project of a run shares that matter for its level: `rust-cached` when the run selects tagged crates only (a tag
+// filter naming it, or explicit projects all of them), so their rust-tests count as unit level. The tag of the project graph is the
+// one source; only rust-tests have a level that depends on it, so only such a run asks (`query` runs Nx and gives its stdout).
+export function runTags(args, query) {
   if (args.some((arg) => arg.includes('rust-cached'))) return ['rust-cached'];
-  const spec = args[0] === 'run' ? args[1] : args[0];
-  const named =
-    args.find((arg, i) => ['-p', '--projects'].includes(args[i - 1])) ??
-    args.find((arg) => arg.startsWith('--projects='))?.slice(11);
-  const projects = named
-    ? named.split(',')
-    : spec?.includes(':') && !spec.startsWith('-')
-      ? [spec.slice(0, spec.lastIndexOf(':'))]
-      : [];
+  const projects = listedProjects(args);
   if (!projects.length || projects.some((p) => /[*!~]|^tag:/.test(p))) return [];
-  const { HERMETIC, LIB_TESTS } = await import('./cargo.mjs');
-  return projects.every((p) => p in HERMETIC || p in LIB_TESTS) ? ['rust-cached'] : [];
+  if (!targetsOf(args).includes('rust-tests')) return [];
+  try {
+    const tagged = JSON.parse(query(['show', 'projects', '-p', 'tag:rust-cached', '--json']));
+    return projects.every((p) => tagged.includes(p)) ? ['rust-cached'] : [];
+  } catch {
+    return [];
+  }
 }
 
 // The projects an invocation lists (`-p a,b`, `--projects=a`, or the project of `run a:target`), patterns included.
@@ -158,8 +156,8 @@ export function usesRemote(args, env) {
   );
 }
 
-// Task runs print compact output: one line per task and the first failure block of each failed task
-// (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
+// Task runs print compact output: no line for a passed task, a line and the first failure block for each
+// failed one (tools/nx/failures.mjs); the full output goes to out/runs/nx/<stamp>.log. `--verbose` or DIGI_NX_VERBOSE=1
 // keeps Nx's own output, as does any other `--output-style` or NX_DEFAULT_OUTPUT_STYLE.
 export function compactArgs(args, env) {
   const verbose = args.includes('--verbose') || (env.DIGI_NX_VERBOSE && env.DIGI_NX_VERBOSE !== '0');
@@ -250,7 +248,7 @@ async function main() {
   // and the rest queue (tools/devtools/heavy_admission.py); the builds it starts take build slots as before. The command prefix
   // that takes the slot, or undefined when the run takes none (also with BENCHLOCK=0).
   // A nested launcher (DIGI_HEAVY_HOLDER set) runs under a slot already held: no graph call.
-  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), await runTags(args), projectsOf(args));
+  const heavyByName = runsTasks(args) && isHeavyRun(targetsOf(args), runTags(args, queryNx(env)), projectsOf(args));
   const heavyPrefix =
     heavyByName && !process.env.DIGI_HEAVY_HOLDER && needsHeavySlot(args, queryNx(env), console.error)
       ? benchlockCommand('heavy', `nx ${args.join(' ')}`.slice(0, 100), [], process.env)
@@ -321,6 +319,8 @@ async function main() {
     print: (line) => console.log(line),
     logPath,
     hint: hintFor,
+    ticks: [env.CI, env.DIGI_NX_TICKS].some(Boolean),
+    ci: Boolean(env.CI),
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });

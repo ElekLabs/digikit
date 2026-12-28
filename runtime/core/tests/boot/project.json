@@ -27,7 +27,6 @@
         "files": [
           "safe-mode-key.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
           "test/c-demo",
           "test/entry-demo",

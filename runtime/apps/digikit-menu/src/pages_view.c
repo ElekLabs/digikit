@@ -7,6 +7,7 @@
 #include "pages_view.h"
 #include "dkm_browser.h" /* dkm_mem_alloc and dkm_mem_free */
 #include "root_screen.h"
+#include "capitals.h"
 #include "rows_screen.h"
 #include "menu_view.h"
 #include "say.h"
@@ -89,6 +90,7 @@ static void root_release(menu_view *v)
 static void root_row(const void *ctx, uint32_t i, char *out)
 {
     dkm_root_row(ctx, i, out);
+    capitals(out, DKM_ROOT_TEXT, out, DKM_ROOT_TEXT);
 }
 
 static void root_draw(void *arg, const dk_canvas *c)
@@ -113,7 +115,7 @@ static void root_picked_row(root_view *v, uint32_t row)
         v->picked(action);
         return;
     }
-    dkm_root_row(v->rows, row, name);
+    root_row(v->rows, row, name); /* the dialog names it as the row shows it */
     const int32_t refused = dkm_root_pick(v->rows, row);
     if (refused)
         fail_text(name, refused);

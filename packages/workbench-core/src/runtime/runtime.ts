@@ -170,6 +170,8 @@ export interface LoadOptions {
   card?: string;
   sourceSha256?: string;
   imageSha256?: string;
+  /** Native desktop only: the caller recovers from this refusal of the load, so the runtime does not report it as a fault of the emulator. */
+  recovers?(error: unknown): boolean;
   /** Native desktop only: `cold` boots the firmware instead of restoring a saved ready or checkpointed state. */
   start?: 'cold';
   /**

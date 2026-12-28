@@ -13,6 +13,7 @@
 
 static struct {
     dk_ui *ui;
+    uint32_t device;
     dk_ui_view *view; /* the open view, or 0 */
     shortcut_page page;
     page_lists lists;
@@ -85,9 +86,10 @@ static void closed(void *arg)
     g.view = 0;
 }
 
-void shortcuts_view_init(dk_ui *ui)
+void shortcuts_view_init(dk_ui *ui, uint32_t device)
 {
     g.ui = ui;
+    g.device = device;
     g.view = 0;
 }
 
@@ -96,7 +98,7 @@ void shortcuts_view_open(void *arg)
     (void)arg;
     if (!g.ui || g.view)
         return;
-    shortcut_page_open(&g.page, &effects);
+    shortcut_page_open(&g.page, &effects, g.device);
     g.scroll = dk_scroll_text_make();
     const dk_ui_view_desc desc = {.size = sizeof desc,
                                   .id = VIEW_ID,

@@ -11,7 +11,6 @@
       },
       {
         "files": ["tests/bootscreen-safe.device.test.ts", "tests/bootscreen-fault.device.test.ts"],
-        "dsp": "sharc",
         "modules": ["test/dyn-crash", "test/intro-ticks"],
         "plusdrive": true
       }

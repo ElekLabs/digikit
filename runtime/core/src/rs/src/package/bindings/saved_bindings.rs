@@ -2,13 +2,14 @@
 //!
 //! The value is a version byte and then entries. An entry is a length byte (the bytes that follow it, 10 or more) and then the action id hash (u32 BE), the source kind, the state
 //! (0: the four bytes are the source; 1: the module's default) and the source. An action may have several entries. A longer entry, or a kind or state this runtime does not know,
-//! is not read and is written back as it was. An entry whose keys are none a user can have (`source::user_keys`) is no choice either: the action reads as if the entry were not
-//! there, and a new choice for it replaces the entry. A shorter length, or one past the end, makes the value damaged. An entry of an action the module no longer has is kept
+//! is not read and is written back as it was. An entry whose keys are none a user can have (`source::user_keys`), or not of the shape the action takes now (`DeclaredAction`: a
+//! module update can change it), is no choice either: the action reads as if the entry were not there, and a new choice for it replaces the entry. A shorter length, or one past the end, makes the value damaged. An entry of an action the module no longer has is kept
 //! until its room is needed (`set`).
 
+use super::declared_action::DeclaredAction;
 use super::source::{user_keys, Source};
 use dkrt_abi::binding::{ItemId, SourceKind};
-use dkrt_sdk::limits;
+use dkrt_sdk::{binding_keys, limits};
 
 const VERSION: u8 = 1;
 /// The bytes of an entry after its length byte.
@@ -28,10 +29,14 @@ pub(crate) enum Choice {
 }
 
 impl Choice {
-    /// A saved key source must be keys a user can have; a source of another kind is its input service's to read.
-    fn is_usable(&self) -> bool {
+    /// A saved key source must be keys a user can have, of the shape the action takes; a source of another kind is its input service's to read.
+    fn is_usable(&self, group: bool) -> bool {
         match self {
-            Choice::Keys(source) if source.kind() == SourceKind::KEY => user_keys(source.code()),
+            Choice::Keys(source) if source.kind() == SourceKind::KEY => {
+                let code = source.code();
+                let press = u16::from_be_bytes([code[2], code[3]]);
+                user_keys(code) && binding_keys::is_group(press) == group
+            }
             _ => true,
         }
     }
@@ -121,7 +126,7 @@ impl SavedBindings {
     pub(crate) fn next_of(
         &self,
         at: &mut usize,
-        action: ItemId,
+        action: DeclaredAction,
         kind: SourceKind,
     ) -> Option<Choice> {
         while self.unreadable.is_none() && *at < usize::from(self.len) {
@@ -129,7 +134,7 @@ impl SavedBindings {
             let entry = self.bytes.get(*at..end).and_then(parse);
             *at = end;
             if let Some((a, choice)) = entry {
-                if a == action && choice.kind() == kind && choice.is_usable() {
+                if a == action.item && choice.kind() == kind && choice.is_usable(action.group) {
                     return Some(choice);
                 }
             }
@@ -138,7 +143,7 @@ impl SavedBindings {
     }
 
     /// Is there a choice for `action` by a source of `kind`?
-    pub(crate) fn decides(&self, action: ItemId, kind: SourceKind) -> bool {
+    pub(crate) fn decides(&self, action: DeclaredAction, kind: SourceKind) -> bool {
         self.next_of(&mut 1, action, kind).is_some()
     }
 
@@ -146,7 +151,7 @@ impl SavedBindings {
     pub(crate) fn next_source(
         &self,
         at: &mut usize,
-        action: ItemId,
+        action: DeclaredAction,
         kind: SourceKind,
     ) -> Option<Source> {
         while let Some(choice) = self.next_of(at, action, kind) {
@@ -158,7 +163,7 @@ impl SavedBindings {
     }
 
     /// Is `choice` the one entry there is for `action` by sources of its kind?
-    pub(super) fn holds(&self, action: ItemId, choice: Choice) -> bool {
+    pub(super) fn holds(&self, action: DeclaredAction, choice: Choice) -> bool {
         let mut at = 1;
         self.next_of(&mut at, action, choice.kind()) == Some(choice)
             && self.next_of(&mut at, action, choice.kind()).is_none()

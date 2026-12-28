@@ -62,8 +62,8 @@ typedef struct shortcut_page {
     shortcut_list list;
 } shortcut_page;
 
-/* A new opening on the first module: reads the list. */
-void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx);
+/* A new opening on the first module: reads the list. `device` is whose panel names the keys (dk_module_ctx_device). */
+void shortcut_page_open(shortcut_page *p, const shortcut_effects *fx, uint32_t device);
 /* The page closes: a recording ends. */
 void shortcut_page_close(shortcut_page *p);
 /* Takes in a changed list and the recorded keys. 1 when the page changed. */

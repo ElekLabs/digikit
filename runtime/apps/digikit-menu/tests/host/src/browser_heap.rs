@@ -1,4 +1,4 @@
-//! The memory of the MODULES browser view for the C harness (tests/c/browser_fake.c): the host's heap behind the `dkm_*` symbols that the system package defines over the module arena.
+//! The memory of the MODULES browser view for the C harness (runtime/platform/ui/host/tests/c/browser_fake.c): the host's heap behind the `dkm_*` symbols that the system package defines over the module arena.
 //! It counts the blocks that are out, so a test sees a view that leaks.
 
 use dkrt_abi::ui_task::UiTask;

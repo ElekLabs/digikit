@@ -84,8 +84,8 @@ export interface EffectsDeps {
     /** The New Workspace dialog: open while the question is pending; its answer is the dialog's result, an abort is a Cancel. */
     draft(signal: AbortSignal): Promise<Draft | null>;
   };
-  /** The session's `quitting` state is entered: nothing writes the workspace from here. */
-  enterQuitting(): void;
+  /** The session's `quitting` state is entered: nothing writes the workspace from here. `hostKeeps`: the host keeps the workspace. */
+  enterQuitting(hostKeeps: boolean): void;
 }
 
 export function createEffects(deps: EffectsDeps) {
@@ -312,7 +312,7 @@ export function createEffects(deps: EffectsDeps) {
         return view.offerRecovery(step.offer);
       case 'hostQuit':
         // the state is `quitting` from here; the answer goes back to the host through `submit`'s result (bindQuit)
-        return deps.enterQuitting();
+        return deps.enterQuitting(!!step.hostKeeps);
       case 'clearNotice':
         return view.fail(undefined);
     }

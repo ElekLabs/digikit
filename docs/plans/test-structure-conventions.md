@@ -126,6 +126,10 @@ Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and t
 
 ## 5. Already done on the way
 
+Pilot of the folder rule for host tests, 28 December 2026: the DIGIKIT menu's host tests sit in `runtime/apps/digikit-menu/tests/host` ([testing](../TESTING.md)
+"Test names and locations"). Open: a new test crate still needs a
+`HERMETIC` entry in `tools/nx/cargo.mjs`.
+
 Merged 22 December 2026 (checked with `gh pr view`); interim, they go away with step 4:
 
 - #1394: host-proven cuts every route.

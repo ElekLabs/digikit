@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import {
@@ -37,6 +39,16 @@ describe('faceplate keys follow the device key table', () => {
       const func = registry.get(id).panelKeys.code('FUNC');
       expect(panel.func, id).toBe(func);
       expect(panel.keys.find((k) => k.legend === 'FUNC')?.code, id).toBe(func);
+    }
+  });
+  it('prints on a key what the device file declares for it', () => {
+    for (const [id, panel] of Object.entries(panels)) {
+      const file = new URL(`../../../../devices/${registry.get(id).stem}.toml`, import.meta.url);
+      const device = parse(readFileSync(file, 'utf8')) as { input?: { key_labels?: Record<string, string> } };
+      for (const [name, label] of Object.entries(device.input?.key_labels ?? {})) {
+        const code = registry.get(id).panelKeys.code(name);
+        expect(panel.keys.find((k) => k.code === code)?.legend, `${id} ${name}`).toBe(label);
+      }
     }
   });
   it('draws every key of the table once, key or encoder push, and no code the table lacks', () => {

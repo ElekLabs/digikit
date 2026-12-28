@@ -11,6 +11,7 @@ fn each_reason_has_its_own_status() {
         SaveRefusal::ShortcutsFull,
         SaveRefusal::Store,
         SaveRefusal::NotHere,
+        SaveRefusal::Shape,
     ];
     for (i, a) in all.iter().enumerate() {
         assert!(a.status() < 0);

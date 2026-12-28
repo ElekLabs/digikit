@@ -76,3 +76,16 @@ test('the watcher tells the workspace only when the source file changed', async 
   await controls.pollSource();
   expect(workspace.sourceChanged).not.toHaveBeenCalled();
 });
+
+test("Restore checkpoint from the menu changes the open workspace alone, never a new workspace's default", () => {
+  const none = workspaceOf();
+  const without = mountFirmware({}, undefined, undefined, { workspace: none });
+  without.controls.chooseResume(false);
+  expect(without.firmware.defaultRestore()).toBe(true);
+  const own = workspaceOf();
+  own.restoreCheckpoint = vi.fn(() => true);
+  const open = mountFirmware({}, undefined, undefined, { workspace: own });
+  open.controls.chooseResume(false);
+  expect(own.setRestoreCheckpoint).toHaveBeenCalledExactlyOnceWith(false);
+  expect(open.firmware.defaultRestore()).toBe(true);
+});

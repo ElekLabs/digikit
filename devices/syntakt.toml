@@ -600,6 +600,12 @@ TRIG15 = 38
 TRIG16 = 39
 LEVEL_PUSH = 48
 
+# What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
+[input.key_labels]
+# The panel photo of the faceplate, the manual's combinations (syntakt-keys.toml) and the firmware's LED name SYNPAGE. The key has no id in
+# [input.keys] yet, so only a binding that names SRC shows it.
+SRC = "SYN"
+
 # The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
 # core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.
 [input.swallowed_release]

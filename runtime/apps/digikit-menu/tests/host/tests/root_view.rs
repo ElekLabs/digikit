@@ -1,8 +1,8 @@
 //! The DIGIKIT root view (runtime/apps/digikit-menu/src/pages_view.c over root_screen.c) over the real rows (`RootList`) and a fake module registry, on the fake view pool
-//! (tests/c/browser_fake.c). The decisions it owns: what a YES on a module row opens, what a refusal says, and where the cursor is after a page or a change of the rows.
-use dkui_host::modules_view::{drew, keys, open_views, tap_key, top_view};
-use dkui_host::session;
-use dkui_host::with_menu_rows;
+//! (runtime/platform/ui/host/tests/c/browser_fake.c). The decisions it owns: what a YES on a module row opens, what a refusal says, and where the cursor is after a page or a change of the rows.
+use dkmenu_host::modules_view::{drew, keys, open_views, tap_key, top_view};
+use dkmenu_host::session;
+use dkmenu_host::with_menu_rows;
 use std::ffi::{c_char, c_int, CStr};
 
 extern "C" {
@@ -62,6 +62,13 @@ fn yes_on_a_module_row_opens_that_modules_page() {
 }
 
 #[test]
+fn a_module_row_shows_its_name_in_capitals() {
+    let (_g, _) = root_with(&["Project manager"]);
+    down(FIXED);
+    assert!(drew("PROJECT MANAGER"));
+}
+
+#[test]
 fn back_from_a_page_the_cursor_is_on_the_same_row_also_when_rows_came_and_went() {
     let (_g, paths) = root_with(&["MIDDLE", "LAST"]);
     down(FIXED + 1);
@@ -80,7 +87,7 @@ fn back_from_a_page_the_cursor_is_on_the_same_row_also_when_rows_came_and_went()
 
 #[test]
 fn a_refusal_says_so_under_the_rows_name() {
-    let (_g, _) = root_with(&["TRACKS"]);
+    let (_g, _) = root_with(&["Tracks"]);
     with_menu_rows(|rows| rows.refuse(E_BUSY));
     drew("TRACKS");
     down(FIXED);

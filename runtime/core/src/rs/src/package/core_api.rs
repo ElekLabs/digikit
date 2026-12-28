@@ -174,6 +174,19 @@ impl CoreApi for RealCore {
             .name
             .as_ptr()
     }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        // SAFETY: the loader's state is read in the UI task, as the directory's is.
+        let Some(name) = (unsafe { crate::package::loader::module_title(owner) }) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.text().len()].copy_from_slice(name.text().as_bytes());
+        true
+    }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         match crate::package::entry::own_rec(ctx as *mut u8) {
             Some(rec) => (rec + 1) as u8,

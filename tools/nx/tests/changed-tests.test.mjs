@@ -128,6 +128,27 @@ describe('test:changed gate report', () => {
     ]);
   });
 
+  it('counts the test tasks left to CI, and says when the query failed', () => {
+    expect(gateReport('gate: by folder: 3 test tasks here, 52 left to CI\n✔ a:b\n', '', 0)).toEqual([
+      'test:changed: 3 test tasks passed, 52 left to CI (mise run test runs them here)',
+    ]);
+    const note = '1 changed files have no test of their own: sdk/decl (1)';
+    expect(gateReport(`gate: by folder: 1 test tasks here, 2 left to CI; ${note}\n`, '', 0)).toEqual([
+      `test:changed: 1 test tasks passed, 2 left to CI (mise run test runs them here); ${note}`,
+    ]);
+    expect(gateReport('gate: by folder: ran wide: the query failed (x)\n', '', 0)).toEqual([
+      'test:changed: unit and static tasks passed (0 tasks)',
+      'test:changed: ran wide: the query failed (x)',
+    ]);
+  });
+
+  it('keeps the by-folder note on a failure', () => {
+    for (const note of ['ran wide: the query failed (x)', '1 test tasks here, 2 left to CI']) {
+      const out = `gate: by folder: ${note}\n✖ c:d\nnx: 0 ok, 1 failed\n`;
+      expect(gateReport(out, '', 1)).toContain(`test:changed: ${note}`);
+    }
+  });
+
   it('keeps the failure block up to the Nx summary and drops the run summary', () => {
     const out = ['✔ a:b', '✖ c:d  at 3 s', '  | Error: boom', 'nx: 1 ok, 1 failed, 3 s', 'gate trace: wall'].join('\n');
     expect(gateReport(out, '', 1)).toEqual([

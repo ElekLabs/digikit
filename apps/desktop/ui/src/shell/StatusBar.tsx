@@ -19,15 +19,19 @@ function Meter(props: { value: number; worst?: number; tone?: 'teal' | 'amber'; 
   );
 }
 
+const GROUPS = ['app', 'compiler'] as const;
 const assetsBuilding = (assets?: AssetGroups): string | undefined => {
-  if (assets?.app.state === 'building') return ASSET_TEXT.app.building;
-  return assets?.compiler.state === 'building' ? ASSET_TEXT.compiler.building : undefined;
+  const group = GROUPS.find((g) => assets?.[g].state === 'building');
+  return group && ASSET_TEXT[group].building;
 };
-const assetsFailure = (assets?: AssetGroups): { text: string; log: string } | undefined => {
-  if (assets?.app.state === 'failed') return { text: ASSET_TEXT.app.failed, log: assets.app.log };
-  return assets?.compiler.state === 'failed'
-    ? { text: ASSET_TEXT.compiler.failed, log: assets.compiler.log }
-    : undefined;
+/** The warning of the status bar: a failed build first, then a group that is not built. */
+const assetsProblem = (assets?: AssetGroups): { text: string; title: string } | undefined => {
+  for (const group of GROUPS) {
+    const status = assets?.[group];
+    if (status?.state === 'failed') return { text: ASSET_TEXT[group].failed, title: `See ${status.log}` };
+  }
+  const group = GROUPS.find((g) => assets?.[g].state === 'missing');
+  return group && { text: ASSET_TEXT[group].missing, title: `Run ${ASSET_TEXT[group].build}` };
 };
 
 export default function StatusBar(props: {
@@ -155,12 +159,11 @@ export default function StatusBar(props: {
             DSP {percent(props.remoteHealth?.dsp)}
           </button>
         </Show>
-        <Show when={assetsBuilding(props.assets)}>{(text) => <span class="muted">{text()}</span>}</Show>
-        <Show when={assetsFailure(props.assets)}>
-          {(failure) => (
-            <button type="button" class="reading warn" title={`See ${failure().log}`} onClick={props.onShowLog}>
+        <Show when={assetsProblem(props.assets)}>
+          {(problem) => (
+            <button type="button" class="reading warn" title={problem().title} onClick={props.onShowLog}>
               <Icon d={WARNING} />
-              {failure().text}
+              {problem().text}
             </button>
           )}
         </Show>
@@ -168,11 +171,21 @@ export default function StatusBar(props: {
         <Show
           when={props.currentJob}
           fallback={
-            <Show when={props.statusMessage}>
-              <span class="muted" title={props.statusMessage}>
-                {props.statusMessage}
-              </span>
-            </Show>
+            <>
+              <Show when={props.statusMessage}>
+                <span class="muted" title={props.statusMessage}>
+                  {props.statusMessage}
+                </span>
+              </Show>
+              {/* the background asset build is no job: it has a meter only while no job shows one */}
+              <Show when={assetsBuilding(props.assets)}>
+                {(text) => (
+                  <button type="button" class="job" title={text()} aria-label={text()} onClick={props.onShowLog}>
+                    <Meter value={0} tone="amber" indeterminate />
+                  </button>
+                )}
+              </Show>
+            </>
           }
         >
           {(job) => (

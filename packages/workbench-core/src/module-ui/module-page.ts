@@ -5,6 +5,8 @@ export interface PageDescriptor {
   id: string;
   name: string;
   schema: SettingsSchema;
+  /** The path data of the sidebar icon the module's page brings (`modulePageIcon`); absent: the module icon. */
+  icon?: string;
   /** The module ships a page (`workbench/index.tsx`). */
   hasPage: boolean;
   /** The module has a file panel. */

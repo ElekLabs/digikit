@@ -1,7 +1,7 @@
 [module]
 id = "digikit/track-manager"
 version = "0.1.2"
-name = "Track manager"
+name = "Track Manager"
 category = "tools"
 type = "tool"
 author = "digikit"
