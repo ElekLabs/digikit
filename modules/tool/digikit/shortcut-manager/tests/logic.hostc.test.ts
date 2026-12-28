@@ -64,7 +64,7 @@ test('the Workbench queries: the handlers over a fake service', () => {
   run(['queries-driver.c', 'fake_service.c', '../src/c/shortcut_queries.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c', '../src/c/key_text.c']);
 });
 
-test('the module registers its queries after its Workbench registration', () => {
+test('the module registers its queries after its Workbench registration, then its page names the keys of its device', () => {
   // the build writes the descriptor from the module's declaration; its bytes are not what this test reads
-  run(['registration-driver.c'], { 'workbench_descriptor.h': 'static const unsigned char dk_workbench_descriptor[] = {0};\n' });
+  run(['registration-driver.c', '../src/c/shortcuts_view.c', '../src/c/shortcuts_fill.c', ...page], { 'workbench_descriptor.h': 'static const unsigned char dk_workbench_descriptor[] = {0};\n' });
 });
