@@ -108,7 +108,8 @@ cardRigs(
       await expectState(MASTER, 40, 'after the load of project A again');
     });
 
-    test('an effect that a project cannot load for want of the send cell stays in it and comes back when the cell is free', async () => {
+    // one send cell only: with a second one the effect finds a free cell and nothing is refused
+    test.skipIf(deviceProfile(run.device).limits.send_slots !== 1)('an effect that a project cannot load for want of the send cell stays in it and comes back when the cell is free', async () => {
       const rt: TestRuntime = await run.load('fx-routes-return', {
         modules: [DEBUG, WANTS_SEND, FX],
         selection: [DEBUG, WANTS_SEND].map((id) => run.mod(id).name),
@@ -145,6 +146,5 @@ cardRigs(
       expect(await loaded()).toContain(WANTS_SEND);
       expect((await rows(rt.session, run.plan, slots))[0]![18]!).toBe(SEND_ROUTE);
     });
-
   },
 );
