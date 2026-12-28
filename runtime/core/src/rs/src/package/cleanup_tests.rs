@@ -1124,3 +1124,55 @@ fn a_service_whose_owner_is_taken_is_neither_stopped_nor_freed_until_the_call_le
         GATE.stop(|_| {});
     }
 }
+
+/// A service waits for module changes while the manager takes a package down with no job, and not for a package that is only held: it would wait for ever.
+#[test]
+fn a_take_down_with_no_job_is_a_pending_module_change_until_the_package_is_held() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use crate::package::settings_reload::module_changes_pending;
+    use dkrt_abi::package::PackageId;
+    static GATE: dkrt_svc_rt::Owner<Nothing> = dkrt_svc_rt::Owner::new();
+    struct Gated;
+    impl dkrt_abi::provider::Enter<Nothing> for Gated {
+        unsafe fn begin(_: *mut core::ffi::c_void) -> *mut Nothing {
+            GATE.enter()
+        }
+        unsafe fn end(_: *mut core::ffi::c_void) {
+            GATE.leave()
+        }
+    }
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!module_changes_pending());
+        // a call that never leaves
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        assert!(module_changes_pending(), "the manager drives it");
+        for _ in 0..10_000 {
+            if m.restart_needed(id) {
+                break;
+            }
+            m.step();
+        }
+        assert!(m.restart_needed(id));
+        assert!(
+            !module_changes_pending(),
+            "a held package is not waited for"
+        );
+        GATE.leave();
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
+    }
+}

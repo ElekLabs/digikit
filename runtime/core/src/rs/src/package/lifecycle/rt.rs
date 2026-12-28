@@ -678,6 +678,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
+    /// Does the manager take a package down by itself, with or without a job that asked? A held package is not waited for.
+    pub unsafe fn taking_down(&self) -> bool {
+        self.mgr().is_some_and(|m| m.restore_pending().is_some())
+    }
+
     /// The log's note about the wait of `package`, after a quiet pass.
     unsafe fn note_wait(
         &mut self,

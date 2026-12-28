@@ -537,7 +537,10 @@ fn a_removal_is_told_when_the_unload_happened() {
 fn a_live_change_is_a_pending_module_change_until_it_is_over() {
     let mut o = Script::new();
     let pending = || unsafe { crate::package::settings_reload::module_changes_pending() };
+    // the lifecycle is one static too (`o` holds its lock): nothing that an earlier test left on its way out
+    let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
+        crate::package::lifecycle::test_up(0, &[]);
         let job = super::real::job();
         *job = Job::new();
         assert!(!pending());
