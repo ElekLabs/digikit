@@ -44,7 +44,7 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
 - The number is written into `samples.dks`, which is packed per device (a derived number is never read from the image's profile; changed 2026-12-25 after review): the profile is a table inside the flashed image, and an image of before the pool lacks the key, which counts as 0 and would refuse every sample module. An old image cannot be changed, so the file must be right by itself.
 - The services keep their own check: a file packed before this change states no claim.
 
-**A claim made while the device runs** (today `fx`'s send cells) is the module's in the ledger, with which cell it holds: `pool_claim(resource, module, place)` and `pool_release` with the same arguments, the resource from the service's `gen_resources.rs`. It goes back with the module's take-down whatever the service does.
+**A claim made while the device runs** (today `fx`'s send cells) is the module's in the ledger, with which cell it holds: `pool_claim(resource, module, place)` and `pool_release` with the same arguments (the place from 0; there is no claim without one, so no release can give back what the module's file claims), the resource from the service's `gen_resources.rs`. It goes back with the module's take-down whatever the service does.
 
 **A claim that no service offers** is refused (2026-12-28; it was skipped before). The module's state reads `REFUSED NO SERVICE`, and the workbench names the resource. Core names are the exception: the record block is such a claim.
 
@@ -146,7 +146,9 @@ The lfo service sizes its store by the contract ceiling and not by the largest d
 
 Agreed 2026-12-28: at most 2.5 KB for all of this per device; the device shows only the message of a full resource, the full list is in the workbench, and that list costs the device nothing.
 
-**Device.** The module's INFO page adds the largest holder to the text that says a resource is full, after `FITS NO:` or `RESULT`: `REFUSED FULL LFO, LFO SHAPES 1 USES 8`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
+**Device.** The module's INFO page adds the largest holder to the text of a refusal the live ledger made, the `RESULT` row: `REFUSED FULL LFO, LFO SHAPES 1 USES 8`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
+
+The `FITS` row names no holder (2026-12-28): its answer is of the ticked set in an empty runtime, and a holder comes from the live ledger, so it could be a module that is not in that set. A claim on a loaded service that has no such resource reads `NO: POOL 1 > 0 FREE`; the pool of a service that is not up is not judged.
 
 Left out to keep the size (the first build was 6.3 KB): the resource's long title (`LFO SHAPES FULL`), how many others hold some, holders among ticked but not yet loaded files, the name of a limit that the image does not know, and the holder in the MODULES dialog.
 

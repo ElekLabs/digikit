@@ -29,6 +29,13 @@ pub(super) fn service_pool<P: PackagePlatform, M: Images, R: Registry>(
     None
 }
 
+/// Whether the service `service` (a name hash) is up.
+pub(crate) fn service_up(service: u32) -> bool {
+    get()
+        .and_then(|rt| rt.manager())
+        .is_some_and(|m| service_pool(m, service, 0).is_some())
+}
+
 /// The figures of the pool `name` (`name_hash`) of the service `service` (`name_hash`), when the service is loaded and declared it. `None`: no lifecycle yet, no such service up, or
 /// the service declares no such pool.
 fn service_report(service: u32, name: u32) -> Option<PoolReport> {
