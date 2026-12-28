@@ -763,8 +763,8 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
     }
 }
 
-/// A restore that stays busy past the pass limit holds the package for a restart: the DSP part's wait ends (the state stays retained), the modules that went before
-/// it are marked taken down (`E_MISSING`) and nothing waits any more. The manager still asks: the entries go back when the tasks park after all.
+/// A restore that stays busy past the pass limit holds the package for a restart: the DSP part's wait ends (the DSP loader goes on: the package keeps only its own
+/// range), the modules that went before it are marked taken down (`E_MISSING`) and nothing waits any more. The manager still asks: the entries go back when the tasks park after all.
 #[test]
 fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked() {
     use crate::package::dsp;
@@ -788,7 +788,12 @@ fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked(
             for _ in 0..dsp::GUARD_TICKS + 2 {
                 rt.dsp_step(crate::package::handlers::tests::two());
             }
-            assert!(dsp::retained(), "{}: the wait is given up", dev.name);
+            assert_eq!(
+                dsp::ds().phase,
+                dsp::PH_IDLE,
+                "{}: the wait is given up",
+                dev.name
+            );
             let m = rt.manager().unwrap();
             assert!(m.restart_needed(service), "{}", dev.name);
             assert!(m.restore_pending().is_none(), "{}: nothing waits", dev.name);
@@ -804,15 +809,10 @@ fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked(
             for _ in 0..16 {
                 rt.dsp_step(crate::package::handlers::tests::two());
             }
-            // its entries are back; the DSP state stays retained, so its stop cannot end and it keeps needing the restart
+            // its entries are back, the DSP is in use still, so its stop ends and it is gone after all
             let m = rt.manager().unwrap();
-            assert_eq!(
-                m.state_of(service),
-                Some(dkrt_lifecycle::State::Stopping),
-                "{}",
-                dev.name
-            );
-            assert!(m.restart_needed(service), "{}", dev.name);
+            assert_eq!(m.state_of(service), None, "{}", dev.name);
+            assert!(!m.restart_needed(service), "{}", dev.name);
         }
         clean_state();
     }
@@ -1341,7 +1341,8 @@ fn a_service_reload_waits_while_a_member_is_not_ready_to_retire_and_changes_noth
                 .find(|(n, _)| n == &path[..path.len() - 1])
                 .unwrap()
                 .1 = local_ping_v2(dev);
-            // the DSP loader holds rows it cannot clear: the member is not ready, as in a module unload
+            // the DSP loader holds rows it cannot clear: a member with a range on the DSP is not ready, as in a module unload
+            crate::package::dsp::col().mod_len[0] = 256;
             crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
             assert_eq!(
                 rt.reload_closure(PROVIDER_BASE, path.as_ptr()),
@@ -1493,6 +1494,7 @@ fn a_busy_module_keeps_its_tick_and_stays_loaded_when_the_live_job_asks_the_mana
                 "{}: the quiesce stopped the tick",
                 dev.name
             );
+            crate::package::dsp::col().mod_len[0] = 256;
             crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
             assert_eq!(
                 rt.unload(0),
