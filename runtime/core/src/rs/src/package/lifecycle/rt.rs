@@ -15,6 +15,7 @@ use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::state::{path_leaf, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
@@ -675,16 +676,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
     unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
-        self.settle_down_once(id, report, &mut 0)
+        self.settle_down_once(id, report, &mut RecordMask::EMPTY)
     }
 
-    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
+    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (their records), so a consumer in the `taken_down` list of every refusal is
     /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
     unsafe fn settle_down_once(
         &mut self,
         id: PackageId,
         report: &OperationReport,
-        done: &mut u32,
+        done: &mut RecordMask,
     ) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
@@ -719,7 +720,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
-        let mut settled = 0u32;
+        let mut settled = RecordMask::EMPTY;
         for r in report.refused() {
             let code = code_of(&r.reason);
             self.settle_down_once(r.package, &report, &mut settled);
@@ -1015,11 +1016,10 @@ pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     }
 }
 
-/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `PROVIDER_BASE` is not a consumer and is never marked.
-fn first_settle(done: &mut u32, d: PackageId) -> bool {
-    let bit = 1u32 << (d.0 as u32);
-    let first = *done & bit == 0;
-    *done |= bit;
+/// Whether consumer `d` is settled for the first time in `done`; puts it in the set. A package at or past `PROVIDER_BASE` is not a consumer and is never in it.
+fn first_settle(done: &mut RecordMask, d: PackageId) -> bool {
+    let first = !done.contains(d.0 as usize);
+    done.insert(d.0 as usize);
     first
 }
 
