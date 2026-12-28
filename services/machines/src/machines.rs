@@ -1,13 +1,13 @@
-//! The owner object of the `machines` service. It holds the state that the old statics held: the collection of the builder calls (`Builder`), the click state of the machine
-//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`), the voice rows `Voices`. The registry state
-//! and the guard's memory are tables the service keeps by name (`registry::DKRT_REG`, `voice_faults::DKRT_GUARD`), and the image table the
+//! The owner object of the `machines` service. It holds the collection of the module that loads (`OpenCollection`), the click state of the machine
+//! page (`ClickQueue`), the parking passes of absent numbers (`Parking`) and what `attach` hands to the per-record `apply` (`Applied`). The type numbers are `TypeNumbers` (its table is `DKRT_ASSIGN`), the voice rows `Voices`. The registry state is
+//! the field `reg` (`RegState`); the guard's memory is a table the service keeps by name (`voice_faults::DKRT_GUARD`), and the image table the
 //! assembler hooks read is `image_table::DKRT_MF_TAB`: README.md names the reader of each.
 //! `Provider` (`start`, `attach`, `detach`, `settle`, `reload_done`), `Ticker` and `Describe` are here, in one block each; `machines/records_part.rs` and `machines/dsp_part.rs` hold the other two (`impl` blocks of the owner in its folder: the parts of the service import no owner).
-use crate::build::Builder;
 use crate::controls::click_queue::ClickQueue;
 use crate::controls::knob_turns::KnobTurns;
+use crate::declared::OpenCollection;
 use crate::machine_list::{image_table, selection_view};
-use crate::module_records::apply::Applied;
+use crate::module_records::apply::{Applied, Owners};
 use crate::module_records::parking::Parking;
 use crate::module_records::unload;
 use crate::native_page::PageTable;
@@ -38,7 +38,7 @@ pub use crate::registry::Glyphs;
 pub struct Machines {
     /// The registry state only the owner reads: the parameter table, the owners of the page rows and the strings the firmware's rows point at.
     reg: RegState,
-    builder: Builder,
+    open_collection: OpenCollection,
     clicks: ClickQueue,
     /// The glyph each parameter code draws in its cell (`dkrt-svc-bitmap::glyph`): the knob method of the Sound class reads it.
     glyphs: Glyphs,
@@ -48,6 +48,8 @@ pub struct Machines {
     voices: Voices,
     parking: Parking,
     applied: Applied,
+    /// What the file published outside the owner and takes back when the service stops (`at_stop`).
+    at_stop: Option<fn()>,
     /// The type numbers of the machines, and the map a reload carried over.
     numbers: TypeNumbers,
     /// The native pages of the registered machines (`native_page/`): the hooks of the service file read it, and its descriptors are addresses of it, so it stays where the owner
@@ -64,13 +66,14 @@ impl Machines {
         Machines {
             // SAFETY: all-zero bytes are the state of a registry with no row owned
             reg: unsafe { core::mem::zeroed() },
-            builder: Builder::new(),
+            open_collection: OpenCollection::new(),
             clicks: ClickQueue::new(),
             glyphs: Glyphs::new(),
             steps: KnobTurns::new(),
             voices: Voices::new(),
             parking: Parking::new(),
             applied: Applied::new(),
+            at_stop: None,
             numbers,
             pages: PageTable::new(0),
             #[cfg(feature = "peer-audio")]
@@ -78,9 +81,27 @@ impl Machines {
         }
     }
 
-    /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
+    /// What `start_in` takes from the image's registry, for a host that binds no image table: the row tables, the click ids and the first reserved page.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn open_rows<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        self.reg.params = RowTable::open(core, PARAM_TABLE)?;
+        self.reg.types = RowTable::open(core, TYPE_TABLE)?;
+        self.reg.pages = RowTable::open(core, PAGE_TABLE).unwrap_or(RowTable::CLOSED);
+        self.clicks.bind_device(core);
+        // SAFETY: the registry words of the image, or none
+        self.pages.set_first(unsafe { first_reserved(core) });
+        Ok(())
+    }
+
+    /// Have `undo` run when the service stops: the file takes back what it gave the runtime outside this owner, such as the playhead's selected track. The last one given
+    /// stays, so it is safe to repeat.
+    pub fn at_stop(&mut self, undo: fn()) {
+        self.at_stop = Some(undo);
+    }
+
+    /// The collection of the module that loads.
+    pub fn open_collection(&mut self) -> &mut OpenCollection {
+        &mut self.open_collection
     }
 
     /// The registry state (the parameter table, the owners of the page rows, the strings of the machine, parameter and page rows).
@@ -92,13 +113,13 @@ impl Machines {
     ///
     /// # Safety
     /// `c` is the loader's commit context.
-    pub(crate) unsafe fn commit_builder<C: CoreApi>(
+    pub(crate) unsafe fn commit_collection<C: CoreApi>(
         &mut self,
         core: &C,
         module: usize,
         c: &dkrt_abi::service::ModuleCommitCtx,
     ) -> i32 {
-        self.builder
+        self.open_collection
             .commit(core, &self.reg, &self.numbers, module, c, &mut self.voices)
     }
 
@@ -325,7 +346,7 @@ impl Machines {
             &self.numbers,
             (kind, body),
             consumer,
-            self.builder.args(),
+            self.open_collection.args(),
             &mut self.pages,
         )
     }
@@ -364,7 +385,7 @@ unsafe fn first_reserved<C: CoreApi>(core: &C) -> u32 {
 
 impl<C: CoreApi> Provider<C> for Machines {
     /// `init` points page-row strings into the state, so the state must not move after it is built: it is made in the slot and stays there.
-    /// The state is made where it lives: all-zero bytes are valid for every field, and the gate is closed after (`Builder::init`) and the click state is written to its start
+    /// The state is made where it lives: all-zero bytes are valid for every field, and the gate is closed after (`OpenCollection::init`) and the click state is written to its start
     /// value (the detector and the held flow are not zero). The file's `init` (bind the registry words into `DKRT_MF_TAB`, the hooks read it; `E_NO_REGISTRY` when the image has no usable `core/rows`) is this function. This is a fill and a few words, and no copy of the 5 KiB collection through the stack.
     fn start_in(core: &C, slot: &mut MaybeUninit<Machines>) -> Result<(), Status> {
         // SAFETY: as in `start_in`
@@ -386,7 +407,7 @@ impl<C: CoreApi> Provider<C> for Machines {
         // SAFETY: every field of `Machines` is valid as zero bytes (integers, `None`, closed flags) once `init` has written the words that are not zero
         unsafe {
             at.write_bytes(0, 1);
-            Builder::init(core::ptr::addr_of_mut!((*at).builder));
+            OpenCollection::init(core::ptr::addr_of_mut!((*at).open_collection));
             // the file has one owner: the service starts one at a time
             TypeNumbers::init_in(core::ptr::addr_of_mut!((*at).numbers));
             core::ptr::addr_of_mut!((*at).clicks).write(ClickQueue::new());
@@ -431,22 +452,30 @@ impl<C: CoreApi> Provider<C> for Machines {
                 core,
                 consumer,
                 inf,
-                self.builder.args(),
-                &mut self.reg,
-                &self.numbers,
-                &self.voices,
-                &mut self.parking,
-                &mut self.clicks,
-                &mut self.glyphs,
-                &mut self.steps,
+                self.open_collection.args(),
+                Owners {
+                    reg: &mut self.reg,
+                    numbers: &self.numbers,
+                    voices: &self.voices,
+                    parking: &mut self.parking,
+                    clicks: &mut self.clicks,
+                    glyphs: &mut self.glyphs,
+                    steps: &mut self.steps,
+                },
             )
         })
+    }
+
+    /// Never once it is up: it keeps the silent placeholders of the machines that are missing. A track still set to one of its numbers would reach stock code with a type
+    /// that stock does not know.
+    fn can_leave(&self, _core: &C) -> bool {
+        false
     }
 
     // A machines module is torn down like any other (`can_stop` keeps its default): the loader's `DspPart::clear` (the voice row parked as a placeholder while the number is held)
     // and `detach` (the machine, page and parameter rows) are the teardown.
     fn detach(&mut self, core: &C, consumer: ConsumerId) {
-        self.builder.end();
+        self.open_collection.end();
         // SAFETY: the rows are the registry's; `consumer` is a module record + 1
         unsafe {
             unload::remove(
@@ -464,6 +493,9 @@ impl<C: CoreApi> Provider<C> for Machines {
     /// The loader has put the firmware's sites back (the list patches and the rank hook restored) before `stop`: the machine selection view still caches the list it built with
     /// the patched list builder, so it is built again from the stock one. Nothing to do while the view does not exist.
     fn stop(&mut self, core: &C) {
+        if let Some(undo) = self.at_stop.take() {
+            undo();
+        }
         // SAFETY: the rows are the registry's; `refresh_view` reads the image's tables through the core and calls the firmware's builder
         unsafe {
             // no module is loaded; the rows this service holds (the placeholders) were rewritten by the table when it removed the service (`remove_owner`): the lifecycle vacates

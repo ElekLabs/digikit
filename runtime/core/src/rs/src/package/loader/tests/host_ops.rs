@@ -92,6 +92,12 @@ impl Ops for HostOps<'_> {
         account_load(k, path, r, self.l.missing(), &self.l.last_name);
         r
     }
+    unsafe fn may_sweep(&mut self) -> bool {
+        refusal_for(&self.l.p, None, false, |_| None).is_none()
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        self.rt.sweep()
+    }
     unsafe fn unloaded(&mut self, k: usize) {
         self.l.retire_index(k);
     }

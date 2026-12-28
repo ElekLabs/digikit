@@ -91,7 +91,7 @@ def test_the_oscillator_does_not_drift_in_a_run_of_a_minute():
 
 # kept until T1g phase 5 ports it
 def test_the_module_declares_one_effect_by_builder_calls():
-    """The page, the knob, the route and the MIX default are builder calls in init: the device test reads the rows the module commits."""
+    """The page, the knob, the route and the MIX default are declared in the module's tables: the device test reads the rows the module commits."""
     man = tomllib.loads((MODULE / "module.toml").read_text())
     assert len(man["module"]["summary"]) < 120
     assert [(f["id"], f["dsp"]) for f in man["fx"]] == [("fshift", "fs")]

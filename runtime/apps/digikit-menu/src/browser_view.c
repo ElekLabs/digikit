@@ -9,6 +9,7 @@
 #include "browser_view.h"
 #include "menu_view.h"
 #include "browser_screen.h"
+#include "capitals.h"
 #include "rows_screen.h"
 
 #define VIEW_ID "modules" /* the view's identity for this module (dk_ui_view_desc.id) */
@@ -34,7 +35,7 @@ typedef struct browser_state {
     uint32_t room, count;
     dkm_entry *entries;
     dk_browser_item *items; /* in row order: what the list draws */
-    char *names; /* NAME_BYTES each, in entry order: the upper_ascii-case text the items point at */
+    char *names;      /* NAME_BYTES each, in entry order: the text in capitals the items point at */
     uint8_t *checked; /* in entry order */
 } browser_state;
 
@@ -45,20 +46,12 @@ static browser_state *open_view(void)
     return (browser_state *)g_slot;
 }
 
-static char upper_ascii(char c)
-{
-    return c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c;
-}
-
-/* The display text of entry i: its name in upper_ascii case, cut to the buffer. */
+/* The display text of entry i: its name in capitals, cut to the buffer. */
 static const char *item_name(browser_state *s, uint32_t i)
 {
     char *out = s->names + (size_t)i * NAME_BYTES;
     const dkm_entry *e = &s->entries[i];
-    uint32_t n = e->name_len < NAME_BYTES - 1 ? e->name_len : NAME_BYTES - 1;
-    for (uint32_t k = 0; k < n; k++)
-        out[k] = upper_ascii(e->name[k]);
-    out[n] = 0;
+    capitals(out, NAME_BYTES, e->name, e->name_len);
     return out;
 }
 

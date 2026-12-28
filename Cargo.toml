@@ -72,6 +72,8 @@ members = [
     "packages/service-rules",
     # host test harness for <dk/platform/ui.h> (fake dk_ui_* calls, driver, C sample)
     "runtime/platform/ui/host",
+    # host tests of the DIGIKIT menu (core/digikit-menu), over the fake of dkui-host
+    "runtime/apps/digikit-menu/tests/host",
     "ports/bindings/rs",
     "packages/patchkit",
     "packages/patchkit-tools",

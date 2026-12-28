@@ -119,23 +119,25 @@ const leaveActionOf = (command: Command): LeaveAction =>
 
 export function createWorkspaceSession(deps: SessionDeps) {
   const { host, document, workspaces, firmware } = deps;
-  const act = (
-    kind: 'locateFirmware' | 'useCurrentFirmware' | 'restoreRecovery' | 'discardRecovery' | 'updateCardModules',
-    label: string,
-  ): NoticeAction => ({
+  const act = (command: Command, label: string): NoticeAction => ({
     label,
-    run: () => void submit({ kind }),
-    disabled: () => !explain({ kind }).enabled,
+    run: () => void submit(command),
+    disabled: () => !explain(command).enabled,
   });
   const view = createSessionView({
     notices: deps.notices,
     failureActions: (action) =>
       action === 'locate-firmware'
-        ? [act('locateFirmware', 'Locate Firmware…')]
+        ? [act({ kind: 'locateFirmware' }, 'Locate Firmware…')]
         : action === 'use-current-firmware'
-          ? [act('useCurrentFirmware', 'Use Current Firmware')]
+          ? [act({ kind: 'useCurrentFirmware' }, 'Use Current Firmware')]
           : [],
-    recoveryActions: () => [act('restoreRecovery', 'Restore Unsaved Changes'), act('discardRecovery', 'Discard')],
+    recoveryActions: () => [
+      act({ kind: 'restoreRecovery' }, 'Restore Unsaved Changes'),
+      act({ kind: 'discardRecovery' }, 'Discard'),
+    ],
+    restoreActions: () => [act({ kind: 'setRestoreCheckpoint', restore: true }, 'Turn on')],
+    restoreOn: () => document.current()?.emulator?.restoreCheckpoint,
   });
   const draftDialog = createDraftDialog();
   /** The session's state beyond what the document and the queue say: `quitting` is entered by the Quit's last step. */
@@ -282,7 +284,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   createStaleModulesNotice({
     notices: deps.notices,
     stale: () => emulator.facts().staleModules,
-    action: act('updateCardModules', 'Update Card Modules'),
+    action: act({ kind: 'updateCardModules' }, 'Update Card Modules'),
   });
   createSetupNotice({
     notices: deps.notices,

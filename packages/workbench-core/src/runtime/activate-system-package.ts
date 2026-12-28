@@ -42,6 +42,11 @@ export async function activateSystemPackage(
     repair?: boolean;
     check: () => void;
     signal?: AbortSignal;
+    /**
+     * A restart is due and nothing has been written yet: what has to be on the card before it. It runs before the package is written, so a run that
+     * stops during it finds the package still out of date and does it all again.
+     */
+    beforeWrite?: () => Promise<void>;
     /** Capture independent restart evidence before sending the guest RESTART command. */
     beforeRestart?: () => Promise<() => Promise<void>>;
     progress?: (fraction: number | undefined, detail: string) => void;
@@ -133,6 +138,10 @@ export async function activateSystemPackage(
   progress?.(undefined, 'Checking system package');
   const store = systemPackageStore(session, pkg.bytes, { info: initial, check: checkTarget });
   const actions = await plan(await store.verifiedOnCard());
+  if (options.beforeWrite && actions.includes('restart')) {
+    checkTarget();
+    await options.beforeWrite();
+  }
   let waitForRestart: (() => Promise<void>) | undefined;
   // The boot report before the restart: without the debug module, the new boot shows as a change from it.
   let bootBefore: DkBootReport | undefined;

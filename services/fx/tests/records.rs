@@ -153,6 +153,12 @@ fn a_published_effect_row_never_refuses_a_teardown() {
     assert_eq!(ask(&fx), Ok(()), "a row claimed and not published");
 }
 
+#[test]
+fn it_does_not_leave_with_its_last_effect_since_it_holds_the_values_of_the_kits() {
+    let (_rows, core, fx) = core_with_row();
+    assert!(!Provider::can_leave(&fx, &core));
+}
+
 /// The rows the module being reloaded owns count as free in the check of its new file (the teardown that precedes the load frees them), and the rows of another module
 /// do not: with all four rows taken, a file of four effects fits the reload of their owner and no other load.
 #[test]

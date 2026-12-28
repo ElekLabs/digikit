@@ -1,0 +1,6 @@
+# The ids of this module's declaration tables. Saved projects name a value by its id: add new ids, never remove, rename or reorder one.
+machine dyn_pluck
+parameter dyn_pluck alpha
+parameter dyn_pluck beta
+parameter dyn_pluck gamma
+parameter dyn_pluck delta

@@ -1,7 +1,7 @@
 //! What a module's `init` can do in the suite: its builder calls and `dk_record_add`.
 use super::*;
 
-/// What a module's `init` can do: its builder calls (through the service's `build::*`, with `core` and `ctx`) and `dk_record_add`.
+/// What a module's `init` can do: its builder calls (through the service's `declared::*`, with `core` and `ctx`) and `dk_record_add`.
 pub struct Init<'a> {
     pub core: &'a FakeCore,
     /// The module record the module loads into.

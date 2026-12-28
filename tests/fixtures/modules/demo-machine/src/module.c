@@ -3,13 +3,13 @@
    each bound to the encoders of its first cells. The parameters after the words (the switch, the choice, the zoom) are local controls. The voices do nothing (src/voice/peer.c, src/dsp/machine.s). */
 #include <stdint.h>
 #include <dk/core/module.h>
+#include <dk/platform/declaration.h>
 #include <dk/core/bytes.h>
 #include <dk/page/page.h>
 #include <dk/platform/host.h>
 #include <dk_glyphs.h>
 #include <dk/platform/canvas_record.h>
 #include "demo.h"
-#include "module_ids.h"
 
 enum { TRACKS = 16 };
 
@@ -148,38 +148,101 @@ static void page_input(void *arg, const dk_input_event *event, const dk_page_sta
     view->selected = (int32_t)index;
 }
 
+/* The words of `demo_params` (src/page.c) as the device takes them, in order, and the two canvas pages: cell i of a page is encoder i; the parameters after the words are local controls. */
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "demo", .label = "DEMO", .short_label = "DEM"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "cutoff",
+     .unit = "demo",
+     .label = "Cutoff",
+     .short_label = "CUT",
+     .glyph = &dk_glyph_filter_cutoff,
+     .max = 127 << 8,
+     .def = 100 << 8,
+     .feel = DK_ROW_ENCODER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "decay",
+     .unit = "demo",
+     .label = "Decay",
+     .short_label = "DEC",
+     .glyph = &dk_glyph_env_decay,
+     .max = 127 << 8,
+     .def = 40 << 8,
+     .feel = DK_ROW_ENCODER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "pan",
+     .unit = "demo",
+     .label = "Pan",
+     .short_label = "PAN",
+     .glyph = &dk_glyph_widget_knob_bipolar,
+     .max = 127 << 8,
+     .def = 64 << 8,
+     .feel = DK_ROW_PAN},
+    {.size = sizeof(dk_parameter_def),
+     .id = "level",
+     .unit = "demo",
+     .label = "Level",
+     .short_label = "LEV",
+     .glyph = &dk_glyph_widget_fader,
+     .max = 127 << 8,
+     .def = 100 << 8,
+     .feel = DK_ROW_FADER},
+    {.size = sizeof(dk_parameter_def),
+     .id = "tune",
+     .unit = "demo",
+     .label = "Tune",
+     .short_label = "TUNE",
+     .glyph = &dk_glyph_widget_tune,
+     .min = 4 << 8,
+     .max = 124 << 8,
+     .def = 64 << 8,
+     .feel = DK_ROW_TUNE},
+    {.size = sizeof(dk_parameter_def),
+     .id = "sample",
+     .unit = "demo",
+     .label = "Sample",
+     .short_label = "SMP",
+     .glyph = &dk_glyph_play_slot,
+     .max = 15 << 8,
+     .def = 3 << 8,
+     .feel = DK_ROW_SLOT},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def),
+     .unit = "demo",
+     .label = "VOICE",
+     .short_label = "DEM",
+     .draw = page_draw,
+     .input = page_input,
+     .binds = {{DK_BIND_PARAM, 0},
+               {DK_BIND_PARAM, 1},
+               {DK_BIND_PARAM, 2},
+               {DK_BIND_PARAM, 3},
+               {DK_BIND_PARAM, 4},
+               {DK_BIND_PARAM, 5}}},
+    {.size = sizeof(dk_page_def),
+     .unit = "demo",
+     .label = "LOCAL",
+     .short_label = "DEM",
+     .draw = page_draw,
+     .input = page_input,
+     .arg = (void *)1,
+     .binds = {{DK_BIND_LOCAL, 0}, {DK_BIND_LOCAL, 1}, {DK_BIND_LOCAL, 2}}},
+};
+const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];
+
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m;
+    (void)ctx;
     if (dk_table_glyphs_known(demo_glyph, demo_params, DEMO_PARAMS) != 0)
         return DK_E_FORMAT;
-    m = dk_machine_add(ctx, DK_MACHINE_ID_DEMO, "DEMO", "DEM");
-    dk_page *knobs = dk_machine_add_page(m, "DEMO", "DEM");
-    dk_param *words[DEMO_PARAMS];
-    const uint32_t nwords = demo_word_count();
-    for (uint32_t i = 0; i < DEMO_PARAMS; i++)
-        if ((i < nwords) != (demo_params[i].kind < DEMO_FIRST_LOCAL))
-            return DK_E_FORMAT;
-    for (uint32_t i = 0; i < nwords; i++) {
-        const demo_param *p = &demo_params[i];
-        const dk_glyph *glyph = dk_table_glyph(demo_glyph, p->skin);
-        words[i] = dk_machine_page_add_param(knobs, p->name, p->label, p->def);
-        dk_machine_param_set_range(words[i], p->min, p->max);
-        dk_machine_param_set_row(words[i], p->row);
-        if (glyph)
-            dk_machine_param_set_glyph(words[i], glyph);
-    }
-    for (uint32_t page = 0; page < DEMO_PAGES; page++) {
-        dk_page *canvas = dk_machine_add_page(m, demo_titles[page], "DEM");
-        dk_machine_page_set_canvas(canvas, 0, page_draw, page_input, (void *)(uintptr_t)page);
-        for (uint32_t cell = 0; cell < demo_page_cells(page); cell++) {
-            uint32_t i = page * DEMO_CELLS + cell;
-            if (i < nwords)
-                dk_machine_page_bind(canvas, words[i], cell);
-            else
-                dk_machine_page_bind_local(canvas, i - nwords, cell);
-        }
-    }
     return dk_host_register(REPORT, 1, command);
 }
 

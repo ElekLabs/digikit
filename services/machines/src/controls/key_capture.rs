@@ -22,6 +22,7 @@ const READER: u32 = 2;
 static mut DKRT_KEY_CAPTURE_ABSENT_LOGGED: u32 = 0;
 
 /// Forget that the absence was logged (host tests, between two cores).
+#[cfg(any(test, feature = "test-support"))]
 pub fn reset() {
     unsafe { write_volatile(addr_of_mut!(DKRT_KEY_CAPTURE_ABSENT_LOGGED), 0) }
 }

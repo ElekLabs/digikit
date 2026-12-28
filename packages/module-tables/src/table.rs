@@ -6,8 +6,9 @@ use crate::{Entry, Memory, TableFault};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Table {
     first: u32,
-    stride: u32,
-    count: u32,
+    /// Halfwords, so that a loader's table of views stays small.
+    stride: u16,
+    count: u16,
 }
 
 impl Table {
@@ -35,8 +36,10 @@ impl Table {
         }
         let stride = Entry::read(memory, first).map_err(TableFault::Size)?.size();
         judge(stride, count).map_err(TableFault::Refused)?;
-        count
-            .checked_mul(stride)
+        let count = u16::try_from(count).map_err(|_| TableFault::OverLimit(count))?;
+        let stride = u16::try_from(stride).map_err(|_| TableFault::NotWhole)?;
+        u32::from(count)
+            .checked_mul(u32::from(stride))
             .filter(|&len| memory.contains(first, len))
             .ok_or(TableFault::NotWhole)?;
         Ok(Table {
@@ -47,12 +50,13 @@ impl Table {
     }
 
     pub fn count(&self) -> u32 {
-        self.count
+        u32::from(self.count)
     }
 
     /// Entry `i` (under `count`), of the table's stride.
     pub fn entry(&self, i: u32) -> Entry {
-        Entry::sized(self.first + i * self.stride, self.stride)
+        let stride = u32::from(self.stride);
+        Entry::sized(self.first + i * stride, stride)
     }
 }
 

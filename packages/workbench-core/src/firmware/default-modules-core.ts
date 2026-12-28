@@ -44,7 +44,7 @@ export const patchSetFor = (customBootScreen: boolean): string => (customBootScr
 
 /** What the toggle says under its label. */
 export const CUSTOM_BOOT_SCREEN_HELP =
-  'Replaces the Elektron intro with black until a boot screen module takes over. Needs the Boot screens module.';
+  'Replaces the Elektron intro with black until a boot screen module takes over. Needs the Boot Screen module.';
 
 /** The text of the Default modules button. */
 export const defaultsLabel = (ticked: number): string => `Default modules (${ticked})`;

@@ -26,14 +26,14 @@ pub(super) fn find<'m, M: Memory>(
 fn identity<'m, M: Memory>(
     declaration: &Declaration<'m, M>,
     n: u32,
-) -> Result<(TableKind, u32, Identity<'m>), Problem> {
+) -> Result<(TableKind, u32, Identity<'m, M>), Problem> {
     let machines = declaration.count(TableKind::Machines);
     Ok(if n < machines {
         let machine = declaration.machine(n)?;
-        (TableKind::Machines, n, *machine.identity())
+        (TableKind::Machines, n, machine.0)
     } else {
         let effect = declaration.effect(n - machines)?;
-        (TableKind::Effects, n - machines, *effect.identity())
+        (TableKind::Effects, n - machines, effect.0)
     })
 }
 
@@ -72,7 +72,12 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
             routes => routes,
         };
         let def = effect.route_def();
-        if def != 0 && (def & allowed != def || !def.is_power_of_two()) {
+        // 0 is the master, so it stands for no route of an effect that cannot run there
+        let chosen = match def {
+            0 => layout::ROUTE_MASTER,
+            def => def,
+        };
+        if chosen & allowed != chosen || !chosen.is_power_of_two() {
             return Err(refused(Rule::BadValue("route_def")));
         }
         if effect.flags() & !layout::EFFECT_FLAG_MIX_SET != 0 {

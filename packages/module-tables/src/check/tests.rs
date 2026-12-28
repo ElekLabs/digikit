@@ -4,7 +4,7 @@ mod made_up;
 
 use crate::{Rule, TableKind};
 use dkrt_sdk::declaration as layout;
-use made_up::{effect_knob, knob, page, problem, Declared, Page, Param};
+use made_up::{effect_knob, knob, knob_page, page, problem, Declared, Page, Param};
 
 const MACHINE: (&str, &str, &str) = ("pluck", "Pluck", "PLK");
 const EFFECT: (&str, &str, &str) = ("ascend", "Ascend", "ASC");
@@ -205,6 +205,8 @@ fn an_effect_has_routes_it_allows_and_seven_knobs_at_most() {
     assert_eq!(rule(0, 1, 0, 0), None);
     assert_eq!(rule(4, 0, 0, 0), Some(Rule::BadValue("routes")));
     assert_eq!(rule(2, 1, 0, 0), Some(Rule::BadValue("route_def")));
+    // 0 stands for the master, which a send-only effect cannot run on
+    assert_eq!(rule(2, 0, 0, 0), Some(Rule::BadValue("route_def")));
     assert_eq!(rule(0, 0, 5, 0), Some(Rule::BadValue("mix_def")));
     assert_eq!(rule(0, 0, 128, 1), Some(Rule::BadValue("mix_def")));
     assert_eq!(rule(0, 0, 0, 2), Some(Rule::BadValue("flags")));
@@ -276,4 +278,60 @@ fn a_canvas_page_has_an_input_and_a_place_of_its_own() {
         ..page("pluck", (1, 0), (0, 0))
     }];
     assert_eq!(problem(&silent).unwrap().rule, Rule::BadPointer("input"));
+}
+
+#[test]
+fn a_page_with_no_draw_and_no_input_names_the_knob_page() {
+    let rule = |pages: Vec<Page>| {
+        let mut d = with(vec![knob("pluck", "a")]);
+        d.pages = pages;
+        problem(&d).map(|p| (p.entry, p.rule))
+    };
+    let named = || knob_page("pluck");
+    let canvas = |flags| Page {
+        flags,
+        ..page("pluck", (1, 0), (0, 0))
+    };
+    assert_eq!(rule(vec![named()]), None);
+    // it takes no canvas place: both places stay free
+    assert_eq!(rule(vec![named(), canvas(0), canvas(0)]), None);
+    assert_eq!(rule(vec![canvas(1), named(), canvas(2)]), None);
+    assert_eq!(rule(vec![named(), named()]), Some((1, Rule::PageTaken)));
+    for (change, field) in [
+        (
+            Page {
+                binds: [(1, 0, 0), (0, 0, 0)],
+                ..named()
+            },
+            "binds",
+        ),
+        (
+            Page {
+                binds: [(0, 0, 1), (0, 0, 0)],
+                ..named()
+            },
+            "binds",
+        ),
+        (
+            Page {
+                flags: 1,
+                ..named()
+            },
+            "flags",
+        ),
+        (Page { arg: 3, ..named() }, "arg"),
+    ] {
+        assert_eq!(rule(vec![change]), Some((0, Rule::FieldOfNoKind(field))));
+    }
+    let only_input = Page {
+        input: true,
+        ..named()
+    };
+    assert_eq!(rule(vec![only_input]), Some((0, Rule::BadPointer("draw"))));
+    let mut bare = with(vec![]);
+    bare.pages = vec![named()];
+    assert_eq!(problem(&bare).unwrap().rule, Rule::NoKnobPage);
+    let mut effect = with(vec![effect_knob("ascend", "b")]);
+    effect.pages = vec![knob_page("ascend")];
+    assert_eq!(problem(&effect).unwrap().rule, Rule::UnknownUnit);
 }

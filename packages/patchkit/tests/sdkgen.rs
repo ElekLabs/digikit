@@ -261,19 +261,11 @@ fn the_service_abi_hash_follows_every_byte_and_the_file_name_and_is_never_zero()
 #[test]
 fn a_bad_wrapper_is_refused() {
     let text = sdk_text();
-    // a pure wrapper cannot convert a callback: the function must name its hand-written module (`wrapper = "builder"` on a callback import, dropped)
-    let marks = text.matches("wrapper = \"builder\"\n").count();
-    let refused = (0..marks).any(|k| {
-        let at = text
-            .match_indices("wrapper = \"builder\"\n")
-            .nth(k)
-            .unwrap()
-            .0;
-        let bad = format!(
-            "{}{}",
-            &text[..at],
-            &text[at + "wrapper = \"builder\"\n".len()..]
-        );
+    // a pure wrapper cannot convert a callback: the function must name its hand-written module (the `wrapper` of a callback import, dropped)
+    let refused = text.match_indices("\nwrapper = \"").any(|(at, _)| {
+        let line = at + 1;
+        let end = line + text[line..].find('\n').expect("the line ends") + 1;
+        let bad = format!("{}{}", &text[..line], &text[end..]);
         render(&bad)
             .err()
             .is_some_and(|e| e.0.contains("pure wrapper cannot take the callback"))

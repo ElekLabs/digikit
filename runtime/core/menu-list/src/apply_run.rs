@@ -2,7 +2,7 @@
 //! It draws nothing and calls nothing but its [`Jobs`].
 
 use crate::{Pending, Selection, MAX_ENTRIES};
-use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_UNLOAD, OK};
+use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_MORE, LIVE_UNLOAD, OK};
 
 #[cfg(test)]
 mod tests;
@@ -15,7 +15,7 @@ pub const BUSY_PASSES: u32 = 600;
 
 /// The runtime's live job (`dkrt_live`, `dkrt_live_state`).
 pub trait Jobs {
-    /// Queues `op` (`LIVE_LOAD` or `LIVE_UNLOAD`) on `path`: `OK`, `E_BUSY` or a refusal.
+    /// Queues `op` (`LIVE_LOAD` or `LIVE_UNLOAD`, with `LIVE_MORE` but for the last) on `path`: `OK`, `E_BUSY` or a refusal.
     fn start(&mut self, op: u32, path: &[u8; PATH_LEN]) -> i32;
     /// The result of the queued job, or none while it runs.
     fn finished(&mut self) -> Option<i32>;
@@ -142,7 +142,9 @@ impl ApplyRun {
         }
         let pos = self.pos;
         if self.state == State::Start {
-            let code = jobs.start(u32::from(self.ops[pos]), &self.paths[pos]);
+            // one apply is one change: only its last job ends it (a service of an unloaded module may serve a module loaded next)
+            let more = if pos + 1 < self.count { LIVE_MORE } else { 0 };
+            let code = jobs.start(u32::from(self.ops[pos]) | more, &self.paths[pos]);
             if code == E_BUSY && self.waits + 1 < BUSY_PASSES {
                 self.waits += 1;
                 return if self.waits == 1 {

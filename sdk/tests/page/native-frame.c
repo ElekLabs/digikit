@@ -1,51 +1,6 @@
 #include <assert.h>
 #include <string.h>
 #include "tests/fixtures/modules/native-page/src/module.c"
-/* init is not run here: the builder imports only have to link */
-dk_machine *dk_machine_add(dk_module_ctx *c, uint32_t i, const char *n, const char *s)
-{
-    (void)c;
-    (void)i;
-    (void)n;
-    (void)s;
-    return 0;
-}
-dk_page *dk_machine_add_page(dk_machine *m, const char *n, const char *s)
-{
-    (void)m;
-    (void)n;
-    (void)s;
-    return 0;
-}
-dk_param *dk_machine_page_add_param(dk_page *p, const char *n, const char *s, uint32_t d)
-{
-    (void)p;
-    (void)n;
-    (void)s;
-    (void)d;
-    return 0;
-}
-void dk_machine_page_set_canvas(dk_page *p, uint32_t f, dk_page_draw_fn *d, dk_page_input_fn *e,
-                                void *a)
-{
-    (void)p;
-    (void)f;
-    (void)d;
-    (void)e;
-    (void)a;
-}
-void dk_machine_page_bind(dk_page *p, dk_param *q, uint32_t s)
-{
-    (void)p;
-    (void)q;
-    (void)s;
-}
-void dk_machine_page_bind_local(dk_page *p, uint32_t l, uint32_t s)
-{
-    (void)p;
-    (void)l;
-    (void)s;
-}
 int32_t dk_machine_param_get(uint32_t t, uint32_t w)
 {
     (void)w;

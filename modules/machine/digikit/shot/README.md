@@ -32,7 +32,7 @@ The ordinary `DK_PAGE` remains the storage/parameter schema; its fixed knob slot
   opens in the file's folder with the cursor on it (a folder that is gone gives the nearest one above). Slots retain their indexes when cleared. RIGHT on a slot
   in use gives REPLACE (the browser for that slot), CLEAR and INFO; on an empty slot CLEAR and INFO; NO goes back one level. The pick writes SMP of the clicked track with
   `param_set` (API 1.6); while TRK, FUNC or PAGE is held it writes nothing and the page shows `RELEASE KEY TO SET SMP`. The chooser is described in
-  `docs/design/ui-rules.md`. `dk_machine_param_on_click(smp, shot_smp_click, 0)` follows the custom D binding; the test route `test/track-select` fills the
+  `docs/design/ui-rules.md`. `on_click = shot_smp_click` of the SMP parameter follows the custom D binding; the test route `test/track-select` fills the
   pool in tests.
 - Pitch: MIDI note 60 plays the sample at its own speed; the cursor rate is `srcrate / 48000 * 2^(semitones / 12)` in Q16.16, limited to 1/65536 to 64
   frames per sample. As in the stock one-shot, SMP is read at note-on; START, END, PLAY, PITCH and the note follow every block. A PLAY

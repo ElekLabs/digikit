@@ -7,6 +7,9 @@
 //! Nothing about the engine's memory layout is baked into the code: the
 //! kernel sees only its context buffer and the window pointers in it.
 
+/// The version of the Cranelift this backend compiles DSP code with.
+pub const CRANELIFT_VERSION: &str = cranelift_codegen::VERSION;
+
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{self, AbiParam, InstBuilder, MemFlagsData, types};
 use cranelift_codegen::settings::{self, Configurable};

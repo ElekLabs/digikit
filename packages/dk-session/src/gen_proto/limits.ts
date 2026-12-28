@@ -2,7 +2,7 @@
 
 export const PROTO_VERSION = 1;
 /** The runtime release (`[runtime] version`). */
-export const RUNTIME_VERSION = '0.21.5';
+export const RUNTIME_VERSION = '0.21.6';
 export const MAX_CHUNK = 32768;
 export const READ_MAX = 768;
 export const PEEK_MAX = 512;
@@ -44,7 +44,7 @@ export const SERVICE_PATCHES_MAX = 8;
 export const SLOTS_MAX = 16;
 export const INFO_MAX = 64;
 export const DSP_SLOT_WORDS = 16;
-export const MAX_VOICES = 8;
+export const MAX_VOICE_ROWS = 8;
 export const MAX_FX = 4;
 export const SEL_V1_PATHS = 8;
 export const SERVICE_RECORD_BASE = 8;
