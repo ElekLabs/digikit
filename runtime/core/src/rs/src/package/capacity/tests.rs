@@ -46,6 +46,7 @@ fn rows(l: &ResourceLedger) -> impl Fn(usize) -> Option<(u32, PoolReport)> + '_ 
     move |slot| {
         let row = l.row_at(slot)?;
         let owner = match row.pool().owner() {
+            Owner::Absent(_) => unreachable!("no pool of an absent service is declared"),
             Owner::Core => CORE,
             Owner::Package(_) => FX,
         };

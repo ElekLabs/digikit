@@ -169,7 +169,7 @@ fn a_max_pool_scales_by_a_profile_key_and_draws_from_the_core_dsp_cost() {
 }
 
 #[test]
-fn a_claim_on_a_pool_nobody_declares_stays_with_the_device_rule() {
+fn a_claim_on_a_pool_no_service_declares_never_fits_and_names_it() {
     let claims = [
         claim("machines", "types", 2),
         claim("core", "nothing", 1),
@@ -180,7 +180,16 @@ fn a_claim_on_a_pool_nobody_declares_stays_with_the_device_rule() {
         ..Table::default()
     });
     let s = sheet(&[(id(0), t)]);
-    assert!(s.wants(id(0)).is_empty());
+    let absent =
+        |owner: &str, name: &str| PoolKey::new(Owner::Absent(name_hash(owner)), name_hash(name));
+    // an unknown name of the core is not a pool claim (the record block is such a one)
+    let wants: Vec<_> = s.wants(id(0)).iter().map(|w| w.pool()).collect();
+    assert_eq!(wants, [absent("machines", "types"), absent("nobody", "x")]);
+    let short = ResourceLedger::new().fits(s.wants(id(0))).unwrap_err();
+    assert_eq!(
+        (short.pool(), short.free(), short.holder()),
+        (absent("machines", "types"), 0, None)
+    );
 }
 
 #[test]

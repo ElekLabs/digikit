@@ -44,16 +44,15 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
 - The number is written into `samples.dks`, which is packed per device (a derived number is never read from the image's profile; changed 2026-12-25 after review): the profile is a table inside the flashed image, and an image of before the pool lacks the key, which counts as 0 and would refuse every sample module. An old image cannot be changed, so the file must be right by itself.
 - The services keep their own check: a file packed before this change states no claim.
 
-**Mixed files.** Every combination loads what loaded before; only the last row is judged by the pool. The image makes no difference.
+**A claim that no service offers** is refused (2026-12-28; it was skipped before). The module's state reads `REFUSED NO SERVICE`, and the workbench names the resource. Core names are the exception: the record block is such a claim.
 
 | `samples.dks` | Module file | At load |
 | --- | --- | --- |
-| before the pool | before the claim | as before: the service's own check |
-| before the pool | with the claim | the claim names no declared pool and is skipped; the service's own check |
-| with the pool | before the claim | nothing claimed; the service's own check |
+| without the pool | with the claim | refused: no service offers the resource |
+| with the pool | without the claim | nothing claimed; the service's own check |
 | with the pool | with the claim | judged: `REFUSED FULL SMPL` when both clients are taken |
 
-A module that claims therefore needs no least version of `samples`.
+A claim does not add a need. A module with a sample track table that imports nothing from `samples` therefore loads only beside a module that needs `samples`. Only the fixture `test/sample-table` is such a module.
 
 **Not in the ledger, against the plan:**
 

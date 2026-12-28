@@ -12,7 +12,8 @@
 //!   capacity is the table's (`Manifest::platform_capacity`).
 //! - **Core pools**: the module arena and the DSP time headroom of the device, declared once at boot (`dkrt_abi::plan::POOL_ARENA`, `POOL_DSP_COST`).
 //! - **Claims**: a `USES` item is a claim on the pool (owner, name). It becomes a want only on a pool that a package of the sheet or the core declares; the ledger judges every want
-//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules.
+//!   (`PackageManager::plan_fit`), and `admission.rs` keeps only the key rules. A claim on a service's pool that no package of the sheet declares is a want on a pool of
+//!   `Owner::Absent`: it never fits, so the module is refused and the refusal names the service and the pool. An unknown `core` name is skipped (the record block).
 //!
 //! The pools of the services are stored in `OWN_MAX` places and the claims (platform claims first) in `MAX_CLAIMS`; a package whose pools or claims do not fit is marked full and
 //! refused. The sheet is part of the session, in the runtime package's bss, so each array is as small as the budget of the ledger allows.
@@ -276,7 +277,7 @@ impl PoolSheet {
         self.push_want(Want::new(key, units))
     }
 
-    /// The pool (owner, name) of a claim, when a package of the sheet or the core declares it: the core pools by name, a service's by the package that provides the service.
+    /// The pool (owner, name) of a claim: the core pools by name (`None`: not one), a service's by the package that provides the service, `Owner::Absent` when none does.
     fn pool_of(&self, owner: u32, name: u32, tables: &[(PackageId, &[u8])]) -> Option<PoolKey> {
         if owner == CORE {
             return self
@@ -294,7 +295,7 @@ impl PoolSheet {
                 return Some(PoolKey::new(Owner::Package(OwnerId(pid.0)), name));
             }
         }
-        None
+        Some(PoolKey::new(Owner::Absent(owner), name))
     }
 
     fn push_decl(&mut self, d: ResourceDecl) -> bool {

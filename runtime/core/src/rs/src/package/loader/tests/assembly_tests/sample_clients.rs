@@ -1,5 +1,5 @@
 //! The pool `samples.clients` over the real packed outputs: a module with a track table claims one client in its header, a load that does not fit is refused by the pool's name before anything is
-//! placed, a file of before the pool on either side loads as it did, and a module that only opens a pool (`track-select`) claims none where a DSP plays the samples, so it loads with every client taken.
+//! placed, a claim without its pool is refused, and a module that only opens a pool (`track-select`) claims none where a DSP plays the samples, so it loads with every client taken.
 use super::*;
 use crate::package::refusal_detail::RULE_POOL_SHORT;
 use dkrt_abi::plan::POOL_ARENA;
@@ -188,17 +188,18 @@ fn the_packed_samples_service_carries_the_number_of_its_device() {
     }
 }
 
-/// The four mixes of files of before and after the pool, with every client taken where there is a pool: only a module that claims, on a service that declares the pool,
-/// is refused. The verdict is the package manager's check of a live load (the host runs no `init`, so no machine is declared here).
+/// The four mixes of files with and without the pool, with every client taken where there is a pool: a module that claims is refused, by the full pool or by the
+/// missing one. The verdict is the package manager's check of a live load (the host runs no `init`, so no machine is declared here).
 #[test]
-fn only_a_claiming_module_on_a_service_with_the_pool_is_judged() {
+fn a_claiming_module_is_judged_with_the_pool_and_without_it() {
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
         let image = Image::read(dev, "emulator");
         for (old_service, old_module, verdict) in [
             (false, false, E_PLAN_FIT),
             (false, true, OK),
-            (true, false, OK),
+            // a claim that no service declares a pool for is refused (a runtime with this rule refuses files of before the pool by their ABI as well)
+            (true, false, E_MISSING),
             (true, true, OK),
         ] {
             let case = std::format!(

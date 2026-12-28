@@ -49,6 +49,8 @@ pub(crate) fn pool_row_at(slot: usize) -> Option<(u32, PoolReport)> {
     let manager = get()?.manager()?;
     let row = manager.ledger().row_at(slot)?;
     let owner = match row.pool().owner() {
+        // no pool of an absent service is ever declared
+        Owner::Absent(_) => return None,
         Owner::Core => CORE,
         Owner::Package(id) => manager
             .graph()
@@ -68,6 +70,7 @@ pub(crate) fn pool_shape_at(slot: usize) -> Option<dkrt_fit::Shape> {
         None => (0, 0),
         Some(key) => {
             let owner = match key.owner() {
+                Owner::Absent(_) => return None,
                 Owner::Core => CORE,
                 Owner::Package(id) => manager
                     .graph()

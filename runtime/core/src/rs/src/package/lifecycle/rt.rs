@@ -953,9 +953,13 @@ pub(crate) fn verdict_of(
         Verdict::Refused(Reason::Short(service, dkrt_abi::plan::POOL_SERVICES))
     } else if let LifecycleError::Short { short, .. } = *why {
         let pool = short.pool();
-        let holder = match pool.owner() {
-            Owner::Package(o) => Some(o),
-            Owner::Core => short.holder(),
+        if let Owner::Absent(service) = pool.owner() {
+            return Verdict::Refused(Reason::NoPool(service, pool.name()));
+        }
+        let holder = if let Owner::Package(o) = pool.owner() {
+            Some(o)
+        } else {
+            short.holder()
         };
         let service = holder.map_or(dkheader::name_hash("core"), |o| named(PackageId(o.0)));
         Verdict::Refused(Reason::Short(service, pool.name()))

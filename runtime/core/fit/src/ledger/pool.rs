@@ -9,6 +9,8 @@ pub struct OwnerId(pub u8);
 pub enum Owner {
     Core,
     Package(OwnerId),
+    /// The service (its name hash) that no package provides with this pool. Nobody declares such a pool, so a want on it is short with nothing free.
+    Absent(u32),
 }
 
 /// A pool: its owner and the hash of its name.
