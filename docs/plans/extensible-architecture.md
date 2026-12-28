@@ -461,6 +461,17 @@ Cancel or finish is the service's choice, since a load can be thrown away and a 
 
 Proof: the fakes answer "not yet" at every step, 0, 1 or 2 times, with a load, unload or reload in between; the invariants are "gone holds nothing", "free comes last and after the readers", "the step alone ends it". Card files only, no resident code; expected size about neutral, above 1 KB to Em. It goes before anything new on the lifecycle, and before MIDI.
 
+**Before MIDI: what the parameter review asks for** (2026-12-29, [review](../design/parameter-review.md)). The shape is sound and stays: tables, one reader, the system answers what knobs there are, a service only places a value. In this order:
+
+1. **A knob's name is unique in its module** (proposed, to Em). Today the packer refuses a name twice in one machine only. Two machines of one module may both have `decay`; then the second is never found, and `dk_param_next` never ends. No module has it yet. The packer refuses it; the list of knobs ends in every case; a contract case covers it. The gallery takes its ids from the table.
+2. **A saved mapping can name a knob.** The binding row gets the kind of its target (action or knob), the track, and the range that the control covers, while `shortcuts` is its only reader.
+3. **Learn and stock knobs** (design to Em first): a store can say which knob a value belongs to, and can list knobs of its own; version 2 of that part, nothing breaks. Stock knobs are then one more store behind the same `dk_param_*` calls.
+4. **A write while a key is held** (same design): one owner keeps the latest value, not a queue in each caller; whether MIDI writes as a set or as a turn (step locks, MIDI echo).
+5. **Limits between two knobs** (SHOT's start and end) hold for every write, not only for turns.
+6. **"A set never locks a step and sends no MIDI" has a test.**
+
+Later, with their first user: one list of the kinds of units (filters), a device that lacks a function fails at build (new device), the cost of a call measured (snapshots).
+
 ### 4.7 Device differences
 
 - What a device is, such as its tracks and limits, is data in `devices/*.toml`, read through the generated `DeviceProfile`. An address is data in `ports/`.
