@@ -16,7 +16,7 @@ import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { parseShard } from './shard.mjs';
 import { closingLines, detailsWriter, NARRATION, PASSED_TASK_LINE } from './failures.mjs';
-import { renderCommand, shardCommand } from './gate-command.mjs';
+import { asksExplain, explainOnly, renderCommand, shardCommand } from './gate-command.mjs';
 import { planShard, readDurations } from './shard-plan.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
@@ -345,7 +345,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       flags: args,
     };
   }
-  const explain = args.includes('--explain');
+  const explain = asksExplain(args);
   // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit
   // the newest passed one that is an ancestor of HEAD. test-subset.mjs reports what main's changes since add to it.
   let reproveFrom;
@@ -456,7 +456,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     const sharded = [];
     for (const spec of specs) {
-      const graphArgs = renderCommand(spec).filter((arg) => arg !== '--explain');
+      const graphArgs = renderCommand(spec).filter((arg) => !asksExplain([arg]));
       const graph = spawnSync('node', ['tools/nx/nx.mjs', ...graphArgs, '--graph=stdout'], {
         encoding: 'utf8',
         maxBuffer: 1 << 28,
@@ -480,7 +480,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const { byFolder } = await import('./local-tests.mjs');
     specs.splice(0, specs.length, ...byFolder(specs, baseArgs()));
   }
-  const commands = specs.map(renderCommand);
+  const commands = (explain ? explainOnly(specs) : specs).map(renderCommand);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
   // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.

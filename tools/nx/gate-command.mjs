@@ -3,6 +3,15 @@
 // `diff` is what selects projects for `affected`; `flags` are the other flags; `projects` names a shard's projects for `run-many`.
 // A command without `targets` is a raw one (the arguments given without a level): `flags` alone.
 
+const isExplainFlag = (arg) => arg === '--explain' || arg.startsWith('--explain=');
+
+/** Whether the arguments ask for the plan only (`--explain`, or `--explain=FILE`). */
+export const asksExplain = (args) => args.some(isExplainFlag);
+
+/** The commands of a plan-only run: every one carries the flag, because a command without it runs its tasks. */
+export const explainOnly = (commands) =>
+  commands.map((c) => (asksExplain(c.flags) ? c : { ...c, flags: [...c.flags, '--explain'] }));
+
 /** The `nx` arguments of a command. */
 export function renderCommand({ verb, diff = [], targets, flags = [], projects }) {
   if (!targets) return [verb, ...flags];
