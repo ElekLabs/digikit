@@ -132,3 +132,15 @@ fn a_label_shorter_than_four_characters_gives_the_whole_device_text() {
     assert_eq!(s["text"], json!("FX 1 > 0 FREE"));
     assert_eq!(s["brief"], json!("FX 1>0"));
 }
+
+#[test]
+fn a_claim_on_a_resource_that_is_not_offered_says_that_no_service_offers_it() {
+    let mut pool = pool("fx", "widgets", 0, 0, "");
+    pool["notOffered"] = json!(true);
+    let got = ask(json!({"pools": [pool], "needs": [{"claims": [claim("fx", "widgets", 1)]}]}));
+    let s = &got["each"][0];
+    assert_eq!(s["notOffered"], true);
+    // the device's own text
+    assert_eq!(s["text"], "POOL 1 > 0 FREE");
+    assert_eq!(s["describe_by"], "no service offers a resource it needs");
+}

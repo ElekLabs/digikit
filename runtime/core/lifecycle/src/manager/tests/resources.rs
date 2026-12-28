@@ -251,7 +251,7 @@ fn an_attach_that_its_own_claim_stopped_is_a_shortage_of_that_pool() {
     probe.pending_attach(id(3), 1);
     pm.load(id(3)).unwrap();
     attach_past_the_limit(&probe, at, 3, 3);
-    let report = pm.step();
+    let report = pm.step().unwrap();
     shortage(report.refused()[0].reason);
 }
 
