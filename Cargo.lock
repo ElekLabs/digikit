@@ -1297,6 +1297,17 @@ name = "dkheader"
 version = "0.1.0"
 
 [[package]]
+name = "dkmenu-host"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-abi",
+ "dkrt-menu-list",
+ "dkrt-sdk",
+ "dkui-host",
+]
+
+[[package]]
 name = "dkmidi"
 version = "0.1.0"
 dependencies = [
@@ -1396,7 +1407,6 @@ version = "0.1.0"
 dependencies = [
  "dkcontrols",
  "dkheader",
- "dkrt-abi",
  "dkrt-sdk",
 ]
 
@@ -1589,6 +1599,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -1628,12 +1639,14 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "dkcontrols",
+ "dkrt-abi",
  "dkrt-focus",
  "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-svc-bitmap",
  "dkrt-svc-machines",
  "dkrt-test-support",
+ "patchkit-contract",
  "png 0.18.1",
  "serde_json",
 ]
@@ -3327,6 +3340,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3954,6 +3976,7 @@ dependencies = [
  "dksharc",
  "flate2",
  "machine",
+ "module-tables",
  "object",
  "patchkit-build",
  "patchkit-contract",

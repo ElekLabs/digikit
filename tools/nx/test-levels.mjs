@@ -170,8 +170,9 @@ export const PROJECT_TARGET_LEVELS = {
 export const TEST_LIKE = /test|stock|smoke|pins|^card$|fast-roots|dt2-tone|^fx|conform|tier-|^device$/;
 
 /**
- * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached` (core/runtime sets it in project.json):
- * their `rust-tests` read no firmware, generated core, out/ or dist/ data. The other crates' `rust-tests` are `integration`.
+ * Rust crates marked hermetic or lib-tested by the cargo plugin carry the tag `rust-cached`: their `rust-tests` read no firmware,
+ * generated core, out/ or dist/ data. core/runtime carries the tag by hand (runtime/core/project.json). The other crates' `rust-tests`
+ * are `integration`.
  */
 export const levelOfRust = (tags = [], target = 'rust-tests') => {
   if (target === 'rust-tests-integration') return { level: 'integration' };

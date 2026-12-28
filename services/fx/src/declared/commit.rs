@@ -6,7 +6,7 @@ use dkrt_abi::service::{commit_phase, ModuleCommitCtx};
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::*;
 
-impl Builder {
+impl OpenCollection {
     /// The commit of module record `rec` (`Records::commit`): `PREPARE` checks the collection and measures its records, `WRITE` writes them; `DECLARE` (after the registry walker's
     /// check) declares the route flags and defaults of the effects' DSP rows. The collection is closed after the `DECLARE` pass.
     ///
@@ -21,13 +21,12 @@ impl Builder {
         c: &ModuleCommitCtx,
         declare: &mut dyn FnMut(u32, Option<u32>, Option<[u32; 8]>) -> bool,
     ) -> Result<(), Status> {
-        let b = &self.build;
         if !self.gate.is_open_for(rec) {
-            return Ok(()); // no `begin` for this record: nothing was collected
+            return Ok(()); // no `begin` for this record: there is no collection
         }
-        if b.err != 0 {
-            return Err(b.err);
-        }
+        // fill the collection from the module's tables, once
+        self.collection.declare(core, rec as u8 + 1, c.declared)?;
+        let b = &self.collection;
         // a provider adds no effect of its own
         if rec >= PROVIDER_BASE {
             return if b.is_empty() { Ok(()) } else { Err(E_FORMAT) };
@@ -36,10 +35,6 @@ impl Builder {
         if c.phase == commit_phase::PREPARE {
             if b.is_empty() {
                 return Ok(());
-            }
-            let r = check_commit(b, c.keys);
-            if r != OK {
-                return Err(r);
             }
             return lower(b, c.keys, sink);
         }
@@ -52,16 +47,12 @@ impl Builder {
         }
         // DECLARE: the walker's check found nothing wrong
         if !b.is_empty() {
-            // the routes and defaults of each effect's row; without `dk_fx_set_routes` the effect runs on the master only (the rule of the old `routes` field)
+            // the routes and defaults of each effect's row
             let mut f = 0;
             while f < b.nf {
                 let fx = &b.fxs[f];
-                let par = if fx.page >= 0 {
-                    Some(fx_defaults(b, f))
-                } else {
-                    None
-                };
-                if !declare(fx.index, Some(fx_flags_of_decl(fx)), par) {
+                let flags = fx_flags(fx.allowed, fx.def);
+                if !declare(fx.index, Some(flags), Some(fx_defaults(b, f))) {
                     return Err(E_FORMAT); // no such effect in the module's DSP section
                 }
                 f += 1;

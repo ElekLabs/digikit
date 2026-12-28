@@ -19,6 +19,8 @@ import { poolOf } from '@digi/dk-session';
 
 export const routeKey = (name: string) => `fx/route/${name}`;
 export const sendKey = `fx/send/${FX}`;
+/** The amount of a kit that has none of its own, track by track, on the card of the `seeded` preset. */
+export const SEEDED = 7;
 // The cards of a suite: the machine modules the test names come first (`modules/m0.dkm` on), then the effect modules. A card without a machine selects only effects.
 const cardsOf = (machines: readonly string[]) => {
   const files = (count: number) => Array.from({ length: machines.length + count }, (_, i) => `modules/m${i}.dkm`);
@@ -27,6 +29,14 @@ const cardsOf = (machines: readonly string[]) => {
     inventory: [...machines, FX, `${FX}-2`, `${FX}-3`],
     presets: {
       send: { ...effect, settings: [[routeKey(FX), '01']] as [string, string][] },
+      // as `send`, with a device-wide amount: the start value of a kit that has none
+      seeded: {
+        ...effect,
+        settings: [
+          [routeKey(FX), '01'],
+          [sendKey, SEEDED.toString(16).padStart(2, '0').repeat(16)],
+        ] as [string, string][],
+      },
       // two send effects: the second one takes the second send cell of the table
       send2: {
         selection: files(2),

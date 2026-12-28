@@ -1,9 +1,8 @@
 use super::*;
 use crate::package::bindings::fixture::*;
 use crate::package::bindings::reason::{Reason, Refusal, Table};
-use crate::package::bindings::BindingList;
 use core::cell::RefCell;
-use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
+use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_sdk::shortcuts::{MODULE_ACTIONS, MODULE_BINDINGS};
 use dkrt_sdk::{limits, E_TABLE_FULL};
 use dkrt_test_support::FakeCore;
@@ -114,10 +113,6 @@ fn a_module_in_a_freed_low_record_comes_after_the_ones_that_were_working() {
     d.publish(0);
     // the first binding of the list keeps keys that clash, and it is still b's
     assert_eq!(owners(&d), [2, 1]);
-    let mut rows = [BindingRow::EMPTY; 4];
-    let n = BindingList::over(&d).rows(SourceKind::KEY, 0, &mut rows);
-    let order: Vec<u8> = rows[..n].iter().map(|r| r.owner.id()).collect();
-    assert_eq!(order, [2, 1]);
 }
 
 #[test]
@@ -325,7 +320,7 @@ fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
 /// The actions from the `from`th on, at most `room`: each row's record, target and label.
 fn listed(d: &Directory, from: usize, room: usize) -> Vec<(u8, TargetId, String)> {
     let mut out = vec![ActionRow::EMPTY; room];
-    let n = d.actions(from, &mut out);
+    let n = d.actions(None, from, &mut out);
     out[..n]
         .iter()
         .map(|r| {
@@ -373,5 +368,30 @@ fn a_withdrawn_module_s_actions_are_no_longer_listed() {
     assert_eq!(
         listed(&d, 0, 8),
         [(2, target(b"mod/two", "solo"), "Solo".to_string())]
+    );
+}
+
+/// An action with a key and a key group as defaults takes a group, and the device lacks it only when it has none of the declared groups, whichever default comes first.
+#[test]
+fn a_group_is_missing_only_when_the_device_has_none_of_the_declared_ones() {
+    let core = FakeCore::new();
+    let device = dkrt_abi::profiles::ALL[0];
+    let group = |n: u16| dkrt_abi::profiles::KEY_GROUP_BASE as u16 + n;
+    let mut d = Directory::new();
+    let actions = [action("has", "Has"), action("lacks", "Lacks")];
+    let bindings = [
+        key("has", 16, 22),
+        key("has", 16, group(2)),
+        key("lacks", 16, 23),
+        key("lacks", 16, group(6)),
+    ];
+    d.hold(0, module(&core, 0, b"mod/one", &actions, &bindings))
+        .unwrap();
+    d.publish(0);
+    let mut out = [ActionRow::EMPTY; 2];
+    assert_eq!(d.actions(Some(&device), 0, &mut out), 2);
+    assert_eq!(
+        out.map(|r| (r.group, r.no_group)),
+        [(true, false), (true, true)]
     );
 }

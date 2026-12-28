@@ -109,6 +109,14 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
+    /// End a capture whose page is no longer on top: a page that closed, or whose module was unloaded. A key press asks too (`on_key`), so no key is ever taken for a page that is gone.
+    fn end_capture_off_page<C: CoreApi>(&mut self, core: &C) {
+        if self.chords.has_capture() {
+            let top = R::top_page(core);
+            self.chords.keep_capture_on(top.as_ref());
+        }
+    }
+
     /// Calls waiting for `run_pending`.
     pub fn pending(&self) -> usize {
         self.len
@@ -135,12 +143,15 @@ impl<R: KeyRoutine> Shortcuts<R> {
     /// `core` runs as; a device the table does not know passes everything. It decides and queues the module's calls; it runs no module code (the UI pass does, `Ticker::tick`).
     ///
     /// A press that begins a chord asks core/ui which page is on top, once (`KeyRoutine::top_page`); the chord keeps the answer until its keys are up (`ChordScope`), and `Precedence` decides over it what may
-    /// fire at the press that completes a binding. A release, a repeat and a key no binding waits for never ask. A table that is behind the core's list is read again first (`refresh`).
+    /// fire at the press that completes a binding. A release, a repeat and a key no binding waits for never ask.
+    ///
+    /// The table is not read here: the key walker runs no project or settings code. A key between a change and the next tick is matched against the table as it was, and nothing
+    /// wrong can fire: the call is only queued, and the tick reads the list before it runs the queue, where a call for another load of the module's file is dropped
+    /// (`run_pending`) and the core does nothing for a target that is gone (`CoreApi::fire`). A binding the user just moved fires its old keys once more at most.
     pub fn dispatch<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> Verdict {
         let Some(p) = DeviceProfile::by_id(core.device_id()) else {
             return Verdict::Pass;
         };
-        self.refresh(core);
         let key = p.logical_key(code);
         self.on_key(
             &p,
@@ -219,10 +230,11 @@ impl<C: CoreApi, R: KeyRoutine> Provider<C> for Shortcuts<R> {
 }
 
 impl<C: CoreApi, R: KeyRoutine> Ticker<C> for Shortcuts<R> {
-    /// The UI pass, early phase only: read the table again when the core's list moved, then make the calls the key hook queued, in order.
+    /// The UI pass, early phase only: read the table again when the core's list moved, end a capture whose page is gone, then make the calls the key hook queued, in order.
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
             self.refresh(core);
+            self.end_capture_off_page(core);
             self.run_pending(core);
         }
     }

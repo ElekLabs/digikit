@@ -794,6 +794,28 @@ returns = "the rows the box holds, or 0 when nothing was drawn"
 kind = "helper"
 
 [[import]]
+name = "dk_focus_list_shown"
+service = "runtime"
+since = "0.21.5"
+context = "ui"
+sig = "void (void *focus, i32 component, u32 rows)"
+doc = "Tells a list how many rows your own draw shows in its box. The list keeps the cursor in these rows, and FUNC with UP or DOWN moves by this number. Use it only when your view draws the rows itself: `dk_focus_list_draw` does this for you. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned", rows = "the rows the box holds" }
+returns = "nothing"
+kind = "helper"
+
+[[import]]
+name = "dk_focus_list_top"
+service = "runtime"
+since = "0.21.5"
+context = "ui"
+sig = "u32 (void *focus, i32 component)"
+doc = "Gives the first row that a list shows. Use it only when your view draws the rows itself: draw from this row, after `dk_focus_list_shown`. Prototype and types in <dk/ui/controls/focus.h>."
+params = { focus = "the module's dk_focus", component = "the id dk_focus_add_list returned" }
+returns = "the row, or 0 for a refused call"
+kind = "helper"
+
+[[import]]
 name = "dk_scrollbar_draw"
 service = "runtime"
 since = "0.20.4"
@@ -1466,3 +1488,33 @@ doc = "The pages a number of cells makes (at least 1). Prototype in <dk/ui/contr
 params = { count = "the cells there are now" }
 returns = "the number of pages"
 kind = "helper"
+
+[[import]]
+name = "dk_bindings_rebind"
+service = "runtime"
+since = "0.21.5"
+context = "ui"
+sig = "i32 (u32 module, u32 action, u32 scope, const u8 *source)"
+doc = "Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing."
+params = { module = "names the module: `module` of a `dk_shortcut_entry`", action = "names the action: `action` of the same entry", scope = "DK_BINDINGS_DEVICE for all projects, or DK_BINDINGS_PROJECT for this project", source = "the 4 bytes of the keys: `source` of a `dk_shortcut_capture`" }
+returns = "0 or more: the stores that changed, DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits. A change to the project stays only after a save of the project. Negative: see <dk/platform/bindings.h>. An error changes nothing, but for DK_E_SET_PARTIAL."
+
+[[import]]
+name = "dk_bindings_reset"
+service = "runtime"
+since = "0.21.5"
+context = "ui"
+sig = "i32 (u32 module, u32 action)"
+doc = "Gives an action the keys of its module again. A second call does nothing."
+params = { module = "names the module: `module` of a `dk_shortcut_entry`", action = "names the action: `action` of the same entry" }
+returns = "as `dk_bindings_rebind`"
+
+[[import]]
+name = "dk_bindings_stores"
+service = "runtime"
+since = "0.21.5"
+context = "ui"
+sig = "u32 ()"
+doc = "Tells which stores can take a change of keys now."
+returns = "DK_BINDINGS_PROJECT and DK_BINDINGS_DEVICE bits; 0 from a task that is not the UI task"
+

@@ -1,12 +1,12 @@
 //! The device's [`MenuRowRegistry`], the loader's verbs on it and [`DeviceMenuRows`], the registry as the DIGIKIT menu asks for it.
 
 use super::{MenuRow, MenuRowRegistry, RowFile};
-use crate::package::bindings::module_tables::ModuleMemory;
-use crate::package::bindings::{logged, Refusal};
+use crate::package::bindings::{logged, Refusal, Unplaced};
 use core::cell::RefCell;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::ui_task::UiTask;
 use dkrt_sdk::module_owner::ModuleOwner;
+use module_tables::LoadedModule;
 
 /// The UI task's alone. All zero is empty, so it is `.bss`.
 static ROWS: UiTask<RefCell<MenuRowRegistry>> = UiTask::new(RefCell::new(MenuRowRegistry::new()));
@@ -17,7 +17,7 @@ pub(crate) fn admit<C: CoreApi>(
     core: &C,
     rec: usize,
     path: &[u8],
-    memory: &ModuleMemory,
+    memory: &LoadedModule<Unplaced>,
     exports: &[u8],
     file: RowFile,
 ) -> Result<(), Refusal> {
@@ -39,7 +39,7 @@ pub(crate) fn admit<C: CoreApi>(
 pub(crate) fn would_admit<C: CoreApi>(
     core: &C,
     rec: usize,
-    memory: &ModuleMemory,
+    memory: &LoadedModule<Unplaced>,
     exports: &[u8],
     file: RowFile,
 ) -> Result<(), Refusal> {
@@ -71,7 +71,6 @@ mod menu {
     use super::{CoreApi, ROWS};
     use crate::package::core_api::REAL_CORE;
     use crate::package::menu_rows::{MenuRowRegistry, TextAt};
-    use dkheader::{DisplayName, DISPLAY_NAME_BYTES};
     use dkrt_menu_list::{MenuRowKey, MenuRows, RowText as Line, ROOT_TEXT_BYTES};
 
     pub(crate) struct DeviceMenuRows;
@@ -86,9 +85,7 @@ mod menu {
             *text = Line::EMPTY;
             match at {
                 TextAt::Name(sel) => {
-                    let mut item = [0u8; DISPLAY_NAME_BYTES];
-                    let _ = REAL_CORE.header_items(u32::from(sel), dkheader::tag::NAME, &mut item);
-                    if let Some(name) = DisplayName::read(&item) {
+                    if let Some(name) = crate::package::loader::display_name(u32::from(sel)) {
                         text.out().put(name.text());
                     }
                 }

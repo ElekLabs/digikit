@@ -6,6 +6,7 @@ import type { DkInfoFull } from '@digi/dk-session';
 import type { Emit } from './transfer-types.ts';
 import { headerInfo, flatModulePath } from './library-module.ts';
 import { listModules, headerWithKeys } from './card-store.ts';
+import { loadsName } from './loads-name.ts';
 
 /** What `migrateModuleFolders` did and could not do. */
 export interface Migration {
@@ -129,7 +130,6 @@ async function planSelection(
   const loaded = hasCap(info, 'MODULES') ? (await s.modules()).map((m) => m.name) : [];
   const names = hasCap(info, 'LOADS') ? (await s.loadStates()).map((m) => m.name) : loaded;
   if (names.length === 0) return;
-  const leaf = (p: string): string => (p.split('/').pop() ?? p).slice(0, 27);
   // the module files after the moves, each with the id in its header
   const after = new Map(files.map((p) => [p, plan.ids.get(p)]));
   for (const m of plan.moves) {
@@ -146,10 +146,11 @@ async function planSelection(
   let oldName = false;
   for (const n of names) {
     let candidates = fits((_p, id) => id === n);
-    if (!candidates.length) candidates = fits((p) => leaf(p) === n.slice(0, 27));
+    // `n` can be a MODULES name, an id with a slash: it is cut, but has no path part to remove
+    if (!candidates.length) candidates = fits((p) => loadsName(p) === n.slice(0, 27));
     let old = false;
     if (!candidates.length) {
-      candidates = fits((_p, id) => id !== undefined && leaf(flatModulePath(id)) === n.slice(0, 27));
+      candidates = fits((_p, id) => id !== undefined && loadsName(flatModulePath(id)) === n.slice(0, 27));
       old = candidates.length > 0;
     }
     oldName ||= old;

@@ -15,6 +15,7 @@ use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
+use dkrt_abi::record_mask::RecordMask;
 use dkrt_abi::state::{path_leaf, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
@@ -509,10 +510,39 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
                 Err(e) => return code_of(&e),
             }
-        } else if self.session.retained(id) {
-            self.session.retry_free(id);
+        } else {
+            self.session.retry_retained(id);
         }
         if self.session.retained(id) {
+            E_BUSY
+        } else {
+            OK
+        }
+    }
+
+    /// The end of a live change: take down the services that nothing needs and that may leave (`PackageManager::take_down_unneeded`). `OK`, or `E_BUSY` while the job asks
+    /// again: a service that would leave has work of its own in flight, a file or I/O step of a service still runs, a restore waits for a task to park, or a service's memory is not back yet.
+    pub unsafe fn sweep(&mut self) -> i32 {
+        let Some(m) = self.mgr() else {
+            return OK;
+        };
+        if m.restore_pending().is_some() {
+            return E_BUSY;
+        }
+        let (order, busy) = m.unneeded();
+        for &p in order.as_slice() {
+            if !self.loader().package_retire_ready(p) {
+                return E_BUSY;
+            }
+        }
+        // any other failure leaves the service up: the job asks no code
+        let mut again = busy
+            | matches!(
+                m.take_down_unneeded(order),
+                Err(LifecycleError::Busy { .. })
+            );
+        again |= self.session.retry_retained_services();
+        if again {
             E_BUSY
         } else {
             OK
@@ -646,16 +676,16 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// The modules `report` took down are marked taken down (`E_MISSING`) in the boot record; whether every one's memory is back.
     unsafe fn settle_down(&mut self, id: PackageId, report: &OperationReport) -> bool {
-        self.settle_down_once(id, report, &mut 0)
+        self.settle_down_once(id, report, &mut RecordMask::EMPTY)
     }
 
-    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (bit n for module n), so a consumer in the `taken_down` list of every refusal is
+    /// `settle_down` for several refusals of one report: `done` holds the consumers already settled (their records), so a consumer in the `taken_down` list of every refusal is
     /// dropped once, not once per refused package (a second drop of a `Dropped` processor job would not be reclaimed).
     unsafe fn settle_down_once(
         &mut self,
         id: PackageId,
         report: &OperationReport,
-        done: &mut u32,
+        done: &mut RecordMask,
     ) -> bool {
         let mut reclaimed = true;
         for &d in report.taken_down().as_slice() {
@@ -684,13 +714,15 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let Some(m) = self.mgr() else {
             return;
         };
-        let report = m.step();
+        let Some(report) = m.step() else {
+            return;
+        };
         for &p in report.brought_up().as_slice() {
             if let Some(idx) = self.boot_index(p) {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
-        let mut settled = 0u32;
+        let mut settled = RecordMask::EMPTY;
         for r in report.refused() {
             let code = code_of(&r.reason);
             self.settle_down_once(r.package, &report, &mut settled);
@@ -859,9 +891,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             Some(ProcessorEvent::Retired(_)) if self.reload.is_waiting() => {}
             Some(ProcessorEvent::Retired(rec)) => {
                 let id = PackageId(rec as u8);
-                if self.session.retained(id) {
-                    self.session.retry_free(id);
-                }
+                self.session.retry_retained(id);
                 let quiesced = self.loader().reload_quiesce(rec);
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
                 if matches!(quiesced, OK | E_NOT_FOUND)
@@ -988,11 +1018,10 @@ pub(crate) unsafe fn test_up(modules: usize, active: &[usize]) {
     }
 }
 
-/// Whether consumer `d` is settled for the first time in `done` (bit n for module n); marks it. A package at or past `PROVIDER_BASE` is not a consumer and is never marked.
-fn first_settle(done: &mut u32, d: PackageId) -> bool {
-    let bit = 1u32 << (d.0 as u32);
-    let first = *done & bit == 0;
-    *done |= bit;
+/// Whether consumer `d` is settled for the first time in `done`; puts it in the set. A package at or past `PROVIDER_BASE` is not a consumer and is never in it.
+fn first_settle(done: &mut RecordMask, d: PackageId) -> bool {
+    let first = !done.contains(d.0 as usize);
+    done.insert(d.0 as usize);
     first
 }
 

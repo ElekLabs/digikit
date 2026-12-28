@@ -254,3 +254,12 @@ pub type DkParamGetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, 
 
 /// `dk_param_set`: Writes the base value of a parameter, never a step lock. The firmware limits it to the range of the parameter and saves it with the sound or the kit. The open page is drawn again.
 pub type DkParamSetFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;
+
+/// `dk_bindings_rebind`: Saves new keys for an action. The keys of the user replace the keys of the module. A call with the keys that are saved does nothing.
+pub type DkBindingsRebindFn = unsafe extern "C" fn(module: u32, action: u32, scope: u32, source: *const u8) -> i32;
+
+/// `dk_bindings_reset`: Gives an action the keys of its module again. A second call does nothing.
+pub type DkBindingsResetFn = unsafe extern "C" fn(module: u32, action: u32) -> i32;
+
+/// `dk_bindings_stores`: Tells which stores can take a change of keys now.
+pub type DkBindingsStoresFn = unsafe extern "C" fn() -> u32;

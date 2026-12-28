@@ -13,12 +13,14 @@ pub(crate) mod capacity;
 pub mod collect;
 pub(crate) mod commands;
 pub mod core_api;
+pub(crate) mod declarations;
 pub mod dsp;
 pub mod dsp_stats;
 pub mod entry;
 pub(crate) mod files;
 mod focus;
 pub mod playhead;
+pub(crate) mod unplaced;
 pub(crate) mod viewport;
 #[rustfmt::skip]
 pub(crate) mod gen_services;
@@ -65,8 +67,6 @@ mod settings_callers_tests;
 mod settings_cores_tests;
 pub(crate) mod settings_overlay;
 pub(crate) mod settings_reload;
-#[cfg(feature = "package-image")]
-mod shortcuts_link;
 pub(crate) mod svc_imports;
 pub(crate) mod tables;
 pub(crate) mod ui_components;

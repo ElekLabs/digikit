@@ -45,6 +45,8 @@ pub(crate) enum Reason {
     NoOpen = 13,
     /// A module's menu row with a text or of a module with no name, or a service's without a text the menu can show.
     BadText = 14,
+    /// A key binding whose hold or press is no key of the SDK (`dkrt_sdk::binding_keys`).
+    BadKeys = 15,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.

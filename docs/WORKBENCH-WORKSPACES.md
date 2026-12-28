@@ -36,7 +36,8 @@ mounted card stays mounted.
 - **Quit.** The window's close button (the frame on Windows and Linux, the red button on macOS) and
   Cmd+Q (macOS) go through the page: the app holds the request back and the page asks the question
   above. If the page does not answer within 3 seconds, the app quits and keeps the last document the
-  page sent to its working folder, with the card's overlay.
+  page sent to its working folder, with the card's overlay. That takes at most 15 seconds; a card that
+does not answer in time is left out and the document is kept alone.
 - Save, Close and the native menu wait while the target switches.
 
 ### New Workspace
@@ -72,6 +73,8 @@ The captures recorded in the workspace carry their target (`emulator` or
 **Restore Checkpoint** in the Reload menu is `emulator.restoreCheckpoint` of the open
 workspace; the Reload button's label follows it. **Settings › New workspaces › Restore
 checkpoint** is the default of a new workspace.
+The menu item changes the open workspace only. A workspace with no emulator section has no
+such choice, and the item is grey and says why. Both default to on.
 
 ## How a workspace is saved
 
@@ -154,6 +157,9 @@ When a workspace opens, the page applies its `layout.json`; a workspace without 
 When a workspace that saved its running state starts cold, the notice strip says why in one line,
 for example "Started cold: firmware changed since the checkpoint." (the firmware, the DSP core, the
 card or the checkpoint itself). A start that never had a checkpoint says nothing.
+
+When the workspace has Restore checkpoint off and a saved checkpoint exists, the notice says so and
+offers **Turn on**, which sets it for this workspace, for later starts. A Cold Boot shows none.
 
 ## Start with the card you already have
 

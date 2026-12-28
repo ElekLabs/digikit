@@ -114,6 +114,7 @@ dependencies = [
  "dkrt-tables",
  "dkrt-test-support",
  "dkrt-view-stack",
+ "module-tables",
  "serde_json",
  "toml",
 ]
@@ -189,7 +190,6 @@ version = "0.1.0"
 dependencies = [
  "dkcontrols",
  "dkheader",
- "dkrt-abi",
  "dkrt-sdk",
 ]
 
@@ -417,6 +417,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -539,6 +540,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]

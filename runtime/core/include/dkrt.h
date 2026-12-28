@@ -27,6 +27,8 @@
 #define DKRT_LIVE_LOAD 1
 /* dkrt_live op: unload the loaded content module that came from a store path. */
 #define DKRT_LIVE_UNLOAD 2
+/* dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet. */
+#define DKRT_LIVE_MORE 128
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
 /* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
@@ -259,7 +261,7 @@
 #define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row, or the machine has more words than the device has knob positions */
 #define DKRT_E_PAGE_FULL (-25)           /* no free reserved page row (Digitone II) */
 #define DKRT_E_TYPE_IN_USE (-26)         /* reserved (hot reload is archived); never returned */
-#define DKRT_E_DECL_ID (-27)             /* a builder call names a machine or effect id that the keys table of the header lacks */
+#define DKRT_E_DECL_ID (-27)             /* the module declares machines or effects that the keys table of the header does not list */
 #define DKRT_E_DECL_USES (-28)           /* init declared more machine, param or page rows than the [uses] counts of the header say */
 #define DKRT_E_FX_ID_DUP (-29)           /* reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
 #define DKRT_E_NO_DSP (-30)              /* DSP code in the file, no DSP loader in the image */
@@ -281,7 +283,7 @@
 #define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
-#define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
+#define DKRT_E_DECL_FULL (-74)           /* the module declares more than the device has rows or slots for */
 #define DKRT_E_PLAN_KIND (-75)           /* the boot plan refused the module: a record kind of its header table has no owning service */
 #define DKRT_E_PLAN_OWNER (-76)          /* the boot plan refused the module: another module owns the kind, slot or hook site it takes */
 #define DKRT_E_PLAN_KEY (-77)            /* the boot plan refused the module: another module of the selection has the same key for a kind */
@@ -817,7 +819,7 @@ void dkrt_status(DkrtStatus *out);
 /* Load the module at store path (NUL-terminated). Only at boot: after it, E_BOOT_ONLY. */
 int32_t dkrt_load(const uint8_t *path);
 
-/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
+/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it, or when it does not end OK, the job ends by taking down the services nothing needs that may leave; so does a later load or unload that is refused here, other than with E_BUSY), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
 int32_t dkrt_live(uint32_t op, const uint8_t *path);
 
 /* Fill out: the phase, result and step of the live job and whether the module was torn down. */

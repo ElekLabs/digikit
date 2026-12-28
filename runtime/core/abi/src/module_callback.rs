@@ -8,12 +8,45 @@
 //! while the callback was kept.
 use crate::core_api::{CoreApi, ModuleFn};
 use crate::dev_addr::DevAddr;
+use dkrt_sdk::OK;
 
-/// One callback of a module: its owner (the record index + 1), the load generation of the owner's record when it was made, the function and the argument the module gave.
-#[derive(Clone, Copy)]
-pub struct ModuleCallback {
+/// A module as it is loaded now: its owner (the record index + 1) and the load generation of the owner's record. Whoever keeps a module's code address keeps this beside it and
+/// runs the code by it, so nothing runs once that module is gone. The default is no module: the core refuses its calls.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct ModuleInstance {
     owner: u8,
     generation: u16,
+}
+
+impl ModuleInstance {
+    pub const NONE: ModuleInstance = ModuleInstance {
+        owner: 0,
+        generation: 0,
+    };
+
+    /// The module in record `owner - 1` as it is loaded now.
+    #[inline]
+    pub fn of<C: CoreApi>(core: &C, owner: u8) -> ModuleInstance {
+        ModuleInstance {
+            owner,
+            generation: core.load_generation(owner),
+        }
+    }
+
+    /// Runs `f` with `args` as the module (`CoreApi::call_module_args`): false, and nothing ran, when the module is gone.
+    ///
+    /// # Safety
+    /// `f` is code of this module that takes exactly `args.len()` words.
+    #[inline(always)]
+    pub unsafe fn call_args<C: CoreApi>(&self, core: &C, f: *const (), args: &[*const u8]) -> bool {
+        core.call_module_args(self.owner, self.generation, f, args) == OK
+    }
+}
+
+/// One callback of a module: the module that gave it, the function and the argument the module gave.
+#[derive(Clone, Copy)]
+pub struct ModuleCallback {
+    module: ModuleInstance,
     f: ModuleFn,
     arg: *mut u8,
 }
@@ -47,8 +80,7 @@ impl ModuleCallback {
             None
         } else {
             Some(ModuleCallback {
-                owner,
-                generation: core.load_generation(owner),
+                module: ModuleInstance::of(core, owner),
                 f,
                 arg,
             })
@@ -57,7 +89,7 @@ impl ModuleCallback {
 
     /// The module the callback belongs to (record index + 1; never 0).
     pub fn owner(&self) -> u8 {
-        self.owner
+        self.module.owner
     }
 
     /// The address of the callback (for a listing or a test; it cannot be called from here).
@@ -73,6 +105,14 @@ impl ModuleCallback {
     /// Run the callback with `index` as the module that owns it (`CoreApi::call_module`): `OK`, or `E_NOT_FOUND` when that module is not loaded or another file was loaded into its record since the callback was made (nothing ran). On a task only.
     pub fn call<C: CoreApi>(&self, core: &C, index: u32) -> i32 {
         // SAFETY: the core runs `f` only while its owner is loaded at the generation the callback was made in.
-        unsafe { core.call_module(self.owner, self.generation, self.f, self.arg, index) }
+        unsafe {
+            core.call_module(
+                self.module.owner,
+                self.module.generation,
+                self.f,
+                self.arg,
+                index,
+            )
+        }
     }
 }

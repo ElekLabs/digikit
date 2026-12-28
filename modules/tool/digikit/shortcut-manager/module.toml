@@ -1,0 +1,38 @@
+[module]
+id = "digikit/shortcut-manager"
+version = "0.1.0"
+name = "Shortcut Manager"
+category = "tools"
+type = "tool"
+author = "digikit"
+status = "experimental"
+summary = "The shortcuts of all modules in the DIGIKIT menu: record new keys for an action, or give it its module's keys again."
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = ["core/ui"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# A run-time module (`.dkm`), built from C. `dk_module_menu_row` is its DIGIKIT menu row. Its calls of the shortcuts service (dk_shortcuts_*) make the service a need of the module.
+# shortcut_queries.c answers the Workbench page; shortcut_query.c and save_refusal.c are its pure parts.
+# shortcut_page.c (the state), shortcut_list.c (the rows) and key_text.c have no firmware call and have host tests (tests/logic.hostc.test.ts). page_lists.c (the cursors), shortcuts_fill.c and
+# shortcuts_screen.c (the draw) are what the stories (sdk/stories/scenarios/shortcut_manager.c) run; shortcuts_view.c joins them to the view.
+[[object]]
+path = "build/shortcut-manager.dko.json"
+sources = [
+  "src/c/shortcut_manager.c",
+  "src/c/shortcuts_view.c",
+  "src/c/shortcuts_screen.c",
+  "src/c/shortcuts_fill.c",
+  "src/c/page_lists.c",
+  "src/c/shortcut_page.c",
+  "src/c/shortcut_list.c",
+  "src/c/key_text.c",
+  "src/c/save_refusal.c",
+  "src/c/shortcut_query.c",
+  "src/c/shortcut_queries.c",
+]
+place = "cf.expansion"

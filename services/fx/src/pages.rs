@@ -13,7 +13,7 @@
 //! per transfer through window 2 of `core/dsp-link`: knob j as a float in [min, max] into p_j (min + (max - min) * raw / 0x7f00), MIX as a float 0 .. 1 into the row's
 //! mix word (raw / 0x7f00), which the adapter `core/fx` applies as the dry/wet blend. A value is the raw s16 of the array, 0 to 0x7f00 (the display shows raw / 256).
 //! While a project is open the values are in the kits' RAM arrays; the saved state of them is in fx's part of the project's `.dkp`, and no kit or project file of the firmware
-//! holds them (docs/design/digikit-project.md section 9). `Knobs` owns them (`knobs/kit_values.rs`, `knobs/row_values.rs`): an effect that arrives in a row gets its stored values, else
+//! holds them (docs/design/digikit-project.md section 9). `Knobs` owns them (`knobs/kit_values.rs`, `project_part/row_values.rs`): an effect that arrives in a row gets its stored values, else
 //! its defaults. Two hooks of the firmware serve this: `fxp_init` (the firmware's initialiser of the array: a new kit, a fresh kit that Load Kit fills) gives each loaded effect its
 //! defaults, and `fxp_load` (the firmware's kit loader, which runs on a kit in place) only marks the kit; the next pass gives a marked kit its saved values.
 //! The array is the live kit's (`[fx] kit_ptr` of the device file): the kit accessor of the firmware (`fw_kit_of`) answers another object, the project's.

@@ -126,7 +126,7 @@ test("a machine preview opens its source row, with the device's stock rows; any 
     ...m('example/preview', 'tool', ['core/base']),
     menuRow: 'Preview',
   });
-  assert.match(modulePreset('preview', 'dn2', sets, rowed).preset.keys, /tap:DOWN\*5,tap:YES,wait:600,shot:module$/);
+  assert.match(modulePreset('preview', 'dn2', sets, rowed).preset.keys, /tap:DOWN\*4,tap:YES,wait:600,shot:module$/);
   assert.match(
     modulePreset('preview', 'dn2', sets, lib('fx')).preset.keys,
     /tap:DOWN\*3,tap:YES,wait:600,shot:module$/,

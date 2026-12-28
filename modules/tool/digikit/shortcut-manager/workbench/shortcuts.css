@@ -1,0 +1,117 @@
+/* The Shortcuts page: module cards of the module-ui components, with the key label, the edit form and the key lists of its own. */
+.sm-page {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  font-size: 13px;
+  container-type: inline-size;
+}
+.sm-wait {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  color: var(--ink-3);
+}
+.sm-wait p,
+.sm-empty {
+  margin: 0;
+  color: var(--ink-3);
+}
+.sm-note {
+  display: block;
+}
+.sm-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.sm-keys {
+  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sm-keys.sm-clash {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.sm-buttons {
+  display: flex;
+  gap: 8px;
+}
+.sm-edit {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--shell-divider);
+  background: color-mix(in srgb, var(--action) 6%, transparent);
+}
+.sm-key-lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.sm-key-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sm-warning {
+  margin: 0;
+  color: var(--warn);
+}
+.sm-edit-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sm-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.sm-scope-title {
+  color: var(--ink-3);
+}
+.sm-scope-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.sm-scope label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sm-scope input {
+  accent-color: var(--action);
+}
+.sm-edit-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.sm-notice {
+  padding: 0 16px 12px;
+}
+.sm-notice p {
+  margin: 0;
+  color: var(--ok);
+}
+@container (max-width: 520px) {
+  .sm-side {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+}

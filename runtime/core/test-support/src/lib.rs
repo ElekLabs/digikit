@@ -7,6 +7,10 @@ pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
+mod declared_fake;
+pub mod declared_modules;
+pub use declared_fake::DeclaredFake;
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 mod driver;
 pub mod hook_context;
 mod load_scratch;
@@ -192,6 +196,8 @@ struct Journal {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    /// The declarations `declared_machine` and its siblings answer from, by owner (record index + 1); a test inserts them.
+    pub declared: RefCell<std::collections::BTreeMap<u8, DeclaredFake>>,
     // the guard shares `addresses` and is bound to this thread (`!Send`, so is the core); fields drop in order, so the guard goes first
     _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
     /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
@@ -203,6 +209,8 @@ pub struct FakeCore {
     /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
     journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
+    /// The test runs on another task than the UI task: the binding reads are refused.
+    pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
     /// The selection index of the module being loaded (`CoreApi::boot_index`).
@@ -268,6 +276,8 @@ pub struct FakeCore {
     module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
+    /// The names `CoreApi::module_title` gives, by owner; none set: a file without one.
+    pub titles: RefCell<Vec<(u8, Vec<u8>)>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
     /// What `CoreApi::bindings_revision`, `bindings`, `actions`, `action` and `fire` serve: set with `set_bindings` and `set_actions`, read back with `fired`.
@@ -482,10 +492,12 @@ impl FakeCore {
         FakeCore {
             _space: Some(space),
             addresses,
+            declared: Default::default(),
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
             source: Cell::new(0),
+            other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
             read_range: Cell::new(None),
@@ -521,6 +533,7 @@ impl FakeCore {
             module_args_calls: RefCell::new(Vec::new()),
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
+            titles: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             binding_list: RefCell::new(FakeBindings::default()),
             jobs: RefCell::new(Vec::new()),
@@ -869,6 +882,22 @@ impl FakeCore {
 }
 
 impl CoreApi for FakeCore {
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.machines[..]), index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.effects[..]), index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.parameters[..]), index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.pages[..]), index, out)
+    }
     // ---- the platform tables (the real `ServiceTables` over `FakeRows`)
     fn table(&self, name: u32) -> i32 {
         self.tables.borrow_mut().call(TableCall::Open { name })
@@ -1030,6 +1059,19 @@ impl CoreApi for FakeCore {
             Some((id, _)) => id.as_ptr(),
             None => self.name.as_ptr(),
         }
+    }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        let titles = self.titles.borrow();
+        let Some((_, name)) = titles.iter().find(|(of, _)| *of == owner) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.len()].copy_from_slice(name);
+        true
     }
     unsafe fn module_path(&self, owner: u8) -> *const u8 {
         match self.loaded.borrow().get((owner as usize).wrapping_sub(1)) {
@@ -1290,6 +1332,9 @@ impl CoreApi for FakeCore {
         Ok(n)
     }
     fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        if self.other_task.get() {
+            return Err(dkrt_sdk::E_CONTEXT);
+        }
         let b = self.binding_list.borrow();
         let mut n = 0;
         for (slot, row) in out.iter_mut().zip(b.actions.iter().skip(from as usize)) {

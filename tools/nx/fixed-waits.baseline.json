@@ -48,7 +48,7 @@
     "services/fx/tests/routes/route-persistence.device.test.ts": 2,
     "services/fx/tests/send/second-send-effect.device.test.ts": 3,
     "services/fx/tests/send/stock-parity.device.test.ts": 3,
-    "services/fx/tests/send/track-send-kit.device.test.ts": 22,
+    "services/fx/tests/send/track-send-kit.device.test.ts": 17,
     "services/fx/tests/send/track-send-knobs.device.test.ts": 5,
     "services/fx/tests/send/track-send-support.ts": 2,
     "services/lfo/tests/shapes/lfo-rig.ts": 7,

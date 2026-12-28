@@ -30,3 +30,4 @@ pub const E_MODULE_UI_METHOD: i8 = -90;
 pub const E_MODULE_UI_TOO_BIG: i8 = -91;
 pub const E_SET_SCOPE: i8 = -97;
 pub const E_SET_NO_PROJECT: i8 = -98;
+pub const E_SET_PARTIAL: i8 = -100;

@@ -12,13 +12,13 @@
 #include <dk/runtime/gen/imports.h>
 #include <dk/sample/gen/imports.h>
 #include <dk/machines/gen/imports.h>
-#include <dk/fx/gen/imports.h>
 #include <dk/project/gen/imports.h>
 #include <dk/ui/gen/imports.h>
 #include <dk/input/gen/imports.h>
 #include <dk/usb_bulk/gen/imports.h>
 #include <dk/dsp_link/gen/imports.h>
 #include <dk/sdhc_large/gen/imports.h>
+#include <dk/shortcuts/gen/imports.h>
 #include <dk/sequencer/gen/imports.h>
 
 #endif /* DK_GEN_IMPORTS_H */

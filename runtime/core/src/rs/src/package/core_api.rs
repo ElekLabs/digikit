@@ -4,10 +4,12 @@
 //!
 //! `RealCore` is a zero-sized type that delegates to the core functions, so a call through it costs what the direct call cost. A function that a host test must
 //! drive takes a generic `C: CoreApi` (no `dyn`: the runtime has no allocator and no vtables); everything else calls the `REAL_CORE` constant.
+use crate::package::declarations;
 use crate::package::registry;
 use crate::package::resident::{dlog, worker};
 use crate::package::settings::settings;
 use dkrt_abi::core_api::ItemsTooSmall;
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
@@ -15,6 +17,7 @@ use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 use dkrt_tables::TableCall;
+use module_tables::Wanted;
 
 pub use dkrt_abi::core_api::{CoreApi, ModuleFn, JOB_E_CANCELLED, LOG_INFO};
 
@@ -165,6 +168,19 @@ impl CoreApi for RealCore {
             .name
             .as_ptr()
     }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        // SAFETY: the loader's state is read in the UI task, as the directory's is.
+        let Some(name) = (unsafe { crate::package::loader::module_title(owner) }) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.text().len()].copy_from_slice(name.text().as_bytes());
+        true
+    }
     unsafe fn module_of(&self, ctx: *const u8) -> u8 {
         match crate::package::entry::own_rec(ctx as *mut u8) {
             Some(rec) => (rec + 1) as u8,
@@ -221,7 +237,12 @@ impl CoreApi for RealCore {
         crate::package::settings_reload::reload_when_possible(id)
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
-        crate::package::settings_reload::changed(id)
+        // the list of the user's bindings is no module: the bindings read it again
+        if SettingsOwner::filed(id) == Some(SettingsOwner::BINDINGS) {
+            crate::package::bindings::project_changed()
+        } else {
+            crate::package::settings_reload::changed(id)
+        }
     }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         crate::package::reload::dkrt_live(op, path)
@@ -309,6 +330,18 @@ impl CoreApi for RealCore {
     }
     fn fire(&self, target: dkrt_abi::binding::TargetId, index: u32, down: bool) -> i32 {
         crate::package::bindings::fire(target, index, down)
+    }
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        declarations::entry(owner, index, Wanted::Machine(out))
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        declarations::entry(owner, index, Wanted::Effect(out))
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        declarations::entry(owner, index, Wanted::Parameter(out))
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        declarations::entry(owner, index, Wanted::Page(out))
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()

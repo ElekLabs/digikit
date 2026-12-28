@@ -91,6 +91,9 @@ pub fn facts(kit: u32, cells: u32, track_page: u32) -> DeviceFacts {
         send_block: 3,
         track_page,
         value_indices,
+        sound_off: SOUND_OFF,
+        sound_stride: SOUND_STRIDE,
+        send_index: SEND_INDEX,
         ..Default::default()
     }
 }
@@ -112,6 +115,11 @@ pub fn image_no_send(core: &mut FakeCore) {
 }
 
 pub fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
+    image_of(core, rows_info(), &facts(0, cells, track_page));
+}
+
+/// The `rows_info` words of the test image.
+pub fn rows_info() -> Vec<u32> {
     let mut d = vec![0u32; 110];
     d[dkrt_svc_rows::rows_info::w::P_TABLE] = 0x10000;
     d[dkrt_svc_rows::rows_info::w::PF_SIZE] = 0x40;
@@ -119,16 +127,16 @@ pub fn image_with_cells(core: &mut FakeCore, cells: u32, track_page: u32) {
     d[dkrt_svc_rows::rows_info::w::P_ROW_SIZE] = 0x20;
     d[dkrt_svc_rows::rows_info::w::P_FIRST] = 0;
     d[dkrt_svc_rows::rows_info::w::P_TEMPLATE_OFF] = 8;
-    core.set_rows_info(d);
+    d
+}
+
+/// The image with the words `rows` and the facts `facts`.
+pub fn image_of(core: &mut FakeCore, rows: Vec<u32>, facts: &DeviceFacts) {
+    core.set_rows_info(rows);
     core.set_rows_blocks(&[(2, 40, 24, 0x75), (3, 90, 2, 0x75)]);
     core.place_param_blocks(dkrt_svc_rows::param_blocks);
     core.set_dynfx(6, 4);
-    unsafe {
-        assert_eq!(
-            image::PageTable.bind_facts(core, &facts(0, cells, track_page)),
-            dkrt_sdk::OK
-        )
-    };
+    unsafe { assert_eq!(image::PageTable.bind_facts(core, facts), dkrt_sdk::OK) };
 }
 
 /// The service's own view: the DSP rows in use, the pages and their owners, the send cells.
@@ -172,6 +180,11 @@ pub fn kept_rows(_core: &FakeCore, at: usize, value: u8) -> bool {
     let word = at / 4 % ROW_WORDS;
     word == 1 + 3 + 2 && value == MIX_ONE.to_le_bytes()[at % 4]
 }
+
+/// The 16 Sound objects of a kit object: track `t` starts at `SOUND_OFF + t * SOUND_STRIDE`, its array at 0x14 into it, and send cell `c` is its halfword `SEND_INDEX[c]`.
+pub const SOUND_OFF: u32 = 0x400;
+pub const SOUND_STRIDE: u32 = 0x100;
+pub const SEND_INDEX: [u32; 2] = [5, 6];
 
 pub const KIT_CELL: u32 = 0x7000;
 pub const KIT_A: u32 = 0x4000_1000;

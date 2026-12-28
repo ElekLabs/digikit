@@ -3,7 +3,7 @@
 //! A crate of its own, linked into the service file `fx.dks`. It reaches the runtime only through `dkrt-abi` (`CoreApi`, interface C) and the SDK crate.
 //! Every function that needs the core takes it by reference (`core: &C`, `C: CoreApi`): the file passes its `ImportCore` (a zero-sized type over the `dkc_*` imports) and a host test
 //! passes a `FakeCore`.
-//! Layout (README.md): `fx` (the owner `Fx` and `fx/provider.rs`, the parts of the contract), `declared/` (the builder calls' collection, its lowering and commit, the rule for the effect records),
+//! Layout (README.md): `fx` (the owner `Fx` and `fx/provider.rs`, the parts of the contract), `declared/` (a module's effects as the service takes them: the collection, its lowering and commit, the rule for the effect records),
 //! `effects` (`Effects`: who holds each effect row), `dsp_rows` (`DspRows`: the words published to the DSP, and the loader's checks) and `dsp_guard`, `knobs`, `pages` and `sends` (the knobs, the page rows and list, the send cells), `route_choice`, `route`, `route_change` (the pick, its save and the reload it waits for) and `route_view`, `route_menu`
 //! (FX ROUTING: the popups), `image/` (device facts, constants and the statics the hooks read), `records` (the free `validate`, exported here), `text_copy` (`copy_text`, `copy_cstr`), `slots` (docs only: the file fills no pointer slot, see `service-check`);
 //! `tests/` (host tests over `FakeCore`).
@@ -20,6 +20,7 @@ pub mod knobs;
 pub mod page_plan;
 pub mod pages;
 pub(crate) mod placement;
+pub mod project_part;
 pub mod records;
 pub mod route;
 pub mod route_change;

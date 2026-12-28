@@ -55,6 +55,7 @@ impl Engine {
                         frames: 0,
                         wall_seconds: 0.0,
                         dsp_start_seconds: 0.0,
+                        dsp_start_reused: false,
                         waited_seconds: Some(waited),
                     }));
                     return;

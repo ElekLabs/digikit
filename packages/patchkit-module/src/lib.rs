@@ -21,6 +21,8 @@ pub mod module_menu_row;
 pub mod module_shortcuts;
 pub mod module_summary;
 pub mod pack;
+pub mod packed_declaration;
+pub(crate) mod packed_table;
 pub mod peer_voice;
 pub mod platform_needs;
 pub mod prim;

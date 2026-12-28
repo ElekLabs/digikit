@@ -1808,6 +1808,6 @@ fn a_patch_time_effect_row_of_any_module_but_core_dynfx_is_refused() {
             &ids,
             Options::default(),
         ),
-        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (builder calls in init, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
+        "core/fx: registry fx takes no patch-time entry (an effect is a run-time module (declared in tables, packed as a .dkm); a row is filled through core/dsp-link by core/dynfx); t/fxrow adds `gain`",
     );
 }

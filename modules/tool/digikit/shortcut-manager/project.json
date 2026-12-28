@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/shortcut-manager",
+  "implicitDependencies": [
+    "core/services/shortcuts",
+    "dkrt-svc-shortcuts",
+    "core/services/project",
+    "dkrt-svc-project"
+  ],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": [
+          "tests/shortcut-manager.device.test.ts"
+        ],
+        "modules": [
+          "core/services/shortcuts",
+          "core/services/project",
+          "digikit/debug",
+          "test/project-user",
+          "test/shortcut-demo"
+        ],
+        "plusdrive": true,
+        "incidental": [
+          {
+            "module": "digikit/debug",
+            "reason": "loaded for the log of the project service; its own behaviour is not asserted here"
+          },
+          {
+            "module": "test/project-user",
+            "reason": "loaded to bring the project service; its own behaviour is not asserted here"
+          }
+        ],
+        "sources": [
+          "sdk/stories/golden/*/shortcut-manager-device-*",
+          "tests/regression/runtime/golden-screen.ts"
+        ]
+      }
+    ]
+  }
+}

@@ -11,6 +11,7 @@ use super::Fx;
 use crate::effects::{Effect, ModuleId, ModuleOwner, RowSet};
 use crate::image;
 use crate::route::routes_of;
+use crate::route::Route;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::{iw, rd32};
@@ -18,7 +19,7 @@ use dkrt_sdk::{E_FORMAT, E_NO_REGISTRY, E_PAGE_FULL, OK};
 
 impl Fx {
     /// Load the effect of the EFFECT record `b` of module `module` into the row the DSP part claimed for it: decide (reads only), take (the knob rows, then the send cell; a refusal of the
-    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`dk_fx_param_set_glyph`; 0: stock).
+    /// send cell gives the knob rows back), publish (nothing can fail). `glyphs` are the `dk_glyph`s the effect gave its knobs (`glyph` of a parameter entry; 0: stock).
     /// The status of the first refusal, or `OK`.
     ///
     /// # Safety
@@ -60,12 +61,23 @@ impl Fx {
             return sent;
         }
         // from here nothing can fail
+        if effect.route() == Route::Send {
+            let id = rd32(b.add(12));
+            let (notices, reached) = self.sends.arrive(core, self.project, k, &effect, id);
+            self.show(notices);
+            if !reached {
+                self.part.owe_install();
+            }
+        }
         self.dsp
             .set_route(k, effect.route().wire().into(), self.sends.amounts(k));
         let placed = self.effects.place(k, effect);
         debug_assert!(placed, "the row is claimed by the module and not loaded");
-        let notices = self.knobs.seed(core, self.project, owner, k, b);
+        let (notices, reached) = self.knobs.seed(core, self.project, owner, k, b);
         self.show(notices);
+        if !reached {
+            self.part.owe_install();
+        }
         self.dsp.set_mix(k, self.knobs.mix_word(k));
         self.pages.publish(core, &self.effects, k, b, codes);
         self.place_pages(core);

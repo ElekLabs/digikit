@@ -1,5 +1,6 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["contract-suite"],
   "targets": {
     "test-host": {
       "executor": "nx:run-commands",
@@ -25,6 +26,8 @@
         "{workspaceRoot}/{services/machines,services/bitmap}/{src,Cargo.toml,build.rs}",
         "{workspaceRoot}/packages/dkcontrols/src/**/*",
         "{workspaceRoot}/packages/dkcontrols/Cargo.toml",
+        "{workspaceRoot}/runtime/core/{abi,sdk}/{src,Cargo.toml}/**/*",
+        "{workspaceRoot}/packages/{patchkit-contract,patchkit-firmware}/{src,Cargo.toml,build.rs}",
         "{workspaceRoot}/devices/*.toml",
         "{workspaceRoot}/packages/devices/src/**/*",
         "{workspaceRoot}/tools/nx/rust-env.mjs",

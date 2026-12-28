@@ -18,7 +18,7 @@ conflicts = []
 
 # `patchkit pack test/sine-blip --device dt2|dn2 -o sine-blip.dkm` makes the .dkm; the digikit runtime sends the DSP object to the DSP and
 # publishes the voice row and the machine row.
-# The machine is declared by builder calls in init (src/module.c). The id `sine_blip` is what the keys hash; the DSP symbols of src/dsp/sine-blip.s start with `sn`
+# The machine is declared by tables (src/module.c). The id `sine_blip` is what the keys hash; the DSP symbols of src/dsp/sine-blip.s start with `sn`
 # (shared with other fixtures), so `dsp` names the prefix. `[uses.<device>]` is written by `mise run module:check`.
 [[machine]]
 id = "sine_blip"

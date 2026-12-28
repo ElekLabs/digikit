@@ -36,6 +36,8 @@ pub const PART_PROCESSOR: u32 = 9;
 pub const PART_COMMAND: u32 = 10;
 /// The parameters a service owns (`ParameterStore`, `ParameterStoreV1`).
 pub const PART_PARAMETERS: u32 = 11;
+/// Whether the service may go when nothing needs it (`Provider::can_leave`, `LeaveV1`).
+pub const PART_LEAVE: u32 = 12;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///

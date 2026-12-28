@@ -1,5 +1,5 @@
 import { stackChanged } from '../ui.ts';
-import { moveCursor } from '../menu-cursor.ts';
+import { guestCursor, moveCursor } from '../menu-cursor.ts';
 import { digikitRowIndex } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -21,7 +21,9 @@ const viewKey = async (rt: Rt, k: string, what: string, o: MenuOpts): Promise<vo
 };
 
 /**
- * SETTINGS > DIGIKIT, from any state. `checkpoint` runs after the cursor reached the ninth row and after the menu opened.
+ * SETTINGS > DIGIKIT, from any state. DIGIKIT follows the stock rows of the device, whose number differs between devices, so it is the last row the menu reports (as `menu:last` of
+ * `dk:dev`). A fixture that adds rows with `dk_ui_settings_row` adds them behind it: a test that loads one does not use this walk. `checkpoint` runs after the cursor reached the row
+ * and after the menu opened.
  * NO may find the main screen already (no view change), so it keeps a fixed wait; SETTINGS and YES wait on the view stack; the cursor moves end on the row it moves to.
  */
 export async function openDigikitMenu(
@@ -31,10 +33,10 @@ export async function openDigikitMenu(
   const { checkpoint } = o;
   await rt.ui.tap('NO', { until: { ms: 2000, why: 'the menu page change has no state row' }, holdMs: o.holdMs });
   await viewKey(rt, 'SETTINGS', 'SETTINGS list', o);
-  await moveCursor(rt, 8);
+  await moveCursor(rt, (await guestCursor(rt).rows()) - 1);
   if (checkpoint) {
     await rt.ui.wait({ ms: 300, why: 'the cursor redraw before a frame checkpoint' });
-    await checkpoint('settings-ninth-row');
+    await checkpoint('settings-digikit-row');
   }
   await viewKey(rt, 'YES', 'DIGIKIT page', o);
   await checkpoint?.('digikit-main');

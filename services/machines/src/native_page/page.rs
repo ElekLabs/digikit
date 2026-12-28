@@ -1,5 +1,5 @@
-use super::page_module::PageModule;
 use dkrt_abi::dev_addr::DevAddr;
+use dkrt_abi::module_callback::ModuleInstance;
 pub const FLAG_STOCK_OVERLAY: u32 = 1;
 pub const FLAG_WIDE_CANVAS: u32 = 2;
 /// The page asks for the position of its track's voice (`follow`).
@@ -19,7 +19,7 @@ pub(super) struct PageSpec<'a> {
     pub words: &'a [u32],
     pub arg: u32,
     pub with_arg: bool,
-    pub module: PageModule,
+    pub module: ModuleInstance,
 }
 
 /// A `std::string` representation as the firmware reads it: the characters are preceded by length, capacity and a reference count of -1 (a leaked string that nobody shares or frees).
@@ -50,7 +50,7 @@ pub struct NativePage {
     flags: u32,
     arg: u32,
     with_arg: bool,
-    module: PageModule,
+    module: ModuleInstance,
     bindings: [[u32; 3]; ENCODERS],
     word_count: u32,
     word_codes: [u32; 8],
@@ -67,7 +67,7 @@ impl NativePage {
             flags: 0,
             arg: 0,
             with_arg: false,
-            module: PageModule::NONE,
+            module: ModuleInstance::NONE,
             bindings: [[0; 3]; ENCODERS],
             word_count: 0,
             word_codes: [0; 8],
@@ -111,7 +111,7 @@ impl NativePage {
     }
     /// The module whose code `draw` and `input` are.
     #[inline(always)]
-    pub(super) fn module(&self) -> PageModule {
+    pub(super) fn module(&self) -> ModuleInstance {
         self.module
     }
     pub fn flags(&self) -> u32 {

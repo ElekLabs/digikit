@@ -8,13 +8,13 @@ import { record } from '@digi/regression/runtime/artifacts.ts';
 import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word, the track DSP amounts in the registry row and the
-// stored settings; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible is the sharc leg in send-pcm.device.test.ts.
+// Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word and the track DSP amounts in the registry row, and writes
+// no setting; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible is the sharc leg in send-pcm.device.test.ts.
 
 trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'], dsp: 'link' }, (t) => {
   const { device, context, chain, amounts, capacity, settings, pageTwo, booter } = t;
   const boot = booter('send');
-  test('send knobs affect only their Sound word, track DSP amounts and settings', async () => {
+  test('send knobs affect only their Sound word and the track DSP amounts', async () => {
     const { runtime, state } = await boot('send', [FX], 'send');
     const { session } = runtime;
     const { profile, artifacts } = context;
@@ -62,8 +62,7 @@ trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'
     expect(back === at40 || (await amountShown(session, profile, 0)) === 40).toBe(true);
     await runtime.ui.wait({ ms: 2600, why: SETTLE });
     const stored = await settings(runtime, 'send-after');
-    expect(stored.seq).toBeGreaterThan(1);
-    expect(stored.entries.get(sendKey)?.startsWith('2864'), 'the stored amounts of tracks 1 and 2').toBe(true);
+    expect(stored.entries.get(sendKey), 'a turn writes no setting').toBeUndefined();
     const writes = overlayWrites(stored.overlay, device);
     record(artifacts, 'send-store-writes', writes);
     const allowed = [
@@ -73,8 +72,5 @@ trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'
       profile.selection.copy_b,
     ];
     expect(writes.store_sectors.every((sector) => allowed.includes(sector))).toBe(true);
-    expect(
-      writes.store_sectors.some((sector) => sector === profile.settings.copy_a || sector === profile.settings.copy_b),
-    ).toBe(true);
   });
 });

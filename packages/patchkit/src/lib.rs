@@ -58,6 +58,7 @@ pub use patchkit_module::module;
 pub use patchkit_module::module_shortcuts;
 pub use patchkit_module::module_summary;
 pub use patchkit_module::pack;
+pub use patchkit_module::packed_declaration;
 pub use patchkit_module::peer_voice;
 pub use patchkit_module::prim;
 pub use patchkit_module::service_takes;

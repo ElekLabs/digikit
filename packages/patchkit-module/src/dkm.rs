@@ -10,7 +10,8 @@ use crate::image_reader::ImageReader;
 use crate::link;
 use crate::module_menu_row::{MenuRowDecl, RowFile};
 use crate::module_shortcuts::{ModuleShortcuts, TableSizes};
-use crate::registration_floor::{RegistrationFloor, needs_large_arena};
+use crate::packed_declaration::PackedDeclaration;
+use crate::registration_floor::{RegistrationFloor, declaration_needs, needs_large_arena};
 use std::collections::{BTreeMap, BTreeSet};
 
 // The layout numbers are `[format]` of sdk/decl, through `dkheader` (the runtime reads the same constants).
@@ -284,7 +285,7 @@ fn table_with_needs(
     kinds_add: &[dkheader::KindDecl],
     callback_order: Option<dkheader::Pair>,
     local: &LocalImports,
-    registration_floor: u32,
+    floors: &[(&str, u32)],
     payloads: &[crate::module::PayloadBody],
     pools: &[dkheader::Resource],
     labels: &[dkheader::Label],
@@ -341,16 +342,17 @@ fn table_with_needs(
             }),
         }
     }
-    if registration_floor != 0 {
-        let service = dkheader::name_hash("runtime");
+    // the least versions the file requires for what it uses or declares: the runtime's, and the services that take its tables
+    for (name, floor) in floors.iter().filter(|(_, floor)| *floor != 0) {
+        let service = dkheader::name_hash(name);
         match needs.iter_mut().find(|n| n.service == service) {
             Some(n) => {
-                n.min_version = n.min_version.max(registration_floor);
+                n.min_version = n.min_version.max(*floor);
                 n.hard = true;
             }
             None => needs.push(dkheader::Need {
                 service,
-                min_version: registration_floor,
+                min_version: *floor,
                 hard: true,
             }),
         }
@@ -668,7 +670,7 @@ pub fn pack_full_max(
 
 /// Pack an object (or none), the keys table and a DSP section (see [`crate::dkmdsp`]; empty: none). The table at the header's 0x90 pair is the
 /// keys table (`dkheader::table`, from `dkheader::write_keys`; size 0 for a module with no machine and no effect). The module declares its
-/// machines, pages and parameters with builder calls in `init`.
+/// machines, pages and parameters in its declaration tables.
 pub fn pack_keys(obj: Option<&Dko>, keys: &[u8], dsp: &[u8], o: &Options) -> Result<Vec<u8>> {
     pack_keys_with_declared(obj, keys, dsp, o, &Declared::default())
 }
@@ -934,19 +936,30 @@ fn pack_inner(
     } else {
         [Some(0), None, None, None]
     };
-    // the actions and default key bindings of a content module (a data-only module and a service declare none)
+    // the actions and default key bindings of a content module (a data-only module and a service declare none); a count is checked against the byte size of its table in the object
+    let size = |n: &str| {
+        obj.symbols
+            .iter()
+            .find(|s| s.name == n && s.section.is_some())
+            .and_then(|s| u32::try_from(s.size).ok())
+            .filter(|&bytes| bytes != 0)
+    };
     let shortcuts = if data_only {
         ModuleShortcuts::default()
     } else {
-        let size = |n: &str| {
-            obj.symbols
-                .iter()
-                .find(|s| s.name == n && s.section.is_some())
-                .and_then(|s| u32::try_from(s.size).ok())
-                .filter(|&bytes| bytes != 0)
-        };
         ModuleShortcuts::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
     };
+    // what a content module declares in tables; a data-only module and a service declare nothing
+    let declaration = if data_only {
+        PackedDeclaration::default()
+    } else {
+        PackedDeclaration::extract(&image, &relocs, &sym, TableSizes::Object(&size))?
+    };
+    if o.service.is_some() && !declaration.is_empty() {
+        return Err(err!(
+            "a service file declares no machines, effects, parameters or pages: only a content module does"
+        ));
+    }
     if o.service.is_some() && !shortcuts.is_empty() {
         return Err(err!(
             "a service file declares no actions or key bindings: only a content module does"
@@ -1144,6 +1157,12 @@ fn pack_inner(
             .iter()
             .map(|&(a, b)| dkheader::Pair { a, b }),
     );
+    exports.extend(
+        declaration
+            .exports()
+            .iter()
+            .map(|&(a, b)| dkheader::Pair { a, b }),
+    );
     if let Some((a, b)) = menu_row.map(|row| row.export()) {
         if exports.iter().any(|p| p.a == a) {
             return Err(err!(
@@ -1161,6 +1180,7 @@ fn pack_inner(
     });
     let write = |large_arena: bool| -> Result<Vec<u8>> {
         let registration_floor = RegistrationFloor {
+            declaration_tables: !declaration.is_empty(),
             query_export: exports.iter().any(|e| e.b & dkheader::EXPORT_QUERY != 0),
             registers_service: !local.owners.is_empty()
                 || callback_order.is_some()
@@ -1184,6 +1204,12 @@ fn pack_inner(
             menu_row: menu_row.is_some(),
         }
         .runtime();
+        let floors: Vec<(&str, u32)> = declaration_needs(
+            declaration.declares_machines(),
+            declaration.declares_effects(),
+        )
+        .chain([("runtime", registration_floor)])
+        .collect();
         let table = table_with_needs(
             reg,
             &imports,
@@ -1194,7 +1220,7 @@ fn pack_inner(
             &svc_kinds,
             callback_order,
             &local,
-            registration_floor,
+            &floors,
             &o.payloads,
             o.service.as_ref().map_or(&[][..], |s| &s.pools[..]),
             o.service.as_ref().map_or(&[][..], |s| &s.labels[..]),
@@ -2421,10 +2447,10 @@ pub(crate) mod tests {
         assert!(!table["dk_settings_open"].provided);
         assert_eq!(needed_runtime(["dk_settings_open", "memcpy"]), 0x000700);
         // an import of a service file is a need of its service, not of the runtime: it does not count
-        assert!(table["dk_machine_add"].provided);
-        assert_eq!(needed_runtime(["dk_machine_add"]), 0);
+        assert!(table["dk_machine_param_get"].provided);
+        assert_eq!(needed_runtime(["dk_machine_param_get"]), 0);
         assert_eq!(
-            needed_runtime(["dk_machine_add", "dk_settings_open"]),
+            needed_runtime(["dk_machine_param_get", "dk_settings_open"]),
             0x000700
         );
         assert!(
@@ -2444,8 +2470,9 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_add", None, 0));
-        o.relocs.push(rel(".text", 0, "cf.32", "dk_machine_add", 0));
+        o.symbols.push(sym("dk_machine_param_get", None, 0));
+        o.relocs
+            .push(rel(".text", 0, "cf.32", "dk_machine_param_get", 0));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);

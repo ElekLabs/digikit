@@ -10,6 +10,7 @@
 //! `link_submit` (types in `crate::link`). It never asks whether the link is busy.
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
+use crate::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
 use crate::settings_owner::Owner;
@@ -20,6 +21,9 @@ use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 /// A module's callback as a service holds it: module code that takes the argument the module gave and an index the service chooses. Only `CoreApi::call_module` runs one.
 pub type ModuleFn = unsafe extern "C" fn(*mut u8, u32);
+
+/// The bytes of a module's name (`CoreApi::module_title`).
+pub const MODULE_TITLE_BYTES: usize = dkheader::DISPLAY_NAME_BYTES;
 
 /// The `done` status of a job that was cancelled (`sdk/include/dk/platform/job.h`).
 pub const JOB_E_CANCELLED: i32 = -80;
@@ -63,6 +67,8 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the module table ------------------------------------------------------------------------------------------------
     /// The NUL-terminated id of module record `owner - 1` (`owner` is 1 or more).
     unsafe fn module_name(&self, owner: u8) -> *const u8;
+    /// The name a person reads of the module in record `owner - 1` (the `NAME` entry of its file), NUL padded into `out`: `false` (`out` untouched) for a file without one.
+    fn module_title(&self, owner: u8, out: &mut [u8; MODULE_TITLE_BYTES]) -> bool;
     /// The record of the module whose context is `ctx`, as record index + 1, when that module is the code running now (a call with another module's context, or
     /// from no module, gives 0). The services use it for the handle a module opens.
     unsafe fn module_of(&self, ctx: *const u8) -> u8;
@@ -252,6 +258,17 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Run the action of `target` as its module: its `on` when `down`, else its `off`, with `index`. `OK`, also when it has nothing to run for that edge; `E_NOT_FOUND` (nothing runs) when
     /// the module is gone, no longer declares it or was loaded anew. UI task only.
     fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
+
+    // ---- what a module declares with tables (`crate::declared`) --------------------------------------------------------
+    /// Copy entry `index` of the machine table of the module in record `owner - 1` into `out`. `OK`; `E_NOT_FOUND` (`out` not to be used) for a module that is gone or declares no
+    /// such entry, or an entry it has damaged since its load; `E_CONTEXT` from another task than the UI task. The entries are there from before the module's `init` to its end.
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32;
+    /// `declared_machine` for the effect table.
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32;
+    /// `declared_machine` for the parameter table.
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32;
+    /// `declared_machine` for the table of custom pages.
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.

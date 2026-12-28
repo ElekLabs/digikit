@@ -36,9 +36,15 @@ pub use gen_sdk::api;
 pub use gen_sdk::focus;
 pub mod time;
 pub use gen_sdk::api::HostCmdFn;
+mod canvas_page_slot;
 mod param_id;
+mod row_range;
+pub use canvas_page_slot::canvas_page_slot;
+pub use gen_sdk::declaration;
 pub use gen_sdk::input;
 pub use gen_sdk::keys;
+/// Which numbers are the keys of a key binding.
+pub mod binding_keys;
 pub use gen_sdk::menu_row_consts;
 /// The DIGIKIT menu row a file declares (`<dk/platform/menu_row.h>`): the layout numbers, and the struct a service written in Rust exports.
 pub mod menu_row;
@@ -47,6 +53,7 @@ pub use gen_sdk::records;
 pub use gen_sdk::sample_pool;
 pub use gen_sdk::shortcuts;
 pub use param_id::dk_param_id;
+pub use row_range::row_range;
 
 // `DkrtStatus`, `DkrtCap`, `DkrtHealth`, `DkrtStoreEntry`, `DkrtModule`, `DkrtFx`, `DkrtSelection`, `DkrtBootInfo`, `DkrtDiag` and the scan and fit
 // structs, with `STATE_*`, `MOD_*`, `CAP_MAX`, `HEALTH_*`, `SEL_PATH`, `SAFE_*`, `CARD_*` and `DIAG_MAGIC`, are in `gen_abi`.

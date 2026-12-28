@@ -1,7 +1,7 @@
 [module]
 id = "digikit/usb-fast"
 version = "0.1.0"
-name = "Fast USB transfer"
+name = "Fast USB Transfer"
 category = "tools"
 type = "tool"
 author = "digikit"
