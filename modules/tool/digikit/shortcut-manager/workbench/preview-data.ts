@@ -64,11 +64,12 @@ const one = (keys: string): Keys => {
 };
 const trigs = (hold: string): Keys => ({ hold: key(hold), first: TRIGS.first, count: TRIGS.count });
 
-function keysOf(absent: string[]): SampleKey[] {
+/** The keys of an instrument without those `absent`; `printed`: what its panel prints where that is not the key's name. */
+function keysOf(absent: string[], printed: Record<string, string> = {}): SampleKey[] {
   const holds = ['FUNC', 'TRK', 'PTN'];
   const singles = NAMES.filter((name) => !absent.includes(name)).map((name) => ({
     code: key(name),
-    name: LABELS[name] ?? name,
+    name: printed[name] ?? LABELS[name] ?? name,
     hold: holds.includes(name),
     press: !holds.includes(name),
     first: key(name),
@@ -95,9 +96,9 @@ const stock: SampleInstrument['stock'] = [
 
 export const instruments = {
   dt2: { keys: keysOf([]), stock, actions },
-  dn2: { keys: keysOf([]), stock, actions },
+  dn2: { keys: keysOf([], { SRC: 'SYN' }), stock, actions },
   st: {
-    keys: keysOf(['PAGE_TRIG', 'SRC', 'MOD', 'PRESET', 'KEYBOARD', 'SONG']),
+    keys: keysOf(['PRESET', 'KEYBOARD', 'SONG'], { SRC: 'SYN', MOD: 'LFO' }),
     stock,
     actions: actions.filter((action) => action.moduleName !== 'Track Solo'),
   },

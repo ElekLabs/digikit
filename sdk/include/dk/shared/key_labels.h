@@ -19,6 +19,8 @@ static inline const char *dk_key_label(uint32_t device, dk_key key)
 {
     if (key == DK_KEY_SRC && (device == 2 || device == 3))
         return "SYN";
+    if (key == DK_KEY_MOD && (device == 3))
+        return "LFO";
     (void)device;
     (void)key;
     return 0;
