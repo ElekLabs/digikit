@@ -21,7 +21,7 @@ export interface DeviceFacts {
   frame: { base: number; stride: number; group: number; gap: number } | null;
   /** `[adapter.machine]`: where the stock tune knob and the parameter words of a machine sit */
   adapterMachine: { tune_slot?: number; param_slots: number[] } | null;
-  /** `[limits] fx_slots`, of a device that runs digikit and has the store */
+  /** `fx_slots` of `chain-numbers.toml`, of a device that runs digikit and has the store */
   fxSlots: number | null;
 }
 
@@ -33,10 +33,12 @@ interface DeviceFile {
   adapter?: { machine?: { tune_slot?: number; param_slots: number[] } };
   digikit?: object;
   card?: { store?: unknown };
-  limits?: { fx_slots?: number };
 }
 
-function factsOf(t: DeviceFile, short: string): DeviceFacts {
+/** `devices/chain-numbers.toml`, generated from the chain files: the effect places of each device file, by its stem. */
+type ChainNumbers = Partial<Record<string, { fx_slots: number }>>;
+
+function factsOf(t: DeviceFile, chain: ChainNumbers[string], short: string): DeviceFacts {
   const frame = t.modules?.frame;
   const machine = t.adapter?.machine;
   return {
@@ -44,17 +46,21 @@ function factsOf(t: DeviceFile, short: string): DeviceFacts {
     blocksPerSecond: t.board?.dsp_blocks_per_second ?? null,
     frame: frame ? { base: frame.base, stride: frame.stride, group: frame.group ?? 0, gap: frame.gap ?? 0 } : null,
     adapterMachine: machine ? { tune_slot: machine.tune_slot, param_slots: machine.param_slots } : null,
-    fxSlots: t.digikit && t.card?.store ? Number(t.limits?.fx_slots) : null,
+    fxSlots: t.digikit && t.card?.store ? Number(chain?.fx_slots) : null,
   };
 }
 
 const fromDeviceFiles = (root: string): DeviceFacts[] => {
   const dir = path.join(root, 'devices');
+  const read = (n: string): unknown => parse(readFileSync(path.join(dir, n), 'utf8'));
+  const numbers = read('chain-numbers.toml') as ChainNumbers;
   return readdirSync(dir)
     .filter((n) => n.endsWith('.toml'))
     .toSorted()
-    .map((n) => parse(readFileSync(path.join(dir, n), 'utf8')) as unknown as DeviceFile)
-    .flatMap((t) => (t.device ? [factsOf(t, t.device.short)] : []));
+    .flatMap((n) => {
+      const t = read(n) as DeviceFile;
+      return t.device ? [factsOf(t, numbers[n.replace(/\.toml$/, '')], t.device.short)] : [];
+    });
 };
 
 const loaded = new Map<string, DeviceFacts[]>();

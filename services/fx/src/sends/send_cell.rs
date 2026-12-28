@@ -7,14 +7,15 @@ use crate::image::{page_cells, send_info};
 use crate::placement;
 use crate::route::Route;
 use crate::text_copy::copy_cstr;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ResourceId};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp;
 use dkrt_abi::mem::iw;
+use dkrt_abi::provider::ConsumerId;
 use dkrt_sdk::{E_PLAN_FIT, OK};
 
-/// The pool of the send cells in the ledger (`send_slots` of this service's manifest): a send effect takes one unit while it holds a cell.
-const SEND_SLOTS: u32 = dkheader::name_hash("send_slots");
+/// The send cells in the ledger (`send_slots` of this service's manifest): a send effect's module holds the place of its cell.
+const SEND_SLOTS: ResourceId = crate::gen_resources::send_slots::ID;
 
 impl Sends {
     /// Effect row `k` (tab string `tab`) is about to be loaded as `effect`: read its route from the settings and, for an effect whose saved route is the send bus, give it a
@@ -68,9 +69,15 @@ impl Sends {
         while c < free_to && self.row[c] != 0 {
             c += 1;
         }
+        // the ledger is asked for a cell past the last too, so that its refusal says who holds them; a unit it grants goes straight back
+        if picked.is_err() && cells.is_some() {
+            core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), free_to as u8);
+            core.pool_release(SEND_SLOTS, ConsumerId::new(owner), free_to as u8);
+        }
         if picked.is_err()
             || want
-                && !(c < free_to && core.pool_claim(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1) == OK)
+                && !(c < free_to
+                    && core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), c as u8) == OK)
         {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
             // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) says what is missing, the send page of the image or a free cell of it,
@@ -86,6 +93,7 @@ impl Sends {
         if want {
             self.cell[k] = c as u8 + 1;
             self.row[c] = k as u8 + 1;
+            self.holder[c] = owner;
             // the knob: label "<tab> Send", short name the tab; the value class of the Delay rows, the owner of the stock send row, the Sound index of the cell
             let mut i = 0;
             let mut name = [0u8; 16];
@@ -127,7 +135,7 @@ impl Sends {
                     // the table refused the row: the cell is given back and the load is refused
                     self.row[c] = 0;
                     self.cell[k] = 0;
-                    core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
+                    core.pool_release(SEND_SLOTS, ConsumerId::new(owner), c as u8);
                     return refused;
                 }
             }
@@ -147,7 +155,7 @@ impl Sends {
         self.rows.release(core, code);
         self.row[c] = 0;
         self.cell[k] = 0;
-        core.pool_release(dkheader::SERVICE_EFFECT, SEND_SLOTS, 1);
+        core.pool_release(SEND_SLOTS, ConsumerId::new(self.holder[c]), c as u8);
         // the amounts stay in the kits, parked under the effect
         self.kept.leave(c);
     }

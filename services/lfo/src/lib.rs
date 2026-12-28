@@ -8,6 +8,7 @@
 #![no_std]
 #[cfg(test)]
 extern crate std;
+pub mod gen_resources;
 pub mod lfo;
 pub mod picture;
 pub mod query;

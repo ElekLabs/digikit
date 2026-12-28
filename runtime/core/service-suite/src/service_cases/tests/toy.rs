@@ -1,4 +1,4 @@
-//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
+//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `page_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
 use crate::service_declared::Declared;
 use crate::service_fixture::OwnerGuard;
@@ -8,7 +8,7 @@ use crate::service_run::ServiceRun;
 use core::cell::Cell;
 use dkheader::name_hash;
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ResourceId};
 use dkrt_abi::declared::{unit_kind, DeclaredParameter};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
@@ -54,9 +54,9 @@ pub enum Fault {
 /// Which parts of the toy are there: what its `module.toml` declares and what it does.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Shape {
-    /// A pool that is the rows of the table `toy_rows`, taken for each record.
+    /// A pool that is the rows of the table `page_rows`, taken for each record.
     pub table_pool: bool,
-    /// A pool `slots` with this limit (`"3"`, `"profile:fx_slots"`), claimed by each record in the manifest.
+    /// A pool `slots` with this limit (`"3"`, `"chain:slots.total"`), claimed by each record in the manifest.
     pub counted: Option<&'static str>,
     /// The service also claims one unit of `slots` at run time (`pool_claim`) for each record.
     pub runtime_claim: bool,
@@ -133,7 +133,7 @@ fn fault() -> Fault {
 
 const KIND: u32 = 1;
 const KINDS: [(u32, u32); 1] = [(KIND, 12 | KIND_GENERIC)];
-const TABLE: &str = "toy_rows";
+const TABLE: &str = "page_rows";
 /// A consumer nobody takes down: a row leased to it stays.
 const NOBODY: u8 = 59;
 
@@ -171,13 +171,15 @@ impl<C: CoreApi> Provider<C> for Toy {
         if fault() == Fault::RemoveCountsAgain {
             self.detaches += 1;
         }
+        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
+            for item in self.items.iter().filter(|i| i.0 == consumer.get()) {
+                core.pool_release(SLOTS, consumer, item.1 as u8);
+            }
+        }
         if fault() != Fault::KeptNeverReleased {
             self.items.retain(|i| i.0 != consumer.get());
         }
         HELD.with(|h| h.set(self.items.len()));
-        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
-            core_release(core);
-        }
     }
 
     fn stop(&mut self, core: &C) {
@@ -207,7 +209,7 @@ impl<C: CoreApi> Records<C> for Toy {
             unsafe { core.wr(0x3000, key) };
         }
         if shape().runtime_claim {
-            let r = core.pool_claim(name_hash("toy"), name_hash("slots"), 1);
+            let r = core.pool_claim(SLOTS, consumer.id(), key as u8);
             if r != 0 {
                 return Err(if fault() == Fault::ClaimAnswersOtherCode {
                     E_FORMAT
@@ -251,6 +253,9 @@ impl<C: CoreApi> Records<C> for Toy {
         Ok(())
     }
 }
+
+/// The pool `slots` as a claim names it.
+const SLOTS: ResourceId = ResourceId::new(name_hash("toy"), name_hash("slots"));
 
 /// The track on which the toy has no parameter.
 pub const ABSENT: u32 = 5;
@@ -323,10 +328,6 @@ fn declared() -> Vec<Declared> {
             max: RANGE.1,
         })
         .to_vec()
-}
-
-fn core_release<C: CoreApi>(core: &C) {
-    core.pool_release(name_hash("toy"), name_hash("slots"), 1);
 }
 
 fn state(_core: &FakeCore) -> Vec<u32> {
@@ -458,7 +459,7 @@ name = "dk_service_query_v1"
     );
     if shape.table_pool {
         text += &format!(
-            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"table:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
+            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"device:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
         );
     }
     if let Some(limit) = shape.counted {

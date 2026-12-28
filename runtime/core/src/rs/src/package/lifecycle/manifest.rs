@@ -181,6 +181,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Manifest for RtManifest<P, M, R
     }
 
     fn admit(&mut self, package: PackageId) -> Result<(), Status> {
+        // a limit this image does not know: the file is newer than the image, and a 0 would take claims for free
+        if self.sheet().is_unknown(package) {
+            return Err(dkrt_sdk::E_CONTRACT);
+        }
         // more pools or claims than the ledger's budget holds: the package is refused, never planned with part of them
         if self.sheet().is_full(package) {
             return Err(dkrt_sdk::E_PLAN_FIT);

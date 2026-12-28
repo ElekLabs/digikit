@@ -8,10 +8,11 @@ use crate::package::declarations;
 use crate::package::registry;
 use crate::package::resident::{dlog, worker};
 use crate::package::settings::settings;
-use dkrt_abi::core_api::ItemsTooSmall;
+use dkrt_abi::core_api::{ItemsTooSmall, ResourceId};
 use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
 use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
@@ -125,11 +126,16 @@ impl CoreApi for RealCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Release { handle, at }))
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
-        crate::package::lifecycle::claim_service_pool(service, pool, units)
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        crate::package::lifecycle::claim_service_pool(of.service(), of.pool(), module.get(), place)
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        crate::package::lifecycle::release_service_pool(service, pool, units)
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        crate::package::lifecycle::release_service_pool(
+            of.service(),
+            of.pool(),
+            module.get(),
+            place,
+        )
     }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Row { handle, key }))

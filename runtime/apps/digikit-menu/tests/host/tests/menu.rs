@@ -31,6 +31,8 @@ extern "C" {
     fn fk_flushes() -> c_int;
     fn fk_puts() -> c_int;
     fn fk_tick(i: c_int) -> c_int;
+    fn fk_holder(file: *const c_char, units: u32);
+    fn fk_boot_full(k: c_int);
     fn fk_live_script(i: c_int, queue_result: c_int, job_result: c_int);
     fn fk_live_waits(n: c_int);
     fn fk_poll();
@@ -324,6 +326,29 @@ fn a_module_that_does_not_fit_is_refused_with_a_message() {
     assert!(dialog().is_none());
     leave();
     assert!(!view_open(), "no changes pending: NO went back at once");
+}
+
+/// The INFO page names who has a resource only where the live ledger refused (RESULT; the holder is the package's, `dkm_holder`): the FITS answer is of the ticked set, which
+/// the live ledger does not hold. The longest text is whole: a label of 4 characters, a name cut at 16 and 6 digits, the 47 characters of a value (no pool of a service holds more).
+#[test]
+fn only_a_refusal_of_the_live_ledger_names_who_has_the_resource() {
+    let _g = digikit();
+    store_of_three();
+    select("modules/huge.dkm");
+    let file = CString::new("digikit/abcdefghijklmnop").unwrap();
+    unsafe {
+        fk_holder(file.as_ptr(), 999_999);
+        fk_boot_full(0);
+    }
+    open_modules();
+    choose("HUGE", "INFO");
+    let rows = info_rows();
+    for want in [
+        "FITS NO: CPU 900K > 512K FREE",
+        "RESULT REFUSED FULL MACH, ABCDEFGHIJKLMNOP USES 999999",
+    ] {
+        assert!(rows.iter().any(|r| r == want), "{rows:?}");
+    }
 }
 
 #[test]

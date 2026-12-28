@@ -2,10 +2,10 @@
 //! the DIGIKIT menu runs; the web app calls this through `pk_fit` (wasm) and the device tools through `patchkit fit --json -`. Only the wordings
 //! for a person (`describe`, `describe_by`) are written here.
 //!
-//! Request: `{pools: [{owner, name, limit, used, largest, scale?, parentOwner?, parentName?, title?, label?}], needs: [{file_size?, ARENA?, ARENA_XFER?, DSP_AREA?,
+//! Request: `{pools: [{owner, name, limit, used, largest, scale?, parentOwner?, parentName?, title?, label?, notOffered?}], needs: [{file_size?, ARENA?, ARENA_XFER?, DSP_AREA?,
 //! DSP_ALIGN?, claims?: [{owner, pool, units}]}], empty?: bool}`. A pool is a CAPACITY entry (hashes as numbers) with its shape from the generated catalogue: `scale` is the
 //! factor of a pool that counts its largest claim for every unit (the DSP voices; none: a sum) and `parentOwner`, `parentName` the pool it draws from. `title` is what a person
-//! calls it. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
+//! calls it. A pool with `notOffered` stands for a resource that its loaded service does not have: no claim on it fits. A claim names a pool by owner and name hashes (the `USES` of a header, as `pk_needs` reports them). With `empty` the pools first become those of a runtime that has
 //! loaded nothing (the next boot). A pool the request lacks is not judged.
 //!
 //! Response: `{each, set, line}`.
@@ -14,7 +14,8 @@
 //! - `line`: the load line (`DSP 52% CPU 1%`) of the pools once every need that fits is taken, in order; a need that does not fit is skipped.
 //!
 //! A short pool is `{owner, pool, need, free, text, brief, describe, describe_by}`: `text` and `brief` are the device's texts (popup and list
-//! row), `describe` is `DSP memory 400 KiB needed, 254 KiB free` and `describe_by` is `DSP memory 146 KiB short`.
+//! row), `describe` is `DSP memory 400 KiB needed, 254 KiB free` and `describe_by` is `DSP memory 146 KiB short`. A short pool that is not offered has `notOffered: true`,
+//! and `no service offers <title>` for both descriptions.
 
 use crate::Result;
 use dkrt_fit::{
@@ -39,6 +40,7 @@ fn u32_of(v: &Value, what: &str) -> Result<u32> {
 struct Titled {
     pool: Pool,
     title: String,
+    not_offered: bool,
 }
 
 fn pools_of(v: &Value) -> Result<Vec<Titled>> {
@@ -75,6 +77,7 @@ fn pools_of(v: &Value) -> Result<Vec<Titled>> {
                 },
             },
             title: p["title"].as_str().unwrap_or("").to_string(),
+            not_offered: p["notOffered"].as_bool() == Some(true),
         });
     }
     Ok(out)
@@ -187,8 +190,23 @@ fn short_json(s: &Short, pools: &[Titled]) -> Map<String, Value> {
     o.insert("free".into(), s.free.into());
     o.insert("text".into(), long.into());
     o.insert("brief".into(), text(&buf).into());
-    o.insert("describe".into(), describe(s, &name).into());
-    o.insert("describe_by".into(), describe_by(s, &name).into());
+    let offered = pools
+        .iter()
+        .find(|t| t.pool.row.owner == s.owner && t.pool.row.name == s.name);
+    if let Some(t) = offered.filter(|t| t.not_offered) {
+        let what = if t.title.is_empty() {
+            "a resource it needs"
+        } else {
+            &t.title
+        };
+        let said = format!("no service offers {what}");
+        o.insert("notOffered".into(), true.into());
+        o.insert("describe".into(), said.clone().into());
+        o.insert("describe_by".into(), said.into());
+    } else {
+        o.insert("describe".into(), describe(s, &name).into());
+        o.insert("describe_by".into(), describe_by(s, &name).into());
+    }
     o
 }
 

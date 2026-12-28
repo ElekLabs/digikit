@@ -156,6 +156,12 @@ def _find_image(manifest, sha):
     return None
 
 
+def _publish_reader_views(db):
+    from tools.coldfire import reader_content
+
+    reader_content.publish(db)
+
+
 def open_db(path):
     db = sqlite3.connect(path)
     db.executescript(SCHEMA)
@@ -231,6 +237,9 @@ def build_database(dump_dir, out_path, name=None, force=False):
             DB_VERSION
         ):
             build_fts(out_path, dump_dir=dump_dir)
+            with closing(sqlite3.connect(out_path)) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                _publish_reader_views(db)
             return {
                 "name": name,
                 "path": out_path,
@@ -393,6 +402,7 @@ def build_database(dump_dir, out_path, name=None, force=False):
             )
 
             _write_search_data(db, name, dump_dir)
+            _publish_reader_views(db)
             db.commit()
         finally:
             db.close()
