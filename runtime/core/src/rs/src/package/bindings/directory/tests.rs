@@ -320,7 +320,7 @@ fn a_call_resolved_before_its_module_was_reloaded_runs_nothing() {
 /// The actions from the `from`th on, at most `room`: each row's record, target and label.
 fn listed(d: &Directory, from: usize, room: usize) -> Vec<(u8, TargetId, String)> {
     let mut out = vec![ActionRow::EMPTY; room];
-    let n = d.actions(from, &mut out);
+    let n = d.actions(None, from, &mut out);
     out[..n]
         .iter()
         .map(|r| {
@@ -368,5 +368,30 @@ fn a_withdrawn_module_s_actions_are_no_longer_listed() {
     assert_eq!(
         listed(&d, 0, 8),
         [(2, target(b"mod/two", "solo"), "Solo".to_string())]
+    );
+}
+
+/// An action with a key and a key group as defaults takes a group, and the device lacks it only when it has none of the declared groups, whichever default comes first.
+#[test]
+fn a_group_is_missing_only_when_the_device_has_none_of_the_declared_ones() {
+    let core = FakeCore::new();
+    let device = dkrt_abi::profiles::ALL[0];
+    let group = |n: u16| dkrt_abi::profiles::KEY_GROUP_BASE as u16 + n;
+    let mut d = Directory::new();
+    let actions = [action("has", "Has"), action("lacks", "Lacks")];
+    let bindings = [
+        key("has", 16, 22),
+        key("has", 16, group(2)),
+        key("lacks", 16, 23),
+        key("lacks", 16, group(6)),
+    ];
+    d.hold(0, module(&core, 0, b"mod/one", &actions, &bindings))
+        .unwrap();
+    d.publish(0);
+    let mut out = [ActionRow::EMPTY; 2];
+    assert_eq!(d.actions(Some(&device), 0, &mut out), 2);
+    assert_eq!(
+        out.map(|r| (r.group, r.no_group)),
+        [(true, false), (true, true)]
     );
 }

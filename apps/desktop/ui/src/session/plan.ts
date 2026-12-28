@@ -107,8 +107,11 @@ export type Step = { text?: string } &
     | { kind: 'warn'; text: string }
     /** The notice strip offers the recovery copy the open found (newer than the folder), or none: the offer was taken. */
     | { kind: 'offerRecovery'; offer: WorkspaceRecoveryOffer | undefined }
-    /** The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit. */
-    | { kind: 'hostQuit' }
+    /**
+     * The app goes away: the session enters its `quitting` state (nothing writes the workspace from here) and the host may exit.
+     * `hostKeeps`: the steps before this one could not read the mounted card, so the host keeps the tracked document and the card.
+     */
+    | { kind: 'hostQuit'; hostKeeps?: true }
   );
 
 /**

@@ -50,7 +50,7 @@ Every user intent and app event is a `Command` passed to `session.submit(command
 | Save | (the slot: as Save As) | **persist(folder, capture by scope)** | discard working when nothing is newer |
 | Save As | pick destination | **saveAs**, adopt layout, setDocument | discard working of the original |
 | Close | leave question | leave steps, `openSlot` or `resetSlot`, setDocument | discard working |
-| Quit | leave question (saved, with changes or a card) | slot: **persist(slot, snapshot)**; Save: **persist**; then state `quitting`, `hostQuit` | discard working |
+| Quit | leave question (saved, with changes or a card) | slot: **persist(slot, snapshot)**; Save: **persist**; then state `quitting`, `hostQuit` (`hostKeeps` when a mounted card could not be read) | discard working |
 | Revert | confirm | **stop**, mount, boot | |
 | Restore / Discard recovery | read the working document | **edit**, then stop, mount and boot when a card runs | discard working |
 | Rename, Restore Checkpoint, DSP module | | **edit** | |
@@ -261,14 +261,25 @@ The card follows the workspace through these stages. Each is a step or an event 
 
 ## Quit
 
-`quit.rs` stays as it is: `Idle`, `Asked {id, acked}`, `Approved`, the 3 s acknowledgement and the fallback. The fallback that writes at exit (`Tracked::checkpoint`) has one 15 s budget (`QUIT_PATIENCE`): the question for the card, the read of the card and the write without it.
+`quit.rs` owns the quit: `Idle`, `Asked {id, acked}`, `Approved` (by the page's decision, or for the fallback: no acknowledgement, a failed decision, an event that did not reach the page) and the 3 s acknowledgement.
 
-- `bindQuit` acknowledges at once, then sets `decide = () => session.submit({kind: 'quit'})`.
-- The window close button (Windows, Linux), the red button and ⌘Q (macOS) all arrive as one event.
+- `bindQuit` acknowledges at once, then sets `decide = () => session.quit()`, which submits `{kind: 'quit'}` and answers `'stay'`, `'quit'` or `'keep'`.
+- The window close button (Windows, Linux), the red button, and the Quit item and ⌘Q of the macOS menu all arrive as one event. The Quit item is the host's own (`native_menu`), in place of the standard one: that one sends `terminate:`, and tao has no `applicationShouldTerminate`, so it ends the app without asking (only `RunEvent::Exit`, never `ExitRequested`). It asks `Quit` itself, so it works with no page. The page's menu specs do not touch it.
 - The answer goes back to the host:
-  - `true` is `workspace_quit`;
+  - `'quit'` is `workspace_quit`;
+  - `'keep'` is `workspace_quit_fallback`: the page quits, and the host is to keep the workspace (below);
   - the user's Cancel is `workspace_quit_cancel`;
   - a throw is `workspace_quit_fallback`.
+
+**A card the page cannot read.** Quit waits for no other owner's hold on the emulator, and a boot it interrupts was running when it was planned, so a mounted card may be unreadable then (`capture: 'none'`). The steps still write the document, and the plan marks `hostQuit` with `hostKeeps` (not after Don't Save). The page answers `'keep'`, and first sends the tracked document again: the quit's cleanup (`discardWorking`) made the host drop it. A mounted card with no running emulator is read as its overlay, so there is no case where a running state is wanted and only the overlay is taken.
+
+**Quit before the first workspace** (`starting`) goes beside whatever the start runs and waits for nothing: nothing is open, so nothing is unsaved. It answers `'quit'`, so the exit fallback writes nothing, whatever the start reaches before the process ends.
+
+**The exit fallback** (`Tracked::checkpoint`) runs at every exit. It writes nothing after the page's approval: the page has saved (the tracked document may be older than what it wrote), or the user discarded. Otherwise (Quit in the Dock, logout, shutdown, a page that does not answer, fails or could not read the card) it keeps the tracked document, the card's overlay and the running state, in the working folder or the slot.
+
+- It has one 15 s budget (`QUIT_PATIENCE`): the question for the card, the read of the card and the checkpoint end after 10 s, the stop of a late checkpoint is waited for 2 s more, and the rest is left for compressing and writing. A checkpoint that is late or fails leaves the card alone. A write that fails with the running state is tried with the overlay alone, then with the document alone, within the same budget, and the live card then names no checkpoint. A card that cannot be read leaves the document alone.
+- A saved workspace whose document and card are as saved writes nothing, so the running state is not kept there: the fallback never writes the saved folder.
+- On logout or shutdown, macOS sends `terminate:` and may kill the process before the 15 s are over. The fallback runs on the main thread inside `applicationWillTerminate`. Every blob and the document are written to a temporary file, synced and renamed, and the document is committed after its blobs, so a kill leaves the previous document and checkpoint complete and usable.
 
 ## Hardware targets
 

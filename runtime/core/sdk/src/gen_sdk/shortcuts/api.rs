@@ -17,3 +17,6 @@ pub type DkShortcutsCaptureResultFn = unsafe extern "C" fn(out: *mut u8) -> i32;
 
 /// `dk_shortcuts_capture_cancel`: Ends the capture that your module started. For a capture of a different module, the call does nothing. A second call does nothing.
 pub type DkShortcutsCaptureCancelFn = unsafe extern "C" fn();
+
+/// `dk_shortcuts_check`: Tells what a capture would find out about keys, for keys that you give. It does not start a capture and it changes nothing.
+pub type DkShortcutsCheckFn = unsafe extern "C" fn(module: u32, action: u32, hold: u32, press: u32, out: *mut u8) -> i32;

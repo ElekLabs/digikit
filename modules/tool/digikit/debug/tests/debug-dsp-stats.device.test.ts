@@ -7,6 +7,9 @@ import { DEBUG_MODULE } from '@digi/regression/runtime/debug-module.ts';
 import { sendCc, sendNote } from '@digi/regression/runtime/midi.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { cliInstall } from '@digi/regression/runtime/transfer-cli.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the statistics pages that DSP code writes');
 
 /**
  * The DSP stats window (docs/plans/profiling.md 13.1, P8d) through the debug module's PROFILE_DSP, on the firmware (SHARC core): `test/sine` on track 1 holds a note and

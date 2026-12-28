@@ -104,7 +104,7 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                         let (item, source) = (entry.target(), entry.source());
                         let users = match pending_of(TargetId { module: id, item }) {
                             Some(keys) => keys != 0,
-                            None => changes.own(item, kind).is_some(),
+                            None => changes.own(module.declared(item), kind).is_some(),
                         };
                         if source.kind() == kind && !users {
                             give(item, source.code(), layer::MODULE_DEFAULT);
@@ -121,9 +121,13 @@ impl<'a, P: ProjectLayer, D: DeviceRecord> BindingList<'a, P, D> {
                         for _ in 0..keys {
                             give(item, [0; 4], layer::PROJECT);
                         }
-                    } else if let Some((decided, saved)) = changes.own(item, kind) {
+                    } else {
+                        let declared = module.declared(item);
+                        let Some((decided, saved)) = changes.own(declared, kind) else {
+                            continue;
+                        };
                         let mut at = 1;
-                        while let Some(source) = saved.next_source(&mut at, item, kind) {
+                        while let Some(source) = saved.next_source(&mut at, declared, kind) {
                             give(item, source.code(), decided);
                         }
                     }

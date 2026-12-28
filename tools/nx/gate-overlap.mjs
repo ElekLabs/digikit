@@ -10,6 +10,8 @@ const TASK_LINE = /^(?:\[\w+\]\s+)?(✔|✖|✘|✗|×)\s+(?:nx run )?(\S+:\S+)/
 export const newTally = () => ({ ok: 0, failed: [] });
 export function tallyLine(tally, line) {
   const m = TASK_LINE.exec(line);
+  // The rerun line under a failure block belongs to the task that failed last.
+  if (!m && /^\s+rerun only these/.test(line)) (tally.rerun ??= {})[tally.failed.at(-1)] = line;
   if (!m) return;
   if (m[1] === '✔') tally.ok++;
   else if (!tally.failed.includes(m[2])) tally.failed.push(m[2]);

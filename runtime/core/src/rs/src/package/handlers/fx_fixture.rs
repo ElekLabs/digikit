@@ -19,6 +19,8 @@ const CLAIM_PROCESS: u32 = 0xc000;
 pub(crate) fn reset_rows() {
     crate::package::handlers::machines_fixture::reset_rows();
     // a new owner of the describe table starts it empty: `Fx::new` makes it as the start does
+    #[allow(clippy::drop_non_drop)]
+    // the call makes the value for what `new` does; `drop` says that nothing keeps it
     drop(dkrt_svc_fx::fx::Fx::new());
 }
 

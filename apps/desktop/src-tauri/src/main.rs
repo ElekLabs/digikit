@@ -944,7 +944,8 @@ fn main() {
     // The window closed: let the controller end the session (`quit`: the module store is mirrored once more and the card's changes
     // are exported to the +Drive folder) before the process goes. Without it the controller thread is cut off mid-export.
     app.run(move |app, event| {
-        // Cmd+Q on macOS: a quit with no code of ours. The page decides; app.exit(0) after its answer comes back here with a code.
+        // A quit with no code of ours (the last window ended). The page decides; app.exit(0) after its answer comes back here with a code.
+        // Cmd+Q on macOS does not come here: it is the host's own menu item (native_menu), and `terminate:` raises only `Exit`.
         if let tauri::RunEvent::ExitRequested {
             api, code: None, ..
         } = &event
@@ -956,9 +957,12 @@ fn main() {
         }
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
-            // the unsaved workspace keeps its card for the next start, before the controller ends
-            app.state::<workspace::Tracked>()
-                .checkpoint(&app.state::<Host>(), &app.state::<state_dirs::StateDirs>());
+            // a quit the page did not decide keeps the workspace for the next start, before the controller ends
+            app.state::<workspace::Tracked>().checkpoint(
+                &app.state::<Host>(),
+                &app.state::<state_dirs::StateDirs>(),
+                &app.state::<workspace::Quit>(),
+            );
             app.state::<dsp_fixture::Fixtures>().shutdown();
             app.state::<dsp_capture::DspCapture>().shutdown();
             app.state::<remote_audio::RemoteAudio>().shutdown();

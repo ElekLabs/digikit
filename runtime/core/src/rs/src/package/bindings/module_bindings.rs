@@ -6,11 +6,13 @@
 mod entries;
 mod parse;
 
+use super::declared_action::DeclaredAction;
 use super::source::Source;
 use super::totals::Totals;
 use crate::package::unplaced::Unplaced;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
 use module_tables::{LoadedModule, Table};
 
@@ -99,6 +101,26 @@ impl ModuleBindings {
     pub(crate) fn action(&self, item: ItemId, out: &mut Action) -> bool {
         self.index_of(item)
             .is_some_and(|i| self.action_at(i, out).is_ok())
+    }
+
+    /// The action `item` with the shape of its keys, as the module declares it: the one answer to which keys it takes.
+    pub(crate) fn declared(&self, item: ItemId) -> DeclaredAction {
+        DeclaredAction {
+            item,
+            group: self.groups(item).next().is_some(),
+        }
+    }
+
+    /// The key groups of the default key bindings of the action `item`. One makes it an action that takes a group.
+    pub(crate) fn groups(&self, item: ItemId) -> impl Iterator<Item = u16> + '_ {
+        (0..self.bindings.count())
+            .filter_map(|i| self.binding(i))
+            .filter(move |b| b.target() == item && b.source().kind() == SourceKind::KEY)
+            .map(|b| {
+                let code = b.source().code();
+                u16::from_be_bytes([code[2], code[3]])
+            })
+            .filter(|&press| binding_keys::is_group(press))
     }
 
     /// The place of the first action with the id `item`.

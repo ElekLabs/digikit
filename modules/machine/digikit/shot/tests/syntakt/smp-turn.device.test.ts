@@ -7,6 +7,9 @@ import { expect, test } from 'vitest';
 import { markerColumn } from '../wave-playhead.ts';
 import { ENCODER } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, WAVE_ENCODER, device, enc, onScreen, overlay, pageTo, secondPageRig, settled, sourceView } from './second-page-rig.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the slot cell and the zoom follow the sample that the peer program has loaded');
 
 // A turn of SHOT's SMP encoder steps the sample slot on the Syntakt as on the Digitakt II and Digitone II: SMP is latched (read at note-on) and its range is 0 .. 15, and the
 // pool holds samples in slots 0 and 1. The Syntakt's stock turn handler maps the encoder to a parameter code and the firmware's setter stores the word: only the firmware

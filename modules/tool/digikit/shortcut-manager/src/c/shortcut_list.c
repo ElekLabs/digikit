@@ -77,7 +77,7 @@ void shortcut_list_module_row(const shortcut_list *l, uint32_t k, shortcuts_scre
     out->mark = mark_of(marks & (DK_SHORTCUT_CLASH | DK_SHORTCUT_NO_ROOM));
     if (!actions)
         return;
-    line_text_add(&name, l->entry[first].module_id);
+    line_text_add(&name, l->entry[first].module_name);
     line_text_number(&keys, actions);
 }
 
@@ -90,6 +90,6 @@ void shortcut_list_action_row(const shortcut_list *l, uint32_t index, shortcuts_
         return;
     const dk_shortcut_entry *e = &l->entry[index];
     line_text_add(&name, e->label);
-    key_text_add(&keys, e->hold, e->press, e->press_count);
+    key_text_add(&keys, l->device, e->hold, e->press, e->press_count);
     out->mark = mark_of(e->marks);
 }
