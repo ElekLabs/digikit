@@ -78,7 +78,6 @@ test('Reload with runtime patches the running stock firmware and makes Transfer 
             card: undefined,
             runtime: firmware.defaultRuntime(),
             dsp: false,
-            cold: false,
             workspace: { needsSetUp: false, resume: undefined },
           },
           why,

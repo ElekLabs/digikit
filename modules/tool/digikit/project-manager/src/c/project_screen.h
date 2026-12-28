@@ -1,4 +1,4 @@
-/* project_screen: what the project screen shows (DIGIKIT > Project manager): the current project and its save state. It only draws; project_view.h fills the view. */
+/* project_screen: what the project screen shows (DIGIKIT > Project Manager): the current project and its save state. It only draws; project_view.h fills the view. */
 #ifndef PROJECT_SCREEN_H
 #define PROJECT_SCREEN_H
 #include <dk/platform/canvas.h>

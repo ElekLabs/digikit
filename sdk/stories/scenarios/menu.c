@@ -343,9 +343,9 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
 }
 
 /* ---- the cards: BOOT (the boot screen tool) is the module under the cursor ---- */
-#define BOOT(...) {"modules/tool/digikit-bootscreen.dkm", "Boot screen", __VA_ARGS__}
+#define BOOT(...) {"modules/tool/digikit-bootscreen.dkm", "Boot Screen", __VA_ARGS__}
 #define OTHERS                                                                                     \
-    {"modules/fx/digikit-freqshift.dkm", "Frequency shifter", DKRT_SCAN_CAT_FX, 1, 1, 0, 0, 0, 0}, \
+    {"modules/fx/digikit-freqshift.dkm", "Frequency Shifter", DKRT_SCAN_CAT_FX, 1, 1, 0, 0, 0, 0}, \
         {"modules/machine/digikit-pluck.dkm", "PLUCK", DKRT_SCAN_CAT_MACHINES, 0, 0, 0, 0, 0, 0}
 
 static const menu_card card_loaded = {1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 1, 1, 0, 1, 0, 0), OTHERS}};
@@ -355,7 +355,7 @@ static const menu_card card_too_big = {1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 0, 0, 1,
 static const menu_card card_incompatible = {
     1,
     0,
-    {{"modules/tool/digikit-bootscreen.dkm", "Boot screen", DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0, 1},
+    {{"modules/tool/digikit-bootscreen.dkm", "Boot Screen", DKRT_SCAN_CAT_TOOLS, 0, 0, 0, 0, 0, 1},
      OTHERS}};
 static const menu_card card_not_loaded = {
     1, 0, {BOOT(DKRT_SCAN_CAT_TOOLS, 1, 0, 0, 0, "USB-BULK", 0), OTHERS}};

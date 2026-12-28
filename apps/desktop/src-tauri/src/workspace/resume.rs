@@ -39,12 +39,23 @@ pub(super) const SAVE_PATIENCE: Patience = Patience {
     reserve: Duration::from_secs(1),
     grace: Duration::from_secs(5),
 };
-/// The app on its way out: everything is done by the deadline, and a late checkpoint is told to stop without waiting for it.
+/// The exit fallback, when the page could not answer: everything is done 15 s after it began (the question to the controller for the card,
+/// the read of the card and a second write without it), and a late checkpoint is told to stop without waiting for it.
 pub(super) const QUIT_PATIENCE: Patience = Patience {
-    total: Duration::from_secs(5),
+    total: Duration::from_secs(15),
     reserve: Duration::from_secs(1),
     grace: Duration::ZERO,
 };
+
+impl Patience {
+    /// What is left of it when `spent` is gone before the deadline starts.
+    pub(super) fn after(self, spent: Duration) -> Self {
+        Self {
+            total: self.total.saturating_sub(spent),
+            ..self
+        }
+    }
+}
 
 /// Where a deadline reads the time: the monotonic clock in the app, a scripted one in tests.
 pub(super) trait Clock {

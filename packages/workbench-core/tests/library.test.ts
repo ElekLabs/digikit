@@ -184,6 +184,21 @@ test('a package is compiled once for the same device, runtime, SDK and toolchain
   assert.equal(first.id, 'em/y');
 });
 
+test('two compiles of one package asked at once are one build', async () => {
+  const fake = compiler();
+  const lib = createLibrary({
+    headers,
+    sources: [memory('a', { 'y.dkmod': pkg('em/y') })],
+    blobs: memoryBlobStore(),
+    compiler: async () => fake,
+    dkmod: reader,
+  });
+  const [entry] = await lib.list(target());
+  const [a, b] = await Promise.all([lib.compile(entry!, target()), lib.compile(entry!, target())]);
+  assert.deepEqual(fake.calls, [A]);
+  assert.deepEqual(a.bytes, b.bytes);
+});
+
 test('a change of device, runtime version, SDK version, toolchain or package builds again', async () => {
   const blobs = memoryBlobStore();
   const files = { 'y.dkmod': pkg('em/y') };

@@ -1630,7 +1630,7 @@ const SCENES = [
   },
   // ---- the Memory panel (preview/memory-backend.mock.ts): bars per resource, segments per loaded module; mem=pluck|full|empty|dsp ----
   {
-    // a Digitone II with Pluck and Remote control loaded and one module that is not in the library ("other")
+    // a Digitone II with Pluck and Remote Control loaded and one module that is not in the library ("other")
     name: 'memory-dn2',
     q: 'page=files&card=dn2&mem=pluck',
     size: WIDE,

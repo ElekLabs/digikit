@@ -19,7 +19,7 @@ async function page(query: string) {
   await p.workspaceOpen();
   // the module pages of the sidebar arrive after the start; a failed start has none
   if (!query.includes('boot=failed'))
-    await p.until(`document.body.innerText.includes('Project manager')`, 'the module pages');
+    await p.until(`document.body.innerText.includes('Project Manager')`, 'the module pages');
   await freeze(p);
   return p;
 }
