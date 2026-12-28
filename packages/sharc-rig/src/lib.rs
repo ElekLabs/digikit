@@ -390,6 +390,8 @@ fn engine_with_core(
         (9, 0),
         (21, 0),
         (22, 0),
+        // the rig compares no exported overlay
+        (27, 1),
     ] {
         if e.set_option(key, value) != 0 {
             return Err(format!("the core refused option {key}"));

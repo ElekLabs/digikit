@@ -128,7 +128,7 @@ mod package;
 use package::loader;
 
 #[cfg(test)]
-mod contract_tests;
+mod contract_assembly_tests;
 #[cfg(test)]
 mod fake_boot_env;
 #[cfg(test)]

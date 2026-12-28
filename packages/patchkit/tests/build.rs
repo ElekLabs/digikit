@@ -240,7 +240,10 @@ fn isa_check_of_blobs_and_archives() {
     let ok = vec![(".text".to_string(), vec![0x4e, 0x75])];
     assert_eq!(cf::check_text(&ok, "").unwrap().values().sum::<u32>(), 1);
     let Some(env) = toolchain() else { return };
-    let Some(lib) = env.libgcc_cf() else { return };
+    let Some(lib) = env.libgcc_cf() else {
+        patchkit::test_input::skip("libgcc-cf54418.a of the m68k-elf toolchain");
+        return;
+    };
     let members = elf::ar_members(&std::fs::read(lib).unwrap()).unwrap();
     assert!(members.len() > 50, "{} members", members.len());
     for (name, body) in members {
@@ -392,7 +395,7 @@ fn sharc_sources_given_as_texts_make_the_object_of_the_files() {
 fn coldfire_rust_endian_conversions_return_without_recursive_helpers() {
     use coldfire::{Bus, BusError, Cpu};
     let Some(env) = toolchain() else { return };
-    if !env.codegen_gcc_ready() {
+    if !env.codegen_gcc_or_skip() {
         return;
     }
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-endian-test-").unwrap();
@@ -646,7 +649,7 @@ opt-level = "s"
 #[test]
 fn coldfire_rust_object_that_takes_the_address_of_an_empty_static_is_refused_with_the_reason() {
     let Some(env) = toolchain() else { return };
-    if !env.codegen_gcc_ready() {
+    if !env.codegen_gcc_or_skip() {
         return;
     }
     let dir = patchkit::build::toolchain::TempDir::new("pk-rust-empty-test-").unwrap();
@@ -682,7 +685,7 @@ pub extern "C" fn empty_address() -> usize { &EMPTY as *const [u8; 0] as usize }
 #[test]
 fn coldfire_rust_object_is_the_same_after_a_move_and_a_rename() {
     let Some(env) = toolchain() else { return };
-    if !env.codegen_gcc_ready() {
+    if !env.codegen_gcc_or_skip() {
         return;
     }
     let crate_with = |module: &str, function: &str, table: &str, addend: u32| {
@@ -724,7 +727,7 @@ pub extern "C" fn entry(x: u32) -> u32 {{
 #[test]
 fn coldfire_rust_address_map_follows_the_names_that_stay_not_the_ones_that_move() {
     let Some(env) = toolchain() else { return };
-    if !env.codegen_gcc_ready() {
+    if !env.codegen_gcc_or_skip() {
         return;
     }
     let crate_with = |module: &str, function: &str, slot_a: &str, slot_b: &str, written: &str| {

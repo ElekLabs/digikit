@@ -276,6 +276,8 @@ pub struct FakeCore {
     module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
+    /// The names `CoreApi::module_title` gives, by owner; none set: a file without one.
+    pub titles: RefCell<Vec<(u8, Vec<u8>)>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
     /// What `CoreApi::bindings_revision`, `bindings`, `actions`, `action` and `fire` serve: set with `set_bindings` and `set_actions`, read back with `fired`.
@@ -531,6 +533,7 @@ impl FakeCore {
             module_args_calls: RefCell::new(Vec::new()),
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
+            titles: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             binding_list: RefCell::new(FakeBindings::default()),
             jobs: RefCell::new(Vec::new()),
@@ -1056,6 +1059,19 @@ impl CoreApi for FakeCore {
             Some((id, _)) => id.as_ptr(),
             None => self.name.as_ptr(),
         }
+    }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        let titles = self.titles.borrow();
+        let Some((_, name)) = titles.iter().find(|(of, _)| *of == owner) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.len()].copy_from_slice(name);
+        true
     }
     unsafe fn module_path(&self, owner: u8) -> *const u8 {
         match self.loaded.borrow().get((owner as usize).wrapping_sub(1)) {

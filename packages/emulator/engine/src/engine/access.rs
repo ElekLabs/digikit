@@ -151,10 +151,10 @@ impl Engine {
         error: Option<CardReadError>,
     ) -> Snapshot {
         self.loaded = self.loaded.take().map(|mut l| {
-            if l.current != bytes {
+            if l.current[..] != bytes[..] {
                 l.runtime_info = patch_runtime_info(&bytes);
             }
-            l.current = bytes;
+            l.current = HashedImage::new(bytes);
             l.current_analysis = None;
             l
         });

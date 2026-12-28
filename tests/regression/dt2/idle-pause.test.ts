@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { freeClock, pollUntil, readViewStack, viewStackFacts, waitClock } from '@digi/test-support';
-import { emulatorRead, type Session } from '@digi/test-support/device';
+import { emulatorRead, type Session, usesRealDspFor } from '@digi/test-support/device';
 import { withSession } from '../device/session-handle.ts';
+
+usesRealDspFor('the idle gate reads the peak of the rendered audio');
 
 // dsp 'sharc': the gate reads the peak of the audio the DSP renders; a zero or link responder produces none, so it would never sleep.
 // A stock session stands paused at the ready point, so each test decides when the guest runs.

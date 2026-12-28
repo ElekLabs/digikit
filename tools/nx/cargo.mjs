@@ -2,6 +2,7 @@
 // Edges: path dependencies between members, in every dependency table.
 // rust-tests is cached for HERMETIC crates (direct cargo nextest into dist/cargo-tests); the others run
 // through tools/nx/rust-env.mjs uncached.
+import { CACHED_INTEGRATION, cachedIntegration } from './cached-integration.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
+import { MANIFESTS, ownClippyProjects } from './own-clippy.mjs';
 import { graphNodes, once } from './graph-build.mjs';
 import { modulesDeclaring } from './module-manifests.mjs';
 import { hasRustTests } from './test-source.mjs';
@@ -555,6 +557,12 @@ export const TEST_FEATURES = {
   'digi-engine': 'sharc', // load/patched_cold tests
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');
+/** The cargo arguments of a crate's cached tests: what `rust-tests` runs and what cargo-depfiles.mjs asks cargo about again. */
+export const cachedTestArgs = (name) => {
+  const lib = !(name in HERMETIC);
+  const features = lib ? LIB_TESTS[name].features && ` --features ${LIB_TESTS[name].features}` : withFeatures(name);
+  return `-p ${name}${lib ? ' --lib' : ''}${features ?? ''} --release --locked --offline --target-dir dist/cargo-tests`;
+};
 
 // Crates that link the generated SHARC core (`sharc-gen`): their cargo commands run with `--gen` (tools/nx/rust-env.mjs).
 const EMBEDS_UI = new Set(['digiemu-desktop']);
@@ -603,6 +611,8 @@ const PATCHKIT_LIB_TESTS = (crate) => ({
   integration: crate === 'patchkit' || crate === 'patchkit-tools',
   inputs: [
     ...compileSourceOf(crate),
+    // the contract of every module's Workbench queries reads each schema (tests/workbench_queries.rs)
+    ...(crate === 'patchkit' ? ['{workspaceRoot}/modules/**/workbench/*.proto'] : []),
     '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',
@@ -718,8 +728,9 @@ const rustEnvInputs = (rust) => [
   ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
-export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
-  files.map((f) => {
+export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
+  files.flatMap((f) => {
+    if (f !== 'Cargo.toml') return [];
     const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
     const rootOf = new Map(
       workspaceMembers(ctx.workspaceRoot).map((r) => [read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name, r]),
@@ -745,35 +756,29 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
       options: { command, cwd: '.', ...(env && { env }) },
     });
     const rustTests = (name) =>
-      name in HERMETIC
+      name in HERMETIC || name in LIB_TESTS
         ? cachedTests(
             name,
-            `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+            `node tools/nx/junit-archive.mjs ${name}${name in HERMETIC ? '' : '-lib'} target -- rustup run ${rust} cargo nextest run ${cachedTestArgs(name)}${
               ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
             } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
             reads(name),
+            name in HERMETIC ? undefined : LIB_TESTS[name].env,
           )
-        : name in LIB_TESTS
-          ? cachedTests(
-              name,
-              `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
-              reads(name),
-              LIB_TESTS[name].env,
-            )
-          : {
-              executor: 'nx:run-commands',
-              cache: false,
-              inputs: [
-                ...inputsOf(name),
-                '{workspaceRoot}/tools/nx/rust-env.mjs',
-                ...(COMPILE_SOURCE[name] ?? []),
-                ...(FIXTURE_SOURCE[name] ?? []),
-              ],
-              options: {
-                command: `node tools/nx/rust-env.mjs${LINKS_GEN.has(name) ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
-                cwd: '.',
-              },
-            };
+        : {
+            executor: 'nx:run-commands',
+            cache: false,
+            inputs: [
+              ...inputsOf(name),
+              '{workspaceRoot}/tools/nx/rust-env.mjs',
+              ...(COMPILE_SOURCE[name] ?? []),
+              ...(FIXTURE_SOURCE[name] ?? []),
+            ],
+            options: {
+              command: `node tools/nx/rust-env.mjs${LINKS_GEN.has(name) ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
+              cwd: '.',
+            },
+          };
     // The rest of a crate with cached library tests: tests/*.rs and the binary's tests (firmware, toolchains, out/ data), uncached.
     const rustTestsIntegration = (name) => ({
       executor: 'nx:run-commands',
@@ -887,7 +892,17 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
         targets: {
           'rust-clippy': rustClippy(name),
           ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
-          ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
+          ...(LIB_TESTS[name]?.integration && {
+            'rust-tests-integration':
+              name in CACHED_INTEGRATION
+                ? cachedIntegration(name, {
+                    rust,
+                    cachedTests,
+                    inputs: [...reads(name), ...(FIXTURE_SOURCE[name] ?? []), ...CC_ENV],
+                    env: LIB_TESTS[name].env,
+                  })
+                : rustTestsIntegration(name),
+          }),
           ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
           ...(CLI[name] && {
             cli: cliTarget({
@@ -915,7 +930,10 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
         },
       };
     }
-    return [f, { projects }];
+    return [
+      [f, { projects }],
+      [f, { projects: ownClippyProjects(ctx.workspaceRoot, files) }],
+    ];
   }),
 );
 

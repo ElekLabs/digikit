@@ -258,16 +258,22 @@ fn expected_mmio(mut irq: u32) -> Vec<Mmio> {
     events
 }
 
+/// The stock image of `sha`: the file the variable `env` names, else the one of the stock image folder.
+fn stock(env: &str, sha: &str) -> Option<Vec<u8>> {
+    match std::env::var_os(env) {
+        Some(path) => Some(std::fs::read(&path).unwrap_or_else(|e| panic!("{env}: {e}"))),
+        None => patchkit::test_input::stock_image_by_sha(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            sha,
+        ),
+    }
+}
+
 #[test]
 fn actual_isr_preserves_stock_results_and_latches_errors() {
-    let Some(path) = std::env::var_os("DIGI_STORAGE_FAULT_ISR_SYX") else {
-        eprintln!(
-            "SKIP controlled storage ISR replay: set DIGI_STORAGE_FAULT_ISR_SYX to stock DT2 1.17 .syx"
-        );
+    let Some(raw) = stock("DIGI_STORAGE_FAULT_ISR_SYX", STOCK_SHA) else {
         return;
     };
-    let raw =
-        std::fs::read(&path).expect("DIGI_STORAGE_FAULT_ISR_SYX must name a readable stock image");
     let fw = Firmware::parse(&raw).expect("parse configured stock image");
     assert_eq!(fw.syx_sha256, STOCK_SHA, "requires exact stock DT2 1.17");
     let linked = compiled();
@@ -648,19 +654,9 @@ fn delivered_replay(
 #[test]
 fn actual_firmware_delivery_readies_waiter_and_preserves_stock_results() {
     for target in DELIVERY_TARGETS {
-        let Some(path) = std::env::var_os(target.env) else {
-            eprintln!(
-                "SKIP controlled {} eSDHC delivery/waiter proof: set {} to its stock .syx",
-                target.name, target.env
-            );
+        let Some(raw) = stock(target.env, target.sha) else {
             continue;
         };
-        let raw = std::fs::read(path).unwrap_or_else(|error| {
-            panic!(
-                "configured {} must name a readable stock image: {error}",
-                target.env
-            )
-        });
         let fw = Firmware::parse(&raw).expect("parse configured stock image");
         assert_eq!(
             fw.syx_sha256, target.sha,
@@ -1001,14 +997,9 @@ fn pair_replay(
 #[test]
 fn actual_storage_pair_orders_both_isrs_and_readies_three_waiters() {
     for target in DELIVERY_TARGETS {
-        let Some(path) = std::env::var_os(target.env) else {
-            eprintln!(
-                "SKIP controlled {} storage pair proof: set {} to its stock .syx",
-                target.name, target.env
-            );
+        let Some(raw) = stock(target.env, target.sha) else {
             continue;
         };
-        let raw = std::fs::read(path).expect("configured stock image must be readable");
         let fw = Firmware::parse(&raw).expect("parse configured stock image");
         assert_eq!(
             fw.syx_sha256, target.sha,
@@ -1332,14 +1323,9 @@ fn scheduler_replay(
 #[test]
 fn actual_storage_isr_schedules_initialized_waiter_and_executes_guest_task() {
     for target in DELIVERY_TARGETS {
-        let Some(path) = std::env::var_os(target.env) else {
-            eprintln!(
-                "SKIP controlled {} scheduler continuation: set {} to its stock .syx",
-                target.name, target.env
-            );
+        let Some(raw) = stock(target.env, target.sha) else {
             continue;
         };
-        let raw = std::fs::read(path).expect("configured stock image must be readable");
         let fw = Firmware::parse(&raw).expect("parse configured stock image");
         assert_eq!(
             fw.syx_sha256, target.sha,
@@ -1364,14 +1350,9 @@ fn actual_storage_isr_schedules_initialized_waiter_and_executes_guest_task() {
 #[test]
 fn actual_dtim3_handler_prefix_acknowledges_reference_and_preserves_capture() {
     for target in DELIVERY_TARGETS {
-        let Some(path) = std::env::var_os(target.env) else {
-            eprintln!(
-                "SKIP controlled {} DTIM prefix: set {} to its stock .syx",
-                target.name, target.env
-            );
+        let Some(raw) = stock(target.env, target.sha) else {
             continue;
         };
-        let raw = std::fs::read(path).expect("configured stock image must be readable");
         let fw = Firmware::parse(&raw).expect("parse configured stock image");
         assert_eq!(fw.syx_sha256, target.sha, "requires exact stock image");
         let linked = compiled_at(target.sites);

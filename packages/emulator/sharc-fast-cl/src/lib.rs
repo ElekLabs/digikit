@@ -351,6 +351,11 @@ impl Emit<'_, '_> {
                     Un::Zext => self.b.ins().uextend(types::I64, x),
                     Un::Not => self.b.ins().bnot(x),
                     Un::Clz => self.b.ins().clz(x),
+                    Un::IsZero64 => {
+                        let zero = self.b.ins().iconst(types::I64, 0);
+                        let is = self.b.ins().icmp(IntCC::Equal, x, zero);
+                        self.b.ins().uextend(types::I32, is)
+                    }
                 }
             }
             Op::Bin(bin, x, y) => {

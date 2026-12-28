@@ -1224,14 +1224,6 @@ fn plain_address(s: &St, address: VI) -> Option<u32> {
     Some(a)
 }
 
-/// A plain-RAM read at A: the bytes there, or (the first byte absent
-/// below the short-word alias base) the aliased bytes, when all present
-/// (_canonical_dm_address).
-#[inline(always)]
-fn plain_read(s: &St, a: u32, width: u32) -> Option<u32> {
-    blk_read(&s.mem, a, width)
-}
-
 /// `Mem::fast_read` for block code: an aligned word takes the shorter path
 /// (it declines an unaligned one to the full rules).
 #[inline(always)]
@@ -1263,8 +1255,19 @@ fn raw_address_b(address: VI) -> Option<u32> {
     }
 }
 
+/// The direct entry first, with the address as given: an address in a
+/// normal-word range never has one, so the mapping can wait for the rules.
 #[inline(always)]
 fn blk_read_at(m: &crate::mem::Mem, a: u32, width: Int, nw: bool) -> Option<u32> {
+    match m.direct_read(a, width as u32) {
+        Some(v) => Some(v),
+        None => blk_read_rules(m, a, width, nw),
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn blk_read_rules(m: &crate::mem::Mem, a: u32, width: Int, nw: bool) -> Option<u32> {
     let a = if nw {
         crate::addressing::normal_word_or_same(a)
     } else {
@@ -1275,6 +1278,12 @@ fn blk_read_at(m: &crate::mem::Mem, a: u32, width: Int, nw: bool) -> Option<u32>
 
 #[inline(always)]
 fn blk_write_nolog_at(m: &mut crate::mem::Mem, a: u32, width: Int, v: u32, nw: bool) -> bool {
+    m.direct_write(a, width as u32, v).is_some() || blk_write_rules(m, a, width, v, nw)
+}
+
+#[cold]
+#[inline(never)]
+fn blk_write_rules(m: &mut crate::mem::Mem, a: u32, width: Int, v: u32, nw: bool) -> bool {
     let a = if nw {
         crate::addressing::normal_word_or_same(a)
     } else {
@@ -1288,6 +1297,17 @@ fn blk_write_log_at(s: &mut St, a: u32, width: Int, v: u32, nw: bool) -> R<bool>
     if s.un >= UNDO_CAP {
         return Ok(false);
     }
+    if let Some(old) = s.mem.direct_write(a, width as u32, v) {
+        let c = s.mem.home_of(a);
+        s.log(Undo::MemWord(c, width as u8, old))?;
+        return Ok(true);
+    }
+    blk_write_log_rules(s, a, width, v, nw)
+}
+
+#[cold]
+#[inline(never)]
+fn blk_write_log_rules(s: &mut St, a: u32, width: Int, v: u32, nw: bool) -> R<bool> {
     let a = if nw {
         crate::addressing::normal_word_or_same(a)
     } else {
@@ -1316,23 +1336,6 @@ fn access_address(address: VI, normal_word: bool) -> VI {
         }
     }
     address
-}
-
-/// A block-code access's plain address, after the normal-word mapping, as a
-/// 32-bit value; None when the address is not a plain known one (then the
-/// general path below decides, from the original address).
-#[inline(always)]
-fn fast_address_b(address: VI, normal_word: bool) -> Option<u32> {
-    let a = match address {
-        VI::V(v) if v.is_c() => v.b,
-        VI::I(i) if (0..=u32::MAX as Int).contains(&i) => i as u32,
-        _ => return None,
-    };
-    Some(if normal_word {
-        crate::addressing::normal_word_or_same(a)
-    } else {
-        a
-    })
 }
 
 /// _dm_read for block code.
@@ -1401,9 +1404,9 @@ pub fn _dm_write_nolog_b(
 #[inline(always)]
 pub fn _dm_read(s: &St, address: VI, width: Int, signed: bool, normal_word: bool) -> R<Option<V>> {
     if s.cfg.fast_mem
-        && let Some(a) = fast_address_b(address, normal_word)
+        && let Some(a) = raw_address_b(address)
         && matches!(width, 1 | 2 | 4)
-        && let Some(raw) = plain_read(s, a, width as u32)
+        && let Some(raw) = blk_read_at(&s.mem, a, width, normal_word)
     {
         let raw = raw as Int;
         let value = if signed {
@@ -1621,12 +1624,9 @@ pub fn _dm_write(s: &mut St, address: VI, width: Int, value: V, normal_word: boo
     let address = access_address(address, normal_word);
     if value.is_c()
         && matches!(width, 1 | 2 | 4)
-        && s.un < UNDO_CAP
         && let Some(a) = plain_address(s, address)
-        && let Some(old) = blk_write(&mut s.mem, a, width as u32, value.b)
+        && blk_write_log_at(s, a, width, value.b, false)?
     {
-        let c = s.mem.canonical_of(a);
-        s.log(Undo::MemWord(c, width as u8, old))?;
         return Ok(true);
     }
     _dm_write_full(s, address, width, value, false)
@@ -1689,7 +1689,7 @@ pub fn _dm_write_nolog(
     if value.is_c()
         && matches!(width, 1 | 2 | 4)
         && let Some(a) = plain_address(s, address)
-        && blk_write(&mut s.mem, a, width as u32, value.b).is_some()
+        && blk_write_nolog_at(&mut s.mem, a, width, value.b, false)
     {
         return Ok(true);
     }

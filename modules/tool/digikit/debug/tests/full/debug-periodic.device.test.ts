@@ -6,6 +6,9 @@ import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { ofKind } from '@digi/regression/runtime/runtime-menu.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the diagnostic words that DSP code writes');
 
 /** A coupled boot (dsp 'sharc': the diagnostics words are written by the running DSP; a link responder writes none) with the debug module for 32 s: a HEALTH snapshot every ten seconds (15,000 blocks), the stable period (30 s) logged once, DSP diagnostics
  * logged quietly (a full set of eight events at the first poll, then every ten seconds), and a running DSP is never reported stopped. */

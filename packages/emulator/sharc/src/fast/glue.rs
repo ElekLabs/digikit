@@ -1410,6 +1410,9 @@ fn set_flat(ctx: &mut Ctx, s: &St) {
     ctx.set64(CTX_FLAT_EFF, eff as u64);
     ctx.set64(CTX_FLAT_WATCH, watch as u64);
     ctx.set64(CTX_FLAT_DEC, dec as u64);
+    let (load, store) = s.mem.direct_tables();
+    ctx.set64(CTX_DIRECT_LOAD, load as u64);
+    ctx.set64(CTX_DIRECT_STORE, store as u64);
 }
 
 fn note_window(ctx: &mut Ctx, w: usize, lo: u32, hi: u32) {

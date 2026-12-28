@@ -64,14 +64,11 @@ fn tile_at(fw: &Firmware, addr: u32) -> Tile {
 fn a_sampled_triangle_gives_the_stock_triangle_tiles_of_the_image() {
     let t = draw(&triangle());
     for d in STOCK {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../firmware")
-            .join(d.image);
-        if !path.exists() {
-            eprintln!("SKIP {}: {} is not here", d.name, path.display());
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let Some(raw) = patchkit::test_input::stock_image(&root, d.image) else {
             continue;
-        }
-        let fw = Firmware::parse(&std::fs::read(&path).unwrap()).unwrap();
+        };
+        let fw = Firmware::parse(&raw).unwrap();
         let up = tile_at(&fw, d.upright);
         let mi = tile_at(&fw, d.mirrored);
         assert_eq!(t[2], up, "{}: upright", d.name);
