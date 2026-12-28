@@ -1058,3 +1058,22 @@ fn a_loaded_dsp_part_makes_its_module_active() {
         assert_eq!(crate::boot::rows().states[0], STATE_ACTIVE);
     }
 }
+
+/// No DSP load can follow a retained state, so the check of a file with a DSP section refuses it: a load or a reload ends before anything is taken down.
+#[test]
+fn a_dsp_section_is_refused_at_the_check_while_the_dsp_state_is_retained() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let mut file = [0u8; dsp::DSP_HEADER as usize];
+        file[dsp::DSP_H_MAGIC as usize..][..4].copy_from_slice(&dsp::DSP_MAGIC.to_be_bytes());
+        file[dsp::DSP_H_VERSION as usize..][..4].copy_from_slice(&dsp::DSP_V1.to_be_bytes());
+        dsp::ds().phase = dsp::PH_RETAINED;
+        let mut job: dsp::Job = core::mem::zeroed();
+        let size = dsp::DSP_HEADER;
+        assert_eq!(
+            dsp::check(file.as_ptr(), 0, size, size, &mut job),
+            E_RELOAD_RETAINED
+        );
+    }
+}

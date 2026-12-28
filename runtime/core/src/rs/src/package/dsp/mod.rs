@@ -44,8 +44,12 @@ pub(crate) unsafe fn keeps(rec: usize) -> bool {
     retained() && col().mod_len[rec] != 0
 }
 
-/// Whether the loader can go on after the failed or given-up load of `rec` (`in_flight`: the load on the wire): its rows are cleared and nothing reads its buffer.
-/// A package that stays for another reason keeps only its range.
+/// Whether the loader can go on after the failed or given-up load of `rec` (`in_flight`: the load on the wire): no clear of its rows failed and nothing reads its
+/// buffer. A package that stays for another reason keeps only its range.
+///
+/// The rule for a package that is held before its stop: its rows were never asked to clear and stay published, which is safe. A row is cleared before its range is
+/// given back (`quiesce` in the loader's stop, `release_range` only after), so a held package keeps its code, its range and its claims on the rows with them, and
+/// goes on working as far as it came up. The loader goes on beside it: a later load gets another range and other rows.
 pub(crate) unsafe fn usable(rec: usize, in_flight: bool) -> bool {
     !col().uncleared.contains(rec)
         && (!in_flight || crate::package::link::lk().drain(Owner::Loader))
@@ -274,6 +278,10 @@ pub unsafe fn check(f: *const u8, off: u32, size: u32, file_size: u32, job: &mut
     }
     if !have_link() {
         return E_NO_DSP;
+    }
+    // no load can follow (`reserve`): a load or a reload of this file is refused here, before anything is taken down
+    if retained() {
+        return E_RELOAD_RETAINED;
     }
     if rd32(s.add(DSP_H_DEVICE as usize)) != iw(I_DEVICE) {
         return E_DSP_DEVICE;
