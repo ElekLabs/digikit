@@ -1,8 +1,8 @@
-//! The logic of core/digikit-menu on the fake <dk/platform/ui.h>: the menu's own C source (runtime/platform/ui/host/tests/c/menu_fake.c) with a fake runtime.
+//! The logic of core/digikit-menu on the fake <dk/platform/ui.h>: the menu's own C source (runtime/apps/digikit-menu/tests/host/tests/c/menu_fake.c) with a fake runtime.
+use dkmenu_host::driver::*;
+use dkmenu_host::modules_view::*;
+use dkmenu_host::*;
 use dkrt_sdk::E_BUSY;
-use dkui_host::driver::*;
-use dkui_host::modules_view::*;
-use dkui_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
 extern "C" {

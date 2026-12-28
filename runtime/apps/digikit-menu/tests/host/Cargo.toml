@@ -1,0 +1,25 @@
+[package]
+name = "dkmenu-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Host tests of the DIGIKIT menu: its own C (tests/c/menu_fake.c) over a fake runtime, on the fake <dk/platform/ui.h> of dkui-host"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# the fake of <dk/platform/ui.h>, the driver and the fake view pool
+dkui-host = { path = "../../../../platform/ui/host" }
+# the model behind the MODULES browser view, with the module rows a test sets
+dkrt-menu-list = { path = "../../../../core/menu-list", features = ["fake"] }
+# UiTask, the cell of the selection and the apply run
+dkrt-abi = { path = "../../../../core/abi" }
+# the status codes: the tests compare them, and export_c_api! answers with them
+dkrt-sdk = { path = "../../../../core/sdk" }
+
+[build-dependencies]
+cc = "1"
+
+[lints]
+workspace = true

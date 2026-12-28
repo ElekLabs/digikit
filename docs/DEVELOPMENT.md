@@ -731,7 +731,8 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --device dn2 --keys 'tap:NO,
 mise run dk:dev -- emulator --device dn2,dt2 --keys FILE.json   # the workbench's module set of devices/*.toml
 mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a card with these modules (* = selected)
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
-cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
+cargo test --offline -p dkui-host                               # UI logic on the host, about 1 s
+cargo test --offline -p dkmenu-host                             # DIGIKIT menu on the host, about 1 s
 ```
 
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([run a module](#run-a-module-wb-run)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
