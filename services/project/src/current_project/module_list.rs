@@ -5,11 +5,14 @@ use crate::dkp::Room;
 use crate::env::{Env, Event, ModuleId, ModuleWarning};
 use dkrt_sdk::{logk, E_NOT_FOUND, E_SEL_COUNT};
 
+/// Does an entry that is not loaded stay in the list? A reference to the closure, so that the list is built by one copy of the code.
+pub type Keeps<'a, E> = dyn FnMut(&mut E, &ModuleId) -> bool + 'a;
+
 impl CurrentProject {
     /// A stock save is about to write the image. The list becomes the loaded modules and the entries that are not loaded and whose file is still on the card. The store is not
     /// searched while a live job stages (the staging buffer is shared with the loader), and a search that fails keeps the entry.
     pub fn record_modules<E: Env + ?Sized>(&mut self, env: &mut E, room: Room) {
-        self.update_modules(env, room, |env, id| {
+        self.update_modules(env, room, &mut |env, id| {
             env.live_op() != 0
                 || !matches!(env.find_module_file(id.file().as_bytes()), Err(E_NOT_FOUND))
         });
@@ -22,14 +25,15 @@ impl CurrentProject {
         &mut self,
         env: &mut E,
         room: Room,
-        keeps: impl FnMut(&mut E, &ModuleId) -> bool,
+        keeps: &mut Keeps<E>,
     ) {
         if !self.is_bound() {
             return;
         }
         let slot = self.slot().as_i32() as u32;
-        let mut set =
-            ModuleSet::of_project(env, &self.live.0, keeps, |env, id| not_kept(env, slot, id));
+        let mut set = ModuleSet::of_project(env, &self.live.0, keeps, &mut |env, id| {
+            not_kept(env, slot, id)
+        });
         while !set.same_as_image(&self.live.0) {
             let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
             let count = set.list(&mut list);

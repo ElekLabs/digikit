@@ -50,7 +50,7 @@ impl<H: Host> ProjectService<H> {
             if end.op == LIVE_UNLOAD {
                 let watch = &self.watch;
                 self.current
-                    .update_modules(&mut self.host, room, |env, id| !watch.lost(env, id));
+                    .update_modules(&mut self.host, room, &mut |env, id| !watch.lost(env, id));
             }
             if self.watch.changed_room(&self.host, end) {
                 self.restore.job_ended(end.serial);
@@ -58,7 +58,7 @@ impl<H: Host> ProjectService<H> {
         }
         if self.watch.begin(&self.host) == Some(LIVE_RELOAD) {
             self.current
-                .update_modules(&mut self.host, room, |_, _| true);
+                .update_modules(&mut self.host, room, &mut |_, _| true);
         }
     }
 }

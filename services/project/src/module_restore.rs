@@ -20,7 +20,7 @@
 //! `ModuleWarning`, `Event`) are in `env/`, and `ModuleSet` is with the current project.
 //!
 //! The restore of one project's module list.
-use crate::current_project::{CurrentProject, MODULES_MAX};
+use crate::current_project::CurrentProject;
 use crate::env::{Env, Event, ModuleId, ModulePath, ModuleWarning, ID_MAX, MODULE_PATH_MAX};
 use dkrt_sdk::logk;
 use dkrt_sdk::proto::E_STATE;

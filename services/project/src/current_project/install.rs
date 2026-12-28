@@ -1,7 +1,7 @@
 //! Installing an image: which modules' settings it changes.
 use crate::bytes_equal::bytes_equal;
 use crate::current_project::*;
-use crate::dkp::{self, Image, Room};
+use crate::dkp::{self, Image};
 use crate::env::Env;
 use dkrt_abi::settings_owner::Owner;
 

@@ -40,8 +40,8 @@ impl ModuleSet {
     pub fn of_project<E: Env + ?Sized>(
         env: &mut E,
         image: &[u8],
-        mut keeps: impl FnMut(&mut E, &ModuleId) -> bool,
-        mut over: impl FnMut(&mut E, &ModuleId),
+        keeps: &mut dyn FnMut(&mut E, &ModuleId) -> bool,
+        over: &mut dyn FnMut(&mut E, &ModuleId),
     ) -> ModuleSet {
         let mut set = ModuleSet::new();
         let loaded = (0..MODULES_MAX)
