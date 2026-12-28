@@ -1,6 +1,6 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
@@ -14,7 +14,7 @@ import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from 
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { parseShard } from './shard.mjs';
-import { PASSED_TASK_LINE } from './failures.mjs';
+import { PASSED_TASK_LINE, PASS_NOISE } from './failures.mjs';
 import { renderCommand, shardCommand } from './gate-command.mjs';
 import { planShard, readDurations } from './shard-plan.mjs';
 
@@ -124,7 +124,7 @@ export function pgoRead(device, workspace = () => PgoWorkspace.forHost({ deadlin
 }
 
 // Prints one line per device before the first task; returns the warning lines to repeat at the end.
-export function pgoReport(read = pgoRead, env = process.env) {
+export function pgoReport(read = pgoRead, env = process.env, current = console.log) {
   if (env.DIGI_EMU_PGO === '0') {
     console.log('gate: PGO off (DIGI_EMU_PGO=0); daemons and coupled-run build without PGO');
     return [];
@@ -139,7 +139,7 @@ export function pgoReport(read = pgoRead, env = process.env) {
     }
     const { state, detail } = result;
     const note = detail ? ` (${detail})` : '';
-    if (state === 'ok') console.log(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
+    if (state === 'ok') current(`gate: PGO ${device}: current; daemons and coupled-run use the profile`);
     else if (state === 'stale') {
       console.log(`gate: PGO ${device}: stale${note}; daemons and coupled-run use the newest profile`);
       warnings.push(
@@ -215,9 +215,9 @@ export function installShutdown({ proc = process, exit = (code) => process.exit(
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
 // `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
 // emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks } = {}) {
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, held } = {}) {
   const prefix = tag ? `[${tag}] ` : '';
-  const shown = (l) => !(hideTicks && PASSED_TASK_LINE.test(l));
+  const shown = (l) => !(hideTicks && PASSED_TASK_LINE.test(l)) && !held?.(prefix + l);
   return new Promise((done, fail) => {
     const child = spawn(file, fileArgs, {
       stdio: tag || hideTicks ? ['inherit', 'pipe', 'pipe'] : 'inherit',
@@ -374,9 +374,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.log(`gate: re-proving from the passed device gate at ${reproveFrom.slice(0, 12)}`);
   }
   installShutdown();
+  // A passing tier run prints its totals only (not under CI or DIGI_NX_TICKS): the other lines are held and printed after a failure.
+  const quiet = Boolean(tier) && !explain && !process.env.CI && !process.env.DIGI_NX_TICKS;
+  const held = [];
+  const hold = (line) => quiet && PASS_NOISE.test(line.replace(/^\[\w+\] /, '')) && held.push(line) > 0;
+  const note = (line) => hold(line) || console.log(line);
   if (tier?.pgo) {
     try {
-      const warnings = pgoReport();
+      const warnings = pgoReport(pgoRead, process.env, note);
       if (warnings.length) {
         process.on('exit', () => {
           console.log('gate: PGO status again, from the start of the gate:');
@@ -483,6 +488,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           ...(wide ? ['--wide'] : []),
           ...(allDevices ? ['--all-devices'] : []),
           ...(reproveFrom ? ['--reprove-from', reproveFrom] : []),
+          ...(quiet ? ['--brief'] : []),
           '--level',
           tierName,
           ...(explain ? [] : ['--run']),
@@ -525,7 +531,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const isArea = command === plan?.device || command === plan?.prebuild || command === ownedCommand;
     const [file, fileArgs] = isArea ? command : wrap(styled(command));
     const tag = concurrent ? (isArea && !host ? 'device' : 'host') : '';
-    const say = (text) => console.log(tag ? `[${tag}] ${text}` : text);
+    const say = (text) => note(tag ? `[${tag}] ${text}` : text);
     say(`gate: ${file} ${fileArgs.join(' ')}`);
     const startedAt = Date.now();
     // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
@@ -565,7 +571,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const tally = isArea && !host ? deviceTally : hostTally;
     const onLine = (line) => tallyLine(tally, line);
     const hideTicks = !process.env.CI && !process.env.DIGI_NX_TICKS;
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks });
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks, held: hold });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);
@@ -606,12 +612,20 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     const device = ownedCommand ? await runCommand(explain && !plan.serial ? plan.device : ownedCommand) : undefined;
     outcome = overlapOutcome({ host: done, device, cancelled: false, hostTally, deviceTally });
   }
-  // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start.
+  const moved = objectsMoved();
+  const code = moved.length ? 1 : (outcome.code ?? 0);
+  // The summaries after the run. The Nx task history is per workspace: when the two chains overlap it holds both, so it prints once, from the first start. A quiet pass writes it all to summary.txt.
+  let summaryFile;
   if (tier && !explain && results.length) {
     const first = Math.min(...results.map((r) => r.startedAt));
+    const folder = results.find((r) => r.traceDir)?.traceDir;
+    if (quiet && !code && folder) summaryFile = relative(process.cwd(), `${folder}/summary.txt`);
+    else for (const line of held) console.log(line);
+    const summaries = [];
+    const print = (text) => (summaryFile ? summaries.push(text) : console.log(text));
     // Nx records the run in its task history when the command ends; the durations come from there.
     try {
-      console.log(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
+      print(`gate: this run, from the Nx task history\n${report(readRuns(first))}`);
     } catch (error) {
       console.log(`gate: no task history (${error.message})`);
     }
@@ -622,22 +636,23 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         [retrySummary, 'retry summary'],
       ]) {
         try {
-          console.log((r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir));
+          const text = (r.tag ? `[${r.tag}] ` : '') + summary(r.traceDir);
+          print(text);
+          if (summaryFile && summary === retrySummary && !text.endsWith('retried (0)')) console.log(text);
         } catch (error) {
           console.log(`gate: no ${what} (${error.message})`);
         }
       }
     }
+    if (summaryFile) writeFileSync(summaryFile, `${[...held, ...summaries].join('\n')}\n`);
   }
   // The coverage map of the device runs of this gate: a step after the run, never a failure of it.
   if (tierName === 'all' && !explain && process.env.DIGI_GATE_COVERAGE === '1' && results.length) {
     const map = spawnSync('node', ['tools/devtools/coverage_map.ts'], { stdio: 'inherit' });
     if (map.status !== 0) console.log(`gate: coverage map exited ${map.status} (not a gate failure)`);
   }
-  const moved = objectsMoved();
   if (moved.length) console.error(objectChangeMessage(moved));
   else for (const line of outcome.lines) console.error(line);
-  const code = moved.length ? 1 : (outcome.code ?? 0);
   // The one place a gate run ends: its record gets the exit status (a killed gate writes none, which reads as not passed).
   for (const r of results) {
     if (!r.traceDir) continue;
@@ -650,5 +665,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       console.error(`gate: outcome record not written: ${e.message}`);
     }
   }
+  if (summaryFile) console.log(`gate: passed; details in ${summaryFile}`);
   if (code) process.exit(code);
 }

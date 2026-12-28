@@ -93,6 +93,9 @@ const detectsFailure = (text) => {
 
 // The compactor prints a passed task only when asked (`ticks`: CI, and the gate, which counts them and keeps them off its own stdout).
 export const PASSED_TASK_LINE = /^✔ \S+:\S+ .*at \d+ s$/;
+// What a passing gate keeps off the screen: its commands and trace dirs, the launcher's echo and budget line, Nx's chatter.
+export const PASS_NOISE =
+  /^(gate: (pnpm|node|trace dir|read audit of|PGO \w+: current)|\$ node tools\/nx\/nx\.mjs |nx: budget |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
 export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
 
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;

@@ -728,6 +728,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
+  // `--brief` (the gate on a quiet run): the selection prints as two count lines; the narration only after a failure.
+  const brief = args.includes('--brief');
+  const out = console.log;
+  if (brief) {
+    const told = [];
+    console.log = (line) => told.push(line);
+    process.on('exit', (code) => code && told.forEach((line) => out(line)));
+  }
   const prebuild = args.includes('--prebuild');
   const excludeDeps = args.includes('--exclude-deps');
   const flags = [
@@ -740,6 +748,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--wide',
     '--all-devices',
     '--guard',
+    '--brief',
     '--',
     '--base',
   ];
@@ -899,8 +908,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       record.tia = shadowOf(record, false, picked.basicDeviceRuns);
       writeSelection(recordTo, record);
     } catch (e) {
-      console.log(`selection record not written: ${e.message}`);
+      out(`selection record not written: ${e.message}`);
     }
+  if (brief && base && !prebuild) {
+    const count = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).length;
+    const list = recordTo ? `; list in ${relative(root, resolve(recordTo, 'selection.json'))}` : '';
+    out(
+      `test:subset: selected ${count} device runs and conformance tasks (${picked.basicDeviceRuns.length} basic device check)${list}`,
+    );
+    out(`test:subset: skipped: ${skipped.length} affected device runs and conformance tasks left to the full tier`);
+  }
   // The plan (no --run) shows the same line for the working tree against the last map's commit.
   if (gate && base && !run && !prebuild)
     shadowOf(
