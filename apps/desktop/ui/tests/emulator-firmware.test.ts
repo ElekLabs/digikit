@@ -239,6 +239,80 @@ test.each([
   },
 );
 
+/** A card whose package is that of an older runtime: the first boot is core-only until the package is written and the emulator restarted. */
+function outdatedPackage() {
+  const runtimeVersion = 0x002000;
+  const bytes = Uint8Array.of(1, 2, 3);
+  let ready = false;
+  const session = {
+    clock: wallClock,
+    probe: <T>(read: (quick: Quick) => Promise<T>, quick: Quick = true) => read(quick),
+    info: vi.fn(
+      async () =>
+        ({
+          port: device,
+          runtime: runtimeVersion,
+          caps: 1 << CAP.MODULES,
+          safe_mode: !ready,
+          image_id: 'fixture',
+          card_read_only: false,
+        }) as DkInfoFull,
+    ),
+    modules: vi.fn(async () => {
+      if (!ready) throw new DkError({ error: 'Package hook unavailable', kind: 'device', status: 'E_PROTO' });
+      return [];
+    }),
+    list: vi.fn(async () => []),
+    put: vi.fn(async () => {}),
+    verify: vi.fn(async () => fileHashHex(bytes)),
+    retry: vi.fn(async () => {}),
+    restart: vi.fn(async () => void (ready = true)),
+    waitForBoot: vi.fn(async () => {}),
+  };
+  const plan = vi.fn(async () => ['put', 'verify', 'restart', 'confirm_support'] as const);
+  return {
+    runtimeVersion,
+    session,
+    systemPackage: {
+      read: vi.fn(async () => ({ runtime: runtimeVersion, bytes, plan })),
+      session: vi.fn(async () => session),
+    },
+  };
+}
+
+test.each([
+  { compilerReady: true, builds: 1, line: 'The restart waited 4.0 s for card modules to compile.' },
+  // a compiler that is not built is not waited for: the modules are left for the notice after the boot
+  {
+    compilerReady: false,
+    builds: 0,
+    line: 'The module compiler is not built yet: any outdated card modules are left for Update Card Modules.',
+  },
+])(
+  'after a runtime change everything outdated goes on the card before the one restart (compiler ready: $compilerReady)',
+  async ({ compilerReady, builds, line }) => {
+    const { session, systemPackage, runtimeVersion } = outdatedPackage();
+    const replaceStale = vi.fn(async () => ({ replaced: ['a/pluck'], compileSeconds: 4 }));
+    const { runtime, refreshServices, logWriter, boot } = mountFirmware({}, { kind: 'emulator' }, systemPackage, {
+      cardModules: { compilerReady: () => compilerReady, replaceStale },
+    });
+    runtime.firmwareInfo.mockResolvedValue({ runtime: { patched: true, set: 'emulator', image_id: 'fixture' } });
+    await boot(pin({ path: '/tmp/stock.syx' }));
+    expect(session.restart).toHaveBeenCalledOnce();
+    expect(runtime.restart).not.toHaveBeenCalled();
+    expect(runtime.loadPath).toHaveBeenCalledOnce();
+    expect(refreshServices).toHaveBeenCalledOnce();
+    // before the package too: an interrupted update leaves the package out of date, so the next boot does it all again
+    expect(refreshServices).toHaveBeenCalledBefore(session.put);
+    const asked = [device, runtimeVersion, expect.anything(), expect.anything()];
+    expect(replaceStale.mock.calls).toEqual([asked].slice(0, builds));
+    expect(replaceStale.mock.invocationCallOrder.every((at) => at < refreshServices.mock.invocationCallOrder[0]!)).toBe(
+      true,
+    );
+    expect(logWriter.logInput).toHaveBeenCalledWith(expect.objectContaining({ text: line }));
+  },
+);
+
 test('a patched boot without an image id writes no system package', async () => {
   const session = vi.fn(async () => {
     throw new Error('unexpected session');
@@ -360,8 +434,8 @@ const lines = (logInput: { mock: { calls: unknown[][] } }) =>
     .map(([entry]) => (entry as { text?: string }).text)
     .filter((t) => /checkpoint|Cold boot|boot cache/.test(t ?? ''));
 
-test('a workspace open restores its checkpoint by default and the Log says it; the Resume pref off boots and says why', async () => {
-  const { controls, runtime, logWriter, storage, boot } = mountFirmware();
+test('a workspace open restores its checkpoint by default and the Log says it; a workspace with it off boots cold and says why', async () => {
+  const { controls, runtime, logWriter, boot } = mountFirmware();
   runtime.firmwareInfo.mockResolvedValue(coupled(checkpointHit));
   const facts = {
     resume: {
@@ -381,13 +455,9 @@ test('a workspace open restores its checkpoint by default and the Log says it; t
   );
   expect(lines(logWriter.logInput)).toEqual(['Resumed from checkpoint (saved 14:30)']);
 
-  controls.chooseResume(false);
-  expect(storage.get('digikit.resumeCheckpoint')).toBe('off');
-  await boot(pin({ needsSetUp: false, resume: facts, cold: true })); // the document's choice is the target's `cold`
+  await boot(pin({ needsSetUp: false, resume: facts, cold: 'restore-off' })); // the document's choice is the target's `cold`
   expect(runtime.loadPath).toHaveBeenLastCalledWith('/tmp/workspace.syx', expect.objectContaining({ start: 'cold' }));
-  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: resume off');
-  controls.chooseResume(true);
-  expect(storage.get('digikit.resumeCheckpoint')).toBe('on');
+  expect(lines(logWriter.logInput).at(-1)).toBe('Cold boot: restore off');
 });
 
 test('a card that named a checkpoint this load did not use is told so in the result, and the Log says why', async () => {
@@ -627,4 +697,20 @@ test('a restart that fails is one Log line: the notice carries the cause, alread
   ).toHaveLength(1);
   expect(callbacks.setError).toHaveBeenCalledWith('no restart', failure);
   expect(jobReported(failure)).toBe(true);
+});
+
+test.each([
+  ['the caller recovers from', true, 0],
+  ['no one recovers from', false, 1],
+])('a changed patched image that %s writes %s error entries', async (_name, retriesUnpinned, errors) => {
+  const { runtime, logWriter, boot } = mountFirmware();
+  const reason = 'the patched image differs from the saved session';
+  runtime.loadPath.mockRejectedValueOnce(new Error(reason));
+
+  expect(await boot({ ...pin(), retriesUnpinned })).toMatchObject({ kind: 'refused', reason });
+
+  expect(
+    logWriter.logInput.mock.calls.filter(([entry]) => (entry as { level?: string }).level === 'error'),
+  ).toHaveLength(errors);
+  expect(runtime.loadPath.mock.calls[0]![1]?.recovers?.(new Error(reason)) ?? false).toBe(retriesUnpinned);
 });

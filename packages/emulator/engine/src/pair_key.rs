@@ -20,21 +20,8 @@ pub fn sharc_core_identity(base_sha: &str) -> String {
     let Some(dsp) = &firmware.dsp else {
         return "none".into();
     };
-    match sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image) {
-        Ok(core) => core_identity_text(
-            core.image,
-            core.image_sha256,
-            core.core_sha256,
-            core.generator_version,
-        ),
-        Err(_) => "none".into(),
-    }
-}
-
-/// The identity text of a core: the key part of the coupled pair.
-#[cfg(feature = "sharc")]
-fn core_identity_text(image: &str, image_sha: &str, core_sha: &str, generator: u32) -> String {
-    format!("{image}:{image_sha}:{core_sha}:{generator}")
+    sharc_peer::dsp_core::core_for_device(&device.short, &dsp.image)
+        .map_or_else(|_| "none".into(), sharc_peer::dsp_core::core_identity)
 }
 
 /// The file name stem of the ready pair of a (MAIN, DSP inputs, card): the

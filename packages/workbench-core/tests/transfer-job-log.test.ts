@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import type { JobLogLine } from '../src/jobs/jobs.ts';
+import { logTransferEvent } from '../src/transfer/event-log.ts';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
 import { runLibrary } from '../src/transfer/run-library.ts';
 import { runTransfer } from '../src/transfer/run-transfer.ts';
@@ -200,5 +201,19 @@ test.each([
   assert.deepEqual(
     got.map((l) => l.text),
     ['Uploading…'],
+  );
+});
+
+test('each event of a job with a progress line is one Log entry, and a compile failure stays a warning', async () => {
+  const { got, env } = lines();
+  const app = createFakeTransferApp({ env });
+  await app.jobs.runJob('Installing', { group: 'target' }, async (job) => {
+    const progress = (text: string) => job.progress(undefined, text);
+    logTransferEvent(app, { event: 'build', id: 'a/pluck' }, progress);
+    logTransferEvent(app, { event: 'compile-failed', id: 'a/pluck', reason: 'no such symbol' }, progress);
+  });
+  assert.deepEqual(
+    got.slice(1, -1).map((l) => l.level),
+    ['info', 'warn'],
   );
 });

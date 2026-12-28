@@ -1,6 +1,7 @@
 /* The text builder of the menu: a small fixed buffer that texts and numbers are appended to, cut when full (text_builder.h). */
 #include <stdint.h>
 #include "dkrt.h"
+#include "capitals.h"
 #include "text_builder.h"
 
 void t_init(txt *t)
@@ -36,7 +37,7 @@ txt *t_b(txt *t, const uint8_t *s, int max)
 txt *t_needs(txt *t, const uint8_t *s)
 {
     for (int i = 0; i < DKRT_NEEDS_LEN && s[i]; i++)
-        t_c(t, (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]));
+        t_c(t, upper((char)s[i]));
     return t;
 }
 
@@ -60,11 +61,6 @@ txt *t_int(txt *t, int32_t v)
         return t_num(t, (uint32_t)(-v));
     }
     return t_num(t, (uint32_t)v);
-}
-
-char upper(char c)
-{
-    return c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
 }
 
 void copy_text(uint8_t *dst, int max, const char *s)

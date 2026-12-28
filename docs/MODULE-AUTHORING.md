@@ -424,7 +424,7 @@ specific to a device. [MODULES.md](MODULES.md) explains the split.
 | --- | --- |
 | `id` | `AUTHOR/NAME`. The author `fx` is refused at pack and load (the FX routing keeps its settings under `fx/`). |
 | `version` | `major.minor.patch`. Change it for every release. |
-| `name` | Display name: 1 to 19 printable ASCII characters. The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
+| `name` | Display name: 1 to 19 printable ASCII characters, each main word with a capital (`Frequency Shifter`, `Fast USB Transfer`); a machine's name may be in capitals, as the instrument shows its machines (`PLUCK`). The MODULES list and the INFO page show it; `patchkit pack` writes it into the file and refuses a longer one. |
 | `category` | `machines`, `fx`, `ui`, `tools` or `test`. A group name for the folder and the gallery. |
 | `type` | `machine`, `fx` or `tool` (the name of the kind folder under `modules/`; `raw` and `framework` are internal). An LFO shape pack is a `tool`. The value `lfo-shape` is for old files only. `module:check` uses it to choose the conformance suite. |
 | `author` | The author part of the id. |
@@ -873,7 +873,18 @@ the `service` and answer it with an error.
 
 ### 5.8b The module page
 
-A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open. Read with `useQuery` of `@digi/module-ui`:
+A page (`workbench/index.tsx`, `definePage`) shows what the device has for as long as it is open.
+
+`definePage({ id, api: 1, icon, Page })`: `icon` is optional and is the module's drawing in the Workbench sidebar. It is the path data (the `d` attribute) of one drawing on a
+16x16 grid, stroked at width 1.4 with round ends and joins and no fill, like the icons in `apps/desktop/ui/src/icons.tsx`. Keep it between about 1.5 and 14.5 so that it has the
+size of the icons beside it, and check that it reads at 16 pixels. Without `icon`, or with a value that is not a string of 1 to 1024 characters, the sidebar draws the cube that
+stands for a module. For example, a frame with a line:
+
+```tsx
+export default definePage({ id: 'you/name', api: 1, icon: 'M2.5 3H13.5V13H2.5ZM2.5 6H13.5', Page: Panel });
+```
+
+Read with `useQuery` of `@digi/module-ui`:
 
 ```tsx
 const tracks = useQuery(() => mantra.getTracks({})); // tracks(): the last answer, undefined before the first

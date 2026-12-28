@@ -3,6 +3,7 @@
 import { DkSession } from '@digi/dk-session';
 import type { Edition } from '@digi/workbench-core/edition/edition.ts';
 import { createAssetStatus } from '@digi/workbench-core/assets/asset-status.ts';
+import { logAssetBuilds } from '@digi/workbench-core/assets/asset-log.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import { localStorageKeyValue, type KeyValue } from '@digi/workbench-core/storage.ts';
 import { createTransferApp, type TransferApp } from '@digi/workbench-core/transfer/app.ts';
@@ -53,7 +54,6 @@ export function createDesktopApps(
   sessions = createSessionHub((transport, opts) => new DkSession(transport, { timeoutMs: 6000, ...opts })),
   modules: ModuleBuildDeps = desktopModuleBuild(host),
 ): DesktopApps {
-  void modules.assets.refresh();
   const layout = createLayout(storage, { wide: window.innerWidth >= WIDE_PX });
   const tools = createLog(storage, createLogView(layout));
   const emulatorActions = createEmulatorActions();
@@ -82,6 +82,9 @@ export function createDesktopApps(
     ),
     { storage, sessions },
   );
+  // the background build's starts and ends are lines of the Log; subscribed before the first answer of the host
+  logAssetBuilds(modules.assets, app.env.logJob);
+  void modules.assets.refresh();
   return {
     ...tools,
     layout,

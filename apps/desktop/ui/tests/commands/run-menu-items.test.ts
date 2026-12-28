@@ -47,6 +47,14 @@ test('the reload menu lists the boot options, the pending note only when pending
   const restore = items.find((i) => i.kind === 'check' && i.label === 'Restore checkpoint');
   expect(restore).toMatchObject({ checked: true, detail: 'none yet' });
   expect(reloadMenuItems({ ...state, pending: true }, actions).some((i) => i.kind === 'info')).toBe(true);
+  // a restore choice the planner does not take is grey, hidden or not
+  for (const visible of [true, false]) {
+    const refused = reloadMenuItems({ ...state, restore: { visible, enabled: false, reason: 'why' } }, actions);
+    expect(refused.find((i) => i.kind === 'check' && i.label === 'Restore checkpoint')).toMatchObject({
+      disabled: true,
+      title: 'why',
+    });
+  }
 });
 
 test('the modules menu leaves out ON CARD when nothing is loaded', () => {

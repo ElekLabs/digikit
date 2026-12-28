@@ -1,13 +1,13 @@
 use super::super::{
     bundle::WorkingCard,
     document::{Document, problem},
-    resume::QUIT_PATIENCE,
+    resume::{Deadline, Monotonic, QUIT_PATIENCE},
     save::quit_save,
 };
 use super::places::paths;
 use crate::state_dirs::StateDirs;
 use serde_json::Value;
-use std::{path::PathBuf, sync::Mutex};
+use std::{path::PathBuf, sync::Mutex, time::Instant};
 use tauri::State;
 
 /// The page's latest document and where it is (the folder or the slot), kept in memory for the quit: when the page cannot answer, the app
@@ -43,7 +43,12 @@ impl Tracked {
         };
         let run = || -> Result<(), String> {
             let (workspaces, slot) = paths(dirs)?;
-            let card = host.handle.path().ok();
+            // one budget for the whole fallback: what the card's path takes comes off the capture's
+            let began = Instant::now();
+            let card = host
+                .handle
+                .path_by(&Deadline::start(QUIT_PATIENCE, &Monotonic))
+                .ok();
             quit_save(
                 &host.handle,
                 &workspaces,
@@ -51,7 +56,7 @@ impl Tracked {
                 root,
                 document,
                 card,
-                QUIT_PATIENCE,
+                QUIT_PATIENCE.after(began.elapsed()),
             )
             .map(drop)
         };

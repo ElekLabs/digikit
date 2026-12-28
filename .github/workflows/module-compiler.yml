@@ -1,0 +1,50 @@
+# The prebuilt module compiler that a checkout downloads (tools/patchkit/compiler-release.mjs; docs/DEVELOPMENT.md "Publish the module compiler"), from
+# the compiler that a Pages run on main built. It does nothing when the recipe key has a release. A workflow of its own, because the `pages`
+# concurrency group of pages.yml covers a whole run: the publish must not delay the next deploy.
+name: Module compiler
+
+on:
+  workflow_run:
+    workflows: [Pages]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: module-compiler
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # this repository's own main only: the job has a write token, so it stays closed to a fork even if Pages gains another trigger
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # the built commit: the compiler carries the recipe key of its files
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: jdx/mise-action@v5.2.7
+        with:
+          install: false
+      - run: mise install node
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: module-compiler
+          path: dist/gcc-wasm
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - run: node tools/patchkit/compiler-release.mjs publish dist/gcc-wasm

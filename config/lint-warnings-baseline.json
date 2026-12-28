@@ -478,7 +478,6 @@
   "packages/workbench-core/tests/node-host.test.ts: typescript/no-unsafe-assignment": 4,
   "packages/workbench-core/tests/node-host.test.ts: typescript/no-unsafe-member-access": 4,
   "packages/workbench-core/tests/prepared-fixture.test.ts: vitest/no-conditional-expect": 1,
-  "packages/workbench-core/tests/provisioner.test.ts: typescript/no-unsafe-assignment": 1,
   "packages/workbench-core/tests/sample-upload.test.ts: eslint/no-shadow": 1,
   "packages/workbench-core/tests/samples-backend.test.ts: eslint/no-shadow": 2,
   "packages/workbench-core/tests/system-package.test.ts: typescript/no-unsafe-argument": 2,
