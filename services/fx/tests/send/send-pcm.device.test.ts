@@ -20,7 +20,7 @@ import { trackRouteSuite } from './track-send-support.ts';
 // is loaded and runs, with every send amount at zero.
 // What the host and the rig prove and is not repeated here: the gain is the amount squared, an amount of zero leaves the return bit for bit, the
 // slot sum and free slots on the send route (runtime/platform/fx/tests/fx-send.rig.test.ts, fx-send-slots.rig.test.ts); which effects get a
-// send cell, the send limit and the capacity refusal (services/fx/tests/builder.rs, row_wants.rs, refusals.rs). The knob words, pages and
+// send cell, the send limit and the capacity refusal (services/fx/tests/row_wants.rs, bound_table.rs, refusals.rs). The knob words, pages and
 // settings are in track-send-knobs.device.test.ts, the second send effect in second-send-effect.device.test.ts.
 
 trackRouteSuite('route-pcm', { machines: [SINE], initial: 'send', presets: ['send'], dsp: 'sharc' /* PCM compares */ }, (t) => {
