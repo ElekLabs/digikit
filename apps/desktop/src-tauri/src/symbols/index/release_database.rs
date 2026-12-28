@@ -114,7 +114,10 @@ impl ReleaseDatabase {
         let cpu = self.cpu();
         let found = match self.ready() {
             Some(db) => db
-                .prepare_cached("SELECT entry, name, name_source FROM x_function WHERE entry = ?1")?
+                .prepare_cached(&format!(
+                    "SELECT {} FROM x_function f WHERE f.entry = ?1",
+                    FunctionRef::COLUMNS
+                ))?
                 .query_row([entry], |row| FunctionRef::from_row(cpu, row))
                 .optional()?,
             None => None,

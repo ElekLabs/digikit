@@ -34,6 +34,8 @@ impl Release {
             (&release.main, include_str!("fixtures/main.sql"), port.main),
         ] {
             let db = Connection::open(path).unwrap();
+            db.execute_batch(include_str!("fixtures/schema.sql"))
+                .unwrap();
             db.execute_batch(sql).unwrap();
             db.execute(
                 "UPDATE xr_meta SET value = ?1 WHERE key = 'image_sha256'",
@@ -89,6 +91,25 @@ fn groups_the_results_and_puts_exact_and_prefix_hits_first() {
 
     assert_eq!(release.search("Filter Q").parameters[0].name, "Q");
     assert_eq!(release.search("cutoff").parameters[0].name, "Frequency");
+}
+
+#[test]
+fn names_a_function_from_its_fields() {
+    let release = Release::new();
+    let found = |entry| {
+        let page = release.index().function(Processor::Sharc, entry).unwrap();
+        page.unwrap().function
+    };
+    let carried = found(0x1500);
+    assert_eq!(
+        (carried.mark.as_deref(), carried.carried_from.as_deref()),
+        (Some("guess"), Some("dt2"))
+    );
+    let labelled = found(0x1300);
+    assert_eq!(
+        (labelled.name, labelled.label.as_deref()),
+        (None, Some("envelope or gain"))
+    );
 }
 
 #[test]

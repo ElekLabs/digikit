@@ -14,19 +14,28 @@ export const FAKE_RELEASES = [
   { device: 'dn2', firmware: '1.12', sha256: 'b'.repeat(64) },
 ];
 
-const ref = (entry: number, name: string | null, nameSource: string | null): FirmwareFunctionRef => ({
+const ref = (
+  entry: number,
+  name: string | null,
+  nameSource: string | null,
+  more: Partial<FirmwareFunctionRef> = {},
+): FirmwareFunctionRef => ({
   cpu: entry >= 0x900000 ? 'coldfire' : 'sharc',
   entry,
   name,
+  label: null,
   nameSource,
+  mark: nameSource === null ? null : ['declared', 'finding', 'note'].includes(nameSource) ? 'sure' : 'guess',
+  carriedFrom: null,
+  ...more,
 });
 
 const block = ref(0x100100, 'Demo block', 'declared');
 const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
-const knob = ref(0x100300, 'Demo knob value', 'observed');
+const knob = ref(0x100300, 'Demo knob value', 'observed', { carriedFrom: 'dn2' });
 const filter = ref(0x100400, 'Demo filter', 'declared');
-const smoothing = ref(0x100500, '~Demo smoothing', 'note');
-const envelope = ref(0x100600, 'envelope', 'rule');
+const smoothing = ref(0x100500, 'Demo smoothing', 'note');
+const envelope = ref(0x100600, null, null, { label: 'envelope' });
 const frame = ref(0x900100, 'Demo sender', 'declared');
 const filterPage = ref(0x900200, 'Demo page', 'symbol');
 const functions = [block, cutoff, knob, filter, smoothing, envelope, frame, filterPage];
@@ -63,7 +72,6 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
   ];
   return {
     ...of,
-    nameMark: null,
     role: null,
     text: null,
     insns: 64,
@@ -135,9 +143,9 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
         const asked = (!query.cpu || query.cpu === cpu) && !(options.noMain && cpu === 'coldfire');
         const found: FirmwareHit[] = functions
           .filter((item) => asked && item.cpu === cpu)
-          .filter((item) => !query.namedOnly || (item.name && item.nameSource !== 'rule'))
+          .filter((item) => !query.namedOnly || item.name)
           // every made-up function has to do with the cutoff
-          .filter((item) => matches(`${item.name ?? ''} 0x${item.entry.toString(16)} demo cutoff`))
+          .filter((item) => matches(`${item.name ?? item.label} 0x${item.entry.toString(16)} demo cutoff`))
           .map((item) => ({ ...item, string: null }));
         return { hits: found.slice(0, query.limit), more: found.length > query.limit };
       };

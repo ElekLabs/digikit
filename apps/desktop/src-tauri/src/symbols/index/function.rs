@@ -56,7 +56,6 @@ pub(crate) struct Evidence {
 pub(crate) struct Function {
     #[serde(flatten)]
     pub(crate) function: FunctionRef,
-    pub(crate) name_mark: Option<String>,
     pub(crate) role: Option<String>,
     pub(crate) text: Option<String>,
     pub(crate) insns: Option<i64>,
@@ -96,42 +95,41 @@ fn page(
     db: &Connection,
     entry: i64,
 ) -> rusqlite::Result<Option<Function>> {
+    let sql = format!(
+        "SELECT {}, f.role, f.text, f.insns, f.cost, f.pair_release, f.pair_entry \
+         FROM x_function f WHERE f.entry = ?1",
+        FunctionRef::COLUMNS
+    );
     let Some(mut page) = db
-        .query_row(
-            "SELECT entry, name, name_source, name_mark, role, text, insns, cost, pair_release, \
-             pair_entry FROM x_function WHERE entry = ?1",
-            [entry],
-            |row| {
-                let release: Option<String> = row.get(8)?;
-                let pair_entry: Option<i64> = row.get(9)?;
-                Ok(Function {
-                    function: FunctionRef::from_row(database.cpu(), row)?,
-                    name_mark: row.get(3)?,
-                    role: row.get(4)?,
-                    text: row.get(5)?,
-                    insns: row.get(6)?,
-                    cost: row.get(7)?,
-                    pair: release
-                        .zip(pair_entry)
-                        .map(|(release, entry)| Pair::of(release, entry)),
-                    cost_note: None,
-                    path: None,
-                    reads: Vec::new(),
-                    reads_note: None,
-                    responds: Vec::new(),
-                    responds_note: None,
-                    callers: Links::default(),
-                    callers_outside: 0,
-                    callees: Links::default(),
-                    outside: Vec::new(),
-                    unknown_calls: 0,
-                    unknown_jumps: 0,
-                    calls_note: None,
-                    pair_note: None,
-                    evidence: Vec::new(),
-                })
-            },
-        )
+        .query_row(&sql, [entry], |row| {
+            let release: Option<String> = row.get(10)?;
+            let pair_entry: Option<i64> = row.get(11)?;
+            Ok(Function {
+                function: FunctionRef::from_row(database.cpu(), row)?,
+                role: row.get(6)?,
+                text: row.get(7)?,
+                insns: row.get(8)?,
+                cost: row.get(9)?,
+                pair: release
+                    .zip(pair_entry)
+                    .map(|(release, entry)| Pair::of(release, entry)),
+                cost_note: None,
+                path: None,
+                reads: Vec::new(),
+                reads_note: None,
+                responds: Vec::new(),
+                responds_note: None,
+                callers: Links::default(),
+                callers_outside: 0,
+                callees: Links::default(),
+                outside: Vec::new(),
+                unknown_calls: 0,
+                unknown_jumps: 0,
+                calls_note: None,
+                pair_note: None,
+                evidence: Vec::new(),
+            })
+        })
         .optional()?
     else {
         return Ok(None);

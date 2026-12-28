@@ -8,6 +8,7 @@ mod pair;
 mod parameter;
 mod parameter_path;
 mod parameter_ref;
+mod release;
 mod release_database;
 mod response;
 mod search;

@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::symbols::PORTS;
+use super::release::{device_of, port_of};
 
 /// The matching function of the paired release.
 #[derive(Debug, Serialize)]
@@ -14,10 +14,9 @@ pub(crate) struct Pair {
 impl Pair {
     /// `release` as the views name it.
     pub(super) fn of(release: String, entry: i64) -> Self {
-        let port = PORTS.iter().find(|port| port.id == release);
         Self {
-            device: port.map_or(release, |port| port.device.into()),
-            sha256: port.map(|port| port.stock),
+            device: device_of(&release),
+            sha256: port_of(&release).map(|port| port.stock),
             entry,
         }
     }

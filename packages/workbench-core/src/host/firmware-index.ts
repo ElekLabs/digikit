@@ -21,7 +21,12 @@ export interface FirmwareFunctionRef {
   cpu: FirmwareCpu;
   entry: number;
   name: string | null;
+  /** What the code looks like; only where there is no name. */
+  label: string | null;
   nameSource: string | null;
+  mark: 'sure' | 'guess' | null;
+  /** The device of the image that the name was taken from. */
+  carriedFrom: string | null;
 }
 
 export interface FirmwareParameterRef {
@@ -91,7 +96,6 @@ export interface FirmwarePath {
 }
 
 export interface FirmwareFunction extends FirmwareFunctionRef {
-  nameMark: string | null;
   role: string | null;
   text: string | null;
   insns: number | null;

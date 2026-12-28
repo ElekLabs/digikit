@@ -188,7 +188,7 @@ fn functions(
     limit: usize,
 ) -> rusqlite::Result<Group> {
     let named = if named_only {
-        "AND f.name IS NOT NULL AND f.name_source IS NOT 'rule'"
+        "AND f.name IS NOT NULL"
     } else {
         ""
     };
@@ -210,11 +210,13 @@ fn functions(
     }
     let terms = Terms::new(terms);
     let sql = format!(
-        "SELECT f.entry, f.name, f.name_source, \
+        "SELECT {}, \
          CASE WHEN x_search.kind = 'string' THEN x_search.title END FROM x_search \
          JOIN x_function f ON f.entry = x_search.entry \
          WHERE x_search.kind <> 'parameter' AND {} {named} ORDER BY {} LIMIT ?",
-        terms.filter, terms.order
+        FunctionRef::COLUMNS,
+        terms.filter,
+        terms.order
     );
     let fetch = limit * ROWS_PER_FUNCTION + 1;
     let mut stmt = db.prepare(&sql)?;
@@ -232,7 +234,7 @@ fn functions(
         }
         hits.push(Hit {
             function: FunctionRef::from_row(database.cpu(), row)?,
-            string: row.get(3)?,
+            string: row.get(6)?,
         });
     }
     Ok(Group {

@@ -33,7 +33,7 @@ pub(crate) struct Response {
     #[serde(flatten)]
     pub(crate) parameter: ParameterRef,
     pub(crate) how: How,
-    /// The earliest of the cases; none when no case measured it.
+    /// None when not measured.
     pub(crate) first_ms: Option<f64>,
 }
 
@@ -43,19 +43,19 @@ pub(crate) struct Response {
 pub(crate) struct Responder {
     #[serde(flatten)]
     pub(crate) function: FunctionRef,
-    /// The earliest of the cases; none when no case measured it.
+    /// None when not measured.
     pub(crate) first_ms: Option<f64>,
     /// The cases that saw it.
     #[serde(skip)]
     pub(crate) cases: BTreeSet<String>,
 }
 
-/// What `entry` responds to: derived state first, each by time.
+/// What `entry` responds to: derived state first, each by time. The views combine the cases.
 pub(super) fn responses(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Response>> {
     let mut stmt = db.prepare_cached(
-        "SELECT p.id, p.page, p.name, p.scope, r.how, min(r.first_ms) AS first \
+        "SELECT DISTINCT p.id, p.page, p.name, p.scope, r.how, r.first_ms \
          FROM x_responds r JOIN x_parameter p ON p.id = r.parameter_id WHERE r.entry = ?1 \
-         GROUP BY p.id, r.how ORDER BY r.how, first IS NULL, first, p.page, p.name",
+         ORDER BY r.how, r.first_ms IS NULL, r.first_ms, p.page, p.name",
     )?;
     let rows = stmt.query_map([entry], |row| {
         Ok(Response {
@@ -84,7 +84,7 @@ pub(super) fn responders(
     while let Some(row) = rows.next()? {
         let entry: i64 = row.get(0)?;
         let case: String = row.get(2)?;
-        // the first row of a function has its earliest time
+        // one row per case, with the same time on each
         match found.iter_mut().find(|known| known.function.entry == entry) {
             Some(known) => {
                 known.cases.insert(case);

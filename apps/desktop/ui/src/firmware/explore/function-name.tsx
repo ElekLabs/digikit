@@ -1,19 +1,26 @@
 // How a function is named on the Explore tab: its title, and the badge that says where the name comes from.
 import { Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-index.ts';
+import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 
-/** A rule describes what code looks like, so it is no name; a `~` marks a guess, which the badge already says. */
+/** `~` marks a guess: a name that is one, and every label, which only says what the code looks like. */
 export function functionTitle(of: FirmwareFunctionRef): string {
-  const name = of.nameSource === 'rule' ? undefined : of.name?.replace(/^~\s*/, '');
-  return name ?? `FUN_${of.entry.toString(16)}`;
+  if (of.name) return of.mark === 'guess' ? `~${of.name}` : of.name;
+  return of.label ? `~${of.label}` : `FUN_${of.entry.toString(16)}`;
+}
+
+/** Where the name comes from, and from which device when it was taken from another image. */
+export function sourceText(of: FirmwareFunctionRef): string | undefined {
+  if (!of.nameSource) return;
+  return of.carriedFrom ? `${of.nameSource} from ${deviceNameOf(of.carriedFrom)}` : of.nameSource;
 }
 
 export function SourceBadge(props: { of: FirmwareFunctionRef }): JSX.Element {
   return (
-    <Show when={props.of.nameSource}>
-      {(source) => (
-        <span class="explore-badge" data-source={source()}>
-          {source() === 'rule' && props.of.name ? `rule: ${props.of.name}` : source()}
+    <Show when={sourceText(props.of)}>
+      {(text) => (
+        <span class="explore-badge" data-source={props.of.nameSource}>
+          {text()}
         </span>
       )}
     </Show>
