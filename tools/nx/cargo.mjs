@@ -2,6 +2,7 @@
 // Edges: path dependencies between members, in every dependency table.
 // rust-tests is cached for HERMETIC crates (direct cargo nextest into dist/cargo-tests); the others run
 // through tools/nx/rust-env.mjs uncached.
+import { CACHED_INTEGRATION, cachedIntegration } from './cached-integration.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -891,7 +892,17 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
         targets: {
           'rust-clippy': rustClippy(name),
           ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
-          ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
+          ...(LIB_TESTS[name]?.integration && {
+            'rust-tests-integration':
+              name in CACHED_INTEGRATION
+                ? cachedIntegration(name, {
+                    rust,
+                    cachedTests,
+                    inputs: [...reads(name), ...(FIXTURE_SOURCE[name] ?? []), ...CC_ENV],
+                    env: LIB_TESTS[name].env,
+                  })
+                : rustTestsIntegration(name),
+          }),
           ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
           ...(CLI[name] && {
             cli: cliTarget({
