@@ -2,6 +2,7 @@
 import {
   RUNTIME_SERVICE_NAMES,
   moduleStateText,
+  needsRestart,
   readRuntimeWord,
   type ModuleState,
   type ModuleStateName,
@@ -158,7 +159,9 @@ export function mergeView(
     isLoaded: boolean,
   ): { not_loaded?: string; load_state?: ModuleStateName; built_runtime?: number } => {
     const base = loadsName(path);
-    const f = isLoaded ? undefined : states.find((x) => x.name === base);
+    const found = states.find((x) => x.name === base);
+    // a module held until a restart is still listed as loaded
+    const f = isLoaded && !(found && needsRestart(found)) ? undefined : found;
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;

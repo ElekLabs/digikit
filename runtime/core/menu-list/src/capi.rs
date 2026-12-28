@@ -37,6 +37,8 @@ pub struct CEntry {
     pub settings: u8,
     /// 1 when this runtime or device does not load the file.
     pub incompatible: u8,
+    /// 1 when the runtime holds the module until a restart.
+    pub restart: u8,
 }
 
 /// The text of `len` bytes at `p`, or empty when it is not text.
@@ -75,6 +77,7 @@ impl CEntry {
         e.unmet = self.unmet != 0;
         e.too_big = self.too_big != 0;
         e.incompatible = self.incompatible != 0;
+        e.restart = self.restart != 0;
         e
     }
 }

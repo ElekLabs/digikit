@@ -404,6 +404,15 @@ test('a source module that is not compiled yet is a row from its manifest: ticke
   expect(mergeView(headers, [m], [], [], null, {}).modules[0]!.on_card).toBe('no');
 });
 
+test('a module the runtime holds until a restart is marked though it is still listed as loaded', () => {
+  const m = uncompiledModule({ id: 'em/draw', version: '0.2.0', group: 'Effects', needs: [], requires: [] });
+  const held = { name: 'em-draw.dkm', state: 'FAILED' as const, result: -87, detail: [0, 0] as [number, number] };
+  const card = [{ path: m.path, size: 99, hash: 'h' }];
+  const [row] = mergeView(headers, [m], card, [m.name], null, { [m.path]: cardHeaderOf(m.id) }, [held]).modules;
+  expect(row).toMatchObject({ loaded: true, load_state: 'FAILED' });
+  expect(deviceTags(row!).map((t) => t.text)).toContain('restart needed');
+});
+
 test('a boot selection keeps the old entries, adds without duplicates and refuses more than the ceiling of a saved selection', async () => {
   expect(mergeSelection(['modules/a.dkm', 'modules/b.dkm'], ['modules/b.dkm', 'modules/c.dkm'])).toEqual([
     'modules/a.dkm',

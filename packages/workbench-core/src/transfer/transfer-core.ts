@@ -481,9 +481,16 @@ export function dependencyItems(
 export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag[] {
   const out: RowTag[] = [];
   if (r.loaded) out.push({ text: 'loaded', title: 'Loaded by the device until the next restart', tone: 'ok' });
+  // only a module held until a restart is loaded and has a note
   if (r.not_loaded)
     out.push({
-      text: r.load_state === 'REFUSED' ? 'refused' : r.load_state === 'SKIPPED' ? 'skipped' : 'not loaded',
+      text: r.loaded
+        ? 'restart needed'
+        : r.load_state === 'REFUSED'
+          ? 'refused'
+          : r.load_state === 'SKIPPED'
+            ? 'skipped'
+            : 'not loaded',
       title: r.not_loaded,
       tone: 'warn',
     });

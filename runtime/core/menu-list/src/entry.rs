@@ -40,6 +40,8 @@ pub struct ModuleEntry<'a> {
     pub too_big: bool,
     /// This runtime or device does not load the file.
     pub incompatible: bool,
+    /// The runtime holds it until a restart.
+    pub restart: bool,
 }
 
 impl<'a> ModuleEntry<'a> {
@@ -56,6 +58,7 @@ impl<'a> ModuleEntry<'a> {
             unmet: false,
             too_big: false,
             incompatible: false,
+            restart: false,
         }
     }
 }

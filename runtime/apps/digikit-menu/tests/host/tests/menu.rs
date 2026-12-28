@@ -39,6 +39,7 @@ extern "C" {
     fn fk_live_op(i: c_int) -> c_int;
     fn fk_live_path(i: c_int) -> *const c_char;
     fn fk_boot_needs(k: c_int, name: *const c_char);
+    fn fk_boot_held(k: c_int);
     fn fk_set_handle(k: c_int) -> usize;
     fn fk_say_poll();
     fn fk_say_twice();
@@ -502,6 +503,18 @@ fn info_shows_the_facts_of_a_module() {
     assert!(r.contains(&"SIZE 20K".to_string()), "{r:?}");
     assert!(r.contains(&"FITS YES".to_string()), "{r:?}");
     assert_eq!(r.last().unwrap(), "STATUS NOT LOADED");
+}
+
+#[test]
+fn a_module_held_until_a_restart_says_so() {
+    let _g = digikit();
+    add("modules/a.dkm", OK | LOADED, 20, 0, 0);
+    select("modules/a.dkm");
+    unsafe { fk_boot_held(0) };
+    open_modules();
+    choose("A", "INFO");
+    let r = info_rows();
+    assert!(r.contains(&"STATUS RESTART NEEDED".to_string()), "{r:?}");
 }
 
 #[test]

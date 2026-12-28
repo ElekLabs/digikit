@@ -30,6 +30,7 @@ const E_PLAN_KIND = -75;
 const E_PLAN_OWNER = -76;
 const E_PLAN_KEY = -77;
 const E_PLAN_FIT = -78;
+const E_RELOAD_RETAINED = -87;
 const PLAN_CODES: number[] = [E_PLAN_KIND, E_PLAN_OWNER, E_PLAN_KEY, E_PLAN_FIT];
 
 /** Bytes of one module in a version 1 reply (result, needs, name) and in a version 2 reply (result, state, 3 zero bytes, detail, needs, name). */
@@ -145,10 +146,16 @@ export function loadResultText(code: number): string {
   return LOAD_STATUS.find(([c]) => c === code)?.[2] ?? `error ${code}`;
 }
 
+/** Whether the runtime holds the module until the device restarts: it could not release it. */
+export function needsRestart(m: ModuleState): boolean {
+  return m.result === E_RELOAD_RETAINED;
+}
+
 /** One line for the Transfer list and the log: `pluck refused: no room: ...`, `usb-fast not loaded: ...`. Undefined for a module that is active or loading. */
 export function moduleStateText(m: ModuleState, words?: RuntimeWords, poolName?: PoolName): string | undefined {
   const why = moduleReason(m, words, poolName);
   if (why === undefined || m.state === 'DSP_LOADING') return undefined;
+  if (needsRestart(m)) return `${stateModule(m)}: ${why}`;
   const lead = m.state === 'REFUSED' ? 'refused' : m.state === 'SKIPPED' ? 'skipped' : 'not loaded';
   return `${stateModule(m)} ${lead}: ${why}`;
 }

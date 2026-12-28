@@ -240,6 +240,10 @@ int wont(int i)
 uint32_t entry_state(int i, dkm_entry *e)
 {
     const uint8_t *path = g_ent[i].path;
+    const int k = store_boot_index(i);
+    /* the boot row of a module that could not be released holds that code, at the boot and after a live change */
+    e->restart =
+        k >= 0 && (uint32_t)k < DKRT_BOOT_ROWS && g_boot.results[k] == DKRT_E_RELOAD_RETAINED;
     return dkm_selection_entry(dkm_selection_get(), dkm_apply_get(), (uint32_t)i,
                                (const char *)path, (uint32_t)path_len(path, 63), e);
 }

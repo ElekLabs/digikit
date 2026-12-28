@@ -44,7 +44,7 @@ export interface TransferRow {
   platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
   loaded: boolean;
-  /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file. */
+  /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file, and for a loaded one the device holds until a restart. */
   not_loaded?: string;
   /** The module's state at the last boot (REFUSED, FAILED or SKIPPED) when `not_loaded` is set. */
   load_state?: ModuleStateName;
