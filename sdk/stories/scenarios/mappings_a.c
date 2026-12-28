@@ -257,7 +257,7 @@ static void ma_one_2(const dk_canvas *c)
 /* ---- learn: a strip on the top edge of the stock page (the knobs start at row 11), three moments, with the step pips at the right ---- */
 static void ma_strip(const dk_canvas *c, int step, const mk_icon *icon, const char *text)
 {
-    mk_frame_round(c, 0, 0, 127, 10);
+    mk_frame_round(c, 0, 0, 127, 9);
     mk_put(c, 4, 2, icon, 1);
     c->text(c, 15, 2, text);
     for (int i = 0; i < 3; i++) {
