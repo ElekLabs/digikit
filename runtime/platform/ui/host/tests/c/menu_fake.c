@@ -447,16 +447,18 @@ void bh_reset_menu(void);
 
 /* The package's dkrt_holder, scripted: the file that holds a short pool, if any. */
 static char g_holder[32];
+static uint32_t g_holder_units;
 
-void fk_holder(const char *file)
+void fk_holder(const char *file, uint32_t units)
 {
     snprintf(g_holder, sizeof g_holder, "%s", file);
+    g_holder_units = units;
 }
 
 const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units)
 {
     (void)owner, (void)name;
-    *units = 8;
+    *units = g_holder_units;
     return g_holder[0] ? (const uint8_t *)g_holder : 0;
 }
 
@@ -756,6 +758,16 @@ void fk_boot_needs(int k, const char *name)
     fk.boot.results[k] = DKRT_E_IMPORT;
     fk.boot.states[k] = DKRT_STATE_FAILED;
     snprintf((char *)fk.boot.needs[k], DKRT_NEEDS_LEN, "%s", name);
+    if ((uint32_t)k >= fk.boot.count)
+        fk.boot.count = (uint32_t)k + 1;
+}
+/* The boot plan refused selection index k: the fake's pool with a label (MACH) is full. */
+void fk_boot_full(int k)
+{
+    fk.boot.results[k] = DKRT_E_PLAN_FIT;
+    fk.boot.states[k] = DKRT_STATE_REFUSED;
+    fk.boot.detail[k][0] = FAKE_OTHER_OWNER;
+    fk.boot.detail[k][1] = FAKE_OTHER_POOL;
     if ((uint32_t)k >= fk.boot.count)
         fk.boot.count = (uint32_t)k + 1;
 }
