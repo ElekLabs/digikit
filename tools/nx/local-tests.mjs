@@ -50,7 +50,7 @@ export const localTests = ({ affected, files, projects, named }) => {
     const owner = folders.find((p) => file.startsWith(`${p.root}/`))?.name;
     const only = (id) => tasks.filter((t) => t.id === id);
     const test = /\.test\.(tsx?|mjs)$/.test(file);
-    const doc = !test && (file.endsWith('.md') || file.startsWith('docs/'));
+    const doc = !test && /\.md$|^docs\//.test(file);
     let picked = [];
     if (file.endsWith('.contract.test.ts')) picked = only('workspace:test-host');
     else if (!doc) picked = tasks.filter((t) => t.project === owner && t.id !== 'tools:python-tests');
