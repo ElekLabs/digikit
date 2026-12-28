@@ -14,7 +14,7 @@ The bottom line says why a change was not saved (`NOT SAVED: NO PROJECT`, `NO RO
 The page of the module in the Workbench lists the same actions and changes their keys without a capture: the keys are chosen from two lists. It has no rule of its own; the device answers the five queries of `workbench/shortcuts.proto`:
 
 - `List`: the actions, seven at a time, with the keys, the marks, and what the device does with the keys.
-- `Keys`: the keys of this device with their names (the names of the device page), then its key groups. A single key can be held or pressed; a group can only be pressed.
+- `Keys`: the keys of this device with their names (the names of the device page), then its key groups. A single key can be held or pressed; a group can only be pressed. An action takes a group or one key, as its default keys do.
 - `Check`: what keys would do before a save: the action that has them, what the device does with them, and whether a project can take them.
 - `Save` and `Reset`: the change of the device page, with the same reasons for a refusal.
 
