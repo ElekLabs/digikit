@@ -1,4 +1,4 @@
-/* key_text: the text of the keys of a binding, for example FUNC+LEFT and TRK+TRIG1-16. */
+/* key_text: the text of the keys of a binding, for example FUNC+LEFT and TRK+TRIG 1-16. */
 #ifndef SHORTCUT_KEY_TEXT_H
 #define SHORTCUT_KEY_TEXT_H
 #include "line_text.h"

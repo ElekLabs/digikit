@@ -19,7 +19,7 @@ static void keys_read(uint32_t hold, uint32_t press, uint32_t count, const char 
 static void key_texts(void)
 {
     keys_read(DK_KEY_FUNC, DK_KEY_LEFT, 1, "FUNC+LEFT");
-    keys_read(DK_KEY_TRK, DK_KEY_TRIG1, 16, "TRK+TRIG1-16");
+    keys_read(DK_KEY_TRK, DK_KEY_TRIG1, 16, "TRK+TRIG 1-16");
     keys_read(DK_KEY_FUNC, DK_KEY_ENC1, 8, "FUNC+ENC1-8");
     keys_read(DK_KEY_FUNC, DK_KEY_YES, 3, "FUNC+YES-NO");
     keys_read(0, DK_KEY_PLAY, 1, "PLAY");

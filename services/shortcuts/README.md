@@ -61,7 +61,7 @@ One owner object, its parts beside it, no statics. A new service starts from the
 src/shortcuts.rs  the owner `Shortcuts` (the shell): private state, `Provider` (start_in; no attach or detach), `refresh`, `Ticker`;
                   `subscription.rs` takes the service's row of the shared table `key_subscribers`
 src/bindings/     `KeyBindings` (the derived table: `refresh` reads it again from the core, `bind`; the first owner of clashing keys keeps the binding; the UI pass fires a binding's action with `CoreApi::fire`)
-src/module_calls/ the calls a module makes (`dk_shortcuts_*`, `<dk/platform/shortcuts.h>`): typed structs, the UI task check and the size check; `listing.rs` is the list of actions as it is now; `capture.rs` lets only the
+src/module_calls/ the calls a module makes (`dk_shortcuts_*`, `<dk/platform/shortcuts.h>`): typed structs, the UI task check and the size check; `listing.rs` is the list of actions as it is now (`entry.rs`: each under its module's name, with whether it takes a key group); `check_result.rs` answers `dk_shortcuts_check`, which gives what a capture would find about keys without one (`key_verdict.rs` is that rule for both); `capture.rs` lets only the
                   module whose page is on top capture, and only that module reads or ends the capture
 src/pending_calls.rs  `PendingCalls`: the calls that wait for the UI pass (`defer` in the key hook, `run` in the pass)
 src/core_lists.rs, src/paged.rs  the core's lists of actions and key bindings, a few rows at a time

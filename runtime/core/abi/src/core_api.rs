@@ -22,6 +22,9 @@ use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 /// A module's callback as a service holds it: module code that takes the argument the module gave and an index the service chooses. Only `CoreApi::call_module` runs one.
 pub type ModuleFn = unsafe extern "C" fn(*mut u8, u32);
 
+/// The bytes of a module's name (`CoreApi::module_title`).
+pub const MODULE_TITLE_BYTES: usize = dkheader::DISPLAY_NAME_BYTES;
+
 /// The `done` status of a job that was cancelled (`sdk/include/dk/platform/job.h`).
 pub const JOB_E_CANCELLED: i32 = -80;
 
@@ -64,6 +67,8 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the module table ------------------------------------------------------------------------------------------------
     /// The NUL-terminated id of module record `owner - 1` (`owner` is 1 or more).
     unsafe fn module_name(&self, owner: u8) -> *const u8;
+    /// The name a person reads of the module in record `owner - 1` (the `NAME` entry of its file), NUL padded into `out`: `false` (`out` untouched) for a file without one.
+    fn module_title(&self, owner: u8, out: &mut [u8; MODULE_TITLE_BYTES]) -> bool;
     /// The record of the module whose context is `ctx`, as record index + 1, when that module is the code running now (a call with another module's context, or
     /// from no module, gives 0). The services use it for the handle a module opens.
     unsafe fn module_of(&self, ctx: *const u8) -> u8;

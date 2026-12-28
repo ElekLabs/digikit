@@ -248,4 +248,5 @@ order = [
     "dk_shortcuts_capture_cancel",
     "dk_focus_list_shown",
     "dk_focus_list_top",
+    "dk_shortcuts_check",
 ]

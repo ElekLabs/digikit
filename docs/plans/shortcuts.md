@@ -687,6 +687,8 @@ Status (2026-12-26): parts A to D of the sequence are merged (#1303, #1336, #135
 
 ### 9.4 Milestone c: the workbench panel
 
+**[C] (Em, 2026-12-27):** the workbench page is the page of `digikit/shortcut-manager` and it changes keys ([9.8](#98-the-workbench-page-of-the-shortcut-manager-em-2026-12-27)). That replaces "read-only first" below, c.2 (the module's queries, not a session command) and c.4 (a module page, not a dock panel). c.1, c.3 and the planner warnings before an install stay open.
+
 Read-only first (Em, 2026-12-21). Two sources, one list; the link reads defaults and user changes through the same binding list.
 
 **c.1 Packed data (patchkit-wasm).** `packages/patchkit-wasm/src/wasm.rs` gets an export for a packed `.dkm` or `.dks`: the actions, the default bindings, the scope and the stock clashes. It calls the code that exists: `ModuleShortcuts::extract` (`packages/patchkit-module/src/module_shortcuts.rs:60`), `BindingKeys::of_file` (`packages/patchkit-module/src/key_binding_stock.rs:34`) and `StockKeys`. No new reader of the format. The result is JSON, as `workbench_files` is.
@@ -765,7 +767,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 **The module:** written in C like the other managers, with the screens and texts of 9.6. It needs the shortcuts service, because it calls the service's imports: the list with keys and marks, its revision, capture with its result and the stock name. The changes are imports of the core: rebind, reset, and which stores can take a change. No rule or state of the bindings is in the module: `UserBindings`, `Directory` and `BindingList` stay in the package, so saved keys work when the module is not loaded. The module is not loaded by default.
 
-**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.5; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row SHORTCUT MANAGER in DIGIKIT.
+**Built** (lane save-shortcuts, service 0.13.2, runtime 0.21.5; its device test passes on the emulator for dt2, dn2 and st). `modules/tool/digikit/shortcut-manager` draws the screens of 9.6 pixel for pixel, with its own row Shortcut Manager in DIGIKIT.
 
 - The calls: `dk_shortcuts_*` (<dk/platform/shortcuts.h>) over the service's list and capture, and `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores` (<dk/platform/bindings.h>), served by the package. Only the module whose page is on top starts a capture, and only that module reads or ends it (another gets `DK_E_CONTEXT`; a cancel does nothing). A capture ends at the next UI pass after its page is gone.
 - The lists are `dk_focus` lists, whose rows the module draws itself as column rows: `dk_focus_list_shown` and `dk_focus_list_top` (runtime 0.21.5) are the window.
@@ -775,3 +777,38 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 **Order:** 0.21.0 (#1535, with the built-in page); module names; PR 2b-2 (lane settings-services); the menu rows; the module with saving (from lane save-shortcuts), which deletes the built-in page, its resident link and the page's service operations. Nothing after 0.21.0 needs a flash.
 
 **Owners:** the design-system session builds the DIGIKIT root; the shortcuts session builds the declaration, the packer, the registry, the move of the three users and the module.
+
+### 9.8 The workbench page of the shortcut manager (Em, 2026-12-27)
+
+```
+ SHORTCUTS                                      Digitone II
+ MANTRA
+   Mantra page        FUNC + PLAY   changed    [Edit] [Reset]
+                      also used by: CLEAR PATTERN
+ TRACK MANAGER
+   Track name hint    TRK + YES                [Edit]
+
+ Edit "Mantra page"
+   Hold [FUNC v]   Press [PLAY v]
+   ! The instrument uses these keys: CLEAR PATTERN
+   Save for  (o) every project   ( ) this project
+                               [Cancel] [Use anyway]
+```
+
+- The page has no rule of its own. The list, the key names, the clashes, what the instrument uses, saving and refusals come from the device through the module's queries (`workbench/shortcuts.proto`): `List`, `Keys`, `Check`, `Save`, `Reset`. `Save` and `Reset` are idempotent writes. The page follows the device by `useQuery`; it has no timer and no "changed" message.
+- It shows the actions of the loaded modules, by module. Keys are chosen from two lists (hold, press). A drawing of the instrument to click on is a later step.
+- The project choice shows only when the device says that a project can take the change. After a save that changed the project: "Save the project to keep it." Refusals have the words of the device page (9.6), in normal case. A short note that is one phrase has no full stop. "Keys already mapped to another action" shows on the action that does not get the keys; "Keys already mapped to <module>" shows in the edit form (Em, 2026-12-27).
+- **Built:** the page, on the sample data of `workbench/preview.ts`.
+
+**The device part (built).**
+
+- The five handlers are in C (`shortcut_queries.c`), registered in `init`. They hold no state; a recording is left as it is.
+- `dk_shortcuts_check` (service 0.13.3) gives what recording finds out about keys, by the same rule as a capture result. A module and action of 0 ask about the keys alone: `Keys` finds with it which keys and groups the device has, and `stock_name` of a listed action comes from it, so no struct changed.
+- A single key can be held or pressed (recording takes any key); a group can only be pressed. The hold key as a press key is `Hold and press must be different keys` (`Check` answers it).
+- One shape rule with one owner, the module's declaration: an action takes a key group or one key, as its default keys do (`ModuleBindings::declared`). Recording and `Check` read it from the action list (`ActionRow::group`), `dk_bindings_rebind` refuses the other shape, and the list says it to a page (`DK_SHORTCUT_GROUP`). A module update can change the shape: a saved entry of the other shape is then no choice of the user's, so the action reads as its default, the other entries stay, and a new save replaces it.
+- A group action on a device without its group (`DK_SHORTCUT_NO_GROUP`) cannot be changed: the Workbench page has no Edit for it and says why, and the device page records nothing.
+- Keys that do not fit the action (a group for one key, one key for a group, no key) are the refusal `WRONG KEYS`. `TRY AGAIN` is only for what can pass on a retry.
+- The list gives a module by its name (the `NAME` entry, as MODULES and the DIGIKIT rows do; `CoreApi::module_title`), and by its id for a file without one. The device page draws it in capitals.
+- Key names are those of the device page (`key_text.c`), as the panel labels the keys: `TRIG 9`, `TRIG 1-16`, `TRIG` for the trig page key.
+- A device test is not needed: recording, saving and the restart are proven on the device.
+- The handlers run on the host over the fake service; `dk_shortcuts_check` over the real service and binding list is the assembly case with the fixture `test/shortcut-calls`. **[O]** No test runs the handlers themselves against the real service: the runtime may not name the module.

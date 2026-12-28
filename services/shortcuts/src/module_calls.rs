@@ -1,16 +1,20 @@
 //! The calls a module makes (`dk_shortcuts_*` of `<dk/platform/shortcuts.h>`): the typed form of the `Query` and `Command` parts, over the same owners. The service file
-//! (`dks/src/glue`) turns a C pointer into the arguments here. All run in the UI task: another task is refused (`E_CONTEXT`) and nothing changes.
+//! (`dks/src/exports`) turns a C pointer into the arguments here. All run in the UI task: another task is refused (`E_CONTEXT`) and nothing changes.
 mod capture;
 mod capture_result;
+mod check_result;
 mod entry;
+mod key_verdict;
 mod list;
 mod listing;
 
-pub use capture_result::{CaptureResult, CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK};
+pub use capture_result::CaptureResult;
+pub use check_result::CheckResult;
 pub use entry::{
-    Entry, MARK_CHANGED, MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM, MARK_PAGE_ONLY, MARK_STOCK,
-    MODULE_BYTES,
+    Entry, MARK_CHANGED, MARK_CLASH, MARK_GROUP, MARK_INACTIVE, MARK_NO_GROUP, MARK_NO_ROOM,
+    MARK_PAGE_ONLY, MARK_STOCK, MODULE_BYTES,
 };
+pub use key_verdict::{CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK, CHECK_SAME_KEY};
 
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;

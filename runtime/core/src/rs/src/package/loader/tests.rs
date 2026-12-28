@@ -42,6 +42,7 @@ mod service_versions_assembly_tests;
 mod settle;
 mod staging_size;
 mod state_reload_assembly_tests;
+mod sweep;
 mod unload;
 
 // ---- the single-record steps the loader tests drive ------------------------------------------------------------------------------------------------------
