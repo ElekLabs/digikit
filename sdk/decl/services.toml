@@ -165,7 +165,7 @@ ret = "u8"
 doc = "The consumer of row `at` as one byte (package id plus one; 0: free or held), callable from any task."
 
 # The pools of a service, claimed at run time (docs/plans/extensibility.md section 11): a unit that no record of a module claims because the device chooses it while it runs.
-# The claim is the module's: `module` is its owner byte (record + 1) and `place` which one of the resource it holds, plus one (0: none).
+# The claim is the module's: `module` is its owner byte (record + 1) and `place` which one of the resource it holds, from 0.
 [[core_table]]
 name = "dkc_pool_claim"
 args = "service: u32, pool: u32, module: u8, place: u8"

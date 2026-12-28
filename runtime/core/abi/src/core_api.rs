@@ -236,12 +236,12 @@ pub trait CoreApi: crate::mem::FwMem {
     fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32;
     /// Vacate one row.
     fn table_release(&self, handle: u32, at: u32) -> i32;
-    /// Claim one unit of the resource `of` for `module`: a unit that no record of the module claims because the device chooses it while it runs. `place` says which one
-    /// for a resource with places. The module holds it until [`CoreApi::pool_release`] or its take-down. 0, `E_MISSING` (the service is not up or there is no such
+    /// Claim one unit of the resource `of` for `module`: a unit that no record of the module claims because the device chooses it while it runs. `place` says which one,
+    /// from 0; the same place again is nothing to do. The module holds it until [`CoreApi::pool_release`] or its take-down. 0, `E_MISSING` (the service is not up or there is no such
     /// module) or `E_PLAN_FIT`.
-    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32;
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
     /// Return what [`CoreApi::pool_claim`] took with the same arguments; nothing to do when the module holds it no more. 0 or `E_MISSING`.
-    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32;
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
     /// Read the first `out.len()` bytes of column `column` of row `at` into `out` (at most the column's stride): the bytes the firmware reads there now, a free row's vacant value
     /// too. The table is the one owner of the bytes of its rows, so a service that needs a row back asks here. 0 or a negative status.
     fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32;

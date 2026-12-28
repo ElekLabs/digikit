@@ -58,10 +58,15 @@ fn take_every_client(rt: &mut Runtime) {
         .find(|r| r.pool().name() == name_hash("clients"))
         .expect("the samples service declares its pool");
     let m = rt.manager().unwrap();
-    for _ in pool.used()..pool.limit() {
-        m.claim_for(name_hash("samples"), name_hash("clients"), PackageId(0), 0)
-            .expect("the samples service is up")
-            .expect("what is left fits");
+    for place in pool.used()..pool.limit() {
+        m.claim_for(
+            name_hash("samples"),
+            name_hash("clients"),
+            PackageId(0),
+            place as u8,
+        )
+        .expect("the samples service is up")
+        .expect("what is left fits");
     }
 }
 

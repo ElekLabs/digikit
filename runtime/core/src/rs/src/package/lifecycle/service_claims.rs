@@ -5,8 +5,7 @@
 use super::rt::get;
 use dkrt_abi::package::PackageId;
 
-/// `dkc_pool_claim`: take one unit of the pool `pool` (a name hash) of the service `service` for the module with owner byte `owner`; `place` is which one, plus one
-/// (0: none). 0, `E_MISSING` (no lifecycle, the service is not up or there is no such module), or `E_PLAN_FIT` (the pool's limit is spent).
+/// `dkc_pool_claim`: take one unit of the pool `pool` (a name hash) of the service `service` for the module with owner byte `owner`; `place` is which one, from 0. 0, `E_MISSING` (no lifecycle, the service is not up or there is no such module), or `E_PLAN_FIT` (the pool's limit is spent).
 pub(crate) fn claim(service: u32, pool: u32, owner: u8, place: u8) -> i32 {
     let module = PackageId(owner.wrapping_sub(1));
     match get()

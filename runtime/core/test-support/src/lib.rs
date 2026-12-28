@@ -228,7 +228,7 @@ pub struct FakeCore {
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
     /// The units services claimed for modules (`CoreApi::pool_claim`): (resource, module, place), one entry a unit. A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
-    pub pool_claims: RefCell<Vec<(ResourceId, u8, Option<u8>)>>,
+    pub pool_claims: RefCell<Vec<(ResourceId, u8, u8)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,
     /// What a device-scope `settings_put` answers (0: stored).
@@ -955,10 +955,10 @@ impl CoreApi for FakeCore {
             .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
             .map_or_else(|e| e.status(), |()| dkrt_sdk::OK)
     }
-    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         let claim = (of, module.get(), place);
         let mut claims = self.pool_claims.borrow_mut();
-        if place.is_some() && claims.contains(&claim) {
+        if claims.contains(&claim) {
             return dkrt_sdk::OK;
         }
         let held = claims.iter().filter(|c| c.0 == of).count() as u32;
@@ -968,7 +968,7 @@ impl CoreApi for FakeCore {
         claims.push(claim);
         dkrt_sdk::OK
     }
-    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         let mut claims = self.pool_claims.borrow_mut();
         if let Some(i) = claims.iter().position(|&c| c == (of, module.get(), place)) {
             claims.remove(i);

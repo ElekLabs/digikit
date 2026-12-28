@@ -175,13 +175,15 @@ impl<C: CoreApi> Provider<C> for Toy {
         if fault() == Fault::RemoveCountsAgain {
             self.detaches += 1;
         }
+        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
+            for item in self.items.iter().filter(|i| i.0 == consumer.get()) {
+                core.pool_release(SLOTS, consumer, item.1 as u8);
+            }
+        }
         if fault() != Fault::KeptNeverReleased {
             self.items.retain(|i| i.0 != consumer.get());
         }
         HELD.with(|h| h.set(self.items.len()));
-        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
-            core.pool_release(SLOTS, consumer, None);
-        }
     }
 
     fn stop(&mut self, core: &C) {
@@ -211,7 +213,7 @@ impl<C: CoreApi> Records<C> for Toy {
             unsafe { core.wr(0x3000, key) };
         }
         if shape().runtime_claim {
-            let r = core.pool_claim(SLOTS, consumer.id(), None);
+            let r = core.pool_claim(SLOTS, consumer.id(), key as u8);
             if r != 0 {
                 return Err(if fault() == Fault::ClaimAnswersOtherCode {
                     E_FORMAT

@@ -59,7 +59,7 @@ fn the_effects_of_a_load_get_route_1_and_zero_amounts() {
 }
 
 /// The send cells the service holds claims on in the ledger: (module's owner byte, cell).
-fn claimed_cells(l: &Lifecycle<Provided<FxRecipe>>) -> std::vec::Vec<(u8, Option<u8>)> {
+fn claimed_cells(l: &Lifecycle<Provided<FxRecipe>>) -> std::vec::Vec<(u8, u8)> {
     let claims = l.core.pool_claims.borrow();
     claims
         .iter()
@@ -78,7 +78,7 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
     // the effect with the default route "send": a send cell
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
     assert_eq!(sends_used(&l), 1, "the effect has its send cell");
-    assert_eq!(claimed_cells(&l), [(1, Some(0))], "claimed for its module");
+    assert_eq!(claimed_cells(&l), [(1, 0)], "claimed for its module");
     l.core.live_op.set(1);
     assert_eq!(
         l.driver.with_instance(
@@ -95,6 +95,6 @@ fn a_reloaded_effect_gets_its_send_cell_and_page_row_back() {
     assert_eq!(l.load(0, &f.a2), dkrt_sdk::OK);
     assert_eq!(sends_used(&l), 1, "the route comes back");
     assert_eq!(page_owner(&l, 0), 1);
-    assert_eq!(claimed_cells(&l), [(1, Some(0))], "claimed once");
+    assert_eq!(claimed_cells(&l), [(1, 0)], "claimed once");
     l.unload(0);
 }

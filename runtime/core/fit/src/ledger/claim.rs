@@ -32,7 +32,7 @@ pub(super) struct Claim {
     consumer: u8,
     /// The pool index plus one, so that `Option<Claim>` needs no tag.
     pool: NonZeroU8,
-    /// Which one of a resource with places the consumer holds, plus one (0: a count, no particular one).
+    /// Which one of a resource the consumer claimed while it runs, plus one (0: what its header claims).
     pub(super) place: u8,
     pub(super) units: u32,
 }

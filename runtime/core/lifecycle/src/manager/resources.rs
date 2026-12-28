@@ -83,7 +83,7 @@ where
     }
 
     /// Claims one unit of the pool `pool` of the service `service` for `module`, which holds it from here on: what the device chooses while it runs and no record of
-    /// the module claims (a send cell). `place` is which one, plus one (0: the resource is only counted). The unit goes back with the module's other claims.
+    /// the module claims (a send cell). `place` is which one, from 0. The unit goes back with the module's other claims.
     /// `None`: no such service is up, or no such module. `Some(Err)`: the pool's limit is spent.
     pub fn claim_for(
         &mut self,

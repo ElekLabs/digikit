@@ -716,7 +716,7 @@ fn lower_takes_capacity_from_the_limit_and_keeps_existing_claims() {
 }
 
 #[test]
-fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
+fn a_claim_at_run_time_holds_a_place_once_beside_the_header_claim() {
     let mut l = ResourceLedger::new();
     let key = PoolKey::new(Owner::Core, 7);
     l.declare(Owner::Core, &ResourceDecl::new(7, 5, Aggregate::Sum))
@@ -725,13 +725,10 @@ fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
     // beside what its header claimed
     l.claim(who, &[Want::new(key, 1)]).unwrap();
     let used = |l: &ResourceLedger| l.pool_report(key).unwrap().used();
-    l.claim_place(who, key, 1).unwrap();
-    l.claim_place(who, key, 1).unwrap();
-    l.claim_place(who, key, 2).unwrap();
-    assert_eq!(used(&l), 3, "a place is held once");
-    l.claim_place(who, key, 0).unwrap();
-    l.claim_place(who, key, 0).unwrap();
-    assert_eq!(used(&l), 5, "a count adds");
+    for place in [0, 1, 1, 2, 3] {
+        l.claim_place(who, key, place).unwrap();
+    }
+    assert_eq!(used(&l), 5, "a place is held once");
     // a consumer with several rows adds its want once, on top of all of them
     assert_eq!(
         l.fits_with(&[], &[], &[(who, &[Want::new(key, 1)])]),
@@ -742,7 +739,7 @@ fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
             holder: Some(who)
         }))
     );
-    assert!(l.claim_place(OwnerId(9), key, 3).is_err());
+    assert!(l.claim_place(OwnerId(9), key, 4).is_err());
     l.release_place(who, key, 1);
     l.release_place(who, key, 1);
     assert_eq!(used(&l), 4, "a place goes back once");
@@ -750,6 +747,11 @@ fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
     l.release_place(OwnerId(9), key, 2);
     l.release_place(who, key, 4);
     assert_eq!(used(&l), 4);
+    // no run-time release gives back what the header claimed
+    for place in 0..=u8::MAX {
+        l.release_place(who, key, place);
+    }
+    assert_eq!(used(&l), 1);
     l.release(who);
     assert_eq!(used(&l), 0);
 }

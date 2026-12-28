@@ -176,10 +176,11 @@ impl ResourceLedger {
             if c.pool() != i {
                 continue;
             }
+            // the claims on a pool were admitted against its `u32` limit, so no sum of them overflows
             let mut units = 0u32;
             for o in self.claims.iter().flatten() {
                 if o.pool() == i && o.consumer() == c.consumer() {
-                    units = units.saturating_add(o.units);
+                    units = units.wrapping_add(o.units);
                 }
             }
             if units > most {
@@ -190,16 +191,20 @@ impl ResourceLedger {
         best
     }
 
-    /// Claims one unit of the pool `key` for `consumer` while it runs. `place` says which one it holds, plus one, and 0 for a resource that is only counted. A place
-    /// the consumer holds already is nothing to do; a count adds to what the consumer holds.
+    /// Claims one unit of the pool `key` for `consumer` while it runs. `place` says which one it holds, from 0; a place it holds already is nothing to do.
     pub fn claim_place(
         &mut self,
         consumer: OwnerId,
         key: PoolKey,
         place: u8,
     ) -> Result<(), ClaimError> {
-        let held = self.find(key).and_then(|i| self.row_of(consumer, i, place));
-        if place != 0 && held.is_some() {
+        // the claims a module's header lists are in the rows of place 0: no run-time claim gives a unit of theirs back
+        let place = place.saturating_add(1);
+        if self
+            .find(key)
+            .and_then(|i| self.row_of(consumer, i, place))
+            .is_some()
+        {
             return Ok(());
         }
         self.claim_at(consumer, &[Want::new(key, 1)], place)
@@ -207,15 +212,9 @@ impl ResourceLedger {
 
     /// Returns the unit [`Self::claim_place`] took. What the consumer does not hold (the pool is not declared, or its claims went back already) is nothing to do.
     pub fn release_place(&mut self, consumer: OwnerId, key: PoolKey, place: u8) {
-        let held = self.find(key).and_then(|i| self.row_of(consumer, i, place));
-        if let Some(at) = held {
-            let row = &mut self.claims[at];
-            if let Some(c) = row.as_mut() {
-                c.units = c.units.saturating_sub(1);
-                if c.units == 0 {
-                    *row = None;
-                }
-            }
+        let place = place.saturating_add(1);
+        if let Some(at) = self.find(key).and_then(|i| self.row_of(consumer, i, place)) {
+            self.claims[at] = None;
         }
     }
 

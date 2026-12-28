@@ -69,14 +69,15 @@ impl Sends {
         while c < free_to && self.row[c] != 0 {
             c += 1;
         }
-        // the ledger is asked for a cell past the last too, so that its refusal says who holds them
+        // the ledger is asked for a cell past the last too, so that its refusal says who holds them; a unit it grants goes straight back
         if picked.is_err() && cells.is_some() {
-            core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), Some(free_to as u8));
+            core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), free_to as u8);
+            core.pool_release(SEND_SLOTS, ConsumerId::new(owner), free_to as u8);
         }
         if picked.is_err()
             || want
                 && !(c < free_to
-                    && core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), Some(c as u8)) == OK)
+                    && core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), c as u8) == OK)
         {
             // a send effect that no cell can be given to does not load: it would run on another route than the one the user chose. The status is the ledger's own for a spent pool
             // (`E_PLAN_FIT`); the log entry (`MOD_LOG`, error level, source the module, value the effect row) says what is missing, the send page of the image or a free cell of it,
@@ -134,7 +135,7 @@ impl Sends {
                     // the table refused the row: the cell is given back and the load is refused
                     self.row[c] = 0;
                     self.cell[k] = 0;
-                    core.pool_release(SEND_SLOTS, ConsumerId::new(owner), Some(c as u8));
+                    core.pool_release(SEND_SLOTS, ConsumerId::new(owner), c as u8);
                     return refused;
                 }
             }
@@ -154,7 +155,7 @@ impl Sends {
         self.rows.release(core, code);
         self.row[c] = 0;
         self.cell[k] = 0;
-        core.pool_release(SEND_SLOTS, ConsumerId::new(self.holder[c]), Some(c as u8));
+        core.pool_release(SEND_SLOTS, ConsumerId::new(self.holder[c]), c as u8);
         // the amounts stay in the kits, parked under the effect
         self.kept.leave(c);
     }

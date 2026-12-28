@@ -62,6 +62,8 @@ fn a_send_effect_without_a_free_cell_refuses_the_load_and_changes_nothing() {
         "the refusal says `fx: no send slot`"
     );
     assert_eq!(state(&l.core), view, "cells, pages, owners and rows");
+    // the image has 2 cells and the ledger of the test no limit: the question for a third books nothing
+    assert_eq!(l.core.pool_claims.borrow().len(), 2);
     assert_eq!(
         l.core.link.borrow().t.words().len(),
         wire_before,

@@ -126,12 +126,10 @@ impl CoreApi for RealCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         self.tables(|t| t.call(TableCall::Release { handle, at }))
     }
-    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
-        let place = place.map_or(0, |p| p + 1);
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         crate::package::lifecycle::claim_service_pool(of.service(), of.pool(), module.get(), place)
     }
-    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
-        let place = place.map_or(0, |p| p + 1);
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         crate::package::lifecycle::release_service_pool(
             of.service(),
             of.pool(),

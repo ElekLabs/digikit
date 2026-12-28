@@ -324,12 +324,10 @@ impl CoreApi for ImportCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         unsafe { dkc_table_release(handle, at) }
     }
-    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
-        let place = place.map_or(0, |p| p + 1);
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         unsafe { dkc_pool_claim(of.service(), of.pool(), module.get(), place) }
     }
-    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
-        let place = place.map_or(0, |p| p + 1);
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
         unsafe { dkc_pool_release(of.service(), of.pool(), module.get(), place) }
     }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
