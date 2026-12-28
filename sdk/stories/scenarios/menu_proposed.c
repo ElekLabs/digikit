@@ -9,7 +9,6 @@
 #include "../stories.h"
 #include "../../../runtime/apps/digikit-menu/src/dkm_pages.h"
 #include "../../../runtime/apps/digikit-menu/src/rows_screen.c" /* INFO, ABOUT, HEALTH and MEMORY: the views and these stories draw them with this one function */
-#include "../../../runtime/apps/digikit-menu/src/root_screen.c"
 #include "../../../runtime/apps/digikit-menu/src/browser_screen.c" /* the screen of the MODULES browser: the view and these stories draw it with this one function */
 
 enum { PROPOSED_ALL = 9, PROPOSED_LONG = 3 };
@@ -262,7 +261,7 @@ static void menu_proposed_info_scrolled(const dk_canvas *c)
 {
     info_page(c, 3);
 }
-/* The pages below are the device's own screens (runtime/apps/digikit-menu/src/{root,about,gauge}_screen.c) over the rows the device's Rust decides (the `dkm_*` symbols); only the facts are
+/* The pages below are the device's own screens (runtime/apps/digikit-menu/src/rows_screen.c) over the rows the device's Rust decides (the `dkm_*` symbols); only the facts are
    the story's. */
 
 /* HEALTH as value rows: a bar where the figure is a share, a number where it is a size */
@@ -273,8 +272,8 @@ static uint32_t proposed_health_row(void *arg, uint32_t i, dkm_row *out)
                                      .cpu_x10 = 120,
                                      .dsp_avg_x10 = 410,
                                      .dsp_max_x10 = 630,
-                                     .arena_free = 412 * 1024,
-                                     .arena_largest = 300 * 1024,
+                                     .arena_free = 1648 * 1024,
+                                     .arena_largest = 1536 * 1024,
                                      .dsp_area_total = 256 * 1024,
                                      .dsp_area_free = 96 * 1024,
                                      .dsp_area_largest = 96 * 1024,
@@ -294,7 +293,7 @@ static void menu_proposed_health(const dk_canvas *c)
 static uint32_t proposed_pool_row(void *arg, uint32_t i, dkm_row *out)
 {
     static const DkrtPool pools[] = {
-        {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 524288, 193986, 0, 0, {'C', 'P', 'U', ' '}},
+        {DKRT_OWNER_CORE, DKRT_POOL_ARENA, 2097120, 193986, 0, 0, {'C', 'P', 'U', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_DSP_AREA, 262144, 214958, 0, 0, {'D', 'S', 'P', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_HEAP, 4194304, 880803, 0, 0, {'R', 'A', 'M', ' '}},
         {DKRT_OWNER_CORE, DKRT_POOL_DSP_COST, 100, 44, 0, 0, {'C', 'Y', 'C', ' '}},
@@ -302,7 +301,7 @@ static uint32_t proposed_pool_row(void *arg, uint32_t i, dkm_row *out)
         {1, 2, 8, 2, 0, 0, {'F', 'X', ' ', ' '}},
         {1, 3, 128, 12, 0, DKRT_LIMIT_INTERNAL, {'M', 'O', 'D', 'S'}}};
     (void)arg;
-    return dkm_memory_row(pools, sizeof pools / sizeof pools[0], 412 * 1024, i, out);
+    return dkm_memory_row(pools, sizeof pools / sizeof pools[0], 1648 * 1024, i, out);
 }
 static void memory_page(const dk_canvas *c, uint32_t first)
 {
@@ -316,30 +315,6 @@ static void menu_proposed_memory(const dk_canvas *c)
 static void menu_proposed_memory_scrolled(const dk_canvas *c)
 {
     memory_page(c, 1);
-}
-
-static void root_page(const dk_canvas *c, const char *safe, uint32_t cursor)
-{
-    char rows[DKM_ROOT_ROWS][DKM_ROOT_TEXT];
-    const char *text[DKM_ROOT_ROWS];
-    const uint32_t count = dkm_root_rows(safe, rows);
-    for (uint32_t i = 0; i < count; i++)
-        text[i] = rows[i];
-    const root_screen page = {dk_story_glyph("brand/logo-medium"), text, count, cursor};
-    root_screen_draw(c, &page);
-}
-/* the DIGIKIT root with the logo in the pane near the title, not in the stock icon slot at the foot (a digikit choice, Em 2026-12-17) */
-static void menu_proposed_root(const dk_canvas *c)
-{
-    root_page(c, 0, 3);
-}
-static void menu_proposed_root_safe_last(const dk_canvas *c)
-{
-    root_page(c, "2 BAD BOOTS", 5);
-}
-static void menu_proposed_root_safe(const dk_canvas *c)
-{
-    root_page(c, "2 BAD BOOTS", 0);
 }
 
 /* ABOUT: the digikit logo on the left, in the width of a left panel, and the facts as label and value rows on the right, as the INFO page has them */
@@ -362,7 +337,7 @@ static void about_page(const dk_canvas *c, const char *safe, const DkrtDiag *dia
                        .boot_loaded = 3,
                        .boot_count = 3,
                        .modules_loaded = 3,
-                       .free = 412 * 1024};
+                       .free = 1648 * 1024};
     const rows_screen page = {"ABOUT", dk_story_glyph("brand/logo"), 0, proposed_about_row, &facts,
                               first};
     rows_screen_draw(c, &page);
@@ -415,12 +390,6 @@ static const dk_story menu_proposed_stories[] = {
      "proposed: SEARCH with a search bar at the bottom of the list", DK_STORY_SCREEN},
     {"menu-proposed-actions", menu_proposed_actions, 0,
      "proposed: the RIGHT panel with UNLOAD or LOAD, and INFO", DK_STORY_SCREEN},
-    {"menu-proposed-root", menu_proposed_root, 0,
-     "the DIGIKIT menu with the logo at the left, near the title", DK_STORY_SCREEN},
-    {"menu-proposed-root-safe", menu_proposed_root_safe, 0,
-     "the DIGIKIT menu in safe mode: the reason is the first row", DK_STORY_SCREEN},
-    {"menu-proposed-root-safe-last", menu_proposed_root_safe_last, 0,
-     "the DIGIKIT menu in safe mode, with the cursor on the last of six rows", DK_STORY_SCREEN},
     {"menu-proposed-about", menu_proposed_about, 0,
      "ABOUT: the logo at the left and the versions, boot, modules and free space at the right",
      DK_STORY_SCREEN},

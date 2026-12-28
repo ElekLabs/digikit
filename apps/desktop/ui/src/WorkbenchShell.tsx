@@ -49,7 +49,9 @@ import { createNotices } from './notices/notices';
 import { holdReload } from './startup/held-reload';
 import { createStatusMessage, realClock } from './shell/status-message';
 import { editionFailureText } from '@digi/workbench-core/edition/host-edition.ts';
-import { cardRows, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { cardRows, compileStaleModules, updateStaleModules } from '@digi/workbench-core/transfer/stale-update.ts';
+import { eventText, hasLogLine } from '@digi/workbench-core/transfer/transfer-core.ts';
+import { logTransferEvent } from '@digi/workbench-core/transfer/event-log.ts';
 import { detectPlatform } from '@digi/workbench-core/platform.ts';
 import { firmwareReady, modulesLoaded } from './emulator/modules-loaded';
 import { bootFailures } from '@digi/workbench-core/modules/stale-modules.ts';
@@ -245,7 +247,9 @@ export default function WorkbenchShell(
     return app.inventory.modules().flatMap((module) => {
       const { name } = module;
       const view = runtimePage(module) ?? filePages.get(name);
-      return view && hasModuleEntry(view.descriptor) ? [{ id: name, name: view.descriptor.name, view }] : [];
+      return view && hasModuleEntry(view.descriptor)
+        ? [{ id: name, name: view.descriptor.name, icon: view.descriptor.icon, view }]
+        : [];
     });
   });
   function openModule(id: string) {
@@ -308,6 +312,19 @@ export default function WorkbenchShell(
     installer: fw.defaults.installer,
     ticked: fw.defaults.tickedFor,
     refreshServices: (device, stop) => app.backend.refreshServices(device, () => {}, 'emulator', stop),
+    cardModules: {
+      compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+      replaceStale: (on, version, stop, line) =>
+        app.backend.replaceStaleModules(
+          on,
+          version,
+          (e) => {
+            if (hasLogLine(e)) logTransferEvent(app, e, line);
+          },
+          line,
+          stop,
+        ),
+    },
     logWriter,
     showSnapshot: (snapshot) => live?.show(snapshot),
     releaseHeldKeys: () => live?.releaseAll(),
@@ -474,6 +491,7 @@ export default function WorkbenchShell(
     const current = target();
     cardRefresh();
     inventoryConnected();
+    app.changes.count();
     if (
       page() === 'transfer' ||
       busy('target') ||
@@ -484,14 +502,9 @@ export default function WorkbenchShell(
       untrack(connectionState) === 'noruntime'
     )
       return;
-    const binding = app.target.bindSession();
-    void app.inventory.refresh(async () => {
-      const session = await binding.session();
-      const info = await session.info(true);
-      binding.check();
-      return { session, info };
-    });
+    void app.backend.refreshInventory();
   });
+  onCleanup(app.changes.watch());
   const pollAudio = async () => {
     try {
       const a = await runtime()?.nativeAudio?.();
@@ -655,7 +668,17 @@ export default function WorkbenchShell(
       }),
       cardModules: {
         rows: () => cardRows(app.backend),
-        update: (_device, ids) => updateStaleModules(app.backend, ids),
+        compilerReady: () => app.env.assets.groups().compiler.state === 'ready',
+        compile: (on, ids, stop) => compileStaleModules(app.loadCompiled, on, ids, stop),
+        update: (_device, ids, line) =>
+          updateStaleModules(
+            app.backend,
+            ids,
+            (e) => {
+              if (hasLogLine(e)) line(eventText(e));
+            },
+            line,
+          ),
       },
       // not while the target switches: the workspace's card and target are settling
       holds: () =>
@@ -934,7 +957,7 @@ export default function WorkbenchShell(
                 platform={platform}
                 device={device()}
                 session={current()}
-                hasCheckpoint={!!workspace?.saved()?.document.emulator?.card.checkpoint}
+                hasCheckpoint={!!workspace?.saved()?.document.emulator?.resume}
                 checkpointMs={workspace?.saved()?.document.emulator?.resume?.savedMs}
                 loaded={app.inventory.modules()}
                 router={router}

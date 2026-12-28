@@ -1,5 +1,5 @@
 /* Host fakes of the MODULES browser view's seam (runtime/apps/digikit-menu/src/browser_view.c): the view pool's three calls and a canvas that records what is drawn. The real model (Rust, `dkrt-menu-list`)
-   and the real components run; runtime/platform/ui/host/tests/browser_view.rs presses keys and reads the recording. */
+   and the real components run; runtime/apps/digikit-menu/tests/host/tests/browser_view.rs presses keys and reads the recording. */
 #include <stdint.h>
 #include <string.h>
 #include <dk/platform/ui.h>

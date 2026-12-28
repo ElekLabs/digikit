@@ -19,7 +19,7 @@ pub(crate) unsafe fn check_sections<C: CoreApi>(core: &C, sec: &DspSec, job: &mu
         sec.nvoice,
         sec.image_size,
     );
-    if nvoice as usize > MAX_VOICES || !in_sec(voice_off, nvoice * vstride, sec.size) {
+    if nvoice as usize > MAX_ROWS || !in_sec(voice_off, nvoice * vstride, sec.size) {
         return E_DSP_FORMAT;
     }
     if vstride == VOICE_V3 {

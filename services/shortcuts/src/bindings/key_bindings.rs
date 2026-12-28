@@ -26,6 +26,8 @@ pub struct Binding {
     pub generation: u16,
     /// The hash of the id of the page the binding is for (the action's `scope`); 0 for a global binding.
     pub scope: u32,
+    /// The layer that decided the binding (`dkrt_abi::binding::layer`).
+    pub layer: u8,
     /// The action the binding fires.
     pub target: TargetId,
 }
@@ -57,6 +59,7 @@ impl Binding {
             inactive: false,
             generation: 0,
             scope: 0,
+            layer: 0,
             target: TargetId::new(0, 0),
         }
     }
@@ -159,14 +162,6 @@ impl KeyBindings {
             .find(|(_, b)| b.owner == owner && b.action() == action)
     }
 
-    /// The live binding that keeps the keys of the `clashed` binding at `index`: its owner and action. `None` for a binding that is not clashed.
-    pub fn keeper_of(&self, index: usize) -> Option<Clash> {
-        self.keeping(index).map(|k| Clash {
-            owner: k.owner,
-            action: k.action(),
-        })
-    }
-
     /// The binding that keeps the keys of the `clashed` binding at `index`.
     fn keeping(&self, index: usize) -> Option<&Binding> {
         let b = self.get(index).filter(|b| b.clashed)?;
@@ -195,14 +190,6 @@ impl KeyBindings {
                 })
         };
         ChordCheck { inactive, clash }
-    }
-
-    /// Whether the binding at `index` is for a page and takes keys of an enabled global binding: while its page is on top it wins them.
-    pub fn shadows_global(&self, index: usize) -> bool {
-        let Some(b) = self.get(index).filter(|b| b.scope != 0 && b.is_live()) else {
-            return false;
-        };
-        self.keeper(b.keys, b.owner, 0).is_some()
     }
 
     /// Add a binding (`b.owner` is not 0). The first owner of clashing keys keeps them: a later binding that clashes is added `clashed`.

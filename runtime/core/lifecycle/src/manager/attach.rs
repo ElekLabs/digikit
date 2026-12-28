@@ -1,8 +1,7 @@
-use super::pending_take_down::{Op, PendingTakeDown};
+use super::pending_take_down::PendingTakeDown;
 use super::{LifecycleError, OperationReport, PackageManager};
 use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::state::State;
-use crate::steps::Steps;
 use crate::PackageId;
 use dkrt_abi::provider::Step as Attach;
 
@@ -14,57 +13,35 @@ where
     I: PackageInstaller,
     H: PackageCode,
 {
-    /// One UI pass of what waits (the runtime calls it once per pass):
-    ///
-    /// - a take-down that the manager started itself (a failed attach) goes on with its busy step;
-    /// - each package in `Attaching` is attached again (`PackageCode::attach`, in package order): `Done` makes it `Active` (the report's `brought_up`), `Pending` keeps it
-    ///   (the report's `attaching`), and a refusal, or more passes pending than the manager's `attach_limit`, takes its closure down here (the report's `refused` has the
-    ///   package and why, its `taken_down` the packages that went).
-    ///
-    /// A failed attach waits for a take-down that is pending already (one at a time): the package stays in `Attaching` as a failed attach (it is not attached again) and the next pass takes it down.
-    pub fn step(&mut self) -> OperationReport {
-        let mut report = OperationReport::default();
-        if self.pending_take_down.is_some_and(|w| w.by_manager) {
-            self.go_on_with_take_down(&mut report);
-        }
+    /// The attaches of one pass of [`PackageManager::step`].
+    pub(super) fn step_attaching(&mut self, report: &mut OperationReport) {
         // an attach that failed while another take-down was pending waits for it: no attach call is made again, only the take-down is
         for p in self.progress.attach_failed() {
             if let Some(reason) = self.progress.attach_failure(p) {
-                self.fail_attach(p, reason, &mut report);
+                self.fail_attach(p, reason, report);
             }
         }
         for p in self.progress.attaching() {
             let services = self.attach_order(p);
-            match self.host.attach(p, services.as_slice()) {
+            match self.attach_call(p, services.as_slice()) {
                 Ok(Attach::Done) => {
                     self.progress.set(p, State::Active);
                     report.brought_up.push(p);
                 }
                 Ok(Attach::Pending) => {
-                    if self.progress.wait_one_more(p) > self.attach_limit {
-                        self.fail_attach(
-                            p,
-                            LifecycleError::AttachTimeout { package: p },
-                            &mut report,
-                        );
+                    if self.progress.wait_one_more(p) > self.pass_limit {
+                        self.fail_attach(p, LifecycleError::AttachTimeout { package: p }, report);
                     } else {
                         report.attaching.push(p);
                     }
                 }
-                Err(status) => {
+                Err(reason) => {
                     // the host undid its walk (an `Err` leaves nothing attached)
                     self.progress.set_attached(p, false);
-                    let reason = LifecycleError::Failed {
-                        package: p,
-                        entering: State::Active,
-                        status,
-                    };
-                    self.fail_attach(p, reason, &mut report);
+                    self.fail_attach(p, reason, report);
                 }
             }
         }
-        report.pending = self.progress.pending();
-        report
     }
 
     /// Gives up the attach of `p` that is pending (a caller that decided it takes too long, as the live job's timeout): the closure goes down as for a failed attach. `reason` is
@@ -94,26 +71,7 @@ where
         report.refused.push(p, reason);
         self.graph.set_pinned(p, false);
         let order = self.graph.reload_order(p, &self.live);
-        self.pending_take_down = Some(PendingTakeDown {
-            op: Op::Unload,
-            todo: order,
-            rebuild: Steps::new(),
-            down: Steps::new(),
-            retained: Steps::new(),
-            by_manager: true,
-        });
+        self.pending_take_down = Some(PendingTakeDown::unload(order));
         self.go_on_with_take_down(report);
-    }
-
-    /// Runs the pending take-down as far as it goes: what it took down is in the report.
-    fn go_on_with_take_down(&mut self, report: &mut OperationReport) {
-        if let Ok(done) = self.run_pending_take_down() {
-            for &p in done.taken_down.as_slice() {
-                report.taken_down.push(p);
-            }
-            for &p in done.retained.as_slice() {
-                report.retained.push(p);
-            }
-        }
     }
 }

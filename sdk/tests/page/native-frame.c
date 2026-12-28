@@ -1,55 +1,22 @@
 #include <assert.h>
 #include <string.h>
 #include "tests/fixtures/modules/native-page/src/module.c"
-/* init is not run here: the builder imports only have to link */
-dk_machine *dk_machine_add(dk_module_ctx *c, uint32_t i, const char *n, const char *s)
+int32_t dk_param_find(const char *module, const char *id, dk_param_id *out)
 {
-    (void)c;
-    (void)i;
-    (void)n;
-    (void)s;
-    return 0;
+    assert(!strcmp(module, "test/native-page") && !strcmp(id, "start"));
+    *out = (dk_param_id){.module = 1, .item = 2};
+    return DK_OK;
 }
-dk_page *dk_machine_add_page(dk_machine *m, const char *n, const char *s)
+int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value)
 {
-    (void)m;
-    (void)n;
-    (void)s;
-    return 0;
+    assert(p.module == 1 && p.item == 2);
+    *value = 5 << 8;
+    return track == 3 ? DK_E_RANGE : DK_OK;
 }
-dk_param *dk_machine_page_add_param(dk_page *p, const char *n, const char *s, uint32_t d)
+int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step)
 {
-    (void)p;
-    (void)n;
-    (void)s;
-    (void)d;
-    return 0;
-}
-void dk_machine_page_set_canvas(dk_page *p, uint32_t f, dk_page_draw_fn *d, dk_page_input_fn *e,
-                                void *a)
-{
-    (void)p;
-    (void)f;
-    (void)d;
-    (void)e;
-    (void)a;
-}
-void dk_machine_page_bind(dk_page *p, dk_param *q, uint32_t s)
-{
-    (void)p;
-    (void)q;
-    (void)s;
-}
-void dk_machine_page_bind_local(dk_page *p, uint32_t l, uint32_t s)
-{
-    (void)p;
-    (void)l;
-    (void)s;
-}
-int32_t dk_machine_param_get(uint32_t t, uint32_t w)
-{
-    (void)w;
-    return t == 3 ? -0x10001 : 77;
+    assert(slot == 0 && raw_per_step == 256);
+    return DK_OK;
 }
 int32_t dk_host_register(uint32_t a, uint32_t b, dk_host_cmd_fn *f)
 {
@@ -118,11 +85,11 @@ int main(void)
     f.size = sizeof(f);
     f.track = 3;
     native_input(NULL, &e, &f);
-    assert(native_param_seen == -0x10001 && native_events == 1 && zoom[3] == 2);
+    assert(native_param_seen == DK_E_RANGE && native_events == 1 && zoom[3] == 2);
     f.track = 4;
     native_input(NULL, &e, &f);
-    assert(native_param_seen == 77);
+    assert(native_param_seen == DK_OK);
     assert(status(0, 0, 0, 0, out) == sizeof(out));
-    assert(out[28] == 0 && out[29] == 0 && out[30] == 0 && out[31] == 77);
+    assert(out[28] == 0 && out[29] == 0 && out[30] == 0 && out[31] == DK_OK);
     return 0;
 }

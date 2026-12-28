@@ -10,11 +10,12 @@ import { splitlines, violation } from './violation.mjs';
 
 // Files that may name any module: documentation, agent notes and the fixtures.
 const SC_ALLOWED_PREFIXES = ['docs/', '.agents/', 'tests/fixtures/modules/'];
-// The ratchets list file paths, among them module directories: the fixed-wait and lint-warning baselines and the ignore list of the
-// device-wait rule.
+// The ratchets list file paths, among them module directories: the fixed-wait, lint-warning and test-reach baselines and the ignore
+// list of the device-wait rule.
 const SC_PATH_LISTS = [
   'tools/nx/fixed-waits.baseline.json',
   'config/lint-warnings-baseline.json',
+  'config/test-reach-baseline.json',
   'tools/lint/rules/device-wait-ends-on-state.yml',
 ];
 // Generated lockfiles list every workspace package by path (generated file).

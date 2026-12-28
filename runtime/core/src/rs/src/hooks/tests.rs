@@ -175,6 +175,8 @@ fn with_the_package_the_hooks_reach_it() {
         assert!(installed());
         // a command of the package is known to the transport; a number nobody owns is not
         assert!(command_flags(CMD_MODULES).is_some());
+        // MODULES is a read: no UPLOAD event in the log for its reply
+        assert!(!crate::transport::logged(CMD_MODULES, 0));
         assert_eq!(command_flags(0x7e), None);
         // a pointer that is no module context
         assert_eq!(ctx_owner(0x1000), E_CONTRACT);

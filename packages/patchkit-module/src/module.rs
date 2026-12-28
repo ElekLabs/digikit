@@ -60,11 +60,11 @@ pub struct Manifest {
     pub native_page: Vec<crate::typed::NativePageDef>,
     #[serde(skip)]
     pub voice: Vec<crate::typed::VoiceDef>,
-    /// `[[machine]] id = "..."`: the machines the module declares in init (`dk_machine_add`); the id is all the manifest says of one. Their keys go in the
+    /// `[[machine]] id = "..."`: the machines the module declares in `dk_module_machines`; the id is all the manifest says of one. Their keys go in the
     /// `.dkm` keys table (`dkheader::table`).
     #[serde(default, rename = "machine")]
     pub machines: Vec<IdRef>,
-    /// `[[fx]] id = "..."`: the same for effects (`dk_fx_add`).
+    /// `[[fx]] id = "..."`: the same for effects (`dk_module_effects`).
     #[serde(default, rename = "fx")]
     pub fxs: Vec<IdRef>,
     /// `[[record]] kind = "lfo_shape", id = "ramp"`: a record of a generic kind (`[[service.record]]` `generic = true`) that `init` emits with `dk_record_add`. Its key is
@@ -145,8 +145,8 @@ impl Manifest {
                     self.module.id
                 ));
             }
-            self.service
-                .validate(&self.module.id, &crate::devdata::has_profile_key)?;
+            // the numbers are checked by `patchkit gen` (with the tables as read) and by the pack (for its device)
+            self.service.validate(&self.module.id)?;
         }
         for r in &self.repack {
             let who = &self.module.id;
@@ -221,7 +221,7 @@ impl Manifest {
         ] {
             if old.is_some() {
                 return Err(err!(
-                    "[[{name}]] is no longer read: declare machines and effects with `dk_machine_add` / `dk_fx_add` in init and list their ids as [[machine]] / [[fx]] in module.toml"
+                    "[[{name}]] is no longer read: declare machines and effects in `dk_module_machines` / `dk_module_effects` (<dk/platform/declaration.h>) and list their ids as [[machine]] / [[fx]] in module.toml"
                 ));
             }
         }
@@ -558,7 +558,10 @@ impl Manifest {
                 dkheader::SLOTS_MAX
             ));
         }
-        let pools = crate::service_pools::lower(service, &self.service, device)?;
+        let numbers = device
+            .map(patchkit_contract::resource::DeviceLimits::of)
+            .transpose()?;
+        let pools = crate::service_pools::lower(service, &self.service, numbers.as_ref())?;
         Ok(Some(crate::dkm::Provided {
             service: service.clone(),
             callback_order: self.module.callback_order,
@@ -880,7 +883,7 @@ pub struct RegistryDef {
     pub first: ExprSrc,
     /// Most entries the framework can take.
     pub max: u32,
-    /// A device limit (`[limits]` of the device file, see `devdata::LIMIT_NAMES`) that caps the entries on that device below `max`.
+    /// A device limit (`[limits]` of the device file, see `devdata::has_limit`) that caps the entries on that device below `max`.
     #[serde(default)]
     pub limit: Option<String>,
     pub region: String,
@@ -1399,6 +1402,8 @@ pub struct Module {
     /// The compiler's names of each canonical (Rust) object, by the object's path in the manifest: for the readers that show names (the
     /// address map of a pack). Not part of what is packed.
     pub names: BTreeMap<String, crate::dko::Names>,
+    /// The committed ids of the declaration tables (`declared_ids.txt`); `None` for a module without the file. [`Module::from_parts`] leaves it `None`: its caller sets it.
+    pub id_list: Option<String>,
 }
 
 impl Module {
@@ -1503,6 +1508,7 @@ impl Module {
             dir: Default::default(),
             provenance: BTreeMap::new(),
             names: BTreeMap::new(),
+            id_list: None,
         })
     }
 
@@ -1802,6 +1808,8 @@ impl Library {
             let skip_missing = lenient || built.as_ref().is_some_and(|(_, _, allow)| !allow);
             let mut m = Module::from_parts_with(&text, &read, skip_missing)
                 .map_err(|e| err!("{}: {e}", p.display()))?;
+            // the manifest does not name it, so it is read here and not through the reader of what the manifest names
+            m.id_list = std::fs::read_to_string(dir.join(crate::packed_declaration::ID_LIST)).ok();
             m.dir = dir;
             m.provenance = provenance.into_inner();
             m.names = names.into_inner();
@@ -1828,6 +1836,7 @@ impl Library {
                 dir: path.parent().unwrap().to_path_buf(),
                 provenance: BTreeMap::new(),
                 names: BTreeMap::new(),
+                id_list: None,
             }])?;
         }
         Ok(headers)
@@ -2235,25 +2244,16 @@ mod manifest_tests {
     #[test]
     fn a_service_declares_resources_and_records_that_are_checked() {
         let m = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
+            "[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"format\"\n[[service.record]]\nname = \"row\"\nkind = 1\nlen = 8\n",
         )
         .unwrap();
         assert_eq!((m.service.resource.len(), m.service.record.len()), (1, 1));
         // a pool says why its limit is what it is
         let e =
-            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"profile:fx_slots\"\n")
+            load_service("[[service.resource]]\nname = \"slots\"\nlimit = \"chain:slots.total\"\n")
                 .unwrap_err()
                 .to_string();
         assert!(e.contains("`limit_kind` is required"), "{e}");
-        let e = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"profile:no_such_key\"\nlimit_kind = \"format\"\n",
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            e.contains("test/ledger") && e.contains("no_such_key"),
-            "{e}"
-        );
     }
 
     /// A port without an anchor that the object lists in `require_anchors` is named at placement (`apply`), anchor by anchor, and a port that has them all is not.

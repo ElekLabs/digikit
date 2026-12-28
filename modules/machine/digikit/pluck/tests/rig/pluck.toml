@@ -9,7 +9,7 @@ device = ["dt2"]
 [[case.step]]
 note = 60.0
 vel = 100
-params = { tune = 16384, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 16384, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 40
 
 [[case.check]]
@@ -28,7 +28,7 @@ device = ["dt2"]
 [[case.step]]
 note = 48
 vel = 100
-params = { tune = 16384, decay = 28672, pick_position = 8192, brightness = 8192, excitation_colour = 12288 }
+params = { tune = 16384, decay = 28672, pick = 8192, bright = 8192, color = 12288 }
 blocks = 40
 
 [[case.check]]
@@ -47,7 +47,7 @@ device = ["dt2"]
 [[case.step]]
 note = 84
 vel = 127
-params = { tune = 16896, decay = 16384, pick_position = 0, brightness = 32512, excitation_colour = 32512 }
+params = { tune = 16896, decay = 16384, pick = 0, bright = 32512, color = 32512 }
 blocks = 40
 
 [[case.check]]
@@ -66,7 +66,7 @@ device = ["dt2"]
 [[case.step]]
 note = 33
 vel = 100
-params = { tune = 16384, decay = 4096, pick_position = 32512, brightness = 0, excitation_colour = 0 }
+params = { tune = 16384, decay = 4096, pick = 32512, bright = 0, color = 0 }
 blocks = 40
 
 [[case.check]]
@@ -85,7 +85,7 @@ device = ["dt2"]
 [[case.step]]
 note = 0
 vel = 100
-params = { tune = 0, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 0, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 8
 
 [[case.check]]
@@ -100,7 +100,7 @@ device = ["dt2"]
 [[case.step]]
 note = 60
 vel = 100
-params = { tune = 1024, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 1024, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 8
 
 [[case.check]]
@@ -115,7 +115,7 @@ device = ["dt2"]
 [[case.step]]
 note = 100
 vel = 100
-params = { tune = 31744, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 31744, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 8
 
 [[case.check]]
@@ -130,7 +130,7 @@ device = ["dt2"]
 [[case.step]]
 note = 127
 vel = 100
-params = { tune = 32512, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 32512, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 8
 
 [[case.check]]
@@ -145,7 +145,7 @@ device = ["dt2"]
 [[case.step]]
 note = 127
 vel = 100
-params = { tune = 65535, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 65535, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 8
 
 [[case.check]]
@@ -160,7 +160,7 @@ device = ["dt2"]
 [[case.step]]
 note = 48
 vel = 100
-params = { tune = 16384, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 16384, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 2
 
 [[case.check]]
@@ -180,7 +180,7 @@ device = ["dt2"]
 [[case.step]]
 note = 48
 vel = 100
-params = { tune = 16384, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 16384, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 2
 
 [[case.step]]
@@ -201,7 +201,7 @@ device = ["dt2"]
 [[case.step]]
 note = 84
 vel = 100
-params = { tune = 16384, decay = 0, pick_position = 0, brightness = 0, excitation_colour = 0 }
+params = { tune = 16384, decay = 0, pick = 0, bright = 0, color = 0 }
 blocks = 1500
 
 # the next block, with the voice record idle, is silent
@@ -227,7 +227,7 @@ device = ["dt2"]
 [[case.step]]
 note = 60
 vel = 100
-params = { tune = 16384, decay = 16384, pick_position = 0, brightness = 16384, excitation_colour = 0 }
+params = { tune = 16384, decay = 16384, pick = 0, bright = 16384, color = 0 }
 blocks = 6
 
 # the arm routine: ACTIVE = 1, mark cleared
@@ -252,7 +252,7 @@ device = ["dt2"]
 [[case.step]]
 note = 24
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 1839
 
 [[case.check]]
@@ -270,7 +270,7 @@ device = ["dt2"]
 [[case.step]]
 note = 36
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 922
 
 [[case.check]]
@@ -288,7 +288,7 @@ device = ["dt2"]
 [[case.step]]
 note = 48
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 463
 
 [[case.check]]
@@ -306,7 +306,7 @@ device = ["dt2"]
 [[case.step]]
 note = 60
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 234
 
 [[case.check]]
@@ -324,7 +324,7 @@ device = ["dt2"]
 [[case.step]]
 note = 72
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 119
 
 [[case.check]]
@@ -342,7 +342,7 @@ device = ["dt2"]
 [[case.step]]
 note = 84
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 104
 
 [[case.check]]
@@ -360,7 +360,7 @@ device = ["dt2"]
 [[case.step]]
 note = 96
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 104
 
 [[case.check]]
@@ -378,7 +378,7 @@ device = ["dt2"]
 [[case.step]]
 note = 100
 vel = 100
-params = { tune = 16384, decay = 32512, pick_position = 0, brightness = 32512, excitation_colour = 28672 }
+params = { tune = 16384, decay = 32512, pick = 0, bright = 32512, color = 28672 }
 blocks = 104
 
 [[case.check]]

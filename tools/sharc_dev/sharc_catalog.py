@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""sharc_catalog.py: candidate anchor functions in out/sharcdb/<image>.sqlite.
+"""sharc_catalog.py: the function catalog in out/sharcdb/<image>.sqlite.
 
     uv run python -m tools.sharc_dev.sharc_catalog dt2-1.17 dn2-1.12
     uv run python -m tools.sharc_dev.sharc_catalog dt2-1.17 dn2-1.12 --profile dt2-1.17=out/prof.txt
     uv run python -m tools.coldfire.fw catalog -i dt2-1.17 --cpu sharc --grade
 
 Builds the full function index and the `catalog` and `catalog_groups` tables
-for each image and writes the TSV and graph JSON files next to them. The rows are the functions near an existing
-anchor, on the voice, master or frame call path, hot in a profile, or called
-from many places. Inputs: out/sharcdb/<image>.sqlite (also of the old image),
+for each image and writes the TSV and graph JSON files next to them. Every function of the database has a row.
+Column `candidate` is 1 for the functions near an existing anchor, on the voice, master or frame call path, hot
+in a profile, or called from many places; `tags` holds the reasons. Inputs: out/sharcdb/<image>.sqlite (also of the old image),
 ports/<image>.toml. The ColdFire catalogue is tools/coldfire/atlas.py;
 the shared part is tools/firmware/catalog.py.
 """
@@ -22,12 +22,14 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from contextlib import closing
-from typing import Any, cast
+from pathlib import Path
+from typing import Any, NamedTuple, cast
 
 from tools.firmware import catalog as shared
-from tools.firmware.artifacts import FirmwareArtifacts, database_path
+from tools.firmware.artifacts import CatalogExports, FirmwareArtifacts, database_path
 from tools.firmware.catalog import (
     STRONG_PAIR,
     catalog_grade,
@@ -40,6 +42,13 @@ from tools.firmware.query_db import (
     ROOT,
     SHARC_DIR,
     short_image,
+)
+from tools.sharc_dev import (
+    reader_content,
+    sharc_flow,
+    sharc_jumps,
+    sharc_names,
+    sharc_params,
 )
 from tools.sharc_dev.fw_query import Sharc, port_anchors
 from tools.sharc_dev.fw_query import anchor_sw as anchor_sw
@@ -106,6 +115,13 @@ CATALOG_COLUMNS = (
     ("abs_dm", "INTEGER"),
     ("prof_insns", "INTEGER"),
     ("hints", "TEXT"),
+    ("candidate", "INTEGER"),
+    ("known_name", "TEXT"),
+    ("name_source", "TEXT"),
+    ("name_ref", "TEXT"),
+    ("name_mark", "TEXT"),
+    ("name_text", "TEXT"),
+    ("params", "TEXT"),
 )
 
 
@@ -186,8 +202,25 @@ def anchor_functions(image: str, d: DspImg) -> dict[int, list[str]]:
     return out
 
 
-def collect_dsp(image: str) -> DspImg:
-    """Read the sharcdb of `image` and its port file."""
+def call_edges(
+    rows: Sequence[tuple[int, int, int]],
+    jumps: Sequence[sharc_jumps.Site],
+    owner: Callable[[int], int | None],
+) -> list[tuple[int, int]]:
+    """(from, to) function pairs in site order: the decoder's edges (site, from, to) and the table targets."""
+    found = list(rows)
+    for site in jumps:
+        if site.function is None:
+            continue
+        for target in dict.fromkeys(site.targets):
+            to = owner(target)
+            if to is not None and to != site.function:
+                found.append((site.sw, site.function, to))
+    return [(f, t) for _sw, f, t in sorted(found, key=lambda x: x[0])]
+
+
+def collect_dsp(image: str, jumps: Sequence[sharc_jumps.Site] = ()) -> DspImg:
+    """Read the sharcdb of `image` and its port file; `jumps` adds the targets read from tables."""
     from tools.sharc_dev import sharc
 
     im = sharc.load(
@@ -219,17 +252,18 @@ def collect_dsp(image: str) -> DspImg:
     callee_n: dict[int, collections.Counter[int]] = collections.defaultdict(
         collections.Counter
     )
-    for f, t in db.execute(
-        "SELECT from_function, to_function FROM edges WHERE image=? AND kind IN ('call','jump') "
+    decoded = db.execute(
+        "SELECT from_sw, from_function, to_function FROM edges WHERE image=? AND kind IN ('call','jump') "
         "AND to_function IS NOT NULL AND from_function IS NOT NULL AND from_function!=to_function "
-        "ORDER BY from_sw",
+        "AND NOT " + sharc_jumps.OWN_EDGES + " ORDER BY from_sw",
         (image,),
-    ):
-        if f in d.fn and t in d.fn:
-            if t not in callees[f]:
-                callees[f].append(t)
-            callers[t].add(f)
-            callee_n[f][t] += 1
+    ).fetchall()
+    for caller, t in call_edges(decoded, jumps, d.owner):
+        if caller in d.fn and t in d.fn:
+            if t not in callees[caller]:
+                callees[caller].append(t)
+            callers[t].add(caller)
+            callee_n[caller][t] += 1
     d.callees, d.callers, d.callee_n = dict(callees), dict(callers), dict(callee_n)
     d.insn = count_insns(
         db.execute(
@@ -367,7 +401,7 @@ def dsp_hints(d: DspImg, f: int, label: str) -> list[str]:
 def dsp_tags(
     d: DspImg, depth: dict[str, dict[int, int]], hot: Sequence[int]
 ) -> dict[int, set[str]]:
-    """Tags per candidate function."""
+    """Tags per candidate function: a function with a tag is a candidate."""
     tags: dict[int, set[str]] = collections.defaultdict(set)
     for f in d.anch:
         tags[f].add("anchor")
@@ -406,6 +440,107 @@ def function_role(
     )
 
 
+def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
+    """Group id per function. Candidates and the rest are clustered apart, so that the groups of the candidates,
+    and the labels written on them, do not depend on the other functions. A candidate that is alone has group -1,
+    another function that is alone has -2, so that no group holds both kinds."""
+    chosen = set(candidates)
+    ids: dict[int, int] = {}
+    parts = (sorted(chosen), [f for f in d.starts if f not in chosen])
+    for part, alone in zip(parts, (-1, -2), strict=True):
+        first = max(ids.values(), default=-1) + 1
+        groups = louvain_groups(part, group_edges(part, d.callee_n))
+        ids.update({a: g + first if g >= 0 else alone for a, g in groups.items()})
+    return ids
+
+
+def dsp_names(image: str, d: DspImg) -> dict[int, sharc_names.Name]:
+    """The known name of each function of `image` that has one."""
+    with closing(Sharc(image)) as src:
+        anchors, notes = src.declared_anchors(), src.note_records()
+    findings = sharc_names.finding_names(image)
+    # The file is written by hand, so a wrong address in it is an error.
+    wrong = sorted(set(findings) - set(d.fn))
+    if wrong:
+        raise ValueError(
+            "%s: names file addresses that are no function: %s"
+            % (image, ", ".join(map(hex, wrong)))
+        )
+    found = sharc_names.choose(
+        [
+            sharc_names.port_names(anchors),
+            findings,
+            sharc_names.note_names(notes),
+            sharc_names.carried_from(image, d.hs),
+            sharc_names.rule_names({f: v[3] for f, v in d.fn.items()}),
+        ]
+    )
+    return {f: name for f, name in found.items() if f in d.fn}
+
+
+class Analysis(NamedTuple):
+    """Facts of one image that need the register walk."""
+
+    base: int  # DSP address of the frame copy
+    params: list[sharc_params.Param] | None  # None: no ColdFire side to make it from
+    reads: set[tuple[int, int, int]]  # function, frame offset, site
+    jumps: list[sharc_jumps.Site]
+
+    def read_labels(self) -> dict[int, str]:
+        """Per function, the parameters whose frame words it reads directly."""
+        labels = sharc_params.labels(self.params or (), sharc_params.read_aliases())
+        found: dict[int, set[str]] = collections.defaultdict(set)
+        for function, offset, _sw in self.reads:
+            found[function].update(labels.get(offset, ()))
+        return {f: "; ".join(sorted(v)) for f, v in found.items() if v}
+
+
+def frame_table_or_none(
+    image: str, report: Callable[[str], None]
+) -> tuple[sharc_params.Layout, list[sharc_params.Param], int] | None:
+    """The parameter table, or one line that says why there is none."""
+    try:
+        return sharc_params.frame_table(image)
+    except sharc_params.MissingInput as exc:
+        report("%s: no parameter table: %s" % (image, exc))
+        return None
+
+
+def analyse(image: str, report: Callable[[str], None] = print) -> Analysis:
+    """Walk the functions once: the frame words each reads, and what its indirect jumps are."""
+    from tools.sharc_dev import sharc
+
+    table = frame_table_or_none(image, report)
+    im = sharc.load(
+        image, sections_dir=os.path.join(ROOT, "out", "sections"), db_dir=SHARC_DIR
+    )
+    memory = im._mem()
+    before: dict[int, Any] = {}
+    accesses: list[tuple[int, int, Any, int]] = []
+    for step in sharc_flow.walk(im.db, image, memory):
+        before[step.sw] = step.before
+        accesses.extend(sharc_params.load_accesses([step]))
+    jumps = sharc_jumps.sites(im.db, image, memory, before)
+    if table is None:
+        im.close()
+        return Analysis(0, None, set(), jumps)
+    layout, params, base = table
+    # Loads at a fixed address, also from instructions outside the walk.
+    accesses.extend(
+        (function, sw, address, 2)
+        for function, sw, address in im.db.execute(
+            "SELECT i.function_sw, m.sw, m.abs_address FROM mem_access m "
+            "JOIN insn i ON i.image=m.image AND i.sw=m.sw AND i.aligned=1 "
+            "WHERE m.image=? AND m.direction='load' AND m.abs_address IS NOT NULL "
+            "AND i.function_sw IS NOT NULL",
+            (image,),
+        )
+    )
+    im.close()
+    reads = sharc_params.direct_reads(accesses, base, layout)
+    return Analysis(base, params, reads, jumps)
+
+
 def dsp_rows(
     image: str,
     d: DspImg,
@@ -413,13 +548,15 @@ def dsp_rows(
     pair: dict[int, tuple[int, str]],
     old: dict[str, list[int]] | None,
     prof: collections.Counter[int],
+    names: dict[int, sharc_names.Name] | None = None,
+    reads: dict[int, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Catalog rows of `d`; `pair` maps an address to (address on `other`, method)."""
+    """One catalog row per function of `d`; `pair` maps an address to (address on `other`, method)."""
     depth = dsp_depths(image, d)
     hot = [f for f, _n in prof.most_common(HOT_COUNT)]
     tags = dsp_tags(d, depth, hot)
     rows = []
-    for f in sorted(tags):
+    for f in d.starts:
         _end, size, name, label = d.fn[f]
         h = d.hs.get(f)
         group = d.groups.get(h, []) if h else []
@@ -443,13 +580,15 @@ def dsp_rows(
                     both = int(okind == kind and oord == ordinal and oh == h)
         grade = catalog_grade(kind, stable, method, both)
         anchors = d.anch.get(f, [])
+        reasons = sorted(tags.get(f, ()))
         role = function_role(image, f, label, depth)
+        known = (names or {}).get(f)
         rows.append(
             {
                 "addr": f,
                 "name": name,
                 "size": size,
-                "tags": ",".join(sorted(tags[f])),
+                "tags": ",".join(reasons),
                 "reloc_hash": h,
                 "hash_count": len(group),
                 "stable": stable,
@@ -461,7 +600,7 @@ def dsp_rows(
                 "rule_ordinal": ordinal,
                 "rule_both": both,
                 "anchor_grade": grade,
-                "score": dsp_score(grade, method, sorted(tags[f]), anchors),
+                "score": dsp_score(grade, method, reasons, anchors),
                 "group": -1,
                 "bytes": d.blen.get(f),
                 "role": role,
@@ -475,12 +614,18 @@ def dsp_rows(
                 "abs_dm": d.abs_dm[f],
                 "prof_insns": prof[f] if prof else None,
                 "hints": ";".join(dsp_hints(d, f, label)),
+                "candidate": int(bool(reasons)),
+                "known_name": known.name if known else None,
+                "name_source": known.source if known else None,
+                "name_ref": known.ref if known else None,
+                "name_mark": known.mark if known else None,
+                "name_text": known.text if known else None,
+                "params": (reads or {}).get(f),
             }
         )
-    addrs = [cast(int, r["addr"]) for r in rows]
-    ids = louvain_groups(addrs, group_edges(addrs, d.callee_n))
-    for r, a in zip(rows, addrs, strict=True):
-        r["group"] = ids.get(a, -1)
+    ids = dsp_groups(d, [cast(int, r["addr"]) for r in rows if r["candidate"]])
+    for r in rows:
+        r["group"] = ids[cast(int, r["addr"])]
     return rows
 
 
@@ -488,12 +633,10 @@ def write_dsp_catalog(
     image: str,
     rows: list[dict[str, Any]],
     d: DspImg,
-    out_dir: str | None,
+    exports: CatalogExports,
     db: sqlite3.Connection,
 ) -> int:
     """Write tables, TSV and graph JSON of `image`; return the group count."""
-    exports = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
-    exports.catalog.parent.mkdir(parents=True, exist_ok=True)
     shared.write_catalog(
         db,
         str(exports.catalog),
@@ -520,9 +663,11 @@ def write_function_index(
     d: DspImg,
     pair: dict[int, tuple[int, str]],
     db: sqlite3.Connection,
+    names: dict[int, sharc_names.Name] | None = None,
 ) -> None:
     """Publish the full inventory and annotations in the SHARC database."""
     depth = dsp_depths(image, d)
+    names = dsp_names(image, d) if names is None else names
     with closing(Sharc(image)) as src:
         anchors_by_entry = src.declared_anchors()
         notes = src.note_records()
@@ -531,10 +676,8 @@ def write_function_index(
         db.executemany(
             "INSERT INTO function_names VALUES (?,?,?,?)",
             (
-                (image, entry, name, "declared")
-                for entry, anchors in anchors_by_entry.items()
-                for name, site, _, _ in anchors
-                if site == entry and ".fn." in name
+                (image, entry, sharc_names.symbol_name(entry, n), n.source)
+                for entry, n in sorted(names.items())
             ),
         )
         db.execute("DROP TABLE IF EXISTS function_notes")
@@ -622,33 +765,84 @@ def catalog(
         if not os.path.exists(database_path(n, "sharc", SHARC_DIR)):
             report("no sharcdb for %s: run sharc.load(%r) first" % (n, n))
             return 2
-    images = {name: collect_dsp(name) for name in names}
+    analyses = {name: analyse(name, report) for name in names}
+    images = {name: collect_dsp(name, analyses[name].jumps) for name in names}
     for n, d in images.items():
         peer = next((name for name in names if name != n), None)
         o = images[peer] if peer else None
         pair = pair_up(d, o) if o is not None else {}
         path = (profiles or {}).get(n)
         prof = read_profile(path, d) if path else collections.Counter()
-        rows = dsp_rows(n, d, o, pair, old_groups(n), prof)
-        with closing(sqlite3.connect(database_path(n, "sharc", SHARC_DIR))) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            n_groups = write_dsp_catalog(n, rows, d, out_dir, db)
-            write_function_index(n, peer, d, pair, db)
+        a = analyses[n]
+        known = dsp_names(n, d)
+        rows = dsp_rows(n, d, o, pair, old_groups(n), prof, known, a.read_labels())
+        n_groups = publish(n, peer, d, pair, rows, known, a, out_dir)
         counts: dict[str, int] = {}
         for r in rows:
-            for t in r["tags"].split(","):
+            for t in filter(None, r["tags"].split(",")):
                 counts[t] = counts.get(t, 0) + 1
         report(
-            "%s: rows=%d anchor_grade=%d groups=%d tags: %s"
+            "%s: rows=%d candidates=%d anchor_grade=%d groups=%d tags: %s"
             % (
                 n,
                 len(rows),
+                sum(r["candidate"] for r in rows),
                 sum(r["anchor_grade"] for r in rows),
                 n_groups,
                 " ".join("%s=%d" % kv for kv in sorted(counts.items())),
             )
         )
+        report(summary(n, rows, a))
     return 0
+
+
+def publish(
+    image: str,
+    peer: str | None,
+    d: DspImg,
+    pair: dict[int, tuple[int, str]],
+    rows: list[dict[str, Any]],
+    names: dict[int, sharc_names.Name],
+    analysis: Analysis,
+    out_dir: str | None,
+) -> int:
+    """Everything of one image in one transaction; the export files move in after it. Returns the group count."""
+    final = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
+    final.catalog.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
+        staged = CatalogExports(*(Path(staging) / path.name for path in final))
+        path = database_path(image, "sharc", SHARC_DIR)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            sharc_jumps.write(db, image, analysis.jumps)
+            groups = write_dsp_catalog(image, rows, d, staged, db)
+            write_function_index(image, peer, d, pair, db, names)
+            sharc_params.write(
+                db, image, analysis.params, analysis.base, analysis.reads
+            )
+            reader_content.publish(db)
+        for source, target in zip(staged, final, strict=True):
+            os.replace(source, target)
+    return groups
+
+
+def summary(image: str, rows: list[dict[str, Any]], a: Analysis) -> str:
+    """Counts of names by source, of parameter readers and of indirect jumps."""
+    sources = collections.Counter(r["name_source"] for r in rows)
+    kinds = collections.Counter(
+        ("table " + s.kind) if s.targets else s.kind for s in a.jumps
+    )
+    return (
+        "%s: names %s | parameter words=%d readers=%d read words=%d | indirect %s"
+        % (
+            image,
+            " ".join("%s=%d" % (s, sources[s]) for s in sharc_names.SOURCES),
+            len({p.offset for p in a.params or ()}),
+            sum(bool(r["params"]) for r in rows),
+            len({o for _f, o, _s in a.reads} & {p.offset for p in a.params or ()}),
+            " ".join("%s=%d" % kv for kv in sorted(kinds.items())),
+        )
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

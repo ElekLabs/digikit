@@ -127,7 +127,6 @@ unsafe fn mailbox() {
         write_volatile(addr_of_mut!(mb.seq), mb.seq.wrapping_add(1));
         write_volatile(addr_of_mut!(mb.cmd), 0);
     }
-    poll_all();
 }
 
 #[cfg(test)]

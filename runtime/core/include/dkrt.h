@@ -27,14 +27,16 @@
 #define DKRT_LIVE_LOAD 1
 /* dkrt_live op: unload the loaded content module that came from a store path. */
 #define DKRT_LIVE_UNLOAD 2
+/* dkrt_live op flag, or-ed into a load or an unload: more jobs of the same change follow, so no service leaves yet. */
+#define DKRT_LIVE_MORE 128
 /* dkrt_live op: replace the loaded content module that came from a store path by the file now at that path. */
 #define DKRT_LIVE_RELOAD 3
 /* Most pools of the resource ledger: the core pools, the pools of the services, and a platform pool for each hook site, slot and table that a loaded service claims. A budget value, not the size of the CAPACITY reply (POOL_PAGE_MAX). */
 #define DKRT_POOL_MAX 64
 /* Most claim rows of the resource ledger, one for each (consumer, pool) pair that holds units. A budget value: every module holds the arena row of its record, and the other rows are bounded by the pools (the machine, effect and parameter rows of the device), so it is `REC_CEIL` (one each) and a few for the pools of services, with a margin. */
 #define DKRT_CLAIM_MAX 256
-/* The module arena: 512 KiB less the two 16-byte guards, so that the arena with its guards is exactly one 512 KiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
-#define DKRT_ARENA_BYTES 524256
+/* The module arena: 2 MiB less the two 16-byte guards, so that the arena with its guards is exactly one 2 MiB block of the firmware's heap (a buddy heap that rounds a request up to a power of two) that the runtime claims at boot. Every device has the same one (the device files' [limits] arena_bytes must equal it). */
+#define DKRT_ARENA_BYTES 2097120
 /* The staging buffer of a .dkm file and of the store directory: a static array of the runtime's bss ([limits.max] stage_bytes of sdk/sdk.toml). */
 #define DKRT_STAGE_BYTES 131072
 /* Machine and voice rows the runtime's tables have: the most run-time machine types a device can have (DkrtDevice.dyn_types; the runtime checks it at start). */
@@ -259,7 +261,7 @@
 #define DKRT_E_PARAM_FULL (-24)          /* no free reserved parameter row, or the machine has more words than the device has knob positions */
 #define DKRT_E_PAGE_FULL (-25)           /* no free reserved page row (Digitone II) */
 #define DKRT_E_TYPE_IN_USE (-26)         /* reserved (hot reload is archived); never returned */
-#define DKRT_E_DECL_ID (-27)             /* a builder call names a machine or effect id that the keys table of the header lacks */
+#define DKRT_E_DECL_ID (-27)             /* the module declares machines or effects that the keys table of the header does not list */
 #define DKRT_E_DECL_USES (-28)           /* init declared more machine, param or page rows than the [uses] counts of the header say */
 #define DKRT_E_FX_ID_DUP (-29)           /* reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
 #define DKRT_E_NO_DSP (-30)              /* DSP code in the file, no DSP loader in the image */
@@ -281,7 +283,7 @@
 #define DKRT_E_CONTRACT (-48)            /* an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
 #define DKRT_E_TABLE (-49)               /* the runtime's tables failed their check */
 #define DKRT_E_MISSING (-73)             /* the service is not in the image (the module that provides it is not loaded) */
-#define DKRT_E_DECL_FULL (-74)           /* init made more builder calls than the record limit allows */
+#define DKRT_E_DECL_FULL (-74)           /* the module declares more than the device has rows or slots for */
 #define DKRT_E_PLAN_KIND (-75)           /* the boot plan refused the module: a record kind of its header table has no owning service */
 #define DKRT_E_PLAN_OWNER (-76)          /* the boot plan refused the module: another module owns the kind, slot or hook site it takes */
 #define DKRT_E_PLAN_KEY (-77)            /* the boot plan refused the module: another module of the selection has the same key for a kind */
@@ -293,12 +295,13 @@
 #define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the SETTINGS page of the module is open */
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
-#define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DKRT_E_RELOAD_RETAINED (-87)     /* restart needed: a module or service could not be released; restart the device */
 #define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
 #define DKRT_E_PEER_NOT_READY (-95)      /* peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
 #define DKRT_E_NO_EXECUTOR (-96)         /* a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
+#define DKRT_E_HELD (-99)                /* a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up */
 
 /* Module states (DkrtBootInfo.states), from [load.state] of sdk/sdk.toml. */
 #define DKRT_STATE_SELECTED 0            /* in the selection, not planned yet */
@@ -816,7 +819,7 @@ void dkrt_status(DkrtStatus *out);
 /* Load the module at store path (NUL-terminated). Only at boot: after it, E_BOOT_ONLY. */
 int32_t dkrt_load(const uint8_t *path);
 
-/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD, path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
+/* Queue a live job: op is LIVE_LOAD, LIVE_UNLOAD or LIVE_RELOAD (a load or an unload may carry LIVE_MORE: more jobs of the same change follow; without it, or when it does not end OK, the job ends by taking down the services nothing needs that may leave; so does a later load or unload that is refused here, other than with E_BUSY), path the store path (NUL-terminated, at most 63 bytes; the file of a load or a reload is on the card already). The job runs from the UI loop, one step a pass; dkrt_live_state says where it is. OK (queued), E_BUSY (a job is queued or running), E_MSG (no path, one that does not fit, or an unknown op), E_RELOAD_RETAINED, E_FORMAT (the path is the file of a service), E_NOT_FOUND (unload and reload: no loaded content module came from that path), E_LOADED (load: a module of that path is loaded). */
 int32_t dkrt_live(uint32_t op, const uint8_t *path);
 
 /* Fill out: the phase, result and step of the live job and whether the module was torn down. */

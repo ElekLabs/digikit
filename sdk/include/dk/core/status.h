@@ -33,7 +33,7 @@ enum {
     DK_E_PARAM_FULL = -24, /**< no free reserved parameter row, or the machine has more words than the device has knob positions */
     DK_E_PAGE_FULL = -25, /**< no free reserved page row (Digitone II) */
     DK_E_TYPE_IN_USE = -26, /**< reserved (hot reload is archived); never returned */
-    DK_E_DECL_ID = -27, /**< a builder call names a machine or effect id that the keys table of the header lacks */
+    DK_E_DECL_ID = -27, /**< the module declares machines or effects that the keys table of the header does not list */
     DK_E_DECL_USES = -28, /**< init declared more machine, param or page rows than the [uses] counts of the header say */
     DK_E_FX_ID_DUP = -29, /**< reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned */
     DK_E_NO_DSP = -30, /**< DSP code in the file, no DSP loader in the image */
@@ -55,7 +55,7 @@ enum {
     DK_E_CONTRACT = -48, /**< an argument is wrong, or the module is for a different runtime version: update the module, or pack it again */
     DK_E_TABLE = -49, /**< the runtime's tables failed their check */
     DK_E_MISSING = -73, /**< the service is not in the image (the module that provides it is not loaded) */
-    DK_E_DECL_FULL = -74, /**< init made more builder calls than the record limit allows */
+    DK_E_DECL_FULL = -74, /**< the module declares more than the device has rows or slots for */
     DK_E_PLAN_KIND = -75, /**< the boot plan refused the module: a record kind of its header table has no owning service */
     DK_E_PLAN_OWNER = -76, /**< the boot plan refused the module: another module owns the kind, slot or hook site it takes */
     DK_E_PLAN_KEY = -77, /**< the boot plan refused the module: another module of the selection has the same key for a kind */
@@ -67,12 +67,13 @@ enum {
     DK_E_RELOAD_MENUS = -84, /**< reload refused: the SETTINGS page of the module is open */
     DK_E_RELOAD_ROUTED = -85, /**< reload refused: a service cannot give back the module's state now */
     DK_E_RELOAD_KEYS = -86, /**< reload refused: the new file lacks a key of the file it replaces */
-    DK_E_RELOAD_RETAINED = -87, /**< reload refused: the DSP loader holds a module it could not release; restart the device */
+    DK_E_RELOAD_RETAINED = -87, /**< restart needed: a module or service could not be released; restart the device */
     DK_E_MEMORY_DAMAGED = -92, /**< the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
     DK_E_PTR_RANGE = -93, /**< a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
     DK_E_CLAIMED = -94, /**< the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */
     DK_E_PEER_NOT_READY = -95, /**< peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
     DK_E_NO_EXECUTOR = -96, /**< a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
+    DK_E_HELD = -99, /**< a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up */
 };
 
 /** Replies of the upload commands. */
@@ -105,6 +106,7 @@ enum {
     DK_E_MODULE_UI_TOO_BIG = -91, /**< the query reply does not fit the reply budget */
     DK_E_SET_SCOPE = -97, /**< the settings scope is not 1 (project) or 2 (device), or the owner has no such scope */
     DK_E_SET_NO_PROJECT = -98, /**< a project setting was written with no project to hold it; the value was not saved on the device either */
+    DK_E_SET_PARTIAL = -100, /**< the value was saved on the device, but the current project keeps its own */
 };
 
 #endif /* DK_CORE_STATUS_H */

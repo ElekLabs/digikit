@@ -1,4 +1,4 @@
-//! `Reason`: why a module's tables are refused. The number is what the `BINDINGS_REFUSED` log event carries (`sdk/proto/dk/log/module.proto`).
+//! `Reason`: why a module's tables, or its menu row, are refused. The number is what the `BINDINGS_REFUSED` log event carries (`sdk/proto/dk/log/module.proto`).
 use dkrt_sdk::{limits, E_FORMAT, E_TABLE_FULL};
 
 /// Which table a refusal is about.
@@ -10,6 +10,8 @@ pub(crate) enum Table {
     Actions = 1,
     /// `dk_module_bindings`.
     Bindings = 2,
+    /// `dk_module_menu_row`.
+    MenuRow = 3,
 }
 
 /// Why the tables were refused.
@@ -39,6 +41,12 @@ pub(crate) enum Reason {
     Full = 11,
     /// An action is for a page whose id is the empty string, which names no page.
     EmptyPage = 12,
+    /// A menu row with no `open`.
+    NoOpen = 13,
+    /// A module's menu row with a text or of a module with no name, or a service's without a text the menu can show.
+    BadText = 14,
+    /// A key binding whose hold or press is no key of the SDK (`dkrt_sdk::binding_keys`).
+    BadKeys = 15,
 }
 
 /// A refusal: the table, the entry that is wrong (`None`: the table as a whole) and why.
@@ -63,6 +71,7 @@ impl Refusal {
         match (self.reason, self.table) {
             (Reason::Full, Table::Actions) => limits::SHORTCUT_ACTIONS as u32,
             (Reason::Full, Table::Bindings) => limits::SHORTCUT_BINDINGS as u32,
+            (Reason::Full, Table::MenuRow) => dkrt_sdk::REC_CEIL as u32,
             _ => 0,
         }
     }

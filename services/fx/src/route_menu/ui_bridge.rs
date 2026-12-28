@@ -1,6 +1,5 @@
 //! The popup glue: the owner's calls into the UI of the service file (`dks/src/ui.rs`), which exists on the ColdFire only.
 use super::Event;
-#[cfg(target_arch = "m68k")]
 use super::RouteMenu;
 use crate::effects::Effects;
 use crate::route_change::RouteChange;
@@ -57,19 +56,24 @@ pub(crate) fn apply<C: CoreApi>(
     }
 }
 
-/// `RouteMenu::poll` with the UI of `handle`; nothing for no UI.
-pub(crate) fn poll<C: CoreApi>(change: &mut RouteChange, core: &C, handle: usize) {
-    #[cfg(target_arch = "m68k")]
-    {
-        if handle != 0 {
-            RouteMenu::poll(change, core, &mut HandleUi(handle));
-        }
+/// The end of the reload that was queued, as a toast of `handle`, then the next move a project's install asked for. Both run with no UI too.
+pub(crate) fn poll<C: CoreApi>(
+    change: &mut RouteChange,
+    core: &C,
+    effects: &Effects,
+    handle: usize,
+) {
+    if let Some(finished) = change.poll(core) {
+        toast(handle, &RouteMenu::end_of(&finished));
     }
-    #[cfg(not(target_arch = "m68k"))]
-    {
-        let _ = (change, core, handle);
+    if let Some(finished) = change.advance(core, effects) {
+        toast(handle, &RouteMenu::end_of(&finished));
     }
 }
+
+/// The toasts a host build was asked to show: it has no UI, and a test counts them.
+#[cfg(not(target_arch = "m68k"))]
+pub static HOST_TOASTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Show `text` as a toast with the UI of `handle`; nothing for no UI.
 pub(crate) fn toast(handle: usize, text: &super::Line) {
@@ -83,19 +87,20 @@ pub(crate) fn toast(handle: usize, text: &super::Line) {
     #[cfg(not(target_arch = "m68k"))]
     {
         let _ = (handle, text);
+        HOST_TOASTS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
 }
 
-/// The UI handle for the FX ROUTING row, from the service file (`dks/src/ui.rs`: `dk_ui_open` and `dk_ui_settings_row`, both optional imports): 0 when the image has no UI or refuses the
-/// row. A host build has no file, so no row.
+/// The UI handle of the FX ROUTING popups, from the service file (`dks/src/ui.rs`: `dk_ui_open`, an optional import): 0 when the image has no UI. A host build has no
+/// file, so none.
 pub(crate) fn attach() -> usize {
     #[cfg(target_arch = "m68k")]
     {
         extern "C" {
-            fn dk_fx_routing_attach() -> usize;
+            fn dk_fx_ui_attach() -> usize;
         }
         // SAFETY: a function of the service file, linked with this crate; `init` runs it in the UI task
-        unsafe { dk_fx_routing_attach() }
+        unsafe { dk_fx_ui_attach() }
     }
     #[cfg(not(target_arch = "m68k"))]
     {

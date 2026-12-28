@@ -9,6 +9,7 @@
 // and the tests that import a changed file, plus the basic device check gate-device-check-basic when `affected` selects a device test. Runtime
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
+import { detailsWriter } from './failures.mjs';
 import { spawnSync } from 'node:child_process';
 import { deviceGate } from './device-ready.mjs';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -394,9 +395,11 @@ export const deviceRunsOfSets = (deviceRuns, changed, projects) => {
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
 // With `head` (DIGI_GATE_HEAD: a commit of a plan replay) the diff is `merge-base(base, head)..head` and nothing of the working tree counts.
-export const changedFiles = (root, base, { untracked = true, git = defaultGit, head } = {}) => {
+// `renames: false` lists a moved file under both paths.
+export const changedFiles = (root, base, { untracked = true, git = defaultGit, head, renames = true } = {}) => {
   const [mergeBase] = git(root, 'merge-base', base, head ?? 'HEAD');
-  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
+  const list = renames ? ['--name-only'] : ['--name-only', '--no-renames'];
+  const tracked = git(root, 'diff', ...list, mergeBase ?? base, ...(head ? [head] : []));
   if (head) return { files: [...new Set(tracked)], ignoredUntracked: 0 };
   const loose = git(root, 'ls-files', '--others', '--exclude-standard');
   return {
@@ -531,7 +534,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
-    console.log(
+    console.warn(
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
     );
   const importInputs = testImportInputs(root);
@@ -714,6 +717,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
   // `--reprove-from SHA` (the explain only): the head the device gate ran on; tasks whose key moved but nothing since SHA selects are reproved.
+  // `--details FILE` (the gate on a quiet run): the narration goes to the file; `out` prints the results.
+  const detailsAt = args.indexOf('--details');
+  const details = detailsAt >= 0 ? args.splice(detailsAt, 2)[1] : undefined;
+  const out = console.log;
+  if (details) console.log = detailsWriter(details, out);
   const reproveAt = args.indexOf('--reprove-from');
   const reproveFrom = reproveAt >= 0 ? args[reproveAt + 1] : undefined;
   if (reproveAt >= 0) args.splice(reproveAt, 2);
@@ -773,13 +781,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       record,
       basic,
       worktree,
+      log: (line) => (line.startsWith('tia (shadow) FAILED') ? out : console.log)(line),
       universe: projects.flatMap((p) =>
         p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
       ),
     });
   if (gate && base && !selection.changed.length) {
     if (!guardOnly && !prebuild) shadowOf({ deviceRuns: [] }, !run);
-    console.log(`test:subset: no file changed since ${base}: no device tests to run.`);
+    out(`test:subset: no file changed since ${base}: no device tests to run.`);
     process.exit(0);
   }
   if (problem) {
@@ -838,7 +847,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         `  harness group ${harnessGroupOf(f)}: ${f} is proved by the contract and the device check of its group${selection.groupNames.length > 1 ? ` (groups ${selection.groupNames.join(' ')})` : ''}`,
       );
   for (const { file, leaks } of selection.groupLeaks ?? [])
-    console.log(
+    console.warn(
       `  harness group file ${file}: imported outside its group (${leaks.slice(0, 3).join(' ')}${leaks.length > 3 ? ` and ${leaks.length - 3} more` : ''}), today's rules apply`,
     );
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
@@ -897,8 +906,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       record.tia = shadowOf(record, false, picked.basicDeviceRuns);
       writeSelection(recordTo, record);
     } catch (e) {
-      console.log(`selection record not written: ${e.message}`);
+      out(`selection record not written: ${e.message}`);
     }
+  if (details && base && !prebuild) {
+    const count = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).length;
+    const list = recordTo ? `; list in ${relative(root, resolve(recordTo, 'selection.json'))}` : '';
+    out(
+      `test:subset: selected ${count} device runs and conformance tasks (${picked.basicDeviceRuns.length} basic device check)${list}`,
+    );
+    out(`test:subset: skipped: ${skipped.length} affected device runs and conformance tasks left to the full tier`);
+  }
   // The plan (no --run) shows the same line for the working tree against the last map's commit.
   if (gate && base && !run && !prebuild)
     shadowOf(
@@ -1038,7 +1055,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     workspaceFacts(root, projects),
   );
   console.log(`test:subset: rig preflight: ${rig.deviceRuns.length} device runs, ${rig.problems.length} problems`);
-  for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
+  for (const p of rig.problems) out(`  ${problemLine(p)}`);
   if (run && !prebuild && rig.problems.length) {
     console.error('test:subset: rig preflight failed: no device work started');
     process.exit(1);

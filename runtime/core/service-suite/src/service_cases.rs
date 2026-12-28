@@ -3,17 +3,20 @@
 //!
 //! - the cases of `contract` (`dkrt_test_support::contract::cases`, one list: `__dk_contract_cases!`): the ones that ran in the suite before it had names, run over this service's fixture.
 //! - `idempotent`: loading what is loaded, removing twice and stopping twice change nothing.
+//! - `parameters`: a service with the parameter store part: set and read back, the range, refusals, unload, reload and the barred tracks.
 //! - `pools`: a full pool refuses by name and changes nothing; every pool is empty after its modules leave.
 //! - `hooks`: a hook that fires inside a call never enters the owner.
 //! - `manifest`: what the row declares is what the manifest declares.
 mod hooks;
 mod idempotent;
 mod manifest;
+mod parameters;
 mod pools;
 
 pub use hooks::*;
 pub use idempotent::*;
 pub use manifest::*;
+pub use parameters::*;
 pub use pools::*;
 
 use crate::service_run::ServiceRun;
@@ -49,6 +52,11 @@ pub fn state_round_trip<R: Recipe>(run: &ServiceRun) {
 /// The rows after a stop, over the fixture of the run (it takes the lock itself).
 pub fn rows_after_stop<R: Recipe>(run: &ServiceRun) {
     dkrt_test_support::rows_after_stop::<R>(&run.f)
+}
+
+/// The service's work that outlives a call, over the fixture of the run (it takes the lock itself).
+pub fn unload_in_the_middle_of_its_work<R: Recipe>(run: &ServiceRun) {
+    dkrt_test_support::contract::unload_in_the_middle_of_its_work::<R>(&run.f)
 }
 
 /// The case called `name` for the recipe `R`.

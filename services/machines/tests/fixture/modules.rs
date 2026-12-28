@@ -1,64 +1,22 @@
-//! The example modules of machines: the builder calls of their `init`, their keys and the `Module` that the suite and the own tests load.
+//! The example modules of machines: what each declares (its `init` puts the entries where the core gives them from), their keys and the `Module` that the suite and the own tests load.
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::DN2;
 use dkrt_sdk::records::{KIND_MACHINE, SERVICE_MACHINE};
-use dkrt_svc_machines::machines::Machines;
 use dkrt_test_support::contract::{Dsp, Init, Module};
-use dkrt_test_support::{subject, FakeCore};
 
 use super::DYN_TYPE_FIRST;
 
-/// The builder calls of a module's `init`, on the owner that the suite's driver started.
-pub mod build {
-    use super::*;
+#[path = "../declared/mod.rs"]
+mod declared;
+pub use declared::Module as Entries;
 
-    pub unsafe fn add_machine(
-        core: &FakeCore,
-        ctx: *mut u8,
-        index: u32,
-        name: *const u8,
-        short: *const u8,
-    ) -> *mut u8 {
-        subject::<Machines, _>(|m| m.builder().add_machine(core, ctx, index, name, short))
-    }
-
-    pub unsafe fn machine_add_page(
-        core: &FakeCore,
-        mach: *mut u8,
-        name: *const u8,
-        short: *const u8,
-    ) -> *mut u8 {
-        subject::<Machines, _>(|m| m.builder().machine_add_page(core, mach, name, short))
-    }
-
-    pub unsafe fn page_add_param(
-        core: &FakeCore,
-        p: *mut u8,
-        name: *const u8,
-        short: *const u8,
-        def: u32,
-    ) -> *mut u8 {
-        subject::<Machines, _>(|m| m.builder().page_add_param(core, p, name, short, def))
-    }
-
-    pub unsafe fn param_range(core: &FakeCore, prm: *mut u8, min: u32, max: u32) {
-        subject::<Machines, _>(|m| m.builder().param_range(core, prm, min, max))
-    }
-
-    pub unsafe fn page_canvas(
-        core: &FakeCore,
-        p: *mut u8,
-        flags: u32,
-        draw: u32,
-        input: u32,
-        arg: u32,
-    ) {
-        subject::<Machines, _>(|m| m.builder().page_canvas(core, p, flags, draw, input, arg))
-    }
-
-    pub unsafe fn page_bind(core: &FakeCore, p: *mut u8, prm: *mut u8, slot: u32) {
-        subject::<Machines, _>(|m| m.builder().page_bind(core, p, prm, slot))
-    }
+/// The entries of the module that loads.
+pub fn declares(i: &mut Init, entries: &Entries) {
+    let owner = i.rec as u8 + 1;
+    i.core
+        .declared
+        .borrow_mut()
+        .insert(owner, entries.0.clone());
 }
 
 /// The machine keys of the keys tables of the two modules (`hash24 << 8`).
@@ -71,58 +29,61 @@ pub fn c(s: &'static [u8]) -> *const u8 {
     s.as_ptr()
 }
 
-/// `tests/fixtures/modules/sine/src/module.c`: the machine `sine` (index 0), its page and the parameter Level (default 127).
+/// `tests/fixtures/modules/sine`: the machine `sine` (index 0), its page and the parameter Level (default 127).
 pub fn sine(i: &mut Init) {
-    unsafe {
-        let m = build::add_machine(i.core, i.ctx(), 0, c(b"Sine\0"), c(b"SIN\0"));
-        let p = build::machine_add_page(i.core, m, c(b"Sine\0"), c(b"SINE\0"));
-        build::page_add_param(i.core, p, c(b"Level\0"), c(b"LEVEL\0"), 127);
-    }
+    let mut d = Entries::new();
+    let m = d.machine("Sine", "SIN");
+    d.knob_page(m, "Sine", "SINE");
+    d.knob(m, "Level", "LEVEL", 127);
+    declares(i, &d);
 }
 
 /// A second machine with two parameters, one with its own range: what `sine` is for another module key.
 pub fn sine_two(i: &mut Init) {
-    unsafe {
-        let m = build::add_machine(i.core, i.ctx(), 0, c(b"Sine Two\0"), c(b"SN2\0"));
-        let p = build::machine_add_page(i.core, m, c(b"Sine Two\0"), c(b"SINE2\0"));
-        build::page_add_param(i.core, p, c(b"Level\0"), c(b"LEVEL\0"), 100);
-        let t = build::page_add_param(i.core, p, c(b"Tone\0"), c(b"TONE\0"), 10);
-        build::param_range(i.core, t, 0, 100);
-    }
+    let mut d = Entries::new();
+    let m = d.machine("Sine Two", "SN2");
+    d.knob_page(m, "Sine Two", "SINE2");
+    d.knob(m, "Level", "LEVEL", 100);
+    let tone = d.knob(m, "Tone", "TONE", 10);
+    d.parameter(tone).max = 100 << 8;
+    declares(i, &d);
 }
 
 /// The machine of `sine` for another module key set: the key of `sine`, the same rows (one page, one parameter), other names, default and range.
 pub fn sine_alt(i: &mut Init) {
-    unsafe {
-        let m = build::add_machine(i.core, i.ctx(), 0, c(b"Sine Alt\0"), c(b"ALT\0"));
-        let p = build::machine_add_page(i.core, m, c(b"Sine Alt\0"), c(b"ALTP\0"));
-        let l = build::page_add_param(i.core, p, c(b"Depth\0"), c(b"DEPTH\0"), 33);
-        build::param_range(i.core, l, 5, 90);
-    }
+    let mut d = Entries::new();
+    let m = d.machine("Sine Alt", "ALT");
+    d.knob_page(m, "Sine Alt", "ALTP");
+    let depth = d.knob(m, "Depth", "DEPTH", 33);
+    (d.parameter(depth).min, d.parameter(depth).max) = (5 << 8, 90 << 8);
+    declares(i, &d);
 }
 
 pub fn native_page(i: &mut Init) {
-    unsafe {
-        let m = build::add_machine(i.core, i.ctx(), 0, c(b"Late\0"), c(b"LAT\0"));
-        let knobs = build::machine_add_page(i.core, m, c(b"LATE\0"), c(b"L\0"));
-        let start = build::page_add_param(i.core, knobs, c(b"Start\0"), c(b"START\0"), 0);
-        let ctl = build::machine_add_page(i.core, m, c(b"LATE\0"), c(b"L\0"));
-        build::page_canvas(
-            i.core,
-            ctl,
-            (i.core.device == DN2.id) as u32,
-            0x4100,
-            0x4200,
-            0x88,
+    let mut d = Entries::new();
+    let m = d.machine("Late", "LAT");
+    d.knob_page(m, "LATE", "L");
+    let start = d.knob(m, "Start", "START", 0);
+    let flags = (i.core.device == DN2.id) as u32;
+    let on_start = dkrt_sdk::declaration::BIND_PARAM;
+    d.canvas(
+        m,
+        "LATE",
+        flags,
+        [0x4100, 0x4200, 0x88],
+        &[(0, on_start, start)],
+    );
+    // the Digitone II's native pages come in pairs (the second is the wave page); the Digitakt II has one page, without flags (record version 1)
+    if i.core.device == DN2.id {
+        d.canvas(
+            m,
+            "LATE WAVE",
+            2,
+            [0x4300, 0x4400, 0x99],
+            &[(4, on_start, start)],
         );
-        build::page_bind(i.core, ctl, start, 0);
-        // the Digitone II's native pages come in pairs (the second is the wave page); the Digitakt II has one page, without flags (record version 1)
-        if i.core.device == DN2.id {
-            let wave = build::machine_add_page(i.core, m, c(b"LATE WAVE\0"), c(b"L\0"));
-            build::page_canvas(i.core, wave, 2, 0x4300, 0x4400, 0x99);
-            build::page_bind(i.core, wave, start, 4);
-        }
     }
+    declares(i, &d);
 }
 
 pub fn keys_of(mk: &[u32]) -> KeysCopy {
@@ -155,7 +116,7 @@ pub fn keys_pinned_third() -> KeysCopy {
 pub fn keys_pinned_last() -> KeysCopy {
     keys_of(&[DYN_TYPE_FIRST + 7])
 }
-/// A keys table without the machine's row: the commit refuses the builder calls (`E_DECL_ID`).
+/// A keys table without the machine's row: the commit refuses its machine (`E_DECL_ID`).
 pub fn keys_none() -> KeysCopy {
     keys_of(&[])
 }

@@ -63,7 +63,7 @@ impl Engine {
             return Err(host.busy(self, "dev.reload"));
         }
         let loaded = self.loaded().ok_or_else(EngineError::no_firmware)?;
-        let current = loaded.current.clone();
+        let current = loaded.current.to_vec();
         let record = patchkit_apply::verify::patch_record(&current)
             .map_err(|e| rejected(e.to_string()))?
             .ok_or_else(|| rejected("the running image has no patch record (load a patched image or `runtime: true`)".into()))?;

@@ -8,7 +8,7 @@ export interface PoolInfo {
   ownerHash: number;
   /** `name_hash` of the pool name. */
   hash: number;
-  /** The limit as the owner writes it: a number, `profile:<key>`, `device:<key>`, `table:<name>`, `init`, or none (the pool draws from another). */
+  /** The limit as the owner writes it: a number, `device:<name>`, `chain:<place>`, or none (the pool draws from another). */
   limit: string | null;
   /** Why the limit is what it is: `format`, `physical`, `budget` or `slots`. */
   limitKind: string | null;
@@ -20,7 +20,7 @@ export interface PoolInfo {
   title: string | null;
   /** How the claims add up: `sum` or `max` (the largest claim counts for every unit of `scale`), or none for a core pool. */
   aggregate: string | null;
-  /** The factor of a `max` pool: a number or `profile:<key>`, or none. */
+  /** The factor of a `max` pool: a number or `device:<name>`, or none. */
   scale: string | null;
   /** The pool this one draws from, `<owner>.<name>`, or none. */
   drawsFrom: string | null;
@@ -266,7 +266,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'fx.slots',
     ownerHash: 0x4d22c733,
     hash: 0x3cfec826,
-    limit: 'profile:fx_slots',
+    limit: 'chain:slots.total',
     limitKind: 'format',
     label: 'FX',
     unit: 'effects',
@@ -279,7 +279,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'fx.send_slots',
     ownerHash: 0x4d22c733,
     hash: 0x2e5ef27d,
-    limit: 'profile:send_slots',
+    limit: 'chain:slots.send',
     limitKind: 'format',
     label: 'SEND',
     unit: 'effects',
@@ -292,7 +292,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'fx.param_rows',
     ownerHash: 0x4d22c733,
     hash: 0x37b31182,
-    limit: 'table:fx_param_rows',
+    limit: 'device:fx_param_rows',
     limitKind: 'format',
     label: null,
     unit: 'rows',
@@ -305,7 +305,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'fx.send_rows',
     ownerHash: 0x4d22c733,
     hash: 0x37e4c805,
-    limit: 'table:send_param_rows',
+    limit: 'device:send_param_rows',
     limitKind: 'format',
     label: null,
     unit: 'rows',
@@ -331,7 +331,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'lfo.shapes',
     ownerHash: 0x5768d068,
     hash: 0xb04f20cf,
-    limit: 'table:lfo_waves',
+    limit: 'device:lfo_waves',
     limitKind: 'format',
     label: 'LFO',
     unit: 'shapes',
@@ -344,7 +344,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'machines.types',
     ownerHash: 0x55408fa7,
     hash: 0xffe0c49a,
-    limit: 'profile:machine_type_rows',
+    limit: 'device:machine_type_rows',
     limitKind: 'budget',
     label: 'MACH',
     unit: 'types',
@@ -357,7 +357,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'machines.param_rows',
     ownerHash: 0x55408fa7,
     hash: 0x37b31182,
-    limit: 'table:machine_param_rows',
+    limit: 'device:machine_param_rows',
     limitKind: 'budget',
     label: 'PARM',
     unit: 'rows',
@@ -370,7 +370,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'machines.page_rows',
     ownerHash: 0x55408fa7,
     hash: 0x2fce9006,
-    limit: 'table:page_rows',
+    limit: 'device:page_rows',
     limitKind: 'budget',
     label: 'PAGE',
     unit: 'rows',
@@ -383,7 +383,7 @@ export const POOLS: readonly PoolInfo[] = [
     id: 'machines.voice_rows',
     ownerHash: 0x55408fa7,
     hash: 0x05fd1bd7,
-    limit: 'profile:machine_rows',
+    limit: 'device:machine_rows',
     limitKind: 'budget',
     label: 'VOIC',
     unit: 'rows',
@@ -402,7 +402,7 @@ export const POOLS: readonly PoolInfo[] = [
     unit: 'instructions',
     title: 'machine DSP load',
     aggregate: 'max',
-    scale: 'profile:dsp_voices',
+    scale: 'device:dsp_voices',
     drawsFrom: 'core.dsp_cost',
   },
   {

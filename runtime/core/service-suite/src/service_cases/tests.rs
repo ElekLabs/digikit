@@ -33,7 +33,7 @@ fn fails(case: impl Fn(&ServiceRun), fault: Fault, shape: Shape) -> String {
 #[test]
 fn a_service_without_a_fault_passes_every_new_case() {
     let profile = Shape {
-        counted: Some("profile:fx_slots"),
+        counted: Some("chain:slots.total"),
         ..Shape::COUNTED
     };
     for shape in [Shape::TABLE, Shape::COUNTED, profile, Shape::BARE] {
@@ -87,7 +87,7 @@ fn a_full_pool_that_refuses_under_another_name_is_seen() {
             Fault::FullAnswersOtherCode,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is full, and the load answered -5, which does not say so (one of [-14, -24, -25])"
+        "toy (dt2): the pool `rows` (page_rows) is full, and the load answered -5, which does not say so (one of [-14, -24, -25])"
     );
 }
 
@@ -111,7 +111,7 @@ fn a_pool_that_keeps_a_row_is_seen() {
             Fault::KeepsRow,
             Shape::TABLE
         ),
-        "assertion `left == right` failed: toy (dt2): the pool `rows` (toy_rows) holds rows after its modules left\n  left: Some(2)\n right: Some(0)"
+        "assertion `left == right` failed: toy (dt2): the pool `rows` (page_rows) holds rows after its modules left\n  left: Some(2)\n right: Some(0)"
     );
 }
 
@@ -147,7 +147,7 @@ fn a_table_pool_that_no_module_fills_is_a_failure_that_names_it() {
             Fault::TakesNoRow,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is on this device and no example module takes rows of it: give a module of the fixture a record that does"
+        "toy (dt2): the pool `rows` (page_rows) is on this device and no example module takes rows of it: give a module of the fixture a record that does"
     );
     assert_eq!(
         fails(
@@ -155,7 +155,7 @@ fn a_table_pool_that_no_module_fills_is_a_failure_that_names_it() {
             Fault::TakesNoRow,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is on this device and no example module takes rows of it"
+        "toy (dt2): the pool `rows` (page_rows) is on this device and no example module takes rows of it"
     );
 }
 
@@ -516,4 +516,67 @@ fn no_case_is_listed_twice() {
 #[allow(dead_code)]
 fn unused() {
     let _ = run(Fault::None);
+}
+
+// ---- parameters
+
+/// A case by name, with the fault that it has to see.
+type Faulted = (&'static str, fn(&ServiceRun), Fault);
+
+const PARAMETER_CASES: [Faulted; 5] = [
+    (
+        "names",
+        every_knob_is_listed_once_and_found_by_its_name::<ToyRecipe>,
+        Fault::NamesTwoKnobsAlike,
+    ),
+    (
+        "read back",
+        what_is_set_is_read_back::<ToyRecipe>,
+        Fault::SharesRowCode,
+    ),
+    (
+        "range",
+        the_range_limits_a_set::<ToyRecipe>,
+        Fault::StatesAWiderRange,
+    ),
+    (
+        "refused",
+        a_refused_set_writes_nothing::<ToyRecipe>,
+        Fault::WritesAndRefuses,
+    ),
+    (
+        "unload",
+        after_unload_the_row_is_gone::<ToyRecipe>,
+        Fault::KeepsParameters,
+    ),
+];
+
+#[test]
+fn a_store_without_a_fault_passes_every_parameter_case() {
+    for (name, case, _) in PARAMETER_CASES {
+        let run = run_shaped(Fault::None, Shape::PARAMETERS);
+        case(&run);
+        assert_eq!(run.skipped(), Vec::<String>::new(), "{name}");
+    }
+}
+
+#[test]
+fn each_parameter_case_sees_its_fault() {
+    for (name, case, fault) in PARAMETER_CASES {
+        let run = run_shaped(fault, Shape::PARAMETERS);
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| case(&run))).is_err(),
+            "{name} did not see {fault:?}"
+        );
+    }
+}
+
+#[test]
+fn a_service_without_the_part_says_that_the_cases_do_not_apply() {
+    let run = run_shaped(Fault::None, Shape::BARE);
+    what_is_set_is_read_back::<ToyRecipe>(&run);
+    assert_eq!(
+        run.skipped(),
+        ["parameters: the row has no ParameterStore part"]
+    );
 }

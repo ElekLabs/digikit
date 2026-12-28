@@ -100,6 +100,7 @@ dependencies = [
  "dkrt-lifecycle",
  "dkrt-link",
  "dkrt-menu-list",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-svc-fx",
  "dkrt-svc-fx-dks",
@@ -113,6 +114,7 @@ dependencies = [
  "dkrt-tables",
  "dkrt-test-support",
  "dkrt-view-stack",
+ "module-tables",
  "serde_json",
  "toml",
 ]
@@ -187,6 +189,14 @@ name = "dkrt-menu-list"
 version = "0.1.0"
 dependencies = [
  "dkcontrols",
+ "dkheader",
+ "dkrt-sdk",
+]
+
+[[package]]
+name = "dkrt-parameters"
+version = "0.1.0"
+dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -403,10 +413,12 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-abi",
+ "dkrt-lifecycle",
  "dkrt-link",
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -529,6 +541,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
 ]
 
 [[package]]

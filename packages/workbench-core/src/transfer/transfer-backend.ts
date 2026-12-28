@@ -36,6 +36,7 @@ import {
   removeModuleFile,
   restartDevice,
   refreshServices,
+  replaceInPlace,
   type DeviceListing,
   type InstallDeps,
   type LibraryListing,
@@ -52,6 +53,7 @@ import type { WasmSource } from '../wasm-source.ts';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env.ts';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection.ts';
+import { staleOnCard } from './stale-update.ts';
 
 /** Wait `ms`, ending at once (with the abort reason) when `signal` aborts. */
 function sleepOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -83,9 +85,11 @@ export interface InstallResult {
 
 export interface BackendDeps {
   env: TransferEnv;
-  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession'>;
+  target: Pick<TargetApp, 'target' | 'checkRuntime' | 'session' | 'emulatorSession' | 'bindSession'>;
   inventory: ReturnType<typeof createModuleInventory>;
   connection: Pick<ConnectionApp, 'asked' | 'noteConnection'>;
+  /** Runs before the modules of the device are read (the watch takes its number first). */
+  beforeRead?: () => Promise<void>;
   /** Makes the needs reader from the app's wasm (default: patchkit.wasm in `DkNeeds`); a test gives a stub. */
   needs?: (wasm: WasmSource) => Promise<NeedsLike>;
   /**
@@ -106,9 +110,10 @@ export function createTransferBackend({
   connection,
   needs: makeNeeds = async (wasm) => DkNeeds.create(await wasm.bytes('patchkit.wasm')),
   runtimeIdentity = (info) => ({ version: info.runtime, fingerprint: info.svc_abi, fw: info.fw_id }),
+  beforeRead,
   runtimeServices = new Set(RUNTIME_SERVICE_NAMES.map(nameHash)),
 }: BackendDeps) {
-  const { target, checkRuntime, session: running, emulatorSession } = targetApp;
+  const { target, checkRuntime, session: running, emulatorSession, bindSession } = targetApp;
   const { asked, noteConnection } = connection;
   let needsReader: Promise<NeedsLike> | undefined;
   /** What a .dkm takes of the device and whether it fits: patchkit.wasm's `pk_needs` and `pk_fit`, loaded once (a failed load is tried again at the next use). */
@@ -303,6 +308,25 @@ export function createTransferBackend({
       if (listing && !current()) throw new Error('The selected target changed.');
       return listing;
     },
+    /**
+     * Read the loaded modules alone, for the pages built from them while Transfer is closed, through the owner of the device reads: a
+     * read in progress publishes them itself. A failure leaves the list empty.
+     */
+    async refreshInventory(): Promise<void> {
+      if (deviceReader.reading(target())) return;
+      const binding = bindSession();
+      await inventory.refresh(async () => {
+        await beforeRead?.();
+        const session = await binding.session();
+        const info = await session.info(true);
+        binding.check();
+        return { session, info };
+      });
+    },
+    /** The device is not as it was read (its module set changed, or it booted again): a read in progress lists it again. */
+    deviceChanged(): void {
+      deviceReader.changed();
+    },
     /** End the header reads of a device read that only the page follows, so that a queued action does not wait for them. */
     stopRead(): void {
       deviceReader.stop();
@@ -368,6 +392,36 @@ export function createTransferBackend({
         const { uploaded, onCard, refused = [], conflicts = [] } = out;
         return { uploaded, onCard, refused, failed, conflicts };
       });
+    },
+    /**
+     * Emulator only, before the restart that brings a runtime of version `runtime`: the selected modules that it would refuse as stale (`staleOnCard`)
+     * are built and put in place (`replaceInPlace`), so that restart already loads them. It never touches the selected target. `compileSeconds`: how
+     * long the builds took. `unread`: why the boot selection could not be read; then nothing was replaced.
+     */
+    async replaceStaleModules(
+      device: string,
+      runtime: number,
+      onEvent: (e: TransferEvent) => void,
+      note?: Note,
+      signal?: AbortSignal,
+    ): Promise<{ replaced: string[]; compileSeconds?: number; unread?: string }> {
+      const check = () => signal?.throwIfAborted();
+      const s = await emulatorSession();
+      const reader = await needs();
+      const { ids, unread } = await staleOnCard(s, reader, await loadLibrary(device), runtime);
+      check();
+      if (ids.length === 0) return { replaced: [], ...(unread && { unread }) };
+      const began = performance.now();
+      const { library, failed, files } = await loadCompiled(device, ids, onEvent, note, signal);
+      const compileSeconds = (performance.now() - began) / 1000;
+      const deps = await installDeps(device, files);
+      check();
+      // one that did not build keeps its file: the banner names it after the restart
+      const built = ids.filter((id) => !failed.includes(id));
+      const replaced = await deviceReader.write(() =>
+        replaceInPlace(s, reader, { ids: built, library, deps }, onEvent, check),
+      );
+      return { replaced, compileSeconds };
     },
     /**
      * The Flash job's share, once the flashed runtime answers (it may still be booting: asked again for about a minute): the services the modules on

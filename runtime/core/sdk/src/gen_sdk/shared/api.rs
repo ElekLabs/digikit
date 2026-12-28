@@ -4,8 +4,6 @@
 
 #[path = "../dsp_link/api.rs"]
 mod dsp_link;
-#[path = "../fx/api.rs"]
-mod fx;
 #[path = "../input/api.rs"]
 mod input;
 #[path = "../machines/api.rs"]
@@ -20,13 +18,14 @@ mod samples;
 mod sdhc_large;
 #[path = "../sequencer/api.rs"]
 mod sequencer;
+#[path = "../shortcuts/api.rs"]
+mod shortcuts;
 #[path = "../ui/api.rs"]
 mod ui;
 #[path = "../usb_bulk/api.rs"]
 mod usb_bulk;
 
 pub use dsp_link::*;
-pub use fx::*;
 pub use input::*;
 pub use machines::*;
 pub use project::*;
@@ -34,14 +33,24 @@ pub use runtime::*;
 pub use samples::*;
 pub use sdhc_large::*;
 pub use sequencer::*;
+pub use shortcuts::*;
 pub use ui::*;
 pub use usb_bulk::*;
+
+/// The callback type `page_draw_fn` of `[handle.callbacks]`.
+pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, state: *const u8);
+
+/// The callback type `page_input_fn` of `[handle.callbacks]`.
+pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
+
+/// The callback type `param_click_fn` of `[handle.callbacks]`.
+pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i32);
 
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 251] = [
+pub const IMPORT_NAMES: [&str; 247] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -107,32 +116,12 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_project_modules",
     "dk_project_settings",
     "dk_project_read",
-    "dk_machine_param_get",
-    "dk_machine_param_set",
-    "dk_machine_add",
-    "dk_fx_add",
     "dk_record_add",
     "dk_service_declare_kind",
     "dk_service_declare_slot",
     "dk_service_declare_hook",
     "dk_service_declare_export",
     "dk_service_declare_resource",
-    "dk_machine_add_page",
-    "dk_fx_add_page",
-    "dk_machine_page_add_param",
-    "dk_fx_param_set_glyph",
-    "dk_fx_page_add_param",
-    "dk_machine_param_set_range",
-    "dk_machine_param_set_row",
-    "dk_machine_param_set_glyph",
-    "dk_machine_param_set_latched",
-    "dk_machine_param_set_role",
-    "dk_machine_param_on_click",
-    "dk_machine_page_set_canvas",
-    "dk_machine_page_bind",
-    "dk_machine_page_bind_local",
-    "dk_fx_set_routes",
-    "dk_fx_set_mix",
     "dk_sample_pool_open",
     "dk_sample_pool_add",
     "dk_sample_pool_clear",
@@ -242,7 +231,6 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_frame_window_frame_of_word",
     "dk_playhead_position",
     "dk_playhead_select",
-    "dk_machine_param_set_bound",
     "dk_machine_page_set_turn_scale",
     "dk_page_dots_draw",
     "dk_text_len",
@@ -293,10 +281,27 @@ pub const IMPORT_NAMES: [&str; 251] = [
     "dk_project_part_splice",
     "dk_project_part_reserve",
     "dk_focus_cells_pages",
+    "dk_param_find",
+    "dk_param_next",
+    "dk_param_info",
+    "dk_param_get",
+    "dk_param_set",
+    "dk_param_turn",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_shortcuts_list",
+    "dk_shortcuts_revision",
+    "dk_shortcuts_capture",
+    "dk_shortcuts_capture_result",
+    "dk_shortcuts_capture_cancel",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
+    "dk_shortcuts_check",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 147] = [
+pub const BUILTIN_NAMES: [&str; 158] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -444,10 +449,21 @@ pub const BUILTIN_NAMES: [&str; 147] = [
     "dk_sample_file_info_count",
     "dk_sample_file_info_line",
     "dk_focus_cells_pages",
+    "dk_param_find",
+    "dk_param_next",
+    "dk_param_info",
+    "dk_param_get",
+    "dk_param_set",
+    "dk_param_turn",
+    "dk_bindings_rebind",
+    "dk_bindings_reset",
+    "dk_bindings_stores",
+    "dk_focus_list_shown",
+    "dk_focus_list_top",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 56] = [
+pub const PROVIDED: [(&str, &str); 41] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -455,26 +471,6 @@ pub const PROVIDED: [(&str, &str); 56] = [
     ("project", "dk_project_modules"),
     ("project", "dk_project_settings"),
     ("project", "dk_project_read"),
-    ("machines", "dk_machine_param_get"),
-    ("machines", "dk_machine_param_set"),
-    ("machines", "dk_machine_add"),
-    ("fx", "dk_fx_add"),
-    ("machines", "dk_machine_add_page"),
-    ("fx", "dk_fx_add_page"),
-    ("machines", "dk_machine_page_add_param"),
-    ("fx", "dk_fx_param_set_glyph"),
-    ("fx", "dk_fx_page_add_param"),
-    ("machines", "dk_machine_param_set_range"),
-    ("machines", "dk_machine_param_set_row"),
-    ("machines", "dk_machine_param_set_glyph"),
-    ("machines", "dk_machine_param_set_latched"),
-    ("machines", "dk_machine_param_set_role"),
-    ("machines", "dk_machine_param_on_click"),
-    ("machines", "dk_machine_page_set_canvas"),
-    ("machines", "dk_machine_page_bind"),
-    ("machines", "dk_machine_page_bind_local"),
-    ("fx", "dk_fx_set_routes"),
-    ("fx", "dk_fx_set_mix"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),
     ("samples", "dk_sample_pool_clear"),
@@ -498,10 +494,15 @@ pub const PROVIDED: [(&str, &str); 56] = [
     ("sequencer", "dk_sequencer_trigs"),
     ("sequencer", "dk_sequencer_edit_trigs"),
     ("sequencer", "dk_sequencer_freeze_rests"),
-    ("machines", "dk_machine_param_set_bound"),
     ("machines", "dk_machine_page_set_turn_scale"),
     ("project", "dk_project_part_register"),
     ("project", "dk_project_part_bytes"),
     ("project", "dk_project_part_splice"),
     ("project", "dk_project_part_reserve"),
+    ("shortcuts", "dk_shortcuts_list"),
+    ("shortcuts", "dk_shortcuts_revision"),
+    ("shortcuts", "dk_shortcuts_capture"),
+    ("shortcuts", "dk_shortcuts_capture_result"),
+    ("shortcuts", "dk_shortcuts_capture_cancel"),
+    ("shortcuts", "dk_shortcuts_check"),
 ];

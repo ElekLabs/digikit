@@ -10,13 +10,21 @@
 //! `link_submit` (types in `crate::link`). It never asks whether the link is busy.
 //!
 //! Platform facts: a service reads the few it needs through `CoreApi` (`device_id`, `storage_stat`, `storage_stat_head`, `irq_mask`, `info`). The device profile comes with the device id.
+use crate::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use crate::dsp::DspState;
-use crate::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
+use crate::provider::ConsumerId;
+use crate::settings_owner::Owner;
+use crate::settings_reply::SettingsReply;
+use crate::settings_scope::Scope;
 use crate::storage::Stat;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
 
 /// A module's callback as a service holds it: module code that takes the argument the module gave and an index the service chooses. Only `CoreApi::call_module` runs one.
 pub type ModuleFn = unsafe extern "C" fn(*mut u8, u32);
+
+/// The bytes of a module's name (`CoreApi::module_title`).
+pub const MODULE_TITLE_BYTES: usize = dkheader::DISPLAY_NAME_BYTES;
 
 /// The `done` status of a job that was cancelled (`sdk/include/dk/platform/job.h`).
 pub const JOB_E_CANCELLED: i32 = -80;
@@ -30,6 +38,28 @@ pub const ITEMS_TOO_SMALL: u32 = u32::MAX;
 
 /// The flags of an info-level log record.
 pub const LOG_INFO: u16 = dkrt_sdk::logk::L_INFO << dkrt_sdk::logk::LEVEL_SHIFT;
+
+/// A resource of a service as a claim names it: the name hashes of the service and of its pool. `patchkit gen` writes one for each resource of a service
+/// (`gen_resources.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResourceId {
+    service: u32,
+    pool: u32,
+}
+
+impl ResourceId {
+    pub const fn new(service: u32, pool: u32) -> ResourceId {
+        ResourceId { service, pool }
+    }
+
+    pub const fn service(self) -> u32 {
+        self.service
+    }
+
+    pub const fn pool(self) -> u32 {
+        self.pool
+    }
+}
 
 pub trait CoreApi: crate::mem::FwMem {
     // ---- the registry's rows ---------------------------------------------------------------------------------------------
@@ -60,6 +90,8 @@ pub trait CoreApi: crate::mem::FwMem {
     // ---- the module table ------------------------------------------------------------------------------------------------
     /// The NUL-terminated id of module record `owner - 1` (`owner` is 1 or more).
     unsafe fn module_name(&self, owner: u8) -> *const u8;
+    /// The name a person reads of the module in record `owner - 1` (the `NAME` entry of its file), NUL padded into `out`: `false` (`out` untouched) for a file without one.
+    fn module_title(&self, owner: u8, out: &mut [u8; MODULE_TITLE_BYTES]) -> bool;
     /// The record of the module whose context is `ctx`, as record index + 1, when that module is the code running now (a call with another module's context, or
     /// from no module, gives 0). The services use it for the handle a module opens.
     unsafe fn module_of(&self, ctx: *const u8) -> u8;
@@ -79,8 +111,35 @@ pub trait CoreApi: crate::mem::FwMem {
     fn irq_restore(&self, sr: u32);
 
     // ---- settings --------------------------------------------------------------------------------------------------------
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32;
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32;
+    // The calls of `Settings` in the system package (`package/settings.rs`): each names the owner, and each write its scope.
+    /// The value that applies: the project's (a module or a reserved owner), else the device's. The reply holds the length, or why there is none. No service calls it yet: its first user is the
+    /// switch of the FX routes to project scope (docs/plans/extensible-architecture.md, PR 2b).
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_get(&self, owner: &Owner, key: &[u8], out: &mut [u8]) -> SettingsReply;
+    /// The value of one scope.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &Owner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply;
+    /// Save `value` in one scope. A project write with no project is refused (`Refusal::NoProject`): it does not fall back to the device.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &Owner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply;
 
     // ---- the settings overlay and the live job ----------------------------------------------------------------------------------
     /// A service gives the runtime the table its settings calls forward to (`SettingsOverlay`; valid while the service's file is loaded: the runtime drops it with the record).
@@ -92,6 +151,12 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Reload the loaded module `id` when possible, whether or not it opened its settings: the runtime waits for the transport to stop and retries as it does for `settings_changed`
     /// (`settings_reload`). Nothing for a module that is not loaded. UI task only.
     unsafe fn reload_when_possible(&self, id: &[u8]);
+    /// Is any module change waiting or running: a reload that `settings_changed` or `reload_when_possible` asked for and that has not happened, or a live job? A service that
+    /// would load a module waits while it is, so that the changes of the modules that are loaded go first. UI task only.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn module_changes_pending(&self) -> bool;
     /// Queue a live job (`LIVE_LOAD`, `LIVE_UNLOAD` or `LIVE_RELOAD` of the file at `path`, NUL terminated): `dkrt_live`, with its refusals. UI task only.
     unsafe fn live(&self, op: u32, path: *const u8) -> i32;
     /// The live job's state (`dkrt_live_state`). UI task only.
@@ -115,8 +180,8 @@ pub trait CoreApi: crate::mem::FwMem {
     /// The load generation of the file in record `owner - 1`: it changes each time a file is loaded into that record (a `u16` that wraps; 0 for no record). A holder of a module's
     /// callback keeps the generation it saw and gives it back to `call_module`.
     fn load_generation(&self, owner: u8) -> u16;
-    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). The only
-    /// way a service runs module code: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
+    /// Run the module callback `f(arg, index)` of the module in record `owner - 1` with that module as the running source (what its logs, its builder calls and a fault name). A service
+    /// runs module code by this and [`CoreApi::call_module_args`] only: the service decides when and which callback, the core enters the module. `OK`, or `E_NOT_FOUND` when `owner` is no loaded module or holds a
     /// file of another `generation` than the callback's (nothing runs; the module that gave the callback is gone). Task context only, never from an interrupt hook.
     ///
     /// # Safety
@@ -128,6 +193,18 @@ pub trait CoreApi: crate::mem::FwMem {
         f: ModuleFn,
         arg: *mut u8,
         index: u32,
+    ) -> i32;
+    /// [`CoreApi::call_module`] for a callback that takes two or three words, such as a page's `draw(canvas, state)` or `draw(arg, canvas, state)`: `f(args[0], args[1])` or
+    /// `f(args[0], args[1], args[2])`. The same checks and the same running source; `E_RANGE` (nothing runs) for another count of words.
+    ///
+    /// # Safety
+    /// `f` is code of the module `owner` that was loaded at `generation`, and it takes exactly `args.len()` words.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
     ) -> i32;
 
     // ---- jobs ------------------------------------------------------------------------------------------------------------
@@ -170,11 +247,12 @@ pub trait CoreApi: crate::mem::FwMem {
     fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32;
     /// Vacate one row.
     fn table_release(&self, handle: u32, at: u32) -> i32;
-    /// Take `units` of the pool `pool` of the service `service` (name hashes) as that service: a unit that no record of a module claims because the device chooses it while it
-    /// runs. 0, `E_MISSING` (the service is not up) or `E_PLAN_FIT`.
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32;
-    /// Return `units` of what the service took of its pool with [`CoreApi::pool_claim`]. 0 or `E_MISSING`.
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32;
+    /// Claim one unit of the resource `of` for `module`: a unit that no record of the module claims because the device chooses it while it runs. `place` says which one,
+    /// from 0; the same place again is nothing to do. The module holds it until [`CoreApi::pool_release`] or its take-down. 0, `E_MISSING` (the service is not up or there is no such
+    /// module) or `E_PLAN_FIT`.
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
+    /// Return what [`CoreApi::pool_claim`] took with the same arguments; nothing to do when the module holds it no more. 0 or `E_MISSING`.
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
     /// Read the first `out.len()` bytes of column `column` of row `at` into `out` (at most the column's stride): the bytes the firmware reads there now, a free row's vacant value
     /// too. The table is the one owner of the bytes of its rows, so a service that needs a row back asks here. 0 or a negative status.
     fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32;
@@ -211,6 +289,21 @@ pub trait CoreApi: crate::mem::FwMem {
     /// the module is gone, no longer declares it or was loaded anew. UI task only.
     fn fire(&self, target: crate::binding::TargetId, index: u32, down: bool) -> i32;
 
+    // ---- what a module declares with tables (`crate::declared`) --------------------------------------------------------
+    /// Copy entry `index` of the machine table of the module in record `owner - 1` into `out`. `OK`; `E_NOT_FOUND` (`out` not to be used) for a module that is gone or declares no
+    /// such entry, or an entry it has damaged since its load; `E_CONTEXT` from another task than the UI task. The entries are there from before the module's `init` to its end.
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32;
+    /// `declared_machine` for the effect table.
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32;
+    /// `declared_machine` for the parameter table.
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32;
+    /// `declared_machine` for the table of custom pages.
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32;
+
+    // ---- the sound -------------------------------------------------------------------------------------------------------
+    /// The machine type of `track` of the active kit, from the firmware's own accessors (read only); -1 for none: no project, or no such track.
+    fn track_type(&self, track: u32) -> i32;
+
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.
     fn link_set(&self, slot: Slot, value: u32);
@@ -221,11 +314,11 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Drop the live values of the `count` words from `first` of window `win` (their row is gone): nothing more is sent for them.
     fn link_forget(&self, win: u32, first: u32, count: u32);
     /// Queue a request of `owner`. `None` when the queue is full or the request is not valid (an empty or odd-sized transfer, a reserved window).
-    unsafe fn link_submit(&self, owner: Owner, stream: &Stream) -> Option<Ticket>;
+    unsafe fn link_submit(&self, owner: LinkOwner, stream: &Stream) -> Option<Ticket>;
     /// The result of a request, for its owner only. A terminal result is given once.
     fn link_result(&self, t: Ticket) -> LinkResult;
     /// Cancel the queued requests of `owner` and wait for its transfer in flight. `false` when that did not end in time.
-    unsafe fn link_drain(&self, owner: Owner) -> bool;
+    unsafe fn link_drain(&self, owner: LinkOwner) -> bool;
     /// Send `seq` for `owner` and wait for the result (error paths and unload clears). `true` when every step was taken.
-    unsafe fn link_run(&self, owner: Owner, seq: &Sequence) -> bool;
+    unsafe fn link_run(&self, owner: LinkOwner, seq: &Sequence) -> bool;
 }

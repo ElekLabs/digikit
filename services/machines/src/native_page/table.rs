@@ -2,9 +2,10 @@ use super::page::{
     NativePage, PageSpec, ENCODERS, FLAG_PLAYHEAD, FLAG_STOCK_OVERLAY, FLAG_WIDE_CANVAS,
 };
 use super::view::View;
+use dkrt_abi::module_callback::ModuleInstance;
 
 /// The machine types a module can have pages for: the run-time types the image reserves (`[limits] machine_rows` of the device data), numbered from `first`.
-pub const TYPES: usize = dkrt_sdk::limits::MACHINE_ROWS;
+pub const TYPES: usize = crate::gen_resources::voice_rows::MAX;
 
 /// The pages a machine type can have (the replacement pair).
 pub const PAGES: u32 = 2;
@@ -83,6 +84,7 @@ impl PageTable {
         words: &[u32],
         arg: u32,
         with_arg: bool,
+        module: ModuleInstance,
     ) -> Result<(), ()> {
         let Some(at) = self.slot(ty) else {
             return Err(());
@@ -113,6 +115,7 @@ impl PageTable {
             words,
             arg,
             with_arg,
+            module,
         });
         slot.anchor();
         self.modes[at] = mode;

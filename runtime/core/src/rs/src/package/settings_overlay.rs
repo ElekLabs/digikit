@@ -122,6 +122,13 @@ impl Provider {
         }
         ((*self.table).remove)(id.as_ptr(), id.len() as u32, key.as_ptr(), key.len() as u32)
     }
+
+    /// The user removed the module of the file `path`. No table: nobody keeps a list.
+    pub unsafe fn module_removed(&self, path: &[u8]) {
+        if !self.table.is_null() {
+            ((*self.table).module_removed)(path.as_ptr(), path.len() as u32);
+        }
+    }
 }
 
 /// The provider's answer as the module's: `E_SET_OFF` (nothing to layer now) and the non-negative answers are `OK`, every other negative passes through.
@@ -146,6 +153,7 @@ pub unsafe fn set(table: *const SettingsOverlay) {
         provider_gone();
     } else if !was_loaded && provider().loaded() {
         crate::package::module_ui::scope_changed();
+        crate::package::bindings::project_changed();
     }
 }
 
@@ -160,6 +168,7 @@ pub unsafe fn withdraw(rec: usize) {
 unsafe fn provider_gone() {
     crate::package::settings_reload::forget_all();
     crate::package::module_ui::scope_changed();
+    crate::package::bindings::project_changed();
 }
 
 /// Is a table set?
@@ -187,6 +196,10 @@ pub unsafe fn layer_put(id: &[u8], key: &[u8], value: &[u8]) -> i32 {
 /// The table's own answer to a remove (`Provider::layer_remove`).
 pub unsafe fn layer_remove(id: &[u8], key: &[u8]) -> i32 {
     provider().layer_remove(id, key)
+}
+
+pub unsafe fn module_removed(path: &[u8]) {
+    provider().module_removed(path)
 }
 
 #[cfg(test)]

@@ -23,6 +23,7 @@ typedef struct dkm_entry {
     uint8_t
         settings; /* 1 for a loaded module with a settings page: the right panel offers SETTINGS... */
     uint8_t incompatible; /* 1 when this runtime or device does not load the file */
+    uint8_t restart;      /* 1 when the runtime holds the module until a restart */
 } dkm_entry;
 
 /* Memory of the module arena, for the browser and for the view that holds it. NULL when it is full. A block is freed once; freeing NULL does nothing. */

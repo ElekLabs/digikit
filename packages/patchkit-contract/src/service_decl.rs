@@ -2,8 +2,8 @@
 //! The checks run where a manifest is validated (`module check`, `service-check`, `patchkit gen`); `service_pools` packs the resources.
 
 use crate::error::*;
+use crate::resource::{Aggregate, CORE_RESOURCES, DeviceLimits, ImageTable, Limit, Resource};
 use crate::service_record::ServiceRecord;
-use crate::service_resource::{Aggregate, CORE_RESOURCES, Quantity, ServiceResource};
 use crate::service_use::ServiceUse;
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -16,7 +16,7 @@ pub struct ServiceDecl {
     #[serde(default)]
     pub test: bool,
     #[serde(default)]
-    pub resource: Vec<ServiceResource>,
+    pub resource: Vec<Resource>,
     #[serde(default)]
     pub record: Vec<ServiceRecord>,
     #[serde(default)]
@@ -43,9 +43,33 @@ impl ServiceDecl {
             && self.pools.is_none()
     }
 
-    /// Checks one service's declarations: unique names and kinds, `profile:` keys that every runtime device file has, `draws_from` that resolves,
-    /// `scale` only with `max`. `has_key` says whether a profile key exists.
-    pub fn validate(&self, id: &str, has_key: &dyn Fn(&str) -> bool) -> Result<()> {
+    /// That every device of `targets` (short names; none: every runtime device) has each number the resources name ([`Limit::require`]).
+    pub fn check_numbers(
+        &self,
+        id: &str,
+        targets: &[String],
+        tables: &[ImageTable],
+    ) -> Result<()> {
+        let all;
+        let targets = if targets.is_empty() {
+            all = crate::service_catalogue::runtime_devices();
+            &all
+        } else {
+            targets
+        };
+        for short in targets {
+            let device = DeviceLimits::of(short)?;
+            for r in &self.resource {
+                r.require(&device, tables)
+                    .map_err(|e| err!("{id}: [[service.resource]] {:?}: {e}", r.name))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks one service's declarations: unique names and kinds, `draws_from` that resolves, `scale` only with `max`. Whether the devices have the
+    /// numbers is [`Self::check_numbers`].
+    pub fn validate(&self, id: &str) -> Result<()> {
         if self.pools.is_some() && !self.resource.is_empty() {
             return Err(err!(
                 "{id}: [service] pools = \"none\" and a [[service.resource]]: say one of the two"
@@ -71,22 +95,6 @@ impl ServiceDecl {
             if !names.insert(r.name.as_str()) {
                 return Err(err!("{who} is declared twice"));
             }
-            match &r.limit {
-                None | Some(Quantity::Number(_)) => {}
-                Some(Quantity::Text(t)) if t == "init" => {}
-                Some(Quantity::Text(t)) if t.starts_with("table:") => {
-                    // the names of the platform tables are checked when the tables are declared (a later step)
-                    if !valid_name(&t["table:".len()..]) {
-                        return Err(err!(
-                            "{who}: limit {t:?}: a table name is lowercase ascii letters, digits and `_`, starting with a letter"
-                        ));
-                    }
-                }
-                Some(Quantity::Text(t)) => match t.strip_prefix("device:") {
-                    Some(key) if has_key(key) => {}
-                    _ => profile_key(&who, "limit", t, has_key)?,
-                },
-            }
             if let Some(unit) = &r.unit
                 && (!(1..=16).contains(&unit.len())
                     || !unit.bytes().all(|c| (0x20..=0x7e).contains(&c)))
@@ -102,15 +110,8 @@ impl ServiceDecl {
                     "{who}: label {label:?} is 1 to 4 printable ascii characters"
                 ));
             }
-            match (&r.scale, r.aggregate) {
-                (None, _) => {}
-                (Some(_), Aggregate::Sum) => {
-                    return Err(err!("{who}: `scale` belongs to `aggregate = \"max\"`"));
-                }
-                (Some(Quantity::Number(_)), Aggregate::Max) => {}
-                (Some(Quantity::Text(t)), Aggregate::Max) => {
-                    profile_key(&who, "scale", t, has_key)?
-                }
+            if r.scale.is_some() && r.aggregate == Aggregate::Sum {
+                return Err(err!("{who}: `scale` belongs to `aggregate = \"max\"`"));
             }
         }
         for r in &self.resource {
@@ -168,11 +169,13 @@ impl ServiceDecl {
             if u.rows == 0 {
                 return Err(err!("{who}: `rows` is at least 1"));
             }
-            if self.resource.iter().any(|r| {
-                matches!(&r.limit, Some(Quantity::Text(t)) if t.strip_prefix("table:") == Some(u.table.as_str()))
-            }) {
+            if self
+                .resource
+                .iter()
+                .any(|r| matches!(&r.limit, Some(Limit::Device(t)) if *t == u.table))
+            {
                 return Err(err!(
-                    "{who}: the service also holds this table through a `table:` limit; a table is held whole or shared by rows, not both"
+                    "{who}: the service also holds this table through a `device:` limit; a table is held whole or shared by rows, not both"
                 ));
             }
         }
@@ -189,24 +192,6 @@ fn valid_name(s: &str) -> bool {
     s.bytes().next().is_some_and(|c| c.is_ascii_lowercase())
         && s.bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-}
-
-/// `text` of `field` must be `profile:<key>` with a key of the device files.
-fn profile_key(who: &str, field: &str, text: &str, has_key: &dyn Fn(&str) -> bool) -> Result<()> {
-    match text.strip_prefix("profile:") {
-        Some(key) if has_key(key) => Ok(()),
-        Some(key) => Err(err!(
-            "{who}: {field} {text:?}: no integer `{key}` in [limits] or [digikit] of every runtime device file (devices/*.toml)"
-        )),
-        None => Err(err!(
-            "{who}: {field} {text:?} is not a number, \"profile:<key>\"{}",
-            if field == "limit" {
-                ", \"device:<key>\", \"table:<name>\" or \"init\""
-            } else {
-                ""
-            }
-        )),
-    }
 }
 
 #[cfg(test)]

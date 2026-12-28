@@ -2,7 +2,7 @@
 //! step before it took. The image has no relocations, DSP section or records; the fakes log what the loader asks of the store, the arena, the module and
 //! the registry.
 use super::*;
-use crate::fake_platform::FakePlatform;
+use crate::fake_platform::{FakePlatform, PlatformCall};
 use crate::test_lock::LOCK;
 use dkrt_abi::profiles;
 use dkrt_abi::sha256::Sha;
@@ -10,13 +10,13 @@ use std::collections::BTreeMap;
 use std::vec::Vec;
 
 // the seams between the real packed artifacts (`core/runtime:test-assembly`)
+mod arena_room;
 pub(crate) mod assembly_tests;
-mod boot_effects_assembly_tests;
+mod boot_effects;
 mod check;
 mod commit;
 mod dsp_provider_tests;
 mod fit_check;
-mod golden;
 mod host_boot_env;
 mod host_ops;
 mod live;
@@ -37,8 +37,11 @@ mod refusal_walk;
 mod reload_room;
 mod seam_tests;
 mod service_versions;
+mod service_versions_assembly_tests;
 mod settle;
+mod staging_size;
 mod state_reload_assembly_tests;
+mod sweep;
 mod unload;
 
 // ---- the single-record steps the loader tests drive ------------------------------------------------------------------------------------------------------
@@ -135,6 +138,8 @@ enum Init {
     NeedsUsbBulk,
     /// Declares what the header table of a service says: (declare tag, first word, entry offset in the image) for a hook or an export, as `init` of a service does.
     Declare(&'static [(u16, u32, u32)]),
+    /// `Declare` per file, and a row of that service name: (the file's header name, its items).
+    DeclareByName(&'static [(&'static str, &'static [(u16, u32, u32)])]),
     /// A service file: declares `test_row()`.
     DeclaresRow,
     /// Posts a worker job and adds a poll function at its own address, as the file's code would (`dk_job_post`, `dkrt_poll_add`), and returns `OK`.
@@ -172,6 +177,8 @@ struct FakeImages {
     allocs: u32,
     /// The n-th alloc (from 1) returns `None`.
     fail_alloc: Option<u32>,
+    /// Blocks come from the module arena (`RealImages`; the test holds a `TestArena` and ran `arena::init`), not from `live`.
+    arena: bool,
     init: Init,
     log: Vec<Ev>,
     /// The selection index that `BOOT_IDX` held at each `stage` (the index the services read to find the module that loads).
@@ -181,6 +188,10 @@ struct FakeImages {
     /// The n-th (from 1) `stage` of this path fails with this code, and the count of stages of it so far.
     stage_fails: Option<(Vec<u8>, u32, i32)>,
     stage_count: u32,
+    /// The platform's call log, for a test that orders the `init` and `fini` calls among the platform calls; null: not watched.
+    watch: *const core::cell::RefCell<Vec<PlatformCall>>,
+    /// Each `init` and `fini` of a watched loader: (is `fini`, record, platform calls made before it).
+    entered: Vec<(bool, usize, usize)>,
 }
 
 /// The one import the fake runtime has.
@@ -193,6 +204,13 @@ const SVC_IMPORT: &[u8] = b"dkc_device_id\0";
 const SVC_ADDR: u32 = 0x5000;
 
 impl FakeImages {
+    fn mark(&mut self, fini: bool, rec: usize) {
+        // Safety: a watched loader does not move while the test holds it (it is boxed), and the log outlives it
+        if let Some(calls) = unsafe { self.watch.as_ref() } {
+            self.entered.push((fini, rec, calls.borrow().len()));
+        }
+    }
+
     /// The addresses of the blocks that are live: what a check that placed nothing leaves as it was (a transient block that is freed again does not show).
     fn held(&self) -> Vec<u32> {
         self.live.iter().map(|b| b.0).collect()
@@ -249,10 +267,20 @@ impl Images for FakeImages {
             None
         }
     }
+    unsafe fn alloc_tail(&mut self, n: u32) -> Option<Block> {
+        if self.arena {
+            RealImages.alloc_tail(n)
+        } else {
+            self.alloc(n)
+        }
+    }
     unsafe fn alloc(&mut self, n: u32) -> Option<Block> {
         self.allocs += 1;
         if self.fail_alloc == Some(self.allocs) {
             return None;
+        }
+        if self.arena {
+            return RealImages.alloc(n);
         }
         let addr = FIRST_ADDR * self.allocs;
         let mut mem = vec![0u128; (n as usize + 15) / 16];
@@ -264,7 +292,14 @@ impl Images for FakeImages {
             addr: dkrt_abi::dev_addr::DevAddr::new(addr),
         })
     }
+    fn arena_bytes(&self) -> u32 {
+        dkrt_sdk::ARENA_BYTES as u32
+    }
+
     unsafe fn free(&mut self, addr: dkrt_abi::dev_addr::DevAddr) {
+        if self.arena {
+            return RealImages.free(addr);
+        }
         let addr = addr.get();
         let at = self
             .live
@@ -303,6 +338,7 @@ impl Images for FakeImages {
     }
     unsafe fn enter_init(&mut self, rec: usize, init: u32, ctx: *const Ctx) -> i32 {
         self.log.push(Ev::Init(rec, init));
+        self.mark(false, rec);
         order("init");
         if rec >= PROVIDER_BASE && PROBE_FILES.load(std::sync::atomic::Ordering::SeqCst) {
             // what `dk_files_open` of a service file asks of the runtime: the listing client of the running record, in its `init`
@@ -367,30 +403,51 @@ impl Images for FakeImages {
                 REGISTERED.store(r, std::sync::atomic::Ordering::SeqCst);
                 OK
             }
-            Init::Declare(items) => {
-                // `init` is at image offset 0: its address is the base. The context pointer of the loader is 32 bits: on the host the test takes the real one.
-                let _ = ctx;
-                let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
-                // only a provider declares (a module in the same boot declares nothing)
-                let items: &[(u16, u32, u32)] = if rec >= PROVIDER_BASE { items } else { &[] };
-                for &(tag, word, entry) in items {
-                    let at = (init + entry) as usize as *const u8;
-                    let r = if tag == dkrt_abi::service::Declare::HOOK {
-                        crate::package::collect::dk_service_declare_hook(ctx, word, at)
-                    } else if tag == dkrt_abi::service::Declare::SLOT {
-                        crate::package::collect::dk_service_declare_slot(ctx, word, 0, at)
-                    } else {
-                        crate::package::collect::dk_service_declare_export(ctx, word, at)
-                    };
-                    assert_eq!(r, OK);
-                }
-                OK
+            // only a provider declares (a module in the same boot declares nothing)
+            Init::Declare(items) => declare(rec, init, items),
+            // the items of the file that is staged, by the name in its header: providers that declare different things in one boot
+            Init::DeclareByName(files) => {
+                let at = dkheader::H_NAME as usize;
+                let named = |name: &str| {
+                    self.staged[at..].starts_with(name.as_bytes())
+                        && self.staged[at + name.len()] == 0
+                };
+                let Some(&(name, items)) = files.iter().find(|f| named(f.0)) else {
+                    return OK;
+                };
+                let r = crate::package::collect::dk_provider_declare_row(
+                    core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8,
+                    crate::package::fixture_provider::Nothing::named(name).row(),
+                    crate::package::fixture_provider::instance(),
+                );
+                assert_eq!(r, OK);
+                declare(rec, init, items)
             }
         }
     }
     unsafe fn enter_fini(&mut self, rec: usize, fini: u32, _: *const Ctx) {
         self.log.push(Ev::Fini(rec, fini));
+        self.mark(true, rec);
     }
+}
+
+/// The declarations `items` that the `init` of record `rec` makes; `init` is at image offset 0, so its address is the base of the image.
+unsafe fn declare(rec: usize, init: u32, items: &[(u16, u32, u32)]) -> i32 {
+    // the context pointer of the loader is 32 bits: on the host the test takes the real one
+    let ctx = core::ptr::addr_of_mut!(crate::package::entry::DKRT_CTXS[rec]) as *mut u8;
+    let items = if rec >= PROVIDER_BASE { items } else { &[] };
+    for &(tag, word, entry) in items {
+        let at = (init + entry) as usize as *const u8;
+        let r = if tag == dkrt_abi::service::Declare::HOOK {
+            crate::package::collect::dk_service_declare_hook(ctx, word, at)
+        } else if tag == dkrt_abi::service::Declare::SLOT {
+            crate::package::collect::dk_service_declare_slot(ctx, word, 0, at)
+        } else {
+            crate::package::collect::dk_service_declare_export(ctx, word, at)
+        };
+        assert_eq!(r, OK);
+    }
+    OK
 }
 
 /// What the fake services were asked at a module's lifecycle (`module_begin`, `module_commit`): the record number, and for a commit its phase, base and image size.
@@ -420,6 +477,8 @@ struct FakeService {
 
 struct FakeRegistry {
     abi: bool,
+    /// Provider rows are the runtime's own too (`RealRegistry`), so that the manager asks a service whether it may leave.
+    real_rows: bool,
     add_result: i32,
     log: Vec<Ev>,
     asked: core::cell::RefCell<Vec<Ev>>,
@@ -443,6 +502,9 @@ impl Registry for FakeRegistry {
         row: Option<crate::package::provider_rows::RowSource<'_>>,
         _order: Option<u32>,
     ) -> i32 {
+        if self.real_rows {
+            return RealRegistry.add(rec, row, _order);
+        }
         self.log.push(match row {
             None => Ev::Add(rec),
             Some(crate::package::provider_rows::RowSource { row, instance, .. }) => {
@@ -452,6 +514,9 @@ impl Registry for FakeRegistry {
         self.add_result
     }
     unsafe fn remove(&mut self, rec: usize) {
+        if self.real_rows {
+            crate::package::provider_rows::remove(rec);
+        }
         self.log.push(Ev::Remove(rec));
     }
     unsafe fn module_scratch_bytes(&mut self, _keys: &dkrt_abi::keys::KeysCopy) -> usize {
@@ -583,15 +648,19 @@ unsafe fn loader_of(init: Init, file: Vec<u8>) -> Fake {
         live: Vec::new(),
         allocs: 0,
         fail_alloc: None,
+        arena: false,
         init,
         log: Vec::new(),
         boot_at_stage: Vec::new(),
         busy: false,
         stage_fails: None,
         stage_count: 0,
+        watch: core::ptr::null(),
+        entered: Vec::new(),
     };
     let reg = FakeRegistry {
         abi: true,
+        real_rows: false,
         add_result: OK,
         log: Vec::new(),
         asked: Default::default(),

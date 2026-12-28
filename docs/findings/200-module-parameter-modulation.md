@@ -21,7 +21,7 @@ Path from the page: `SoundParameterSet::vfunc_17` 0x4003c040 maps code to index 
 
 Values are raw s16 of the live word (knob * 256, 15 bits, not 8-bit). **[D]**
 
-**DN2.** Same shape: lane stride 0x65 (index <= 0x64), setter 0x4003ceee, observer 0x4003d428, `vfunc_17` 0x40037cb6 via 0x400dbe28, then 0x4004f8fe. Save/load 0x400de682 / 0x400de87c, ids < 0x6b. **[V]** (chain and bounds), **[D]** (save/load).
+**DN2.** The lanes are at pattern+0x17e50 too (`FUN_400de90c`), 80 of 0x102 bytes. **[D]** Same shape: lane map stride 0x65 (index <= 0x64), setter 0x4003ceee, observer 0x4003d428, `vfunc_17` 0x40037cb6 via 0x400dbe28, then 0x4004f8fe. Save/load 0x400de682 / 0x400de87c, ids < 0x6b. **[V]** (chain and bounds), **[D]** (save/load).
 
 **Syntakt.** **[C]** Different storage: no lanes, no shared lane budget, and not "13 x 64 x 71": the setter 0x40017602 takes track <= 0xc, step <= 0x3f, index <= 0x46 and stores s16 at `track*0x2447` bytes + `(index + step*0x48)*2`, that is 0x48 (72) words per step. Clear 0x4001741e writes 0xffff. `vfunc_17` 0x40013446 (via 0x400a5cc2, then 0x40027fa2) has the DT2 shape. **[V]** for the setter and layout; the tail of `vfunc_17` past 0x40027fa2 and which path uses the "Lock mem full!" string (0x4024c995, 0x400177f4, 0x40018f7c) on a dense store are **[O]**.
 

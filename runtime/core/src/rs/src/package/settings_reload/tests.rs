@@ -8,6 +8,8 @@ struct Fake {
     result: i32,
     queue_answer: i32,
     queued: Vec<usize>,
+    /// The record whose SETTINGS page is open.
+    held: Option<usize>,
 }
 impl Fake {
     fn new() -> Fake {
@@ -17,6 +19,7 @@ impl Fake {
             result: OK,
             queue_answer: OK,
             queued: Vec::new(),
+            held: None,
         }
     }
     fn with(mut self, rec: usize, id: &'static [u8]) -> Fake {
@@ -47,11 +50,16 @@ impl System for Fake {
     fn loaded(&self, rec: usize) -> bool {
         self.names[rec].is_some()
     }
+    fn held(&self, rec: usize) -> bool {
+        self.held == Some(rec)
+    }
 }
 
 /// The passes `poll` waits after a refusal, run out (the wait counts down on polls while a module waits; the test only needs them gone).
 unsafe fn wait_out(q: &mut ReloadQueue, _f: &mut Fake) {
-    q.wait = 0;
+    for m in q.mods.iter_mut() {
+        m.wait = 0;
+    }
 }
 
 #[test]
@@ -124,6 +132,9 @@ fn the_unload_of_the_reload_job_itself_keeps_its_wait() {
             id == b"test/a"
         }
         fn loaded(&self, _: usize) -> bool {
+            false
+        }
+        fn held(&self, _: usize) -> bool {
             false
         }
     }
@@ -203,7 +214,7 @@ fn another_refusal_is_dropped_after_three_tries() {
     let mut q = ReloadQueue::new();
     q.note_opened(0);
     q.changed(&f, b"test/a");
-    f.queue_answer = dkrt_sdk::E_RELOAD_MENUS;
+    f.queue_answer = dkrt_sdk::E_CARD_BUSY;
     unsafe {
         for _ in 0..3 {
             assert!(q.mods[0].pending);
@@ -249,7 +260,7 @@ fn a_module_marked_by_name_follows_the_retry_count_of_other_refusals() {
     let mut f = Fake::new().with(0, b"test/a");
     let mut q = ReloadQueue::new();
     q.reload_when_possible(&f, b"test/a");
-    f.queue_answer = dkrt_sdk::E_RELOAD_MENUS;
+    f.queue_answer = dkrt_sdk::E_CARD_BUSY;
     unsafe {
         for _ in 0..3 {
             assert!(q.mods[0].pending);
@@ -266,7 +277,7 @@ fn a_module_marked_again_after_its_reload_was_dropped_is_pending_and_reloads() {
     let mut f = Fake::new().with(0, b"test/a");
     let mut q = ReloadQueue::new();
     q.reload_when_possible(&f, b"test/a");
-    f.queue_answer = dkrt_sdk::E_RELOAD_MENUS;
+    f.queue_answer = dkrt_sdk::E_CARD_BUSY;
     unsafe {
         for _ in 0..3 {
             q.poll(&mut f);
@@ -333,4 +344,58 @@ fn a_module_marked_when_possible_while_its_own_reload_runs_is_not_reloaded_again
         "the end of the running job clears the wait"
     );
     assert_eq!(f.queued, [0], "no second reload");
+}
+
+#[test]
+fn a_reload_refused_for_an_open_page_waits_until_it_closes_and_counts_for_no_try() {
+    let mut f = Fake::new().with(0, b"test/a");
+    let mut q = ReloadQueue::new();
+    q.reload_when_possible(&f, b"test/a");
+    f.queue_answer = E_RELOAD_MENUS;
+    unsafe {
+        for _ in 0..5 {
+            q.poll(&mut f);
+            wait_out(&mut q, &mut f);
+        }
+        assert!(q.pending());
+        assert_eq!(q.mods[0].tries, 0);
+        // the page is left
+        f.queue_answer = OK;
+        q.poll(&mut f);
+        f.phase = 2;
+        q.poll(&mut f);
+    }
+    assert!(!q.pending());
+}
+
+#[test]
+fn a_module_that_waits_holds_no_other_back() {
+    let mut f = Fake::new().with(0, b"test/a").with(1, b"test/b");
+    let mut q = ReloadQueue::new();
+    q.reload_when_possible(&f, b"test/a");
+    q.reload_when_possible(&f, b"test/b");
+    f.queue_answer = E_RELOAD_MENUS;
+    unsafe {
+        q.poll(&mut f);
+        f.queue_answer = OK;
+        q.poll(&mut f);
+    }
+    assert_eq!(f.queued, [0, 1], "the second goes while the first waits");
+}
+
+#[test]
+fn a_module_whose_page_is_open_gets_no_job_until_the_page_is_left() {
+    let mut f = Fake::new().with(0, b"test/a");
+    let mut q = ReloadQueue::new();
+    q.reload_when_possible(&f, b"test/a");
+    f.held = Some(0);
+    unsafe {
+        for _ in 0..300 {
+            q.poll(&mut f);
+        }
+        assert!(f.queued.is_empty() && q.pending());
+        f.held = None;
+        q.poll(&mut f);
+    }
+    assert_eq!(f.queued, [0]);
 }

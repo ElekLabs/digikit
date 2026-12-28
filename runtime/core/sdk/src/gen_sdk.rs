@@ -2,6 +2,8 @@
 
 #[path = "gen_sdk/shared/api.rs"]
 pub mod api;
+#[path = "gen_sdk/shared/declaration.rs"]
+pub mod declaration;
 #[path = "gen_sdk/ui/focus.rs"]
 pub mod focus;
 #[path = "gen_sdk/shared/keys.rs"]
@@ -16,6 +18,8 @@ pub mod load;
 pub mod input;
 #[path = "gen_sdk/shared/logk.rs"]
 pub mod logk;
+#[path = "gen_sdk/ui/menu_row.rs"]
+pub mod menu_row_consts;
 #[path = "gen_sdk/shared/optional.rs"]
 mod optional;
 #[path = "gen_sdk/shared/proto.rs"]

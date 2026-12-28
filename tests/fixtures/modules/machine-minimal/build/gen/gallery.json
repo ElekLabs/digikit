@@ -1,0 +1,219 @@
+{
+  "machines": [
+    {
+      "devices": {
+        "dn2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "param": "k6",
+              "slot": 25
+            },
+            {
+              "param": "k1",
+              "slot": 26
+            },
+            {
+              "param": "k2",
+              "slot": 27
+            },
+            null,
+            {
+              "param": "k3",
+              "slot": 29
+            },
+            {
+              "param": "k4",
+              "slot": 30
+            },
+            {
+              "param": "k5",
+              "slot": 31
+            }
+          ],
+          "level": 10,
+          "name": "Minimal",
+          "own_dsp": true,
+          "page": {
+            "name": "MIN",
+            "title": "Minimal"
+          },
+          "position": null,
+          "short": "MIN",
+          "type": null
+        },
+        "dt2": {
+          "clone_of": 0,
+          "knobs": [
+            {
+              "slot": 0,
+              "stock": 202
+            },
+            {
+              "param": "k1",
+              "slot": 1
+            },
+            {
+              "param": "k2",
+              "slot": 2
+            },
+            null,
+            {
+              "param": "k3",
+              "slot": 4
+            },
+            {
+              "param": "k4",
+              "slot": 5
+            },
+            {
+              "param": "k5",
+              "slot": 6
+            },
+            {
+              "param": "k6",
+              "slot": 7
+            }
+          ],
+          "level": 10,
+          "name": "Minimal",
+          "own_dsp": false,
+          "page": null,
+          "position": null,
+          "short": "MIN",
+          "type": null
+        }
+      },
+      "id": "minimal",
+      "name": "Minimal",
+      "short": "MIN"
+    }
+  ],
+  "module": "test/machine-minimal",
+  "params": {
+    "dn2": [
+      {
+        "default": 2816,
+        "id": "k1",
+        "max": 25856,
+        "min": 0,
+        "name": "Knob 1",
+        "short": "K1",
+        "slot": 26,
+        "template": 213
+      },
+      {
+        "default": 3072,
+        "id": "k2",
+        "max": 26112,
+        "min": 0,
+        "name": "Knob 2",
+        "short": "K2",
+        "slot": 27,
+        "template": 213
+      },
+      {
+        "default": 3328,
+        "id": "k3",
+        "max": 26368,
+        "min": 0,
+        "name": "Knob 3",
+        "short": "K3",
+        "slot": 29,
+        "template": 213
+      },
+      {
+        "default": 3584,
+        "id": "k4",
+        "max": 26624,
+        "min": 0,
+        "name": "Knob 4",
+        "short": "K4",
+        "slot": 30,
+        "template": 213
+      },
+      {
+        "default": 3840,
+        "id": "k5",
+        "max": 26880,
+        "min": 0,
+        "name": "Knob 5",
+        "short": "K5",
+        "slot": 31,
+        "template": 213
+      },
+      {
+        "default": 4096,
+        "id": "k6",
+        "max": 27136,
+        "min": 0,
+        "name": "Knob 6",
+        "short": "K6",
+        "slot": 25,
+        "template": 213
+      }
+    ],
+    "dt2": [
+      {
+        "default": 2816,
+        "id": "k1",
+        "max": 25856,
+        "min": 0,
+        "name": "Knob 1",
+        "short": "K1",
+        "slot": 1,
+        "template": 204
+      },
+      {
+        "default": 3072,
+        "id": "k2",
+        "max": 26112,
+        "min": 0,
+        "name": "Knob 2",
+        "short": "K2",
+        "slot": 2,
+        "template": 204
+      },
+      {
+        "default": 3328,
+        "id": "k3",
+        "max": 26368,
+        "min": 0,
+        "name": "Knob 3",
+        "short": "K3",
+        "slot": 4,
+        "template": 204
+      },
+      {
+        "default": 3584,
+        "id": "k4",
+        "max": 26624,
+        "min": 0,
+        "name": "Knob 4",
+        "short": "K4",
+        "slot": 5,
+        "template": 204
+      },
+      {
+        "default": 3840,
+        "id": "k5",
+        "max": 26880,
+        "min": 0,
+        "name": "Knob 5",
+        "short": "K5",
+        "slot": 6,
+        "template": 204
+      },
+      {
+        "default": 4096,
+        "id": "k6",
+        "max": 27136,
+        "min": 0,
+        "name": "Knob 6",
+        "short": "K6",
+        "slot": 7,
+        "template": 204
+      }
+    ]
+  }
+}

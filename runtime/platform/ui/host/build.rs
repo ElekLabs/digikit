@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    // The menu of core/digikit-menu is compiled by tests/c/menu_fake.c (it includes the source), with the runtime's header.
     let includes = [
         root.join("../../../../sdk/include"),
         root.join("../../../core/include"),
@@ -11,7 +10,6 @@ fn main() {
         // tests/c/menu_detach.c includes core/ui's menu files, which include the firmware bindings
         root.join("../../../../ports/bindings/include"),
     ];
-    let menu_dir = root.join("../../../apps/digikit-menu/src");
     // the browser list's draw and the components the menu's screens call are functions of the system package (runtime/apps/ui-components)
     let components_dir = root.join("../../../apps/ui-components/src");
     let src_dir = root.join("tests/c");
@@ -28,10 +26,7 @@ fn main() {
         "cargo:rerun-if-changed={}",
         root.join("../../../../sdk/tests/canvas").display()
     );
-    for dir in includes
-        .iter()
-        .chain([&menu_dir, &components_dir, &src_dir])
-    {
+    for dir in includes.iter().chain([&components_dir, &src_dir]) {
         println!("cargo:rerun-if-changed={}", dir.display());
     }
 

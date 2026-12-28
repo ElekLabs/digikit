@@ -2,6 +2,7 @@
 //! `tests/fixtures/modules/lfo-shape`: its `init` makes one `dk_record_add` of an `lfo_shape` record (the shape id is the module's key, then a ramp of 32 samples).
 use dkrt_abi::mem::FwMem;
 use dkrt_sdk::records::{KIND_LFO_SHAPE, LEN_LFO_SHAPE};
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     subject, Changed, FakeCore, Hooks, Init, Module, Modules, ServiceFixture,
 };
@@ -57,6 +58,7 @@ const CODES: [u32; 3] = [79, 89, 99];
 
 impl ServiceFixture for LfoFixture {
     type Service = file::Owner;
+    const WORK: Work = Work::Nothing("its shapes and values are computed in the call or the pass");
 
     /// `a_changed` has the key of `a` and other samples. `refused` has the key 0, which the check refuses.
     fn modules() -> Modules {

@@ -6,12 +6,15 @@
 mod entries;
 mod parse;
 
-use super::module_tables::{ModuleMemory, TableAt};
+use super::declared_action::DeclaredAction;
 use super::source::Source;
 use super::totals::Totals;
+use crate::package::unplaced::Unplaced;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;
+use module_tables::{LoadedModule, Table};
 
 /// One action as the module declares it: its stable id, the page it is for (0: global), its label and the callbacks (addresses inside the module's image; 0: none).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,9 +58,9 @@ impl BindingEntry<'_> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct ModuleBindings {
     module: ModuleId,
-    memory: ModuleMemory,
-    actions: TableAt,
-    bindings: TableAt,
+    memory: LoadedModule<Unplaced>,
+    actions: Table,
+    bindings: Table,
     /// The default key bindings, counted by the parse.
     keys: u32,
 }
@@ -98,6 +101,26 @@ impl ModuleBindings {
     pub(crate) fn action(&self, item: ItemId, out: &mut Action) -> bool {
         self.index_of(item)
             .is_some_and(|i| self.action_at(i, out).is_ok())
+    }
+
+    /// The action `item` with the shape of its keys, as the module declares it: the one answer to which keys it takes.
+    pub(crate) fn declared(&self, item: ItemId) -> DeclaredAction {
+        DeclaredAction {
+            item,
+            group: self.groups(item).next().is_some(),
+        }
+    }
+
+    /// The key groups of the default key bindings of the action `item`. One makes it an action that takes a group.
+    pub(crate) fn groups(&self, item: ItemId) -> impl Iterator<Item = u16> + '_ {
+        (0..self.bindings.count())
+            .filter_map(|i| self.binding(i))
+            .filter(move |b| b.target() == item && b.source().kind() == SourceKind::KEY)
+            .map(|b| {
+                let code = b.source().code();
+                u16::from_be_bytes([code[2], code[3]])
+            })
+            .filter(|&press| binding_keys::is_group(press))
     }
 
     /// The place of the first action with the id `item`.

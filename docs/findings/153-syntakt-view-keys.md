@@ -41,3 +41,11 @@ The ids were read from the decoder table of the stock image at 0x401d7a48 for th
 - On the Syntakt the LEVEL push (id 48, `LEVEL_PUSH`) acts like YES in DIGIKIT lists, because core/ui treats LEVEL_PUSH as a second YES key; the stock handler treats id 0x30 like id 12 too, so this matches it. Em may revisit. A device without a LEVEL_PUSH key is refused by `patchkit gen` (the second YES key is required).
 - **[O]** Device identity is the port-file prefix (`<short>-<version>`) in two places that predate this work: `targets_device` in `packages/patchkit/src/devgen.rs` and the gallery in `apps/web/src/data/modules.ts`. A module's `[targets]` keys and `ports` entries name devices only by that prefix; the port file format (devices/ports/) has no `device` field to read instead. Replace the prefix parse when the port file gets one.
 
+
+## The page keys TRIG, SYN and LFO
+
+**[D]** 2026-12-28, the stock 1.42 decoder table at 0x401d7a48 (word `code - 1`): panel codes 19, 20, 22, 23 and 24 hold 19, 20, 21, 22 and 23. The LED names of codes 19, 20
+and 24 are TRIGPAGE, SYNPAGE and LFOPAGE (`devices/syntakt-leds.toml`), and the page keys are ids 0x13..0x17 in finding
+[202](202-stock-interaction-conventions.md). So TRIG is 19, SYN is 20 and LFO is 23; `[input.keys]` names them PAGE_TRIG, SRC and MOD.
+`ParameterPageView::vfunc_2` 0x4003bc74 treats these ids as the Digitakt II treats 1..6 (finding 202 section 5): a tap of the page's own key goes to the next page, and a
+held one peeks from the first repeat.

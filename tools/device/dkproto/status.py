@@ -53,6 +53,10 @@ STATUS: dict[int, tuple[str, str]] = {
         "E_SET_NO_PROJECT",
         "a project setting was written with no project to hold it; the value was not saved on the device either",
     ),
+    -100: (
+        "E_SET_PARTIAL",
+        "the value was saved on the device, but the current project keeps its own",
+    ),
 }
 
 LOAD_STATUS: dict[int, tuple[str, str]] = {
@@ -104,7 +108,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -26: ("E_TYPE_IN_USE", "reserved (hot reload is archived); never returned"),
     -27: (
         "E_DECL_ID",
-        "a builder call names a machine or effect id that the keys table of the header lacks",
+        "the module declares machines or effects that the keys table of the header does not list",
     ),
     -28: (
         "E_DECL_USES",
@@ -145,7 +149,10 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
         "E_MISSING",
         "the service is not in the image (the module that provides it is not loaded)",
     ),
-    -74: ("E_DECL_FULL", "init made more builder calls than the record limit allows"),
+    -74: (
+        "E_DECL_FULL",
+        "the module declares more than the device has rows or slots for",
+    ),
     -75: (
         "E_PLAN_KIND",
         "the boot plan refused the module: a record kind of its header table has no owning service",
@@ -189,7 +196,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -87: (
         "E_RELOAD_RETAINED",
-        "reload refused: the DSP loader holds a module it could not release; restart the device",
+        "restart needed: a module or service could not be released; restart the device",
     ),
     -92: (
         "E_MEMORY_DAMAGED",
@@ -210,5 +217,9 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     -96: (
         "E_NO_EXECUTOR",
         "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
+    ),
+    -99: (
+        "E_HELD",
+        "a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up",
     ),
 }

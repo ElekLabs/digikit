@@ -8,6 +8,7 @@ import pytest
 from tools.devtools import clean_runs
 from tools.devtools import newest_mtime as newest_mtime_module
 from tools.devtools.clean_runs import Proc
+from tools.emulator.card_check import CardFolders
 
 ME = Proc(os.getpid(), 1, 1, "python -m tools.devtools.clean_runs")
 
@@ -103,6 +104,11 @@ def test_patchkit_output_age_and_in_use(tmp_path):
     age(live / "x", 3600)
     (store / "cells").mkdir()
     (store / "samples").mkdir()
+    used = store / "card-content" / "used"
+    unused = store / "card-content" / "unused"
+    for d, secs in ((used, 3600), (unused, old)):
+        d.mkdir(parents=True)
+        age(d, secs)
     for f, secs in (
         ("cells/old.log", old),
         ("cells/new.log", 3600),
@@ -112,7 +118,7 @@ def test_patchkit_output_age_and_in_use(tmp_path):
         age(store / f, secs)
     procs = [Proc(5, 1, 100, f"digi-emud --dir {busy}")]
     got = clean_runs.patchkit_output(store, 14, procs, now=now)
-    assert got == [stale, store / "cells" / "old.log"]
+    assert got == [stale, store / "cells" / "old.log", unused]
 
 
 def test_uses_resolves_symlinked_paths(tmp_path):
@@ -196,3 +202,39 @@ def test_entry_with_recent_nested_file_is_kept_and_all_old_is_selected(tmp_path)
     assert clean_runs.dated_run_dirs(store, 14, [], now=now) == [
         (store / "20260101-b").resolve()
     ]
+
+
+def card_entry(tmp_path, files):
+    folders = CardFolders(tmp_path / "card-content")
+    entry = folders.of(files)
+    month_ago = time.time() - 30 * 86400
+    for path in (*entry.iterdir(), entry):
+        os.utime(path, (month_ago, month_ago))
+    return folders, entry
+
+
+def test_a_card_removal_that_fails_half_way_leaves_nothing_under_the_name(
+    tmp_path, monkeypatch
+):
+    files = {"a": b"one", "b": b"two"}
+    folders, entry = card_entry(tmp_path, files)
+    monkeypatch.setattr(
+        clean_runs.shutil, "rmtree", lambda path, **_: (path / "a").unlink()
+    )
+    assert clean_runs.remove(entry, 14)
+    assert not entry.exists()
+    monkeypatch.undo()
+    again = folders.of(files)
+    assert sorted(p.name for p in again.iterdir()) == ["a", "b"]
+    [left] = [p for p in entry.parent.iterdir() if p != again]
+    later = time.time() + 30 * 86400
+    assert left in clean_runs.patchkit_output(tmp_path, 14, [], now=later)
+
+
+def test_a_card_entry_used_after_it_was_listed_stays(tmp_path):
+    files = {"a": b"one"}
+    folders, entry = card_entry(tmp_path, files)
+    assert clean_runs.patchkit_output(tmp_path, 14, []) == [entry]
+    folders.of(files)
+    assert not clean_runs.remove(entry, 14)
+    assert (entry / "a").read_bytes() == b"one"

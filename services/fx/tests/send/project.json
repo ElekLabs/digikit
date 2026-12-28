@@ -16,9 +16,9 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)",
+        "firmwareOnly": "the send bus wired through the patched stock image on the DSP: a knob turn to a full send as PCM, another track's send as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
         "files": [
-          "track-send-pcm.device.test.ts"
+          "send-pcm.device.test.ts"
         ],
         "aliases": {
           "test/dyn-fx-gain-both-2": "test/dyn-fx-gain-both",
@@ -35,16 +35,16 @@
         "sources": [
           "tools/patchkit/hook_ab.py"
         ],
-        "plusdrive": true,
         "incidental": [
           {
             "module": "core/services/machines",
             "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
           }
-        ]
+        ],
+        "plusdrive": true
       },
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)",
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs, src/sends/tests.rs; the gain law is on the rig)",
         "files": [
           "track-send-kit.device.test.ts"
         ],
@@ -63,7 +63,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs)",
+        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory (the host cannot reach those; route flags, the send limit and the saved send value are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs, src/sends/tests.rs)",
         "files": [
           "track-send-knobs.device.test.ts"
         ],
@@ -82,7 +82,7 @@
         "plusdrive": true
       },
       {
-        "firmwareOnly": "send cells of the Sound array, track DSP amounts and project saves written into firmware memory, and the stock FX pixels and PCM (the host cannot reach those raw addresses; route flags, the send limit and the saved send value are host-tested: services/fx/tests/builder.rs, table.rs, src/sends/tests.rs; the gain law is on the rig)",
+        "firmwareOnly": "track DSP amounts of the second send cell written into firmware memory (the host cannot reach those raw addresses; route flags and the send limit are host-tested: services/fx/tests/route_answers.rs, row_wants.rs, bound_table.rs)",
         "files": [
           "second-send-effect.device.test.ts"
         ],
@@ -98,31 +98,39 @@
         "sources": [
           "tools/patchkit/hook_ab.py"
         ],
-        "plusdrive": true
+        "plusdrive": true,
+        "devices": [
+          "dt2"
+        ]
       },
       {
-        "firmwareOnly": "the send bus wired through the patched stock image: zero, other and full amounts as PCM, and on the device that sums the send over voice slots the release-tail chord and free voice slots (the gain law and the slot sum are on the rig)",
+        "firmwareOnly": "the send amounts in the Sound words of each kit over the stock save, project load, kit clear and restart (the zeros the loader and the initialiser write are the firmware's; the rules are host-tested: services/fx/tests/send_amounts.rs)",
         "files": [
-          "send-bus.device.test.ts"
+          "send-amounts-project.device.test.ts"
         ],
-        "dsp": "sharc",
         "modules": [
-          "test/dyn-fx-gain",
-          "test/sine",
+          "test/dyn-fx-gain-send",
           "core/services/fx",
           "core/services/project",
-          "core/services/machines"
-        ],
-        "sources": [
-          "tools/patchkit/hook_ab.py"
+          "digikit/debug"
         ],
         "plusdrive": true,
         "incidental": [
           {
-            "module": "core/services/machines",
-            "reason": "loaded as the machine host the fixtures need; the machines service is not exercised here"
+            "module": "digikit/debug",
+            "reason": "loaded for its debug service (the log and panel hooks of the project flows); its own behaviour is not asserted here"
           }
         ]
+      },
+      {
+        "firmwareOnly": "the stock FX pages, the PCM of a stock sound and its note onsets, on the untouched firmware and on the image a user flashes (patch set device) with no content module, and the instructions of its idle UI pass",
+        "files": [
+          "stock-parity.device.test.ts"
+        ],
+        "dsp": "sharc",
+        "modules": [],
+        "plusdrive": true,
+        "dksampleWasm": true
       }
     ]
   }

@@ -19,6 +19,8 @@ const CLAIM_PROCESS: u32 = 0xc000;
 pub(crate) fn reset_rows() {
     crate::package::handlers::machines_fixture::reset_rows();
     // a new owner of the describe table starts it empty: `Fx::new` makes it as the start does
+    #[allow(clippy::drop_non_drop)]
+    // the call makes the value for what `new` does; `drop` says that nothing keeps it
     drop(dkrt_svc_fx::fx::Fx::new());
 }
 
@@ -81,11 +83,6 @@ pub(crate) fn row(k: usize) -> (u8, bool, u32) {
         fx.dsp().published(k),
         fx.dsp().pc(k),
     )
-}
-
-/// The builder call `dk_fx_add` of the module whose context is `ctx` (its `init` is open), for the effect of `index` of its header table.
-pub(crate) unsafe fn add_fx(ctx: *mut u8, index: u32) {
-    dks_decls::fx_add_fx(ctx, index);
 }
 
 /// The fx file loaded: its owner is in its cell and its row is in the table, as the loader leaves them after the commit of the loaded file.

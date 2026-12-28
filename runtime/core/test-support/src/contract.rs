@@ -2,7 +2,7 @@
 //! `tests/contract.rs`. It proves the reload property of a service on the host: a module that is loaded, unloaded and loaded again leaves the service in the same
 //! state, and the loads and unloads of one module do not touch another module's rows.
 //!
-//! `Lifecycle` runs a module the way the loader does (`loader/`, `complete`, `commit_services` and `release_record`) over a `FakeCore`: the DSP reservation
+//! `Lifecycle` runs a module the way the loader does (`loader/`, `complete`, `commit_services` and `stop_record`) over a `FakeCore`: the DSP reservation
 //! (`dsp_admit`, `dsp_claim`), `module_begin`, the module's `init` (its builder calls), `module_commit` (the `PREPARE` and `WRITE` passes), the registry walker's
 //! check, the `DECLARE` pass, the walker's apply (`apply`, then `apply_record` for each record), and the publication of the DSP rows. A refusal at any step gives the
 //! services their `remove` and the DSP clear and release, as the loader's `fail` does; an unload does `dsp_clear`, `remove` and `dsp_release`. The registry walker's layout
@@ -12,7 +12,7 @@
 //! (`a2` has the keys of `A` and other content in every table the service fills), and compares the state after the unload with the state before the load: a memory
 //! word, DSP state byte or setting that differs from the start is a leftover unless the fixture's `kept` or `kept_dsp` names it with the value it may hold.
 //!
-//! The call lists that stand for the shared fixtures (`tests/fixtures/modules`) are in each service's `tests/contract.rs`: they name the service's own `build::*`, and this
+//! The call lists that stand for the shared fixtures (`tests/fixtures/modules`) are in each service's `tests/contract.rs`: they name the service's own `declared::*`, and this
 //! crate cannot depend on a service.
 use crate::driver::{Driver, Subject};
 use crate::{FakeCore, SettleBacking};
@@ -47,6 +47,7 @@ mod leaves_nothing;
 mod lifecycle;
 mod module;
 mod not_applicable;
+mod outliving;
 mod parked;
 mod refusals;
 mod reload;
@@ -58,6 +59,7 @@ mod suite;
 use fixture::excuses_equal_loads;
 pub use kinds::{check_writes_nothing, declares_its_kinds, validates_its_fixtures_records};
 pub use leaves_nothing::{another_module_is_untouched, expect_small, leaves_no_residue};
+pub use outliving::{unload_in_the_middle_of_its_work, Work};
 pub use parked::{
     a_live_unload_and_load_keeps_the_numbers,
     a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row,

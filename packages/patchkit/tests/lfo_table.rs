@@ -399,27 +399,17 @@ fn cases() -> Vec<Case> {
         if !d.limit_of("lfo_waves").is_some_and(|n| n > 0) {
             continue;
         }
-        let version = &d
-            .identity
-            .acceptance
-            .as_ref()
-            .expect("an acceptance firmware")
-            .firmware;
-        let port_id = format!("{}-{}", d.short, version);
+        let Some(raw) = patchkit::test_input::acceptance_image(&root(), &reg, &d.short) else {
+            continue;
+        };
+        let port_id = format!(
+            "{}-{}",
+            d.short,
+            d.identity.acceptance.as_ref().unwrap().firmware
+        );
         let port = reg
             .by_id(&port_id)
             .unwrap_or_else(|| panic!("no port {port_id}"));
-        let Some(raw) = std::fs::read_dir(root().join("firmware"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().extension().is_some_and(|x| x == "syx"))
-            .filter_map(|e| std::fs::read(e.path()).ok())
-            .find(|b| patchkit::error::sha256_hex(b) == port.port.syx_sha256)
-        else {
-            eprintln!("SKIP {port_id}: the stock image is not here");
-            continue;
-        };
         let functions = STOCK_FUNCTIONS
             .iter()
             .find(|(h, _)| *h == port.port.syx_sha256)

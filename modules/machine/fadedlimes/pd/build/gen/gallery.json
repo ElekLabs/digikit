@@ -7,7 +7,7 @@
           "knobs": [
             null,
             {
-              "param": "distortion",
+              "param": "pd",
               "slot": 26
             },
             {
@@ -16,7 +16,7 @@
             },
             null,
             {
-              "param": "detune",
+              "param": "det",
               "slot": 29
             },
             {
@@ -43,7 +43,7 @@
               "stock": 202
             },
             {
-              "param": "distortion",
+              "param": "pd",
               "slot": 1
             },
             {
@@ -52,7 +52,7 @@
             },
             null,
             {
-              "param": "detune",
+              "param": "det",
               "slot": 4
             },
             {
@@ -84,7 +84,7 @@
     "dn2": [
       {
         "default": 0,
-        "id": "distortion",
+        "id": "pd",
         "max": 32512,
         "min": 0,
         "name": "Distortion",
@@ -104,7 +104,7 @@
       },
       {
         "default": 10240,
-        "id": "detune",
+        "id": "det",
         "max": 32512,
         "min": 0,
         "name": "Detune",
@@ -126,7 +126,7 @@
     "dt2": [
       {
         "default": 0,
-        "id": "distortion",
+        "id": "pd",
         "max": 32512,
         "min": 0,
         "name": "Distortion",
@@ -146,7 +146,7 @@
       },
       {
         "default": 10240,
-        "id": "detune",
+        "id": "det",
         "max": 32512,
         "min": 0,
         "name": "Detune",

@@ -446,7 +446,7 @@ fn calls_and_settings_requests_are_served_in_turn() {
 fn registration_refuses_a_missing_descriptor_a_second_table_and_a_bad_table() {
     use query_table::Query;
     let _guard = crate::test_lock::LOCK
-        .lock()
+        .lock_with_package()
         .unwrap_or_else(|e| e.into_inner());
     enroll_blocks();
     let mut reg = Registry::EMPTY;

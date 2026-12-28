@@ -1,19 +1,24 @@
-//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `toy_rows` for it, and has one hook. Its `Fault` breaks
+//! A small service for the tests of the cases: it keeps one item for each module that is up, takes a row of the table `page_rows` for it, and has one hook. Its `Fault` breaks
 //! one rule of the suite at a time.
+use crate::service_declared::Declared;
 use crate::service_fixture::OwnerGuard;
 use crate::service_hooks::Hooks;
 use crate::service_manifest::ServiceManifest;
 use crate::service_run::ServiceRun;
 use core::cell::Cell;
 use dkheader::name_hash;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::binding::TargetId;
+use dkrt_abi::core_api::{CoreApi, ResourceId};
+use dkrt_abi::declared::{unit_kind, DeclaredParameter};
 use dkrt_abi::keys::KeysCopy;
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Status};
+use dkrt_abi::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
+use dkrt_abi::provider::{Consumer, ConsumerId, ParameterStore, Provider, Records, Status};
 use dkrt_sdk::records::KIND_GENERIC;
-use dkrt_sdk::E_FORMAT;
+use dkrt_sdk::{E_FORMAT, E_NOT_FOUND};
 use dkrt_tables::{Readers, TableDesc};
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
-use dkrt_test_support::FakeCore;
+use dkrt_test_support::{DeclaredFake, FakeCore};
 use dkrt_test_support::{Recipe, RowBuilder};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -37,14 +42,24 @@ pub enum Fault {
     ClaimNeverReleased,
     /// The service that keeps a limit itself (`Shape::keeps`) does not give its items back.
     KeptNeverReleased,
+    /// Two parameters have one firmware number.
+    SharesRowCode,
+    /// A module declares two knobs with one name.
+    NamesTwoKnobsAlike,
+    /// The store states a wider range than the module declared.
+    StatesAWiderRange,
+    /// The store writes before it refuses a track that has no parameter.
+    WritesAndRefuses,
+    /// A row stays after its module left.
+    KeepsParameters,
 }
 
 /// Which parts of the toy are there: what its `module.toml` declares and what it does.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Shape {
-    /// A pool that is the rows of the table `toy_rows`, taken for each record.
+    /// A pool that is the rows of the table `page_rows`, taken for each record.
     pub table_pool: bool,
-    /// A pool `slots` with this limit (`"3"`, `"profile:fx_slots"`), claimed by each record in the manifest.
+    /// A pool `slots` with this limit (`"3"`, `"chain:slots.total"`), claimed by each record in the manifest.
     pub counted: Option<&'static str>,
     /// The service also claims one unit of `slots` at run time (`pool_claim`) for each record.
     pub runtime_claim: bool,
@@ -56,9 +71,16 @@ pub struct Shape {
     pub hook: bool,
     /// The hook is for this device only (`devices = ["dn2"]`).
     pub hook_for: Option<&'static str>,
+    /// The parameter store part: two parameters for each item.
+    pub parameters: bool,
 }
 
 impl Shape {
+    /// The parameter store part, and nothing else.
+    pub const PARAMETERS: Shape = Shape {
+        parameters: true,
+        ..Shape::BARE
+    };
     /// The table pool and the hook.
     pub const TABLE: Shape = Shape {
         table_pool: true,
@@ -68,6 +90,7 @@ impl Shape {
         unjudged: false,
         hook: true,
         hook_for: None,
+        parameters: false,
     };
     /// No pool and no hook.
     pub const BARE: Shape = Shape {
@@ -78,6 +101,7 @@ impl Shape {
         unjudged: false,
         hook: false,
         hook_for: None,
+        parameters: false,
     };
     /// A counted pool of 3, claimed by the records and by the service at run time.
     pub const COUNTED: Shape = Shape {
@@ -88,6 +112,7 @@ impl Shape {
         unjudged: false,
         hook: false,
         hook_for: None,
+        parameters: false,
     };
 }
 
@@ -111,7 +136,7 @@ fn fault() -> Fault {
 
 const KIND: u32 = 1;
 const KINDS: [(u32, u32); 1] = [(KIND, 12 | KIND_GENERIC)];
-const TABLE: &str = "toy_rows";
+const TABLE: &str = "page_rows";
 /// A consumer nobody takes down: a row leased to it stays.
 const NOBODY: u8 = 59;
 
@@ -120,6 +145,8 @@ pub struct Toy {
     items: Vec<(u8, u32)>,
     detaches: u32,
     stops: u32,
+    /// The modules that had rows, for the fault that keeps them.
+    left: Vec<u8>,
 }
 
 impl<C: CoreApi> Provider<C> for Toy {
@@ -138,6 +165,7 @@ impl<C: CoreApi> Provider<C> for Toy {
             items: Vec::new(),
             detaches: 0,
             stops: 0,
+            left: Vec::new(),
         });
         Ok(())
     }
@@ -146,13 +174,15 @@ impl<C: CoreApi> Provider<C> for Toy {
         if fault() == Fault::RemoveCountsAgain {
             self.detaches += 1;
         }
+        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
+            for item in self.items.iter().filter(|i| i.0 == consumer.get()) {
+                core.pool_release(SLOTS, consumer, item.1 as u8);
+            }
+        }
         if fault() != Fault::KeptNeverReleased {
             self.items.retain(|i| i.0 != consumer.get());
         }
         HELD.with(|h| h.set(self.items.len()));
-        if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
-            core_release(core);
-        }
     }
 
     fn stop(&mut self, core: &C) {
@@ -182,7 +212,7 @@ impl<C: CoreApi> Records<C> for Toy {
             unsafe { core.wr(0x3000, key) };
         }
         if shape().runtime_claim {
-            let r = core.pool_claim(name_hash("toy"), name_hash("slots"), 1);
+            let r = core.pool_claim(SLOTS, consumer.id(), key as u8);
             if r != 0 {
                 return Err(if fault() == Fault::ClaimAnswersOtherCode {
                     E_FORMAT
@@ -219,13 +249,92 @@ impl<C: CoreApi> Records<C> for Toy {
             None => self.items.retain(|i| i.0 != id),
         }
         self.items.push((id, key));
+        if shape().parameters && fault() == Fault::KeepsParameters {
+            self.left.push(id);
+        }
         HELD.with(|h| h.set(self.items.len()));
         Ok(())
     }
 }
 
-fn core_release<C: CoreApi>(core: &C) {
-    core.pool_release(name_hash("toy"), name_hash("slots"), 1);
+/// The pool `slots` as a claim names it.
+const SLOTS: ResourceId = ResourceId::new(name_hash("toy"), name_hash("slots"));
+
+/// The track on which the toy has no parameter.
+pub const ABSENT: u32 = 5;
+const RANGE: (i32, i32) = (0, 1000);
+
+impl<C: CoreApi> ParameterStore<C> for Toy {
+    /// Two rows for each item, in the order of the items.
+    fn row_code(
+        &self,
+        core: &C,
+        at: &ParameterPlace,
+        track: Option<Track>,
+        range: &mut ParameterRange,
+    ) -> Result<RowCode, Status> {
+        let slot = match fault() {
+            Fault::KeepsParameters => self.left.iter().position(|&o| o == at.owner),
+            _ => self.items.iter().position(|i| i.0 == at.owner),
+        };
+        let row = slot.ok_or(E_NOT_FOUND)? as u32 * 2 + u32::from(at.in_kind);
+        if track.is_some_and(|t| t.0 == ABSENT) {
+            if fault() == Fault::WritesAndRefuses {
+                // SAFETY: a word of the fake memory
+                unsafe { core.wr(0x3800, row + 1) };
+            }
+            return Err(E_NOT_FOUND);
+        }
+        *range = ParameterRange {
+            min: RANGE.0,
+            max: RANGE.1 + i32::from(fault() == Fault::StatesAWiderRange),
+            def: 10,
+        };
+        Ok(RowCode(match fault() {
+            Fault::SharesRowCode => 10,
+            _ => 10 + row,
+        }))
+    }
+}
+
+/// The names of the two parameters each module declares.
+const NAMES: [&str; 2] = ["one", "two"];
+
+/// Put the parameter table of the module that loads into the core, when the toy has the part.
+fn declare(i: &mut Init) {
+    if !shape().parameters {
+        return;
+    }
+    let names = match fault() {
+        Fault::NamesTwoKnobsAlike => [NAMES[0]; 2],
+        _ => NAMES,
+    };
+    let parameters = names
+        .map(|name| DeclaredParameter {
+            id: name_hash(name),
+            unit_kind: unit_kind::MACHINE,
+            unit: 0,
+            max: RANGE.1,
+            ..DeclaredParameter::EMPTY
+        })
+        .to_vec();
+    let table = DeclaredFake {
+        parameters,
+        ..DeclaredFake::default()
+    };
+    i.core.declared.borrow_mut().insert(i.rec as u8 + 1, table);
+}
+
+/// The parameters of module `a`.
+fn declared() -> Vec<Declared> {
+    NAMES
+        .map(|name| Declared {
+            id: TargetId::new(name_hash("fake"), name_hash(name)),
+            kit: false,
+            min: RANGE.0,
+            max: RANGE.1,
+        })
+        .to_vec()
 }
 
 fn state(_core: &FakeCore) -> Vec<u32> {
@@ -250,12 +359,15 @@ fn keys() -> KeysCopy {
 }
 
 fn init_a(i: &mut Init) {
+    declare(i);
     i.record(KIND, &0x100u32.to_be_bytes());
 }
 fn init_b(i: &mut Init) {
+    declare(i);
     i.record(KIND, &0x200u32.to_be_bytes());
 }
 fn init_a_changed(i: &mut Init) {
+    declare(i);
     i.record(KIND, &0x100u32.to_be_bytes());
 }
 fn init_bad(i: &mut Init) {
@@ -307,9 +419,15 @@ pub struct ToyRecipe;
 
 impl Recipe for ToyRecipe {
     type P = Toy;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "toy";
     fn parts(b: RowBuilder<Toy>) -> RowBuilder<Toy> {
-        b.records(&KINDS)
+        let b = b.records(&KINDS);
+        if shape().parameters {
+            b.parameters()
+        } else {
+            b
+        }
     }
 }
 
@@ -349,7 +467,7 @@ name = "dk_service_query_v1"
     );
     if shape.table_pool {
         text += &format!(
-            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"table:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
+            "[[service.resource]]\nname = \"rows\"\ntitle = \"rows\"\nlimit = \"device:{TABLE}\"\nlimit_kind = \"budget\"\nlabel = \"ROWS\"\nunit = \"rows\"\n"
         );
     }
     if let Some(limit) = shape.counted {
@@ -446,5 +564,10 @@ pub fn run_shaped(f: Fault, shape: Shape) -> ServiceRun {
     if shape.hook && f != Fault::HookNeverFires {
         hooks.fire("cf.toy.hook.x", fire);
     }
-    ServiceRun::new(fixture, m, shape.hook.then(guard), hooks)
+    let mut run = ServiceRun::new(fixture, m, shape.hook.then(guard), hooks);
+    if shape.parameters {
+        run.parameters = declared();
+        run.absent_track = Some(ABSENT);
+    }
+    run
 }

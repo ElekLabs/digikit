@@ -75,7 +75,11 @@ const LOG: &str = "out/native/run/wb-assets.log";
 pub enum GroupStatus {
     Ready,
     Building,
-    Failed { log: &'static str },
+    Failed {
+        log: &'static str,
+    },
+    /// Not built, and no build runs or will: the background run does not build the compiler from source.
+    Missing,
 }
 
 #[derive(serde::Serialize)]
@@ -126,6 +130,7 @@ fn group_status(checkout: &Path, group: Group) -> GroupStatus {
     };
     match state["state"].as_str() {
         Some("failed") => GroupStatus::Failed { log: LOG },
+        Some("missing") => GroupStatus::Missing,
         Some("building") if runs(&state) || runs(&state["child"]) => GroupStatus::Building,
         _ => GroupStatus::Ready,
     }
@@ -192,17 +197,18 @@ impl Assets {
                 "Workbench assets are still building (see {LOG}); try again when it finishes."
             ));
         }
+        let hint = match group {
+            Group::Compiler => "mise run wb:compiler",
+            Group::App => "mise run wb:assets",
+        };
         let path = checkout.join(in_checkout);
-        if exists(&path) {
+        // a `missing` group has no usable build: what is on disk is left over from another, and is not served
+        if status != GroupStatus::Missing && exists(&path) {
             return Ok(path);
         }
         if let GroupStatus::Failed { log } = status {
             return Err(format!("{name}: the asset build failed, see {log}"));
         }
-        let hint = match group {
-            Group::Compiler => "mise run wb:compiler",
-            Group::App => "mise run wb:assets",
-        };
         Err(format!("{name}: not built (build it: {hint})"))
     }
 }

@@ -24,8 +24,6 @@ enum State {
     Draining,
     Retiring,
     Reclaiming,
-    /// The consumer went down with its package; retirement is still pending at the provider; no package manager checks apply.
-    Dropped,
 }
 
 #[derive(Clone, Copy)]
@@ -208,10 +206,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
                 if result != LOADING {
                     return Some(ProcessorEvent::Finished(rec, result));
                 }
-            } else if matches!(job.state, State::Dropped) {
-                // OK reclaims the job inside `retire_processor`; otherwise it stays for a later pass
-                self.retire_processor(rec);
-                continue;
             } else if matches!(job.state, State::Retiring) && self.retire_processor(rec) == OK {
                 self.processor_work.insert(rec);
                 self.processors[rec] = Job {
@@ -243,7 +237,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     pub(super) unsafe fn drain_processor(&mut self, rec: usize) -> bool {
         if let Some(job) = self.job_mut(rec) {
-            if matches!(job.state, State::Retiring | State::Dropped) {
+            if matches!(job.state, State::Retiring) {
                 return false;
             }
             if !matches!(job.state, State::Reclaiming) {
@@ -272,16 +266,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// Does record `rec` hold a processor job (staged, running or being retired)?
     pub(crate) fn processor_held(&self, rec: usize) -> bool {
         self.job(rec).is_some()
-    }
-
-    /// A consumer went down with its package: its processor is retired. If the provider has not acknowledged yet, the job stays held in `Dropped` until it does.
-    pub(crate) unsafe fn processor_dropped(&mut self, rec: usize) {
-        if self.processor_held(rec) && self.retire_processor(rec) != OK {
-            if let Some(job) = self.job_mut(rec) {
-                job.state = State::Dropped;
-            }
-            self.processor_work.insert(rec);
-        }
     }
 
     #[cfg(test)]

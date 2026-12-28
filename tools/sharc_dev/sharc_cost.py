@@ -10,7 +10,9 @@ are not pruned (both sides of an if are counted). Callees are added times the
 multiplier of their call site, down to `max_depth`; a depth cut and a recursion
 cut are noted (a result that hit a recursion cut is never cached, so totals do
 not depend on query order). Indirect calls and jumps have no known target and
-are only counted in `unknown_calls`.
+are only counted in `unknown_calls`. A call through a table that was read (tools/sharc_dev/sharc_jumps.py) has
+one edge per entry at one site: they are alternatives, and the largest is counted (symbolic trip counts compared as
+1 when `values` leave them open), with a "one of N" note.
 
 Jumps to another function (conditional or not) are treated as tail calls. The
 targets of one function are alternatives, but `Poly` has no max, so the total
@@ -160,6 +162,8 @@ class FnCost:
     # Total of each entry of `calls` as the main total used it (None: cut or
     # not followed), so that self + sum(mult * callee) equals `total`.
     call_totals: list[Poly | None] = field(default_factory=list)
+    # Entries of `calls` that are one of several targets of one call site: index -> (N, counted in `total`).
+    choices: dict[int, tuple[int, bool]] = field(default_factory=dict)
     # Tail alternatives replaced by their maximum, `values` substituted; None
     # when no `values` were given or an alternative stays symbolic.
     total_max: Poly | None = None
@@ -207,12 +211,15 @@ class _Own:
     calls: list[tuple[int, Poly, bool]]
     unknown_calls: int
     notes: list[str]
+    # Indexes of `calls` that come from one call site, per site with more than one.
+    sites: dict[int, list[int]]
 
 
 def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
+    # `+sw` keeps SQLite on the (image, function_sw) index: for a bare `ORDER BY sw` it walks every row of the image.
     rows = db.execute(
         "SELECT sw, form, fields, width FROM insn "
-        "WHERE image=? AND function_sw=? AND aligned=1 ORDER BY sw",
+        "WHERE image=? AND function_sw=? AND aligned=1 ORDER BY +sw",
         (image, entry),
     ).fetchall()
     notes: list[str] = []
@@ -274,9 +281,10 @@ def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
     loads, stores = Poly(), Poly()
     miss_mem: list[int] = []
     for sw, direction in db.execute(
-        "SELECT m.sw, m.direction FROM mem_access m JOIN insn i "
-        "ON i.image=m.image AND i.sw=m.sw "
-        "WHERE m.image=? AND i.function_sw=? AND i.aligned=1 AND m.space='DM'",
+        # CROSS JOIN fixes the order: the function's instructions first, then the accesses of each.
+        "SELECT m.sw, m.direction FROM insn i CROSS JOIN mem_access m "
+        "ON m.image=i.image AND m.sw=i.sw "
+        "WHERE i.image=? AND i.function_sw=? AND i.aligned=1 AND m.space='DM'",
         (image, entry),
     ):
         mm = mults.get(sw)
@@ -298,6 +306,7 @@ def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
     calls: list[tuple[int, Poly, bool]] = []
     unknown = 0
     tails: dict[int, Poly] = {}
+    sites: dict[int, list[int]] = {}
     for from_sw, to_sw, kind, to_fn, cond in db.execute(
         "SELECT from_sw, to_sw, kind, to_function, cond FROM edges "
         "WHERE image=? AND from_function=? AND kind IN ('call','jump','indirect')",
@@ -314,6 +323,7 @@ def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
             if target is None:
                 unknown += 1
             else:
+                sites.setdefault(from_sw, []).append(len(calls))
                 calls.append((target, mult, False))
         elif to_fn is not None and to_fn != entry:
             # Tail jumps (conditional ones too) are alternatives: one entry per
@@ -334,7 +344,10 @@ def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
             "0x%x: conditional jumps to another function are treated as tail calls"
             % entry
         )
-    return _Own(len(rows), loops, self_cost, loads, stores, calls, unknown, notes)
+    sites = {sw: found for sw, found in sites.items() if len(found) > 1}
+    return _Own(
+        len(rows), loops, self_cost, loads, stores, calls, unknown, notes, sites
+    )
 
 
 def fn_cost(
@@ -364,11 +377,17 @@ def fn_cost(
         if text not in notes:
             notes.append(text)
 
-    def run(tmax: dict[str, int] | None) -> tuple[Poly, list[Poly | None]]:
+    def size(x: Poly) -> int:
+        return sum(x.terms.values())
+
+    def run(
+        tmax: dict[str, int] | None,
+    ) -> tuple[Poly, list[Poly | None], dict[int, tuple[int, bool]]]:
         # Only results free of a recursion cut are cached: a cut depends on the
         # path, so such a result would make totals depend on query order.
         memo: dict[tuple[int, int], Poly] = {}
         top_calls: list[Poly | None] = []
+        top_choices: dict[int, tuple[int, bool]] = {}
 
         def total(
             e: int, path: tuple[int, ...], depth: int, record: list[Poly | None] | None
@@ -383,7 +402,9 @@ def fn_cost(
                 note(f"0x{e:x}: {o.unknown_calls} unresolved calls or jumps excluded")
             cut = False
             tails: list[Poly] = []
-            for callee, mult, tail in o.calls:
+            of_site = {i: sw for sw, found in o.sites.items() for i in found}
+            alternatives: dict[int, list[tuple[int, Poly]]] = {}
+            for index, (callee, mult, tail) in enumerate(o.calls):
                 sub: Poly | None = None
                 if callee in path:
                     note("recursion cut at 0x%x -> 0x%x" % (e, callee))
@@ -410,10 +431,24 @@ def fn_cost(
                 term = mult * sub
                 if tmax is not None:
                     term = term.evaluate(tmax)
-                if tail:
+                if index in of_site:
+                    alternatives.setdefault(of_site[index], []).append((index, term))
+                elif tail:
                     tails.append(term)
                 else:
                     t = t + term
+            for site, found in o.sites.items():
+                terms = alternatives.get(site, [])
+                best = max(terms, key=lambda x: size(x[1]), default=None)
+                if best is not None:
+                    t = t + best[1]
+                    note(
+                        "call at 0x%x in 0x%x: one of %d table targets, the largest counted"
+                        % (site, e, len(found))
+                    )
+                if record is not None:
+                    for i in found:
+                        top_choices[i] = (len(found), best is not None and i == best[0])
             if len(tails) > 1:
                 if tmax is None:
                     note("tail targets of 0x%x summed (upper bound)" % e)
@@ -428,12 +463,14 @@ def fn_cost(
             return t, cut
 
         tot, _cut = total(entry_sw, (entry_sw,), max_depth, top_calls)
-        return tot, top_calls
+        return tot, top_calls, top_choices
 
-    tot, call_totals = run(None)
+    tot, call_totals, choices = run(None)
     total_max = None
-    if values and any(sum(1 for c in o.calls if c[2]) > 1 for o in owns.values()):
-        total_max, _ = run(values)
+    if values and any(
+        o.sites or sum(1 for c in o.calls if c[2]) > 1 for o in owns.values()
+    ):
+        total_max, _, _ = run(values)
     top = own(entry_sw)
     all_notes = list(top.notes)
     for e, o in owns.items():
@@ -451,5 +488,6 @@ def fn_cost(
         tot,
         all_notes + notes,
         call_totals,
+        choices,
         total_max,
     )

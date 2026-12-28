@@ -21,6 +21,10 @@
    "owner": "typescript:packages/test-support",
    "purpose": "Set to 1: the daemon records which ColdFire instructions of the loaded code run, from boot, and each device test case writes its window as a dk.profile/1 (docs/TESTING.md Coverage); unset: off"
   },
+  "DIGI_DEVICE_FACTS": {
+   "owner": "ts:packages/sharc-rig-kit",
+   "purpose": "File of the device facts that the rig kit takes in place of devices/*.toml (the cached rig targets set it)"
+  },
   "DIGI_GATE_COVERAGE": {
    "owner": "ts:tools/nx",
    "purpose": "Set to 1 by the full gate: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"
@@ -220,6 +224,10 @@
   "DIGI_DSP_PEEK_EMUD": {
    "owner": "ts:tools/nx",
    "purpose": "Absolute path to the digi-emud daemon for the DSP cache registers device test"
+  },
+  "DIGI_DSP_INIT_CACHE": {
+   "owner": "rust:packages/emulator",
+   "purpose": "0 makes every cold boot with a changed DSP section run the DSP from raw reset instead of reusing the stored initialised state"
   },
   "DIGI_DSP_PERIOD": {
    "owner": "rust:packages/emulator",
@@ -604,6 +612,10 @@
   "DIGI_REPO_ROOT": {
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
+  },
+  "DIGI_REQUIRE_INPUTS": {
+   "owner": "rust:packages/patchkit-firmware",
+   "purpose": "1 makes a test that lacks a stock image, a tool or a build fail instead of skipping; the cached integration targets set it"
   },
   "DIGI_REQUIRE_TOOLCHAINS": {
    "owner": "rust:packages/patchkit",
@@ -1048,6 +1060,10 @@
   "SHARC_RT_FLAGS": {
    "owner": "rust:packages/emulator/sharc-rt",
    "purpose": "Build-time value from sharc-rt/build.rs (build flags) that the core library header carries"
+  },
+  "SHARC_PEER_ENGINE_SHA256": {
+   "owner": "rust:packages/emulator/sharc-peer",
+   "purpose": "Build-time value from sharc-peer/build.rs (host engine source hash) in the name of a stored initialised DSP state"
   },
   "SHARC_RT_RUSTC": {
    "owner": "rust:packages/emulator/sharc-rt",

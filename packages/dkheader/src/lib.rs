@@ -15,6 +15,7 @@ mod identity;
 mod inferred_needs;
 mod keys;
 mod labels;
+mod menu_row;
 mod module_name;
 mod name_hash;
 mod needs;
@@ -34,7 +35,7 @@ pub use bytes::Bytes;
 pub use error::Error;
 pub use firmware::*;
 /// The loader's format limits, from `[limits.format]` of sdk/sdk.toml (`HEADER`, `DSP_HEADER`, `MAX_RELOCS`, `MAX_IMPORTS`,
-/// `MAX_CF_IMPORTS`, `MAX_VOICES`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
+/// `MAX_CF_IMPORTS`, `MAX_VOICE_ROWS`, `MAX_FX`, `MAX_STATE_VOICES`, `MAX_STATE_BYTES`, `GRANULE`, `DSP_SLACK`, `ARENA_HDR`).
 pub use gen_limits::*;
 pub use hooks::*;
 pub use identity::{
@@ -43,7 +44,8 @@ pub use identity::{
 pub use inferred_needs::{arena_block, listing_of, needs_of, HardNeeds, Listing, Needs};
 pub use keys::{group_in, Group, GroupRef, KeyId, KeyList, GROUP_HEAD};
 pub use labels::{Label, LABEL_BYTES};
-pub use module_name::valid_module_name;
+pub use menu_row::{MENU_ROW_EXPORT, MENU_ROW_SYMBOL};
+pub use module_name::{reserved_module_name, valid_module_name};
 pub use name_hash::{name_hash, name_hash_bytes};
 pub use needs::{Need, NEED_HARD, NEED_PLATFORM};
 pub use package_header::PackageHeader;

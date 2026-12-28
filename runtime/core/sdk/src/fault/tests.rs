@@ -75,7 +75,7 @@ fn without_a_module_step_the_row_shows_the_core_step() {
         kind: KIND_DSP,
         site: SITE_FX_MASTER,
         stage: STAGE_CALL,
-        name: name("fx/gain"),
+        name: name("em/gain"),
         ..Fault::empty()
     };
     assert_eq!(text(&rows_of(&f)[2]), "FX MASTER CALL");
@@ -117,6 +117,29 @@ fn a_cpu_crash_shows_the_pc_and_a_long_name_is_cut_to_the_row() {
         ..Fault::empty()
     };
     assert_eq!(text(&rows_of(&f)[1]), "IN FIRMWARE");
+}
+
+#[test]
+fn a_crash_while_a_module_was_running_says_so() {
+    let f = Fault {
+        kind: KIND_CPU,
+        site: SITE_RUNNING,
+        at: 0x4001_0000,
+        name: name("abcdefghijklmnop"),
+        ..Fault::empty()
+    };
+    let mut out = [Row::new(), Row::new(), Row::new(), Row::new()];
+    assert_eq!(rows(&Fault::decode(&f.encode()).unwrap(), &mut out), 4);
+    let shown: [&str; 4] = [0, 1, 2, 3].map(|i| text(&out[i]));
+    assert_eq!(
+        shown,
+        [
+            "FAULT: CPU CRASH",
+            "WHILE ABCDEFGHIJKL",
+            "WAS RUNNING",
+            "PC 40010000"
+        ]
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
 //! The `Records` part (interface B) of the owner `Machines`, as an `impl` block of the owner in its folder: the machine, parameter, page, click-action and native-page records of
-//! the `register` section. `begin` and `commit` are the builder calls' side (`build::Builder`), `check` the seven steps over the block the services wrote (`crate::module_records::check`), `apply`
+//! the `register` section. `begin` and `commit` are the collection's side (`declared::OpenCollection`), `check` the seven steps over the block the services wrote (`crate::module_records::check`), `apply`
 //! one native page record of a consumer that came up (the rows came up in `Provider::attach`, `machines.rs`). A consumer that goes down is `Provider::detach`.
 use super::{status, Machines};
-use crate::build::CollectionSize;
+use crate::declared::CollectionSize;
 use crate::module_records::check::{
     ck_actions, ck_counts, ck_device, ck_native, ck_owners, ck_records, ck_rows, counts_of, fits,
     Ctx,
@@ -24,17 +24,17 @@ impl<C: CoreApi> Records<C> for Machines {
     }
 
     fn begin(&mut self, _core: &C, module: usize, keys: &KeysCopy, scratch: &mut [u8]) {
-        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`Builder::end`)
+        // SAFETY: the loader lends `scratch` for `scratch_bytes(keys)` bytes until the load's last phase returns, and every end of the load closes the collection (`OpenCollection::end`)
         // first; `size` is the one `scratch_bytes` counted
         unsafe {
-            self.builder()
+            self.open_collection()
                 .begin(module, &CollectionSize::of(keys), scratch)
         }
     }
 
     fn commit(&mut self, core: &C, module: usize, c: &ModuleCommitCtx) -> Result<(), Status> {
         // SAFETY: `c.sink` and `c.keys` are the loader's
-        status(unsafe { self.commit_builder(core, module, c) })
+        status(unsafe { self.commit_collection(core, module, c) })
     }
 
     fn check(&mut self, core: &C, step: u32, c: &CheckCtx) -> Result<(), Status> {

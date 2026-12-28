@@ -28,7 +28,7 @@ async function open(): Promise<MachineRig> {
   publish((a, w) => rig.poke(a, w), nw(rig.built.data[spec.sampleRecords!]!), ENTRY, FRAMES, 48000, 2);
   rig.poke(nw(rig.built.data._dk_playhead_sel!), TRACK + 1);
   // slot 0 is the older note and plays the whole sample; slot 1, the newer, plays the first 74 frames and ends first. Both belong to the track.
-  const play = { sample: ENTRY << 8, start: 0, play: 768, pitch: 16384 };
+  const play = { smp: ENTRY << 8, start: 0, play: 768, pitch: 16384 };
   rig.use(0);
   rig.setOwner(TRACK);
   rig.setParams(Object.entries({ ...play, end: 32512 }));

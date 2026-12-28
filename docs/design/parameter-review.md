@@ -4,7 +4,7 @@ Static review of main at b176f11b0e (#1577 and #1600), by an agent that wrote no
 
 **Verdict: sound, with faults.** The shape holds: tables, one reader, the system answers find/next/info from declarations, a service only places a row, one gated owner of the firmware setter. Three faults in identity and in the seam towards MIDI should be fixed before any id is saved by a MIDI mapping.
 
-Read at local `origin/main` = b176f11b0e (the #1600 merge); `git fetch` was blocked by the hook. Nothing was run. [V] = read in code, [I] = inferred. All paths are under ``.
+Read at main b176f11b0e (the #1600 merge). Nothing was run. [V] = read in code, [I] = inferred. Paths are from the repository root.
 
 **Who owns what**
 ```text

@@ -39,7 +39,7 @@ impl Engine {
             card: loaded.card.clone().filter(|c| Some(c) != own.as_ref()),
             ..LoadRequest::default()
         };
-        let current = loaded.current.clone();
+        let current = loaded.current.to_vec();
         self.firmware_load(host, request, current)
     }
 
@@ -193,18 +193,9 @@ impl Engine {
             let (base, stock_main) =
                 self.initial_buttons_base(base_param.as_deref(), replace, &new);
             let base = base.as_str();
-            if base == new.sha256 || stock_main || !cfg!(feature = "sharc") {
+            if base == new.sha256 || stock_main {
                 return Err(EngineError::bad_params(
-                    "initial_buttons requires a patched coupled cold boot",
-                ));
-            }
-            if !self
-                .audio_for_base(base)
-                .or_else(|| self.audio().cloned())
-                .is_some_and(|a| !a.without_engine())
-            {
-                return Err(EngineError::bad_params(
-                    "initial_buttons requires configured coupled audio",
+                    "initial_buttons requires a patched cold boot",
                 ));
             }
             let registry = plusdrive_format::device_profile::Registry::load()

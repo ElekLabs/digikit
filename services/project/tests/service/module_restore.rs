@@ -474,3 +474,24 @@ fn the_restore_starts_three_passes_after_the_pass_that_installed_the_data() {
     );
     assert_eq!(started, Some(installed + 3));
 }
+
+/// A reload the runtime holds (a route move that waits for the stop) goes first: the restore starts no entry until it is done.
+#[test]
+fn no_entry_starts_while_a_module_change_waits() {
+    let mut r = Rig::new();
+    r.rec(7, b"SONG", 0x77);
+    r.f().store.insert(
+        path(7, b"SONG"),
+        file_with_modules(7, b"SONG", 0x77, 1, &[(b"a/x", 1)]),
+    );
+    r.f().card("machine", "a/x");
+    r.f().changes_pending = true;
+    r.hook_slot(7);
+    for _ in 0..50 {
+        r.pass();
+    }
+    assert_eq!(r.f().live_asked, 0);
+    r.f().changes_pending = false;
+    r.settle();
+    assert_eq!(r.f().live_asked, 1);
+}

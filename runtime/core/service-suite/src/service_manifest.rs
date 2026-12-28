@@ -2,7 +2,7 @@
 //! tool uses (`patchkit_module::module::Module`); this file only picks the facts a host test needs.
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::ALL;
-use patchkit_contract::service_resource::{Aggregate, Quantity};
+use patchkit_contract::resource::{Aggregate, Source, IMAGE_TABLES};
 use patchkit_module::module::{entry_devices, Module};
 use std::path::Path;
 use std::string::String;
@@ -13,12 +13,10 @@ use std::vec::Vec;
 pub enum Limit {
     /// A number in the manifest.
     Number(u32),
-    /// `"profile:KEY"`: a key of the device's profile.
+    /// A number of the device: a key of its profile (`device:KEY`, or a chain place).
     Profile(String),
-    /// `"table:NAME"`: the rows of a platform table, as the image has it.
+    /// `device:NAME` of a platform table: its rows, as the image has it.
     Table(String),
-    /// `"init"`: the service gives it at its start.
-    Init,
     /// No limit of its own: the pool draws from another.
     None,
 }
@@ -106,30 +104,25 @@ impl ServiceManifest {
                 .service
                 .resource
                 .iter()
-                .map(|r| Pool {
-                    name: r.name.clone(),
-                    limit: match &r.limit {
-                        None => Limit::None,
-                        Some(Quantity::Number(n)) => {
-                            Limit::Number(u32::try_from(*n).unwrap_or(u32::MAX))
-                        }
-                        Some(Quantity::Text(t)) if t == "init" => Limit::Init,
-                        Some(Quantity::Text(t)) => {
-                            // a `device:` number is written into the file; the device's profile holds the same value
-                            let key = t
-                                .strip_prefix("profile:")
-                                .or_else(|| t.strip_prefix("device:"));
-                            match (key, t.strip_prefix("table:")) {
-                                (Some(k), _) => Limit::Profile(k.into()),
-                                (_, Some(n)) => Limit::Table(n.into()),
-                                _ => Limit::None,
-                            }
-                        }
-                    },
-                    max: r.aggregate == Aggregate::Max,
-                    draws_from: r.draws_from.clone(),
+                .map(|r| {
+                    Ok(Pool {
+                        name: r.name.clone(),
+                        limit: match &r.limit {
+                            None => Limit::None,
+                            Some(limit) => match limit.source(IMAGE_TABLES).map_err(|e| e.0)? {
+                                Source::Number(n) => {
+                                    Limit::Number(u32::try_from(n).unwrap_or(u32::MAX))
+                                }
+                                Source::Table(n) => Limit::Table(n.into()),
+                                // a packed number is written into the file; the device's profile holds the same value
+                                Source::Profile(k) | Source::Packed(k) => Limit::Profile(k.into()),
+                            },
+                        },
+                        max: r.aggregate == Aggregate::Max,
+                        draws_from: r.draws_from.clone(),
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, String>>()?,
             hooks: m.hooks.iter().map(|h| h.name.clone()).collect(),
             hook_devices: m
                 .hooks

@@ -3,10 +3,10 @@
  *
  * The page state is the data that the draw and input functions of your own parameter page get.
  *
- * Use it when you draw a page yourself with `dk_machine_page_set_canvas`. Build the page in `init` with `dk_machine_add_page`. An effect page cannot have your own draw function.
+ * Use it when you draw a page yourself. Declare the page in `dk_module_pages` (<dk/platform/declaration.h>). An effect page cannot have your own draw function.
  *
  * The draw function is `void draw(void *arg, const dk_canvas *canvas, const dk_page_state *state)`. The canvas is the area of the page only.
- * The input function is `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`, for the knobs that you bind with `dk_machine_page_bind_local`.
+ * The input function is `void input(void *arg, const dk_input_event *event, const dk_page_state *state)`, for the knobs that the page binds as `DK_BIND_LOCAL`.
  * The event is `DK_INPUT_ENCODER` and `control` is your local control. A local control never changes a stored value.
  * Both run in the UI task. Do not keep the canvas, the state or the event, and draw only in the draw function.
  *

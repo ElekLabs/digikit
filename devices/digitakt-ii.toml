@@ -177,6 +177,8 @@ id = 1
 name = "dt2"
 # The tracks of the device: what a module that draws or counts tracks reads through `dk_device_track_count()` (a Syntakt file gives its own number later; absent: 0).
 tracks = 16
+# The track the firmware's parameter functions take for an effect knob (finding 238 section 7.3). A device file without it has no effect value that a parameter call may touch.
+fx_track = 16
 # The panel key held at power-on for safe mode: RECORD (a code of [[panel.group]] "transport", tools/patchkit/pk_harness.py BUTTONS).
 safe_key = 19
 # The longest sample path the runtime accepts for a `select` or a SysEx sample transfer, in bytes, relative to the samples root: the device's own
@@ -203,10 +205,8 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 8
-arena_bytes = 524256
+arena_bytes = 2097120
 stage_bytes = 131072
-fx_slots = 3   # effects in the chain; core/dynfx reserves this many free effect rows for run-time effects (at most DK_FX_MAX = 4)
-send_slots = 2 # of them effects that run on a send bus (core/fx send route, the send page of the FX key: one knob each; at most the entries of [fx] send_indices)
 send_rows = 2  # parameter rows core/rows reserves for the send page's cells (the two devices share the count, so the parameter table has one layout); at least send_slots
 param_rows = 32
 page_rows = 0
@@ -345,6 +345,12 @@ machine_list = 0x401f71fc
 [ui.machine_chooser]
 cursor_off = 0x1a4
 
+# The data pointers of the two COW strings of a ConfirmWindow (its first and second line): offsets in the object, read from the constructor cf.window.fn.confirm_ctor (0x4011139a
+# constructs the title argument's string at this + 0x50 and the text argument's at this + 0x54) **[D]**.
+[ui.confirm]
+title_off = 0x50
+text_off = 0x54
+
 # The window that ends this device's boot: after the filesystem check the firmware opens a ConfirmWindow with this title (FILE SYSTEM OK, PRESS Y/N TO CLOSE) that takes every panel key until NO or YES
 # answers it. MainScreenView::vfunc_5 (0x40064644) ends in 0x400110de, which pushes the progress view and queues the "Check filesystem" job only when 0x4001058c is true: the filesystem is mounted
 # (`fs_mounted_ptr` nonzero) and `fs_state_ptr` holds `fs_state_check` or `fs_checked_ptr` holds 0. The job's completion callback 0x40011670 pushes the window and then sets the state to 4 and the
@@ -355,9 +361,8 @@ title = "FILE SYSTEM OK"
 main_vptr = 0x401f7ac0
 confirm_vptr = 0x4021cd50
 progress_vptr = 0x4021d980
-# a ConfirmWindow's result (0 unanswered, 1 YES, 2 NO) and the data pointer of its COW title string: offsets in the object, read from the constructor 0x4011139a and its key handler
+# a ConfirmWindow's result (0 unanswered, 1 YES, 2 NO): the offset in the object, read from its key handler. Where its lines are is [ui.confirm]
 confirm_result_off = 0x4c
-confirm_title_off = 0x50
 # the filesystem flags that decide the check (above)
 fs_mounted_ptr = 0x44f2bd68
 fs_state_ptr = 0x46f4dcb4

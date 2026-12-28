@@ -53,12 +53,6 @@ pub struct Session<P: PackagePlatform, M: Images, R: Registry> {
     own_paths: [[u8; 64]; dkrt_abi::REC_CEIL],
     /// Where the attach walk of each package stands (the payloads of an attach that answered `Pending`).
     pub(super) payloads: PayloadWalk,
-    /// The packages whose `stop` answered `E_BUSY`: `free` asks again.
-    pub(super) stop_busy: [bool; REC_MAX],
-    /// The packages whose memory `free` could not release (a file or I/O step of the record still runs).
-    pub(super) retained: [bool; REC_MAX],
-    /// The packages whose block stays placed until restart because their platform-table rows never settled (`PackageMemory::retain`).
-    pub(super) kept: [bool; REC_MAX],
     /// The packages that are active and whose DSP part `start_dsp` has not started yet.
     pub(crate) dsp_wanted: [bool; REC_MAX],
     /// The rules of the core over the packages admitted so far (`Manifest::admit`): the boot's, or a live load's seeded from the live set.
@@ -137,9 +131,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
         addr_of_mut!((*out).modules).write([core::ptr::null(); dkrt_abi::REC_CEIL]);
         addr_of_mut!((*out).own_paths).write([[0; 64]; dkrt_abi::REC_CEIL]);
         addr_of_mut!((*out).payloads).write(PayloadWalk::new());
-        addr_of_mut!((*out).stop_busy).write([false; REC_MAX]);
-        addr_of_mut!((*out).retained).write([false; REC_MAX]);
-        addr_of_mut!((*out).kept).write([false; REC_MAX]);
         addr_of_mut!((*out).dsp_wanted).write([false; REC_MAX]);
         addr_of_mut!((*out).admission).write(Admission::new());
         addr_of_mut!((*out).admitted).write([false; REC_MAX]);
@@ -270,33 +261,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Session<P, M, R> {
             k += 1;
         }
         (*self.loader).number_boot_keys(&stays, self.boot_count);
-    }
-
-    /// The memory of `package` after its stop, as the manager's take-down frees it: kept when the stop answered busy (it ran the DSP's invalidation, which must not be asked again in the
-    /// same pass: the live job's retry, `retry_free`, runs the stop once more), else released.
-    pub(super) unsafe fn free_after_stop(&mut self, package: PackageId) {
-        let rec = package.0 as usize;
-        self.retained[rec] = self.stop_busy[rec] || !(*self.loader).package_free(package);
-    }
-
-    /// Run `free` of `package` again: a `stop` that answered busy and a record that could not be released are tried once more. Used by the live job's retry.
-    pub(super) unsafe fn retry_free(&mut self, package: PackageId) {
-        let l = &mut *self.loader;
-        let rec = package.0 as usize;
-        if self.stop_busy[rec] {
-            self.stop_busy[rec] = l.package_stop(package) != dkrt_sdk::OK;
-        }
-        self.retained[rec] = self.stop_busy[rec] || !l.package_free(package);
-    }
-
-    /// Whether the block of `package` stays placed until restart (its rows are stuck).
-    pub fn kept(&self, package: PackageId) -> bool {
-        self.kept[package.0 as usize]
-    }
-
-    /// Whether the memory of `package` is still held after its `free`.
-    pub fn retained(&self, package: PackageId) -> bool {
-        self.retained[package.0 as usize]
     }
 
     /// Keep a copy of the store path `path` for module `rec` (it lies in the module's record, which is gone once the module is taken down) and make it the module's path.

@@ -25,12 +25,12 @@ use dkrt_tables::Quiet;
 /// - `start_dsp` hands the DSP part of an active package to the DSP loader (`Loader::package_start_dsp`); it comes over the UI passes (`Rt::dsp_step`).
 /// - `detach` first has the owners of the consumer's payloads give them back (`Payloads::retire`, `Pending` while one is not done), then is `Provider::detach` of the same rows for the consumer's owner id, the last row first: the services free what they hold for it. The consumer's `stop` repeats it for
 ///   every row; it is idempotent.
-/// - `can_stop` of a module asks every row `Provider::can_stop` (a routed effect refuses): the manager asks every package it would take down. `can_stop` names no
-///   consumer. `can_stop` of a service asks its own row only.
+/// - `can_stop` of a module asks every row `Provider::can_detach` (a routed effect refuses): the manager asks every package it would take down. It names no
+///   consumer. `can_stop` of a service asks its own row's `Provider::can_stop` only.
 /// - `vacate` and `quiet` are the platform tables' part of a take-down (`crate::package::tables`): the rows the package leased or wrote are vacated before its entries are restored,
 ///   and its memory is freed only when they are idle; `Stuck` rows retain it (`RtPackageMemory::retain`).
-/// - `stop` is `fini` and the rest of the unload (`Loader::package_stop`); it cannot refuse, so a record that still has a file or I/O step answers busy and the placer's
-///   `free` repeats it.
+/// - `stop` is `fini` and what undoes the file's registrations (`Loader::package_stop`): `Pending` while a file or I/O step, the DSP or the processor of the record
+///   has not ended.
 pub struct RtPackageCode<P: PackagePlatform, M: Images, R: Registry>(Handle<P, M, R>);
 
 impl<P: PackagePlatform, M: Images, R: Registry> RtPackageCode<P, M, R> {
@@ -110,10 +110,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
                 status => Err(status),
             };
         }
-        match unsafe { services().can_stop() } {
+        match unsafe { services().can_detach() } {
             OK => Ok(()),
             status => Err(status),
         }
+    }
+
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        let rec = package.0 as usize;
+        // a SETTINGS page of the file points into its code, so it stays; the port file has no row and stays
+        rec >= dkrt_abi::PROVIDER_BASE
+            && !unsafe { crate::package::records::menus_held(rec) }
+            && ServiceCopy::of(rec).is_some_and(|c| unsafe { c.can_leave() })
     }
 
     fn export_state(&mut self, package: PackageId) {
@@ -173,10 +181,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
         q
     }
 
-    fn stop(&mut self, package: PackageId) {
-        unsafe {
-            let (s, l) = self.0.get();
-            s.stop_busy[package.0 as usize] = l.package_stop(package) != OK;
+    fn stop(&mut self, package: PackageId) -> Step {
+        // A service answers once more, through its owner's gate: busy while a call is inside it (its own work ended before its tick stopped, `PackageManager`'s way
+        // out). `fini` would skip `Provider::stop` under a call and the memory would go, so the package stays in `Stopping`, and is held at the bound.
+        if package.0 as usize >= dkrt_abi::PROVIDER_BASE && self.can_stop(package).is_err() {
+            return Step::Pending;
+        }
+        let stopped = unsafe { self.0.get().1.package_stop(package) == OK };
+        if stopped {
+            Step::Done
+        } else {
+            Step::Pending
         }
     }
 }

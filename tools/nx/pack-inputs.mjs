@@ -1,10 +1,11 @@
 // Pack reads its explicit manifest library and builds the selected objects, not acceptance graph edges.
-import { existsSync, globSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { pathDeps } from './cargo.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './module-manifests.mjs';
 import { BUILD_SOURCES, NOT_BUILD_INPUTS } from './not-build-inputs.mjs';
+import { exists, isFile, once, readText } from './graph-build.mjs';
 
 // Headers that a build reads. A textual scan of `#include` and `.include` over the build's sources and the
 // headers they reach (conditional includes count: the scan is wider than the preprocessor). A name is looked up in the
@@ -29,11 +30,13 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
     if (seen.has(file)) return;
     seen.add(file);
     const path = join(workspaceRoot, file);
-    if (!existsSync(path) || !statSync(path).isFile()) return;
-    for (const [, name] of readFileSync(path, 'utf8').matchAll(INCLUDE)) {
+    const names = once(`sourceIncludeInputs\0${path}`, () =>
+      isFile(path) ? [...readFileSync(path, 'utf8').matchAll(INCLUDE)].map(([, name]) => name) : [],
+    );
+    for (const name of names) {
       for (const dir of new Set([dirname(file), ...dirs])) {
         const candidate = normalize(join(dir, name));
-        if (existsSync(join(workspaceRoot, candidate)) && statSync(join(workspaceRoot, candidate)).isFile()) {
+        if (isFile(join(workspaceRoot, candidate))) {
           found.add(candidate);
           visit(candidate);
         }
@@ -43,6 +46,23 @@ export const sourceIncludeInputs = (workspaceRoot, sources, dirs) => {
   for (const source of sources) visit(source);
   return [...found].toSorted().map((file) => `{workspaceRoot}/${file}`);
 };
+
+const GLYPH_SET_INPUTS = [
+  '{workspaceRoot}/sdk/design/**/*.{mjs,toml}',
+  '{workspaceRoot}/packages/dkglyph/{cli,src}/**/*',
+];
+
+// As packages/patchkit-build/src/build/glyphs/uses.rs finds it: any C or assembly source of the module's folder, not only of src/.
+const INCLUDES_GLYPHS = /^[ \t]*#[ \t]*include[ \t]*[<"]dk_glyphs\.h[>"]/m;
+const drawsGlyphs = (workspaceRoot, dir) =>
+  once(`drawsGlyphs\0${join(workspaceRoot, dir)}`, () =>
+    globSync('**/*.{c,h,s,S}', {
+      cwd: join(workspaceRoot, dir),
+      exclude: ['build/**', 'tests/**', 'node_modules/**'],
+    }).some((file) => INCLUDES_GLYPHS.test(readFileSync(join(workspaceRoot, dir, file), 'utf8'))),
+  );
+
+const moduleGlob = (pattern, cwd) => once(`moduleGlob\0${pattern}\0${cwd}`, () => globSync(pattern, { cwd }));
 
 // The merge load selector follows the module's own and explicitly borrowed build inputs. Shared compiler
 // surfaces still feed pack and the real conformance run, and are exercised in the gate by the runtime fixtures.
@@ -77,21 +97,21 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     if (directory)
       for (let root = path; root !== '.'; root = dirname(root)) {
         const file = join(workspaceRoot, root, 'project.json');
-        if (existsSync(file)) {
-          const project = JSON.parse(readFileSync(file, 'utf8'));
+        if (exists(file)) {
+          const project = JSON.parse(readText(file));
           if (project.name) owners.push({ name: project.name, root });
           break;
         }
       }
     // A project nested below a crate directory keeps its own files out of the parent's: it joins the inputs (runtime/core/src/rs/src/package).
     if (directory)
-      for (const nested of globSync('**/project.json', {
-        cwd: join(workspaceRoot, path),
-        exclude: (name) => ['node_modules', 'target'].includes(basename(name)),
-      })) {
-        const name = JSON.parse(readFileSync(join(workspaceRoot, path, nested), 'utf8')).name;
+      for (const name of once(`include\0${join(workspaceRoot, path)}`, () =>
+        globSync('**/project.json', {
+          cwd: join(workspaceRoot, path),
+          exclude: (entry) => ['node_modules', 'target'].includes(basename(entry)),
+        }).map((nested) => JSON.parse(readFileSync(join(workspaceRoot, path, nested), 'utf8')).name),
+      ))
         if (name) projects.add(name);
-      }
     const candidates = owners.filter((owner) => path === owner.root || path.startsWith(`${owner.root}/`));
     candidates.sort((a, b) => b.root.length - a.root.length);
     const owner = candidates[0];
@@ -139,11 +159,9 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     walk(module.doc);
     return [...found].filter((rel) => {
       if (!rel || isAbsolute(rel) || /[?*[]|^\.\.|\s/.test(rel) || sources.has(rel)) return false;
-      try {
-        return statSync(join(workspaceRoot, dir, rel)).isFile();
-      } catch {
-        return false;
-      }
+      // A built object counts whether or not it is built yet: a fresh checkout and one that has built must have the same key.
+      if (rel.endsWith('.dko.json')) return true;
+      return isFile(join(workspaceRoot, dir, rel));
     });
   };
   for (const [id, module] of byId) {
@@ -155,15 +173,18 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     buildDirs.add(dirname(module.file));
     // A module with Workbench queries (`workbench/*.proto`): patchkit compiles them with sdk/proto/dk/options.proto
     // (packages/patchkit-build/src/build/wire/queries.rs `Queries::read`) when it builds and packs the module.
-    const protos = globSync('workbench/*.proto', { cwd: join(workspaceRoot, dirname(module.file)) });
+    const protos = moduleGlob('workbench/*.proto', join(workspaceRoot, dirname(module.file)));
     if (protos.length) {
       paths.add(`{workspaceRoot}/${dirname(module.file)}/workbench/*.proto`);
       if (!privateOnly) paths.add('{workspaceRoot}/sdk/proto/**/*');
     }
     // A module with generators (`generators/<name>/`): patchkit makes their wrappers and table from the generator.toml files and compiles each
     // `generate.c` into its wrapper, with `generators/` on the include path (packages/patchkit-build/src/build/mod.rs `cf_include_dirs`).
-    if (globSync('generators/*/generator.toml', { cwd: join(workspaceRoot, dirname(module.file)) }).length)
+    if (moduleGlob('generators/*/generator.toml', join(workspaceRoot, dirname(module.file))).length)
       paths.add(`{workspaceRoot}/${dirname(module.file)}/generators/**/*`);
+    // A module that includes the generated <dk_glyphs.h>: patchkit renders the default glyph set with packages/dkglyph and hashes the pixels into
+    // the object's sources (packages/patchkit-build/src/build/glyphs.rs). The module's own `glyphs/` folder is in its project.
+    if (drawsGlyphs(workspaceRoot, dirname(module.file))) for (const input of GLYPH_SET_INPUTS) paths.add(input);
     for (const object of module.objects)
       for (const source of object.sources ?? []) {
         if (isAbsolute(source) || /[?*[]/.test(source)) throw new Error(`Ambiguous pack source path: ${source}`);
@@ -177,7 +198,10 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
         // a content module's C object links the SDK components it uses (patchkit build, sdk_lib): all of sdk/src is an input
         if (!privateOnly && path.endsWith('.c') && module.manifest?.category !== 'core') {
           paths.add('{workspaceRoot}/sdk/src/**/*');
-          for (const file of globSync('sdk/src/**/*', { cwd: workspaceRoot })) buildSources.add(file);
+          const sdkSources = once(`packSourceInputs\0sdk/src\0${workspaceRoot}`, () =>
+            globSync('sdk/src/**/*', { cwd: workspaceRoot }),
+          );
+          for (const file of sdkSources) buildSources.add(file);
         }
       }
   }

@@ -15,18 +15,35 @@ const TEST_FILES = [
 ];
 
 /** The builder calls of the services machines and fx: their `provided` imports in the sdk/decl of `root`.
- * An import with `wrapper = "fw"` (`dk_machine_param_get`, `dk_machine_param_set`) reads a value, it builds nothing. */
+ * An import with `wrapper = "fw"` (`dk_machine_page_set_turn_scale`) is called from a page, it builds nothing. */
 function builders(root) {
   return readImports(root)
     .filter((i) => i.provided && ['machines', 'fx'].includes(i.service) && i.wrapper !== 'fw')
     .map((i) => i.name);
 }
 
+const KINDS_AND_TABLES = [
+  'KIND_MACHINE',
+  'KIND_PARAM',
+  'KIND_PAGE',
+  'KIND_ACTION',
+  'KIND_NATIVE_PAGE',
+  'KIND_NATIVE_PAGE_V2',
+  'KIND_EFFECT',
+  'KINDS_MACHINES',
+  'KINDS_FX',
+  'rows_info',
+  'mf_native_\\w+',
+  'RegState',
+  'DKRT_REG',
+  'DKRT_ASSIGN',
+];
+
 /** What the core does not name: builder calls, their record kinds, the adapters' tables and the registry state. */
 const kindFree = (root) =>
   new RegExp(
-    `\\b(?:${builders(root).join('|')}|KIND_MACHINE|KIND_PARAM|KIND_PAGE|KIND_ACTION|KIND_NATIVE_PAGE|KIND_NATIVE_PAGE_V2|KIND_EFFECT|KINDS_MACHINES|KINDS_FX` +
-      `|rows_info|mf_native_\\w+|RegState|DKRT_REG|DKRT_ASSIGN)\\b`,
+    // no builder call is left in sdk/decl today: an empty name in the pattern would match every word
+    `\\b(?:${[...builders(root), ...KINDS_AND_TABLES].join('|')})\\b`,
   );
 
 /** The lines with the body of each inline `#[cfg(test)] mod name { ... }` block blanked (braces matched; line numbers kept). */

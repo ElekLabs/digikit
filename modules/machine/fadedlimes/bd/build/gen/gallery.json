@@ -11,7 +11,7 @@
               "slot": 26
             },
             {
-              "param": "fm_index",
+              "param": "index",
               "slot": 27
             },
             null,
@@ -47,7 +47,7 @@
               "slot": 1
             },
             {
-              "param": "fm_index",
+              "param": "index",
               "slot": 2
             },
             null,
@@ -94,7 +94,7 @@
       },
       {
         "default": 8192,
-        "id": "fm_index",
+        "id": "index",
         "max": 32512,
         "min": 0,
         "name": "FM Index",
@@ -136,7 +136,7 @@
       },
       {
         "default": 8192,
-        "id": "fm_index",
+        "id": "index",
         "max": 32512,
         "min": 0,
         "name": "FM Index",

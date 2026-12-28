@@ -1,14 +1,24 @@
 use super::*;
+use crate::dlog;
 use crate::package::bindings;
+use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_reset};
 use crate::package::boot_idx;
-use crate::package::handlers::test_seams::{KeyRoutine, Shortcuts, TopPage};
+use crate::package::core_api::REAL_CORE;
+use crate::package::handlers::test_seams::{
+    CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+};
 use crate::package::lifecycle::Rt;
+use crate::package::reload::Change;
+use crate::settings::tests as layer;
 use dkrt_abi::binding::{ActionInfo, ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::service::tick_phase;
-use dkrt_sdk::keys::{PAGE, TRK, YES};
+use dkrt_abi::settings_scope::Scope;
+use dkrt_abi::written_stores::WrittenStores;
+use dkrt_sdk::keys::{DOWN, LEFT, PAGE, TRK, UP, YES};
+use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::shortcuts::binding_source;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND, OK};
 use dkrt_test_support::FakeCore;
@@ -31,32 +41,11 @@ fn rows(kind: u8) -> Vec<BindingRow> {
     out[..n].to_vec()
 }
 
-/// The count word of `dk_module_actions` in the packed file is set to 99: the table the packer wrote is damaged afterwards, past the limit.
+/// The count word of `dk_module_actions` in the packed file is damaged.
 fn break_the_actions_count(leaf: &str, file: &mut Vec<u8>) {
-    if leaf != ACTION_TABLES.leaf {
-        return;
+    if leaf == ACTION_TABLES.leaf {
+        damage_count(file, "dk_module_actions_count");
     }
-    let table = table_of(file);
-    let at = PackageHeader::parse(&table)
-        .unwrap()
-        .exports()
-        .find(|p| p.a == name_hash("dk_module_actions_count"))
-        .unwrap()
-        .b as usize;
-    let image = be(file, dkheader::H_IMAGE_OFF) as usize;
-    file[image + at..image + at + 4].copy_from_slice(&99u32.to_be_bytes());
-    // the file's own sha256 (over the file with the field read as zeros), as the packer writes it: the damage is in what the sha vouches for, not in the sha
-    let n = file.len() as u32;
-    let mut sha = dkrt_abi::sha256::Sha::new();
-    let mut got = [0u8; 32];
-    let h = dkheader::H_SHA;
-    unsafe {
-        sha.update(file.as_ptr(), h);
-        sha.update_zeros(32);
-        sha.update(file.as_ptr().add(h as usize + 32), n - (h + 32));
-        sha.finish(got.as_mut_ptr());
-    }
-    file[h as usize..h as usize + 32].copy_from_slice(&got);
 }
 
 /// Two packed modules load through the package manager and their tables read back through the real directory, as the packer and the loader left them: the rows of each kind in load order,
@@ -165,7 +154,7 @@ fn answer_from_the_directory(core: &FakeCore) {
     core.set_bindings(bindings::revision(), &keys, None);
 }
 
-/// TRK held, `press` tapped, both released, and the UI pass: what the service asked the core to fire.
+/// A UI pass (the service reads the list there, never at a key), TRK held, `press` tapped, both released, and the UI pass: what the service asked the core to fire.
 fn tap(
     s: &mut Shortcuts<NoPage>,
     core: &FakeCore,
@@ -174,6 +163,7 @@ fn tap(
 ) -> Vec<(TargetId, u32, bool)> {
     let before = core.fired().len();
     let down = 1 << p.key_flags.press;
+    dkrt_abi::provider::Ticker::tick(s, core, tick_phase::EARLY);
     for (key, flags) in [(TRK, down), (press, down), (press, 0), (TRK, 0)] {
         s.dispatch(core, p.key_code(key), flags);
     }
@@ -215,10 +205,171 @@ fn a_key_fires_the_action_of_its_module_and_stops_when_the_module_unloads() {
                 "{}",
                 dev.name
             );
-            assert_eq!(rt.unload(1), OK, "{}", dev.name);
+            assert_eq!(rt.unload(1), Change::Over(OK), "{}", dev.name);
             answer_from_the_directory(&core);
             assert!(tap(&mut s, &core, &p, PAGE).is_empty(), "{}", dev.name);
             assert_eq!(tap(&mut s, &core, &p, YES).len(), 2, "{}", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// A saved rebind through the real directory, settings record and project layer, as the service then reads it: the new keys fire and the old do not, this project's choice goes with
+/// its project, and the choice for every project is still there after the modules load again.
+#[test]
+fn a_saved_rebind_fires_its_new_keys_and_follows_its_scope() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let p = dev.profile;
+        let chord = |press: u32| [0, TRK as u8, 0, press as u8];
+        unsafe {
+            layer::record_and_project();
+            let both = [&SHORTCUT_DEMO, &ACTION_TABLES];
+            let mut core = FakeCore::new();
+            core.device = p.id;
+            core.load_module(1, b"demo");
+            core.load_module(2, b"tables");
+            let boot = || {
+                bindings::reset();
+                let (l, _plan) = planned(*dev, &image, &both, &SERVICES[5..6]);
+                let mut l = Box::new(l);
+                let record = boot_record(&["shortcut-demo", "action-tables"]);
+                let mut rt = Box::new(Rt::new(&mut *l as *mut _));
+                rt.boot(&BootPaths::of_head(&record));
+                boot_idx::set(u32::MAX);
+                // the loader and the manager own what is loaded: the caller keeps them
+                (l, rt)
+            };
+            let first = boot();
+            let hint = target(0, "hint");
+            let fired = [(hint, 0, true), (hint, 0, false)];
+            let mut s = Shortcuts::<NoPage>::new();
+            let mut fires = |press: u32| {
+                answer_from_the_directory(&core);
+                tap(&mut s, &core, &p, press)
+            };
+            assert_eq!(fires(YES), fired, "{}: the module's keys", dev.name);
+            assert_eq!(
+                bindings::rebind(hint, Scope::Device, chord(LEFT)),
+                Ok(WrittenStores::of(Scope::Device))
+            );
+            assert_eq!(fires(LEFT), fired, "{}: the new keys", dev.name);
+            assert!(fires(YES).is_empty(), "{}: the old keys", dev.name);
+            assert_eq!(
+                bindings::rebind(hint, Scope::Project, chord(UP)),
+                Ok(WrittenStores::of(Scope::Project))
+            );
+            assert_eq!(fires(UP), fired, "{}: this project's keys", dev.name);
+            // another action may have these keys; `hint` has not
+            assert_ne!(fires(LEFT), fired, "{}", dev.name);
+            // another project is loaded: its install names the owners whose values differ
+            let before = bindings::revision();
+            let mine = layer::swap_project(Default::default());
+            REAL_CORE.settings_changed(b"~b");
+            assert_ne!(bindings::revision(), before, "{}", dev.name);
+            assert_eq!(fires(LEFT), fired, "{}: every project's keys", dev.name);
+            // another action may have these keys; `hint` has not
+            assert_ne!(fires(UP), fired, "{}", dev.name);
+            layer::swap_project(mine);
+            REAL_CORE.settings_changed(b"~b");
+            assert_eq!(fires(UP), fired, "{}: the first project again", dev.name);
+            // a restart without a project: the device value is what is left
+            layer::close_project();
+            drop(first);
+            let _ = clean_state();
+            let _second = boot();
+            assert_eq!(fires(LEFT), fired, "{}: after a restart", dev.name);
+        }
+        let _ = clean_state();
+    }
+}
+
+/// A module that calls every shortcut call (`dk_shortcuts_*`, `dk_bindings_*`).
+const SHORTCUT_CALLS: Fixture = Fixture {
+    leaf: "shortcut-calls",
+    nx: "test/shortcut-calls",
+};
+
+/// The page of the module in record 0 is on top.
+struct ItsPage;
+
+impl KeyRoutine for ItsPage {
+    fn address() -> u32 {
+        0
+    }
+
+    fn top_page<C: CoreApi>(_core: &C) -> Option<TopPage> {
+        Some(TopPage::new(ModuleOwner::of_record(0)?, 1, 0, 0, false))
+    }
+}
+
+/// The calls of a module over the real core: the packed module that imports them loads against the service file and the package, then, as that module, its action is listed,
+/// keys are captured for it and saved with `dk_bindings_rebind`, and the service reads the new keys. No module code runs on the host, so the test makes the calls.
+#[test]
+fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
+    let _g = clean();
+    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
+        let image = Image::read(*dev, "emulator");
+        let p = dev.profile;
+        unsafe {
+            layer::record_and_project();
+            bindings::reset();
+            let calls = [&SHORTCUT_CALLS];
+            let (mut l, plan) = planned(*dev, &image, &calls, &SERVICES[5..6]);
+            let run = boot_run(&mut l, &plan, &calls, false);
+            assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
+            dlog::set_source_for_test(1);
+            let mut s = Shortcuts::<ItsPage>::new();
+            dkrt_abi::provider::Ticker::tick(&mut s, &REAL_CORE, tick_phase::EARLY);
+            // the name is read from the header tables of the device's one loader, not of the test's: that one gets the table of the same file, at record 0 and selection index 0
+            let file = packed(*dev, SHORTCUT_CALLS.leaf, "dkm", SHORTCUT_CALLS.nx);
+            let kept = crate::package::loader::loader();
+            kept.reset_plan();
+            kept.tables.keep(0, &table_of(&file));
+            kept.tables.set_accepted(0, true);
+            kept.sel_of_rec[0] = 1;
+            let mut entry: Entry = core::mem::zeroed();
+            entry.size = core::mem::size_of::<Entry>() as u32;
+            assert_eq!(s.list_into(&REAL_CORE, 0, &mut entry, 1), Ok(1));
+            // the NAME entry of the packed file
+            assert!(entry.module_name.starts_with(b"Shortcut calls\0"));
+            assert_eq!(u32::from(entry.press), DOWN, "{}", dev.name);
+            let target = TargetId::new(entry.module, entry.action);
+            assert_eq!(s.capture_by_module(&REAL_CORE, target), Ok(()));
+            for key in [TRK, LEFT] {
+                s.dispatch(&REAL_CORE, p.key_code(key), 1 << p.key_flags.press);
+            }
+            let mut got: CaptureResult = core::mem::zeroed();
+            got.size = core::mem::size_of::<CaptureResult>() as u32;
+            assert_eq!(s.capture_into(&REAL_CORE, &mut got), Ok(()));
+            assert_eq!(u32::from(got.press), LEFT, "{}", dev.name);
+            let mut checked: CheckResult = core::mem::zeroed();
+            checked.size = core::mem::size_of::<CheckResult>() as u32;
+            assert_eq!(
+                s.check_into(&REAL_CORE, target, TRK, LEFT, &mut checked),
+                Ok(())
+            );
+            assert_eq!(checked.source, got.source, "{}", dev.name);
+            let device = Scope::Device.code();
+            let saved = dk_bindings_rebind(entry.module, entry.action, device, got.source.as_ptr());
+            assert_eq!(saved, WrittenStores::of(Scope::Device).bits() as i32);
+            dkrt_abi::provider::Ticker::tick(&mut s, &REAL_CORE, tick_phase::EARLY);
+            assert_eq!(s.list_into(&REAL_CORE, 0, &mut entry, 1), Ok(1));
+            assert_eq!(
+                (u32::from(entry.press), entry.marks & MARK_CHANGED),
+                (LEFT, MARK_CHANGED),
+                "{}",
+                dev.name
+            );
+            assert_eq!(
+                dk_bindings_reset(entry.module, entry.action),
+                WrittenStores::of(Scope::Device).bits() as i32
+            );
+            dlog::set_source_for_test(0);
+            kept.reset_plan();
+            kept.sel_of_rec[0] = 0;
+            layer::close_project();
         }
         let _ = clean_state();
     }

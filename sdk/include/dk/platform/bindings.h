@@ -19,6 +19,19 @@
  * A module with a key binding needs the shortcuts service. The device loads the service with your module.
  * A MIDI binding needs no service. It does nothing until a service that reads MIDI is loaded.
  *
+ * The calls `dk_bindings_rebind`, `dk_bindings_reset` and `dk_bindings_stores` change the keys that the user saved. To list the actions and their keys, see
+ * <dk/platform/shortcuts.h>. A call that does not save gives one of these:
+ *
+ * - DK_E_SET_NO_PROJECT: there is no project to keep the change.
+ * - DK_E_SET_FULL: the settings have no room for it.
+ * - DK_E_NOT_FOUND: no loaded module has this action.
+ * - DK_E_RUNTIME: a newer digikit saved the value, and it stays.
+ * - DK_E_TABLE_FULL: the loaded modules would have more keys than the shortcuts keep.
+ * - DK_E_SET_OFF: the settings store did not take it (no card, or a fault).
+ * - DK_E_SET_PARTIAL: all projects have the new keys, but this project keeps its own.
+ * - DK_E_SET_SCOPE, DK_E_RANGE, DK_E_CONTRACT: a wrong scope, a NULL `source`, or keys that are not a hold key and a press key or key group.
+ * - DK_E_CONTEXT: not the UI task.
+ *
  * Limits: a module has at most DK_MODULE_BINDINGS bindings. */
 #ifndef DK_PLATFORM_BINDINGS_H
 #define DK_PLATFORM_BINDINGS_H
@@ -26,8 +39,14 @@
    The layout is [limits.module_shortcuts] of sdk/decl. */
 #include <stddef.h>
 #include <stdint.h>
+#include <dk/core/status.h>
+#include <dk/shared/imports.h>
 #include <dk/shared/keys.h>
 #include <dk/shared/limits.h>
+
+/** The stores: the `scope` of dk_bindings_rebind, and the bits of its result and of dk_bindings_stores. */
+#define DK_BINDINGS_PROJECT 1u /**< the current project */
+#define DK_BINDINGS_DEVICE 2u  /**< the device, for all projects */
 
 /** The kinds of source. */
 enum {

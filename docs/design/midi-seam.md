@@ -4,7 +4,7 @@ Status: proposed, no code. Made from static evidence only; nothing was run. The 
 
 Corrected by the facts at the end of this page: stock knobs get a small service of their own, `stock-knobs`, not a place in `machines` and `fx`. It works from the card without a flash, MIDI then does not bring `machines` along (about 120 KB in memory on DT2 and DN2, 189 KB on the Syntakt), and one owner holds all stock knobs. It needs version 2 of the store part (list, label and range of knobs that a store itself owns). Names come from a list per device in our device data, checked against the image at build, because neither short names nor NRPN numbers are unique. The Syntakt's FX track and its analog tracks stay out.
 
-**Seam between knobs and MIDI: one design.** Read at origin/main baa6ae213b through `git show` (the main tree is behind it). Paths are under /Users/em/src/digi/digitakt2. Nothing was run. V = code read here; D = DT2 1.17 image read once, static; I = inferred.
+**Seam between knobs and MIDI: one design.** Read at main baa6ae213b. Paths are from the repository root. Nothing was run. V = code read here; D = DT2 1.17 image read once, static; I = inferred.
 
 **Facts that shape it**
 - Stock CC receive is `ParameterSet::vfunc_27` 0x4003ce14 [D]. Base sets call the setter with (1,0,1) at 0x4003cf1e. Sound sets (slot 14, 0x401a442c, returns 1; Fx 0x401a4430 [I]) call slot 13, 0x4003d212: clamp, live-record lock 0x40042af0, 0x4002d7a4, then `ParameterUpdateCache` 0x400f3888 (mutex, latest value per track and code, dirty bit). No MIDI out, no key test. This corrects the memo's "CC goes to the setter".

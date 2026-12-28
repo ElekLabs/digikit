@@ -37,6 +37,8 @@ pub struct CEntry {
     pub settings: u8,
     /// 1 when this runtime or device does not load the file.
     pub incompatible: u8,
+    /// 1 when the runtime holds the module until a restart.
+    pub restart: u8,
 }
 
 /// The text of `len` bytes at `p`, or empty when it is not text.
@@ -75,6 +77,7 @@ impl CEntry {
         e.unmet = self.unmet != 0;
         e.too_big = self.too_big != 0;
         e.incompatible = self.incompatible != 0;
+        e.restart = self.restart != 0;
         e
     }
 }
@@ -148,13 +151,6 @@ pub type SetChords = unsafe fn(view: *mut u8, chords: *const u8, count: u32, mod
 pub struct ViewChords {
     view: *mut u8,
     push: SetChords,
-}
-
-impl ViewChords {
-    /// The sink of the chords of `view` through `push`, for a model that does not keep its view (the SHORTCUTS page).
-    pub fn new(view: *mut u8, push: SetChords) -> ViewChords {
-        ViewChords { view, push }
-    }
 }
 
 /// The sink of `b`'s chords through `push`.
@@ -379,7 +375,7 @@ pub unsafe fn bar(b: *const Browser, out: *mut u8, cap: u32) -> u32 {
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
 #[macro_export]
 macro_rules! export_c_api {
-    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path, selection: $selection:path, run: $run:path) => {
+    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path, selection: $selection:path, run: $run:path, menu_rows: $menu_rows:path, unticked: $unticked:path) => {
         /// The one pending selection and the one apply run of the menu.
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_get() -> *mut $crate::Selection {
@@ -409,7 +405,7 @@ macro_rules! export_c_api {
             scan: *const $crate::capi::apply::CScan,
             list: *const $crate::capi::apply::CSavedList,
         ) -> i32 {
-            $crate::capi::apply::save(s, scan, list)
+            $crate::capi::apply::save(s, scan, list, $unticked)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_unread(s: *mut $crate::Selection) {
@@ -714,15 +710,39 @@ macro_rules! export_c_api {
             $crate::capi::pages::memory_row(pools, count, arena_free, i, out)
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_root_rows(
-            safe: *const u8,
-            out: *mut $crate::RowText<24>,
-        ) -> u32 {
-            $crate::capi::pages::root_rows(safe, out)
+        pub unsafe extern "C" fn dkm_root_open(safe: *const u8) -> *mut $crate::RootList {
+            $crate::capi::pages::root_open($alloc, $menu_rows(), safe)
         }
         #[no_mangle]
-        pub unsafe extern "C" fn dkm_root_action(safe: *const u8, row: u32) -> u32 {
-            $crate::capi::pages::root_action(safe, row)
+        pub unsafe extern "C" fn dkm_root_sync(
+            root: *mut $crate::RootList,
+            page: *mut $crate::Page,
+        ) {
+            $crate::capi::pages::root_sync(root, $menu_rows(), page)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_count(root: *const $crate::RootList) -> u32 {
+            $crate::capi::pages::root_count(root)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_line(root: *const $crate::RootList) -> u32 {
+            $crate::capi::pages::root_line(root)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_row(
+            root: *const $crate::RootList,
+            i: u32,
+            out: *mut $crate::RowText<{ $crate::ROOT_TEXT_BYTES }>,
+        ) {
+            $crate::capi::pages::root_row(root, $menu_rows(), i, out)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_action(root: *const $crate::RootList, row: u32) -> u32 {
+            $crate::capi::pages::root_action(root, row)
+        }
+        #[no_mangle]
+        pub unsafe extern "C" fn dkm_root_pick(root: *mut $crate::RootList, row: u32) -> i32 {
+            $crate::capi::pages::root_pick(root, $menu_rows(), row)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_page_open(kind: u32) -> *mut $crate::Page {

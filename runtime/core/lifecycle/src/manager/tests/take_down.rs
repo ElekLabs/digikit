@@ -22,6 +22,8 @@ fn take_down_detaches_before_restore_restores_before_stop_and_unbinds_before_fre
             Unbind(id(2)),
             Free(id(2)),
             Detach(id(1)),
+            // the service is asked again once its consumers have left, before its tick stops
+            CanStop(id(1)),
             Deactivate(id(1)),
             Restore(id(1)),
             Stop(id(1)),
@@ -130,10 +132,10 @@ fn a_busy_restore_keeps_the_package_pending_and_a_retry_finishes_it() {
         !calls.contains(&Stop(id(2))),
         "not stopped while its entries are in firmware"
     );
-    // the claims were released before the restore
+    // its entries are still in firmware: it keeps its claims
     let mut rows = [dkrt_fit::ledger::PoolReport::EMPTY; 4];
     pm.ledger().report(&mut rows);
-    assert_eq!(rows[0].used(), 0);
+    assert_eq!(rows[0].used(), 2);
 
     // nothing else comes or goes while the restore waits
     assert_eq!(
@@ -141,7 +143,7 @@ fn a_busy_restore_keeps_the_package_pending_and_a_retry_finishes_it() {
         LifecycleError::RestorePending { package: id(2) }
     );
     probe.clear();
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2]));
     assert_eq!(
         probe.calls(),
@@ -163,7 +165,7 @@ fn a_retry_finishes_the_rest_of_the_closure() {
         err(pm.unload(id(3))),
         LifecycleError::RestorePending { package: id(2) }
     );
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2, 3, 1]));
     assert!(pm.live().is_empty());
 }
@@ -178,7 +180,7 @@ fn a_restore_that_fails_for_another_reason_is_reported_as_such_and_stays_pending
         LifecycleError::RestoreFailed { package, .. } if package == id(2)
     ));
     assert_eq!(pm.state_of(id(2)), Some(State::RestorePending));
-    pm.retry_pending().unwrap();
+    ended(&mut pm);
     assert_eq!(live(&pm, &[1, 2]), [1]);
 }
 
@@ -198,7 +200,7 @@ fn a_package_that_comes_back_after_unload_goes_through_all_steps_again() {
 }
 
 #[test]
-fn retry_pending_finishes_a_busy_restore_of_the_first_orphan() {
+fn a_pass_finishes_a_busy_restore_of_the_first_orphan() {
     let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
     pm.boot(&[id(1), id(2), id(3)]).unwrap();
     probe.busy_restore(id(2), 1);
@@ -209,13 +211,13 @@ fn retry_pending_finishes_a_busy_restore_of_the_first_orphan() {
             task: None
         }
     );
-    assert_eq!(taken(&pm.retry_pending().unwrap()), ids(&[2, 3, 1]));
+    assert_eq!(taken(&ended(&mut pm)), ids(&[2, 3, 1]));
     assert!(pm.live().is_empty());
     assert_eq!(pm.restore_pending(), None);
 }
 
 #[test]
-fn retry_pending_finishes_a_busy_restore_of_the_second_orphan() {
+fn a_pass_finishes_a_busy_restore_of_the_second_orphan() {
     // the take-down order is 2, 3, 1: the restore of 3 is busy, not the first package
     let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
     pm.boot(&[id(1), id(2), id(3)]).unwrap();
@@ -233,36 +235,21 @@ fn retry_pending_finishes_a_busy_restore_of_the_second_orphan() {
         err(pm.unload(id(3))),
         LifecycleError::RestorePending { package: id(3) }
     );
-    assert_eq!(taken(&pm.retry_pending().unwrap()), ids(&[2, 3, 1]));
+    assert_eq!(taken(&ended(&mut pm)), ids(&[2, 3, 1]));
     assert!(pm.live().is_empty());
     assert_eq!(pm.restore_pending(), None);
 }
 
 #[test]
-fn retry_pending_can_be_busy_again_and_then_succeeds() {
+fn a_pass_can_find_it_busy_again_and_the_next_ends_it() {
     let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
     pm.boot(&[id(1), id(2), id(3)]).unwrap();
     probe.busy_restore(id(3), 2);
     assert!(matches!(err(pm.unload(id(1))), LifecycleError::Busy { .. }));
-    assert_eq!(
-        err(pm.retry_pending()),
-        LifecycleError::Busy {
-            package: id(3),
-            task: None
-        }
-    );
+    still_pending(&mut pm, id(3));
     assert_eq!(pm.restore_pending(), Some(id(3)));
-    assert_eq!(taken(&pm.retry_pending().unwrap()), ids(&[2, 3, 1]));
+    assert_eq!(taken(&ended(&mut pm)), ids(&[2, 3, 1]));
     assert!(pm.live().is_empty());
-}
-
-#[test]
-fn retry_pending_without_a_pending_take_down_is_refused() {
-    let (mut pm, probe) = world(&[reference(), user(2)]);
-    pm.boot(&[id(1), id(2)]).unwrap();
-    probe.clear();
-    assert_eq!(err(pm.retry_pending()), LifecycleError::NothingPending);
-    assert!(probe.calls().is_empty());
 }
 
 #[test]
@@ -324,4 +311,70 @@ fn check_stop_asks_the_closure_and_touches_nothing() {
         Err(LifecycleError::NotLive { package: id(9) })
     );
     assert_eq!(live(&pm, &[1, 2]), [1, 2]);
+}
+
+#[test]
+fn a_change_that_leaves_one_user_of_a_service_keeps_it_and_the_last_one_takes_it() {
+    let (mut pm, _) = world(&[reference(), user(2), user(3)]);
+    pm.load(id(2)).unwrap();
+    // the change of a switch: the modules go and come before anything is asked
+    pm.take_down_closure(id(2)).unwrap();
+    pm.load(id(3)).unwrap();
+    assert!(pm.unneeded().0.is_empty());
+    pm.take_down_closure(id(3)).unwrap();
+    assert_eq!(
+        taken(
+            &{
+                let order = pm.unneeded().0;
+                pm.take_down_unneeded(order)
+            }
+            .unwrap()
+        ),
+        ids(&[1])
+    );
+    assert!(pm.live().is_empty());
+    // and a later load brings it up again
+    pm.load(id(2)).unwrap();
+    assert_eq!(live(&pm, &[1, 2]), [1, 2]);
+}
+
+#[test]
+fn a_service_that_stays_or_cannot_stop_is_kept_with_what_it_needs_and_nothing_fails() {
+    let top = || Pkg::service(4, "top", V1).needs("ref", V1);
+    let (mut pm, probe) = world(&[reference(), top(), Pkg::module(5).needs("top", V1)]);
+    pm.load(id(5)).unwrap();
+    pm.take_down_closure(id(5)).unwrap();
+    probe.fail(CanStop(id(4)), E_BUSY);
+    let (order, busy) = pm.unneeded();
+    assert!(busy, "a busy service is to be asked again");
+    assert!(pm
+        .take_down_unneeded(order)
+        .unwrap()
+        .taken_down()
+        .is_empty());
+    assert_eq!(live(&pm, &[1, 4]), [1, 4]);
+    probe.stays(id(4));
+    let (order, busy) = pm.unneeded();
+    assert!(
+        order.is_empty() && !busy,
+        "one that stays is not waited for"
+    );
+    assert_eq!(live(&pm, &[1, 4]), [1, 4]);
+}
+
+#[test]
+fn a_busy_restore_of_a_leaving_service_is_finished_by_the_step() {
+    let (mut pm, probe) = world(&[reference(), user(2)]);
+    pm.load(id(2)).unwrap();
+    pm.take_down_closure(id(2)).unwrap();
+    probe.busy_restore(id(1), 1);
+    assert!(matches!(
+        {
+            let order = pm.unneeded().0;
+            pm.take_down_unneeded(order)
+        },
+        Err(LifecycleError::Busy { .. })
+    ));
+    pm.step();
+    assert!(pm.live().is_empty());
 }

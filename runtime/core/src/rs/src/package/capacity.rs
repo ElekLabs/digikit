@@ -3,7 +3,7 @@
 //! The core pools `core.arena` and `core.dsp_cost` are also ledger pools; the runtime's figures (the arena's free blocks, the load) answer for them.
 
 use crate::package::dsp;
-use crate::package::lifecycle::{pool_row_at, pool_shape_at};
+use crate::package::lifecycle::{pool_row_at, pool_shape_at, service_up};
 use crate::package::resident::platform::PLATFORM;
 use crate::package::resident::state::{init_once, st};
 use crate::package::resident::{arena, boot, store};
@@ -36,8 +36,8 @@ unsafe fn heap_row() -> Figures {
 /// The entries of the sticky type map in use: the nonzero words of its settings key (none stored: 0).
 unsafe fn map_used() -> u32 {
     let mut raw = [0u8; dkrt_sdk::sel::MAP_N * 4];
-    if settings().get(Owner::service(b""), dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32)
-    {
+    let map = Owner::service(dkrt_sdk::sel::MAP_OWNER);
+    if settings().get(map, dkrt_sdk::sel::MAP_KEY, &mut raw) != Ok(raw.len() as u32) {
         return 0;
     }
     raw.chunks_exact(4)
@@ -166,12 +166,13 @@ pub(crate) unsafe fn fit_pools(
     out: &mut [dkrt_fit::Pool],
     entries: &[dkrt_sdk::DkrtScan],
 ) -> Result<usize, i32> {
-    fit_pools_of(&core_figures(), out, entries)
+    fit_pools_of(&core_figures(), service_up, out, entries)
 }
 
 /// `fit_pools` over given core figures (the runtime's own are read in `fit_pools`).
 unsafe fn fit_pools_of(
     core: &[Figures; CORE_POOLS.len()],
+    up: impl Fn(u32) -> bool,
     out: &mut [dkrt_fit::Pool],
     entries: &[dkrt_sdk::DkrtScan],
 ) -> Result<usize, i32> {
@@ -239,6 +240,19 @@ unsafe fn fit_pools_of(
     while at < nw {
         let (owner, name) = want[at];
         at += 1;
+        let mut pool = DkrtPool {
+            owner,
+            name,
+            limit: 0,
+            used: 0,
+            largest: 0,
+            limit_kind: 0,
+            label: [0; 4],
+        };
+        let mut shape = dkrt_fit::Shape::default();
+        // a loaded service without the claimed pool keeps the limit 0: the loader refuses such a claim (`REFUSED NO SERVICE`). The pool of a service that is not up is
+        // not judged: the service may come with the module
+        let mut judged = up(owner);
         for slot in 0..dkrt_fit::ledger::MAX_POOLS {
             let Some((o, row)) = pool_row_at(slot) else {
                 continue;
@@ -246,27 +260,26 @@ unsafe fn fit_pools_of(
             if o != owner || row.pool().name() != name || in_core_table(o, &row) {
                 continue;
             }
-            let shape = pool_shape_at(slot).unwrap_or_default();
-            let pool = DkrtPool {
-                owner: o,
-                name,
-                limit: row.limit(),
-                used: row.used(),
-                largest: row.largest(),
-                limit_kind: row.limit_kind() as u32,
-                label: row.label(),
-            };
-            push(pool, shape, &mut n);
-            if shape.parent_name != 0
-                && !want[..nw].contains(&(shape.parent_owner, shape.parent_name))
-            {
-                if nw == want.len() {
-                    return Err(dkrt_sdk::E_PLAN_FIT);
-                }
-                want[nw] = (shape.parent_owner, shape.parent_name);
-                nw += 1;
-            }
+            shape = pool_shape_at(slot).unwrap_or_default();
+            pool.limit = row.limit();
+            pool.used = row.used();
+            pool.largest = row.largest();
+            pool.limit_kind = row.limit_kind() as u32;
+            pool.label = row.label();
+            judged = true;
             break;
+        }
+        if !judged {
+            continue;
+        }
+        push(pool, shape, &mut n);
+        if shape.parent_name != 0 && !want[..nw].contains(&(shape.parent_owner, shape.parent_name))
+        {
+            if nw == want.len() {
+                return Err(dkrt_sdk::E_PLAN_FIT);
+            }
+            want[nw] = (shape.parent_owner, shape.parent_name);
+            nw += 1;
         }
     }
     if full {

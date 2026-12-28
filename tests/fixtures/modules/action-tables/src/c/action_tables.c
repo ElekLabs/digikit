@@ -1,8 +1,9 @@
-/* test/action-tables: two trigger actions, one with an `off`, and three default bindings (one of a key group, one a CC), as the ColdFire compiler lays them out.
+/* test/action-tables: two trigger actions, one with an `off`, three default bindings (one of a key group, one a CC) and a DIGIKIT menu row, as the ColdFire compiler lays them out.
    The proof that patchkit reads the structs of <dk/platform/actions.h> and <dk/platform/bindings.h> at the offsets the compiler gave them. */
 #include <dk/core/module.h>
 #include <dk/platform/actions.h>
 #include <dk/platform/bindings.h>
+#include <dk/platform/menu_row.h>
 
 static uint32_t presses;
 static uint32_t density;
@@ -58,6 +59,14 @@ const dk_binding_def dk_module_bindings[] = {
      .code.midi = {.number = 20}},
 };
 const uint32_t dk_module_bindings_count = sizeof dk_module_bindings / sizeof dk_module_bindings[0];
+
+static void open_row(void *arg)
+{
+    (void)arg;
+    presses++;
+}
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def), .open = open_row};
 
 static int32_t init(dk_module_ctx *ctx)
 {

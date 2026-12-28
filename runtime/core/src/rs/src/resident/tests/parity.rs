@@ -133,6 +133,7 @@ fn the_platform_group_gives_what_the_platform_gives() {
 /// The arena: the figures (out parameter), the size and base, and a block taken through the table and given back directly.
 #[test]
 fn the_arena_group_gives_what_the_arena_gives() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
         assert_eq!(facade::arena::stats(), crate::arena::stats());
@@ -193,8 +194,8 @@ fn the_store_settings_and_selection_groups_give_what_the_owners_give() {
         let settings = crate::package::settings::settings();
         assert_eq!(
             dkrt_abi::settings_refusal::Refusal::status_of(settings.get(
-                dkrt_abi::settings_owner::Owner::service(b""),
-                b"no.such.key",
+                dkrt_abi::settings_owner::Owner::service(b"no"),
+                b"such.key",
                 &mut out
             )),
             crate::settings::get(b"no.such.key", &mut out)

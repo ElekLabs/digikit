@@ -2,11 +2,11 @@
  * @file dk/ui/components/route.h
  * The route tags show the route of an effect: `MASTER`, `SEND` or both.
  *
- * Use them on the page of an effect that declares its routes with `dk_fx_set_routes`. Give `dk_route_draw` the box, the routes that the effect allows and the route in use. It shows one tag for each allowed route. The tag of the route in use is inverted; the other has an outline.
+ * Use them on the page of an effect that declares its routes (`routes` of its `dk_effect_def`). Give `dk_route_draw` the box, the routes that the effect allows and the route in use. It shows one tag for each allowed route. The tag of the route in use is inverted; the other has an outline.
  */
 #ifndef DK_UI_COMPONENTS_ROUTE_H
 #define DK_UI_COMPONENTS_ROUTE_H
-/* For maintainers: the words are the stock ones of SETTINGS > FX ROUTING (finding 65); the tags are the choice of digikit. The route values are declared in sdk/decl/page.toml. */
+/* For maintainers: the words are the stock ones of DIGIKIT > FX ROUTING (finding 65); the tags are the choice of digikit. The route values are declared in sdk/decl/page.toml. */
 #include <dk/page/gen/page_consts.h>
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/route.h>

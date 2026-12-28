@@ -2,6 +2,7 @@
 // The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
 import { E_CONTRACT, E_SVC_ABI, moduleReason, stateModule, type ModuleState } from '@digi/dk-session';
 import type { TransferRow } from './transfer-types.ts';
+import { loadsName } from './loads-name.ts';
 
 /** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
 export const STALE_CODES: readonly number[] = [E_CONTRACT, E_SVC_ABI];
@@ -17,18 +18,9 @@ export interface StaleModules {
 
 export const NO_STALE_MODULES: StaleModules = { update: [], noSource: [] };
 
-/** LOADS keeps 27 characters of the file name at most. */
-const NAME_MAX = 27;
-
-const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
-
-/** The card row whose file the LOADS `name` names (a name cut at 27 characters matches by its start). */
+/** The card row whose file the LOADS `name` names. */
 const rowOf = (name: string, rows: readonly TransferRow[]) =>
-  rows.find((r) => {
-    if (!r.card_path) return false;
-    const base = baseName(r.card_path);
-    return base === name || (name.length >= NAME_MAX && base.startsWith(name));
-  });
+  rows.find((r) => r.card_path && loadsName(r.card_path) === loadsName(name));
 
 /** A module the boot did not load. */
 export interface BootFailure {

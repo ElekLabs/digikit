@@ -163,14 +163,8 @@ where
                     self.host.services_up(&self.graph, &self.live);
                 }
             }
-            if let Some(service) = refused_need(&self.graph, p, &report.refused) {
-                report.refused.push(
-                    p,
-                    LifecycleError::NeedRefused {
-                        package: p,
-                        service,
-                    },
-                );
+            if let Some(why) = self.need_missing(p, &report.refused) {
+                report.refused.push(p, why);
                 continue;
             }
             match self.bring_up_package(p) {
@@ -188,8 +182,13 @@ where
                 }
                 Err(reason) => {
                     report.refused.push(p, reason);
-                    if let Some(package) = self.progress.pending() {
-                        // the restore of the unwind is busy: nothing else comes up until a retry has finished it
+                    let waits = |s: State| s <= State::RestorePending;
+                    if let Some(package) = self
+                        .progress
+                        .pending()
+                        .filter(|&w| self.progress.state(w).is_some_and(waits))
+                    {
+                        // entries of the failed package are still in firmware: nothing else comes up until it is out
                         for &rest in &kept.as_slice()[k + 1..] {
                             report
                                 .refused
@@ -220,12 +219,12 @@ where
         self.settle(&started, report);
     }
 
-    /// The end of a bring-up: the services it started that now have no live consumer and no pin go down, and with them (first) a package whose unwind is
-    /// waiting for a busy restore. That package is counted live until a retry finishes the take-down.
+    /// The end of a bring-up: the services it started that now have no live consumer and no pin go down, and with them (first) a package whose unwind waits for a
+    /// step. Such a package is counted live until it is out.
     fn settle(&mut self, started: &Steps, report: &mut OperationReport) {
-        let waiting = self.progress.pending();
+        let waiting = self.progress.leaving();
         let mut todo = Steps::new();
-        if let Some(p) = waiting {
+        for p in waiting {
             self.live.insert(p);
             todo.push(p);
         }
@@ -235,26 +234,35 @@ where
         if todo.is_empty() {
             return;
         }
-        self.pending_take_down = Some(super::PendingTakeDown {
-            op: super::pending_take_down::Op::Unload,
-            todo,
-            rebuild: Steps::new(),
-            down: Steps::new(),
-            retained: Steps::new(),
-            by_manager: false,
-        });
-        if waiting.is_none() {
-            // a busy restore keeps the rest for `retry_pending`
-            if let Ok(done) = self.run_pending_take_down() {
-                report.taken_down = done.taken_down;
-                report.retained = done.retained;
-            }
+        let work = super::PendingTakeDown::unload(todo);
+        if waiting.is_empty() {
+            self.pending_take_down = Some(work);
+            let _ = self.run_pending_take_down(report);
+        } else {
+            // `step` goes on with it
+            self.pending_take_down = Some(work);
         }
         report.pending = self.progress.pending();
     }
 
-    /// The steps of one package. A failure takes down exactly the steps done (the same code as a take-down, started at the state reached); a restore that
-    /// stays busy leaves the package in `RestorePending` (`retry_pending`), and the caller sees the failure that caused the unwind.
+    /// Why a hard need keeps `p` from coming up: a service that is held for a restart, or one this operation refused.
+    fn need_missing(&self, p: PackageId, refused: &RefusedList) -> Option<LifecycleError> {
+        for s in self.graph.hard_services_of(p) {
+            if self.progress.held(s) {
+                return Some(LifecycleError::RestartNeeded { package: s });
+            }
+            if refused.contains(s) {
+                return Some(LifecycleError::NeedRefused {
+                    package: p,
+                    service: s,
+                });
+            }
+        }
+        None
+    }
+
+    /// The steps of one package. A failure takes down exactly the steps done (the same code as a take-down, started at the state reached); a step that
+    /// answers "not yet" leaves the package leaving, and the caller sees the failure that caused the unwind.
     pub(super) fn bring_up_package(&mut self, p: PackageId) -> Result<(), LifecycleError> {
         let at = self
             .placer
@@ -264,7 +272,7 @@ where
         match self.enter(p, at) {
             Ok(()) => Ok(()),
             Err(e) => {
-                let _ = self.take_down_package(p, false);
+                let _ = self.leave(p, false);
                 Err(e)
             }
         }
@@ -312,10 +320,7 @@ where
 
         // one call: the host walks the records over all the services (an error leaves nothing attached); the first call of a pending walk is this one, the staged file is
         // valid for it, and `step` makes the others
-        let step = self
-            .host
-            .attach(p, services.as_slice())
-            .map_err(|status| failed(p, State::Active, status))?;
+        let step = self.attach_call(p, services.as_slice())?;
         self.progress.set_attached(p, true);
         self.progress.set(
             p,

@@ -23,7 +23,9 @@ mod stock;
 pub(super) use coupled::CoupledLoad;
 
 pub use host::LoadHost;
-pub use initial_buttons::{InitialButtons, parse_initial_buttons, validate_initial_buttons};
+pub use initial_buttons::{
+    InitialButtons, initial_buttons_key, parse_initial_buttons, validate_initial_buttons,
+};
 pub use patched_cold::ColdFireLoad;
 pub use plan::LoadPlan;
 pub use request::{LoadOutcome, LoadRequest};

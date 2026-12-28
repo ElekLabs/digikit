@@ -142,7 +142,7 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
             // each pass asks the slow payload again with no body, until it is done: it answers Pending three times (the first body byte; the first call was the first), so two
             // passes keep it attaching and the third makes it Active
             for pass in 0..2 {
-                let r = run.pm.step();
+                let r = run.pm.step().expect("something waits");
                 assert_eq!(
                     r.attaching().as_slice(),
                     [id(USER)],
@@ -156,7 +156,7 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
                     dev.name
                 );
             }
-            let r = run.pm.step();
+            let r = run.pm.step().expect("something waits");
             assert_eq!(r.brought_up().as_slice(), [id(USER)], "{}", dev.name);
             assert!(r.attaching().is_empty());
             assert_eq!(
@@ -167,9 +167,8 @@ fn each_payload_goes_to_its_owner_by_kind_and_a_pending_install_is_stepped_to_ac
             );
             // each payload was installed once, the later calls carried no body (the length is the one of the first calls)
             assert_eq!(seen(), [1, 1, 0, 5, 1, 1], "{}", dev.name);
-            assert_eq!(
-                run.pm.step(),
-                OperationReport::default(),
+            assert!(
+                run.pm.step().is_none(),
                 "{}: nothing waits any more",
                 dev.name
             );
@@ -227,18 +226,15 @@ fn a_retire_that_is_pending_keeps_the_take_down_waiting_and_a_retry_finishes_it(
             );
             assert_eq!(run.pm.restore_pending(), Some(id(USER)));
             assert_eq!(seen()[2], 0, "{}: nothing retired yet", dev.name);
-            assert!(
-                matches!(run.pm.retry_pending(), Err(LifecycleError::Busy { .. })),
-                "{}",
-                dev.name
-            );
+            let r = run.pm.step().expect("the retire is pending");
+            assert_eq!(r.pending(), Some(id(USER)), "{}", dev.name);
             assert_eq!(
                 seen()[2],
                 0,
                 "{}: the second retire is still pending",
                 dev.name
             );
-            let r = run.pm.retry_pending().unwrap();
+            let r = run.pm.step().expect("the retire is done");
             assert_eq!(r.taken_down().as_slice(), [id(USER)], "{}", dev.name);
             assert_eq!(seen()[2], 1, "{}: retired once, when it was done", dev.name);
             assert!(run.pm.restore_pending().is_none());

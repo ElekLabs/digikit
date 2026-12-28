@@ -106,6 +106,10 @@ Open items taken from the 18 December draft, folded in here:
   exists on main; that plan carries their steps and the contract gaps M1 to M7 ([one-to-one declarations](one-to-one-declarations.md)).
 - A content module's test of its own page may press panel keys (open question 3); a test that only needs a state uses setup.
 
+Capacity (2026-12-26): `runtime/core/tests/capacity` lost its ColdFire-only full set and its Digitakt II `MODULES and CAPACITY` boot, with four refusals
+in the arena test. Replacements: the coupled full set and the loader's unit and assembly tests
+([ledger](ledgers/debug-card-safe.md), section "capacity, inferred-needs, fits, menu-open, isolation").
+
 **Pattern (first module: `digikit/remote`).** A module keeps one device test per firmware seam it touches. `remote-input.device.test.ts`
 now holds only the keys test: KEY opens ABOUT and the firmware decoder takes signed TURN deltas (20, -20). Its second test checked the
 module's own command handler (STATE reply, KEY/RELEASE statuses, malformed bodies -50, core/input's refusal passed through, the install
@@ -121,6 +125,10 @@ the value unchanged, break the asserted behaviour once to see the new test fail,
 Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and the `gate.json` groups. Delete the code that reads them.
 
 ## 5. Already done on the way
+
+Pilot of the folder rule for host tests, 28 December 2026: the DIGIKIT menu's host tests sit in `runtime/apps/digikit-menu/tests/host` ([testing](../TESTING.md)
+"Test names and locations"). Open: a new test crate still needs a
+`HERMETIC` entry in `tools/nx/cargo.mjs`.
 
 Merged 22 December 2026 (checked with `gh pr view`); interim, they go away with step 4:
 

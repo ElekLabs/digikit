@@ -1,10 +1,10 @@
-//! The C boundary of the menu's pages (`runtime/apps/digikit-menu/src/dkm_pages.h` declares it): the rows of ABOUT, HEALTH, MEMORY and the root, and the [`Page`] behind their views.
+//! The C boundary of the menu's pages (`runtime/apps/digikit-menu/src/dkm_pages.h` declares it): the rows of ABOUT, HEALTH and MEMORY, the root's [`RootList`], and the [`Page`] behind their views.
 
 use super::RawEvent;
 use crate::about::{self, AboutFacts};
 use crate::page::{Page, PageAnswer, PageKind};
-use crate::root::{self, ROWS as ROOT_ROWS};
-use crate::{health, memory, Row, RowText};
+use crate::root::{self, RootList};
+use crate::{health, memory, MenuRows, Row, RowText};
 use dkcontrols::ChordSink;
 use dkrt_sdk::{DkrtDiag, DkrtHealth, DkrtPool};
 
@@ -117,20 +117,75 @@ pub unsafe fn memory_row(
     ) as u32
 }
 
-/// `dkm_root_rows`.
+/// `dkm_root_open`: the root's rows in a block of `alloc`, or null. The menu frees the block.
 ///
 /// # Safety
-/// `safe` is null or NUL ended; `out` holds `DKM_ROOT_ROWS` rows.
-pub unsafe fn root_rows(safe: *const u8, out: *mut RowText<{ root::TEXT_BYTES }>) -> u32 {
-    root::rows(text(safe), &mut *out.cast::<[_; ROOT_ROWS]>()) as u32
+/// `alloc` gives blocks aligned for a `RootList`, or null; `safe` is null or NUL ended.
+pub unsafe fn root_open(
+    alloc: unsafe fn(u32) -> *mut u8,
+    rows: &impl MenuRows,
+    safe: *const u8,
+) -> *mut RootList {
+    let slot = alloc(core::mem::size_of::<RootList>() as u32).cast::<RootList>();
+    if !slot.is_null() {
+        slot.write(RootList::new(text(safe), rows));
+    }
+    slot
+}
+
+/// `dkm_root_sync`.
+///
+/// # Safety
+/// `root` and `page` are live.
+pub unsafe fn root_sync(root: *mut RootList, rows: &impl MenuRows, page: *mut Page) {
+    if let Some(cursor) = (*root).sync(rows, (*page).cursor()) {
+        (*page).select((*root).count(), cursor);
+    }
+}
+
+/// `dkm_root_count`.
+///
+/// # Safety
+/// `root` is live.
+pub unsafe fn root_count(root: *const RootList) -> u32 {
+    (*root).count() as u32
+}
+
+/// `dkm_root_line`.
+///
+/// # Safety
+/// `root` is live.
+pub unsafe fn root_line(root: *const RootList) -> u32 {
+    (*root).first_module().unwrap_or(0) as u32
+}
+
+/// `dkm_root_row`.
+///
+/// # Safety
+/// `root` is live and `out` holds `DKM_ROOT_TEXT` bytes.
+pub unsafe fn root_row(
+    root: *const RootList,
+    rows: &impl MenuRows,
+    i: u32,
+    out: *mut RowText<{ root::TEXT_BYTES }>,
+) {
+    (*root).text(rows, i as usize, &mut *out)
 }
 
 /// `dkm_root_action`.
 ///
 /// # Safety
-/// `safe` is null or NUL ended.
-pub unsafe fn root_action(safe: *const u8, row: u32) -> u32 {
-    root::action(text(safe), row as usize) as u32
+/// `root` is live.
+pub unsafe fn root_action(root: *const RootList, row: u32) -> u32 {
+    (*root).action(row as usize) as u32
+}
+
+/// `dkm_root_pick`: YES on a module row; 0 when there is nothing to say.
+///
+/// # Safety
+/// `root` is live.
+pub unsafe fn root_pick(root: *mut RootList, rows: &impl MenuRows, row: u32) -> i32 {
+    (*root).open(rows, row as usize).unwrap_or(0)
 }
 
 /// `dkm_page_open`: a page in a block of `alloc`, or null. `kind` 0 is a menu, else a scroll page.

@@ -105,7 +105,7 @@ The write-set check (P4a) still looks at one module at a time.
 | Resource | DT2 1.17 | DN2 1.12 | Defined in | Refusal when full | Tested |
 | --- | --- | --- | --- | --- | --- |
 | modules loaded | 8 | 8 | device profile `[limits] modules` (at most `[limits.max]` of sdk.toml = `SEL_MAX`) | SELECT of a ninth path `E_SEL_COUNT`; `E_TABLE_FULL` is unreachable while `modules` is `SEL_MAX` | capacity-* (Gq) |
-| ColdFire arena | 512 KiB | 512 KiB | `[limits] arena_bytes` | `E_NOMEM`; a bss above the arena is `E_FORMAT` | capacity-*, memaudit-*-full |
+| ColdFire arena | 2 MiB | 2 MiB | `[limits] arena_bytes` | `E_NOMEM`; a bss above the arena is `E_FORMAT` | capacity-*, memaudit-*-full |
 | upload stage buffer | 128 KiB | 128 KiB | `[limits] stage_bytes` | `E_TOO_BIG` (a file of the exact size loads) | capacity-* |
 | machine types and DSP voice rows | 8 (types 0x10-0x17) | 8 | `[limits] machine_rows`, tied to types.toml by a gen check | a hashed machine `E_TYPE_RANGE`; a pinned voice `E_DSP_ROWS` (rows) or `E_DSP_TYPE` (type) | capacity-*, isolation-* |
 | parameter rows | 16 | 16 | `[limits] param_rows` (tied to the core/rows manifest by a cargo test) | `E_PARAM_FULL` | capacity-* |

@@ -2,7 +2,7 @@
 //!
 //! A module's row is a stock row copied for its storage (`devices/*.toml` `[modules.templates]`), so the stock encoder logic would step it by that row's own
 //! rules: on a peer-audio device it accumulates four or more counts per step with a lockout, so one detent steps nothing. The service takes the turn instead and steps the value
-//! by the range the module declared (`dk_machine_param_set_range`), then stores it through the stock setter (clamped there as well).
+//! by the range the module declared (`min` and `max` of its parameter table), then stores it through the stock setter (clamped there as well).
 //!
 //! The rule is the stock encoder filter, ported once into `dkcontrols` (docs/findings/201-stock-encoder-filter.md; `KnobMotion::turn`, one rule for every device). Its parameters are
 //! device data: each role of a module parameter (`DK_ROW_*`) has a class, count factors and a word scale (`[modules.feel.roles]` of the device files, the `feel` table), resolved when the row is applied. As stock gives each parameter the config of its kind, the role chooses the feel, not the stock row the module row copies. The service passes the raw counts of the event
@@ -18,7 +18,7 @@
 //!
 //! Two additive features sit on that turn:
 //!
-//! - the bound (`dk_machine_param_set_bound`): a module declares once that one row stays at least a gap below another. Two bytes of the row's limit hold it (the partner's row and
+//! - the bound (`above` and `min_gap` of a parameter entry): a module declares once that one row stays at least a gap below another. Two bytes of the row's limit hold it (the partner's row and
 //!   the gap in raw words, 0 for none), and the turn reads them where it already clamps: the partner's stored word, which the caller reads at the moment of the turn, moves the
 //!   limit of the row (a lower row's top, an upper row's bottom), and a word that already breaks the bound is never rewritten, so a turn only moves it towards the valid side. The bound holds knob turns only: a value set another way (a p-lock, an LFO, a CC, an old project) can cross it, and the module then plays nothing;
 //! - the turn scale (`dk_machine_page_set_turn_scale`): the page on the screen sets, while it draws, how many raw words one emitted step is worth for each of its eight encoders.
@@ -31,6 +31,11 @@
 //! knob's motion state and the scale of the page on the screen.
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
+
+/// What `dk_machine_page_set_turn_scale` answers without a service (`DK_PARAM_E_STATE` of <dk/platform/param.h>).
+pub const E_STATE: i32 = -0x10001;
+/// What it answers for an encoder out of the page or a scale out of range (`DK_PARAM_E_ARG`).
+pub const E_ARG: i32 = -0x10002;
 
 /// The encoders of a page.
 pub const ENCODERS: usize = 8;

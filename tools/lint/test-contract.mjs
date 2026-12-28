@@ -1,5 +1,5 @@
 // The test-file convention (docs/TESTING.md "Test files"): the kind of a test is its file suffix, and the checks that tie a suffix to
-// what the file may touch. Three rules; `node tools/lint/test-contract.mjs` fails on a violation, `--write` regenerates the ratchet baseline.
+// what the file may touch. Four rules; `node tools/lint/test-contract.mjs` fails on a violation, `--write` regenerates the ratchet baseline.
 //
 //   boot-imports  a unit or contract test (`*.test.ts` without `.device`/`.rig`/`.integration`) imports no entry point that can start an
 //                 emulator, a daemon or a firmware boot (`@digi/test-support/device`, `@digi/control-client/daemon`, a `device/` directory). ast-grep finds the imports (tools/lint/rules/unit-tests-import-no-boot.yml,
@@ -8,6 +8,7 @@
 //   seam-contract the pilot seams (SEAMS): the seam header has a `<seam>.contract.test.*` and its implementation files, in the listed
 //                 directories, start with the seam name (`canvas.rs`, `canvas_map.c`, `canvas_c/`), so one name finds the whole seam.
 //   contract-name a directory or test file with "contract" in its name holds `*.contract.test.*` files only (a path rule, again not syntax).
+//   refusal-proofs each test that the refusal table names exists (tools/lint/refusal-proofs.mjs).
 //
 // The boot-imports rule has a ratchet baseline, config/test-contract-baseline.json: a file leaves it when it is fixed, no file joins it. tools/lint/ratchet.mjs
 // compares it with the merge-base version, so neither `--write` nor an edit adds a file; a new offender is fixed, not recorded.
@@ -17,6 +18,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as previewSelectors from './preview-selectors.mjs';
 import { growth, shrunk } from './ratchet.mjs';
+import { refusalProblems } from './refusal-proofs.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = join(root, 'config/test-contract-baseline.json');
@@ -142,7 +144,7 @@ const mainFiles = (only) => {
   process.exit(problems.length > 0 ? 1 : 0);
 };
 
-const main = () => {
+const main = async () => {
   const dash = process.argv.indexOf('--files');
   if (dash !== -1) return mainFiles(process.argv.slice(dash + 1));
   const all = files();
@@ -181,6 +183,7 @@ const main = () => {
     ...previewSelectors.problems(root, matches),
     ...otherFindings(matches),
     ...seamProblems(all),
+    ...(await refusalProblems(root)),
     ...contractNames(all).map(
       (f) => `${f}: "contract" in the name of a test that is not a \`*.contract.test.ts\`: rename it or its directory`,
     ),
@@ -193,4 +196,4 @@ const main = () => {
   console.log(`test-contract: ok (${was.bootImports.length} boot imports in the baseline)`);
 };
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

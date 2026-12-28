@@ -1,7 +1,7 @@
 [module]
 id = "digikit/probe"
 version = "0.1.0"
-name = "Probe collector"
+name = "Probe Collector"
 category = "tools"
 type = "tool"
 author = "digikit"

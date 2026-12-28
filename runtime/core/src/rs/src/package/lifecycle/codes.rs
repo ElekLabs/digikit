@@ -30,8 +30,12 @@ pub(crate) fn code_of(reason: &LifecycleError) -> i32 {
         install_code(error)
     } else if let LifecycleError::CannotStop { status, .. } = *reason {
         status
-    } else if let LifecycleError::Short { .. } = *reason {
-        E_PLAN_FIT
+    } else if let LifecycleError::Short { short, .. } = *reason {
+        if let Owner::Absent(_) = short.pool().owner() {
+            E_MISSING
+        } else {
+            E_PLAN_FIT
+        }
     } else if let LifecycleError::Ledger { .. } = *reason {
         E_PLAN_FIT
     } else if let LifecycleError::CoreResource(_) = *reason {
@@ -40,6 +44,8 @@ pub(crate) fn code_of(reason: &LifecycleError) -> i32 {
         E_NOT_FOUND
     } else if let LifecycleError::AlreadyLive { .. } = *reason {
         E_LOADED
+    } else if let LifecycleError::RestartNeeded { .. } = *reason {
+        E_RELOAD_RETAINED
     } else {
         // `Busy`, `RestoreFailed`, `RestorePending`, `NothingPending`
         E_BUSY
@@ -74,10 +80,15 @@ pub(crate) fn graph_detail(g: Refusal) -> RefusalDetail {
     }
 }
 
+/// The package byte of a refusal for a pool that no service declares: no record to name (the core's is 0xff).
+const NO_SERVICE_PACKAGE: u8 = 0xfe;
+
 fn pool_detail(short: PoolShort) -> RefusalDetail {
     let key = short.pool();
     let owner = if let Owner::Package(o) = key.owner() {
         o.0
+    } else if let Owner::Absent(_) = key.owner() {
+        NO_SERVICE_PACKAGE
     } else {
         0xff
     };

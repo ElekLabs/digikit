@@ -20,6 +20,10 @@ def parse_reset_tables(text: str) -> dict[int, tuple[int, str]]:
         address, name, reset = int(match[1], 16), match[2], int(match[3], 16)
         if not 0x30000000 <= address < 0x32000000:
             continue
+        # Rev 1.1 Table A-18 lists DMA35's block again under generic DDE_* names,
+        # with other reset values for CFG and STAT; the DMA35_* rows name the instance.
+        if name.startswith("DDE_"):
+            continue
         previous = registers.get(address)
         if previous is not None and previous[0] != reset:
             raise ValueError(

@@ -95,7 +95,12 @@ fn a_service_packs_to_a_dks_with_provides_and_exports_and_a_user_has_a_hard_need
     let exports: Vec<_> = k.exports().collect();
     let mut names: Vec<u32> = exports.iter().map(|e| e.a).collect();
     names.sort();
-    let mut want = vec![name_hash("dk_svctest_ping"), name_hash("dk_svctest_hits")];
+    // the two functions and the menu row of the fixture
+    let mut want = vec![
+        name_hash("dk_svctest_ping"),
+        name_hash("dk_svctest_hits"),
+        dkheader::MENU_ROW_EXPORT,
+    ];
     want.sort();
     assert_eq!(names, want);
     assert!(exports.iter().all(|e| (e.b as usize) < dkm.image.len()));
@@ -311,7 +316,7 @@ fn lfo_packs_to_a_dks_that_owns_lfo_shape_and_its_users_need_it() {
 }
 
 #[test]
-fn fx_packs_to_a_dks_that_owns_effect_and_takes_seven_hooks_by_entry() {
+fn fx_packs_to_a_dks_that_owns_effect_and_takes_nine_hooks_by_entry() {
     if !toolchain() {
         return;
     }
@@ -330,10 +335,10 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_seven_hooks_by_entry() {
         len: dkheader::LEN_EFFECT | dkheader::KIND_DSP_FX,
         entry: dkm.init.unwrap(),
     }]));
-    // the seven hooks of the effect pages, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded),
+    // the nine hooks of the effect pages and the kits, each by the offset of its entry in the image (the port file of the firmware lists the sites before the service is loaded),
     // and one patch: the knob method of the Fx class (finding 189), a `HOOKS` item with the patch entry word
     let (patches, hooks): (Vec<_>, Vec<_>) = k.hooks().partition(|p| dkheader::hook_is_patch(p.b));
-    assert_eq!(hooks.len(), 7);
+    assert_eq!(hooks.len(), 9);
     assert_eq!(patches.len(), 1);
     assert_eq!(patches[0].a, name_hash("cf.page.hook.fx_param_set.knob"));
     for name in [
@@ -343,6 +348,8 @@ fn fx_packs_to_a_dks_that_owns_effect_and_takes_seven_hooks_by_entry() {
         "cf.page.hook.fx_array.load",
         "cf.page.hook.fx_array.init_exit",
         "cf.page.hook.sound_load_exit",
+        "cf.page.hook.kit_assign",
+        "cf.page.hook.kit_load_empty",
         "cf.page.hook.master_page_draw.default",
     ] {
         let h = hooks

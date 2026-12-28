@@ -1,12 +1,14 @@
-//! What `fx` gives the shared suite: four example effects and what the service holds. The call lists in `modules.rs` stand for the shared fixtures
-//! `tests/fixtures/modules/dyn-fx-gain` and `dyn-fx-gain-b`: each makes the builder calls of its `src/module.c` through the owner's builder (`build::*` reaches the owner that the
+//! What `fx` gives the shared suite: four example effects and what the service holds. The declarations in `modules.rs` stand for the shared fixtures
+//! `tests/fixtures/modules/dyn-fx-gain` and `dyn-fx-gain-b`: each declares what its `src/module.c` declares, as the entries the core gives (the owner is the one the
 //! suite's driver started). The image (`image.rs`) is the test device's: 3 page rows, 2 send cells, the knob and send blocks of the parameter table.
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`, the suite's fixture of one device.
 #![allow(dead_code)]
+use dkrt_abi::binding::TargetId;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
-    manifest_of, row_kinds, Changed, FakeCore, Hooks, Modules, Recipe, RowBuilder, RowParts,
-    ServiceFixture, ServiceRun, Wiring,
+    manifest_of, row_kinds, Changed, Declared, FakeCore, Hooks, Modules, Recipe, RowBuilder,
+    RowParts, ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_fx::fx::Fx;
 use dkrt_test_support::contract::{Fixture, Late, Rows};
@@ -14,6 +16,7 @@ use dkrt_test_support::contract::{Fixture, Late, Rows};
 pub mod device_image;
 pub mod modules;
 pub mod probe;
+pub mod project;
 
 pub use device_image::*;
 pub use modules::*;
@@ -24,18 +27,23 @@ dkrt_service_suite::service_file!();
 pub struct FxFixture;
 
 /// The hooks are assembler (`dks/src/hooks.rs`): the host runs no m68k.
-const HOOKS: [&str; 7] = [
+const HOOKS: [&str; 9] = [
     "cf.page.hook.page_desc",
     "cf.page.hook.tab_label_test",
     "cf.page.hook.filter_graph_test",
     "cf.page.hook.fx_array.load",
     "cf.page.hook.fx_array.init_exit",
     "cf.page.hook.sound_load_exit",
+    "cf.page.hook.kit_assign",
+    "cf.page.hook.kit_load_empty",
     "cf.page.hook.master_page_draw.default",
 ];
 
 impl ServiceFixture for FxFixture {
     type Service = Fx;
+    const WORK: Work = Work::Nothing(
+        "it starts no load or save: the stock save writes its values through project",
+    );
 
     /// `a_changed` has the keys of `a` and other names, MIX and default, and runs on the master: the page of the effect and the send cell (`a` takes one) differ.
     /// `refused` has a keys table without the effect's row: its `init` names an effect index the table does not have, which the commit refuses.
@@ -94,8 +102,8 @@ impl ServiceFixture for FxFixture {
     /// Four effects where the image has page rows for three: the fourth finds no page row, which `apply` refuses (`E_PAGE_FULL`).
     fn bad_late() -> Option<Late> {
         Some(Late {
-            bad: four_rows(four_effects),
-            same_but_ok: four_rows(three_effects),
+            bad: four_rows(keys_four, four_effects),
+            same_but_ok: four_rows(keys_three, three_effects),
             // four DSP rows are all the image has: nothing fits beside B
             beside_b: false,
         })
@@ -125,6 +133,16 @@ impl ServiceFixture for FxFixture {
 
     /// The row's unload vacates its knob rows through the loader.
     const VACATES_ON_DETACH: bool = true;
+
+    /// The GAIN knob of `dyn_fx_gain`, for the module name the made core gives. It is the kit's: the raw range of the kit's array.
+    fn parameters() -> Vec<Declared> {
+        vec![Declared {
+            id: TargetId::new(dkheader::name_hash("fake"), dkheader::name_hash("Gain")),
+            kit: true,
+            min: 0,
+            max: 0x7f00,
+        }]
+    }
 
     fn hooks(h: &mut Hooks) {
         h.elsewhere(
@@ -158,6 +176,7 @@ pub struct FxRecipe;
 impl Recipe for FxRecipe {
     const VACATES_ON_DETACH: bool = <FxFixture as ServiceFixture>::VACATES_ON_DETACH;
     type P = Fx;
+    const WORK: Work = Work::Nothing("as FxFixture");
     const NAME: &'static str = "fx";
     fn parts(b: RowBuilder<Fx>) -> RowBuilder<Fx> {
         let row = RowParts::of(wiring().row);

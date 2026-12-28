@@ -6,7 +6,7 @@ Status: step 3, 4 and 6 built on `svc/project` (host proofs); the record part (s
 
 No module changes, no new module API, no project event. A module calls `dk_settings_open`, `dk_settings_get`, `dk_settings_put` and `dk_settings_remove` as before. While the `project` service is loaded the runtime puts a **project overlay** over the module's settings handle; without the service nothing changes.
 
-The runtime offers a settings overlay: a layer over module-owned settings keys that one service provides (`runtime/core/src/rs/src/package/settings_overlay.rs`, called from the resident core's `settings::module_get`, `module_put` and `module_remove` and, for a write in the project scope, from `Settings`, `package/settings.rs`). The runtime knows nothing of projects; the project service is the overlay's only user. The reload of modules whose settings changed is as generic (`settings_reload.rs`). It touches module-owned keys only: the key of a module handle is always `<module id>/<key>`. The runtime's own keys (effect routes and sends, the selection, sticky numbers) are device scope: the package writes them through `Settings` and the resident core through `settings::get` and `settings::put`; a module cannot name them.
+The runtime offers a settings overlay: a layer over module-owned settings keys that one service provides (`runtime/core/src/rs/src/package/settings_overlay.rs`, called from the resident core's `settings::module_get`, `module_put` and `module_remove` and, for a write in the project scope, from `Settings`, `package/settings.rs`). The runtime knows nothing of projects; the project service is the overlay's only user. The reload of modules whose settings changed is as generic (`settings_reload.rs`). It touches module-owned keys only: the key of a module handle is always `<module id>/<key>`. The runtime's own keys (effect routes and sends, the selection, sticky numbers) are device scope: a service names their owner and scope in its `CoreApi` call, which goes through `Settings`, and the resident core writes its own through `settings::get` and `settings::put`; a module cannot name them. A project can also hold the keys of a reserved `~` owner (`~fx/route/<module id>`), which read the device's `fx/route/<module id>` when the project has none; the fx service writes the route (section 9). Send amounts have no project key: they will be saved per kit (part 2).
 
 | Call | With the service loaded |
 | --- | --- |
@@ -20,7 +20,7 @@ The runtime offers a settings overlay: a layer over module-owned settings keys t
 
 ### Reload rule
 
-A project change (LOADED, an unload to no project, a clear of the current project) installs a new image. In the same step the service compares the old and the new image for every key of either (`BoundProject::install` in `current_project/project/install.rs`). What a module reads under a key is the image's value, else the record's value, else nothing. A module differs when any of its keys reads another value with the new image current, or reads a value in one image and none in the other. The service calls `dkc_settings_changed(owner)` once for each such module id. The runtime marks the module if it opened its settings (`dk_settings_open` in `init`) and is loaded, and reloads the marked modules one at a time with the E5 live job (`reload::dkrt_live(LIVE_RELOAD, path)` from `ReloadQueue::poll` in `settings_reload.rs`, once per UI pass). A change that names the module while its reload runs is kept and gets its own reload (a generation count per module). The module's `init` then reads the new values through the overlay. A reload refused because the transport plays waits until it stops (load on stop) and counts for no try. A paused or unreadable transport counts as playing. The wait holds the queue: one reload job runs at a time, and a reload waiting for the transport blocks the ones behind it. That costs nothing, because every reload is refused while the transport plays, so none of the others could run either. A reload the job refuses for another reason (an open upload, a menu of the module, safe mode) or that fails is tried again after about a second, three times; then it is dropped (the module keeps running with its old values until the next restart). A module that did not open its settings, or is not loaded, is never marked.
+A project change (LOADED, an unload to no project, a clear of the current project) installs a new image. In the same step the service compares the old and the new image for every key of either (`BoundProject::install` in `current_project/project/install.rs`). What a module reads under a key is the image's value, else the record's value, else nothing. A module differs when any of its keys reads another value with the new image current, or reads a value in one image and none in the other. The service calls `dkc_settings_changed(owner)` once for each such module id. The runtime marks the module if it opened its settings (`dk_settings_open` in `init`) and is loaded, and reloads the marked modules one at a time with the E5 live job (`reload::dkrt_live(LIVE_RELOAD, path)` from `ReloadQueue::poll` in `settings_reload.rs`, once per UI pass). A change that names the module while its reload runs is kept and gets its own reload (a generation count per module). The module's `init` then reads the new values through the overlay. A module that waits holds no other back: each pass takes the first one that does not wait. While a SETTINGS page of a module is open no job is queued for it; it goes when the page is left. A reload refused because the transport plays waits until it stops (load on stop) and counts for no try; a paused or unreadable transport counts as playing. A reload the job refuses for another reason (an open upload, safe mode) or that fails is tried again after about a second, three times; then it is dropped (the module keeps running with its old values until the next restart). A module that did not open its settings, or is not loaded, is never marked.
 
 A new project starts from the record, which holds the last used values (every put wrote through), so for the usual case, a project without a `.dkp`, nothing differs and nothing reloads.
 
@@ -85,7 +85,7 @@ The service is the owner `ProjectService` (`project.rs`). Its tick reads in thre
 | writer idle, posted, ended | `StoreWriter` (`writer.rs`), `JobPhase` | One job is posted at a time; the I/O task runs `io_step`, then `io_done` hands the status back. The writer only writes the file buffer. |
 | file buffer | `FileBuffer` (`buffer.rs`) | The one 16 KiB buffer: scratch for a probe, a load and an archive or copy read, and the bytes a job writes. The UI task lends it only while no job holds it (a debug assertion checks that). |
 | busy, retry, deferred | `BusyClock` (`clock.rs`) | A busy store holds the tick for the retry time (1 s); after 30 s of busy store it logs one DEFERRED and gives up, and the image stays dirty. The deferred state ends with the next successful write. |
-| module list, restore | `BoundProject` (the list in the image), `ModuleRestore` (`module_restore/`) | The list is tag 1 of the live image. `ModuleRestore` owns the pending list, the entry it is at and its `Step`: `Next` (the zero state: the file of the entry is not found yet), `Queue` (the file is found: the live load is asked next), `Running` (the live job of the entry is queued or running), `Waiting { until }` (the transport played or the card was busy: the load is asked again from that time). It starts nothing in the tick that sees a new project. See "Module list and restore". |
+| module list, restore | `BoundProject` (the list in the image, `module_list.rs`), `LiveWatch` (`live_watch.rs`), `ModuleRestore` (`module_restore/`) | The list is tag 1 of the live image. `LiveWatch` owns the live job under watch. `ModuleRestore` owns the pending list, the entry it is at, its `Step` (`Next`, the zero state: the file of the entry is not found yet; `Queue`; `Running`; `Waiting { until }`), the serial of its last job and whether one more quiet pass is due. It starts nothing in the tick that sees a new project. See "Module list and restore". |
 
 A scan that the store refuses at `list_start`, that fails half way (`ListPoll::Err`) or whose read of a file answers busy (a busy read is never "no file") with a busy status (`E_BUSY`, `E_FILE_IN_USE`) goes back to the queue and starts again after the retry time, for up to 30 s. One rule for every busy answer, of a listing, a read or a write: after 30 s the work gives up, and the deferral logs one DEFERRED event (slot, status, seconds), once until a write succeeds (`BusyClock`). The read of the winner's file at the bind is a second read after the listing's: its busy answer takes the same retry path, and any other refusal ends the load like a refused listing (`Applied::Refused`). Only `E_NOT_FOUND`, or a file that fails the checks or has another header than the listing saw (it changed or vanished between the two reads), binds the slot empty without an event. Any other status is an answer, not a deferral: it logs IGNORED with reason 5 (slot, 5, status), resets the busy time (`answered`) and ends the work. A load that ends either way leaves the project `LoadFailed` and warns (`Env::toast`, reason 5: `PROJECT DATA NOT READ`, once per failure, not per retry); a clear or a paste is dropped. A scan of a paste with no record of its slot is dropped.
 
@@ -101,9 +101,11 @@ A save that archives the stale file of the current slot (the file that made the 
 
 ### Module list and restore
 
-The module list is tag 1 of the image (section 4): the content modules that were loaded at a stock save. The runtime's module records hold them; a service file's record is never one (the records of `dkc_module_path` are the content modules, the provider records are another range).
+The module list is tag 1 of the image (section 4): the content modules of the project. It is what the project remembers: only the user takes a module out of it, by unloading or unticking it, or by deleting its file. A module that is unticked and still loaded (it goes at the next restart) is loaded at a save, so the save lists it again. The runtime's module records hold them; a service file's record is never one (the records of `dkc_module_path` are the content modules, the provider records are another range).
 
-- **Save.** When a save scan ends and the firmware's record of the slot is there, `BoundProject::record_modules` reads the loaded modules (`ModuleSet::of_loaded`: `Env::loaded_module` for each module record, in record order, with the store hash of the file from `Env::store_hash`) and replaces the image's list with `dkp::set_modules` when it differs (the id order and the hashes count). A changed list marks the image dirty, so the save writes. The planner then sees a list with a module as data (`dkp::has_data`): a project with loaded modules and no settings gets a file. With no loaded module and no data the save writes nothing, as before. An image too full for the list keeps its old list.
+- **Save.** When a save scan ends and the firmware's record of the slot is there, `CurrentProject::record_modules` (`current_project/module_list.rs`) builds the list with `ModuleSet::of_project`: the image's entries in their order, then the loaded modules that the image does not name (record order). An entry that is loaded takes the store hash of its file (`Env::store_hash`). An entry that is not loaded (refused, or never tried) keeps its old hash and stays, unless the user removed it (below) or its file is not on the card (`Env::find_module_file` answers `E_NOT_FOUND`; any other answer, and a live job that stages, keep it). `dkp::set_modules` writes a list that differs; a changed list marks the image dirty, so the save writes, and the same set gives the same bytes. With no entry, no loaded module and no data the save writes nothing. When not all fit (`MODULES_MAX`, the runtime's 64, or the room of the image) the loaded ones go first: each entry that is left out is one `PROJECT_MODULE` what 5 (status `E_SEL_COUNT`) and the toast `<NAME> NOT KEPT`. An image too full for the loaded modules alone keeps its old list.
+- **Removal by the user.** An unload that happened (DIGIKIT > MODULES, a host's UNLOAD) and a row saved unticked in MODULES take the module's entry off the open project's list at once, in RAM: the runtime calls `SettingsOverlay::module_removed(path)` and the service drops the entry whose file name it is (`CurrentProject::forget_module`). The restore starts no entry that left the list, a stock save writes the list as it is, and another project, or the same one loaded again, brings its own. A removal that no save wrote is lost at a restart, like every unsaved change. A removal after a save froze the image is written by the next save.
+- **Refused reload.** When a reload starts, the loaded modules are put into the list (`LiveWatch`, `live_watch.rs`, sees the job), so a module whose load is refused (a route move with no cell) is remembered even if no save saw it. A module that the runtime takes down without a job (a DSP part that fails) stays if a save had listed it.
 - **Load.** `BoundProject` counts the installs of an image (`epoch`). `ModuleRestore::tick` (one line of the service tick) sees another count, replaces its pending list with the list of the image that is bound now (`ModuleSet::of_image`: none for a stock project, no project or a failed load) and starts nothing in that pass, so the restore never begins in the tick of the install. In the next passes it takes the entries in order, one at a time:
   1. A module that is loaded already (`Env::loaded_module` of a record has the id; no store read): nothing, next. A loaded module that the list does not name is never touched; the service has no unload call.
   2. The file: the id with `/` as `-` and `.dkm` (`ModuleId::file`), searched once per entry under `modules/` by `Env::find_module_file` (`dkc_store_find`, which reads the whole store table; the kind folder is not the service's business). The search reads the store, so it waits while a live job stages (`Env::live_op` is not 0: the staging buffer is shared with the loader). `E_NOT_FOUND` after the whole table: `PROJECT_MODULE` what 3, `Env::warn_module(Missing)`, next. `E_BUSY` (an upload holds the store): the same entry again in the next pass. Any other status (a read error): what 4 with the status, `warn_module(Refused)`, next; the module is not said to be missing. The path found stays in `ModuleRestore::file` for the entry's retries. The hash in the list is not compared: the file on the card loads.
@@ -111,6 +113,7 @@ The module list is tag 1 of the image (section 4): the content modules that were
   4. `Running`: `Env::live_job()` (`dkc_live_state`). A job that is queued or running is waited for. When it ended and the module is loaded: `Env::selection_add(path)` (`dkc_selection_add`), what 2 with the status of that call, next. When it ended with a refusal of a load: step 3 with that status. A state that is another job's (not a load) means the load is asked again.
 - **Limits.** Two ids can map to one file name: `a-b/c` and `a/b-c` are both `a-b-c.dkm` in the card layout (`<author>-<name>.dkm`, taxonomy). The restore searches by file name and loads the first file in table order for either id, so the file that loads may belong to the other id: the entry then asks again, the runtime answers `E_LOADED`, and the entry ends with no warning while the module the list names stays unloaded. A `.dkp` that a newer upload replaces between the listing and the read binds the slot empty (the header the read sees differs from the listing's; the mismatch rule of section 5 applies), so the module list of that file is not restored.
 - A project change replaces the list (also one that arrives while a load runs: that job goes on in the runtime and the next load waits for it with `E_BUSY`).
+- **Coming back.** When a live job that the restore did not queue has ended and either ended well or took a module down (`JobEnd::changed_room`; a job whose end the next job hid counts too), the restore goes through the list once more after its own pass (`ModuleRestore::job_ended`): loaded entries are skipped, the others are tried again. This pass is quiet: a refusal or a missing file is a log line and no toast; a success is as before. The restore's own loads start no pass, so modules that never fit cannot loop. A job refused before it changed anything (a playing transport) starts none. There is no timer. The restore starts a load two passes after the job ended, so the menu's next job of an apply goes first. The restore starts no entry while any module change waits or runs (`CoreApi::module_changes_pending`): the reloads for changed settings, the route moves that wait for the stop and the gap between the jobs of one apply (`LIVE_MORE`) go first, so a restore never takes the send cell that a loaded effect is to leave or to get.
 - **Selection.** The runtime's live load updates neither the selection nor the settings record. `digikit-menu` does: `apply` in `menu.c` calls `dkrt_selection_set` (and `dkrt_settings_flush` for the route changes) before it queues the jobs. A load of the service behaves the same: the module ends in the saved selection (`dkc_selection_add`, which writes the selection as `selection_set` does, no write when the path is in it, `E_SEL_COUNT` when all eight places are taken), so a restart keeps it. The service adds it after the load ended well, not before: a module the runtime refuses stays out of the selection (the menu saves first and offers a restart on a refusal; the service has no such offer). The live load takes a path of up to 63 bytes, the selection one of up to 55 (`SEL_PATH`) and eight places. A path that is too long is known when the load is queued: one `PROJECT_MODULE` what 5 (status `E_SEL_PATH`) and the warning `NotKept`, and the module loads live all the same. A full selection or an unreadable record is known only at `dkc_selection_add`: the same what 5 and warning after the load, with its status.
 - **Warning.** `Env::warn_module` shows one toast (`dk_ui_toast`, upper case, at most 31 characters) with the module's own name (the id after the author, as the menu shows it): `MODULE MISSING: <NAME>`, `<NAME> DOES NOT FIT` (a fit refusal, the menu's wording) and `<NAME> NOT LOADED` (any other refusal, also a store that could not be searched) and `<NAME> NOT KEPT` (the module is loaded, but the selection cannot hold it: it is not loaded again at the next boot). `dk_ui_open` and `dk_ui_toast` are optional imports of `core/ui` (`requires` in `sdk/decl`, so the need is optional): `setup` opens the handle, and without `core/ui` the handle stays null and only `PROJECT_MODULE` carries the facts.
 
@@ -202,7 +205,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 7. The paste exit (`cf_call` with `offset` 0x11c, section 3) is [V] with the clear exits: checked against image bytes on DT2 1.17, DN2 1.12 and DN2 1.11 (paste function `0x400f548e`, `0x400f6e6a`, `0x400f6c9e`); the displaced bytes are equal, and each image has one caller of the function. D0.b nonzero at the paste exit means the copy reached the card write; the write's own result is not returned. The hook routine is the same on all.
 8. The reload of a module whose settings changed is proven on the host only (the rule, the queue). A device test drives it later (step 7).
 
-## 9. Module fx data in the `.dkp` (part 1 built in fx; the save order and part 2 are not)
+## 9. Module fx data in the `.dkp` (knob values, send amounts and routes built in fx)
 
 ### The data model (decided by Em)
 
@@ -211,7 +214,7 @@ Device tests wait on LOADED and SAVED, not on fixed times.
 - The fx service saves the knob values for the module. A module author writes no code for it.
 - The table is its own part of the file, not a module setting. A setting holds at most 1 KB, and a full table is about 2.3 KB. A module could also overwrite a table that has its own name.
 - Machines are separate: Elektron saves the machine number and the knobs of the machine in its own project file.
-- Later: the send amounts of an fx effect for each kit, in the same table; and the routes of fx for each project, as a setting that the fx service owns.
+- Later: the send amounts of an fx effect for each kit, in the same table ([Send amounts for each kit](#send-amounts-for-each-kit)); and the routes of fx for each project, as a setting that the fx service owns.
 
 Example of what the `.dkp` holds for a project with one fx module (the values are made up; the bytes are in the format below):
 
@@ -233,7 +236,7 @@ Status: part 1 is built (`services/fx`, README "The knob values"); the interface
 | | Before | After |
 | --- | --- | --- |
 | Kit (and project) file | 28 spare halfwords at `+0x60` of each kit's Fx record: 24 values and 3 effect IDs (hook `fx_array.save`) | The stock bytes only. The spare halfwords are not written; old ones stay (no reader, never cleared by us). |
-| `.dkp` | Module list and module settings | Plus one record part of fx: for each effect identity its defaults and the kits that differ from them; plus sends and routes (part 2) |
+| `.dkp` | Module list and module settings | Plus one record part of fx: for each effect identity its defaults and the kits that differ from them; plus the send amounts of each kit and the routes (part 2) |
 | Device record | `fx/send/<id>`, `fx/route/<id>`, shared by all projects | Starting point only for a project that holds no value of its own |
 
 User gains: a stock project or kit file is never touched by us; values follow the effect (swap it out and in, the values return); they survive a restart and power-on; sends and routes differ between projects. User loses: Save Kit and SysEx no longer carry module values (only the project does); a kit loaded from the library or another project gets defaults for the module effects; values in stock spare bytes of old files are not imported (clean break); the `.dkp` has a room limit.
@@ -242,7 +245,111 @@ User gains: a stock project or kit file is never touched by us; values follow th
 
 **Part 1 (ours, from main, independent of plan 2b): the record part and the knob values.** Hooks `fx_array.save` and its assembler, port entry and device facts (`store_off`, `store_halfwords`, ID offsets) go. The init hook stays. The mark (`0x46a7`) goes. DT2 moves the 24th value from Fx[24] to Fx[70] (finding 236 section 1: `value_indices` 1 to 23 and 70); DN2 stays at 70 to 93. The loader hook `fx_array.load` is **kept with a new job** (a stock load in place: Reload kit, Reload pattern and the undo of a paste, below), not deleted.
 
-**Part 2 (later, after plan 2b-2): sends and routes in project scope.** Small keyed values through `settings.put(Scope::Project, owner, key, value)`. Owner `~fx`, keys `~fx/send/<module id>` and `~fx/route/<module id>`: **planned, not existing** (today `module_key` in `runtime/core/sdk/src/settings.rs` refuses a `/` in a key part; 2b-2 changes that for `~` owners and refuses module ids that start with `~`). A module never owns these keys. The device keys keep their names. Letting a service save at project scope waits for Em's answer **[O]**. A project that holds no value reads the device value; the first change in a project writes that project only and the device value is no longer written (it stays as it was at that moment). `installed` handles a route that differs between projects itself (fx knows which effects it touches and requests the route change); the module reload rule of section 1 stays. Part 1 does not edit `route_change.rs` or `sends/amounts.rs`.
+**Part 2 (built): send amounts per kit, routes per project.** The send amounts go into fx's record part ([Send amounts for each kit](#send-amounts-for-each-kit)), not into settings, so there is no project key for them. A route is a setting ([Routes for each project](#routes-for-each-project)).
+
+### Routes for each project
+
+Status: built (agreed by Em 2026-12-27; `services/fx`: `placement.rs`, `route_change.rs`, `route_change/moves.rs`).
+
+**Rules.**
+
+- A pick in FX ROUTING writes the open project only: the project key `~fx/route/<module id>`. With `E_SET_NO_PROJECT` (the project was never saved, or there is no project service) it writes the device value `fx/route/<module id>`.
+- A read takes the project's value, else the device's. So a project from before has no value and nothing changes for it. The device value is not written by a pick in a saved project: it stays as it was.
+- After a project is installed, each loaded effect whose wanted route is not the one it runs on moves. A move is the reload of its module, the same one as after a pick. So the effect is silent for a moment.
+- One move runs at a time. An effect that leaves a send cell goes before one that wants a cell, so two effects can swap the only cell. While the transport plays the move waits for the stop, as after a pick. A move that waits for the stop is the runtime's: it does not hold back the next one. The runtime waits for the stop, and for a SETTINGS page of the module to be left, however long that takes, and one waiting reload holds no other back (`settings_reload.rs`). An effect that wants the cell of such a move is looked at again when an effect is torn down.
+- Another project installed meanwhile decides anew. No list of moves is kept: each step compares the settings with the rows.
+- Each effect moves once for an install. A move that the runtime refuses (a menu of the module is open, for example) is told in a toast and not repeated; picking the wanted route moves it again. A move that the runtime holds is dropped only after three real failures, and fx is not told of that.
+- An effect that wants a cell while all cells are held by effects that want them is moved too, and its load refuses it (`E_PLAN_FIT`, toast `NAME: NO ROUTE FREE`), as at a boot: it never runs on another route than the chosen one. It is then not loaded. The project keeps it in its module list with its knob values and send amounts, and the restore loads it again when there is room (section "Module list and restore").
+- The list and the popup show the wanted route. The knob values and send amounts follow the rules below: a move is an unload and a load.
+
+### Send amounts for each kit
+
+Status: built (agreed by Em 2026-12-26; `services/fx`, README "The send amounts"). What the stock firmware does to the amounts: [finding 244](../findings/244-send-amounts-stock-paths.md).
+
+**Before.** fx put one device-wide amount (setting `fx/send/<module id>`) into each kit that became live. It took each other change as a turn and wrote the setting.
+
+**Rules.**
+
+- A turn of a send knob changes the amount of the live kit only.
+- The `.dkp` holds the amounts of all kits. They are in fx's record part.
+- The Sound words in RAM are the truth. A save reads them.
+- After a stock load or reload makes the amounts zero, fx puts amounts back ([Loads](#loads-and-clears)).
+- fx does not write the device-wide setting. It only reads the setting as a start value.
+
+**Format.** Each send effect has one more entry, in the entry format of the part (`services/fx/src/project_part/part_bytes.rs`). Its key is the FNV-1a of `<module id>:<effect id>:send`, so it is not the key of the knob entry. An older build keeps an entry that it does not know. The 16 amounts of a kit are the 8 words of the kit: word `w` holds track `2w` in its high byte and track `2w + 1` in its low byte. A kit that has no line holds the defaults of the entry.
+
+The amounts in RAM belong to the send cell that holds them, not to the effect row. A cell keeps the amounts of its effect after the effect leaves (parked), as a row does with knob values. When another effect arrives in the cell, the parked amounts go into the part first. So an unload, a reload and a route change keep the amounts of all kits.
+
+Until then fx treats the amounts of a parked effect as those of a placed one: loads, kit changes and saves change them in the same way. The kits in RAM are their truth, also in a project whose part cannot be written.
+
+#### Loads and clears
+
+**Clears.** A clear of a kit, a pattern or a track makes the amounts zero. Zero is then the kit's own amount. The undo is stock's and puts the amounts back in RAM. fx has no code for a clear or an undo.
+
+**Loads.** What fx does depends on what stock did.
+
+| Case | Stock operation | Amounts | Signal (finding 244) |
+| --- | --- | --- | --- |
+| a | Kit reload, temporary pattern reload | the kit's own saved amounts, from the part | the loader ran in place: the bit of the kit in `DKRT_FXP_KITS` |
+| a | Project load | the same, at `installed` | the loader bits, then `installed` |
+| b | Load preset, track sound reload | that track keeps the amount that it had | the sound loader's count `DKRT_FXP_NSOUND` moves |
+| c | Load Kit from the +Drive, LOAD KIT TO PATTERN (the current pattern), SysEx kit load | no own amounts: the start value | the bit of the destination kit in `DKRT_FXP_FILE_KITS` |
+| c | KIT MANAGER, LOAD TO EMPTY: the kits of the empty patterns | the start value | the bit of the kit in `DKRT_FXP_FILE_KITS` |
+
+The hook `fxp_assign` is in the stock assignment of a kit object to the live kit, right after its copy (`cf.page.site.kit_assign.copied`, finding 244 "The assignment"). Its callers are the Kit Load jobs and the SysEx kit load; the loader's runs do not reach it (on DN2 the Load Kit list reads kit files with it). There the copy's destination is still its first argument on the stack, so the hook marks that kit in `DKRT_FXP_FILE_KITS`. A pattern change during the copy does not change which kit is marked. A scratch kit is not one of the project's kits and is not marked (on both devices the marked kit was the loaded one, and the scratch kit and the Load Kit list marked nothing: finding 244). The pass gives the marked kit the start value, whichever kit is live by then, and takes it as what a load still owes that kit. When only the sound loader's count moves, fx writes the live kit the amounts it had, after the count has been still for four UI passes. The job of LOAD TO EMPTY writes the kits of the other empty patterns with a plain copy; the hook `fxp_copy` on that copy (`cf.page.site.kit_load_empty.copy`) marks each kit after it, in the same set. **[O]** Import from another project and SysEx receive were not run.
+
+What a load still owes a kit (the amounts it had, after four still passes) belongs to the kit it was noted for. fx writes it there when the live kit changes, before an effect arrives in a cell, and before a save.
+
+#### Start value
+
+fx does not use the current slot, so the project service gets no new export.
+
+fx keeps one fact, what stock did last (`LastStockAct`): nothing, loaded or built. Each UI pass updates it: a kit bit in `DKRT_FXP_KITS` means loaded, a move of `DKRT_FXP_NINIT` means built, and both in one pass mean loaded. An existing project must never go silent or keep another project's amounts.
+
+At `installed`:
+
+- Built: fx writes nothing. The words in RAM are the truth. After CREATE NEW they are zero already. After a CLEAR of the current slot they are what they were.
+- Loaded, or nothing (power-on: the stock decode is before the services attach): fx writes all kits. It takes the kit's line in the entry, else the defaults of the entry, else (no entry) the device-wide amount.
+
+`installed` does not reset the fact, so a later `installed` with no stock act between has the same result.
+
+The fact and not the waiting bits decides: a project load runs over many UI passes, and the passes take all kit bits before `installed` (finding 244, "A project load against the fx pass"). Those passes can put amounts of the old project's part into new kits; `installed` then writes all kits again. No save can take them in between: the project service asks for `before_freeze` only for the image of the project that is saved, so after `installed`, and fx refuses a save in a pass that saw loaded kits without `installed` (`FX_PART` reason 5).
+
+A reload of fx needs no carried state. The old file writes the amounts and knob values of all kits into the part when it stops, and the new one finds nothing as the last act, so it writes back the same values.
+
+Measured on both devices (finding 244): at CREATE NEW `fxp_init` runs once and the loader does not run. At a restart that boots a saved project, neither runs before `installed`, because the stock decode comes before the services attach. MANAGE PROJECTS > CLEAR of the current slot runs `fxp_init` once and no loader, and `installed` arrives, but the kits in RAM do not change.
+
+Each save writes the entry of each send effect whose amounts a cell holds, placed or parked, also when no kit has a line. It writes the entries of the placed effects, knob values and amounts, before those of the parked ones. The defaults of the entry are, for each word, the value that most kits have; only a kit that differs gets a line. The save compares the words in RAM, so each choice of defaults gives the same amounts after a load: the choice only saves room. Without the entry, a new project would get the device-wide amounts after its first save and load.
+
+**Edge cases.**
+
+| Case | Result |
+| --- | --- |
+| A project that stock saved, or an older build saved, loaded with no entry | device-wide amounts |
+| An effect added to a project that was saved without it, then loaded again | device-wide amounts |
+| A new project, saved by this build | the save reads zero from RAM, and the entry keeps it |
+| Power-on with a new project that was never saved | device-wide amounts: fx writes as after a load |
+| A kit reload or a Load Kit, then CREATE NEW | zero: the last act is built |
+| A clear of a kit, then a load of another project | the loaded project's amounts: the last act is loaded |
+| CLEAR of the current slot | the amounts are unchanged in RAM; the next save writes them |
+| A device with no `fx/send` setting | the device-wide amount is zero |
+| A newer build saved the project, then an older build saves it | the entry stays as it was; the older build uses the device-wide amounts and can change the setting |
+| Save as a second slot | the entry goes with the file |
+| The part cannot take the entry | refusal; the part stays as it was; also at the last save of fx, with the same toast |
+| A pattern change or a save right after a preset load | the kit of the load gets the track's amount first |
+| Route to master, then a preset load or a Load Kit, then a save | the parked amounts follow the load as placed ones do |
+
+**Owners.** `KitAmounts` (`sends/kit_amounts.rs`) is the only code that reads and writes the 16 amounts of a kit. `Sends` owns the live kit's amounts and the cells. `Kept` owns which effect's values each row or cell holds, and the arrive, install, reload and collect rules of both kinds. `PartPass` owns the pass over the project and `LastStockAct`. Stock copies carry the amounts in RAM (finding 244), so a save reads the RAM of each kit, as for the knob values.
+
+**Room.** The worst case of one send effect is `22 + 128 x (2 + 16) = 2326` bytes (all 128 kits differ in all words), about 2.3 KB, the same as one knob entry. The reserve counts one more entry for each placed send effect. The largest placed data is `1 + 5 x 2326 = 11631` bytes on a DT2 (3 effects, 2 of them sends) and `1 + 4 x 2326 = 9305` bytes on a DN2 ([Room](#room-d)).
+
+**Tests.**
+
+| Level | What it proves |
+| --- | --- |
+| unit | the packing of the 16 amounts, the last stock act |
+| integration (`services/fx/tests/send_amounts.rs`) | each case above over a fake of the project service: the amounts of each kit, the start values, unload and reload, the refusal, entries of other builds |
+| device, one on each device | two kits with different amounts, save, restart, load: each kit has its own amounts |
 
 ### The record-part interface (the project service owns it; **built** as exports of the service, the Rust traits below are the planned fx side's view of them)
 
@@ -264,7 +371,7 @@ trait RecordPart {
 }
 ```
 
-- Memory: no bss for fx (the table of the first design is gone), no heap; stack of `before_freeze` is the entry being written (a few dozen bytes: the merge walks the part and the three placed rows, writes through the window). Cost in time: one memmove of at most the part (11 KiB) for each placed effect at a freeze.
+- Memory: no bss for fx (the table of the first design is gone), no heap; stack of `before_freeze` is the entry being written (a few dozen bytes: the merge walks the part and the three placed rows, writes through the window). Cost in time: one memmove of at most the part (12 KiB) for each placed effect at a freeze.
 - Unknown tag or version in the part is kept as it is and not touched.
 - One room limit and one refusal (`Full`), passed through Settings unchanged. A refusal answers `E_SET_FULL`; the part's owner shows one toast; the part keeps its last bytes. Never silent, and no dropping at a save.
 - Repeating `installed`, `before_freeze` or an arrival changes nothing.
@@ -375,18 +482,20 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 | File header | 42 | 42 | counted |
 | Module list | 1152 | 1152 | est.: 32 modules at 36 bytes (1 + 31 id + 4 hash); the list has no cap |
 | fx knob values, 3 placed effects, all 128 kits turned | 6979 | 6979 | counted: 1 + 3 x 2326; this is the reserve |
-| fx send amounts for each kit (later) | 4600 | 2300 | est.: about 2.3 KB for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
+| fx send amounts for each kit | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[chain.slots] send` of the chain file) |
 | fx routes (later) | 120 | 120 | est.: about 40 bytes for each of 3 effects |
 | User shortcuts at project scope (later) | 1024 | 1024 | est.: up to 198 bytes for each changed module, 1 KB planned (from the shortcuts session; not built or approved) |
-| **Sum of the parts above** | **13917** | **11617** | |
-| **Left for the settings of modules** | **2467** | **4767** | 16384 less the sum |
+| **Sum of the parts above** | **13969** | **11643** | |
+| **Left for the settings of modules** | **2415** | **4741** | 16384 less the sum |
 
 The worst case fits, but not by much: on a DT2 about 2.4 KB is left for all module settings. A module setting is refused with `DK_E_SET_FULL` when it does not fit, so a project with many modules that keep large settings can reach the limit before the fx table does. The reserve for the placed effects is kept free first, so the fx values are never the part that is refused at a save. If the send amounts or the shortcuts grow, the 16 KiB image must grow (each KiB costs 3 KiB of bss in the project service).
 
 
-What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `1 + 3 x 2326 = 6979` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6979 = 9363` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the 11 KiB budget for the part (`11264 - 6979 = 4285` bytes). **Next to three placed effects, one fully edited absent effect fits (2326 bytes); a second one does not (4652 > 4285).** With few turned knobs many fit: at the typical size below (about 80 bytes) the 16-entry limit comes first. An effect that leaves when its fold does not fit loses its RAM values with a toast that names it (above), and its last saved entry stays in the `.dkp` until the next save; a save never drops, it refuses and keeps the last bytes.
+What sets 16 KiB: `format::AREA = 16384`, the `used` field and the one `FileBuffer`; each KiB more costs 3 KiB of bss (live image, frozen image, buffer) and one more KiB written at every save; the sector size of the store limits the write time (not measured **[O]**). Placed effects must always fit: reserve `1 + 3 x 2326 = 6979` bytes for the three rows inside the image (accounting: the other sections may use at most `16384 - 42 - 6979 = 9363` bytes, a limit that refuses a settings `put` or a module list with the existing codes); the part's absent entries use only what is left of the image (there is no limit of the part of its own; the 16 KiB image is the only one). With three placed effects and the send amounts of two, `16384 - 42 - 11631 = 4711` bytes are left for absent entries, module list and settings together: two fully edited absent entries fit only with an empty module list and no settings. With few turned knobs many fit: at the typical size below (about 80 bytes) the 16-entry limit comes first. An effect that leaves when its fold does not fit loses its RAM values with a toast that names it (above), and its last saved entry stays in the `.dkp` until the next save; a save never drops, it refuses and keeps the last bytes.
 
-Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, 11 KiB for the part, reserve for the rows as above.
+Worst case numbers: one effect with all 128 kits edited and all eight values different from the defaults is `1 + 4 + 1 + 1 + 16 + 128 x (1 + 1 + 16) = 2327` bytes (22 bytes of key, known, count and defaults plus 128 x 18, and the part's version byte). Three rows: `1 + 3 x 2326 = 6979`. Typical: a few kits turned (ten kits, two values each) is `1 + 22 + 10 x (2 + 4) = 83` bytes, one turned knob in one kit 27 bytes, a placed effect nobody turned 23 (22 for each further one). Limits proposed, for Em: 16 entries, reserve for the rows as above.
+
+The table counts the placed effects only: it leaves 2415 bytes (DT2) and 4741 bytes (DN2) for the settings. Entries of absent effects use the same free room, and a setting that does not fit is refused, as today.
 
 ### Stock paths that rebuild a kit
 
@@ -395,7 +504,8 @@ Worst case numbers: one effect with all 128 kits edited and all eight values dif
 | Path | Stock does | Our values | What we do |
 | --- | --- | --- | --- |
 | Pattern or kit copy, paste (`memcpy` of the kit) | RAM copy | follow the copy (row values, placed or parked) | nothing |
-| Undo of a paste | the stock loader in place on a record read from the temporary slot file (measured, finding 236 section 8); **our halfwords stay** | the pasted values unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
+| Undo of a paste (the paste key again) | RAM copy of the old kit (**[C]** finding 244) | return with the copy | nothing |
+| Pattern reload from the temporary save (FUNC+NO) | the stock loader in place on a record read from the temporary slot file (finding 236 section 8, 244); **our halfwords stay** | the values before the reload unless the hook acts | hook `fx_array.load` marks the kit; the next pass gives the saved image's values |
 | Clear kit (`0x4008d5c6`, init) | init | defaults | nothing |
 | New project (`0x400e6052`) | init of **all 128 kits** (measured; the caller list had read kit 0 only) | defaults (DT2 stock defaults, DN2 zeros) | install writes all 128 kits at the slot change; the order of the stock init, the slot-setter hook and the install is not measured (no hook in the run): the install must come after the init, as the values prove the init has finished by the first tick after New |
 | Load project, restart, power-on | decode: init and load of each kit | defaults, then our install writes the stored values | install at `LOADED`; at power-on the decode ran before the service attached, so `installed` writes on attach: check G3 |
@@ -409,7 +519,7 @@ Worst case numbers: one effect with all 128 kits edited and all eight values dif
 
 G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx service (finding 236 section 7). Results that change this design:
 - **G1 mirror, copy, undo**: pokes into all 128 kits (DT2 Fx 1 to 23 and 70, DN2 70 to 93) are not reverted, do not crash, do not reach the autosave arena (stock does not see the kit as changed) and are not in the saved slot file
-  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; undo is the stock loader in place, which writes only stock's fields (finding 236 section 8; the loader hook gives ours back, bullet "Stock loads a kit in place"). A kit clear
+  (0 of the pairs; the positive control is in 127 of 128 kits). A pattern paste copies the source kit whole, our halfwords included; **[C]** what this run called undo (FUNC+NO) is the pattern reload from the temporary save: the stock loader in place, which writes only stock's fields (findings 236 section 8 and 244). A kit clear
   and a kit-menu copy were not driven. **DN2 kit 0 is `data + 0xef371c`** (live kit pointer equal); the `0xef3750` in the reload `0x400446c2` is kit 0 + `0x34`. [C]
 - **G2 New project**: after New all 128 kits (0, 1, 64 and 127 read) hold the initialiser's values, none of the pokes. The order against the slot-setter hook and the install is **not measured** (no hook in the image).
 - **G5 stamps**: the live stamp equals the stamp the slot gets, before the save, in all five cases (first save, second save, save-as, New then first save, load then save); it changes only at New and at a load. Two slots can
@@ -425,7 +535,7 @@ G1, G2 and G5 ran in `link` mode on DT2 1.17 and DN2 1.12 on an image with no fx
 3. Checks G3 and G4; the G2 order of init, setter hook and install; a kit clear and a kit-menu copy; a real panel edit before a paste and an undo or Reload kit (finding 236 section 8: the trace shows no card write, the edit itself did not land in the test).
 6. Whether the project writer uses `DK_FILE_DEFER` (B rule 2); the length of the open window (`save_exit_to_file_ms`).
 4. Port anchors for kit 0 and the stride (`cf.project.value.kit0_off`, `cf.project.value.kit_stride`): DT2 `data + 0xedc61c`, stride `0x5574`; DN2 `data + 0xef371c` (the reload's immediate `0xef3750` less `0x34`), stride `0x5d71`; `data` is `*(*project_ptr + 0x10)`. Checked against the live kit pointer on both devices.
-5. Whether a service may save at project scope (2b-2) for part 2.
+5. Saving at project scope (2b-2, built): only the reserved owners `~fx` and `~b` may; a plain service saves in device scope alone.
 
 ### Follow-ups of part 1 (not built)
 

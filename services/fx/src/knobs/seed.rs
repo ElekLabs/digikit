@@ -16,7 +16,7 @@ impl Knobs {
             return;
         }
         // no glyph may point into the image of the module that left
-        super::knob_glyphs::forget(iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
+        super::knob_glyphs::forget(Self::row_code(core, k, 0), WORDS);
         let mut j = 0;
         while j < WORDS {
             self.cur[k][j] = 0;
@@ -36,7 +36,7 @@ impl Knobs {
     /// The UI task runs it.
     pub(super) unsafe fn unpublish_forgotten<C: CoreApi>(&mut self, core: &C, inf: *const u32) {
         for k in 0..MAX_FX {
-            if self.values.key(k).is_none() && self.id[k] != 0 {
+            if self.kept.key(k).is_none() && self.id[k] != 0 {
                 self.publish_row(core, inf, k, 0);
             }
         }
@@ -49,7 +49,7 @@ impl Knobs {
     pub unsafe fn give_back<C: CoreApi>(&mut self, core: &C, owner: u8, k: usize) {
         let inf = info(core);
         if !inf.is_null() {
-            self.give_back_rows(core, owner, iw(inf, w::P_FIRST) + (k * WORDS) as u32, WORDS);
+            self.give_back_rows(core, owner, Self::row_code(core, k, 0), WORDS);
         }
     }
 

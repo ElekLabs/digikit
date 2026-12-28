@@ -7,7 +7,7 @@ export default function Navigation(props: {
   /** Expanded with labels, or folded to icons (the title bar's sidebar toggle owns it). */
   open: boolean;
   page: Page;
-  modules: readonly { id: string; name: string }[];
+  modules: readonly { id: string; name: string; icon?: string }[];
   moduleId: string;
   onNavigate(page: Exclude<Page, 'module'>): void;
   onOpenModule(id: string): void;
@@ -100,7 +100,7 @@ export default function Navigation(props: {
               title={item.name}
               onClick={() => props.onOpenModule(item.id)}
             >
-              <Icon d={MODULES} width={NAV_STROKE} />
+              <Icon d={item.icon ?? MODULES} width={NAV_STROKE} />
               <span>{item.name}</span>
             </button>
           )}

@@ -2,7 +2,7 @@
 
 /// The glue of a service file: `service!(Shortcuts, "shortcuts", &KINDS_SHORTCUTS, parts = [Records, Tick], hooks = [...], fills = [...], exports = ..., tick = f)` for an owner object
 /// `Shortcuts: Provider<ImportCore>` that also implements the traits of the parts it names. `parts` lists the optional parts the object adopts (`Records`, `Dsp`, `Processor`, `Tick`, `Query`,
-/// `Command`, `Describe`, `State`, `Payloads`; the lifecycle part is always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
+/// `Command`, `Describe`, `State`, `Payloads`, `ParameterStore`; the lifecycle and leave parts are always there; `Reentry` has no table: it gives the owner an event queue, see `Reentry`). `kinds` (`&'static [(u32, u32)]`, as `dkrt_sdk::records::KINDS_*`)
 /// need the `Records` part. The macro emits the part tables, the row, the cell `DK_SVC_OWNER` (`Owner<Shortcuts>`: `init` makes the instance with `Provider::start_in` before the declarations,
 /// `fini` stops it), the module record `dk_module`, the data word `dk_svc_abi` and (on the ColdFire) the panic handler; `Query` also declares the resident query entry and points it at the part (`Command` has no entry of the file: the core reaches its table through the service's row).
 ///
@@ -12,7 +12,7 @@
 /// compares), and the commit drops the declarations of entries that are not this device's. An unknown key or word is refused at pack time.
 ///
 /// After `parts`: `hooks = [...]`, `fills = [...]`, `patches = [...]`, `exports = gen_exports::exports()` (the list `patchkit gen` writes for a service with `provided` imports in `sdk/sdk.toml`:
-/// `[(name hash, entry); N]`) or, only in tests (`patchkit-tools service-check` refuses it in a service crate), `exports = [("dk_machine_param_get", fw::dk_machine_param_get), ...]` (name, function: declared with the
+/// `[(name hash, entry); N]`) or, only in tests (`patchkit-tools service-check` refuses it in a service crate), `exports = [("dk_machine_page_set_turn_scale", fw::dk_machine_param_get), ...]` (name, function: declared with the
 /// hash of the name) and `tick = f` (`unsafe extern "C" fn(*mut u8)`, the file's `tick`: once per UI pass, with the module context; only after `exports`), each optional list in this order.
 /// `patches = [("name", 4, f), ...]` lists the patches of the service (`[[patch]]` of its module.toml): the name of the patch, its length (1, 2 or 4, the length of the site in the port file) and
 /// `f`, a `fn(&Service) -> u32` that gives the bytes (the low `len` of the value) from the instance `Provider::start_in` made, so a table address or a count computed in `start` goes in.
@@ -99,6 +99,8 @@ macro_rules! service {
 
         static DK_SVC_LIFECYCLE: $crate::dkrt_abi::provider::LifecycleV1 =
             $crate::dkrt_abi::provider::LifecycleV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LEAVE: $crate::dkrt_abi::provider::LeaveV1 =
+            $crate::dkrt_abi::provider::LeaveV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         $($crate::service!(@part_table $part, $svc, DK_SVC_KINDS);)*
 
         static DK_SVC_PARTS: &[$crate::dkrt_abi::provider::PartRef] = &$crate::service!(@part_refs [
@@ -106,6 +108,11 @@ macro_rules! service {
                 $crate::dkrt_abi::provider::PART_LIFECYCLE,
                 $crate::dkrt_abi::provider::LIFECYCLE_NEWEST,
                 &DK_SVC_LIFECYCLE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LEAVE,
+                $crate::dkrt_abi::provider::LEAVE_NEWEST,
+                &DK_SVC_LEAVE as *const _ as *const (),
             ),
         ] [$($part),*]);
         static DK_SVC_ROW: $crate::dkrt_abi::provider::ProviderRow =
@@ -180,9 +187,15 @@ macro_rules! service {
 
         /// What `fini` does: `Provider::stop` on the instance, once.
         pub fn dk_svc_stop() {
-            DK_SVC_OWNER.stop(|instance| {
+            let live = !DK_SVC_OWNER.instance().is_null();
+            let stopped = DK_SVC_OWNER.stop(|instance| {
                 <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::stop(instance, &$crate::ImportCore)
             });
+            // The invariant of the take-down: the manager stops a package only when its readers are gone, so no call into a live instance runs here. A refusal
+            // would skip `Provider::stop` before the memory goes, so a debug build stops on it. It holds because the manager asks `can_stop` through the owner's gate
+            // right before, and a taken gate answers busy. An export that does not take the gate (a `Shared` table, the effect of `Owner::step`) is not seen by it, and
+            // must not sleep.
+            ::core::debug_assert!(stopped || !live);
         }
 
         unsafe extern "C" fn dk_svc_init(ctx: *mut u8) -> i32 {
@@ -287,6 +300,14 @@ macro_rules! service {
         static DK_SVC_PAYLOADS: $crate::dkrt_abi::provider::PayloadsV1 =
             $crate::dkrt_abi::provider::PayloadsV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
     };
+    (@part_table ParameterStore, $svc:ty, $kinds:expr) => {
+        static DK_SVC_PARAMETERS: $crate::dkrt_abi::provider::ParameterStoreV1 =
+            $crate::dkrt_abi::provider::ParameterStoreV1::of_in::<
+                $svc,
+                $crate::ImportCore,
+                DkSvcEnter,
+            >();
+    };
     (@part_table State, $svc:ty, $kinds:expr) => {
         static DK_SVC_STATE: $crate::dkrt_abi::provider::StateV1 =
             $crate::dkrt_abi::provider::StateV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
@@ -345,6 +366,13 @@ macro_rules! service {
             $crate::dkrt_abi::provider::PART_DESCRIBE,
             $crate::dkrt_abi::provider::DESCRIBE_NEWEST,
             &DK_SVC_DESCRIBE as *const _ as *const (),
+        )
+    };
+    (@part_ref ParameterStore) => {
+        $crate::dkrt_abi::provider::PartRef::new(
+            $crate::dkrt_abi::provider::PART_PARAMETERS,
+            $crate::dkrt_abi::provider::PARAMETERS_NEWEST,
+            &DK_SVC_PARAMETERS as *const _ as *const (),
         )
     };
     (@part_ref State) => {

@@ -5,11 +5,8 @@ use patchkit::firmware::Firmware;
 const FILES: [&str; 2] = ["Digitakt_II_OS1.17.syx", "Digitone_II_OS1.12.syx"];
 
 fn read(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(format!(
-        "{}/../../firmware/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .ok()
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    patchkit::test_input::stock_image(&root, name)
 }
 
 #[test]

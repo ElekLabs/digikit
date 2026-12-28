@@ -37,6 +37,7 @@ members = [
     "packages/dkprof",
     "packages/dksharc",
     "packages/dkheader",
+    "packages/module-tables",
     "packages/dkcontrols",
     "packages/dkdecl",
     "packages/dkupload",
@@ -49,6 +50,8 @@ members = [
     "runtime/core/abi",
     "runtime/core/fit",
     "runtime/core/view-stack",
+    # find, read and set any parameter (no_std, host-tested); the system package links it
+    "runtime/core/parameters",
     "runtime/core/menu-list",
     "runtime/core/focus",
     "runtime/core/focus/host",
@@ -69,6 +72,8 @@ members = [
     "packages/service-rules",
     # host test harness for <dk/platform/ui.h> (fake dk_ui_* calls, driver, C sample)
     "runtime/platform/ui/host",
+    # host tests of the DIGIKIT menu (core/digikit-menu), over the fake of dkui-host
+    "runtime/apps/digikit-menu/tests/host",
     "ports/bindings/rs",
     "packages/patchkit",
     "packages/patchkit-tools",

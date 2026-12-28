@@ -12,6 +12,7 @@ path = "src/lib.rs"
 dkrt-abi = { path = "../abi" }
 dkrt-sdk = { path = "../sdk" }
 dkrt-tables = { path = "../tables" }
+dkrt-parameters = { path = "../parameters" }
 dkrt-fit = { path = "../fit" }
 dkheader = { path = "../../../packages/dkheader" }
 dkrt-test-support = { path = "../test-support" }

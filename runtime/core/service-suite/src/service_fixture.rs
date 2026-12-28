@@ -3,9 +3,10 @@
 //! device profile (`service_contract!`).
 //!
 //! An exception, such as data that outlives a module on purpose, is a method of its own with a reason in its answer. A service with no exception overrides none.
+use crate::service_declared::Declared;
 use crate::service_hooks::Hooks;
 use dkrt_abi::provider::{Provider, ProviderRow};
-use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows};
+use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows, Work};
 use dkrt_test_support::FakeCore;
 use std::vec::Vec;
 
@@ -76,6 +77,9 @@ pub trait ServiceFixture: 'static {
 
     /// The four modules.
     fn modules() -> Modules;
+
+    /// The work of the service that goes on after a call. No default.
+    const WORK: Work;
 
     /// What the service holds, as words, for "the same as before": its tables of owners and ids as its own query functions give them. It may read the service object with
     /// `dkrt_test_support::subject`.
@@ -178,6 +182,22 @@ pub trait ServiceFixture: 'static {
     fn change_state(_: &mut Self::Service) -> bool {
         false
     }
+
+    // ---- parameters
+
+    /// The parameters module `a` declares. A service whose row has the parameter store part says them: the parameter cases hold the store to this.
+    fn parameters() -> Vec<Declared> {
+        Vec::new()
+    }
+
+    /// A track on which module `a` has no parameter (another machine is on it); `None`: every track has them.
+    fn absent_track() -> Option<u32> {
+        None
+    }
+
+    /// Put the machine of module `a` on the tracks of the made firmware (`FakeCore::track_types`), for a service whose parameters are there only on some tracks. Called after
+    /// each load of `a` by the parameter cases.
+    fn tracks(_: &FakeCore) {}
 
     // ---- hooks
 

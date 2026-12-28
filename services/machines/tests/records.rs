@@ -1,9 +1,12 @@
 //! The service over a `FakeCore` and a `FakeFw`: the record checks, `apply` and `remove` of parameter rows and click actions, the native page
 //! record and the capacity counts. The machine and page rows are written through `FwMem` (`wr`), so a host test reaches them: `tests/contract.rs` (the shared
 //! service suite) loads and unloads whole modules and compares the rows; the tests here cover the single handlers.
+mod declared;
 mod owner;
+use declared::Module;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::fw::Fw;
+use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::mem::FwMem;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::{
@@ -20,7 +23,9 @@ use dkrt_svc_machines::voices::Voices;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::{RowTable, MACHINE};
 use dkrt_test_support::contract::locked;
-use dkrt_test_support::{start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE};
+use dkrt_test_support::{
+    load_scratch, start_boxed, FakeCore, FakeFw, OwnerBox, ServiceCall, SERVICE_PACKAGE,
+};
 use std::sync::Mutex;
 use std::vec::Vec;
 
@@ -260,7 +265,7 @@ fn the_records_of_a_good_section_pass_every_check_step() {
     let core = core();
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 0, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     for step in [
@@ -365,13 +370,13 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
         action(1, 8),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the parameters sit in the first free rows, with their ranges and the owner
     assert_eq!(row_words(&core, P_DYN0), [0, 255, 17]);
-    assert_eq!(row_words(&core, P_DYN0 + 1), [-64i32 as u32, 63, 0]);
+    assert_eq!(row_words(&core, P_DYN0 + 1), [4, 124, 64]);
     assert_eq!(
         owner.reg().params.consumers::<_, 3>(&core),
         [OWNER, OWNER, 0]
@@ -385,18 +390,6 @@ fn apply_fills_the_parameter_rows_and_arms_the_click_and_remove_gives_them_back(
     // a click on the second parameter queues the callback at the module's load address plus its image offset
     let p = click(&mut owner, &core, (P_DYN0 + 1) as i32, 6, 0);
     assert_eq!((p.callback, p.track, p.code), (BASE + 8, 6, P_DYN0 + 1));
-    assert_eq!(
-        click_queue::click_context(
-            &core,
-            &owner
-                .reg()
-                .params
-                .consumers::<_, { limits::PARAM_ROWS }>(&core),
-            &p
-        )
-        .map(|c| c.owner),
-        Some(OWNER)
-    );
     // remove: the rows are free, the action is disarmed and the queued click of the unloaded module is dropped
     core.calls.borrow_mut().clear();
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
@@ -420,17 +413,18 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
-    let mut args = dkrt_svc_machines::build::ApplyArgs {
+    let mut args = dkrt_svc_machines::declared::ApplyArgs {
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.glyph[1] = 0x7000; // the second record of the file
-    owner.builder().set_args_for_test(args);
+    owner.open_collection().set_args_for_test(args);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let g = owner.glyphs();
     assert_eq!(
@@ -441,7 +435,7 @@ fn attach_gives_a_parameter_its_glyph_over_its_range_and_detach_takes_it_back() 
     let e = g
         .find(P_DYN0 + 1)
         .expect("the second parameter has a glyph");
-    assert_eq!((e.glyph, e.min, e.max), (0x7000, -64, 63));
+    assert_eq!((e.glyph, e.min, e.max), (0x7000, 4, 124));
     // the module goes: no entry may point into its image
     Provider::detach(&mut *owner, &core, ConsumerId::new(OWNER));
     assert!(owner.glyphs().is_empty());
@@ -660,7 +654,7 @@ fn the_parameter_rows_of_a_stopped_service_hold_the_vacant_row_and_point_nowhere
     let mut owner = started(&core).expect("the owner starts");
     let reg = section(&[
         param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
-        param(1, SLOT_BASE + 1, -64, 63, 0, "PAN"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
     ]);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let strings = DevAddr::of_ptr(core::ptr::addr_of!(owner.reg().s)).get();
@@ -826,15 +820,16 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
         param(0, SLOT_BASE, 0, 127 * 256, 0, "START"),
         param(1, SLOT_BASE + 1, 0, 127 * 256, 127, "END"),
     ]);
-    let mut args = dkrt_svc_machines::build::ApplyArgs {
+    let mut args = dkrt_svc_machines::declared::ApplyArgs {
         click: [0; 32],
         native: [0; 8],
         glyph: [0; limits::PARAM_ROWS],
         tune: [0; limits::PARAM_ROWS],
         bound: [(0, 0); limits::PARAM_ROWS],
+        no_lfo: [false; limits::PARAM_ROWS],
     };
     args.bound[0] = (2, 16);
-    owner.builder().set_args_for_test(args);
+    owner.open_collection().set_args_for_test(args);
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     let turn = |owner: &mut Machines, code: u32, enc: u32, counts: i32, now: i32, partner: i32| unsafe {
         // the knob at rest swallows the first counts: settle it with one event
@@ -845,7 +840,7 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     for (slot, raw) in [(8, 16), (0, 0), (0, 257)] {
         assert_eq!(
             unsafe { owner.set_page_turn_scale(&core, slot, raw) },
-            dkrt_svc_machines::controls::parameter_access::E_ARG
+            dkrt_svc_machines::controls::knob_turns::E_ARG
         );
     }
     let refused = core
@@ -886,13 +881,14 @@ fn a_page_scales_its_rows_and_the_scale_and_bound_end_with_the_module() {
     core.tables().vacate(PackageId(OWNER - 1), false);
     assert_eq!(unsafe { owner.row_partner(&core, P_DYN0) }, None);
     owner
-        .builder()
-        .set_args_for_test(dkrt_svc_machines::build::ApplyArgs {
+        .open_collection()
+        .set_args_for_test(dkrt_svc_machines::declared::ApplyArgs {
             click: [0; 32],
             native: [0; 8],
             glyph: [0; limits::PARAM_ROWS],
             tune: [0; limits::PARAM_ROWS],
             bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
         });
     assert_eq!(attach(&mut owner, &core, &reg), OK);
     // the machine page draws again before it is turned
@@ -951,15 +947,77 @@ fn a_machine_knob_of_every_kind_takes_the_lfo_destination_word_of_the_device() {
                 (id, body)
             })
             .collect();
+        // one declared knob says no (`DK_PARAM_NO_LFO`): no LFO's mask covers its word
+        const NO: u32 = 1;
+        let mut args = dkrt_svc_machines::declared::ApplyArgs {
+            click: [0; 32],
+            native: [0; 8],
+            glyph: [0; limits::PARAM_ROWS],
+            tune: [0; limits::PARAM_ROWS],
+            bound: [(0, 0); limits::PARAM_ROWS],
+            no_lfo: [false; limits::PARAM_ROWS],
+        };
+        args.no_lfo[NO as usize] = true;
+        owner.open_collection().set_args_for_test(args);
         assert_eq!(attach(&mut owner, &core, &section(&records)), OK);
         for k in 0..kinds.len() as u32 {
             let at = P_TABLE + (P_DYN0 + k) * size + 0x24;
             assert_eq!(
                 unsafe { core.rd(at) },
-                want,
+                if k == NO { 0 } else { want },
                 "device {device}, knob kind {}",
                 kinds[k as usize]
             );
         }
     }
+}
+
+/// One module loads at a time, so a fill that is refused halfway empties the collection of that module alone: what the modules before it hold stays.
+#[test]
+fn a_module_refused_halfway_through_its_fill_leaves_the_rows_of_other_modules() {
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let core = core();
+    let mut owner = started(&core).expect("the owner starts");
+    let types = types(&core);
+    let reg = section(&[
+        param(0, SLOT_BASE, 0, 255, 17, "LEVEL"),
+        param(1, SLOT_BASE + 1, 4, 124, 64, "PAN"),
+    ]);
+    assert_eq!(attach(&mut owner, &core, &reg), OK);
+    own(&core, &types, owner.voices(), 0, OWNER);
+    let held = || {
+        (
+            row_words(&core, P_DYN0),
+            row_words(&core, P_DYN0 + 1),
+            types.consumers::<_, { limits::MACHINE_ROWS }>(&core),
+            types_of(&core, &types, OWNER, &mut [0u8; 8]),
+        )
+    };
+    let before = held();
+    assert_eq!(before.3, 1, "the first module holds a machine row");
+
+    // the header of the second module counts one machine and one parameter; its table declares two of each
+    let mut module = Module::new();
+    for name in ["A", "B"] {
+        let m = module.machine(name, name);
+        module.knob(m, "P", "P", 0);
+    }
+    let mut keys = KeysCopy::empty();
+    (keys.machine_rows, keys.param_rows, keys.page_rows) = (1, 1, 1);
+    keys.add_key(SERVICE_MACHINE, KIND_MACHINE, 0x00ab_cd00)
+        .expect("a key");
+    let bytes = Records::scratch_bytes(&*owner, &core, &keys);
+    Records::begin(&mut *owner, &core, 0, &keys, load_scratch(bytes));
+    core.declared.borrow_mut().insert(1, module.0.clone());
+    let mut sink = RecordSink::measure();
+    let mut ctx = ModuleCommitCtx::new(commit_phase::PREPARE, 0x1000, 0x4000, &keys, &mut sink);
+    ctx.declared = module.0.counts();
+    assert_eq!(
+        Records::commit(&mut *owner, &core, 0, &ctx),
+        Err(E_DECL_USES)
+    );
+    assert_eq!(held(), before, "after the refusal");
+    // the loader takes the refused module down
+    Provider::detach(&mut *owner, &core, ConsumerId::new(1));
+    assert_eq!(held(), before, "after its teardown");
 }

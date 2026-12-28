@@ -28,7 +28,7 @@ def test_smp_is_latched_but_other_parameter_words_remain_live(device):
     s.start(params={"play": FWD_L})
     s.step(1)
     changed = {
-        "sample": 5 << 8,
+        "smp": 5 << 8,
         "start": 12 << 8,
         "end": 100 << 8,
         "play": REV_L,

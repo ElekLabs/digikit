@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::imports as resident_rows;
-use crate::package::{collect, entry, playhead, viewport};
+use crate::package::{collect, entry, parameters, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -254,6 +254,17 @@ import_table! {
     ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
     ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
     ("dk_focus_cells_pages", own super::focus::dk_focus_cells_pages),
+    ("dk_param_find", own parameters::dk_param_find),
+    ("dk_param_next", own parameters::dk_param_next),
+    ("dk_param_info", own parameters::dk_param_info),
+    ("dk_param_get", own parameters::dk_param_get),
+    ("dk_param_set", own parameters::dk_param_set),
+    ("dk_param_turn", own parameters::dk_param_turn),
+    ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
+    ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
+    ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
+    ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
+    ("dk_focus_list_top", own super::focus::dk_focus_list_top),
 }
 
 const _: () = assert!(
@@ -268,6 +279,9 @@ const _: dkrt_sdk::api::DkHostRegisterFn = imp_host_register;
 const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;
 const _: dkrt_sdk::api::DkModuleCtxRuntimeVersionFn = entry::dk_module_ctx_runtime_version;
 const _: dkrt_sdk::api::DkSettingsOpenFn = entry::dk_settings_open;
+const _: dkrt_sdk::api::DkBindingsRebindFn = super::bindings::module_calls::dk_bindings_rebind;
+const _: dkrt_sdk::api::DkBindingsResetFn = super::bindings::module_calls::dk_bindings_reset;
+const _: dkrt_sdk::api::DkBindingsStoresFn = super::bindings::module_calls::dk_bindings_stores;
 const _: dkrt_sdk::api::DkWorkbenchRegisterFn = super::module_ui::dk_workbench_register;
 const _: dkrt_sdk::api::DkWorkbenchRegisterQueriesFn =
     super::module_ui::dk_workbench_register_queries;

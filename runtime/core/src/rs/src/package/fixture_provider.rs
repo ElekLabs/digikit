@@ -4,11 +4,13 @@
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::provider_rows::RowSource;
 use dkrt_abi::provider::{
-    name_hash, Describe, DescribeV1, DspPart, DspV1, LifecycleV1, PartRef, Payloads, PayloadsV1,
-    Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker, DESCRIBE_NEWEST,
-    DSP_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP, PART_LIFECYCLE, PART_PAYLOADS,
-    PART_RECORDS, PART_TICK, PAYLOADS_NEWEST, RECORDS_NEWEST, TICK_NEWEST,
+    name_hash, Describe, DescribeV1, DspPart, DspV1, LeaveV1, LifecycleV1, PartRef, Payloads,
+    PayloadsV1, Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker,
+    DESCRIBE_NEWEST, DSP_NEWEST, LEAVE_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
+    PART_LEAVE, PART_LIFECYCLE, PART_PAYLOADS, PART_RECORDS, PART_TICK, PAYLOADS_NEWEST,
+    RECORDS_NEWEST, TICK_NEWEST,
 };
+use dkrt_abi::provider::{ParameterStore, ParameterStoreV1, PARAMETERS_NEWEST, PART_PARAMETERS};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -19,17 +21,43 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    /// A service called `name` over owner type `P` with the lifecycle part alone.
+    /// A service called `name` over owner type `P` with the lifecycle and leave parts, the ones every file has.
     pub(crate) fn of<P: Provider<RealCore>>(name: &'static str) -> Fixture {
         let life: &'static LifecycleV1 = Box::leak(Box::new(LifecycleV1::of::<P, RealCore>()));
+        let leave: &'static LeaveV1 = Box::leak(Box::new(LeaveV1::of::<P, RealCore>()));
         Fixture {
             name,
-            parts: std::vec![PartRef::new(
-                PART_LIFECYCLE,
-                LIFECYCLE_NEWEST,
-                life as *const _ as *const ()
-            )],
+            parts: std::vec![
+                PartRef::new(
+                    PART_LIFECYCLE,
+                    LIFECYCLE_NEWEST,
+                    life as *const _ as *const ()
+                ),
+                PartRef::new(PART_LEAVE, LEAVE_NEWEST, leave as *const _ as *const ()),
+            ],
         }
+    }
+
+    /// The same service with the lifecycle part reaching its instance through `G`, as the tables of a service file reach theirs through its owner.
+    pub(crate) fn guarded<P: Provider<RealCore>, G: dkrt_abi::provider::Enter<P>>(
+        name: &'static str,
+    ) -> Fixture {
+        let mut out = Fixture::of::<P>(name);
+        let life: &'static LifecycleV1 =
+            Box::leak(Box::new(LifecycleV1::of_in::<P, RealCore, G>()));
+        out.parts[0] = PartRef::new(
+            PART_LIFECYCLE,
+            LIFECYCLE_NEWEST,
+            life as *const _ as *const (),
+        );
+        out
+    }
+
+    /// The row of a service file built before the leave part.
+    pub(crate) fn without_leave(mut self) -> Fixture {
+        // `of` puts it second
+        self.parts.remove(1);
+        self
     }
 
     /// The records part, owning `kinds` (kind, whole record length).
@@ -51,6 +79,19 @@ impl Fixture {
         self.parts.push(PartRef::new(
             PART_DSP,
             DSP_NEWEST,
+            t as *const _ as *const (),
+        ));
+        self
+    }
+
+    pub(crate) fn parameters<P: Provider<RealCore> + ParameterStore<RealCore>>(
+        mut self,
+    ) -> Fixture {
+        let t: &'static ParameterStoreV1 =
+            Box::leak(Box::new(ParameterStoreV1::of::<P, RealCore>()));
+        self.parts.push(PartRef::new(
+            PART_PARAMETERS,
+            PARAMETERS_NEWEST,
             t as *const _ as *const (),
         ));
         self

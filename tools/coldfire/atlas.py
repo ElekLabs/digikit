@@ -56,7 +56,7 @@ from typing import Any, cast
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-from tools.coldfire import fw, fw_query  # noqa: E402
+from tools.coldfire import fw, fw_query, reader_content  # noqa: E402
 from tools.firmware import catalog as shared  # noqa: E402
 from tools.firmware import config, device  # noqa: E402
 from tools.firmware.artifacts import FirmwareArtifacts, database_path  # noqa: E402
@@ -908,6 +908,7 @@ def publish_atlas(image: str, source: str) -> None:
         db.execute("DROP TABLE IF EXISTS atlas_meta")
         db.execute("CREATE TABLE atlas_meta (key TEXT PRIMARY KEY, value TEXT)")
         db.execute("INSERT INTO atlas_meta SELECT * FROM src.meta")
+        reader_content.publish(db)
 
 
 def build(image: str, out_dir: str | None = None) -> dict[str, int]:
@@ -1410,6 +1411,7 @@ def catalog(
                 str(exports.groups),
                 str(exports.graph),
             )
+            reader_content.publish(db)
         counts: dict[str, int] = {}
         for r in rows:
             for t in r["tags"].split(","):

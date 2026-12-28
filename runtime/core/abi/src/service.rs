@@ -3,6 +3,9 @@
 //! A service is a provider (`provider`): a `ProviderRow` of part tables over an owner object. The core keeps one table of rows (`ServiceTable` over the
 //! `ProviderHandle`s of the loaded service files, in callback order) and walks it; this file holds what those walks pass: `CheckCtx`, `ApplyCtx`,
 //! `Claim`, `RowWrite`, `ModuleCommitCtx` with its `RecordSink`, `SettleCtx`, the `Declare` a file makes in its `init`, and `SVC_ABI`.
+use crate::declared::{
+    DeclaredCounts, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter,
+};
 use crate::dsp::{DspSec, Job};
 use dkrt_sdk::*;
 
@@ -48,6 +51,10 @@ const fn svc_abi() -> u32 {
         size_of::<crate::binding::TargetId>(),
         size_of::<crate::binding::BindingRow>(),
         size_of::<crate::binding::ActionInfo>(),
+        size_of::<DeclaredMachine>(),
+        size_of::<DeclaredEffect>(),
+        size_of::<DeclaredParameter>(),
+        size_of::<DeclaredPage>(),
     ];
     let mut h = crate::gen_svc_abi::FILES_HASH;
     let mut i = 0;
@@ -243,7 +250,7 @@ impl RecordSink {
     }
 }
 
-/// What the loader gives `module_commit`: where the module is loaded, its keys table and the sink for its records.
+/// What the loader gives `module_commit`: where the module is loaded, its keys table, the sink for its records and how many entries its declaration tables have.
 #[repr(C)]
 pub struct ModuleCommitCtx<'a> {
     /// A `commit_phase`.
@@ -254,6 +261,28 @@ pub struct ModuleCommitCtx<'a> {
     /// The module's header table: `[uses]` rows, machine keys and effect ids.
     pub keys: &'a crate::keys::KeysCopy,
     pub sink: *mut RecordSink,
+    /// The entries of the module's declaration tables, which a service reads through `CoreApi` (`crate::declared`); all 0 for a module without tables.
+    pub declared: DeclaredCounts,
+}
+
+impl<'a> ModuleCommitCtx<'a> {
+    /// A context with no tables declared.
+    pub fn new(
+        phase: u32,
+        base: u32,
+        image_size: u32,
+        keys: &'a crate::keys::KeysCopy,
+        sink: *mut RecordSink,
+    ) -> ModuleCommitCtx<'a> {
+        ModuleCommitCtx {
+            phase,
+            base,
+            image_size,
+            keys,
+            sink,
+            declared: DeclaredCounts::default(),
+        }
+    }
 }
 
 /// What the loader gives `settle`: the keys of each module of the boot's selection, as the key groups (service, local kind) of its header table, in selection order. A module
@@ -638,11 +667,11 @@ pub const FIRMWARE_REFERENCES: u32 = 2;
 pub const SLOT_DEVICES_MASK: u32 = dkheader::SLOT_DEVICES_MASK;
 
 /// The version of `SettingsOverlay`.
-pub const SETTINGS_OVERLAY_VERSION: u32 = 1;
+pub const SETTINGS_OVERLAY_VERSION: u32 = 2;
 
 /// A layer over the settings of the modules that a service gives the runtime: the entry points the runtime's settings calls forward to. The service file sets one table with
 /// `dkc_settings_overlay_set` in `init` and the runtime drops the pointer when the file's record goes away, so the runtime holds at most one table and the settings calls of a
-/// module find the layer or do nothing. All three are called in the UI task. `id` is the NUL-free module id (the runtime took it from the module's record, never from the
+/// module find the layer or do nothing. All are called in the UI task. `id` is the NUL-free module id (the runtime took it from the module's record, never from the
 /// caller), `key` the module's bare key; the layer stores `<id>/<key>` and applies the key and value rules of the settings record. The results are those of
 /// `dk_settings_get`, `dk_settings_put` and `dk_settings_remove`. `put` and `remove` answer `E_SET_OFF` when the layer has nothing to hold now (the provider has no data
 /// to layer): the runtime reads that as no refusal and the record alone takes the change. Every other negative answer (`E_SET_FULL`, `E_SET_KEY`, `E_SET_VALUE`, any other
@@ -668,6 +697,8 @@ pub struct SettingsOverlay {
     ) -> i32,
     pub remove:
         unsafe extern "C" fn(id: *const u8, id_len: u32, key: *const u8, key_len: u32) -> i32,
+    /// The user removed the content module of the file `path` (an unload, or an untick saved in DIGIKIT > MODULES; only the file's name counts).
+    pub module_removed: unsafe extern "C" fn(path: *const u8, len: u32),
 }
 
 // Read-only data of a service file.

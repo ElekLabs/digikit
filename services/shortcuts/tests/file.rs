@@ -12,8 +12,8 @@ use dkrt_test_support::hook_context::HookContext;
 // the service file's source, as the ColdFire build has it: the key hook reaches the owner as `crate::DK_SVC_OWNER`
 #[path = "../dks/src/lib.rs"]
 pub mod file;
-use file::key_routine::dk_shortcuts_key;
-pub use file::DK_SVC_OWNER;
+use file::hooks::dk_shortcuts_key;
+pub use file::{exports, DK_SVC_OWNER};
 
 /// The owner of the file: the service over the file's own key routine.
 type Shortcuts = file::Owner;
@@ -128,4 +128,25 @@ fn the_row_reaches_the_object_through_the_owner_guard() {
         &|| DK_SVC_OWNER.refused(),
     );
     dk_svc_stop();
+}
+
+/// The queued `on` and `off` calls only run in the UI pass: the file must adopt the tick part, and no query or records part.
+#[test]
+fn the_file_adopts_the_tick_part_alone() {
+    use dkrt_abi::provider::{
+        check, PartLookup, PART_QUERY, PART_RECORDS, PART_TICK, QUERY_NEWEST, RECORDS_NEWEST,
+        TICK_NEWEST,
+    };
+    // SAFETY: the row is a static of this binary
+    let row = unsafe { check(file::dk_svc_row(), 0..usize::MAX) }.expect("a valid row");
+    assert!(matches!(
+        row.part(PART_TICK, TICK_NEWEST),
+        PartLookup::Found { .. }
+    ));
+    for (tag, newest) in [(PART_QUERY, QUERY_NEWEST), (PART_RECORDS, RECORDS_NEWEST)] {
+        assert!(
+            !matches!(row.part(tag, newest), PartLookup::Found { .. }),
+            "part {tag}"
+        );
+    }
 }

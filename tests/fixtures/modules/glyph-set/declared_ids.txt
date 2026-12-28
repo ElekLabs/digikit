@@ -1,0 +1,51 @@
+# The ids of this module's declaration tables. Saved projects name a value by its id: add new ids, never remove, rename or reorder one.
+machine g0
+machine g1
+machine g2
+machine g3
+machine g4
+effect f0
+effect f1
+parameter g0 lfo-trig-mode
+parameter g0 env-curve
+parameter g0 pitch-bend-amount
+parameter g0 play-mode
+parameter g0 mod-depth
+parameter g0 pitch-detune
+parameter g1 wave-saw-square
+parameter g1 pitch-bend
+parameter g1 play-end-knob
+parameter g1 widget-switch
+parameter g1 widget-knob-bipolar
+parameter g1 play-start-knob
+parameter g2 widget-pan
+parameter g2 tone-bright
+parameter g2 widget-tune
+parameter g2 tone-drive
+parameter g2 tone-fm
+parameter g2 tone-fold
+parameter g3 tone-pd-curve
+parameter g3 tone-pd
+parameter g3 tone-ratio
+parameter g3 tone-softness
+parameter g3 tone-sub-fold
+parameter g3 voice-pick
+parameter g4 wave-pulse
+parameter g4 wave-saw-pulse
+parameter g4 widget-bar
+parameter g4 widget-fader
+parameter g4 widget-knob
+parameter g4 widget-steps
+parameter f0 fx-freqshift
+parameter f0 fx-sweep-dir
+parameter f0 fx-feedback
+parameter f0 fx-mix
+parameter f0 fx-notch-density
+parameter f0 fx-rate
+parameter f0 fx-spread
+parameter f1 filter-cutoff
+parameter f1 filter-notch-depth
+parameter f1 filter-resonance
+parameter f1 env-decay
+parameter f1 wave-morph
+parameter f1 plain

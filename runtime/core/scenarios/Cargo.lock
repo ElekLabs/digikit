@@ -104,6 +104,10 @@ dependencies = [
 [[package]]
 name = "dkchain"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
 
 [[package]]
 name = "dkcontrols"
@@ -184,10 +188,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-menu-list"
+name = "dkrt-parameters"
 version = "0.1.0"
 dependencies = [
- "dkcontrols",
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
@@ -204,7 +207,6 @@ dependencies = [
  "dkrt-fit",
  "dkrt-fixture-local-ping",
  "dkrt-lifecycle",
- "dkrt-menu-list",
  "dkrt-sdk",
  "dkrt-service-suite",
  "dkrt-svc-bitmap",
@@ -231,6 +233,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-fit",
+ "dkrt-parameters",
  "dkrt-sdk",
  "dkrt-tables",
  "dkrt-test-support",
@@ -333,10 +336,12 @@ version = "0.1.0"
 dependencies = [
  "dkheader",
  "dkrt-abi",
+ "dkrt-lifecycle",
  "dkrt-link",
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -551,6 +556,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "module-tables"
+version = "0.1.0"
+dependencies = [
+ "dkheader",
+ "dkrt-abi",
+ "dkrt-sdk",
+]
+
+[[package]]
 name = "object"
 version = "0.37.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -609,6 +623,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkpatchrecord",
  "dkports",
  "dkupload",
@@ -630,6 +645,7 @@ dependencies = [
  "dkrt-sdk",
  "dksharc",
  "flate2",
+ "module-tables",
  "object",
  "patchkit-build",
  "patchkit-contract",

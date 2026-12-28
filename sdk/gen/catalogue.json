@@ -185,12 +185,13 @@
     "dn2": {
       "id": 2,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 327680,
         "dsp_tail_off": 2688,
         "dsp_tail_words": 15,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 2,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -216,12 +217,13 @@
     "dt2": {
       "id": 1,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_area_bytes": 524288,
         "dsp_tail_off": 2052,
         "dsp_tail_words": 174,
         "dsp_voices": 16,
         "fx_slots": 3,
+        "fx_track": 16,
         "id": 1,
         "keep_base": 1207828480,
         "keep_bytes": 4096,
@@ -247,7 +249,7 @@
     "st": {
       "id": 3,
       "limits": {
-        "arena_bytes": 524256,
+        "arena_bytes": 2097120,
         "dsp_voices": 0,
         "fx_slots": 0,
         "id": 3,
@@ -285,7 +287,7 @@
           "hash": "0x3cfec826",
           "id": "fx.slots",
           "label": "FX",
-          "limit": "profile:fx_slots",
+          "limit": "chain:slots.total",
           "limit_kind": "format",
           "name": "slots",
           "scale": null,
@@ -298,7 +300,7 @@
           "hash": "0x2e5ef27d",
           "id": "fx.send_slots",
           "label": "SEND",
-          "limit": "profile:send_slots",
+          "limit": "chain:slots.send",
           "limit_kind": "format",
           "name": "send_slots",
           "scale": null,
@@ -311,7 +313,7 @@
           "hash": "0x37b31182",
           "id": "fx.param_rows",
           "label": null,
-          "limit": "table:fx_param_rows",
+          "limit": "device:fx_param_rows",
           "limit_kind": "format",
           "name": "param_rows",
           "scale": null,
@@ -324,7 +326,7 @@
           "hash": "0x37e4c805",
           "id": "fx.send_rows",
           "label": null,
-          "limit": "table:send_param_rows",
+          "limit": "device:send_param_rows",
           "limit_kind": "format",
           "name": "send_rows",
           "scale": null,
@@ -358,7 +360,7 @@
         }
       ],
       "service": "fx",
-      "version": "0.10.0"
+      "version": "0.11.0"
     },
     {
       "hash": "0x5768d068",
@@ -370,7 +372,7 @@
           "hash": "0xb04f20cf",
           "id": "lfo.shapes",
           "label": "LFO",
-          "limit": "table:lfo_waves",
+          "limit": "device:lfo_waves",
           "limit_kind": "format",
           "name": "shapes",
           "scale": null,
@@ -403,7 +405,7 @@
           "hash": "0xffe0c49a",
           "id": "machines.types",
           "label": "MACH",
-          "limit": "profile:machine_type_rows",
+          "limit": "device:machine_type_rows",
           "limit_kind": "budget",
           "name": "types",
           "scale": null,
@@ -416,7 +418,7 @@
           "hash": "0x37b31182",
           "id": "machines.param_rows",
           "label": "PARM",
-          "limit": "table:machine_param_rows",
+          "limit": "device:machine_param_rows",
           "limit_kind": "budget",
           "name": "param_rows",
           "scale": null,
@@ -429,7 +431,7 @@
           "hash": "0x2fce9006",
           "id": "machines.page_rows",
           "label": "PAGE",
-          "limit": "table:page_rows",
+          "limit": "device:page_rows",
           "limit_kind": "budget",
           "name": "page_rows",
           "scale": null,
@@ -442,7 +444,7 @@
           "hash": "0x05fd1bd7",
           "id": "machines.voice_rows",
           "label": "VOIC",
-          "limit": "profile:machine_rows",
+          "limit": "device:machine_rows",
           "limit_kind": "budget",
           "name": "voice_rows",
           "scale": null,
@@ -458,7 +460,7 @@
           "limit": null,
           "limit_kind": "physical",
           "name": "voice_cost",
-          "scale": "profile:dsp_voices",
+          "scale": "device:dsp_voices",
           "title": "machine DSP load",
           "unit": "instructions"
         }
@@ -531,7 +533,7 @@
         }
       ],
       "service": "machines",
-      "version": "0.13.3"
+      "version": "0.15.0"
     },
     {
       "hash": "0xf4bd82be",
@@ -577,7 +579,7 @@
       "pools": [],
       "records": [],
       "service": "shortcuts",
-      "version": "0.13.0"
+      "version": "0.13.4"
     }
   ],
   "tables": [

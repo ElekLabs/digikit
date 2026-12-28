@@ -38,6 +38,7 @@ export const STATUS: [number, string, string][] = [
     'E_SET_NO_PROJECT',
     'a project setting was written with no project to hold it; the value was not saved on the device either',
   ],
+  [-100, 'E_SET_PARTIAL', 'the value was saved on the device, but the current project keeps its own'],
 ];
 
 /** [code, name, text] */
@@ -83,7 +84,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   ],
   [-25, 'E_PAGE_FULL', 'no free reserved page row (Digitone II)'],
   [-26, 'E_TYPE_IN_USE', 'reserved (hot reload is archived); never returned'],
-  [-27, 'E_DECL_ID', 'a builder call names a machine or effect id that the keys table of the header lacks'],
+  [-27, 'E_DECL_ID', 'the module declares machines or effects that the keys table of the header does not list'],
   [-28, 'E_DECL_USES', 'init declared more machine, param or page rows than the [uses] counts of the header say'],
   [-29, 'E_FX_ID_DUP', 'reserved (the planner refuses a repeated effect id with E_PLAN_KEY); never returned'],
   [-30, 'E_NO_DSP', 'DSP code in the file, no DSP loader in the image'],
@@ -113,7 +114,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   ],
   [-49, 'E_TABLE', "the runtime's tables failed their check"],
   [-73, 'E_MISSING', 'the service is not in the image (the module that provides it is not loaded)'],
-  [-74, 'E_DECL_FULL', 'init made more builder calls than the record limit allows'],
+  [-74, 'E_DECL_FULL', 'the module declares more than the device has rows or slots for'],
   [-75, 'E_PLAN_KIND', 'the boot plan refused the module: a record kind of its header table has no owning service'],
   [-76, 'E_PLAN_OWNER', 'the boot plan refused the module: another module owns the kind, slot or hook site it takes'],
   [-77, 'E_PLAN_KEY', 'the boot plan refused the module: another module of the selection has the same key for a kind'],
@@ -141,7 +142,7 @@ export const LOAD_STATUS: [number, string, string][] = [
   [-84, 'E_RELOAD_MENUS', 'reload refused: the SETTINGS page of the module is open'],
   [-85, 'E_RELOAD_ROUTED', "reload refused: a service cannot give back the module's state now"],
   [-86, 'E_RELOAD_KEYS', 'reload refused: the new file lacks a key of the file it replaces'],
-  [-87, 'E_RELOAD_RETAINED', 'reload refused: the DSP loader holds a module it could not release; restart the device'],
+  [-87, 'E_RELOAD_RETAINED', 'restart needed: a module or service could not be released; restart the device'],
   [
     -92,
     'E_MEMORY_DAMAGED',
@@ -166,6 +167,11 @@ export const LOAD_STATUS: [number, string, string][] = [
     -96,
     'E_NO_EXECUTOR',
     "a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker)",
+  ],
+  [
+    -99,
+    'E_HELD',
+    'a mode key (TRK, FUNC or PAGE) is held, so nothing was written: send the value again when the key is up',
   ],
 ];
 

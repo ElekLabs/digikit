@@ -198,11 +198,11 @@ static i32 bn_step(void *arg)
             bn_ms[i] = 0;
         bn_fw = 0;
         bn_buf_len = 1u << 20;
-        bn_raw = dk_alloc(bn_buf_len + 16u);
-        if (!bn_raw) {
-            bn_raw = dk_fw_alloc(bn_buf_len + 16u);
-            bn_fw = bn_raw != 0;
-        }
+        /* the firmware heap first, the module arena second, as acc_try */
+        bn_raw = dk_fw_alloc(bn_buf_len + 16u);
+        bn_fw = bn_raw != 0;
+        if (!bn_raw)
+            bn_raw = dk_alloc(bn_buf_len + 16u);
         if (!bn_raw) {
             bn_buf_len = 65536u;
             bn_raw = dk_alloc(bn_buf_len + 16u);

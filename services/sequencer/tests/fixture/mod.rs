@@ -9,6 +9,7 @@ use dkrt_abi::provider::{Consumer, ConsumerId, Declarations, Provider, Status, T
 use dkrt_abi::service::SettleCtx;
 use dkrt_abi::site_frame::FRAME_BYTES;
 use dkrt_sdk::{E_REG_DEVICE, OK};
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     core_imports, subject, Changed, Dsp, FakeCore, Hooks, Init, KeysCopy, Module, Modules,
     ServiceFixture,
@@ -149,6 +150,8 @@ pub struct SequencerFixture;
 
 impl ServiceFixture for SequencerFixture {
     type Service = ByDevice;
+    const WORK: Work =
+        Work::Nothing("it starts no load or save: trig state is written in the hook or the pass");
 
     fn modules() -> Modules {
         Modules {

@@ -20,8 +20,9 @@ impl Engine {
                 Ok(at)
             }
             Some(at) => {
-                let index = self.schedule.partition_point(|s| s.at <= at);
-                self.schedule.insert(index, Scheduled { at, action });
+                let icount = runtime.icount_at(at);
+                let index = self.schedule.partition_point(|s| s.icount <= icount);
+                self.schedule.insert(index, Scheduled { icount, action });
                 Ok(at)
             }
         }

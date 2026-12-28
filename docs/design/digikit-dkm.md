@@ -14,7 +14,7 @@ same file serves every image whose runtime has the imports it names. It is made 
     patchkit dkm-info FILE.dkm          # checks the sha256 and lists the contents
 
 `pack` takes exactly one ColdFire object of the module (the module id names it; `--modules-dir DIR` adds module roots). The name
-defaults to the module id (`test/dyn-demo`), at most 31 characters of `A-Z a-z 0-9 - _ . /`; `dkrt_module` reports this name (the run-time `unload` that took it is archived). The file is
+defaults to the module id (`test/dyn-demo`), at most 31 characters of `A-Z a-z 0-9 - _ . /` (the author `fx` is refused at pack and load: the device settings under `fx/` are the FX routing's); `dkrt_module` reports this name (the run-time `unload` that took it is archived). The file is
 deterministic: the same object gives the same bytes.
 
 ## Format
@@ -218,3 +218,9 @@ implementation of it. The runtime's loader is checked in the emulator (`tools/pa
 - Signing: the sha256 is an integrity check, not authentication (the store is on the user's own card).
 - Pages and `own_dsp` machine records (Digitone II, lane B).
 - The selector word of a run-time type (finding 32, open).
+- [O] What orders a row clear before the range is used again. The live job closes the ColdFire entries and waits two DSP blocks (`loader/quiesce.rs`); then the rows are
+  cleared with `link_run`, which returns when the DSP has acknowledged (`machines` `voices/dsp/placeholder.rs`, `fx` `dsp_rows.rs`); then the stop, the free
+  (`loader/release.rs`), and only then can a later load take the range. The two-block wait is before the clear, so it does not cover the DSP side, and a take-down
+  outside the live job has no such wait. That no voice or effect still runs in the range when the acknowledgement arrives rests on the DSP applying the write at the
+  end of its block handler, after the renderers: that is known only from a comment (`runtime/platform/dsp-link/src/dsp/dsp-link.inc`), not checked against image bytes
+  or in a run.

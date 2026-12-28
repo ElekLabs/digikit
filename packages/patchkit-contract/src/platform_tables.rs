@@ -30,7 +30,7 @@ const SHARED: u8 = 1;
 pub struct TableDef {
     /// The table's name; the runtime finds it by the hash of this name.
     pub name: String,
-    /// The `[limits]` key of the device file whose value is the number of rows (times `per`). A device without the key, or with 0, has no such table.
+    /// The `[limits]` key of the device file whose value is the number of rows (times `per`). A device the table is declared for has the key; with 0 it has no such table.
     pub limit: String,
     #[serde(default = "one")]
     pub per: u64,
@@ -101,14 +101,22 @@ impl PlannedTable<'_> {
 }
 
 /// The tables of `defs` that the device has: the capacity of each is the device's `[limits]` value of its key times `per`; a table whose capacity is 0 is left out. `limit_of` is
-/// the device's limit by name (`None`: the key is not in the file).
+/// the device's limit by name (`None`: the key is not in the file, which is an error).
 pub fn plan<'a>(
     defs: impl IntoIterator<Item = (String, &'a TableDef)>,
     limit_of: &dyn Fn(&str) -> Option<u64>,
 ) -> Result<Vec<PlannedTable<'a>>> {
     let mut out: Vec<PlannedTable<'a>> = vec![];
     for (owner, def) in defs {
-        let rows = limit_of(&def.limit).unwrap_or(0).saturating_mul(def.per);
+        let rows = limit_of(&def.limit)
+            .ok_or_else(|| {
+                err!(
+                    "{owner}: table {}: the device has no `[limits] {}` (0 says it has no rows)",
+                    def.name,
+                    def.limit
+                )
+            })?
+            .saturating_mul(def.per);
         if rows == 0 {
             continue;
         }

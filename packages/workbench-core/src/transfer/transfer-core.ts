@@ -232,6 +232,9 @@ export function deleteResultLines(events: TransferEvent[]): string[] {
 }
 
 /** A readable line for a progress event of `dktransfer` (`install`, `restart`). */
+/** Whether a progress event is a line of the Log: a module has one line per step (its `build` stands for `built`), and the bytes sent have none. */
+export const hasLogLine = (e: TransferEvent): boolean => !['result', 'progress', 'built'].includes(e.event);
+
 export function eventText(e: TransferEvent): string {
   const s = (v: unknown) => (Array.isArray(v) ? v.join(', ') : String(v));
   switch (e.event) {
@@ -478,9 +481,16 @@ export function dependencyItems(
 export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): RowTag[] {
   const out: RowTag[] = [];
   if (r.loaded) out.push({ text: 'loaded', title: 'Loaded by the device until the next restart', tone: 'ok' });
+  // only a module held until a restart is loaded and has a note
   if (r.not_loaded)
     out.push({
-      text: r.load_state === 'REFUSED' ? 'refused' : r.load_state === 'SKIPPED' ? 'skipped' : 'not loaded',
+      text: r.loaded
+        ? 'restart needed'
+        : r.load_state === 'REFUSED'
+          ? 'refused'
+          : r.load_state === 'SKIPPED'
+            ? 'skipped'
+            : 'not loaded',
       title: r.not_loaded,
       tone: 'warn',
     });

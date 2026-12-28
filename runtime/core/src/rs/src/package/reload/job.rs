@@ -1,4 +1,5 @@
 //! The live job: one job with three operations (load, unload, reload), run by `poll` one step per UI pass over `Ops`.
+use super::Change;
 use crate::package::refusal_detail::*;
 use dkrt_sdk::*;
 
@@ -32,23 +33,27 @@ pub trait Ops {
     /// page opened meanwhile has rows in the module's code, so the job asks again right before the teardown.
     unsafe fn menu_built(&mut self, rec: usize) -> bool;
     /// `Rt::unload`: the manager takes the module and its consumers down.
-    unsafe fn unload(&mut self, rec: usize) -> i32;
-    /// The teardown and the load of a service reload in one call, repeated each pass while it answers `E_BUSY` (`Rt::reload_closure`): the consumers and the service go down and
-    /// come back from the new file, and the services hear `on_loaded` of each module. `OK`; `E_BUSY` while a restore waits for a task to park (or before anything changed); a
-    /// refusal or a failure otherwise (`abort` then says whether a member is down).
-    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32;
+    unsafe fn unload(&mut self, rec: usize) -> Change;
+    /// The teardown and the load of a service reload (`Rt::reload_closure`), asked again each pass until it is over: the consumers and the service go down and
+    /// come back from the new file, and the services hear `on_loaded` of each module. After a failure `abort` says whether a member is down.
+    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> Change;
     /// Complete a processor retirement already sent even if a live job is interrupted.
     unsafe fn retain_unload(&mut self, _rec: usize) -> bool {
         false
     }
     /// Does the DSP loader hold a module it could not release? Permanent until the next boot.
-    unsafe fn dsp_retained(&mut self) -> bool;
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool;
     /// How far the DSP loader has got with its loads (a counter that moves with every image or row it sends and every load it starts).
     unsafe fn dsp_progress(&mut self) -> u32;
     /// The boot record's view of the module goes to INIT (`boot::begin_live`).
     unsafe fn begin_load(&mut self, k: usize);
     /// `Loader::reload_load` of a reload (into record `rec`), `Loader::live_load` of a load (into a free record at index `k`), and the boot record's account of the result.
     unsafe fn load(&mut self, op: u32, rec: usize, k: usize, path: *const u8) -> i32;
+    /// Do the facts of the system still let a service be taken down (`refusal::refusal` of a load: above all, the transport is stopped)? Asked before each
+    /// `sweep`, as the job asked at its start.
+    unsafe fn may_sweep(&mut self) -> bool;
+    /// `Rt::sweep`: the end of a change takes down the services nothing needs that may leave. `E_BUSY` while it must be asked again.
+    unsafe fn sweep(&mut self) -> i32;
     /// The end state of an unload: the index is free again (`Loader::retire_index`) and the module's record says UNLOADED (the row of the image-less record `Loader::keep_unloaded` keeps).
     unsafe fn unloaded(&mut self, k: usize);
     /// The end state of a load that failed: the index is free again and its row says why (`boot::account_load`, `RealOps::load`: a failed load that replaced the record of the index keeps one for the row).
@@ -67,6 +72,8 @@ pub trait Ops {
     fn blocks(&mut self) -> Option<u32>;
     /// Number a new operation for the lifecycle events (`Rt::next_op`): the job takes one when it is queued and keeps it to its end.
     unsafe fn next_op(&mut self) -> u32;
+    /// The module of the file at `path` was unloaded as an unload job asked; only the user queues one.
+    unsafe fn removed(&mut self, _path: &[u8]) {}
     /// The job runs as operation `op` (`Rt::enter_op`): called at each pass until the job ends.
     unsafe fn enter_op(&mut self, op: u32);
     /// The job ended (`Rt::leave_op`).
@@ -121,6 +128,16 @@ pub struct Job {
     progress: u32,
     /// The refusals before the file's own checks passed (`check` runs them once; a busy answer of the checks asks again on a later pass).
     pre: bool,
+    /// The queued op carried `LIVE_MORE`: the end of this job is not the end of the change.
+    more: bool,
+    /// The old copy is on its way out (`Change::Waiting`): nothing of it can be given back.
+    waiting: bool,
+    /// The job's own work ended and it waits for the services that leave.
+    sweeping: bool,
+    /// The last job of the change ended OK and carried `LIVE_MORE`, so no sweep has run for it.
+    open: bool,
+    /// UI passes since that job ended with no next one: a caller that gives its change up does not keep it open.
+    gap: u32,
     /// Why the job was refused (`RefusalDetail::word`), 0 for a job that was not; the events of the refusal carry it.
     detail: u32,
     /// Which step the log has a begin of ([`JobTrace`]).
@@ -182,6 +199,11 @@ impl Job {
             passes: 0,
             progress: 0,
             pre: false,
+            more: false,
+            waiting: false,
+            sweeping: false,
+            open: false,
+            gap: 0,
             detail: 0,
             trace: JobTrace::new(),
         }
@@ -192,18 +214,45 @@ impl Job {
     /// a module it could not release (restart the device); `E_FORMAT` for a load or an unload of the file of a service (a service is reloaded, with its consumers); `E_NOT_FOUND` when an unload or a reload names a path no loaded content module
     /// came from; `E_LOADED` when a load names the path of a loaded module.
     pub unsafe fn queue<O: Ops>(&mut self, o: &mut O, op: u32, path: *const u8) -> i32 {
+        let r = self.accept(o, op, path);
+        // a caller gives up on a refused load or unload, so its change is over: the earlier jobs' services leave (a busy slot is asked again)
+        if r != OK && r != E_BUSY && op & !LIVE_MORE != LIVE_RELOAD && self.open {
+            self.open = false;
+            self.sweeping = true;
+            self.wait_restart(o);
+        }
+        r
+    }
+
+    /// Whether `poll` has a step to run: a queued job, or the sweep owed after a refused `queue`.
+    pub fn pending(&self) -> bool {
+        self.phase == 1 || self.sweeping
+    }
+
+    /// Whether a change is under way: a job or its sweep, or the gap between a `LIVE_MORE` job that ended and the next one (at most `WAIT_PASSES` of `idle_pass`).
+    pub fn change_pending(&self) -> bool {
+        self.pending() || (self.open && self.gap < WAIT_PASSES)
+    }
+
+    /// One UI pass with nothing to run.
+    pub fn idle_pass(&mut self) {
+        if self.open {
+            self.gap = self.gap.saturating_add(1);
+        }
+    }
+
+    unsafe fn accept<O: Ops>(&mut self, o: &mut O, op: u32, path: *const u8) -> i32 {
         if self.phase == 1 {
             return E_BUSY;
         }
+        let more = op & LIVE_MORE != 0;
+        let op = op & !LIVE_MORE;
         if op != LIVE_LOAD && op != LIVE_UNLOAD && op != LIVE_RELOAD {
             return dkrt_sdk::proto::E_MSG;
         }
         let n = dkrt_abi::mem::cstr_len(path, 64);
         if n == 0 || n >= 64 {
             return dkrt_sdk::proto::E_MSG;
-        }
-        if o.dsp_retained() {
-            return E_RELOAD_RETAINED;
         }
         let service = o.is_service(path);
         if service && op != LIVE_RELOAD {
@@ -235,6 +284,9 @@ impl Job {
         self.passes = 0;
         self.start = None;
         self.pre = false;
+        self.more = more;
+        self.sweeping = false;
+        self.waiting = false;
         self.detail = 0;
         self.trace.queued(o.next_op());
         OK
@@ -261,14 +313,16 @@ impl Job {
         self.passes = 0;
     }
 
-    /// The job ended before anything changed: a refusal or a failed check.
-    fn refused(&mut self, result: i32) {
+    /// The job ended before anything changed: a refusal or a failed check. A refused job ends the change too, so the earlier jobs' services leave.
+    unsafe fn refused<O: Ops>(&mut self, o: &mut O, result: i32) {
         if self.detail == 0 {
             self.detail = RefusalDetail::new(RULE_OTHER, 0xff, result as u32).word();
         }
         self.result = result;
-        self.step = step::DONE;
-        self.phase = 2;
+        if is_reload(self.op) {
+            return self.done();
+        }
+        self.change_over(o);
     }
 
     /// The job ends with `result` after its checks: a load that did not come up frees its index, the services hear the end (`finish`), the phase is off.
@@ -279,8 +333,34 @@ impl Job {
         o.finish(ok, self.torn);
         o.phase(0);
         self.result = result;
+        // a job that did not end well ends the change, whether or not more were to follow
+        if is_reload(self.op) || (self.more && ok) {
+            self.open |= self.more && ok;
+            self.gap = 0;
+            return self.done();
+        }
+        self.change_over(o);
+    }
+
+    /// The services that nothing needs now may leave, and the job ends when they have.
+    unsafe fn change_over<O: Ops>(&mut self, o: &mut O) {
+        self.open = false;
+        self.sweeping = true;
+        self.wait_restart(o);
+        self.sweep(o);
+    }
+
+    fn done(&mut self) {
+        self.sweeping = false;
         self.step = step::DONE;
         self.phase = 2;
+    }
+
+    /// A refused, failed or busy take-down does not change the job's result: after the wait's limit the job ends and the manager goes on alone.
+    unsafe fn sweep<O: Ops>(&mut self, o: &mut O) {
+        if !o.may_sweep() || o.sweep() != E_BUSY || self.busy(o) {
+            self.done();
+        }
     }
 
     /// The first step: nothing changes before the refusals and the checks pass, and a refusal ends the job with everything as it was. The path is looked up again (the module may
@@ -293,11 +373,11 @@ impl Job {
             let mut rec = None;
             if is_load(self.op) {
                 if found.is_some() {
-                    return self.refused(E_LOADED);
+                    return self.refused(o, E_LOADED);
                 }
                 match o.alloc_index(path) {
                     Ok(k) => self.sel = k,
-                    Err(e) => return self.refused(e),
+                    Err(e) => return self.refused(o, e),
                 }
             } else {
                 match found {
@@ -306,20 +386,21 @@ impl Job {
                         self.sel = k;
                         rec = Some(r);
                     }
-                    None => return self.refused(E_NOT_FOUND),
+                    None => return self.refused(o, E_NOT_FOUND),
                 }
                 // the phase is on for the checks of a reload too: the services leave the module's own rows out of "used by another module" (types, rows); a service has no rows of its own
                 if is_reload(self.op) && !is_service_rec(self.rec) {
                     o.phase(self.rec as u8 + 1);
                 }
             }
-            if o.dsp_retained() {
+            // a load has no record yet
+            if rec.is_some_and(|r| o.dsp_retained(r)) {
                 o.phase(0);
-                return self.refused(E_RELOAD_RETAINED);
+                return self.refused(o, E_RELOAD_RETAINED);
             }
             if let Some(r) = o.refusal(rec) {
-                // a service says busy while work is in flight (its own `can_stop`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
-                if r == E_BUSY && is_service_rec(self.rec) {
+                // a service says busy while work is in flight (`can_stop`, `can_detach`): nothing changed, the refusals are asked again on a later pass while the service's tick runs
+                if r == E_BUSY {
                     if self.passes == 0 {
                         self.wait_restart(o);
                     }
@@ -328,7 +409,7 @@ impl Job {
                     }
                 }
                 o.phase(0);
-                return self.refused(r);
+                return self.refused(o, r);
             }
             self.pre = true;
             self.wait_restart(o);
@@ -342,7 +423,7 @@ impl Job {
             }
             if r != OK {
                 o.phase(0);
-                return self.refused(r);
+                return self.refused(o, r);
             }
         }
         if is_load(self.op) {
@@ -355,9 +436,56 @@ impl Job {
         }
     }
 
+    /// The UNLOAD step of a module.
+    unsafe fn unload<O: Ops>(&mut self, o: &mut O) {
+        match o.unload(self.rec) {
+            Change::Over(OK) => {
+                self.torn = true;
+                if is_unload(self.op) {
+                    o.unloaded(self.sel);
+                    o.removed(&self.path[..dkrt_abi::mem::cstr_len(self.path.as_ptr(), 64)]);
+                    self.end(o, OK, true);
+                } else {
+                    o.begin_load(self.sel);
+                    self.wait_restart(o);
+                    self.step = step::LOAD;
+                }
+            }
+            // held for a restart
+            Change::Over(r) => {
+                self.torn = true;
+                self.end(o, r, false);
+            }
+            // no budget of the job's own: the manager bounds the wait. A DSP loader that holds rows it could not clear is permanent: say so at once.
+            Change::Waiting => {
+                self.waiting = true;
+                if o.dsp_retained(self.rec) {
+                    self.torn = true;
+                    self.end(o, E_RELOAD_RETAINED, false);
+                }
+            }
+            Change::Unchanged(r) => {
+                if r != E_BUSY || o.dsp_retained(self.rec) || self.busy(o) {
+                    // the old module is whole and gets its tick and commands back
+                    if o.retain_unload(self.rec) {
+                        self.end(o, E_RELOAD_RETAINED, false);
+                    } else {
+                        o.abort(self.rec);
+                        let retained = o.dsp_retained(self.rec);
+                        self.end(o, if retained { E_RELOAD_RETAINED } else { r }, false);
+                    }
+                }
+            }
+        }
+    }
+
     /// One step. Called once per UI pass (`dkrt_tick`). The log gets the begin of a step when the job reaches it and its end when the job leaves it.
     pub unsafe fn poll<O: Ops>(&mut self, o: &mut O) {
         if self.phase != 1 {
+            // the sweep of a refused `queue`: no job, so no log step
+            if self.sweeping {
+                self.sweep(o);
+            }
             return;
         }
         let mut trace = self.trace;
@@ -373,7 +501,9 @@ impl Job {
 
     unsafe fn poll_step<O: Ops>(&mut self, o: &mut O) {
         let path = self.path.as_ptr();
-        if self.step == step::CHECK {
+        if self.sweeping {
+            self.sweep(o);
+        } else if self.step == step::CHECK {
             self.check(o);
         } else if self.step == step::QUIESCE {
             let r = o.quiesce(self.rec);
@@ -386,7 +516,7 @@ impl Job {
                 self.end(o, r, false);
             }
         } else if self.step == step::UNLOAD {
-            if !self.torn && o.menu_built(self.rec) {
+            if !self.torn && !self.waiting && o.menu_built(self.rec) {
                 // a page of the module's menus was built during the drain: nothing was freed, the old module gets its tick and commands back
                 if o.retain_unload(self.rec) {
                     self.end(o, E_RELOAD_RETAINED, false);
@@ -399,28 +529,7 @@ impl Job {
             if is_service_rec(self.rec) {
                 return self.reload_service(o);
             }
-            let r = o.unload(self.rec);
-            if r == OK {
-                self.torn = true;
-                if is_unload(self.op) {
-                    o.unloaded(self.sel);
-                    self.end(o, OK, true);
-                } else {
-                    o.begin_load(self.sel);
-                    self.wait_restart(o);
-                    self.step = step::LOAD;
-                }
-            } else if r != E_BUSY || o.dsp_retained() || self.busy(o) {
-                // `Rt::unload` answers E_BUSY only before `fini` (a file or I/O step of the module still runs, or the DSP rows cannot be cleared), so the old module is whole and gets
-                // its tick and commands back. A DSP loader that holds rows it could not clear is permanent: say so at once instead of waiting out the budget.
-                if o.retain_unload(self.rec) {
-                    self.end(o, E_RELOAD_RETAINED, false);
-                } else {
-                    o.abort(self.rec);
-                    let retained = o.dsp_retained();
-                    self.end(o, if retained { E_RELOAD_RETAINED } else { r }, false);
-                }
-            }
+            self.unload(o);
         } else if self.step == step::LOAD {
             let r = o.load(self.op as u32, self.rec, self.sel, path);
             if is_load(self.op) {

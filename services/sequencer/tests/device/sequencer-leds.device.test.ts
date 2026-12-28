@@ -9,6 +9,8 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
+import { LOCK_DATA } from '@digi/regression/runtime/pattern-locks.ts';
+import { setTrackLengths } from '@digi/regression/runtime/sequencer-song.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
@@ -31,8 +33,8 @@ const PLAYS = 0x11;
 const REST = 0x1a;
 const PLAYHEAD = 0x71;
 const OFF = 0x01;
-/** The lock count of (track, step), from the pattern's start (the lock data at 0x17e50 and its count table 0x5510 on DT2 1.17, 0x56f0 on DN2 1.12; finding 205 section 5b): a byte at + track * 0x80 + step. */
-const LOCK_COUNT_AT: Partial<Record<string, number>> = { dt2: 0x17e50 + 0x5510, dn2: 0x17e50 + 0x56f0 };
+/** The lock count of (track, step), from the pattern's start (the lock data at LOCK_DATA and its count table 0x5510 on DT2 1.17, 0x56f0 on DN2 1.12; finding 205 section 5b): a byte at + track * 0x80 + step. */
+const LOCK_COUNT_AT: Partial<Record<string, number>> = { dt2: LOCK_DATA + 0x5510, dn2: LOCK_DATA + 0x56f0 };
 const WITHIN = { withinMs: 60_000, intervalMs: 20 } as const;
 
 cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SERVICE_SITE)), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {
@@ -99,7 +101,7 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
     const matches = (want: Record<number, number>, now: Record<number, number>) => KEYS.every((k) => now[k] === want[k] || now[k] === PLAYHEAD);
     const shows = (want: Record<number, number>) => async () => matches(want, await read());
     const passAt = portAnchorAddress(h.device, FIRMWARE[h.device], PASSES);
-    // The hook reads the pass counter of the selected track, and the tracks do not wrap together (a track has its own length). The sample is pass 0 for every track when all the counters read 0, and a later pass
+    // The hook reads the pass counter of the selected track, and the tracks need not wrap in the same tick. The sample is pass 0 for every track when all the counters read 0, and a later pass
     // for every track when all read 2 or more: the selected track is then in the pass whatever it is.
     const TRACKS_SEEN = 12;
     const passes = async (): Promise<{ low: number; high: number }> => {
@@ -107,6 +109,8 @@ cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) =>
       return { low: Math.min(...all), high: Math.max(...all) };
     };
     await selectTrackFreeAt(rt, h.device, KEYS.map((k) => k - 1));
+    // one bar a pass on every track: the Syntakt's tracks have lengths of their own, up to 64 steps, and this test waits for passes of all of them
+    await setTrackLengths(rt, h.device, TRACKS_SEEN, 16);
     // grid recording: the trigs go on; the mask of pass 0 is held already, so the keys show it before any play
     await rt.ui.tap('RECORD', { until: { state: () => ledValue(recordLed), done: (v) => v !== OFF, what: 'RECORD lit' } });
     for (const k of KEYS) {

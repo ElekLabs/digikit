@@ -62,6 +62,8 @@ export const SOURCE_GLOBS = [
   'packages/dkpatchrecord/**',
   'packages/dksharc/**',
   'packages/dkheader/**',
+  'packages/module-tables/**',
+  'packages/chain/**',
   'packages/dkdecl/**',
   'packages/dksample/**',
   'packages/dkupload/**',

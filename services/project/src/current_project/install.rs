@@ -1,8 +1,9 @@
-//! Installing an image: which modules' settings it changes, and the stock save's module list.
+//! Installing an image: which modules' settings it changes.
 use crate::bytes_equal::bytes_equal;
 use crate::current_project::*;
-use crate::dkp::{self, Image, Room};
+use crate::dkp::{self, Image};
 use crate::env::Env;
+use dkrt_abi::settings_owner::Owner;
 
 /// Does the entry (`owner`, `key`, `value`) of one image read another value than with the image `other` current? A module reads the image's value, else the settings record's,
 /// else nothing. `scratch` holds the value that is read.
@@ -14,8 +15,11 @@ pub(super) fn entry_differs<E: Env + ?Sized>(
 ) -> bool {
     let bare = &entry.key[entry.owner.len() + 1..];
     let mut read = dkp::get(other, entry.owner, bare, scratch);
+    // an owner of a newer file that this runtime does not know has no device value
     if read < 0 {
-        read = env.record_get(entry.key, scratch);
+        if let Some(owner) = Owner::filed(entry.owner) {
+            read = env.record_get(owner, bare, scratch);
+        }
     }
     !(read >= 0 && &scratch[..read as usize] == entry.value)
 }
@@ -129,19 +133,5 @@ impl CurrentProject {
         let used = dkp::head_of(&frozen.0).used as usize;
         self.live.0[..used].copy_from_slice(&frozen.0[..used]);
         self.epoch = self.epoch.wrapping_add(1);
-    }
-
-    /// A stock save is about to write the image: its module list becomes the content modules that are loaded now (a list that differs counts as a change). An image that is too
-    /// full for the list (within `room`) keeps the list it has.
-    pub fn record_modules<E: Env + ?Sized>(&mut self, env: &E, room: Room) {
-        let loaded = ModuleSet::of_loaded(env);
-        if loaded.same_as_image(&self.live.0) {
-            return;
-        }
-        let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
-        let count = loaded.list(&mut list);
-        if dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok() {
-            self.note_change();
-        }
     }
 }

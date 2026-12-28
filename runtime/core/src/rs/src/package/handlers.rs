@@ -28,10 +28,13 @@ pub(crate) mod test_seams {
     pub(crate) use dkrt_svc_lfo::shape::{MAX_SHAPES, SAMPLES};
     pub(crate) use dkrt_svc_lfo::shape_table::{shape, used};
     /// The room (and so the load scratch bytes) the machines service gives a module with a header table.
-    pub(crate) use dkrt_svc_machines::build::CollectionSize;
+    pub(crate) use dkrt_svc_machines::declared::CollectionSize;
     /// The shortcuts service as the assembly test of the bindings drives it, over the real directory.
     pub(crate) use dkrt_svc_shortcuts::{
-        page::TopPage, shortcuts::Shortcuts, subscription::KeyRoutine,
+        module_calls::{CaptureResult, CheckResult, Entry, MARK_CHANGED},
+        page::TopPage,
+        shortcuts::Shortcuts,
+        subscription::KeyRoutine,
     };
     pub(crate) fn machines_row() -> crate::package::provider_rows::RowSource<'static> {
         crate::package::handlers::dks_decls::machines_source()

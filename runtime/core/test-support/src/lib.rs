@@ -7,6 +7,10 @@ pub mod address_map;
 #[cfg(feature = "canvas-driver")]
 pub mod canvas_driver;
 pub mod contract;
+mod declared_fake;
+pub mod declared_modules;
+pub use declared_fake::DeclaredFake;
+use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 mod driver;
 pub mod hook_context;
 mod load_scratch;
@@ -19,15 +23,21 @@ mod settle_backing;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
-use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn, ResourceId};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
+use dkrt_abi::settings_owner::Owner as SettingsOwner;
+use dkrt_abi::settings_refusal::Refusal;
+use dkrt_abi::settings_reply::SettingsReply;
+use dkrt_abi::settings_scope::Scope;
 pub use dkrt_abi::table_place::{ColumnPlace, TablePlace, Vacant};
 use dkrt_link::fake::{link, FakeLink};
 use dkrt_link::Link;
 use dkrt_sdk::api::{JobDoneFn, JobStepFn};
+use dkrt_sdk::settings::KEY_MAX;
 pub use dkrt_table_fakes::{FakeClock, FakeRows, Write};
 use dkrt_tables::{PlatformTables, Row, ServiceTables, TableCall};
 pub use dkrt_tables::{Quiet, Readers, TableDesc};
@@ -56,6 +66,8 @@ pub enum ServiceCall {
     /// A halfword written to firmware memory by address (`FwMem::wr16`, `wr_half`): the low 16 bits of the value.
     Wr16(u32, u16),
     SettingsPut(Vec<u8>, Vec<u8>),
+    /// A project-scope write: `<id>/<key>` and the value.
+    SettingsProjectPut(Vec<u8>, Vec<u8>),
     Log {
         kind: u16,
         flags: u16,
@@ -185,6 +197,8 @@ struct Journal {
 /// A core that records what services ask of it. Its link is the real queue over a model of `core/dsp-link` (`link::fake::FakeLink`): the tests read the
 /// wire from `link.borrow().t.wire` and let the model's time pass with `pump`.
 pub struct FakeCore {
+    /// The declarations `declared_machine` and its siblings answer from, by owner (record index + 1); a test inserts them.
+    pub declared: RefCell<std::collections::BTreeMap<u8, DeclaredFake>>,
     // the guard shares `addresses` and is bound to this thread (`!Send`, so is the core); fields drop in order, so the guard goes first
     _space: Option<dkrt_abi::dev_addr::SpaceGuard<'static>>,
     /// The device addresses of this core's host memory and code: the space `DevAddr` converts through while this core lives (see [`FakeCore::within`]). A fresh core starts empty, so
@@ -196,6 +210,10 @@ pub struct FakeCore {
     /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
     journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
+    /// What `track_type` answers, by track; -1 for a track a test set none of.
+    pub track_types: RefCell<std::collections::BTreeMap<u32, i32>>,
+    /// The test runs on another task than the UI task: the binding reads are refused.
+    pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
     pub running: Cell<u8>,
     /// The selection index of the module being loaded (`CoreApi::boot_index`).
@@ -211,13 +229,16 @@ pub struct FakeCore {
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
-    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
-    pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
+    /// The units services claimed for modules (`CoreApi::pool_claim`): (resource, module, place), one entry a unit. A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
+    pub pool_claims: RefCell<Vec<(ResourceId, u8, u8)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,
-    /// What `settings_put` answers (0: stored); a stored value is read back by `settings_get`.
+    /// What a device-scope `settings_put` answers (0: stored).
     pub put_result: Cell<i32>,
+    /// The device record: stored keys (`Owner::stored_key`) and values.
     pub settings: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// The values of the current project under `<id>/<key>`; `None` (as at the start): there is no project.
+    pub project: RefCell<Option<Entries>>,
     pub link: RefCell<&'static mut Link<FakeLink>>,
     pub name: String,
     /// The info entries `CoreApi::info` hands out, by name hash: the words of each. Empty: the image has no table.
@@ -235,6 +256,8 @@ pub struct FakeCore {
     pub settings_changed: RefCell<Vec<Vec<u8>>>,
     /// The module ids `CoreApi::reload_when_possible` named, in order.
     pub reload_when_possible: RefCell<Vec<Vec<u8>>>,
+    /// What `CoreApi::module_changes_pending` answers.
+    pub module_changes_pending: Cell<bool>,
     /// The live jobs asked for (`CoreApi::live`): the op and the path without its NUL, in order.
     pub live_calls: RefCell<Vec<(u32, Vec<u8>)>>,
     /// What `CoreApi::live` answers; `OK` is a queued job: the state reads phase 1 until a test sets `live_job`.
@@ -252,10 +275,14 @@ pub struct FakeCore {
     pub loaded: RefCell<Vec<(Vec<u8>, Vec<u8>)>>,
     /// The callbacks `CoreApi::call_module` was asked to run, in order: (owner, the function's address, the argument's address, index).
     pub module_calls: RefCell<Vec<(u8, usize, usize, u32)>>,
+    /// The callbacks `CoreApi::call_module_args` was asked to run, in order: (owner, the function's address, the words).
+    pub module_args_calls: RefCell<Vec<(u8, usize, Vec<usize>)>>,
     /// The module code is not code of this process (a test's image holds addresses of a 32-bit machine): `call_module` records the call in `module_calls` and runs nothing.
     module_code_is_fake: Cell<bool>,
     /// The load generation of each record (`CoreApi::load_generation`): `load_module` bumps it.
     generations: RefCell<Vec<u16>>,
+    /// The names `CoreApi::module_title` gives, by owner; none set: a file without one.
+    pub titles: RefCell<Vec<(u8, Vec<u8>)>>,
     /// The store files `CoreApi::store_find` searches, by path.
     pub store_files: RefCell<Vec<Vec<u8>>>,
     /// What `CoreApi::bindings_revision`, `bindings`, `actions`, `action` and `fire` serve: set with `set_bindings` and `set_actions`, read back with `fired`.
@@ -470,10 +497,13 @@ impl FakeCore {
         FakeCore {
             _space: Some(space),
             addresses,
+            declared: Default::default(),
             mem: mem.clone(),
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
             source: Cell::new(0),
+            track_types: Default::default(),
+            other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
             read_range: Cell::new(None),
@@ -486,6 +516,7 @@ impl FakeCore {
             pool_limit: Cell::new(None),
             put_result: Cell::new(0),
             settings: RefCell::new(Vec::new()),
+            project: RefCell::new(None),
             link: RefCell::new(Box::leak(Box::new(link()))),
             name: String::from("fake\0"),
             info_tables: Vec::new(),
@@ -496,6 +527,7 @@ impl FakeCore {
             settings_overlay: Cell::new(core::ptr::null()),
             settings_changed: RefCell::new(Vec::new()),
             reload_when_possible: RefCell::new(Vec::new()),
+            module_changes_pending: Cell::new(false),
             live_calls: RefCell::new(Vec::new()),
             live_result: Cell::new(0),
             live_job: Cell::new([0; 5]),
@@ -505,8 +537,10 @@ impl FakeCore {
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
             module_calls: RefCell::new(Vec::new()),
+            module_args_calls: RefCell::new(Vec::new()),
             module_code_is_fake: Cell::new(false),
             generations: RefCell::new(Vec::new()),
+            titles: RefCell::new(Vec::new()),
             store_files: RefCell::new(Vec::new()),
             binding_list: RefCell::new(FakeBindings::default()),
             jobs: RefCell::new(Vec::new()),
@@ -648,7 +682,10 @@ impl FakeCore {
     fn rec(&self, c: ServiceCall) {
         if matches!(
             c,
-            ServiceCall::Log { .. } | ServiceCall::SettingsPut(..) | ServiceCall::LinkForget { .. }
+            ServiceCall::Log { .. }
+                | ServiceCall::SettingsPut(..)
+                | ServiceCall::SettingsProjectPut(..)
+                | ServiceCall::LinkForget { .. }
         ) {
             self.note(|| std::format!("{c:?}"));
         }
@@ -751,7 +788,123 @@ impl dkrt_abi::mem::FwMem for FakeCore {
     }
 }
 
+/// The keys and values of a store.
+pub type Entries = Vec<(Vec<u8>, Vec<u8>)>;
+
+fn stored_key(owner: SettingsOwner, key: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let mut out = [0u8; KEY_MAX];
+    let n = owner.stored_key(key, &mut out);
+    n.map(|n| out[..n].to_vec())
+        .ok_or(Refusal::Store(dkrt_sdk::proto::E_SET_KEY))
+}
+
+/// The key a project files the setting under: `<id>/<key>`.
+fn filed_key(owner: SettingsOwner, key: &[u8]) -> Result<Vec<u8>, Refusal> {
+    let id = owner.project_id().ok_or(Refusal::Scope)?;
+    Ok([id, b"/", key].concat())
+}
+
+fn entry<'a>(entries: &'a Entries, key: &[u8]) -> Option<&'a Vec<u8>> {
+    entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+fn set_entry(entries: &mut Entries, key: &[u8], value: &[u8]) {
+    entries.retain(|(k, _)| k != key);
+    entries.push((key.to_vec(), value.to_vec()));
+}
+
+/// A store's answer to a read of `value` into `out`.
+fn read(value: Option<&Vec<u8>>, out: &mut [u8]) -> Result<u32, Refusal> {
+    use dkrt_sdk::proto::{E_SET_NOKEY, E_SET_VALUE};
+    let value = value.ok_or(Refusal::Store(E_SET_NOKEY))?;
+    let to = out
+        .get_mut(..value.len())
+        .ok_or(Refusal::Store(E_SET_VALUE))?;
+    to.copy_from_slice(value);
+    Ok(value.len() as u32)
+}
+
+impl FakeCore {
+    fn get_value(&self, owner: SettingsOwner, key: &[u8], out: &mut [u8]) -> Result<u32, Refusal> {
+        let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
+        if let Some(found) = self.project_entry(owner, key) {
+            return read(Some(&found), out);
+        }
+        read(entry(&self.settings.borrow(), &stored), out)
+    }
+    fn get_value_from(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> Result<u32, Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        self.note_read(&stored);
+        match scope {
+            Scope::Project => read(self.project_entry(owner, key).as_ref(), out),
+            Scope::Device => read(entry(&self.settings.borrow(), &stored), out),
+        }
+    }
+    fn put_value(
+        &self,
+        scope: Scope,
+        owner: SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> Result<(), Refusal> {
+        if !owner.allows(scope) {
+            return Err(Refusal::Scope);
+        }
+        let stored = stored_key(owner, key)?;
+        match scope {
+            Scope::Project => {
+                let mut project = self.project.borrow_mut();
+                let entries = project.as_mut().ok_or(Refusal::NoProject)?;
+                let key = filed_key(owner, key)?;
+                self.rec(ServiceCall::SettingsProjectPut(key.clone(), value.to_vec()));
+                set_entry(entries, &key, value);
+                Ok(())
+            }
+            Scope::Device => {
+                self.rec(ServiceCall::SettingsPut(stored.clone(), value.to_vec()));
+                Refusal::of_status(self.put_result.get())?;
+                set_entry(&mut self.settings.borrow_mut(), &stored, value);
+                Ok(())
+            }
+        }
+    }
+    /// A read of a setting in the journal, by the key the device stores.
+    fn note_read(&self, stored: &[u8]) {
+        self.note(|| std::format!("SettingsGet({stored:?})"));
+    }
+    fn project_entry(&self, owner: SettingsOwner, key: &[u8]) -> Option<Vec<u8>> {
+        let key = filed_key(owner, key).ok()?;
+        entry(self.project.borrow().as_ref()?, &key).cloned()
+    }
+}
+
 impl CoreApi for FakeCore {
+    fn declared_machine(&self, owner: u8, index: u32, out: &mut DeclaredMachine) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.machines[..]), index, out)
+    }
+    fn declared_effect(&self, owner: u8, index: u32, out: &mut DeclaredEffect) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.effects[..]), index, out)
+    }
+    fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.parameters[..]), index, out)
+    }
+    fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
+        let all = self.declared.borrow();
+        declared_fake::copy(all.get(&owner).map(|d| &d.pages[..]), index, out)
+    }
     // ---- the platform tables (the real `ServiceTables` over `FakeRows`)
     fn table(&self, name: u32) -> i32 {
         self.tables.borrow_mut().call(TableCall::Open { name })
@@ -811,29 +964,23 @@ impl CoreApi for FakeCore {
             .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
             .map_or_else(|e| e.status(), |()| dkrt_sdk::OK)
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        let claim = (of, module.get(), place);
         let mut claims = self.pool_claims.borrow_mut();
-        let held = claims
-            .iter()
-            .find(|c| c.0 == service && c.1 == pool)
-            .map_or(0, |c| c.2);
-        if self.pool_limit.get().is_some_and(|l| held + units > l) {
+        if claims.contains(&claim) {
+            return dkrt_sdk::OK;
+        }
+        let held = claims.iter().filter(|c| c.0 == of).count() as u32;
+        if self.pool_limit.get().is_some_and(|l| held >= l) {
             return dkrt_sdk::E_PLAN_FIT;
         }
-        match claims.iter_mut().find(|c| c.0 == service && c.1 == pool) {
-            Some(c) => c.2 += units,
-            None => claims.push((service, pool, units)),
-        }
+        claims.push(claim);
         dkrt_sdk::OK
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        if let Some(c) = self
-            .pool_claims
-            .borrow_mut()
-            .iter_mut()
-            .find(|c| c.0 == service && c.1 == pool)
-        {
-            c.2 = c.2.saturating_sub(units);
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32 {
+        let mut claims = self.pool_claims.borrow_mut();
+        if let Some(i) = claims.iter().position(|&c| c == (of, module.get(), place)) {
+            claims.remove(i);
         }
         dkrt_sdk::OK
     }
@@ -914,6 +1061,19 @@ impl CoreApi for FakeCore {
             None => self.name.as_ptr(),
         }
     }
+    fn module_title(
+        &self,
+        owner: u8,
+        out: &mut [u8; dkrt_abi::core_api::MODULE_TITLE_BYTES],
+    ) -> bool {
+        let titles = self.titles.borrow();
+        let Some((_, name)) = titles.iter().find(|(of, _)| *of == owner) else {
+            return false;
+        };
+        *out = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+        out[..name.len()].copy_from_slice(name);
+        true
+    }
     unsafe fn module_path(&self, owner: u8) -> *const u8 {
         match self.loaded.borrow().get((owner as usize).wrapping_sub(1)) {
             Some((_, path)) => path.as_ptr(),
@@ -953,31 +1113,40 @@ impl CoreApi for FakeCore {
     fn irq_restore(&self, sr: u32) {
         self.host.restore_irq(sr)
     }
-    unsafe fn settings_get(&self, key: &[u8], out: &mut [u8]) -> i32 {
-        self.note(|| std::format!("SettingsGet({key:?})"));
-        for (k, v) in self.settings.borrow().iter() {
-            if k == key {
-                out[..v.len()].copy_from_slice(v);
-                return v.len() as i32;
-            }
-        }
-        -1
+    unsafe fn settings_get(
+        &self,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value(*owner, key, out))
     }
-    unsafe fn settings_put(&self, key: &[u8], value: &[u8]) -> i32 {
-        self.rec(ServiceCall::SettingsPut(key.to_vec(), value.to_vec()));
-        let r = self.put_result.get();
-        if r == 0 {
-            let mut s = self.settings.borrow_mut();
-            s.retain(|(k, _)| k != key);
-            s.push((key.to_vec(), value.to_vec()));
-        }
-        r
+    unsafe fn settings_get_from(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        out: &mut [u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.get_value_from(scope, *owner, key, out))
+    }
+    unsafe fn settings_put(
+        &self,
+        scope: Scope,
+        owner: &SettingsOwner,
+        key: &[u8],
+        value: &[u8],
+    ) -> SettingsReply {
+        SettingsReply::of(self.put_value(scope, *owner, key, value).map(|()| 0))
     }
     unsafe fn settings_overlay_set(&self, overlay: *const dkrt_abi::service::SettingsOverlay) {
         self.settings_overlay.set(overlay);
     }
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         self.reload_when_possible.borrow_mut().push(id.to_vec());
+    }
+    unsafe fn module_changes_pending(&self) -> bool {
+        self.module_changes_pending.get()
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
         self.settings_changed.borrow_mut().push(id.to_vec());
@@ -1029,6 +1198,9 @@ impl CoreApi for FakeCore {
     fn current_source(&self) -> u8 {
         self.source.get()
     }
+    fn track_type(&self, track: u32) -> i32 {
+        self.track_types.borrow().get(&track).copied().unwrap_or(-1)
+    }
     fn load_generation(&self, owner: u8) -> u16 {
         let at = usize::from(owner).wrapping_sub(1);
         self.generations.borrow().get(at).copied().unwrap_or(0)
@@ -1061,6 +1233,47 @@ impl CoreApi for FakeCore {
         }
         let prev = self.source.replace(owner);
         f(arg, index);
+        self.source.set(prev);
+        dkrt_sdk::OK
+    }
+    /// As `call_module`, for a callback of two or three words: the call is recorded in `module_args_calls`, and runs unless the module code is fake.
+    unsafe fn call_module_args(
+        &self,
+        owner: u8,
+        generation: u16,
+        f: *const (),
+        args: &[*const u8],
+    ) -> i32 {
+        if !(2..=3).contains(&args.len()) {
+            return dkrt_sdk::E_RANGE;
+        }
+        let at = usize::from(owner).wrapping_sub(1);
+        let loaded = self
+            .loaded
+            .borrow()
+            .get(at)
+            .is_some_and(|(id, _)| !id.is_empty());
+        if !loaded || self.load_generation(owner) != generation {
+            return dkrt_sdk::E_NOT_FOUND;
+        }
+        self.module_args_calls.borrow_mut().push((
+            owner,
+            f.addr(),
+            args.iter().map(|a| a.addr()).collect(),
+        ));
+        if self.module_code_is_fake.get() {
+            return dkrt_sdk::OK;
+        }
+        let prev = self.source.replace(owner);
+        if let [a, b, c] = *args {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8, *const u8) = core::mem::transmute(f);
+            f(a, b, c);
+        } else {
+            // ast-grep-ignore: no-raw-device-address -- a function pointer passed as *const () back to its type: no word, no device address
+            let f: unsafe extern "C" fn(*const u8, *const u8) = core::mem::transmute(f);
+            f(args[0], args[1]);
+        }
         self.source.set(prev);
         dkrt_sdk::OK
     }
@@ -1126,6 +1339,9 @@ impl CoreApi for FakeCore {
         Ok(n)
     }
     fn actions(&self, from: u32, out: &mut [dkrt_abi::binding::ActionRow]) -> Result<usize, i32> {
+        if self.other_task.get() {
+            return Err(dkrt_sdk::E_CONTEXT);
+        }
         let b = self.binding_list.borrow();
         let mut n = 0;
         for (slot, row) in out.iter_mut().zip(b.actions.iter().skip(from as usize)) {
@@ -1213,10 +1429,6 @@ pub enum FwCall {
         code: u32,
         track: u32,
     },
-    ObjectValue {
-        obj: usize,
-        code: u32,
-    },
     Store {
         obj: usize,
         code: u32,
@@ -1240,8 +1452,6 @@ pub struct FakeFw {
     pub no_object: bool,
     /// What `page_value` answers.
     pub page_value: i32,
-    /// What `object_value` answers.
-    pub object_value: i32,
     /// What `view_track` answers.
     pub track: u32,
     /// What `param_code` answers.
@@ -1255,7 +1465,6 @@ impl Default for FakeFw {
             held: false,
             no_object: false,
             page_value: 0x0500,
-            object_value: 0xffff_f800u32 as i32, // a negative halfword with garbage above
             track: 0,
             param_code: -1,
             calls: RefCell::new(Vec::new()),
@@ -1290,10 +1499,6 @@ impl Fw for FakeFw {
         } else {
             0x7000
         }
-    }
-    fn object_value(&self, obj: usize, code: u32) -> i32 {
-        self.rec(FwCall::ObjectValue { obj, code });
-        self.object_value
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         self.rec(FwCall::Store {

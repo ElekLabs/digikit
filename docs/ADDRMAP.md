@@ -53,6 +53,11 @@ A Rust module's map holds canonical names (`@<hash>`) for what the compiler name
 
 A ship map and a module map hold no firmware bytes and no firmware-derived text beyond the anchor names of the port files (committed).
 
+The map next to a SHARC catalog review (`review.addrmap.json`, [SHARC catalog](FIRMWARE.md#generate-a-sharc-catalog-from-a-sysex))
+takes its names from the database's `function_names`, as Workbench does. A declared (`dsp.*` anchor) or finding name is
+bare. A name that starts with `~` is less than that: a note of the image, a note carried from 1.16 by relocation hash,
+or the decoder's label (`~FUN_1c1234 (label)`).
+
 ## Peer CPU
 
 The second ColdFire CPU of a two-CPU device (the Syntakt) runs its own program at the same addresses as MAIN's image, so an address alone does not name its code. Entries of `cpu: peer` are its address space; a lookup names a peer address with `peer:0x40004324` (`patchkit addr`, `wb addrmap lookup`) and a log event that carries one (the program counter of `PEER_STAGE` step 1) asks for `peer`. The ship map holds, on such a device:
@@ -208,7 +213,7 @@ node tools/devtools/wb.mjs --format json profile report CAPTURE.json \
 ```
 
 `hotspots` keeps the sampled PC, owner, function entry, offset, measurement
-unit and, for catalog candidates, the HTML path and fragment. ColdFire
+unit and, for functions in the catalog, the HTML path and fragment. ColdFire
 addresses count bytes and SHARC PCs count short words. Match the map to
 the capture's stock firmware hash. Supply module maps with another `--map`
 and keep the capture's load table and the `.dkm` hashes for those maps. The

@@ -89,7 +89,7 @@ Numbers can be written as TOML integers or as strings holding an *expression* (s
 [module]
 id = "digikit/freqshift"
 version = "0.1.0"
-name = "Frequency shifter"
+name = "Frequency Shifter"
 category = "fx"
 type = "fx"
 author = "digikit"
@@ -374,7 +374,7 @@ error. `core/rows` reserves the parameter rows this way.
 
 A patched-in machine is written as `[[entry]]` rows (`machines`, `params`, `pages`, `voices`), as in the examples below. The C declaration macros
 (`DK_MACHINE`, `DK_PARAM`, `DK_PAGE`) and the typed lowering that turned them into rows are gone: content machines and effects are run-time modules that
-build themselves in `init` with builder calls (`dk_machine_add`, `dk_fx_add`) and list their ids as `[[machine]]` and `[[fx]]` in
+declare themselves in tables (`<dk/platform/declaration.h>`) and list their ids as `[[machine]]` and `[[fx]]` in
 `module.toml` ([docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md)). A manifest with `[[voice]]`, `[[param]]` or `[[page]]` is refused.
 The device profile still describes where knobs go (`[modules.knobs]`, `[modules.templates]` and `[modules.frame]` in `devices/<device>.toml`).
 
@@ -509,11 +509,11 @@ mise run patch:test -- --cell "dt2-1.17:core/fx"
 
 ## Worked example 2: a machine
 
-A machine is a run-time module, not a patch-time row: write it with the builder calls in `init` (`dk_machine_add`, `dk_machine_add_page`, `dk_machine_page_add_param`; the fixtures `tests/fixtures/modules/sine` and `dyn-dn2` show them) and pack it as a `.dkm`. `machines.dks` on the card gives it its type, its page and its knobs. patchkit refuses an `[[entry]]` row of the `machines` registry in a patched-in module. The permanent numbers in `types.toml` are of the framework's own rows only. Device proof: `runtime/core/tests/machines/`.
+A machine is a run-time module, not a patch-time row: declare it in tables in `src/module.c` (`dk_module_machines`, `dk_module_parameters`; the fixtures `tests/fixtures/modules/sine` and `dyn-dn2` show them) and pack it as a `.dkm`. `machines.dks` on the card gives it its type, its page and its knobs. patchkit refuses an `[[entry]]` row of the `machines` registry in a patched-in module. The permanent numbers in `types.toml` are of the framework's own rows only. Device proof: `runtime/core/tests/machines/`.
 
 ### An effect: run-time module
 
-An effect is a run-time module (`dynamic = true`, a `.dkm`), like a machine. It builds its effect in `init` with builder calls (`dk_fx_add`, `dk_fx_set_routes`; `modules/fx/digikit/freqshift/src/module.c`, `[[fx]]` in `module.toml`)
+An effect is a run-time module (`dynamic = true`, a `.dkm`), like a machine. It declares its effect in tables (`dk_module_effects`; `modules/fx/digikit/freqshift/src/module.c`, `[[fx]]` in `module.toml`)
 and takes one of the 3 free rows that `core/dynfx` reserves in the registry `fx` of `core/fx` (the effects adapter, `runtime/platform/fx/`); the fx service (`services/fx`) makes the pages. The chain runs in module order, at most
 `DK_FX_MAX` (4) effects. patchkit refuses an `[[entry]] registry = "fx"` of any module except `core/dynfx`. The routine, its `dk_fx_desc` and its state block are symbols of the module's DSP object
 (`<dk/fx/gen/fx.h>`, [docs/MODULE-AUTHORING.md](../docs/MODULE-AUTHORING.md), sections 5.4 and 7.2). An empty chain plays the stock audio.

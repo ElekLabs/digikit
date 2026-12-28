@@ -46,6 +46,41 @@ fn state_needs_a_firmware_and_a_path() {
     join.join().unwrap();
 }
 
+/// `state.save` restarts the clock that inputs are given in; an input placed before it still fires after its own delay. `state.load` drops it.
+#[test]
+fn a_waiting_input_keeps_its_own_delay_over_a_save_and_is_dropped_by_a_load() {
+    let Some(syx) = dt2_syx() else { return };
+    let file = std::env::temp_dir().join(format!("digi-save-input-{}.snap", std::process::id()));
+    let (handle, join) = spawn(Config::new(None));
+    let event = json!({"events": [{"at_instr": 4_000_000, "button": 1, "down": true}]});
+    handle
+        .call("firmware.load", json!({"syx": syx.display().to_string()}))
+        .unwrap();
+    run(&handle, 3_000_000);
+    handle.call("input.schedule", event.clone()).unwrap();
+    handle
+        .call("state.save", json!({"path": file.display().to_string()}))
+        .unwrap();
+    let waiting = || handle.call("status", json!({})).unwrap()["scheduled_inputs"].clone();
+    run(&handle, 900_000);
+    assert_eq!(waiting(), 1, "before its delay");
+    run(&handle, 200_000);
+    assert_eq!(waiting(), 0, "after its delay");
+
+    // the counts of waiting inputs belong to the run that a restore replaces: they are dropped, not fired at once
+    let fresh = json!({"syx": syx.display().to_string(), "force": true});
+    handle.call("firmware.load", fresh).unwrap();
+    handle.call("input.schedule", event).unwrap();
+    assert_eq!(waiting(), 1, "placed in the fresh runtime");
+    handle
+        .call("state.load", json!({"path": file.display().to_string()}))
+        .unwrap();
+    assert_eq!(waiting(), 0, "dropped by the restore");
+    drop(handle);
+    join.join().unwrap();
+    let _ = fs::remove_file(&file);
+}
+
 #[test]
 fn a_restored_state_goes_on_as_the_saved_one_did() {
     let Some(syx) = dt2_syx() else { return };

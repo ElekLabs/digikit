@@ -46,6 +46,11 @@ impl Needs {
         }
     }
 
+    /// What a load takes of the arena: the module's blocks and the block of its DSP image, which are in the arena together until the transfer ends.
+    pub fn arena_total(&self) -> u32 {
+        self.arena.saturating_add(self.arena_xfer)
+    }
+
     /// The claims on pools, in the order the file lists them.
     pub fn claims(&self) -> &[Claim] {
         &self.claims[..self.n_claims as usize]
@@ -474,7 +479,7 @@ fn dsp<B: Bytes>(src: &mut B, off: u32, size: u32, n: &mut Needs) -> Result<(), 
         || align & (align - 1) != 0
         || nreloc > MAX_RELOCS
         || nimport > MAX_IMPORTS
-        || nvoice > MAX_VOICES
+        || nvoice > MAX_VOICE_ROWS
         || nfx > MAX_FX
         || !inside(image_off, image, size)
         || !inside(reloc_off, nreloc * RELOC_LEN, size)

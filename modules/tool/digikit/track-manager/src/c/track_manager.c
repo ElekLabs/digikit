@@ -1,17 +1,16 @@
-/* digikit/track-manager: names for the tracks. `init` loads the names and adds the SETTINGS row TRACK MANAGER; the action "hint" ([TRK]+[YES]) is the const tables below that shows
+/* digikit/track-manager: names for the tracks. `init` loads the names, the DIGIKIT menu row opens the manager; the action "hint" ([TRK]+[YES]) is the const tables below that shows
  * the name of the active track while it is held. The names are saved in the module's settings under the key "names". */
 
 #include <dk/core/module.h>
 #include <dk/platform/settings.h>
 #include <dk/platform/actions.h>
 #include <dk/platform/bindings.h>
+#include <dk/platform/menu_row.h>
 #include <dk/platform/ui.h>
 
 #include "hint_view.h"
 #include "manager_view.h"
 #include "track_names.h"
-
-#define SETTINGS_ROW_TEXT "TRACK MANAGER"
 
 static track_names names;
 static dk_settings *settings;
@@ -33,8 +32,11 @@ static int32_t init(dk_module_ctx *ctx)
         return r;
     manager_view_init(ui, &names, settings);
     hint_view_init(ui, &names);
-    return dk_ui_settings_row(ui, SETTINGS_ROW_TEXT, manager_view_open, 0);
+    return DK_OK;
 }
+
+const dk_menu_row_def dk_module_menu_row = {.size = sizeof(dk_menu_row_def),
+                                            .open = manager_view_open};
 
 /* [TRK]+[YES] shows the name of the active track while it is held (the shortcuts service binds the tables when the module loads). */
 const dk_action_def dk_module_actions[] = {

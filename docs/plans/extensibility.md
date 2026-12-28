@@ -73,7 +73,7 @@ Deferred, each as-is meanwhile:
 | # | Deferred | Meanwhile |
 | --- | --- | --- |
 | X1 | DSP section v6, DSP part v2, DSP rows in a table owner. When taken up: one `DspHost` owns placement, linking, quarantine and the idle rule, with thin per-kind adapters (voice, fx, Syntakt peer) | today's section, `DspPart` and `DspState.phase`; a closure with a DSP part refuses reload (`runtime/core/src/rs/src/package/lifecycle/reload.rs:34-41`, `:70-72`); a new service with SHARC entries needs a core edit |
-| X2 | Orphan take-down (RC2c): a service stopping when no loaded module needs it. Service live reload (closure reload: consumers down, service replaced, consumers up, `provider_reload.rs`) and live provider search exist today and the plan keeps them working, under its row rules | an unneeded service stays up until a restart; the job does not unload a service |
+| X2 | Done 2026-12-27: a service that nothing needs leaves at the end of a live change if it answers `can_leave` and `can_stop` ([ARCHITECTURE](../ARCHITECTURE.md) "Package lifecycle"); `machines` stays until it can tell that no kit of the project holds a type of ours, `fx` until the effect values it holds are kept with the project | `project`, `machines` and `fx` stay up |
 | X3 | Project-event tables and page tables (fx page data, DT2 type-page data) | service hooks; built at the second consumer |
 | X4 | Folding `ProcessorPart` (`parts.rs:191-212`) into `Payloads` | `ProcessorPart` stays |
 
@@ -617,7 +617,7 @@ Contract first, on fixtures. Phase 1 extends `local-ping` and `local-ping-user` 
 | `PlatformTable`, `PlatformTables` | states, verbs, shared and exclusive, `remove_owner`, grace, stuck, bad descriptor; fill and vacate byte-equal to today's writers | the image's `tables` entry binds on each device's address map; one row filled and vacated through `MaskedRows` | per table: the firmware acts on a filled row and on a vacated row |
 | `ResourceLedger`, planner | `lower`, `retire`, `Short`, platform need, site, slot and table pools, kinds | `local-ping` with a pool of 2 and a greedy consumer; a module refused for a missing capability | usb-fast refused on an image without core/usb-bulk |
 | Lifecycle | L1, K1, step order | a reload of a packed consumer with a held row; a reload of a service with a held row | consumer reload and service reload once per device |
-| Each service | the suite over `FakeRows` | boot-effects snapshot, every changed line explained | the firmware facts it already owns |
+| Each service | the suite over `FakeRows` | boot-effects tests, every changed check explained | the firmware facts it already owns |
 | Header v4, catalogue | parse and write vectors | `@digi/web:test-wasm` for `pk_fit` | none |
 
 Device batch (end of Phase 3): the e2e set, then per table:
@@ -663,7 +663,7 @@ Device batch (end of Phase 3): the e2e set, then per table:
 **Phase 2: services onto the contract. One PR, no reflash.**
 - Lane A: shortcuts, lfo, samples, project onto the suite. The old fit's admission side (`take_fit`, `needs_of_uses`, `Reason::Fit`, the `caps` parameters) is deleted here, after lane B's services are on the ledger; `fit::Needs` stays for the menu and the hosts until Phase 3.
 - Lane B: machines rows and fx parameter rows through table verbs, with sticky numbers and MISSING placeholders. The list getter hook (one device run per device for the picker). The DT2 `srcpage` merge.
-- Exit proof: each service passes the suite over `FakeRows`; boot-effects snapshot explained; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
+- Exit proof: each service passes the suite over `FakeRows`; boot-effects tests pass; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
 
 **Phase 3: no central edit, Workbench, CAPACITY v2, folder proof, device batch. One PR.**
 - Generated `[[service]]`, kinds and patchkit rules.

@@ -1,17 +1,18 @@
 //! The owner object of the `fx` service. It owns the parts: the rows of the effect chain (`Effects`: who holds each row, its route and the routes it may take; `DspRows`: the words
 //! published to the DSP), the knobs (`Knobs`), the send cells (`Sends`), the page rows (`Pages`), the page lists of the views (`ViewPages`) and the route change in progress (`RouteChange`), with the collection of one
-//! module's builder calls (`Builder`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
+//! module that loads (`OpenCollection`) and what the effect guard has logged (`FxGuard`). A part imports neither another part nor `Fx`: `Fx` is the one that knows the order of a load, an
 //! unload and a tick. What something outside the service reads by symbol (the page table, the hooks' tables, `DKRT_FX_COUNTS`) is a static in `image/`, written by the part that owns it
 //! (see README.md).
 //! `Provider` (`start`, `detach`), `Ticker`, `Reentry` and `Describe` are here, in one block each; `fx/provider.rs` holds the parts.
-use crate::declared::Builder;
+use crate::declared::OpenCollection;
 use crate::dsp_guard::FxGuard;
 use crate::dsp_rows::DspRows;
 use crate::effects::Effects;
 use crate::image::{self, RowTables};
-use crate::knobs::{Absent, Knobs, Notice, Notices, ProjectLink};
+use crate::knobs::Knobs;
 use crate::page_plan::Placed;
 use crate::pages::Pages;
+use crate::project_part::{Absent, Notice, Notices, PartPass, ProjectLink};
 use crate::route::Route;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
@@ -31,13 +32,15 @@ pub struct Fx {
     knobs: Knobs,
     pages: Pages,
     view_pages: ViewPages,
-    builder: Builder,
+    open_collection: OpenCollection,
     guard: FxGuard,
     route_change: RouteChange,
     route_view: RouteView,
+    /// The pass over the project, for the knob values and the send amounts.
+    part: PartPass,
     /// The project service and the layout of the kits: what the values of the effects are kept in (`Real` on the card; a host build starts with none).
     project: &'static dyn ProjectLink,
-    /// The UI handle the FX ROUTING row was added with (0: the image has no UI, or the row was refused).
+    /// core/ui's handle for the FX ROUTING popups (0: the image has no UI).
     ui: usize,
 }
 
@@ -49,12 +52,13 @@ impl Fx {
         // SAFETY: `at` is valid for one `Fx`; the written fields are the ones whose start is not all-zero bytes
         unsafe {
             at.write_bytes(0, 1);
-            Builder::make_in(addr_of_mut!((*at).builder));
+            OpenCollection::make_in(addr_of_mut!((*at).open_collection));
             addr_of_mut!((*at).route_view).write(RouteView::new());
             (*at).route_view.clear();
             addr_of_mut!((*at).view_pages).write(ViewPages::new(ViewFacts::of_port()));
             (*at).sends.bind(tables.sends);
             (*at).knobs.bind(tables.knobs);
+            addr_of_mut!((*at).part).write(PartPass::new());
             addr_of_mut!((*at).ui).write(ui);
             addr_of_mut!((*at).project).write(Fx::initial_link());
         }
@@ -69,9 +73,9 @@ impl Fx {
         unsafe { slot.assume_init() }
     }
 
-    /// The collection of the module whose `init` is open: the builder calls of the service file reach it here.
-    pub fn builder(&mut self) -> &mut Builder {
-        &mut self.builder
+    /// The collection of the module that loads.
+    pub fn open_collection(&mut self) -> &mut OpenCollection {
+        &mut self.open_collection
     }
 
     /// The route change in progress, and the UI handle the popups are shown with (0: none).
@@ -88,7 +92,7 @@ impl Fx {
     pub(crate) fn initial_link() -> &'static dyn ProjectLink {
         #[cfg(target_arch = "m68k")]
         {
-            &crate::knobs::Real
+            &crate::project_part::Real
         }
         #[cfg(not(target_arch = "m68k"))]
         {
@@ -100,8 +104,7 @@ impl Fx {
     /// test gives a fake of the project service and the kit layout. The status of a refusal is the project service's.
     pub fn use_project<C: CoreApi>(&mut self, core: &C, project: &'static dyn ProjectLink) -> i32 {
         self.project = project;
-        // SAFETY: logging only
-        self.knobs.register_part(core, project)
+        self.part.register(core, project)
     }
 
     /// Show what the user is to be told about the values of the effects.
@@ -115,18 +118,6 @@ impl Fx {
             };
             crate::route_menu::toast(self.ui, &line);
         }
-    }
-
-    /// The UI-loop pass over the values of the knobs and the send amounts: the DSP rows that are free to take a value are asked once, and both owners work from that set.
-    ///
-    /// # Safety
-    /// The UI task runs it.
-    pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
-        let notices = self.knobs.project_pass(core, self.project);
-        self.show(notices);
-        let live = self.dsp.live_rows(core);
-        self.knobs.tick(core, &self.effects, live);
-        self.sends.tick(core, &self.effects, live);
     }
 
     /// Use `facts` for the effect views: the file takes its port's, a host test those of a fake main screen.
@@ -198,3 +189,4 @@ mod load;
 mod provider;
 #[cfg(test)]
 mod tests;
+mod values;

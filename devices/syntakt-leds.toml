@@ -23,6 +23,7 @@
 "PUSH G" = "ENCODER G push"
 "PUSH H" = "ENCODER H push"
 "SRC" = "SYN"
+"MOD" = "LFO"
 
 [[key]]
 code = 1

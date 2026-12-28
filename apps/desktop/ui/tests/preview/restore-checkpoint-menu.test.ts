@@ -16,7 +16,8 @@ const checked = (p: { eval<T>(js: string): Promise<T> }) => p.eval<string>(`${RO
 
 test('Restore checkpoint in the Reload menu toggles on a click while the status updates', async () => {
   const p = await preview.newPage();
-  await p.openClean('page=emulator');
+  // a workspace with an emulator: the choice is that workspace's, and is grey without one
+  await p.openClean('page=emulator&setup=1');
   await p.workspaceOpen();
   await p.until(`!${RELOAD}.disabled`);
   await p.click(ARROW);

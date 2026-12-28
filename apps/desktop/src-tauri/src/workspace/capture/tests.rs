@@ -4,7 +4,7 @@ use super::*;
 use crate::workspace::{
     bundle::tests::{Card, controller_checkpoint, document, edited},
     document::Document,
-    resume::{Clock, Patience},
+    resume::{Clock, Deadline, Patience, QUIT_PATIENCE},
     working_card::Controller,
 };
 use digi_control::{
@@ -380,4 +380,57 @@ fn a_card_of_another_base_is_refused() {
     .err()
     .unwrap_or_default();
     assert!(refused.contains("firmware"), "{refused}");
+}
+
+#[test]
+fn a_quit_whose_controller_hangs_on_the_card_and_its_read_ends_by_one_deadline() {
+    let clock = Fake::new();
+    let card = Scripted {
+        clock: Some(&clock),
+        hang: &["status", "card.overlay"],
+        ..Default::default()
+    };
+    let began = clock.now();
+    assert!(card.path_by(&Deadline::start(QUIT, &clock)).is_err());
+    let patience = QUIT.after(clock.now() - began);
+    assert!(
+        capture_on(
+            &clock,
+            &card,
+            Path::new("live"),
+            Mode::Overlay,
+            &pin(),
+            Some(patience)
+        )
+        .is_err()
+    );
+    assert!(
+        clock.spent.get() < QUIT.total,
+        "took {:?}",
+        clock.spent.get()
+    );
+}
+
+#[test]
+fn the_exit_fallbacks_waits_leave_time_to_write() {
+    let clock = Fake::new();
+    let card = Scripted {
+        clock: Some(&clock),
+        hang: &["checkpoint", "job.cancel"],
+        ..Default::default()
+    };
+    capture_on(
+        &clock,
+        &card,
+        Path::new("live"),
+        Mode::Snapshot,
+        &pin(),
+        Some(QUIT_PATIENCE),
+    )
+    .unwrap();
+    assert!(
+        clock.spent.get() + Duration::from_secs(3) <= QUIT_PATIENCE.total,
+        "waited {:?}",
+        clock.spent.get()
+    );
 }

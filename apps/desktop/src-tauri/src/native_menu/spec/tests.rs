@@ -57,3 +57,18 @@ fn a_changed_state_is_patched_and_a_changed_shape_is_drawn_again() {
     assert_eq!(change(&recent(&["a"]), &recent(&["b"])), Change::Rebuild);
     assert_eq!(change(&recent(&["a"]), &Entry::Separator), Change::Rebuild);
 }
+
+#[test]
+fn the_hosts_quit_is_not_a_page_command_and_a_page_command_named_like_it_stays_the_pages() {
+    assert_eq!(chosen(HOST_QUIT), Some(Chosen::Quit));
+    let page = Click {
+        id: HOST_QUIT.into(),
+        arg: None,
+    };
+    assert_eq!(
+        chosen(&serde_json::to_string(&page).unwrap()),
+        Some(Chosen::Page(page))
+    );
+    // an item of the standard menus
+    assert_eq!(chosen("3"), None);
+}

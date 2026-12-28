@@ -76,6 +76,7 @@ macro_rules! __dk_case_tests {
         $($cb)::+! { $($pre)* ;
             state_round_trip
             rows_after_stop
+            unload_in_the_middle_of_its_work
             loading_what_is_loaded_changes_nothing
             removing_twice_changes_nothing
             stopping_twice_changes_nothing
@@ -83,6 +84,11 @@ macro_rules! __dk_case_tests {
             every_pool_is_empty_after_its_modules_leave
             a_hook_that_fires_inside_a_call_never_enters_the_owner
             the_kinds_match_the_manifest
+            every_knob_is_listed_once_and_found_by_its_name
+            what_is_set_is_read_back
+            the_range_limits_a_set
+            a_refused_set_writes_nothing
+            after_unload_the_row_is_gone
         }
     };
     // the cases of `service_cases::cases` for the recipe `$r`
@@ -149,6 +155,7 @@ macro_rules! service_contract {
             impl $crate::Recipe for Recipe {
                 type P = <$m::$fx as $crate::ServiceFixture>::Service;
                 const NAME: &'static str = "";
+                const WORK: $crate::Work = <$m::$fx as $crate::ServiceFixture>::WORK;
                 const NONE_STARTS_DIFFERENTLY: Option<&'static str> =
                     <$m::$fx as $crate::ServiceFixture>::NONE_STARTS_DIFFERENTLY;
                 const VACATES_ON_DETACH: bool =

@@ -484,7 +484,7 @@ fn absurd_sizes_and_counts_are_refused_without_a_panic() {
     assert_eq!(of(&d(0x20, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x28, MAX_IMPORTS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x2c, u32::MAX)), Err(Error::Dsp));
-    assert_eq!(of(&d(0x30, MAX_VOICES + 1)), Err(Error::Dsp));
+    assert_eq!(of(&d(0x30, MAX_VOICE_ROWS + 1)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, u32::MAX)), Err(Error::Dsp));
     assert_eq!(of(&d(0x30, 8)), Err(Error::Dsp)); // eight voice records do not fit this section
     let v = DSP_HEADER as usize;
@@ -736,10 +736,14 @@ fn a_peer_voice_of_abi_3_is_still_read() {
 
 #[test]
 fn a_module_that_registers_settings_takes_the_part_behind_its_record() {
-    let plain = of(&with_imports(dkm(12, 20, &[], &[]), &["dk_machine_add"])).unwrap();
+    let plain = of(&with_imports(
+        dkm(12, 20, &[], &[]),
+        &["dk_machine_page_set_turn_scale"],
+    ))
+    .unwrap();
     let ui = of(&with_imports(
         dkm(12, 20, &[], &[]),
-        &["dk_machine_add", "dk_workbench_register"],
+        &["dk_machine_page_set_turn_scale", "dk_workbench_register"],
     ))
     .unwrap();
     assert_eq!(plain.arena, in_block(32) + ARENA_HDR);

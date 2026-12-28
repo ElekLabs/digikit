@@ -1,14 +1,16 @@
 //! What `machines` gives the shared suite: four example machines and what the service holds. The call lists in `modules.rs` stand for the shared fixture
-//! `tests/fixtures/modules/sine` (`src/module.c`): each makes the builder calls through the owner's builder.
+//! `tests/fixtures/modules/sine` (`src/module.c`): each makes the builder calls through the owner's collection.
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`.
 #![allow(dead_code, unused_imports)]
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_sdk::limits;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
-    manifest_of, row_kinds, AbsentRows, Changed, FakeCore, Hooks, Modules, OwnerGuard, Recipe,
-    RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
+    manifest_of, row_kinds, AbsentRows, Changed, Declared, FakeCore, Hooks, Modules, OwnerGuard,
+    Recipe, RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::published::types_of;
@@ -63,6 +65,9 @@ pub const DYN_TYPE_FIRST: u32 = DT2.dyn_type_first;
 
 impl ServiceFixture for MachinesFixture {
     type Service = Machines;
+    const WORK: Work =
+        // a processor's retirement does go on after the call: the loader owns that wait (`Loader::retire_processor`, asked until OK before the memory goes)
+        Work::Nothing("it starts no load or save: every write ends with its call or its pass");
 
     /// `a_changed` has the key of `a` (`sine`), the same rows and other names, default and range; `b` is another module with a second parameter; `refused` has a keys table without
     /// the machine's row, which the commit refuses.
@@ -143,6 +148,34 @@ impl ServiceFixture for MachinesFixture {
     /// The row's unload vacates its knob rows through the loader.
     const VACATES_ON_DETACH: bool = true;
 
+    /// The one knob of `sine`, for the module name the made core gives.
+    fn parameters() -> Vec<Declared> {
+        vec![Declared {
+            id: parameter("Level"),
+            kit: false,
+            min: 0,
+            max: 127 << 8,
+        }]
+    }
+
+    /// Another machine is on it.
+    fn absent_track() -> Option<u32> {
+        Some(1)
+    }
+
+    fn tracks(core: &FakeCore) {
+        let mut ids = [0u8; 8];
+        assert!(
+            types_of(core, &reg().types, 1, &mut ids) > 0,
+            "A has a machine"
+        );
+        for track in (0..16).filter(|&t| Some(t) != Self::absent_track()) {
+            core.track_types
+                .borrow_mut()
+                .insert(track, i32::from(ids[0]));
+        }
+    }
+
     fn hooks(h: &mut Hooks) {
         h.elsewhere(
             &HOOKS,
@@ -150,6 +183,11 @@ impl ServiceFixture for MachinesFixture {
              of `native_page`, and the hooks run in the machine device tests",
         );
     }
+}
+
+/// The parameter `id` of the module name the made core answers with.
+pub fn parameter(id: &str) -> TargetId {
+    TargetId::new(dkheader::name_hash("fake"), dkheader::name_hash(id))
 }
 
 /// The row and the guard of the service file, as `service_contract!` makes them.
@@ -175,6 +213,7 @@ pub struct MachinesRecipe;
 impl Recipe for MachinesRecipe {
     const VACATES_ON_DETACH: bool = <MachinesFixture as ServiceFixture>::VACATES_ON_DETACH;
     type P = Machines;
+    const WORK: Work = Work::Nothing("as MachinesFixture");
     const NAME: &'static str = "machines";
     fn parts(b: RowBuilder<Machines>) -> RowBuilder<Machines> {
         let row = RowParts::of(wiring().row);

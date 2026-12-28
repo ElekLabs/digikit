@@ -138,6 +138,12 @@ vertical_menu = 0x40241ce8
 message = 0x40241270
 multi_choice = 0x4024138c
 
+# The data pointers of the two COW strings of a ConfirmWindow (its first and second line): offsets in the object, read from the constructor cf.window.fn.confirm_ctor (0x400f6156
+# constructs the title argument's string at this + 0x50 and the text argument's at this + 0x54, as the Digitakt II's does) **[D]**.
+[ui.confirm]
+title_off = 0x50
+text_off = 0x54
+
 [ui.machine_list]
 vptr = 0x401c7760
 type_off = 0x1cc
@@ -266,10 +272,8 @@ span_clock_hz = 132000000
 [limits]
 modules = 64
 machine_rows = 0
-arena_bytes = 524256
+arena_bytes = 2097120
 stage_bytes = 131072
-fx_slots = 0
-send_slots = 0
 send_rows = 0
 param_rows = 0
 page_rows = 0
@@ -558,7 +562,9 @@ backend = "panel-uart"
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
 # each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
 # by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 17 = 2, FUNC 18 = 1, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
-# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0.
+# A name that no key here has (PRESET, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0. The page keys are named by what they open, as on the other
+# devices: PAGE_TRIG (printed TRIG), SRC (printed SYN) and MOD (printed LFO, the modulation page). Their ids 19, 20 and 23 are the words of the decoder table at
+# 0x401d7a48 for panel codes 19, 20 and 24 (finding 153) **[D]**.
 [input.keys]
 TRK = 2
 FUNC = 1
@@ -576,8 +582,11 @@ DOWN = 15
 LEFT = 16
 RIGHT = 17
 PAGE = 18
+PAGE_TRIG = 19
+SRC = 20
 FLTR = 21
 AMP = 22
+MOD = 23
 TRIG1 = 24
 TRIG2 = 25
 TRIG3 = 26
@@ -595,6 +604,12 @@ TRIG14 = 37
 TRIG15 = 38
 TRIG16 = 39
 LEVEL_PUSH = 48
+
+# What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
+[input.key_labels]
+# The panel photo of the faceplate, the manual's combinations (syntakt-keys.toml) and the firmware's LED names SYNPAGE and LFOPAGE.
+SRC = "SYN"
+MOD = "LFO"
 
 # The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
 # core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.

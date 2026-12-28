@@ -1,5 +1,6 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { LiveContext } from '@digi/module-ui';
 import { ErrorLine, SettingsGroup } from '@digi/module-ui/ui';
 import Segmented from '../components/Segmented.tsx';
 import { formFields, modulePageTabs, type ModulePageTab } from '../../src/module-ui/module-page-tabs.ts';
@@ -33,18 +34,21 @@ export default function ModulePageView(props: { page: ModulePage; current: () =>
           />
         </Show>
       </header>
-      <Show when={client.error}>{(error) => <ErrorLine message={error()} />}</Show>
-      <Show when={client.Panel}>{(panel) => <Dynamic component={panel()} />}</Show>
-      <Show when={tab() === 'page' && client.Page}>{(page) => <Dynamic component={page()} />}</Show>
-      <Show when={tab() === 'settings' && client.settings}>
-        {(settings) => (
-          <div class="module-settings">
-            <SettingsGroup title="Settings">
-              <For each={fields()}>{(field) => <SettingField field={field} settings={settings()} />}</For>
-            </SettingsGroup>
-          </div>
-        )}
-      </Show>
+      {/* the reads of this view and of the panel and page in it end with the view */}
+      <LiveContext.Provider value={client.live}>
+        <Show when={client.error}>{(error) => <ErrorLine message={error()} />}</Show>
+        <Show when={client.Panel}>{(panel) => <Dynamic component={panel()} />}</Show>
+        <Show when={tab() === 'page' && client.Page}>{(page) => <Dynamic component={page()} />}</Show>
+        <Show when={tab() === 'settings' && client.settings}>
+          {(settings) => (
+            <div class="module-settings">
+              <SettingsGroup title="Settings">
+                <For each={fields()}>{(field) => <SettingField field={field} settings={settings()} />}</For>
+              </SettingsGroup>
+            </div>
+          )}
+        </Show>
+      </LiveContext.Provider>
     </main>
   );
 }

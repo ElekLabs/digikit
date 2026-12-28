@@ -125,6 +125,11 @@ impl StorePool {
         Some(c)
     }
 
+    /// Is work in flight: a load (it holds a file lease) or a clear, or a module that left whose entries the host still holds?
+    pub(crate) fn busy(&self) -> bool {
+        self.job.is_some() || self.leaving.contains(&true)
+    }
+
     /// The store reader that reads the card file of an entry.
     pub(crate) fn reader(&self) -> StoreReader {
         self.reader
