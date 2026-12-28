@@ -46,6 +46,7 @@ struct Inner {
     /// For each vacate, the packages and how many calls were logged before it.
     vacate_marks: Vec<(PackageId, usize)>,
     quiet_asks: Vec<PackageId>,
+    stays: Vec<PackageId>,
     walks: Vec<(PackageId, Vec<PackageId>)>,
     admits: Vec<PackageId>,
 }
@@ -88,6 +89,15 @@ impl Probe {
     /// The next call equal to `call` fails with `status` (the call is recorded; a failed `Restore` or `CanStop` keeps the package as it is).
     pub fn fail(&self, call: SeamCall, status: Status) {
         self.0.borrow_mut().faults.push((call, status));
+    }
+
+    /// `package` answers that it does not leave (`PackageCode::can_leave`).
+    pub fn stays(&self, package: PackageId) {
+        self.0.borrow_mut().stays.push(package);
+    }
+
+    pub(super) fn stays_up(&self, package: PackageId) -> bool {
+        self.0.borrow().stays.contains(&package)
     }
 
     /// The next `times` restores of `package` answer busy.

@@ -18,7 +18,7 @@
  * @return the raw value (the unit times 256), from -0x8000 to 0x7fff. DK_PARAM_E_STATE: too late
  * after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it on
  * another track
- * @since machines 0.13.0
+ * @since machines 0.14.0
  * @note Context: ui.
  */
 int32_t dk_machine_param_get(uint32_t track, uint32_t word);
@@ -34,179 +34,10 @@ int32_t dk_machine_param_get(uint32_t track, uint32_t word);
  * parameter
  * @return 0 on success. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or
  * parameter, or no parameter object for it. DK_PARAM_E_HELD: TRK, FUNC or PAGE is held
- * @since machines 0.13.0
+ * @since machines 0.14.0
  * @note Context: ui.
  */
 int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
-
-/**
- * Declares a machine of your module. Call it in `init`. The DSP functions have the names
- * `_<x>_render` and `_<x>_note_on`; `<x>` is the `dsp` name of the `[[machine]]`, else its id with
- * `-` changed to `_`. The error of a refused call is reported when `init` returns.
- *
- * @param ctx the context of your module
- * @param index the `DK_MACHINE_ID_<ID>` of the machine, from build/gen/module_ids.h; a wrong number
- * refuses the module
- * @param name the long name, 1 to 23 characters
- * @param short_name the short name, 1 to 23 characters
- * @return the machine. The call gives a placeholder, which the other calls ignore, in three cases.
- * You did not call it in `init`, the module declares too many machines, or a name is wrong
- * @since machines 0.13.0
- * @note Context: init.
- */
-dk_machine *dk_machine_add(dk_module_ctx *ctx, uint32_t index, const char *name, const char *short_name);
-
-/**
- * Adds a parameter page to a machine, after the pages that it has. A machine has at most one page
- * that is not a canvas page: a second one refuses the module. A canvas page takes no
- * `dk_machine_page_add_param`.
- *
- * @param m the machine, from `dk_machine_add`
- * @param name the title of the page, 1 to 23 characters
- * @param short_name the label of the tab, 1 to 23 characters; used on a device with rows of knobs
- * @return the page. A placeholder when `m` is not your machine, the module declares too many pages
- * or a name is wrong
- * @since machines 0.13.0
- * @note Context: init.
- */
-dk_page *dk_machine_add_page(dk_machine *m, const char *name, const char *short_name);
-
-/**
- * Adds a parameter to a page, on the next knob. Its range is 0 to 127 until you call
- * `dk_machine_param_set_range`. More parameters than the page has knobs refuses the module.
- *
- * @param p the page, from `dk_machine_add_page`
- * @param name the name, 1 to 31 characters
- * @param short_name the short name, 1 to 15 characters
- * @param def the default value in the unit of the knob; the runtime limits it to the range
- * @return the parameter. A placeholder when `p` is not your page, the module declares too many
- * parameters or a name is wrong
- * @since machines 0.13.0
- * @note Context: init.
- */
-dk_param *dk_machine_page_add_param(dk_page *p, const char *name, const char *short_name, uint32_t def);
-
-/**
- * Sets the range of a parameter.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @param min the lowest value, in the unit of the knob; it must fit the row template
- * @param max the highest value, in the unit of the knob; it must fit the row template
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_param_set_range(dk_param *prm, uint32_t min, uint32_t max);
-
-/**
- * Sets the row template of a parameter: how its knob behaves and shows the value. DK_ROW_SLOT needs
- * machines 0.13.1.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @param row a `DK_ROW_*` value of \<dk/page/gen/page_consts.h\>; a wrong value, or a range that
- * does not fit it, refuses the module
- * @since machines 0.13.1
- * @note Context: init.
- */
-void dk_machine_param_set_row(dk_param *prm, uint32_t row);
-
-/**
- * Draws a glyph in the cell of a parameter, in place of the knob. The frame of the glyph follows
- * the value. The text, the value and the highlight do not change.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @param glyph a `dk_glyph_<family>_<name>` of your module, from \<dk_glyphs.h\>
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_param_set_glyph(dk_param *prm, const dk_glyph *glyph);
-
-/**
- * Makes a parameter keep, during a note, the value that it had at the start of the note. On the
- * Syntakt this call has no effect: the voice reads the live value.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_param_set_latched(dk_param *prm);
-
-/**
- * Sets the role of a parameter. With DK_ROLE_TUNE, the parameter is the pitch offset of the
- * machine. A device with a TUNE knob on its machine page shows it on that knob. Other devices show
- * it on its own knob. On the TUNE knob, the range is that of the knob and one unit is one semitone.
- * Elsewhere one unit is 3/8 of a semitone.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @param role a `DK_ROLE_*` value of \<dk/page/gen/page_consts.h\>
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_param_set_role(dk_param *prm, uint32_t role);
-
-/**
- * Calls your function when the user clicks the knob of a parameter on the page of the machine.
- *
- * @param prm the parameter, from `dk_machine_page_add_param`
- * @param fn called as `fn(arg, track)`
- * @param arg given to `fn`
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_param_on_click(dk_param *prm, dk_param_click_fn *fn, void *arg);
-
-/**
- * Makes a page a canvas page, which your module draws.
- *
- * @param p the page, from `dk_machine_add_page`
- * @param flags DK_PAGE_STOCK_OVERLAY, DK_PAGE_WIDE_CANVAS or 0 (\<dk/page/page.h\>)
- * @param draw draws the page; runs in the UI task
- * @param input gets the turns of the encoders that `dk_machine_page_bind_local` binds; runs in the
- * UI task
- * @param arg given to `draw` and `input`
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_page_set_canvas(dk_page *p, uint32_t flags, dk_page_draw_fn *draw, dk_page_input_fn *input, void *arg);
-
-/**
- * On a canvas page, puts a parameter of the machine on an encoder.
- *
- * @param p the canvas page
- * @param prm a parameter of the same machine
- * @param slot the encoder, 0 to 7; a larger number, or a ninth binding on the page, refuses the
- * module
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_page_bind(dk_page *p, dk_param *prm, uint32_t slot);
-
-/**
- * On a canvas page, binds a control of your own to an encoder. Its turns come to the `input`
- * function of the page.
- *
- * @param p the canvas page
- * @param local your number for the control
- * @param slot the encoder, 0 to 7; a larger number, or a ninth binding on the page, refuses the
- * module
- * @since machines 0.13.0
- * @note Context: init.
- */
-void dk_machine_page_bind_local(dk_page *p, uint32_t local, uint32_t slot);
-
-/**
- * Keeps one parameter at least a given distance below another, for example the START and END of a
- * sample. A turn that would break the distance stops at it. A saved or locked value that breaks it
- * already is not changed: a turn only moves it to the correct side. It does not apply to a turn
- * that sets a p-lock. Add `lower` before `upper`, both on the same machine. A parameter can have
- * only one such pair. A call that breaks these rules refuses the module.
- *
- * @param lower the parameter that stays below
- * @param upper the parameter that stays above
- * @param min_gap_raw the smallest distance, in raw units (the unit times 256), 1 to 255
- * @since machines 0.13.3
- * @note Context: init.
- */
-void dk_machine_param_set_bound(dk_param *lower, dk_param *upper, uint32_t min_gap_raw);
 
 /**
  * Makes an encoder of the page on the screen change its value in smaller steps, for example when
@@ -219,7 +50,7 @@ void dk_machine_param_set_bound(dk_param *lower, dk_param *upper, uint32_t min_g
  * (256 for whole units)
  * @return 0, or DK_PARAM_E_ARG when `slot` is above 7 or `raw_per_step` is not 1 to 256; the
  * runtime also logs PARAM_REFUSED
- * @since machines 0.13.3
+ * @since machines 0.14.0
  * @note Context: ui.
  */
 int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step);

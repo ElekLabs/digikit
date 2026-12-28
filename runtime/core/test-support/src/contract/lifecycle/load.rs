@@ -117,9 +117,11 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
                 };
                 self.driver.dsp_claim(core, &mut c);
             }
+            // the core gives the tables of the module that loads now: none until its `init` puts them there
+            core.declared.borrow_mut().remove(&owner);
             core.running.set(owner);
             core.source.set(owner);
-            // the loader's scratch for the services' builder calls: placed before `init`, freed after the commit (at the end of this load)
+            // the loader's scratch for the services' collections: placed before `init`, freed after the commit (at the end of this load)
             let keys = (m.keys)();
             let mut scratch_block =
                 std::vec![0u128; self.driver.scratch_bytes(core, &keys).div_ceil(16)];
@@ -215,6 +217,7 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
             core.tables().vacate(PackageId(rec as u8), false);
             self.driver.dsp_release(core, rec);
         }
+        core.declared.borrow_mut().remove(&(rec as u8 + 1));
         self.used.set({
             let mut m = self.used.get();
             m.remove(rec);

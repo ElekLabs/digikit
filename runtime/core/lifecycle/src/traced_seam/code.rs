@@ -53,6 +53,10 @@ impl<S: PackageCode, T: Trace> PackageCode for TracedSeam<S, T> {
         self.run(Step::CanStop, package, |s| s.can_stop(package), of)
     }
 
+    fn can_leave(&mut self, package: PackageId) -> bool {
+        self.inner.can_leave(package)
+    }
+
     fn export_state(&mut self, package: PackageId) {
         self.run(
             Step::ExportState,

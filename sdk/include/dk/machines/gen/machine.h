@@ -26,7 +26,7 @@ typedef struct dk_voice_in {
 typedef struct dk_machine_desc {
     uint32_t magic;                     /**< DK_MAGIC */
     uint32_t contract;                  /**< DK_MACHINE_V1, plus DK_MACHINE_STEREO and DK_MACHINE_GATE when the machine uses them */
-    uint32_t n_params;                  /**< the number of parameters, 0 to DK_MAX_PARAMS, in the order of the `dk_machine_page_add_param` calls */
+    uint32_t n_params;                  /**< the number of parameters, 0 to DK_MAX_PARAMS, in the order of the module's parameter table */
     uint32_t voices;                    /**< the number of voices that the module supports, 1 to DK_MAX_VOICES */
     uint32_t state_bytes;               /**< the state of one voice in bytes, a multiple of 4; it is zeroed when the track first plays a note after the module load. On the Syntakt only `state_clear_bytes` are sure to be zero: set the rest in your code */
     uint32_t state_clear_bytes;         /**< the number of bytes at the start of the state that are zeroed at each note-on, at most `state_bytes` */

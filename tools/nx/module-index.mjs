@@ -73,10 +73,12 @@ export const imageModulesOf = (workspaceRoot, byId) => {
 
 /**
  * The ids of the modules that get a `pack` target: the modules the gate packs (not patched-in core modules or static fixtures with several
- * ColdFire objects and no dkm_ symbols), the modules and alias sources of the records, and the modules a project's target depends on as `<id>:pack`.
+ * ColdFire objects and no dkm_ symbols), the modules and alias sources of the records, the modules a project's target depends on as `<id>:pack`, and
+ * `declaring`: the modules with a table, whose packed files the contract cases read.
  */
-export const packableModules = (byId, projectFiles) => {
-  const packable = new Set([...byId].filter(([, { manifest }]) => isUploadable(manifest)).map(([id]) => id));
+export const packableModules = (byId, projectFiles, declaring = []) => {
+  const uploadable = [...byId].filter(([, { manifest }]) => isUploadable(manifest)).map(([id]) => id);
+  const packable = new Set([...uploadable, ...declaring]);
   for (const [, project] of projectFiles) {
     const recs = project.metadata?.runtimeAcceptance ?? [];
     for (const rec of recs) {

@@ -16,7 +16,7 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
-# The machine is declared by builder calls in init (src/module.c).
+# The machine is declared by the tables of src/module.c.
 [[machine]]
 id = "pd"
 

@@ -8,7 +8,7 @@ mod parse;
 
 use super::source::Source;
 use super::totals::Totals;
-use super::unplaced::Unplaced;
+use crate::package::unplaced::Unplaced;
 use dkheader::name_hash_bytes;
 use dkrt_abi::binding::{ItemId, ModuleId, SourceKind};
 use dkrt_sdk::shortcuts::ACTION_LABEL_BYTES;

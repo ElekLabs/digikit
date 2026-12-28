@@ -236,12 +236,12 @@ impl ServiceTable {
             i += 1;
         }
     }
-    /// `Provider::can_stop` on every row, in table order: the first status that is not `OK`, else `OK`.
+    /// `Provider::can_detach` on every row, in table order: the first status that is not `OK`, else `OK`.
     #[inline]
-    pub unsafe fn can_stop(&self) -> i32 {
+    pub unsafe fn can_detach(&self) -> i32 {
         let mut i = 0;
         while i < self.rows.len() {
-            let r = self.rows[i].can_stop(self.core);
+            let r = self.rows[i].can_detach(self.core);
             if r != OK {
                 return r;
             }

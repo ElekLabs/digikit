@@ -6,9 +6,9 @@
 #include <dk/page/page.h>
 #include <dk/design/glyph.h>
 #include <dk/core/module.h>
+#include <dk/platform/declaration.h>
 #include <dk/platform/host.h>
 #include <dk/platform/param.h>
-#include "module_ids.h"
 #include "frame-layout.h"
 
 /* The state and the canvas the machines service builds have this layout: the numbers of frame-layout.h are the structs as the ColdFire compiler lays them out (the host build
@@ -81,17 +81,48 @@ static int32_t status(uint32_t cmd, uint32_t seq, const void *request, uint32_t 
     return sizeof(words);
 }
 
+const dk_machine_def dk_module_machines[] = {
+    {.size = sizeof(dk_machine_def), .id = "native", .label = "NATIVE", .short_label = "NAT"},
+};
+const uint32_t dk_module_machines_count = sizeof dk_module_machines / sizeof dk_module_machines[0];
+
+const dk_parameter_def dk_module_parameters[] = {
+    {.size = sizeof(dk_parameter_def),
+     .id = "start",
+     .unit = "native",
+     .label = "Start",
+     .short_label = "START",
+     .max = 127 << 8,
+     .def = 16 << 8},
+    {.size = sizeof(dk_parameter_def),
+     .id = "end",
+     .unit = "native",
+     .label = "End",
+     .short_label = "END",
+     .max = 127 << 8,
+     .def = 112 << 8},
+};
+const uint32_t dk_module_parameters_count =
+    sizeof dk_module_parameters / sizeof dk_module_parameters[0];
+
+/* the texts of the knob page, and the canvas page: it shows the two words, with a control of its own between them */
+const dk_page_def dk_module_pages[] = {
+    {.size = sizeof(dk_page_def), .unit = "native", .label = "Native proof", .short_label = "NAT"},
+    {.size = sizeof(dk_page_def),
+     .unit = "native",
+     .label = "Native proof",
+     .short_label = "NAT",
+     .draw = native_draw,
+     .input = native_input,
+     .binds = {[0] = {DK_BIND_PARAM, 0, {0}},
+               [2] = {DK_BIND_LOCAL, 0, {0}},
+               [7] = {DK_BIND_PARAM, 1, {0}}}},
+};
+const uint32_t dk_module_pages_count = sizeof dk_module_pages / sizeof dk_module_pages[0];
+
 static int32_t init(dk_module_ctx *ctx)
 {
-    dk_machine *m = dk_machine_add(ctx, DK_MACHINE_ID_NATIVE, "NATIVE", "NAT");
-    dk_page *knobs = dk_machine_add_page(m, "Native proof", "NAT");
-    dk_param *start = dk_machine_page_add_param(knobs, "Start", "START", 16);
-    dk_param *end = dk_machine_page_add_param(knobs, "End", "END", 112);
-    dk_page *page = dk_machine_add_page(m, "Native proof", "NAT");
-    dk_machine_page_set_canvas(page, 0, native_draw, native_input, NULL);
-    dk_machine_page_bind(page, start, 0);
-    dk_machine_page_bind_local(page, 0, 2);
-    dk_machine_page_bind(page, end, 7);
+    (void)ctx;
     return dk_host_register(0x3e, 1, status);
 }
 

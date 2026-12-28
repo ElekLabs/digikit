@@ -77,7 +77,7 @@ pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
 
 /// One step of the job, once per UI pass (`dkrt_tick`).
 pub unsafe fn poll() {
-    if job().phase == 1 {
+    if job().pending() {
         job().poll(&mut RealOps);
     }
 }
@@ -221,6 +221,13 @@ impl Ops for RealOps {
             &crate::package::loader::last_name(),
         );
         r
+    }
+    unsafe fn may_sweep(&mut self) -> bool {
+        let platform = &crate::package::resident::platform::PLATFORM;
+        refusal(platform, &Facts::of(None, false)).is_none()
+    }
+    unsafe fn sweep(&mut self) -> i32 {
+        crate::package::lifecycle::get().map_or(dkrt_sdk::OK, |rt| rt.sweep())
     }
     unsafe fn unloaded(&mut self, k: usize) {
         // the row went UNLOADED when the module's block was freed (`Loader::keep_unloaded`)

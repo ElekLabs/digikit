@@ -15,7 +15,7 @@ conflicts = []
 [targets]
 "dt2-1.17" = "experimental"
 
-# The machine is declared by builder calls in init (src/module.c). The DSP symbols start with `_tb_`.
+# The machine is declared by tables (src/module.c). The DSP symbols start with `_tb_`.
 [[machine]]
 id = "tb303"
 dsp = "tb"

@@ -47,6 +47,11 @@ impl Follow {
         }
     }
 
+    /// The track that is followed.
+    pub fn track(&self) -> Option<u32> {
+        self.track
+    }
+
     /// The draw hook drew `view` while `owner` was the top view: `asks` is the track when the page drawn asks for the position, else `None`. Safe to repeat.
     pub fn drawn(&mut self, view: usize, owner: usize, asks: Option<u32>, voice: &mut impl Voice) {
         match asks {

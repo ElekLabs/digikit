@@ -14,6 +14,17 @@ use std::sync::MutexGuard;
 const HEAP_BASE: u32 = 0x2000_0000;
 const HEAP_BYTES: usize = GuardedBlock::span(dkrt_sdk::ARENA_BYTES as u32) as usize + (3 << 19);
 
+std::thread_local! {
+    /// The maps of the arenas this thread has up, the newest last.
+    static UP: core::cell::RefCell<std::vec::Vec<Rc<AddressMap>>> = const { core::cell::RefCell::new(std::vec::Vec::new()) };
+}
+
+/// The address space of this thread while it has an arena up: the newest one, which hides the spaces installed before it. A host test that maps more memory under an arena
+/// maps it here.
+pub(crate) fn newest_map() -> Option<Rc<AddressMap>> {
+    UP.with(|up| up.borrow().last().cloned())
+}
+
 /// A map of host RAM as the firmware heap installed as the address space of this thread, with the boot's arena claim made from it (the package block is claimed by what stage 1
 /// places, from the same heap). Dropping it releases the claim, uninstalls the map and clears the arena's free list in the state (0, as when the runtime has not run `init`).
 pub(crate) struct ArenaMap {
@@ -39,6 +50,7 @@ impl ArenaMap {
             HEAP_BASE,
         ))
         .expect("the test heap has the arena's block");
+        UP.with(|up| up.borrow_mut().push(map.clone()));
         ArenaMap {
             space: Some(space),
             map,
@@ -54,7 +66,7 @@ impl Drop for ArenaMap {
         }
         crate::memory::test_claim::release();
         self.space.take();
-        let _ = &self.map;
+        UP.with(|up| up.borrow_mut().retain(|m| !Rc::ptr_eq(m, &self.map)));
     }
 }
 

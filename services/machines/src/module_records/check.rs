@@ -57,7 +57,9 @@ pub(crate) unsafe fn ck_counts(c: &Ctx<'_>) -> i32 {
     let mut acc = Acc::new();
     let mut first = OK;
     each(reg, |kind, b| {
-        if let Some(len) = body_len(kind) {
+        // a native page is counted, not read
+        let len = body_len(kind).or(record::is_kind(kind).then_some(0));
+        if let Some(len) = len {
             // SAFETY: the walker validated the record length of `kind`
             acc.record(
                 kind,

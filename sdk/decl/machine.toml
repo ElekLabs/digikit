@@ -43,7 +43,7 @@ voice_in = [
 desc = [
     "u32 magic // DK_MAGIC",
     "u32 contract // DK_MACHINE_V1, plus DK_MACHINE_STEREO and DK_MACHINE_GATE when the machine uses them",
-    "u32 n_params // the number of parameters, 0 to DK_MAX_PARAMS, in the order of the `dk_machine_page_add_param` calls",
+    "u32 n_params // the number of parameters, 0 to DK_MAX_PARAMS, in the order of the module's parameter table",
     "u32 voices // the number of voices that the module supports, 1 to DK_MAX_VOICES",
     "u32 state_bytes // the state of one voice in bytes, a multiple of 4; it is zeroed when the track first plays a note after the module load. On the Syntakt only `state_clear_bytes` are sure to be zero: set the rest in your code",
     "u32 state_clear_bytes // the number of bytes at the start of the state that are zeroed at each note-on, at most `state_bytes`",

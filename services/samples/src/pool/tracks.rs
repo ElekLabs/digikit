@@ -177,6 +177,11 @@ impl Tracks {
         freed
     }
 
+    /// Is a load still in the adapter (it may write its handle)?
+    pub(crate) fn loading(&self) -> bool {
+        self.core.loading()
+    }
+
     /// Does module record `rec` hold a track table?
     pub(crate) fn has(&self, rec: usize) -> bool {
         self.owner.iter().any(|o| *o == rec + 1)

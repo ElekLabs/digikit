@@ -1,6 +1,7 @@
 use super::*;
 use crate::controls::held_keys::HeldKeys;
 use dkrt_abi::fw::Fw;
+use dkrt_abi::module_callback::ModuleInstance;
 
 use dkrt_test_support::FakeCore;
 
@@ -265,7 +266,7 @@ fn the_key_hook_halves_ask_the_firmware_between_them_and_not_inside() {
     };
     let mut slots = ClickQueue::new();
     slots.bind_encoders(FIRST);
-    slots.set(2, 0x4000);
+    slots.set(2, action(0x4000));
     let view = [0u32; 64];
     let v = view.as_ptr() as *const u8;
     let ev = |flags: u32| [0u32, 0, 0, code(1), flags, 0];
@@ -318,7 +319,7 @@ fn the_start_resolves_the_devices_mode_keys_and_encoder_base() {
         let v = [0u32; 64];
         let v = v.as_ptr() as *const u8;
         let ev = |code: u32, flags: u32| [0u32, 0, 0, code, flags, 0];
-        s.set(2, 0x4000);
+        s.set(2, action(0x4000));
         for mode in modes {
             let (enc_press, mode_press, enc_release) =
                 (ev(base + 1, PRESS), ev(mode, PRESS), ev(base + 1, REL));
@@ -355,7 +356,7 @@ fn a_turn_on_another_view_neither_opens_a_picker_nor_cancels_a_press_on_the_src_
     core.set_rows_info(t);
     let mut s = ClickQueue::new();
     s.bind_encoders(FIRST);
-    s.set(2, 0x4000);
+    s.set(2, action(0x4000));
     let src = [0u32; 64];
     let amp = [0u32; 64];
     let (src, amp) = (src.as_ptr() as *const u8, amp.as_ptr() as *const u8);
@@ -405,4 +406,52 @@ fn step_keys_are_the_devices_trigs() {
         assert!(!HeldKeys::new(&core, |k| k == p.key_code(dkrt_sdk::keys::TRK)).holds_step());
         assert!(!HeldKeys::new(&core, |_| false).holds_step());
     }
+}
+
+/// An action at the address `callback` of a module nobody loaded.
+fn action(callback: u32) -> Option<ClickAction> {
+    Some(ClickAction {
+        module: ModuleInstance::NONE,
+        callback,
+        arg: 0,
+    })
+}
+
+#[test]
+fn a_click_runs_as_its_module_and_not_once_the_module_is_gone() {
+    const OWNER: u8 = 3;
+    let mut core = FakeCore::new();
+    core.fake_module_code(0x4000..0x4004);
+    core.load_module(OWNER, b"test/click\0");
+    let mut t = std::vec![0; 96];
+    t[dkrt_svc_rows::rows_info::w::P_DYN0] = 200;
+    core.set_rows_info(t);
+    let mut slots = ClickQueue::new();
+    slots.set(
+        2,
+        Some(ClickAction {
+            module: ModuleInstance::of(&core, OWNER),
+            callback: 0x4000,
+            arg: 7,
+        }),
+    );
+    let view = [0u32; 64];
+    let v = view.as_ptr() as *const u8;
+    let owners = [0, 0, OWNER];
+    let mut click = || unsafe {
+        slots.queue_click(&core, v, 202, 5);
+        slots.take_click(&core, &owners).expect("a queued click")
+    };
+    let (live, stale) = (click(), click());
+    // SAFETY: the fake core records the call and runs no code
+    unsafe { live.run(&core) };
+    let calls = core.module_args_calls.borrow().clone();
+    assert_eq!(calls.len(), 1);
+    let (owner, f, args) = &calls[0];
+    assert_eq!((*owner, *f as u32), (OWNER, 0x4000));
+    assert_eq!(args[..], [7, 5], "the argument, then the track");
+    core.unload_module(OWNER);
+    // SAFETY: as above
+    unsafe { stale.run(&core) };
+    assert_eq!(core.module_args_calls.borrow().len(), 1);
 }

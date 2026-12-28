@@ -16,7 +16,7 @@ conflicts = []
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"
 
-# The machine is declared by builder calls in init (src/module.c); it opens no pool and has no page. Its DSP object (src/dsp/machine.s) is a voice that ends at once
+# The machine is declared by the tables of src/module.c; it opens no pool and has no page. Its DSP object (src/dsp/machine.s) is a voice that ends at once
 # beside the two blocks of a track table. The rig's conformance suite leaves it out (`SILENT_MACHINES`).
 [[machine]]
 id = "sample_table"
@@ -26,6 +26,7 @@ dsp = "st"
 "core.arena" = 208
 
 [uses.dn2]
+"machines.page_rows" = 1
 "core.arena" = 304
 
 [[object]]

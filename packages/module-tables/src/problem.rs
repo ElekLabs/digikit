@@ -32,8 +32,10 @@ pub enum Rule {
     Reserved,
     /// A canvas page with no bind.
     NoBinds,
-    /// A canvas page whose place (first or second) another page of the machine has.
+    /// A canvas page whose place (first or second) another page of the machine has, or a second entry for the knob page of a machine.
     PageTaken,
+    /// The texts of a knob page for a machine with no parameter.
+    NoKnobPage,
     /// More pages than a module has: the canvas pages and one knob page for each machine with knobs.
     TooManyPages,
     /// `above` that names no earlier knob of the same machine, or one that already has a pair.

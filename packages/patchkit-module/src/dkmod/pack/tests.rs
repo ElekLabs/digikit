@@ -59,7 +59,7 @@ fn an_export_and_an_import_carry_the_committed_id_list() {
     }
     let exported = pack(&crate::dkmod::module_files(&source).unwrap(), None).unwrap();
     crate::dkmod::write_module(&Dkmod::read(&exported).unwrap(), &imported).unwrap();
-    let list = std::fs::read_to_string(imported.join(crate::module_declaration::ID_LIST));
+    let list = std::fs::read_to_string(imported.join(crate::packed_declaration::ID_LIST));
     std::fs::remove_dir_all(&root).unwrap();
     assert_eq!(list.unwrap(), "machine pluck\n");
 }

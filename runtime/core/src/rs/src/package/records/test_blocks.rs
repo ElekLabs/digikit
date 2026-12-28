@@ -10,6 +10,7 @@ pub(crate) unsafe fn reset() {
     reset_providers();
     index().reset();
     crate::package::bindings::reset();
+    crate::package::declarations::reset();
     crate::package::menu_rows::reset();
 }
 

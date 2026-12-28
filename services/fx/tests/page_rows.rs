@@ -8,7 +8,7 @@ use dkrt_svc_fx::image::{self};
 use dkrt_test_support::contract::{locked, Init, Lifecycle};
 use dkrt_test_support::Provided;
 #[allow(unused_imports)]
-pub use fixture::file::{builder, DK_SVC_OWNER};
+pub use fixture::file::DK_SVC_OWNER;
 use fixture::probe::*;
 use fixture::*;
 
@@ -86,23 +86,13 @@ fn a_loaded_effect_page_row_holds_its_codes_and_the_parameter_records_of_its_kno
     );
 }
 
-/// `tests/fixtures/modules/dyn-fx-gain-bipolar/src/module.c`: one signed knob, BIAS from -64 to +63, with the default `def`.
+/// `tests/fixtures/modules/dyn-fx-gain-bipolar`: one signed knob, BIAS from -64 to +63, with the default `def`.
 fn signed_knob(i: &mut Init, def: f32) {
     const DK_BIPOLAR: u32 = 2;
-    unsafe {
-        let fx = build::add_fx(i.core, i.ctx(), 0, c(b"Test Gain Bipolar\0"), c(b"GBP\0"));
-        let p = build::fx_add_page(i.core, fx, c(b"Test Gain Bipolar\0"), c(b"GBP\0"));
-        build::page_add_fx_param(
-            i.core,
-            p,
-            c(b"Bias\0"),
-            c(b"BIAS\0"),
-            DK_BIPOLAR,
-            -64.0,
-            63.0,
-            def,
-        );
-    }
+    let mut d = Entries::new();
+    let fx = d.effect("Test Gain Bipolar", "GBP");
+    d.knob(fx, "Bias", "BIAS", DK_BIPOLAR, [-64.0, 63.0, def]);
+    declares(i, &d);
 }
 fn dyn_fx_gain_bipolar(i: &mut Init) {
     signed_knob(i, 0.0);
