@@ -75,29 +75,33 @@ where
             })
     }
 
-    /// Claims `units` of the pool `pool` (a name hash) of the service `service`, as that service: what it takes at run time and no record of a module claims (a send cell, whose
-    /// route is chosen while the device runs). `None`: no such service is up. `Some(Err)`: the pool's limit is spent.
-    pub fn claim_service_units(
+    /// The pool `pool` (a name hash) of the service `service`, when the service and `module` are both packages of the graph.
+    fn pool_for(&self, service: u32, pool: u32, module: PackageId) -> Option<PoolKey> {
+        self.graph.node(module)?;
+        let p = self.package_providing(service)?;
+        Some(PoolKey::new(Owner::Package(owner_id(p)), pool))
+    }
+
+    /// Claims one unit of the pool `pool` of the service `service` for `module`, which holds it from here on: what the device chooses while it runs and no record of
+    /// the module claims (a send cell). `place` is which one, plus one (0: the resource is only counted). The unit goes back with the module's other claims.
+    /// `None`: no such service is up, or no such module. `Some(Err)`: the pool's limit is spent.
+    pub fn claim_for(
         &mut self,
         service: u32,
         pool: u32,
-        units: u32,
+        module: PackageId,
+        place: u8,
     ) -> Option<Result<(), ClaimError>> {
-        let p = self.package_providing(service)?;
-        let want = Want::new(PoolKey::new(Owner::Package(owner_id(p)), pool), units);
-        Some(self.ledger.claim(owner_id(p), &[want]))
+        let key = self.pool_for(service, pool, module)?;
+        Some(self.ledger.claim_place(owner_id(module), key, place))
     }
 
-    /// Returns `units` of what the service `service` took of its pool `pool` with [`Self::claim_service_units`]. `false`: no such service is up.
-    pub fn release_service_units(&mut self, service: u32, pool: u32, units: u32) -> bool {
-        let Some(p) = self.package_providing(service) else {
+    /// Returns the unit [`Self::claim_for`] took. `false`: no such service or module.
+    pub fn release_for(&mut self, service: u32, pool: u32, module: PackageId, place: u8) -> bool {
+        let Some(key) = self.pool_for(service, pool, module) else {
             return false;
         };
-        self.ledger.release_units(
-            owner_id(p),
-            PoolKey::new(Owner::Package(owner_id(p)), pool),
-            units,
-        );
+        self.ledger.release_place(owner_id(module), key, place);
         true
     }
 

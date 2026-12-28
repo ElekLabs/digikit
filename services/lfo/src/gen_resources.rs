@@ -2,8 +2,9 @@
 
 /// The resource `lfo.shapes`.
 pub mod shapes {
-    /// The pool's name in the ledger (`name_hash` of `shapes`).
-    pub const POOL: u32 = 0xb04f20cf;
+    /// As a claim names it: the service and the pool (`name_hash` of `lfo` and of `shapes`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x5768d068, 0xb04f20cf);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 32;
     /// (the runtime id of the device, its limit).

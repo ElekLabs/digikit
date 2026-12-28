@@ -11,6 +11,9 @@ export interface RefusalNames {
   services: readonly string[];
 }
 
+/** The package byte of a pool that no service declares (the runtime's `pool_detail`): there is no record to name. */
+const NO_SERVICE_PACKAGE = 0xfe;
+
 /** `E_MISSING` (-73) in the 16 bits a refusal word keeps. */
 const E_MISSING_LOW16 = 0xffb7;
 
@@ -55,6 +58,7 @@ export function refusalReason(word: number | undefined, module: string, names: R
       if (!pool) return `Not enough room for ${me}: a pool (hash ${hex(d.arg)}) is short.`;
       const what = pool.title ?? pool.label;
       const label = what ? ` (${what})` : '';
+      if (d.package === NO_SERVICE_PACKAGE) return `${me} uses ${pool.id}${label}, which no service it needs offers.`;
       return `Not enough ${pool.unit} for ${me}: ${pool.id}${label} is short. Unload a module that uses it.`;
     }
     case 'store busy':

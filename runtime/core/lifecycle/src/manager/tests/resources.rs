@@ -199,28 +199,73 @@ fn a_shared_table_admits_services_up_to_its_capacity() {
     assert_eq!((short.need(), short.free()), (1, 0));
 }
 
+/// The pool of send cells in these tests: the service's `slots`, by hashes.
+fn send() -> (u32, u32) {
+    (dkheader::name_hash("ref"), dkheader::name_hash("slots"))
+}
+
+/// A claim of place `place` (plus one) for module `n`.
+fn take(pm: &mut FakeManager, n: u8, place: u8) -> Option<bool> {
+    let (service, pool) = send();
+    pm.claim_for(service, pool, id(n), place).map(|r| r.is_ok())
+}
+
+fn used(pm: &FakeManager) -> u32 {
+    rows(pm)[0].used()
+}
+
 #[test]
-fn a_service_takes_and_returns_units_of_its_own_pool_at_run_time() {
-    // a unit no record claims (a send cell): the service claims it while the device runs and gives it back; what it still holds goes with the service
-    let (mut pm, _) = world(&[reference()]);
-    pm.boot(&[id(1)]).unwrap();
-    let (svc, slots) = (dkheader::name_hash("ref"), dkheader::name_hash("slots"));
-    for _ in 0..4 {
-        assert_eq!(pm.claim_service_units(svc, slots, 1), Some(Ok(())));
+fn a_claim_at_run_time_is_the_modules_and_goes_with_its_take_down() {
+    // a unit no record claims (a send cell): the service claims it for a module, which holds it whatever the service does next
+    let (mut pm, _) = world(&[reference(), user(2), user(3)]);
+    pm.boot(&[id(2), id(3)]).unwrap();
+    assert_eq!(take(&mut pm, 2, 1), Some(true));
+    assert_eq!(take(&mut pm, 2, 1), Some(true), "the same place again");
+    assert_eq!(used(&pm), 1, "a place is held once");
+    for (module, place) in [(2, 2), (3, 3), (3, 0)] {
+        assert_eq!(take(&mut pm, module, place), Some(true));
     }
-    assert_eq!(rows(&pm)[0].used(), 4);
-    assert!(
-        matches!(pm.claim_service_units(svc, slots, 1), Some(Err(_))),
-        "the fifth unit is past the limit"
-    );
-    assert!(pm.release_service_units(svc, slots, 1));
-    assert_eq!(rows(&pm)[0].used(), 3);
-    assert_eq!(pm.claim_service_units(svc, slots, 1), Some(Ok(())));
+    assert_eq!(used(&pm), 4);
+    assert_eq!(take(&mut pm, 3, 4), Some(false), "past the limit");
+
+    // another route: the service gives the place back and takes it again
+    let (service, pool) = send();
+    assert!(pm.release_for(service, pool, id(2), 2));
+    assert!(pm.release_for(service, pool, id(2), 2), "safe to repeat");
+    assert_eq!(used(&pm), 3);
+    assert_eq!(take(&mut pm, 2, 2), Some(true));
+
+    pm.unload(id(2)).unwrap();
+    assert_eq!(used(&pm), 2, "both places of the module went with it");
+    pm.release_for(service, pool, id(2), 1);
+    assert_eq!(used(&pm), 2, "never twice: the other module keeps its own");
+
+    pm.reload(id(3)).unwrap();
+    assert_eq!(used(&pm), 0, "the new copy claims for itself");
+    assert_eq!(take(&mut pm, 3, 3), Some(true));
     assert_eq!(
-        pm.claim_service_units(0xdead, slots, 1),
+        pm.claim_for(0xdead, pool, id(3), 1),
         None,
         "no such service"
     );
-    pm.unload(id(1)).unwrap();
-    assert!(rows(&pm).is_empty(), "the claims go with the service");
+    assert_eq!(take(&mut pm, 9, 1), None, "no such module");
+
+    pm.unload(id(3)).unwrap();
+    assert!(
+        rows(&pm).is_empty(),
+        "the service left with its last module, and no claim stayed"
+    );
+}
+
+#[test]
+fn a_load_that_fails_returns_what_was_claimed_for_it() {
+    let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
+    pm.boot(&[id(3)]).unwrap();
+    probe.pending_attach(id(2), 1);
+    pm.load(id(2)).unwrap();
+    assert_eq!(take(&mut pm, 2, 1), Some(true));
+    probe.fail(Attach(id(2)), dkrt_sdk::E_PLAN_FIT);
+    pm.step();
+    assert!(!live(&pm, &[2]).contains(&2));
+    assert_eq!(used(&pm), 0);
 }

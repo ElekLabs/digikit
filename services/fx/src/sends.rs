@@ -48,6 +48,8 @@ pub struct Sends {
     cell: [u8; MAX_FX],
     /// Per cell: its effect row + 1 (0: free). The one record of which cells are taken: `used` counts it.
     row: [u8; SEND_MAX],
+    /// Per taken cell: the owner byte of the module whose effect has it, which holds the cell in the ledger.
+    holder: [u8; SEND_MAX],
     /// The live kit object last seen, and for each cell the amounts it has (the 0 of a track is taken after `ZERO_PASSES` passes).
     kit: u32,
     live: [[u8; AMOUNTS]; SEND_MAX],

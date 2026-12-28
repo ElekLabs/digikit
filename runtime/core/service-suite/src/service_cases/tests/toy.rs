@@ -8,7 +8,7 @@ use crate::service_run::ServiceRun;
 use core::cell::Cell;
 use dkheader::name_hash;
 use dkrt_abi::binding::TargetId;
-use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::core_api::{CoreApi, ResourceId};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::parameter::{ParameterInfo, Row, RowCode, Track, SCOPE_KIT, SCOPE_TRACK};
 use dkrt_abi::provider::{Consumer, ConsumerId, ParameterStore, Provider, Records, Status};
@@ -180,7 +180,7 @@ impl<C: CoreApi> Provider<C> for Toy {
         }
         HELD.with(|h| h.set(self.items.len()));
         if shape().runtime_claim && fault() != Fault::ClaimNeverReleased {
-            core_release(core);
+            core.pool_release(SLOTS, consumer, None);
         }
     }
 
@@ -211,7 +211,7 @@ impl<C: CoreApi> Records<C> for Toy {
             unsafe { core.wr(0x3000, key) };
         }
         if shape().runtime_claim {
-            let r = core.pool_claim(name_hash("toy"), name_hash("slots"), 1);
+            let r = core.pool_claim(SLOTS, consumer.id(), None);
             if r != 0 {
                 return Err(if fault() == Fault::ClaimAnswersOtherCode {
                     E_FORMAT
@@ -256,6 +256,9 @@ impl<C: CoreApi> Records<C> for Toy {
         Ok(())
     }
 }
+
+/// The pool `slots` as a claim names it.
+const SLOTS: ResourceId = ResourceId::new(name_hash("toy"), name_hash("slots"));
 
 /// The track on which the toy has no parameter.
 pub const ABSENT: u32 = 5;
@@ -329,10 +332,6 @@ fn declared() -> Vec<Declared> {
             max: RANGE.1,
         })
         .to_vec()
-}
-
-fn core_release<C: CoreApi>(core: &C) {
-    core.pool_release(name_hash("toy"), name_hash("slots"), 1);
 }
 
 fn state(_core: &FakeCore) -> Vec<u32> {

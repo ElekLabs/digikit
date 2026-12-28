@@ -14,7 +14,7 @@ fn a_device_number_gives_the_largest_and_each_devices_own() {
     let text = render("lab", &decl.resource, &devices);
     assert!(text.contains("pub const MAX: usize = 5;"), "{text}");
     assert!(text.contains("[(1, 2), (2, 5)]"), "{text}");
-    // a table that no device number sizes has the handle only
-    assert_eq!(text.matches("pub const POOL").count(), 2);
+    // a table that no device number sizes has the id only
+    assert_eq!(text.matches("pub const ID:").count(), 2);
     assert_eq!(text.matches("pub const MAX").count(), 1);
 }

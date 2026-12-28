@@ -716,23 +716,40 @@ fn lower_takes_capacity_from_the_limit_and_keeps_existing_claims() {
 }
 
 #[test]
-fn units_claimed_one_at_a_time_are_released_one_at_a_time() {
+fn a_claim_at_run_time_holds_a_place_once_or_adds_to_a_count() {
     let mut l = ResourceLedger::new();
     let key = PoolKey::new(Owner::Core, 7);
-    l.declare(Owner::Core, &ResourceDecl::new(7, 3, Aggregate::Sum))
+    l.declare(Owner::Core, &ResourceDecl::new(7, 5, Aggregate::Sum))
         .unwrap();
     let who = OwnerId(2);
-    let one = [Want::new(key, 1)];
-    l.claim(who, &one).unwrap();
-    l.claim(who, &one).unwrap();
-    assert_eq!(l.pool_report(key).unwrap().used(), 2);
-    l.release_units(who, key, 1);
-    assert_eq!(l.pool_report(key).unwrap().used(), 1);
-    // the last unit drops the row, so the claims table holds nothing for the pair
-    l.release_units(who, key, 1);
-    assert_eq!(l.pool_report(key).unwrap().used(), 0);
-    // more than held, and a consumer that holds nothing: nothing to do
-    l.release_units(who, key, 5);
-    l.release_units(OwnerId(9), key, 1);
-    assert_eq!(l.pool_report(key).unwrap().used(), 0);
+    // beside what its header claimed
+    l.claim(who, &[Want::new(key, 1)]).unwrap();
+    let used = |l: &ResourceLedger| l.pool_report(key).unwrap().used();
+    l.claim_place(who, key, 1).unwrap();
+    l.claim_place(who, key, 1).unwrap();
+    l.claim_place(who, key, 2).unwrap();
+    assert_eq!(used(&l), 3, "a place is held once");
+    l.claim_place(who, key, 0).unwrap();
+    l.claim_place(who, key, 0).unwrap();
+    assert_eq!(used(&l), 5, "a count adds");
+    // a consumer with several rows adds its want once, on top of all of them
+    assert_eq!(
+        l.fits_with(&[], &[], &[(who, &[Want::new(key, 1)])]),
+        Err(FitError::Short(PoolShort {
+            pool: key,
+            need: 1,
+            free: 0,
+            holder: Some(who)
+        }))
+    );
+    assert!(l.claim_place(OwnerId(9), key, 3).is_err());
+    l.release_place(who, key, 1);
+    l.release_place(who, key, 1);
+    assert_eq!(used(&l), 4, "a place goes back once");
+    // a consumer that holds nothing, and a place it does not hold: nothing to do
+    l.release_place(OwnerId(9), key, 2);
+    l.release_place(who, key, 4);
+    assert_eq!(used(&l), 4);
+    l.release(who);
+    assert_eq!(used(&l), 0);
 }

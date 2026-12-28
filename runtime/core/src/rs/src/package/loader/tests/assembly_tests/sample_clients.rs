@@ -43,21 +43,18 @@ fn without_the_pool(file: &mut [u8]) {
     assert!(renamed > 0, "the file names the pool");
 }
 
-/// Takes every client that is left, as the service does at run time.
+/// Takes every client that is left, as the service does at run time for a module (the one of the first selection index).
 fn take_every_client(rt: &mut Runtime) {
     let pool = pools(rt)
         .into_iter()
         .find(|r| r.pool().name() == name_hash("clients"))
         .expect("the samples service declares its pool");
-    rt.manager()
-        .unwrap()
-        .claim_service_units(
-            name_hash("samples"),
-            name_hash("clients"),
-            pool.limit() - pool.used(),
-        )
-        .expect("the samples service is up")
-        .expect("what is left fits");
+    let m = rt.manager().unwrap();
+    for _ in pool.used()..pool.limit() {
+        m.claim_for(name_hash("samples"), name_hash("clients"), PackageId(0), 0)
+            .expect("the samples service is up")
+            .expect("what is left fits");
+    }
 }
 
 #[test]

@@ -124,6 +124,11 @@ export function moduleReason(m: ModuleState, words?: RuntimeWords, poolName?: Po
     if (m.result === E_PLAN_OWNER) return `another service already owns ${hex(m.detail[0])}`;
     if (m.result === E_PLAN_KEY)
       return `another selected module has the same key ${hex(m.detail[1])} for a kind of the service ${hex(m.detail[0])}`;
+    // a pool name in the second word: the module claims a resource that no service of the boot declares
+    if (m.result === E_MISSING && m.detail[1]) {
+      const what = poolName?.(m.detail[0], m.detail[1]) ?? `pool ${hex(m.detail[1])} of ${hex(m.detail[0])}`;
+      return `it uses ${what}, which no service it needs offers`;
+    }
     if (m.result === E_MISSING)
       return m.detail[0]
         ? `the service ${hex(m.detail[0])} that it needs is not provided by the runtime, and no provider file for it loaded`

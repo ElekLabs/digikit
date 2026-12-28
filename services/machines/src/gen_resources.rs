@@ -2,8 +2,9 @@
 
 /// The resource `machines.types`.
 pub mod types {
-    /// The pool's name in the ledger (`name_hash` of `types`).
-    pub const POOL: u32 = 0xffe0c49a;
+    /// As a claim names it: the service and the pool (`name_hash` of `machines` and of `types`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x55408fa7, 0xffe0c49a);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 24;
     /// (the runtime id of the device, its limit).
@@ -12,14 +13,16 @@ pub mod types {
 
 /// The resource `machines.param_rows`.
 pub mod param_rows {
-    /// The pool's name in the ledger (`name_hash` of `param_rows`).
-    pub const POOL: u32 = 0x37b31182;
+    /// As a claim names it: the service and the pool (`name_hash` of `machines` and of `param_rows`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x55408fa7, 0x37b31182);
 }
 
 /// The resource `machines.page_rows`.
 pub mod page_rows {
-    /// The pool's name in the ledger (`name_hash` of `page_rows`).
-    pub const POOL: u32 = 0x2fce9006;
+    /// As a claim names it: the service and the pool (`name_hash` of `machines` and of `page_rows`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x55408fa7, 0x2fce9006);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 16;
     /// (the runtime id of the device, its limit).
@@ -28,8 +31,9 @@ pub mod page_rows {
 
 /// The resource `machines.voice_rows`.
 pub mod voice_rows {
-    /// The pool's name in the ledger (`name_hash` of `voice_rows`).
-    pub const POOL: u32 = 0x05fd1bd7;
+    /// As a claim names it: the service and the pool (`name_hash` of `machines` and of `voice_rows`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x55408fa7, 0x05fd1bd7);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 8;
     /// (the runtime id of the device, its limit).
@@ -38,6 +42,7 @@ pub mod voice_rows {
 
 /// The resource `machines.voice_cost`.
 pub mod voice_cost {
-    /// The pool's name in the ledger (`name_hash` of `voice_cost`).
-    pub const POOL: u32 = 0x339de593;
+    /// As a claim names it: the service and the pool (`name_hash` of `machines` and of `voice_cost`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x55408fa7, 0x339de593);
 }

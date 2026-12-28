@@ -1,5 +1,5 @@
-//! The constants a service reads of its own resources, as `patchkit gen` writes them into the service's `src/gen_resources.rs`: for each resource the handle
-//! of its pool and, where the limit is a number of the device, the largest over the service's devices and the number of each.
+//! The constants a service reads of its own resources, as `patchkit gen` writes them into the service's `src/gen_resources.rs`: for each resource the id
+//! a claim names and, where the limit is a number of the device, the largest over the service's devices and the number of each.
 
 use crate::resource::declaration::Resource;
 use crate::resource::device_limits::DeviceLimits;
@@ -17,7 +17,8 @@ pub fn render(service: &str, resources: &[Resource], devices: &[(u32, DeviceLimi
     for r in resources {
         let _ = write!(
             s,
-            "\n/// The resource `{service}.{name}`.\npub mod {name} {{\n    /// The pool's name in the ledger (`name_hash` of `{name}`).\n    pub const POOL: u32 = {:#010x};\n",
+            "\n/// The resource `{service}.{name}`.\npub mod {name} {{\n    /// As a claim names it: the service and the pool (`name_hash` of `{service}` and of `{name}`).\n    pub const ID: dkrt_abi::core_api::ResourceId =\n        dkrt_abi::core_api::ResourceId::new({:#010x}, {:#010x});\n",
+            name_hash(service),
             name_hash(&r.name),
             name = r.name,
         );

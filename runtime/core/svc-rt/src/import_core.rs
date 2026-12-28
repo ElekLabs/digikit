@@ -1,8 +1,9 @@
 //! `ImportCore`: a zero-size `CoreApi` over the `dkc_*` imports of `dkrt_abi::core_imports`, and `sys`, the `extern "C"` block of those names.
-use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ITEMS_TOO_SMALL};
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ResourceId, ITEMS_TOO_SMALL};
 use dkrt_abi::declared::{kind, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
 use dkrt_abi::settings_reply::SettingsReply;
 use dkrt_abi::settings_scope::Scope;
@@ -323,11 +324,13 @@ impl CoreApi for ImportCore {
     fn table_release(&self, handle: u32, at: u32) -> i32 {
         unsafe { dkc_table_release(handle, at) }
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
-        unsafe { dkc_pool_claim(service, pool, units) }
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+        let place = place.map_or(0, |p| p + 1);
+        unsafe { dkc_pool_claim(of.service(), of.pool(), module.get(), place) }
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        unsafe { dkc_pool_release(service, pool, units) }
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+        let place = place.map_or(0, |p| p + 1);
+        unsafe { dkc_pool_release(of.service(), of.pool(), module.get(), place) }
     }
     fn table_row(&self, handle: u32, key: u32) -> i32 {
         unsafe { dkc_table_row(handle, key) }

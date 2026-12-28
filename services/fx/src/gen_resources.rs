@@ -2,8 +2,9 @@
 
 /// The resource `fx.slots`.
 pub mod slots {
-    /// The pool's name in the ledger (`name_hash` of `slots`).
-    pub const POOL: u32 = 0x3cfec826;
+    /// As a claim names it: the service and the pool (`name_hash` of `fx` and of `slots`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x4d22c733, 0x3cfec826);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 3;
     /// (the runtime id of the device, its limit).
@@ -12,8 +13,9 @@ pub mod slots {
 
 /// The resource `fx.send_slots`.
 pub mod send_slots {
-    /// The pool's name in the ledger (`name_hash` of `send_slots`).
-    pub const POOL: u32 = 0x2e5ef27d;
+    /// As a claim names it: the service and the pool (`name_hash` of `fx` and of `send_slots`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x4d22c733, 0x2e5ef27d);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 2;
     /// (the runtime id of the device, its limit).
@@ -22,18 +24,21 @@ pub mod send_slots {
 
 /// The resource `fx.param_rows`.
 pub mod param_rows {
-    /// The pool's name in the ledger (`name_hash` of `param_rows`).
-    pub const POOL: u32 = 0x37b31182;
+    /// As a claim names it: the service and the pool (`name_hash` of `fx` and of `param_rows`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x4d22c733, 0x37b31182);
 }
 
 /// The resource `fx.send_rows`.
 pub mod send_rows {
-    /// The pool's name in the ledger (`name_hash` of `send_rows`).
-    pub const POOL: u32 = 0x37e4c805;
+    /// As a claim names it: the service and the pool (`name_hash` of `fx` and of `send_rows`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x4d22c733, 0x37e4c805);
 }
 
 /// The resource `fx.cost`.
 pub mod cost {
-    /// The pool's name in the ledger (`name_hash` of `cost`).
-    pub const POOL: u32 = 0xe85c3338;
+    /// As a claim names it: the service and the pool (`name_hash` of `fx` and of `cost`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x4d22c733, 0xe85c3338);
 }

@@ -2,8 +2,9 @@
 
 /// The resource `samples.clients`.
 pub mod clients {
-    /// The pool's name in the ledger (`name_hash` of `clients`).
-    pub const POOL: u32 = 0x70cc3f97;
+    /// As a claim names it: the service and the pool (`name_hash` of `samples` and of `clients`).
+    pub const ID: dkrt_abi::core_api::ResourceId =
+        dkrt_abi::core_api::ResourceId::new(0x5c26f3bc, 0x70cc3f97);
     /// The largest limit of the service's devices: the size of an array that holds them.
     pub const MAX: usize = 4;
     /// (the runtime id of the device, its limit).

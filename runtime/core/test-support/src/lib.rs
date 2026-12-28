@@ -23,11 +23,12 @@ mod settle_backing;
 mod storage;
 mod subject;
 use core::cell::{Cell, RefCell};
-use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn};
+use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ModuleFn, ResourceId};
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::dsp::DspState;
 use dkrt_abi::fw::Fw;
 use dkrt_abi::link::{LinkResult, Owner, Sequence, Slot, Stream, Ticket};
+use dkrt_abi::provider::ConsumerId;
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_reply::SettingsReply;
@@ -226,8 +227,8 @@ pub struct FakeCore {
     /// The bytes `CoreApi::legacy_state` hands out; `legacy_state_clear` zeroes them (and answers `legacy_clear_result`).
     pub legacy: Cell<[u8; 32]>,
     pub legacy_clear_result: Cell<i32>,
-    /// The units the service took of its pools (`CoreApi::pool_claim`): (service, pool, units held). A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
-    pub pool_claims: RefCell<Vec<(u32, u32, u32)>>,
+    /// The units services claimed for modules (`CoreApi::pool_claim`): (resource, module, place), one entry a unit. A claim past `pool_limit` answers `E_PLAN_FIT`, as the runtime does.
+    pub pool_claims: RefCell<Vec<(ResourceId, u8, Option<u8>)>>,
     /// The limit `pool_claim` enforces for every pool (none: no limit).
     pub pool_limit: Cell<Option<u32>>,
     /// What a device-scope `settings_put` answers (0: stored).
@@ -954,29 +955,23 @@ impl CoreApi for FakeCore {
             .read(dkrt_tables::TableHandle::from_wire(handle), at, column, out)
             .map_or_else(|e| e.status(), |()| dkrt_sdk::OK)
     }
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32 {
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+        let claim = (of, module.get(), place);
         let mut claims = self.pool_claims.borrow_mut();
-        let held = claims
-            .iter()
-            .find(|c| c.0 == service && c.1 == pool)
-            .map_or(0, |c| c.2);
-        if self.pool_limit.get().is_some_and(|l| held + units > l) {
+        if place.is_some() && claims.contains(&claim) {
+            return dkrt_sdk::OK;
+        }
+        let held = claims.iter().filter(|c| c.0 == of).count() as u32;
+        if self.pool_limit.get().is_some_and(|l| held >= l) {
             return dkrt_sdk::E_PLAN_FIT;
         }
-        match claims.iter_mut().find(|c| c.0 == service && c.1 == pool) {
-            Some(c) => c.2 += units,
-            None => claims.push((service, pool, units)),
-        }
+        claims.push(claim);
         dkrt_sdk::OK
     }
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32 {
-        if let Some(c) = self
-            .pool_claims
-            .borrow_mut()
-            .iter_mut()
-            .find(|c| c.0 == service && c.1 == pool)
-        {
-            c.2 = c.2.saturating_sub(units);
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: Option<u8>) -> i32 {
+        let mut claims = self.pool_claims.borrow_mut();
+        if let Some(i) = claims.iter().position(|&c| c == (of, module.get(), place)) {
+            claims.remove(i);
         }
         dkrt_sdk::OK
     }

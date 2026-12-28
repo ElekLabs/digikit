@@ -15,6 +15,7 @@ use crate::service_fixture::HeldPool;
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
 use dkheader::name_hash;
+use dkrt_abi::core_api::ResourceId;
 use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_POOL, E_TABLE_FULL, OK};
 use dkrt_test_support::contract::{expect, locked, Lifecycle, Module};
 use dkrt_test_support::FakeCore;
@@ -107,15 +108,14 @@ fn fill(core: &FakeCore, table: u32) {
     t.end_start();
 }
 
-/// The units the service holds of `pool` that it took at run time (`CoreApi::pool_claim`).
+/// The units modules hold of `pool` that the service claimed for them at run time (`CoreApi::pool_claim`).
 fn claimed(core: &FakeCore, pool: &Pool, service: &str) -> u32 {
-    let (s, p) = (name_hash(service), name_hash(&pool.name));
+    let of = ResourceId::new(name_hash(service), name_hash(&pool.name));
     core.pool_claims
         .borrow()
         .iter()
-        .filter(|c| c.0 == s && c.1 == p)
-        .map(|c| c.2)
-        .sum()
+        .filter(|c| c.0 == of)
+        .count() as u32
 }
 
 fn who(case: &str, pool: &Pool) -> String {
