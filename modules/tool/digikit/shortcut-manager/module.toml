@@ -1,7 +1,7 @@
 [module]
 id = "digikit/shortcut-manager"
 version = "0.1.0"
-name = "SHORTCUT MANAGER"
+name = "Shortcut Manager"
 category = "tools"
 type = "tool"
 author = "digikit"

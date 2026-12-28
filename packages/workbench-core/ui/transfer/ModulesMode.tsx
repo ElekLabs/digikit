@@ -19,6 +19,7 @@ import {
   applyEvent,
   applyVerified,
   eventText,
+  hasLogLine,
   endStatus,
   requireInstalled,
   type TransferEvent,
@@ -68,8 +69,7 @@ export default function ModulesMode(props: { ctx: PageCtx; pages?: ModulePageLin
     const p = progress();
     if (p) setProgress(applyEvent(p, e));
     setVerified(applyVerified(verified(), e));
-    // `built` has no line: the Log has one line per module, its `build`
-    if (e.event !== 'result' && e.event !== 'progress' && e.event !== 'built') {
+    if (hasLogLine(e)) {
       setLog((l) => [...l, eventText(e)]);
       logTransferEvent(app, e);
     }

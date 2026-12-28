@@ -380,3 +380,21 @@ test('when a queued load is refused, recover the session accepted by the precedi
     vi.useRealTimers();
   }
 });
+
+test.each([
+  ['a refusal the caller recovers from is not a fault of the emulator', true, 0],
+  ['any other refusal is a fault of the emulator', false, 1],
+])('%s', async (_name, recovered, errors) => {
+  const updates: RuntimeUpdate[] = [];
+  const host = createFakeHost({
+    'emu.startup': snapshot(1),
+    'emu.step': snapshot(1),
+    'rpc.call': () => {
+      throw new Error('refused');
+    },
+  });
+  const runtime = (await createNativeRuntime(host, (u) => updates.push(u)))!;
+  await assert.rejects(runtime.loadPath!('test.syx', { recovers: () => recovered }), /refused/);
+  assert.equal(updates.filter((u) => u.type === 'error').length, errors);
+  runtime.dispose();
+});

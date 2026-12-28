@@ -76,3 +76,12 @@ test('the toolchain may land between the two looks', async () => {
   });
   assert.equal(await provider(), have);
 });
+
+test('a compiler the background run does not build fails at once and says to run wb:compiler', async () => {
+  const { provider, log } = setup({ status: { state: 'missing' } });
+  await assert.rejects(
+    provider((t) => log.notes.push(t)),
+    (e: unknown) => e instanceof CompileError && e.message.includes('mise run wb:compiler'),
+  );
+  assert.deepEqual(log.notes, []);
+});

@@ -8,7 +8,7 @@ TypeScript kit on the SHARC-only rig ([`packages/sharc-rig`](../sharc-rig/README
 module type and runs the module's own Python tests. A module with `tests/**/*.device.test.ts` files gets
 Nx `test-device` targets (inferred by `tools/nx/modules.mjs`, read from the Nx graph); `module:check` runs all owners serially after Python success, propagates a
 failure, and reports size/fit only after both stages pass. With no Python tests, the existing source
-check still precedes the owned targets. Frequency shifter owns the exact existing TypeScript shifter
+check still precedes the owned targets. Frequency Shifter owns the exact existing TypeScript shifter
 suite on both devices, including when `--device` limits other checks. Its daemons and ready inputs
 use the existing harness resolution/overrides; only resolution holds a shared benchlock, released
 before the target. The target does not run the broad gate. Its bounded source inputs are conservative affected-selection inputs, not a cache-closure or

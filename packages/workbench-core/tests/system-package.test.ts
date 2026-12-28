@@ -389,6 +389,33 @@ test('an identical healthy package is left alone; an identical core-only package
   expect(session.put).not.toHaveBeenCalled();
 });
 
+test('what must be on the card before the restart is written before the package, and only when a restart is due', async () => {
+  const due = setupActivation();
+  due.session.info.mockResolvedValue(info);
+  due.session.modules.mockRejectedValueOnce(pkgAbsent());
+  const beforeWrite = vi.fn(async () => {});
+  await activateSystemPackage(due.session, due.pkg, { check: due.check, beforeWrite });
+  expect(beforeWrite).toHaveBeenCalledBefore(due.session.put);
+  expect(due.session.restart).toHaveBeenCalledOnce();
+
+  const healthy = setupActivation({ ready: true, have: true, actions: [] });
+  const not = vi.fn(async () => {});
+  await activateSystemPackage(healthy.session, healthy.pkg, { check: healthy.check, beforeWrite: not });
+  expect(not).not.toHaveBeenCalled();
+
+  const stopped = setupActivation();
+  const stop = new AbortController();
+  await expect(
+    activateSystemPackage(stopped.session, stopped.pkg, {
+      check: stopped.check,
+      signal: stop.signal,
+      beforeWrite: async () => stop.abort(new Error('cancelled')),
+    }),
+  ).rejects.toThrow(/cancelled/);
+  expect(stopped.session.put).not.toHaveBeenCalled();
+  expect(stopped.session.restart).not.toHaveBeenCalled();
+});
+
 test('a healthy target with changed bytes waits for boot before confirming module support', async () => {
   const { session, check, pkg } = setupActivation({
     ready: true,

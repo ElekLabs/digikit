@@ -77,7 +77,7 @@ export async function createNativeRuntime(
     });
   // A new session: stop the pump, run the call that starts it (`firmware.load` or `restart`, with the new token), take the
   // snapshot of what came up, and start pumping it. A newer session wins over an older one that is still starting.
-  const replaceSession = (starts: (token: number) => Promise<void>) => {
+  const replaceSession = (starts: (token: number) => Promise<void>, recovers?: (error: unknown) => boolean) => {
     const token = ++generation;
     clearPump();
     loaded = false;
@@ -112,12 +112,13 @@ export async function createNativeRuntime(
           onUpdate({ type: 'snapshot', snapshot: accepted.snapshot });
           if (!accepted.paused) start(accepted.session);
           onUpdate({ type: 'error', error: String(error) });
-        } else fault(error);
+        } else if (!recovers?.(error)) fault(error);
       }
       throw error;
     });
   };
-  const newSession = (starts: (token: number) => Promise<void>) => afterCapture(() => replaceSession(starts));
+  const newSession = (starts: (token: number) => Promise<void>, recovers?: (error: unknown) => boolean) =>
+    afterCapture(() => replaceSession(starts, recovers));
   const pump = async (token: number, run: number) => {
     if (disposed || paused || run !== epoch || activeSession !== token) return;
     await input.catch(() => {});
@@ -301,7 +302,7 @@ export async function createNativeRuntime(
           },
           token,
         );
-      }),
+      }, options?.recovers),
     async firmwareInfo() {
       const status = await call<{
         firmware: { runtime?: RuntimePatch | null; syx_sha256?: string } | null;
