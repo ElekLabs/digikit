@@ -321,10 +321,12 @@ fn working_bench(ticks: usize) -> (FakeManager, Probe) {
     (pm, probe)
 }
 
+type TakeDown = fn(&mut FakeManager) -> Result<crate::OperationReport, LifecycleError>;
+
 #[test]
 fn a_service_ends_its_own_work_while_its_tick_runs_and_is_stopped_in_the_pass_it_says_yes() {
     // the three ways a service leaves in the same take-down as its last consumer
-    let ways: [fn(&mut FakeManager) -> Result<crate::OperationReport, LifecycleError>; 3] = [
+    let ways: [TakeDown; 3] = [
         |pm| pm.unload(id(2)),
         |pm| pm.unload(id(1)),
         |pm| pm.reload(id(1)),
