@@ -133,7 +133,9 @@ describe('test-reach', () => {
       reached({
         'services/fx/tests/host/Cargo.toml': crate('quick'),
         'services/fx/tests/host/build.rs': build,
-      }).map((e) => e.split(': ')[1]),
+      })
+        .map((e) => e.split(': ')[1])
+        .toSorted(),
     ).toEqual(['services/a', 'services/b', 'services/c']);
   });
 

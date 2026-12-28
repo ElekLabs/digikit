@@ -11,6 +11,7 @@
   "packages/emulator/machine/tests/auto_replay.rs: out",
   "packages/emulator/periph/src/sample_pool_ack/tests.rs: runtime/platform/sample-pool/src/cf/pool_alloc.h",
   "packages/emulator/periph/src/sample_pool_ack/tests.rs: runtime/platform/sample-pool/src/cf/pool_wire.h",
+  "packages/patchkit-module/src/peer_voice/tests.rs: runtime/platform/peer-audio/src/peer/payload.h",
   "packages/workbench-core/tests/calibration-run.test.ts: runtime/core/abi.toml",
   "runtime/core/abi/src/playhead/tests.rs: runtime/platform/dsp-link/src/dsp/dsp-link.inc",
   "runtime/core/abi/src/playhead/tests.rs: runtime/platform/peer-audio/src/wire.h",
