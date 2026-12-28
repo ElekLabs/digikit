@@ -104,6 +104,8 @@ macro_rules! core_imports {
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;
             // ---- appended: `CoreApi::call_module_args`: `args` points at `count` words
             fn dkc_call_module_args(owner: u8, generation: u16, f: *const (), args: *const *const u8, count: u32) -> i32;
+            // ---- appended: `CoreApi::module_title`. `out` points at `dkheader::DISPLAY_NAME_BYTES` bytes
+            fn dkc_module_title(owner: u8, out: *mut u8) -> bool;
         } }
     };
 }

@@ -76,7 +76,7 @@ static void rows_carry_keys_and_marks(void)
     assert(row((uint32_t)row_named("RANDOM MANTRA")).mark == '*');
     sample();
     open_module("TRACK MANAGER");
-    keys_are("SOLO TRACK", "TRK+TRIG1-16");
+    keys_are("SOLO TRACK", "TRK+TRIG 1-16");
     assert(row((uint32_t)row_named("NEXT TRACK")).mark == 0);
 }
 

@@ -77,7 +77,7 @@ void shortcut_list_module_row(const shortcut_list *l, uint32_t k, shortcuts_scre
     out->mark = mark_of(marks & (DK_SHORTCUT_CLASH | DK_SHORTCUT_NO_ROOM));
     if (!actions)
         return;
-    line_text_add(&name, l->entry[first].module_id);
+    line_text_add(&name, l->entry[first].module_name);
     line_text_number(&keys, actions);
 }
 
