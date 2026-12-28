@@ -1,7 +1,7 @@
 //! What a boot and the live job do to the world, over the real `boot::run` and `reload::Job` and fixed fixture files: the order of the starts, the writes to the firmware and
-//! their mask and flushes, the links between the files, the writes to the card, and what a refusal or a take-down leaves.
+//! their mask and flushes, the links between the files, the writes to the card, the events of the log that tools read, and what a refusal or a take-down leaves.
 //!
-//! The fixtures are made here, so no size, address or version of a real service is in a check: two services (`low`, and `high` that needs it, one hook each), a port
+//! The fixtures are made here, so no size, address or version of a real service is in a check: two services (`low` with a slot word, and `high` that needs it, one hook each), a port
 //! file with the two hook sites, and two modules (`plain`, and `user` that needs `high` and imports its export). A record is named by its file.
 use super::assembly_tests::clean;
 use super::host_boot_env::HostBootEnv;
@@ -16,6 +16,9 @@ type Rt = crate::package::lifecycle::Rt<FakePlatform, FakeImages, FakeRegistry>;
 const PLAIN: &[u8] = b"mods/plain.dkm\0";
 const USER: &[u8] = b"mods/user.dkm\0";
 const SITE_HIGH: u32 = 0x400b_1000;
+/// The slot of `low`: the name of its `[[slot]]` entry in the image, and the entry of the image that goes into it.
+const SLOT_NAME: &str = "slot.low";
+const SLOT_ENTRY: u32 = 20;
 /// The image of each fixture: `init` at 0, `fini` at 4, the hook entry of a service at 16, its export at 8, the import word of `user` at 12.
 const IMAGE: u32 = 32;
 const HOOK_ENTRY: u32 = 16;
@@ -25,14 +28,23 @@ const EXPORT_NAME: &str = "dk_high_ping";
 const PLAIN_AT: usize = 0;
 const USER_AT: usize = 1;
 
-/// A service `name` with a hook on `site`, the needs `needs`, and the export `export` if it has one.
+/// A service `name` with a hook on `site`, the needs `needs`, the export `export` and the slot `slot` if it has them.
 fn service(
     name: &str,
     site: &str,
     needs: &[&str],
     export: Option<&str>,
+    slot: Option<&str>,
 ) -> (Vec<u8>, &'static [(u16, u32, u32)]) {
-    use dkheader::{name_hash, Pair, Table};
+    use dkheader::{name_hash, Pair, Slot, Table};
+    let slots: Vec<Slot> = slot
+        .iter()
+        .map(|s| Slot {
+            id: name_hash(s),
+            flags: 0,
+            entry: SLOT_ENTRY,
+        })
+        .collect();
     let exports: Vec<Pair> = export
         .iter()
         .map(|e| Pair {
@@ -52,6 +64,7 @@ fn service(
         }],
         needs: &needs,
         exports: &exports,
+        slots: &slots,
         hooks: &[Pair {
             a: name_hash(site),
             b: HOOK_ENTRY,
@@ -65,6 +78,9 @@ fn service(
     )];
     if let Some(e) = export {
         items.push((dkrt_abi::service::Declare::EXPORT, name_hash(e), EXPORT));
+    }
+    if let Some(s) = slot {
+        items.push((dkrt_abi::service::Declare::SLOT, name_hash(s), SLOT_ENTRY));
     }
     (
         named(service_file(&table, 0), name),
@@ -137,8 +153,8 @@ struct World {
 
 impl World {
     unsafe fn new() -> World {
-        let (low, low_items) = service("low", "hook.low", &[], None);
-        let (high, high_items) = service("high", "hook.high", &["low"], Some(EXPORT_NAME));
+        let (low, low_items) = service("low", "hook.low", &[], None, Some(SLOT_NAME));
+        let (high, high_items) = service("high", "hook.high", &["low"], Some(EXPORT_NAME), None);
         let user = named(
             consumer_file_with_import(
                 &dkheader::Table {
@@ -166,6 +182,9 @@ impl World {
         l.p.put_code(SITE, &STOCK);
         l.p.put_code(SITE_HIGH, &STOCK);
         set_fw_id(&l, Some(FW_ID));
+        l.p.info_entries
+            .borrow_mut()
+            .push((dkheader::name_hash(SLOT_NAME), vec![0]));
         l.r.real_rows = true;
         l.m.watch = &l.p.calls;
         card_reset();
@@ -284,6 +303,14 @@ impl World {
         assert_eq!(now[2..], (base + HOOK_ENTRY).to_be_bytes());
     }
 
+    /// The address of the slot word of `low`, and the word it holds.
+    fn slot(&self) -> (u32, u32) {
+        let at = unsafe { self.l.p.info_slot(dkheader::name_hash(SLOT_NAME)) }.get();
+        let mut word = [0; 4];
+        unsafe { self.l.p.read_code(at, &mut word) };
+        (at, u32::from_be_bytes(word))
+    }
+
     /// The index in the platform log of the first write of the firmware at `addr`, from call `from`.
     fn write_of(&self, from: usize, addr: u32) -> usize {
         from + self.calls()[from..]
@@ -291,6 +318,43 @@ impl World {
             .position(|c| matches!(c, PlatformCall::Write { addr: a, .. } if *a == addr))
             .expect("the site is written")
     }
+}
+
+/// The number of events the log has had.
+fn logged() -> u32 {
+    unsafe { core::ptr::read_volatile(core::ptr::addr_of!(crate::dlog::DKRT_LOG_COUNT)) }
+}
+
+/// The events of the log after the first `since` ones. The boot has not reached the UI, so the ring keeps every kind a boot sends without a sink.
+fn events_since(since: u32) -> Vec<crate::dlog::Ev> {
+    let n = logged();
+    assert!(
+        n - since <= crate::dlog::RING as u32,
+        "the ring holds the run"
+    );
+    let ring = unsafe { &*core::ptr::addr_of!(crate::dlog::DKRT_LOG) };
+    (since + 1..=n)
+        .map(|i| ring[(i as usize - 1) % crate::dlog::RING])
+        .collect()
+}
+
+/// The name in the words of an event, as a tool reads it: the bytes big-endian, up to the first NUL.
+fn name_of(words: &[u32]) -> String {
+    words
+        .iter()
+        .flat_map(|w| w.to_be_bytes())
+        .take_while(|b| *b != 0)
+        .map(char::from)
+        .collect()
+}
+
+/// The `MOD_LOAD` events of `events`: (selection index or `PROVIDER_IDX`, result, error flag).
+fn loads(events: &[crate::dlog::Ev]) -> Vec<(u32, i32, bool)> {
+    events
+        .iter()
+        .filter(|e| e.kind == logk::MOD_LOAD)
+        .map(|e| (e.a[0], e.a[1] as i32, e.flags & logk::F_ERROR != 0))
+        .collect()
 }
 
 /// Every write of the firmware is made with the interrupts masked (never nested), and the lines it covers are flushed after it and before the mask is given back.
@@ -369,7 +433,81 @@ fn a_boot_records_each_file_and_links_the_files_that_use_another() {
         assert_eq!(word, w.base("high") + EXPORT + 4);
         w.assert_hooked(SITE, w.base("low"));
         w.assert_hooked(SITE_HIGH, w.base("high"));
+        assert_eq!(w.slot().1, w.base("low") + SLOT_ENTRY);
         assert_eq!(w.l.installer.count(), 2);
+    }
+}
+
+#[test]
+fn a_boot_logs_its_start_then_the_commit_and_the_load_of_each_file() {
+    let _g = clean();
+    unsafe {
+        let mut w = World::new();
+        let since = logged();
+        w.boot(0);
+        let events = events_since(since);
+        // a tool tells the boots apart by the record's sequence number and the boot counter in it
+        let starts: Vec<&crate::dlog::Ev> = events
+            .iter()
+            .filter(|e| e.kind == logk::BOOT_START)
+            .collect();
+        assert_eq!(starts.len(), 1);
+        let (start, info) = (starts[0], crate::boot::info());
+        assert_ne!(info.seq, 0, "the sequence number of the record");
+        assert_eq!(
+            start.a,
+            [
+                RUNTIME_VERSION,
+                crate::platform::device(),
+                0,
+                info.seq,
+                info.counter
+            ]
+        );
+
+        // a commit names a module by the hash of its name, at its selection index
+        let commits: Vec<(u32, u32)> = events
+            .iter()
+            .filter(|e| e.kind == logk::MODULE_COMMIT && e.a[0] != PROVIDER_IDX)
+            .map(|e| (e.a[0], e.a[4]))
+            .collect();
+        assert_eq!(
+            commits,
+            [
+                (PLAIN_AT as u32, dkheader::name_hash("plain")),
+                (USER_AT as u32, dkheader::name_hash("user")),
+            ]
+        );
+
+        // a module: its index, the result and its name
+        let modules: Vec<(u32, i32, String)> = events
+            .iter()
+            .filter(|e| e.kind == logk::MOD_LOAD && e.a[0] != PROVIDER_IDX)
+            .map(|e| (e.a[0], e.a[1] as i32, name_of(&e.a[2..])))
+            .collect();
+        assert_eq!(
+            modules,
+            [
+                (PLAIN_AT as u32, OK, "plain".into()),
+                (USER_AT as u32, OK, "user".into()),
+            ]
+        );
+        // a service: the first four characters of its file name, the hash of the service and its base
+        for (name, short) in [("low", "low."), ("high", "high")] {
+            let load = events
+                .iter()
+                .find(|e| {
+                    e.kind == logk::MOD_LOAD
+                        && e.a[0] == PROVIDER_IDX
+                        && e.a[3] == dkheader::name_hash(name)
+                })
+                .expect(name);
+            assert_eq!(
+                (load.a[1] as i32, name_of(&load.a[2..3]), load.a[4]),
+                (OK, short.into(), w.base(name))
+            );
+        }
+        assert!(loads(&events).iter().all(|l| !l.2), "no error flag");
     }
 }
 
@@ -419,6 +557,13 @@ fn every_write_of_the_firmware_is_masked_and_flushed() {
             .filter(|c| matches!(c, PlatformCall::Write { .. }))
             .count();
         assert_eq!(writes, 6);
+        // the slot word: filled by the boot, cleared by the unload, filled by the load
+        let slot = w.slot().0;
+        let words = calls
+            .iter()
+            .filter(|c| matches!(c, PlatformCall::Word { addr, .. } if *addr == slot))
+            .count();
+        assert_eq!(words, 3);
         assert_masked_and_flushed(&calls);
     }
 }
@@ -444,6 +589,7 @@ fn an_unload_of_the_last_user_takes_the_services_down_and_a_load_brings_them_bac
         assert!(w.write_of(calls, SITE_HIGH) < at[1], "high: `fini` first");
         assert!(w.write_of(calls, SITE) < at[2], "low: `fini` first");
         assert_eq!((w.site(SITE), w.site(SITE_HIGH)), (STOCK, STOCK));
+        assert_eq!(w.slot().1, 0);
         assert_eq!(w.l.installer.count(), 0);
         assert_eq!(w.loaded(), ["plain"]);
         assert!(w.l.m.live.len() < blocks, "the blocks are given back");
@@ -496,7 +642,16 @@ fn a_damaged_service_refuses_its_users_only_and_leaves_no_hook_and_no_block() {
             .files
             .get_mut(b"services/high.dks".as_slice())
             .unwrap()[0] ^= 0xff;
+        let since = logged();
         w.boot(0);
+        // the log gives the result of each load, with the error flag on the failures: of `high` and of the module that needs it
+        let loads = loads(&events_since(since));
+        assert!(loads.iter().all(|l| l.2 == (l.1 != OK)));
+        let results = crate::boot::rows().results;
+        for (at, result) in [(PLAIN_AT, OK), (USER_AT, results[USER_AT])] {
+            assert!(loads.contains(&(at as u32, result, result != OK)));
+        }
+        assert!(loads.iter().any(|l| l.0 == PROVIDER_IDX && l.2), "`high`");
         assert_eq!(w.entered(0, false).last().unwrap(), "plain");
         assert!(!w.entered(0, false).contains(&"user".into()));
         assert_eq!(w.loaded(), ["plain"], "no service stays up for nobody");
@@ -530,8 +685,19 @@ fn a_safe_boot_runs_nothing_and_writes_no_firmware() {
     let _g = clean();
     unsafe {
         let mut w = World::new();
+        let since = logged();
         w.boot(dkrt_sdk::sel::FLAG_SAFE_ONCE);
-        assert_eq!(crate::boot::info().safe, 1);
+        let info = crate::boot::info();
+        assert_eq!(info.safe, 1);
+        // the log check of the tools fails a command on this event
+        let safe: Vec<crate::dlog::Ev> = events_since(since)
+            .into_iter()
+            .filter(|e| e.kind == logk::SAFE)
+            .collect();
+        assert_eq!(safe.len(), 1);
+        let reason = crate::level::SafeReason::Flag.code();
+        assert_eq!(safe[0].a, [reason, info.counter, info.seq, CORE_NONE, 0]);
+        assert_eq!(safe[0].flags & logk::F_ERROR, logk::F_ERROR);
         assert_eq!(w.l.m.entered, []);
         assert_eq!(w.calls(), []);
         assert_eq!((w.site(SITE), w.site(SITE_HIGH)), (STOCK, STOCK));
