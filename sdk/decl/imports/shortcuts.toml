@@ -54,3 +54,15 @@ since = "0.13.2"
 context = "ui"
 sig = "void ()"
 doc = "Ends the capture that your module started. For a capture of a different module, the call does nothing. A second call does nothing."
+
+[[import]]
+name = "dk_shortcuts_check"
+service = "shortcuts"
+provided = true
+wrapper = "glue"
+since = "0.13.3"
+context = "ui"
+sig = "i32 (u32 module, u32 action, u32 hold, u32 press, void *out)"
+doc = "Tells what a capture would find out about keys, for keys that you give. It does not start a capture and it changes nothing."
+params = { module = "`module` of a `dk_shortcut_entry`, or 0 with `action` 0 to ask about the keys without an action", action = "`action` of the same entry", hold = "a `DK_KEY_*` value", press = "a `DK_KEY_*` value or a `DK_KEYGROUP_*` value", out = "receives a `dk_shortcut_check` (<dk/platform/shortcuts.h>). Set its `size`" }
+returns = "0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTRACT: `size` is wrong, the keys are not a pair, or the action does not take this kind of `press`. DK_E_NOT_FOUND: no loaded module has this action. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy."

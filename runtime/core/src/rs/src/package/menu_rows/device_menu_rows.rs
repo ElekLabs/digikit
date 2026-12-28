@@ -71,7 +71,6 @@ mod menu {
     use super::{CoreApi, ROWS};
     use crate::package::core_api::REAL_CORE;
     use crate::package::menu_rows::{MenuRowRegistry, TextAt};
-    use dkheader::{DisplayName, DISPLAY_NAME_BYTES};
     use dkrt_menu_list::{MenuRowKey, MenuRows, RowText as Line, ROOT_TEXT_BYTES};
 
     pub(crate) struct DeviceMenuRows;
@@ -86,9 +85,7 @@ mod menu {
             *text = Line::EMPTY;
             match at {
                 TextAt::Name(sel) => {
-                    let mut item = [0u8; DISPLAY_NAME_BYTES];
-                    let _ = REAL_CORE.header_items(u32::from(sel), dkheader::tag::NAME, &mut item);
-                    if let Some(name) = DisplayName::read(&item) {
+                    if let Some(name) = crate::package::loader::display_name(u32::from(sel)) {
                         text.out().put(name.text());
                     }
                 }

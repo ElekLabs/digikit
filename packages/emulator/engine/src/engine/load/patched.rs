@@ -102,11 +102,11 @@ impl Engine {
         // the ready state holds the guest as the DSP side answered it, so each stand-in has its own
         let mode = self.load_options().dsp_mode().snapshot_suffix();
         let format = self.store.format();
+        let buttons = initial_buttons_key(initial_buttons.unwrap_or_default());
         let cache = StoreEntry {
-            path: self
-                .store
-                .root()
-                .join(format!("{main_sha}{card_key}-f{format}{mode}.snap")),
+            path: self.store.root().join(format!(
+                "{main_sha}{card_key}{buttons}-f{format}{mode}.snap"
+            )),
             store: self.store.clone(),
         };
         // With coupled audio inputs for the base: boot the ColdFire and the DSP together (or restore the cached pair).
@@ -127,11 +127,6 @@ impl Engine {
             #[cfg(feature = "sharc")]
             CoupledLoad::Started(ticket) => return Ok(Some(ticket)),
             CoupledLoad::Unavailable(why) => {
-                if initial_buttons.is_some() {
-                    return Err(EngineError::rejected(format!(
-                        "initial_buttons needs coupled cold boot: {why}"
-                    )));
-                }
                 report["coupled_note"] = why.into();
             }
         }
@@ -144,6 +139,7 @@ impl Engine {
                 base_sha,
                 base_bytes,
                 start,
+                initial_buttons: initial_buttons.unwrap_or_default(),
                 cache: Some(&cache),
                 relax_env,
                 synced,

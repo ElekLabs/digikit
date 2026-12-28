@@ -13,6 +13,7 @@
 #include "../../../modules/tool/digikit/shortcut-manager/tests/fake_service.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/key_text.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcut_list.c"
+#include "../../../modules/tool/digikit/shortcut-manager/src/c/save_refusal.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcut_page.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/page_lists.c"
 #include "../../../modules/tool/digikit/shortcut-manager/src/c/shortcuts_fill.c"
@@ -50,7 +51,7 @@ static void play_over(void (*sample)(void), const dk_canvas *c, uint32_t stores_
 {
     sample();
     fake.stores = stores_of;
-    shortcut_page_open(&story_page, &fake_effects);
+    shortcut_page_open(&story_page, &fake_effects, dk_story_device());
     page_lists_open(&story_lists, 0, &story_page);
     for (uint32_t i = 0; i < n && i < step_count; i++) {
         const step *s = &steps[i];
@@ -152,6 +153,7 @@ REFUSED(newer_steps, DK_E_RUNTIME);
 REFUSED(full_steps, DK_E_TABLE_FULL);
 REFUSED(store_steps, DK_E_SET_OFF);
 REFUSED(not_here_steps, DK_E_SET_PARTIAL);
+REFUSED(wrong_keys_steps, DK_E_CONTRACT);
 
 /* ---- project: a change the project holds asks to save it: for this project, then for every project, which drops the project's entry ---- */
 
@@ -271,6 +273,10 @@ static void refused_store(const dk_canvas *c)
 static void refused_not_here(const dk_canvas *c)
 {
     play(c, KEEPS, not_here_steps, REFUSED_STEPS, 8);
+}
+static void refused_wrong_keys(const dk_canvas *c)
+{
+    play(c, KEEPS, wrong_keys_steps, REFUSED_STEPS, 8);
 }
 static void saved_this_project(const dk_canvas *c)
 {
@@ -401,6 +407,8 @@ static const dk_story shortcut_manager_stories[] = {
     {"shortcut-manager-scenario-27-not-here", refused_not_here, 0,
      "scenario, refused: every project has the new keys and this one keeps its own",
      DK_STORY_SCREEN},
+    {"shortcut-manager-scenario-28-wrong-keys", refused_wrong_keys, 0,
+     "scenario, refused: the keys are not keys of the action", DK_STORY_SCREEN},
     {"shortcut-manager-device-modules", device_modules, 0,
      "device test: the page as it opens with the fixture", DEVICE},
     {"shortcut-manager-device-actions", device_actions, 0,

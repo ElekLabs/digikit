@@ -5,6 +5,9 @@ import { expect, test } from 'vitest';
 import { ENCODER, enc } from './overlay-screen.ts';
 import { POSITION, SHOT_TRACK, onScreen, overlay, pageTo, secondPageRig, sourceView } from './second-page-rig.ts';
 import { NOTE_SECONDS, expectLineOnlyForTheSlotPlayed, expectPlayhead, tapMode, toneWav } from '../wave-playhead.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the line follows the playhead word of the peer program');
 
 // SHOT's wave page draws a line where the voice of its track is playing, on the Syntakt as on the other devices (../wave-playhead.device.test.ts). The peer voice publishes the frame in a mailbox
 // word, the machines service publishes the track while the page is on top and redraws it while the voice sounds. A real TRIG press plays the note; before it the plot is still, while it sounds a

@@ -2,7 +2,7 @@
 
 **Category:** machines  **Devices:** Digitakt II 1.17; Digitone II 1.12  **Status:** experimental (emulator only)  **Kind:** run-time module (`.dkm`)
 
-A new machine in the SRC machine list: a plucked string (Karplus-Strong). On the Digitakt II every track with the
+A new machine in the SRC machine list (the panel of the Digitone II prints SYN): a plucked string (Karplus-Strong). On the Digitakt II every track with the
 PLUCK machine is one string tuned to the note you play, so it follows the keyboard, the sequencer's notes and the
 TUNE knob; the sample is not used. On the Digitone II PLUCK is a machine next to FM TONE, WAVETONE, FM DRUM and
 SWARMER: every note (up to the 16 voices) is its own string.

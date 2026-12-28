@@ -26,6 +26,17 @@ static void yes_changes_nothing_when_no_change_can_be_kept(void)
     keys_are("NEXT TRACK", "FUNC+RIGHT");
 }
 
+/* The action takes a key group that the device does not have: no keys would fit it. */
+static void yes_records_nothing_for_an_action_whose_key_group_is_missing(void)
+{
+    fake_sample();
+    fake.action[2].press_count = 1; /* "Solo track" */
+    open_page();
+    on("SOLO TRACK");
+    assert(tap(DK_KEY_YES) == SHORTCUT_TAKEN);
+    assert(!fake.armed && fake.captures == 0);
+}
+
 static void no_cancels_the_recording_and_keeps_the_keys(void)
 {
     sample();
@@ -331,6 +342,7 @@ int main(void)
 {
     yes_on_an_action_records();
     yes_changes_nothing_when_no_change_can_be_kept();
+    yes_records_nothing_for_an_action_whose_key_group_is_missing();
     no_cancels_the_recording_and_keeps_the_keys();
     the_recorded_keys_ask_where_to_save();
     the_second_row_saves_for_this_project_and_no_drops_the_keys();

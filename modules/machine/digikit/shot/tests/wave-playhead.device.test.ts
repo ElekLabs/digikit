@@ -18,6 +18,9 @@ import { NOTE_SECONDS, PLOT, expectLineOnlyForTheSlotPlayed, expectPlayhead, tap
 import { knobIndex, storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { halfword } from '@digi/regression/runtime/fx-track-ui.ts';
 import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the line follows the playhead word that the SHARC voice publishes');
 
 // SHOT's wave page draws a line where the voice of its track is playing. The page asks for the position (DK_PAGE_PLAYHEAD); the machines service publishes the track while the page is on top
 // and redraws it while the voice sounds; the voice runs on the SHARC. A real TRIG press plays the note, and the screen is the only place the firmware's view, the redraw and the DSP's published
