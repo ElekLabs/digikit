@@ -3,7 +3,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, test } from 'vitest';
 import { createMidiController } from '../../src/midi/midi-controller';
 import { defaultSettings } from '../../src/midi/midi-settings';
-import type { MidiEvent } from '../../src/midi/midi-stream';
+import type { MidiEvent } from '@digi/workbench-core/midi/midi-stream.ts';
 
 test('a held pad is released on its own channel, once; when sending stops all are released', () => {
   const events: MidiEvent[] = [];
@@ -61,4 +61,27 @@ test('a knob is kept within 0 to 127 and sends only a change', () => {
     expect(events).toEqual([{ kind: 'knob', knob: 0, channel: 1, address: { kind: 'cc', number: 74 }, value: 127 }]);
     stop();
   });
+});
+
+test('a knob has a value only for what it sent to; a typed value is always sent', () => {
+  const events: MidiEvent[] = [];
+  const [settings, setSettings] = createSignal(defaultSettings());
+  const { controller, dispose } = createRoot((stop) => ({
+    dispose: stop,
+    controller: createMidiController({
+      settings: { value: settings },
+      off: () => '',
+      stream: { push: (e) => events.push(e), dropKnobs: () => {} },
+    }),
+  }));
+  expect(controller.value(0)).toBeUndefined();
+  controller.enter(0, 64);
+  controller.enter(0, 64);
+  controller.turn(0, 64);
+  expect(events).toHaveLength(2);
+  setSettings({ ...settings(), channel: 2 });
+  expect(controller.value(0)).toBeUndefined();
+  controller.turn(0, 64);
+  expect(events).toHaveLength(3);
+  dispose();
 });

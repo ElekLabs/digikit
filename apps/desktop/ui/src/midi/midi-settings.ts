@@ -2,11 +2,12 @@
 // storage per workspace id (`digikit.midiPanel.<id>`), never part of the document. Knob positions are not kept: the panel cannot read the
 // device's values. Host tests: tests/midi/midi-settings.test.ts.
 import { createEffect, createMemo, createSignal, on, type Accessor } from 'solid-js';
+import type { KnobAddress } from '@digi/workbench-core/midi/midi-stream.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 
 export const KNOBS = 8;
 
-export type KnobAddress = { kind: 'cc'; number: number } | { kind: 'nrpn'; msb: number; lsb: number };
+export type { KnobAddress };
 
 export interface MidiSettings {
   /** 1 to 16. */

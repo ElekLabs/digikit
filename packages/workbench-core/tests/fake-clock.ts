@@ -1,5 +1,5 @@
-// A clock the test moves, for the stream's knob rate.
-import type { Clock } from '../../src/midi/midi-stream';
+// A clock the test moves, for the MIDI stream's knob rate and its wait for the receiver.
+import type { Clock } from '../src/midi/midi-stream.ts';
 
 export function fakeClock() {
   let at = 0;

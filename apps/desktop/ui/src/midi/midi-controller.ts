@@ -1,14 +1,15 @@
-// The controls of the MIDI Controller: where each knob stands and which pads are held. Every way a pad can be let go ends in `release`; a
+// The controls of the MIDI Controller: what each knob has sent and which pads are held. A knob that has sent nothing to what it now points
+// at (channel and number) has no value: the panel cannot read the device's. Every way a pad can be let go ends in `release`; a
 // note off goes to the channel and key its note on used. Host tests: tests/midi/midi-controller.test.ts.
 import { createEffect, createSignal, type Accessor } from 'solid-js';
-import type { MidiSettingsOwner } from './midi-settings';
-import { KNOBS } from './midi-settings';
-import type { MidiStream } from './midi-stream';
+import { KNOBS, addressLabel, type MidiSettingsOwner } from './midi-settings';
+import type { MidiStream } from '@digi/workbench-core/midi/midi-stream.ts';
 
 export const PADS = 8;
 /** The first pad's note: C3 (48). */
 export const FIRST_KEY = 48;
-const START_VALUE = 64;
+/** Where a knob without a value starts when it is turned. */
+export const MIDDLE = 64;
 
 export function createMidiController(options: {
   settings: Pick<MidiSettingsOwner, 'value'>;
@@ -17,7 +18,9 @@ export function createMidiController(options: {
   stream: Pick<MidiStream, 'push' | 'dropKnobs'>;
 }) {
   const { settings, off, stream } = options;
-  const [values, setValues] = createSignal<readonly number[]>(Array<number>(KNOBS).fill(START_VALUE));
+  const [sent, setSent] = createSignal<readonly ({ to: string; value: number } | undefined)[]>(
+    Array(KNOBS).fill(undefined),
+  );
   const [held, setHeld] = createSignal<ReadonlyMap<number, { channel: number; key: number }>>(new Map());
 
   const release = (pad: number) => {
@@ -36,16 +39,29 @@ export function createMidiController(options: {
     stream.dropKnobs();
   });
 
+  /** What knob `knob` points at. */
+  const target = (knob: number) => {
+    const { channel, knobs } = settings.value();
+    return { channel, address: knobs[knob]!, name: `${channel} ${addressLabel(knobs[knob]!)}` };
+  };
+  const value = (knob: number) => {
+    const last = sent()[knob];
+    return last?.to === target(knob).name ? last.value : undefined;
+  };
+  const send = (knob: number, wanted: number, unchanged: boolean) => {
+    const next = Math.round(Math.min(127, Math.max(0, wanted)));
+    if (off() || !Number.isFinite(next) || (!unchanged && next === value(knob))) return;
+    const { channel, address, name } = target(knob);
+    setSent(sent().map((v, i) => (i === knob ? { to: name, value: next } : v)));
+    stream.push({ kind: 'knob', knob, channel, address, value: next });
+  };
+
   return {
-    value: (knob: number) => values()[knob]!,
-    /** Knob `knob` stands at `value` (kept within 0 to 127); a change is sent. */
-    turn(knob: number, value: number) {
-      const next = Math.round(Math.min(127, Math.max(0, value)));
-      if (off() || !Number.isFinite(next) || next === values()[knob]) return;
-      setValues(values().map((v, i) => (i === knob ? next : v)));
-      const { channel, knobs } = settings.value();
-      stream.push({ kind: 'knob', knob, channel, address: knobs[knob]!, value: next });
-    },
+    value,
+    /** Knob `knob` is turned to `value` (kept within 0 to 127); a change is sent. */
+    turn: (knob: number, wanted: number) => send(knob, wanted, false),
+    /** A typed value: sent also when the knob already shows it. */
+    enter: (knob: number, wanted: number) => send(knob, wanted, true),
     held: (pad: number) => held().has(pad),
     press(pad: number) {
       if (off() || held().has(pad)) return;

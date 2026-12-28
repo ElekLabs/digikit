@@ -1,17 +1,17 @@
-// The MIDI Controller as one object for the shell: its settings, its stream to the emulated device (`midi.usb.in`, the firmware's own USB
-// MIDI receive path), its controls and its input. It lives as long as the shell, so a chosen input stays forwarded while another instrument
+// The MIDI Controller instrument as one object for the shell: its settings, its stream to the emulated device (`midi.usb.in`, the
+// firmware's own USB MIDI receive path), its controls and its input. It lives as long as the shell, so a chosen input stays forwarded while another instrument
 // shows. It never sends to a real device.
 import { createSignal, onCleanup, type Accessor } from 'solid-js';
-import { emuMidiSink } from '@digi/dk-session';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { deviceNameOf, deviceOfPort } from '@digi/workbench-core/data/device-profiles.ts';
+import { createEmuMidiSink } from '@digi/workbench-core/midi/emu-midi-sink.ts';
+import { createMidiStream } from '@digi/workbench-core/midi/midi-stream.ts';
 import { errorText } from '@digi/error-text';
 import { createMidiController } from './midi-controller';
 import { createMidiInput } from './midi-input';
 import { createLastReader, type LastMessage } from './midi-last';
 import { createMidiSettings } from './midi-settings';
-import { createMidiStream } from './midi-stream';
 
 /** Why the panel cannot send now; '' when it can. */
 export function midiOffReason(target: {
@@ -35,7 +35,7 @@ export function deviceRefusal(port: string): string | undefined {
   return device && `${port} is a ${deviceNameOf(device)}. Its port stays for Transfer and Remote.`;
 }
 
-export function createMidiPanel(options: {
+export function createMidiInstrument(options: {
   host: Pick<Host, 'rpc' | 'ports'>;
   storage: KeyValue;
   workspaceId: Accessor<string | undefined>;
@@ -47,7 +47,7 @@ export function createMidiPanel(options: {
   const [error, setError] = createSignal('');
   const reader = createLastReader();
   const stream = createMidiStream({
-    sink: emuMidiSink((method, params) => host.rpc.call(method, params)),
+    sink: createEmuMidiSink((method, params) => host.rpc.call(method, params)),
     sent: (bytes) => setLast(reader.read(bytes)),
     failed: (cause) => setError(errorText(cause)),
     recovered: () => setError(''),
@@ -64,4 +64,4 @@ export function createMidiPanel(options: {
   return { settings, controller, input, off, last, error };
 }
 
-export type MidiPanelOwner = ReturnType<typeof createMidiPanel>;
+export type MidiInstrument = ReturnType<typeof createMidiInstrument>;

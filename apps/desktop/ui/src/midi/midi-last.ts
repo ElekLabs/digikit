@@ -1,5 +1,6 @@
 // The last message the emulated device was sent, as text for the panel. An NRPN is four control changes, so the reader keeps the parameter
 // each channel selected (CC 99 and 98) and names a data entry (CC 6, 38) as that NRPN. Host tests: tests/midi/midi-last.test.ts.
+import { noteName } from './note-name';
 
 export interface LastMessage {
   kind: string;
@@ -8,10 +9,6 @@ export interface LastMessage {
   value?: number;
   channel?: number;
 }
-
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-/** Note 60 is C4. */
-export const noteName = (key: number): string => `${NAMES[key % 12]}${Math.floor(key / 12) - 1}`;
 
 export function createLastReader() {
   const selected = new Map<number, { msb?: number; lsb?: number; data: number }>();

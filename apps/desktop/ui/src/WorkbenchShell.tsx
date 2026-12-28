@@ -102,7 +102,7 @@ import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
 import MidiPanel from './midi/MidiPanel';
-import { createMidiPanel, midiOffReason } from './midi/midi-panel';
+import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
 import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
@@ -584,7 +584,7 @@ export default function WorkbenchShell(
     id: () => workspaceDocument.current()?.id,
   });
   // the controller sends to the emulated device only, and lives here so that a chosen input stays forwarded while another view shows
-  const midi = createMidiPanel({
+  const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,
     workspaceId: () => workspaceDocument.current()?.id,

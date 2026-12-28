@@ -2,7 +2,7 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import { createMidiInput } from '../../src/midi/midi-input';
-import { deviceRefusal, midiOffReason } from '../../src/midi/midi-panel';
+import { deviceRefusal, midiOffReason } from '../../src/midi/midi-instrument';
 
 function rig() {
   let ports = ['IAC'];

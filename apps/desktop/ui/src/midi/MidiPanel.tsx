@@ -1,12 +1,12 @@
 // The MIDI Controller instrument of the dock: channel, input and the last message on top, eight knobs and eight pads below. It draws the
-// owners of midi-panel.ts and passes events on. Every way a pad is let go ends its note: pointer up, cancel or leaving, the key up, focus or
+// owners of midi-instrument.ts and passes events on. Every way a pad is let go ends its note: pointer up, cancel or leaving, the key up, focus or
 // window lost, and the panel closing.
 import { For, Show, createSignal, onCleanup, onMount, untrack } from 'solid-js';
 import AddressEditor from './AddressEditor';
 import Knob from './Knob';
 import { FIRST_KEY, PADS } from './midi-controller';
-import { noteName } from './midi-last';
-import type { MidiPanelOwner } from './midi-panel';
+import { noteName } from './note-name';
+import type { MidiInstrument } from './midi-instrument';
 import { KNOBS, addressLabel } from './midi-settings';
 import type { InputState } from './midi-input';
 import './midi-panel.css';
@@ -31,7 +31,7 @@ function inputNote(state: InputState): { tone: string; text: string } | undefine
   }
 }
 
-export default function MidiPanel(props: { panel: MidiPanelOwner }) {
+export default function MidiPanel(props: { panel: MidiInstrument }) {
   // the owners are one object for the panel's whole life
   const { settings, controller, input, off, last, error } = untrack(() => props.panel);
   const [editing, setEditing] = createSignal<{ knob: number; anchor: HTMLElement }>();
@@ -134,6 +134,7 @@ export default function MidiPanel(props: { panel: MidiPanelOwner }) {
                 value={controller.value(i)}
                 disabled={disabled()}
                 onTurn={(value) => controller.turn(i, value)}
+                onEnter={(value) => controller.enter(i, value)}
                 onEdit={(anchor) => setEditing({ knob: i, anchor })}
               />
             )}
