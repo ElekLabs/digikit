@@ -196,7 +196,7 @@ LOAD_STATUS: dict[int, tuple[str, str]] = {
     ),
     -87: (
         "E_RELOAD_RETAINED",
-        "reload refused: the DSP loader holds a module it could not release; restart the device",
+        "restart needed: a module or service could not be released; restart the device",
     ),
     -92: (
         "E_MEMORY_DAMAGED",

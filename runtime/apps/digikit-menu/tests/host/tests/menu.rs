@@ -781,7 +781,7 @@ fn the_text_of_each_live_refusal() {
         (-84, "HAS MENUS"),
         (-85, "ON AN FX ROUTE"),
         (-86, "KEYS CHANGED"),
-        (-87, "RESTART DEVICE"),
+        (-87, "RESTART NEEDED"),
         (-53, "UPLOAD OPEN"),
     ] {
         let _g = digikit();
