@@ -21,7 +21,7 @@ import type { LogWriter } from '../log/log';
 import { createBuildInfo } from './firmware/build-info';
 import { createFirmwareDefaults } from './firmware/defaults';
 import { createFirmwareLoad } from './firmware/load';
-import { createProvisioning } from './firmware/provision';
+import { createProvisioning, type ProvisioningDeps } from './firmware/provision';
 import type { Notices } from '../notices/notices';
 import type { StatusMessage } from '../shell/status-message';
 import { createRunState } from './run-state';
@@ -59,6 +59,7 @@ type FirmwareOptions = {
   ticked: (device: string) => string[];
   /** Replace the services the modules on the emulator's card need; resolves with the replaced files. */
   refreshServices: (device: string, signal?: AbortSignal) => Promise<string[]>;
+  cardModules?: ProvisioningDeps['cardModules'];
   systemPackage?: { read(): Promise<SystemPackage>; session(): Promise<Parameters<typeof activateSystemPackage>[0]> };
   logWriter: Pick<LogWriter, 'logEvent' | 'logInput'>;
   showSnapshot: (snapshot: RuntimeSnapshot) => void;
@@ -161,6 +162,7 @@ export function createEmulatorFirmware(options: FirmwareOptions) {
     jobs: options.jobs,
     installer: options.installer,
     refreshServices: options.refreshServices,
+    cardModules: options.cardModules,
     systemPackage: options.systemPackage,
     controllerStatus: async () => (await runtime()?.controllerStatus?.()) ?? {},
     cancelControllerJob,

@@ -2,6 +2,7 @@
 // test releases.
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
+import { logAssetBuilds } from '../src/assets/asset-log.ts';
 import { createAssetStatus, type AssetGroups } from '../src/assets/asset-status.ts';
 import { toolchainInputs } from '../src/library/wasm/wasm-compiler.ts';
 import { createFakeTransferApp } from '../src/transfer/fake-app.ts';
@@ -53,4 +54,35 @@ test('a failed read of the inputs bundle is not kept', async () => {
   await assert.rejects(inputs(), /not built yet/);
   fail = false;
   assert.match(await inputs(), /^[0-9a-f]{64}$/);
+});
+
+test('the Log hears each start and end of a build once, with its duration, and a group that is not built or failed', async () => {
+  let answer: AssetGroups = { app: { state: 'building' }, compiler: { state: 'missing' } };
+  const sleeps: (() => void)[] = [];
+  const assets = createAssetStatus(
+    async () => answer,
+    () => new Promise<void>((go) => sleeps.push(go)),
+  );
+  let clock = 1000;
+  const lines: { level: string; text: string; detail?: string }[] = [];
+  logAssetBuilds(
+    assets,
+    (line) => lines.push(line),
+    () => clock,
+  );
+  await assets.refresh();
+  assert.deepEqual(
+    lines.map((l) => l.level),
+    ['info', 'warn'],
+  );
+  assert.match(lines[1]!.text, /mise run wb:compiler/);
+
+  clock += 65_000;
+  answer = { app: { state: 'ready' }, compiler: { state: 'failed', log: 'the.log' } };
+  await assets.refresh();
+  assert.match(lines[2]!.text, /1 min 5 s/);
+  assert.deepEqual([lines[3]!.level, lines[3]!.detail], ['error', 'See the.log']);
+  await assets.refresh();
+  assert.equal(lines.length, 4, 'an unchanged status says nothing');
+  assets.dispose();
 });

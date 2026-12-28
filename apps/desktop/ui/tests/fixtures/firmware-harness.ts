@@ -52,7 +52,7 @@ export function pin(overrides: Partial<Omit<LoadSpec, 'workspace'>> & Partial<Lo
     runtime: runtime ?? true,
     dsp: dsp ?? false,
     sourceSha256: 'a'.repeat(64),
-    cold: cold ?? false,
+    ...(cold && { cold }),
     workspace: { needsSetUp: true, resume: undefined, ...hooks },
   };
 }
@@ -63,7 +63,6 @@ export const plain = (path: string): LoadSpec => ({
   card: undefined,
   runtime: true,
   dsp: false,
-  cold: false,
   workspace: { needsSetUp: false, resume: undefined },
 });
 
@@ -74,6 +73,8 @@ export function mountFirmware(
   extras: {
     /** The open workspace the controls act on; none: the ticks are the defaults of the next one. */
     workspace?: ControlsWorkspace;
+    /** The card's outdated modules and the compiler; none: the app has none. */
+    cardModules?: Parameters<typeof createEmulatorFirmware>[0]['cardModules'];
     /** The native session's stop (the controller's `firmware.stop`). */
     stopSession?: () => Promise<void>;
   } = {},
@@ -127,6 +128,7 @@ export function mountFirmware(
       ticked,
       refreshServices,
       systemPackage,
+      cardModules: extras.cardModules,
       stopSession: extras.stopSession,
       logWriter,
       ...callbacks,
