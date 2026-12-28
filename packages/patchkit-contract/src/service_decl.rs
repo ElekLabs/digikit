@@ -2,7 +2,7 @@
 //! The checks run where a manifest is validated (`module check`, `service-check`, `patchkit gen`); `service_pools` packs the resources.
 
 use crate::error::*;
-use crate::resource::{Aggregate, CORE_RESOURCES, IMAGE_TABLES, Limit, Resource};
+use crate::resource::{Aggregate, CORE_RESOURCES, DeviceLimits, ImageTable, Limit, Resource};
 use crate::service_record::ServiceRecord;
 use crate::service_use::ServiceUse;
 use serde::Deserialize;
@@ -43,9 +43,33 @@ impl ServiceDecl {
             && self.pools.is_none()
     }
 
-    /// Checks one service's declarations: unique names and kinds, `device:` names that a platform table or every runtime device file has, `draws_from` that
-    /// resolves, `scale` only with `max`. `lacking` names the device files without a number (`devdata::devices_without`).
-    pub fn validate(&self, id: &str, lacking: &dyn Fn(&str) -> Vec<String>) -> Result<()> {
+    /// That every device of `targets` (short names; none: every runtime device) has each number the resources name ([`Limit::require`]).
+    pub fn check_numbers(
+        &self,
+        id: &str,
+        targets: &[String],
+        tables: &[ImageTable],
+    ) -> Result<()> {
+        let all;
+        let targets = if targets.is_empty() {
+            all = crate::service_catalogue::runtime_devices();
+            &all
+        } else {
+            targets
+        };
+        for short in targets {
+            let device = DeviceLimits::of(short)?;
+            for r in &self.resource {
+                r.require(&device, tables)
+                    .map_err(|e| err!("{id}: [[service.resource]] {:?}: {e}", r.name))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks one service's declarations: unique names and kinds, `draws_from` that resolves, `scale` only with `max`. Whether the devices have the
+    /// numbers is [`Self::check_numbers`].
+    pub fn validate(&self, id: &str) -> Result<()> {
         if self.pools.is_some() && !self.resource.is_empty() {
             return Err(err!(
                 "{id}: [service] pools = \"none\" and a [[service.resource]]: say one of the two"
@@ -71,14 +95,6 @@ impl ServiceDecl {
             if !names.insert(r.name.as_str()) {
                 return Err(err!("{who} is declared twice"));
             }
-            if let Some(limit) = &r.limit {
-                limit.source(IMAGE_TABLES).map_err(|e| err!("{who}: {e}"))?;
-                if let Limit::Device(name) = limit
-                    && !IMAGE_TABLES.contains(&name.as_str())
-                {
-                    numbered(&who, "limit", name, lacking)?;
-                }
-            }
             if let Some(unit) = &r.unit
                 && (!(1..=16).contains(&unit.len())
                     || !unit.bytes().all(|c| (0x20..=0x7e).contains(&c)))
@@ -94,15 +110,8 @@ impl ServiceDecl {
                     "{who}: label {label:?} is 1 to 4 printable ascii characters"
                 ));
             }
-            match (&r.scale, r.aggregate) {
-                (None, _) => {}
-                (Some(_), Aggregate::Sum) => {
-                    return Err(err!("{who}: `scale` belongs to `aggregate = \"max\"`"));
-                }
-                (Some(Limit::Device(name)), Aggregate::Max) => {
-                    numbered(&who, "scale", name, lacking)?
-                }
-                (Some(_), Aggregate::Max) => {}
+            if r.scale.is_some() && r.aggregate == Aggregate::Sum {
+                return Err(err!("{who}: `scale` belongs to `aggregate = \"max\"`"));
             }
         }
         for r in &self.resource {
@@ -183,23 +192,6 @@ fn valid_name(s: &str) -> bool {
     s.bytes().next().is_some_and(|c| c.is_ascii_lowercase())
         && s.bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-}
-
-/// `device:<name>` of `field` must be a number of every runtime device.
-fn numbered(
-    who: &str,
-    field: &str,
-    name: &str,
-    lacking: &dyn Fn(&str) -> Vec<String>,
-) -> Result<()> {
-    let files = lacking(name);
-    if files.is_empty() {
-        return Ok(());
-    }
-    Err(err!(
-        "{who}: {field} \"device:{name}\": no platform table of that name, and no number `{name}` in {}",
-        files.join(", ")
-    ))
 }
 
 #[cfg(test)]

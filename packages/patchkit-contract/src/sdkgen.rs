@@ -3774,50 +3774,27 @@ fn catalogue_files(
             (short, id, keys)
         })
         .collect();
-    let mut tables = vec![];
-    let mut folders: Vec<_> = std::fs::read_dir(root.join("runtime/platform"))
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .collect();
-    folders.sort();
-    for folder in folders {
-        let Ok(text) = std::fs::read_to_string(folder.join("module.toml")) else {
-            continue;
-        };
-        let doc: toml::Table = toml::from_str(&text)
-            .map_err(|e| err!("{}: {e}", folder.join("module.toml").display()))?;
-        let module = doc
-            .get("module")
-            .and_then(|m| m.get("id"))
-            .and_then(|i| i.as_str())
-            .unwrap_or("")
-            .to_string();
-        for t in doc
-            .get("table")
-            .and_then(|t| t.as_array())
-            .into_iter()
-            .flatten()
-        {
-            tables.push(PlatformTable {
-                module: module.clone(),
-                fields: serde_json::to_value(t).map_err(|e| err!("{module}: {e}"))?,
-            });
-        }
-    }
-    let names = tables
+    let platform = crate::resource::PlatformTables::read(root)?;
+    let tables = platform
+        .docs()
         .iter()
-        .filter_map(|t| t.fields.get("name").and_then(|n| n.as_str()))
-        .map(str::to_string)
-        .collect();
+        .map(|t| {
+            Ok(PlatformTable {
+                module: t.module().to_string(),
+                fields: serde_json::to_value(t.fields())
+                    .map_err(|e| err!("{}: {e}", t.module()))?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let runtime = crate::service_catalogue::runtime_devices();
+    let image_tables = platform.image_tables(&runtime, &crate::service_catalogue::is_number)?;
     let doc = crate::catalogue::build(&Sources {
         devices,
         tables,
         services,
         core,
     })?;
-    let mut files = vec![crate::resource::image_tables_file(names)];
+    let mut files = vec![crate::resource::image_tables_file(&image_tables)];
     files.extend(service_constants(services)?);
     files.extend([
         (

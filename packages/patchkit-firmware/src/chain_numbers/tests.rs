@@ -25,3 +25,14 @@ fn a_device_file_that_writes_a_chain_number_is_refused() {
         "{e}"
     );
 }
+
+#[test]
+fn a_runtime_device_without_a_chain_file_is_refused() {
+    let e = crate::devdata::add_chain_numbers("x.toml", "x", &mut Default::default())
+        .unwrap_err()
+        .0;
+    assert!(
+        e.contains("devices/x.toml (x)") && e.contains("chain file"),
+        "{e}"
+    );
+}

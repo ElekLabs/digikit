@@ -1,6 +1,10 @@
 use super::*;
+use crate::resource::ImageTable;
 
-const TABLES: &[&str] = &["rows", "two.places"];
+const TABLES: &[ImageTable<'static>] = &[
+    ImageTable::new("rows", "dx", "rows", 1),
+    ImageTable::new("two.places", "dx", "rows", 1),
+];
 
 fn read(value: &str) -> Result<Limit, toml::de::Error> {
     #[derive(Deserialize)]
@@ -53,10 +57,15 @@ fn a_platform_key_is_read_from_the_image_profile() {
         device("machine_rows").source(TABLES).unwrap(),
         Source::Profile("machine_rows")
     );
+    // in every image's profile since it has pools, derived or not
+    assert_eq!(
+        device("dsp_voices").source(TABLES).unwrap(),
+        Source::Profile("dsp_voices")
+    );
 }
 
 #[test]
-fn a_resource_number_and_a_derived_number_are_written_into_the_file() {
+fn a_number_no_flashed_image_has_is_written_into_the_file() {
     for name in ["lab.widgets", "sample_clients"] {
         assert_eq!(device(name).source(TABLES).unwrap(), Source::Packed(name));
     }

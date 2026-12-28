@@ -145,8 +145,8 @@ impl Manifest {
                     self.module.id
                 ));
             }
-            self.service
-                .validate(&self.module.id, &crate::devdata::devices_without)?;
+            // the numbers are checked by `patchkit gen` (with the tables as read) and by the pack (for its device)
+            self.service.validate(&self.module.id)?;
         }
         for r in &self.repack {
             let who = &self.module.id;

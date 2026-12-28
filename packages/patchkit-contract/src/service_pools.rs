@@ -49,12 +49,13 @@ pub fn lower(service: &str, decl: &ServiceDecl, device: Option<&DeviceLimits>) -
     Ok(pools)
 }
 
-/// Whether a pool of `decl` takes its number from the device the file is packed for.
+/// Whether a pool of `decl` takes a number from the device the file is packed for.
 pub fn needs_device(decl: &ServiceDecl) -> bool {
     decl.resource.iter().any(|r| {
-        r.limit
-            .as_ref()
-            .is_some_and(|l| matches!(l.source(IMAGE_TABLES), Ok(Source::Packed(_))))
+        [&r.limit, &r.scale]
+            .into_iter()
+            .flatten()
+            .any(|l| matches!(l.source(IMAGE_TABLES), Ok(Source::Packed(_))))
     })
 }
 
@@ -62,14 +63,17 @@ fn number(n: u64, what: &str, who: &str) -> Result<u32> {
     u32::try_from(n).map_err(|_| err!("{who}: {what} {n} is over 32 bits"))
 }
 
-/// The limit of a pool as the header holds it: (`limit_src`, value). A packed number is 0 with no device (the manifest is only checked).
-fn limit_of(limit: Option<&Limit>, device: Option<&DeviceLimits>, who: &str) -> Result<(u8, u32)> {
-    let Some(limit) = limit else {
-        return Ok((limit_src::NUMBER, LIMIT_NONE));
-    };
+/// Where the header says the number of `limit` is, and what it says there: (`limit_src`, value). A scale is written the same way. A packed number is 0
+/// with no device (the manifest is only checked).
+fn lowered(
+    limit: &Limit,
+    what: &str,
+    device: Option<&DeviceLimits>,
+    who: &str,
+) -> Result<(u8, u32)> {
     Ok(
         match limit.source(IMAGE_TABLES).map_err(|e| err!("{who}: {e}"))? {
-            Source::Number(n) => (limit_src::NUMBER, number(n, "limit", who)?),
+            Source::Number(n) => (limit_src::NUMBER, number(n, what, who)?),
             Source::Table(t) => (limit_src::TABLE, name_hash(t)),
             Source::Profile(key) => (limit_src::PROFILE, name_hash(key)),
             Source::Packed(name) => {
@@ -77,20 +81,32 @@ fn limit_of(limit: Option<&Limit>, device: Option<&DeviceLimits>, who: &str) -> 
                     Some(d) => d.get(name).map_err(|e| err!("{who}: {e}"))?,
                     None => 0,
                 };
-                (limit_src::NUMBER, number(n, "limit", who)?)
+                (limit_src::NUMBER, number(n, what, who)?)
             }
         },
     )
 }
 
 fn item(service: &str, r: &Declared, device: Option<&DeviceLimits>, who: &str) -> Result<Resource> {
-    let (limit_src, limit) = limit_of(r.limit.as_ref(), device, who)?;
+    if let Some(d) = device {
+        r.require(d, IMAGE_TABLES)
+            .map_err(|e| err!("{who}: {e}"))?;
+    }
+    let (limit_src, limit) = match &r.limit {
+        None => (limit_src::NUMBER, LIMIT_NONE),
+        Some(l) => lowered(l, "limit", device, who)?,
+    };
     let (scale_src, scale) = match &r.scale {
         None => (scale_src::NONE, 0),
-        Some(Limit::Number(n)) => (scale_src::NUMBER, number(*n, "scale", who)?),
-        // the header has no table or packed scale: a device's number is the image's profile key
-        Some(Limit::Device(key)) => (scale_src::PROFILE, name_hash(key)),
-        Some(Limit::Chain(place)) => (scale_src::PROFILE, name_hash(place.number())),
+        Some(s) => match lowered(s, "scale", device, who)? {
+            (limit_src::NUMBER, n) => (scale_src::NUMBER, n),
+            (limit_src::PROFILE, key) => (scale_src::PROFILE, key),
+            _ => {
+                return Err(err!(
+                    "{who}: `scale` cannot be a platform table (the header has no such scale)"
+                ));
+            }
+        },
     };
     let limit_kind = match (r.limit_kind, r.draws_from.as_deref()) {
         (Some(kind), _) => kind.byte(),

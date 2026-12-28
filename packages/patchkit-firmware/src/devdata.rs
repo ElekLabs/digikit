@@ -501,6 +501,7 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
         ids.push(identity.clone());
         // identity only: nothing to patch
         let Some(p) = f.patch else { continue };
+        let runtime_target = identity.runtime_target;
         let Some(syx_id) = d.syx_id else {
             return Err(err!("devices/{n}: [patch] needs [device] syx_id"));
         };
@@ -538,7 +539,9 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
             modules: f.limits.as_ref().and_then(|l| l.0.get("modules").copied()),
             limits: {
                 let mut limits = f.limits.map(|l| l.0).unwrap_or_default();
-                add_chain_numbers(n, &d.short, &mut limits)?;
+                if runtime_target {
+                    add_chain_numbers(n, &d.short, &mut limits)?;
+                }
                 let reservation = f.rows.as_ref().map(|r| &r.reservation);
                 for (key, value) in reservation.into_iter().flatten() {
                     if !limits.contains_key(key) {
@@ -596,17 +599,6 @@ fn parse_all(files: &[(&str, &str)]) -> Result<(Vec<Identity>, Vec<DeviceInfo>)>
     Ok((ids, out))
 }
 
-/// The chain file of the device `short`, if it has one: (its name, its text).
-fn chain_file(short: &str) -> Option<(String, &'static str)> {
-    let name = format!(
-        "{}-chain.toml",
-        device_file(short)?.trim_end_matches(".toml")
-    );
-    DEVICE_FILES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, text)| (name, *text))
-}
 
 /// The file of `devices/` that describes the device `short` (`digitakt-ii.toml`).
 pub fn device_file(short: &str) -> Option<String> {
@@ -616,15 +608,17 @@ pub fn device_file(short: &str) -> Option<String> {
     })
 }
 
-/// Adds the numbers of the chain file of `short` to `numbers`, the limits of the device file `file`. A device file that writes one of them itself is
-/// refused: the chain file is their one home.
+/// Adds the numbers of the chain file of the runtime device `short` to `numbers`, the limits of its device file `file`. Every runtime device has a chain
+/// file (one with no effect places says 0), and a device file that writes one of its numbers itself is refused: the chain file is their one home.
 pub fn add_chain_numbers(
     file: &str,
     short: &str,
     numbers: &mut BTreeMap<String, u64>,
 ) -> Result<()> {
     let Some((chain, text)) = chain_file(short) else {
-        return Ok(());
+        return Err(err!(
+            "devices/{file} ({short}): a runtime device needs a chain file beside it; a device with no effect places says `[chain.slots] total = 0, send = 0`"
+        ));
     };
     for (name, n) in
         crate::chain_numbers::chain_numbers(text).map_err(|e| err!("devices/{chain}: {e}"))?
@@ -636,6 +630,18 @@ pub fn add_chain_numbers(
         }
     }
     Ok(())
+}
+
+/// The chain file of the device `short`, if it has one: (its name, its text).
+fn chain_file(short: &str) -> Option<(String, &'static str)> {
+    let name = format!(
+        "{}-chain.toml",
+        device_file(short)?.trim_end_matches(".toml")
+    );
+    DEVICE_FILES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, text)| (name, *text))
 }
 
 /// The regions of `[adapter.peer_audio]` in the peer's address space: renderer slots, then the receiver, then its state.
@@ -736,25 +742,6 @@ pub fn profile_values() -> Vec<(String, Vec<(String, u64)>)> {
 pub fn profile_value(short: &str, key: &str) -> Option<u64> {
     let (_, keys) = profile_values().into_iter().find(|(d, _)| d == short)?;
     keys.into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
-}
-
-/// Whether `key` is a number of every runtime-target device ([`profile_values`], derived ones apart: those a device without them leaves out).
-pub fn has_profile_key(key: &str) -> bool {
-    DERIVED_PROFILE_KEYS.contains(&key) || devices_without(key).is_empty()
-}
-
-/// The files and devices (`x.toml (x)`) of the runtime targets whose numbers lack `key`.
-pub fn devices_without(key: &str) -> Vec<String> {
-    profile_values()
-        .into_iter()
-        .filter(|(_, keys)| !keys.iter().any(|(k, _)| k == key))
-        .map(|(short, _)| {
-            format!(
-                "devices/{} ({short})",
-                device_file(&short).unwrap_or_default()
-            )
-        })
-        .collect()
 }
 
 /// Every device file's identity (patchable or not), in file-name order.
@@ -859,13 +846,6 @@ mod tests {
         // a word of the set that no runtime device has would read as an empty list, which means every device
         let e = devices_with("card", "unknown").unwrap_err().to_string();
         assert!(e.contains("no runtime device has"), "{e}");
-    }
-
-    #[test]
-    fn profile_keys_are_integers_of_every_runtime_device_file() {
-        assert!(has_profile_key("fx_slots") && has_profile_key("modules"));
-        assert!(!has_profile_key("name"), "a string is no profile key");
-        assert!(!has_profile_key("no_such_key"));
     }
 
     const DT2: &str = include_str!("../../../devices/digitakt-ii.toml");

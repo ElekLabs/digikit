@@ -2,6 +2,8 @@
 //! section 4.5). Read and checked here; `service_pools` lowers it to the `RESOURCES` and `LABELS` items of the header table.
 
 use crate::resource::aggregate::Aggregate;
+use crate::resource::device_limits::DeviceLimits;
+use crate::resource::image_table::ImageTable;
 use crate::resource::limit::Limit;
 use crate::resource::limit_kind::LimitKind;
 use serde::Deserialize;
@@ -41,3 +43,16 @@ pub struct Resource {
     #[serde(default)]
     pub draws_from: Option<String>,
 }
+
+impl Resource {
+    /// That `device` has the numbers of the limit and of the scale ([`Limit::require`]).
+    pub fn require(&self, device: &DeviceLimits, tables: &[ImageTable]) -> crate::error::Result<()> {
+        for limit in [&self.limit, &self.scale].into_iter().flatten() {
+            limit.require(device, tables)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

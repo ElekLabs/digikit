@@ -184,18 +184,22 @@ function limits(file: string, t: unknown): Readonly<Record<string, number>> {
   return out;
 }
 
-/** The effect places of the chain file beside `file` (`[chain.slots]`, their one home), under the names the device's numbers carry. */
-function chainNumbers(files: Readonly<Record<string, string>>, file: string): Readonly<Record<string, number>> {
-  const chainFile = file.replace(/\.toml$/, '-chain.toml');
-  const text = files[chainFile];
-  if (text === undefined) return {};
-  const chain = need(chainFile, '[chain]', parseToml(text).chain, isTable);
-  const slots = need(chainFile, '[chain.slots]', chain.slots, isTable);
-  return {
-    fx_slots: need(chainFile, '[chain.slots] total', slots.total, isInt),
-    send_slots: need(chainFile, '[chain.slots] send', slots.send, isInt),
-  };
+/** The effect places of the device of `file`, from the generated `chain-numbers.toml` (`patchkit gen` writes it from the chain files). A runtime device
+ * has them; a device that does not run digikit has none. */
+function chainNumbers(
+  files: Readonly<Record<string, string>>,
+  file: string,
+  runtime: boolean,
+): Readonly<Record<string, number>> {
+  const text = files[CHAIN_NUMBERS_FILE];
+  const stem = file.replace(/\.toml$/, '');
+  const mine = text === undefined ? undefined : parseToml(text)[stem];
+  if (mine !== undefined) return limits(CHAIN_NUMBERS_FILE, mine);
+  if (runtime) throw new Error(`devices/${CHAIN_NUMBERS_FILE}: a runtime device needs [${stem}]: run \`patchkit gen\``);
+  return {};
 }
+
+const CHAIN_NUMBERS_FILE = 'chain-numbers.toml';
 
 const SLOT_KEYS = ['path', 'count', 'bytes_max', 'rate', 'channels', 'bits', 'byte_order', 'apply'] as const;
 
@@ -418,7 +422,10 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       container: container(file, doc.container, caps),
       firmware: fw,
       patchSets: patchSets(file, doc.patch_sets),
-      limits: { ...limits(file, doc.limits), ...chainNumbers(files, file) },
+      limits: {
+        ...limits(file, doc.limits),
+        ...chainNumbers(files, file, doc.digikit !== undefined && doc.patch !== undefined),
+      },
     };
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;

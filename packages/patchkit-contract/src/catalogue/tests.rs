@@ -4,7 +4,11 @@ const HEAD: &str = "[module]\nid = \"core/services/demo\"\nversion = \"0.1.0\"\n
 
 fn services(extra: &str) -> Vec<ServiceFile> {
     vec![
-        crate::service_catalogue::parse("services/demo/dks/module.toml", &format!("{HEAD}{extra}"))
+        crate::service_catalogue::parse(
+            "services/demo/dks/module.toml",
+            &format!("{HEAD}{extra}"),
+            crate::resource::IMAGE_TABLES,
+        )
             .unwrap()
             .unwrap(),
     ]

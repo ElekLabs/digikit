@@ -5,10 +5,7 @@ fn decl(toml: &str) -> ServiceDecl {
 }
 
 fn check(toml: &str) -> Result<()> {
-    decl(toml).validate("test/svc", &|k| match k {
-        "rows" => vec![],
-        _ => vec!["devices/x.toml (dx)".into()],
-    })
+    decl(toml).validate("test/svc")
 }
 
 fn refused(toml: &str, needle: &str) {
@@ -68,16 +65,15 @@ fn a_kind_is_sixteen_bits() {
 }
 
 #[test]
-fn a_device_name_is_a_table_or_a_number_of_every_device() {
-    refused(
-        "[[resource]]\nname = \"a\"\nlimit = \"device:nope\"\n",
-        "no number `nope` in devices/x.toml (dx)",
-    );
-    refused(
-        "[[resource]]\nname = \"a\"\naggregate = \"max\"\nscale = \"device:nope\"\n",
-        "no number `nope`",
-    );
-    check("[[resource]]\nname = \"a\"\nlimit = \"device:page_rows\"\n").unwrap();
+fn a_number_a_target_lacks_names_the_service_the_resource_and_the_file() {
+    let d = decl("[[resource]]\nname = \"a\"\nlimit = \"device:nope\"\n");
+    let e = d
+        .check_numbers("test/svc", &["dt2".into()], &[])
+        .unwrap_err()
+        .to_string();
+    for part in ["test/svc", "\"a\"", "devices/digitakt-ii.toml (dt2)", "`nope`"] {
+        assert!(e.contains(part), "{e:?} lacks {part:?}");
+    }
 }
 
 #[test]

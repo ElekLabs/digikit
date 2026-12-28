@@ -69,7 +69,7 @@ What is used and what is left: `mise run dk:store -- --emu info` (or `--port NAM
 
 An effect works on the master block (or a send bus) and is the same routine on both devices. The run-time effect rows come from `core/dynfx`;
 the pages are the fx service's (`services/fx`; the image reserves their parameter rows in `core/rows`). `fx_slots` and `send_slots` are `[chain.slots]` of
-`devices/*-chain.toml`, not keys of the device file.
+`devices/*-chain.toml`, not keys of the device file (`patchkit gen` copies them into `devices/chain-numbers.toml` for readers outside Rust).
 
 | | Digitakt II | Digitone II |
 | --- | --- | --- |

@@ -9,6 +9,8 @@ pub struct DeviceLimits {
     device: String,
     file: String,
     numbers: BTreeMap<String, u64>,
+    /// The numbers that size platform tables and are no number of the profile (`rows_b<N>`).
+    sizes: BTreeMap<String, u64>,
 }
 
 impl DeviceLimits {
@@ -22,6 +24,7 @@ impl DeviceLimits {
             device: device.to_string(),
             file: file.to_string(),
             numbers: numbers.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+            sizes: BTreeMap::new(),
         }
     }
 
@@ -33,7 +36,30 @@ impl DeviceLimits {
             .ok_or_else(|| err!("no device file describes the runtime target {device}"))?;
         let file = patchkit_firmware::devdata::device_file(device)
             .ok_or_else(|| err!("no device file describes {device}"))?;
-        Ok(DeviceLimits::new(device, &file, numbers))
+        let mut limits = DeviceLimits::new(device, &file, numbers);
+        if let Some(info) = patchkit_firmware::devdata::by_short(device) {
+            limits.sizes = info.limits.clone();
+        }
+        Ok(limits)
+    }
+
+    /// The device (`dt2`).
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The name of the device's file under `devices/`.
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    /// The number that sizes a platform table (`[limits]`, a `rows_b<N>` block), 0 when the device has none.
+    pub fn size(&self, key: &str) -> u64 {
+        self.sizes
+            .get(key)
+            .copied()
+            .or_else(|| self.find(key))
+            .unwrap_or(0)
     }
 
     /// The number `name`; an error names the file and the device.
@@ -50,11 +76,6 @@ impl DeviceLimits {
     /// The number `name`, or none.
     pub fn find(&self, name: &str) -> Option<u64> {
         self.numbers.get(name).copied()
-    }
-
-    /// The number `name`, 0 for a device that has none.
-    pub fn number(&self, name: &str) -> u64 {
-        self.find(name).unwrap_or(0)
     }
 
     /// Every number, by name.

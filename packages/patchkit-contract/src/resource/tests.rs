@@ -9,7 +9,7 @@ const NEW: &str = "[[service.resource]]\nname = \"widgets\"\ntitle = \"widgets\"
 
 #[test]
 fn a_new_resource_is_one_declaration_and_a_device_line() {
-    let file = crate::service_catalogue::parse("lab/dks/module.toml", SERVICE).unwrap();
+    let file = crate::service_catalogue::parse("lab/dks/module.toml", SERVICE, &[]).unwrap();
     assert!(file.unwrap().decl.resource.is_empty());
     // the device line is what the check of the manifest asks for
     let decl = toml::from_str::<toml::Table>(&format!("{SERVICE}{NEW}")).unwrap()["service"]
@@ -17,11 +17,8 @@ fn a_new_resource_is_one_declaration_and_a_device_line() {
         .try_into::<crate::service_decl::ServiceDecl>()
         .unwrap();
     let numbers = DeviceLimits::new("da", "a.toml", [("lab.widgets", 3)]);
-    decl.validate("test/lab", &|name| match numbers.find(name) {
-        Some(_) => vec![],
-        None => vec!["devices/a.toml (da)".into()],
-    })
-    .unwrap();
+    decl.validate("test/lab").unwrap();
+    decl.resource[0].require(&numbers, &[]).unwrap();
     // the pool of the file packed for the device
     let pools = lower("lab", &decl, Some(&numbers)).unwrap();
     let pool = pools.resources[0];

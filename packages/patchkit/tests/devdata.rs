@@ -439,7 +439,7 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
         .unwrap();
         let numbers =
             patchkit::resource::DeviceLimits::of(t["device"]["short"].as_str().unwrap()).unwrap();
-        let slots = numbers.number("fx_slots");
+        let slots = numbers.get("fx_slots").unwrap();
         let rows = 8 * slots;
         let send_rows = t["limits"]["send_rows"].as_integer().unwrap() as u64;
         let idx = t["fx"]["value_indices"].as_array().unwrap();
@@ -450,7 +450,7 @@ fn the_effect_page_rows_are_eight_parameter_rows_for_each_fx_slot() {
         assert_eq!(t["fx"]["page_first"].as_integer(), Some(first), "{file}");
         // the send page (finding 64): a device that has one lists the Sound indices of its cells and a Sound layout that ends before the Fx array; its cells are parameter rows of core/rows
         if let Some(track_page) = t["fx"].get("track_page").and_then(|v| v.as_integer()) {
-            let send = numbers.number("send_slots");
+            let send = numbers.get("send_slots").unwrap();
             let n = t["fx"]["send_indices"].as_array().unwrap().len() as u64;
             // the device reserves send_rows rows (both devices the same number); it uses n of them
             assert!(

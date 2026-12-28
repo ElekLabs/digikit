@@ -74,13 +74,13 @@ A `[[service.resource]]` in the service's `module.toml` is the only place a reso
 | `"device:NAME"` | a number of the device (`[limits]` of `devices/*.toml`), or the rows of the platform table `NAME` |
 | `"chain:slots.total"`, `"chain:slots.send"` | `[chain.slots]` of the device's chain file, its one home |
 
-An author does not say where the number is read at run time. `patchkit` looks where the name lives, in this order, because the flashed image is the truth for a flashed device:
+An author does not say where the number is read at run time. One function decides it for a `limit` and a `scale` alike (`Limit::source`), because the flashed image is the truth for a flashed device:
 
 1. a platform table of that name: the image's table;
 2. else a number of the image's profile;
-3. else, for a resource's own name (with a dot, as `lab.widgets`) and for a derived number (`sample_clients`, `dsp_voices`), the device's number written into the file at pack time. An image flashed before the resource existed has no such number.
+3. else, for a resource's own name (with a dot, as `lab.widgets`) and for a number that images were flashed without (`sample_clients`), the device's number written into the file at pack time.
 
-A name in two places, or in none, stops the build. A new resource is its declaration and, where the number differs by device, one line in each device file:
+A new resource is its declaration and, where the number differs by device, one line in each device file:
 
 ```toml
 [[service.resource]]
@@ -91,6 +91,41 @@ limit = "device:lab.widgets"   # and in devices/*.toml, under [limits]: "lab.wid
 limit_kind = "budget"
 label = "WIDG"
 ```
+
+### A number that is missing
+
+0 is a number: a device with no effect places says `total = 0, send = 0` in its chain file, and one with no page rows says `page_rows = 0`. A name that is not there stops the work, by name:
+
+| Stage | What is checked | What it says |
+| --- | --- | --- |
+| build (`patchkit gen`) | every device in a service's `[targets]` has each `limit` and `scale` of its resources; each runtime device has a chain file; every registry and table has its `[limits]` key on the devices it is built for | `core/services/x: [[service.resource]] "a": devices/digitakt-ii.toml (dt2): [limits] has no `lab.widgets`` |
+| pack | the same, for the device the file is packed for | `x: [[service.resource]] "a": devices/digitakt-ii.toml (dt2): no platform table `rows`: its `[limits] rows_b1` gives it no rows, and [limits] does not say `rows = 0`` |
+| load | the image knows the profile key or has the table that the file names | the service is refused (`E_CONTRACT`): the file is newer than the image |
+
+A platform table with no rows is not in the image. The device says so under the table's name (`page_rows = 0`), and the build and the load read that as 0.
+
+`module check` and `module pack` of a single manifest check its shape only: the numbers need the device files and the tables of every platform module, which `patchkit gen` reads.
+
+### Two places
+
+One name is one number. A `[limits]` key that the chain file also gives, a resource's own name that is also a table's, and a derived number that a device file also writes all stop the build.
+
+`page_rows` and `lfo_waves` are each a `[limits]` key and a platform table. That is one number, not two: the key is what sizes the table (`limit = "page_rows"`, one row each). `patchkit gen` refuses a table that is named like a device number and sized by anything else.
+
+### Chain numbers outside Rust
+
+`[chain.slots]` of a chain file is the one home of the effect places, and `patchkit-firmware` `chain_numbers` is the one mapping to the names `fx_slots` and `send_slots`. `patchkit gen` writes the result to `devices/chain-numbers.toml`; the TypeScript registry, the Python tools and the SHARC rig read that file.
+
+### Per-resource names that stay in the tools
+
+| Name | Why it stays |
+| --- | --- |
+| `[limits.max]` of `sdk/decl` (`LimitsMax`) | contract ceilings: sizes of arrays and saved records in SDK code. A new resource needs one only if it has such a size. |
+| `LIMIT_*`, `MACHINE_TYPE_ROWS`, `LFO_WAVES` of `devgen` | constants of the platform's C and assembly (`core/runtime`, `core/rows`, `core/lfo-table`), which reads no resource declaration. |
+| the checks of `send_rows`, `machine_rows`, `machine_type_rows` in `devgen` | they compare two platform numbers with each other, not a resource. |
+| `sample_clients` in `limit.rs` | images were flashed without it, so it is written into the file. |
+
+The lfo service sizes its store by the contract ceiling and not by the largest device number, because the saved map (`lfo.shapes`) has that many words.
 
 **Open: the rename at the next resident major.** A device number is to stand under the resource's name. These keys are names a flashed image holds, so they keep their old form until then:
 
