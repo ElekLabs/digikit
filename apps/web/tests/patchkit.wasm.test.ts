@@ -24,7 +24,7 @@ vi.setConfig({ testTimeout: 900_000 });
 
 /** A number of a device: its `[limits]` and its effect places, as the device registry joins them. */
 function limit(dev: 'dt2' | 'dn2', key: string): number {
-  const value = registry().get(dev).limits[key];
+  const value: number | undefined = registry().get(dev).limits[key];
   assert.ok(value !== undefined, `${dev}: no limit ${key}`);
   return value;
 }
