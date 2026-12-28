@@ -9,6 +9,13 @@ Status: proposed, no code. A view declares once what its keys do and when; key h
 3. **`part` says how a key arrives,** not the value of `id`: FOCUS commands arrive as keys; VIEW commands need an `id`, and 0 is refused.
 4. **The light** goes through the view's own claim, as stock's prompt does it. The probe must show: every other `dynamic_cast` of the firmware on our view answers as today; the type data is constant and shared by all views; `can` runs under the fault guard of the view's draw; close, unload and a fault while the key is lit leave nothing behind; the LED ids of the device data hold on the current OS versions. If it fails, `led_pulse` serves for this one light, and only while our view is the top one that may claim.
 
+**Rules added in the check against the shortcut matcher (2026-12-29); they win too.**
+
+5. **A command runs on the tap, not on the press.** The view that owns the chord takes the press; the command runs when the key is released as a tap. A press that became a chord runs nothing: NO + TRIG (solo) while learn is on does not end learn, and a combination with NO as the held key can be recorded. Contract case: NO held, TRIG pressed, NO released: no command; the same while recording.
+6. **The pool answers, the matcher does not read the list.** `ui_scope_info` version 2 asks: does the view on top keep this key with these flags? The pool answers with overlays, a modal component, `can` and the fault guard in one place. No service knows the layout of `dk_command`. Overlays, which the matcher does not see today, are covered by this. The order of page and global shortcuts stays in `precedence.rs`.
+7. **No flash for this.** To remove `dk_ui_view_set_chords` is a MINOR change of the runtime. So the new import is added, and the old one stays as a thin call that fills the same list, marked as deprecated. It goes with the next flash, together with `dk_ui_settings_row` and the resident `service_query` and `service_command`.
+8. **Not covered on purpose:** a view that takes every key for a while (the shortcut manager while it records) is a modal state of the view and keeps its own code.
+
 Static reading only; nothing was run.
 
 **What the firmware does**
