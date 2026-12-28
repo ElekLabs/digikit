@@ -1,5 +1,5 @@
 // The "On your computer" pane of Modules mode (ModulesMode.tsx): the modules of the library in their groups, Add, Remove and Install.
-import { For, Show, createSignal, untrack, type JSX } from 'solid-js';
+import { For, Show, untrack, type JSX } from 'solid-js';
 import CopyErrorButton from '../components/CopyErrorButton.tsx';
 import Segmented, { type SegmentedOption } from '../components/Segmented.tsx';
 import { formatBytes } from '../../src/modules/backend.ts';
@@ -47,7 +47,9 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     browsing,
     lastView,
     libraryError,
+    loadAtBoot,
     setBrowseDevice,
+    setLoadAtBoot,
     setLog,
     setProgress,
     setShowTests,
@@ -79,7 +81,6 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     return detail === app.state.progress()?.message ? undefined : detail;
   };
   let input: HTMLInputElement | undefined;
-  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
   const install = () => {
     const atBoot = loadAtBoot();
     return run('Installing', async () => {

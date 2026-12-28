@@ -44,6 +44,8 @@ export interface TransferRow {
   /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
   platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
+  /** Why this runtime does not load the card file because it was built for another one (the loader's header rule, or its verdict at the last boot); absent while the header is not read. */
+  other_runtime?: string;
   loaded: boolean;
   /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file, and for a loaded one the device holds until a restart. */
   not_loaded?: string;

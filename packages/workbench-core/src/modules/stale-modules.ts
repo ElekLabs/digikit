@@ -1,7 +1,8 @@
 // The modules of a card that the runtime refused because they were built for another runtime or ABI, and what the workbench can do about each.
 // The runtime is the judge: this reads only the load codes it reports (`E_CONTRACT`, `E_SVC_ABI`) and the card's rows; it holds no acceptance rule of its own.
+// It also owns what "out of date" means on the Transfer page (`isOutOfDate`), over the rows of the list.
 import { E_CONTRACT, E_SVC_ABI, moduleReason, stateModule, type ModuleState } from '@digi/dk-session';
-import type { TransferRow } from './transfer-types.ts';
+import type { TransferRow, TransferView } from './transfer-types.ts';
 import { loadsName } from './loads-name.ts';
 
 /** The load codes of a module built for another runtime or ABI: a rebuild from the library can fix them (every other refusal needs another remedy). */
@@ -66,4 +67,22 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
     }
   }
   return { update, noSource };
+}
+
+/** The card file of this row is out of date: this runtime does not load it because it was built for another one, or it differs from the library's build. */
+export const isOutOfDate = (r: Pick<TransferRow, 'on_card' | 'other_runtime'>): boolean =>
+  r.on_card === 'other version' || r.other_runtime !== undefined;
+
+/** The out-of-date modules of the list: `replace` the library rows an install can replace, `notInLibrary` the card files with no library module. A second copy is neither. */
+export interface OutOfDate {
+  replace: TransferRow[];
+  notInLibrary: number;
+}
+
+export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only'>): OutOfDate {
+  return {
+    // a file of unknown type cannot be installed
+    replace: view.modules.filter((r) => r.group !== null && isOutOfDate(r)),
+    notInLibrary: view.card_only.filter((r) => r.not_in_library && isOutOfDate(r)).length,
+  };
 }

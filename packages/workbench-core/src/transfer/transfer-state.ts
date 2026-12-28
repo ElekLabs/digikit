@@ -15,7 +15,15 @@ import { waitingText, type WaitingJob } from './waiting-core.ts';
 import type { LinkState } from './link-core.ts';
 import type { LiveResult } from './live-ops.ts';
 import type { StoreUsage } from '../target-ops/store.ts';
-import { parseMode, type Mode, type Progress, type TransferView, type Verified } from './transfer-core.ts';
+import {
+  parseMode,
+  rowKey,
+  type Mode,
+  type Progress,
+  type TransferRow,
+  type TransferView,
+  type Verified,
+} from './transfer-core.ts';
 
 export interface DeviceInfo {
   name: string;
@@ -105,6 +113,16 @@ export function createTransferState({
   };
   /** The library modules ticked for install. */
   const [ticks, setTicks] = createSignal<Set<string>>(new Set());
+  /** Install adds the modules to the boot selection, restarts once and verifies (the "load at boot" switch). */
+  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
+  /** Replace: tick exactly these library rows, show the test modules among them, and load at boot. Nothing is installed. */
+  const tickForReplace = (rows: readonly TransferRow[]): void => {
+    batch(() => {
+      setTicks(new Set(rows.map(rowKey)));
+      if (rows.some((r) => r.test)) setShowTests(true);
+      setLoadAtBoot(true);
+    });
+  };
   /** The store paths ticked in the On device pane (for Delete). */
   const [delTicks, setDelTicks] = createSignal<Set<string>>(new Set());
   const [verified, setVerified] = createSignal<Verified>({});
@@ -242,6 +260,9 @@ export function createTransferState({
     setSampleUsage,
     ticks,
     setTicks,
+    loadAtBoot,
+    setLoadAtBoot,
+    tickForReplace,
     delTicks,
     setDelTicks,
     verified,
