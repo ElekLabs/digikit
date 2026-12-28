@@ -1,8 +1,8 @@
 //! The DIGIKIT root view (runtime/apps/digikit-menu/src/pages_view.c over root_screen.c) over the real rows (`RootList`) and a fake module registry, on the fake view pool
-//! (tests/c/browser_fake.c). The decisions it owns: what a YES on a module row opens, what a refusal says, and where the cursor is after a page or a change of the rows.
-use dkui_host::modules_view::{drew, keys, open_views, tap_key, top_view};
-use dkui_host::session;
-use dkui_host::with_menu_rows;
+//! (runtime/platform/ui/host/tests/c/browser_fake.c). The decisions it owns: what a YES on a module row opens, what a refusal says, and where the cursor is after a page or a change of the rows.
+use dkmenu_host::modules_view::{drew, keys, open_views, tap_key, top_view};
+use dkmenu_host::session;
+use dkmenu_host::with_menu_rows;
 use std::ffi::{c_char, c_int, CStr};
 
 extern "C" {

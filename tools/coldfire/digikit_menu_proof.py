@@ -4,7 +4,7 @@
     uv run python -m tools.coldfire.digikit_menu_proof run [--image dt2-1.16] [--jobs N] [--regress] [--stack-stock]
 
 `--regress` runs the stock menu scripts of finding 25 on both images and wants equal frames and card writes; `--stack-stock` measures the UI task's stack under them. The menu itself is checked by the
-host stories, the host tests (`dkui-host`) and the device tests of runtime/apps/digikit-menu/tests. `Plan` is shared with the health proof.
+host stories, the host tests (`dkmenu-host`) and the device tests of runtime/apps/digikit-menu/tests. `Plan` is shared with the health proof.
 """
 
 from __future__ import annotations

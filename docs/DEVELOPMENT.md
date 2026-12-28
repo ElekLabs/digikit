@@ -351,7 +351,7 @@ Test runs print compact output by default; read a failed task with `node tools/n
 
 ```sh
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
-mise run test:changed         # while iterating: level test, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
+mise run test:changed         # while iterating: the static checks and the changed folders' quick tests, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 node tools/nx/gate.mjs --tier merge --explain --reprove-from GATED_HEAD   # after merging main into a gated branch: per selected task `cache hit`, `reproved by the gate at SHA` or `cache rerun`; the reruns are what to re-prove (docs/TESTING.md "Merge queue" step 4)
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
@@ -731,7 +731,8 @@ mise run dk:dev -- emulator --store 'test/ui-demo*' --device dn2 --keys 'tap:NO,
 mise run dk:dev -- emulator --device dn2,dt2 --keys FILE.json   # the workbench's module set of devices/*.toml
 mise run dk:dev -- emulator --store 'test/dyn-demo*,synth:HUGE:8000000'  # a card with these modules (* = selected)
 mise run dk:dev -- emulator --store 'test/ui-demo*' --stop      # end the kept daemon
-cargo test --offline -p dkui-host                               # menu and UI logic on the host, about 1 s
+cargo test --offline -p dkui-host                               # UI logic on the host, about 1 s
+cargo test --offline -p dkmenu-host                             # DIGIKIT menu on the host, about 1 s
 ```
 
 For an interactive content module in an already running workbench or emulator, use `mise run dk:run -- AUTHOR/NAME --emu` ([run a module](#run-a-module-wb-run)). Finish with `mise run module:check AUTHOR/NAME`; for the UI fixture, use `pnpm nx:pilot run ui-demo-tests:test-device`. A preview or screenshot is not an acceptance check.
