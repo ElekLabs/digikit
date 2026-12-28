@@ -177,12 +177,12 @@ Most at the bottom, chosen by convention, no list to keep.
 | Integration | a knob of each kind of a packed module is found by name, set, read and turned through the real service | the services' packed tests (`tests/packed_*.rs`). Not through the C calls: the assembly tests of `runtime/core` cannot load a machine on the real machines service (their image has no profile words) **[O]**; the C calls have their own tests over real declarations (`parameters/calls/tests.rs`) |
 | Device | only what the firmware shows: a set is drawn by the open page, and a turn in live recording writes the step lock and the track's value | `services/machines/tests/parameters/set-value.device.test.ts`; `services/fx/tests/parameters/set-value.device.test.ts` for an effect knob in the kit |
 
-The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none. Save and load have no test of their own: the value lies in the sound or the kit, which the firmware saves (finding 238 section 7.2, run on DT2). SHOT's pick in live recording is the same call as the turn; its switches are host tests.
+The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none. Save and load by name have no standing test: the value lies in the sound or the kit, which the firmware saves. That was run once on DT2 only, with the firmware's setter (finding 238 section 7.2); on DN2 it is not proven (section 6.1). SHOT's pick in live recording is the same call as the turn; its switches are host tests.
 
 ## What the probe showed (finding 238, section 7, 2026-12-26)
 
 - Machine, stock and effect knobs are all written by **one** firmware function, `set_value`, on the object that `cf.param.fn.object_of` gives. So there is one `StoredValue`, not one per service. An effect knob uses track 16.
-- DT2, run: a value set with the page closed survives save and load, marks the project as changed, and `fx` passes it on to the DSP. DN2 and Syntakt: read from the image only; the device test of step 1 runs them.
+- DT2, run: a value set with the page closed survives save and load, marks the project as changed, and `fx` passes it on to the DSP. DN2 and Syntakt: read from the image. The device tests of step 1 run the set by name on DN2 (and on DT2), not save and load.
 - The call takes three switches: record a step lock while live recording, send MIDI out, tell the page. `set` uses (0, 0, 1), so rule 1 holds during live recording too.
 - A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. `dk_param_set` would change the base value only; `dk_param_turn` records it too.
 - **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.

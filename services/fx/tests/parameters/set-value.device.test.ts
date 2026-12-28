@@ -6,7 +6,7 @@ import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { pollUntil } from '@digi/test-support';
 
-// An effect knob written by name from another module (test/param-user) while no effect page is open: the value is the kit's. Not run here: the project keeps it (finding 238 sections 7.2 and 7.3).
+// An effect knob written by name from another module (test/param-user) while no effect page is open: the value is the kit's. Not run here: the project keeps it (run on DT2 only, finding 238 sections 7.2 and 7.3).
 
 const MODULES = ['digikit/debug', 'test/dyn-fx-gain', 'test/param-user'];
 /** The values of test/param-user. */

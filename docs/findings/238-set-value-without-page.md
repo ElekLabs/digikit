@@ -56,6 +56,10 @@ Values in raw units (unit * 256). `LEV` is the stock row 0xd1 (DT2: LEV; on DN2 
 - Shot's picker with a held key: the refusal is the machines service's (`HeldKeys` before `fw.store`); the setter itself writes with a mode key held. The existing device tests (`shot-picker.device.test.ts`, DT2; `syntakt/smp-click.device.test.ts`) prove the flow with its page under the list; with no page the same call works (section 4), so moving `get` and `set` to the Project-based object removes the page from the path and keeps the refusal where it is.
 - The getter has no port anchor. The plan's step 4 of PR 3e needs `cf.param.fn.object_of` (hash rules for the three addresses above) in `ports/fw/param.toml`.
 
+### 6.1 Save and load by name on DN2 1.12: not proven **[O]**
+
+Tried once through `dk_param_set` (`test/param-user`, `test/sine`, the emulator patch set image, DSP mode `link`, debug runs not committed): the value landed in the sound, but the stock save ended without a `PROJECT_SAVED` from the project service within 30 s of emulated time, so no load was run. With the project confirm and name dialogs the screen returned to the page, still named UNTITLED; with SAVE PROJECT AS it returned to the PROJECT menu. Not separated: the test's image (the project service's own tests use the `rt` image) or the product.
+
 ## 7. Saving, effect knobs and the object function (second probe)
 
 Questions: the three of `docs/design/parameter-access.md`, "To check before step 1". Method as in section 2: a throw-away raw module (`test/zz-setval`, not committed) that calls any function from the UI task, and a device test (not committed). Emulator run on **DT2 1.17 only**, DSP mode `link`, `test/sine` (machine knob, code 0x113), `test/dyn-fx-gain` (effect knob, code 0x133) and the stock code 0xd1. **DN2 1.12 and Syntakt 1.42 were not run [O]** (the emulator time limit was reached on a loaded host); what is said of them below is static.

@@ -10,7 +10,8 @@ import type { TestRuntime } from '@digi/test-support/device/test-runtime';
  * shared by the tracks. A lane: byte 0 the index in the sound (0xff: free), byte 1 the track (0 based), then one s16 value for each of 128 steps, negative for none.
  * The Syntakt stores its locks in another way and is refused.
  */
-const LANES = 0x17e50;
+/** Where the lock data starts in the pattern record, on both devices: the lanes, and after them the tables of finding 205. */
+export const LOCK_DATA = 0x17e50;
 const LANE_BYTES = 0x102;
 const LANE_COUNT = 80;
 const STEPS = 128;
@@ -25,7 +26,7 @@ export async function stepLocks(
   if (device === 'st') throw new Error('the Syntakt has no lock lanes');
   const pattern = await word(rt.session, portAnchorAddress(device, FIRMWARE[device], 'cf.sequencer.value.pattern_ptr'));
   const locks: { step: number; value: number }[] = [];
-  for (let lane = pattern + LANES; lane < pattern + LANES + LANE_COUNT * LANE_BYTES; lane += LANE_BYTES) {
+  for (let lane = pattern + LOCK_DATA; lane < pattern + LOCK_DATA + LANE_COUNT * LANE_BYTES; lane += LANE_BYTES) {
     if ((await guestByte(rt, lane)) !== index || (await guestByte(rt, lane + 1)) !== track) continue;
     for (let step = 0; step < STEPS; step++) {
       const at = lane + 2 + 2 * step;

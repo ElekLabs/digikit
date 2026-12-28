@@ -11,8 +11,8 @@ import { stepLocks } from '@digi/regression/runtime/pattern-locks.ts';
 import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
-// A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn). Only what the firmware shows: its page and the step locks of its pattern. Not run here: the
-// value is saved with the project, since its word lies in the sound (finding 238 section 7.2), and the switches of each call are host tests.
+// A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn). Only what the firmware shows: its page and the step locks of its pattern. Not run here: save
+// and load (the word lies in the sound; run on DT2 only, finding 238 sections 6.1 and 7.2) and the switches of each call, which are host tests.
 
 const MODULES = ['digikit/debug', 'test/sine', 'test/param-user'];
 /** The values of test/param-user. */
@@ -35,7 +35,7 @@ cardRigs(
     const newFrame = (rt: TestRuntime, seen: unknown[], what: string) =>
       pollUntil(rt.clock, () => frame(rt), (now) => !seen.includes(now), { withinMs: 4000, message: () => what });
 
-    /** Open the page of test/param-user and press `key`, which writes, closes the page and leaves the machine page in front. */
+    /** Open the page of test/param-user and press `key`, which writes, closes the page and leaves the machine page in front. Answers the frames of the two pages before the write. */
     const write = async (rt: TestRuntime, key: 'YES' | 'UP') => {
       const machinePage = await frame(rt);
       const depth = (await rt.ui.stack()).length;
@@ -49,10 +49,16 @@ cardRigs(
       const rt = await run.load('param-set', spec);
       const artifacts = liveArtifacts(rt.session, 'param-set');
       await selectDynamicMachine(rt, artifacts);
+      // the page with the value set, as the first write leaves it
       const seen = await write(rt, 'YES');
       await pollUntil(rt.clock, () => word(rt), (w) => w === SET, { withinMs: 4000, message: () => 'the set lands in the sound' });
-      await newFrame(rt, seen, 'the machine page draws the set value');
+      const drawn = await newFrame(rt, seen, 'the machine page draws the set value');
       record(artifacts, 'after-set', await rt.session.client.framebufferGet({ hash: true, data: true }));
+      // another value, then the same set again: the page must come back to exactly that picture
+      await write(rt, 'UP');
+      await pollUntil(rt.clock, () => word(rt), (w) => w === TURNED, { withinMs: 4000, message: () => 'the turn lands in the sound' });
+      await write(rt, 'YES');
+      await pollUntil(rt.clock, () => frame(rt), (now) => now === drawn, { withinMs: 4000, message: () => 'the machine page draws the set value again' });
     });
 
     test('a turn by name in live recording locks the step and changes the value of the track', async () => {
