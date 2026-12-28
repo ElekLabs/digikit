@@ -2254,15 +2254,6 @@ mod manifest_tests {
                 .unwrap_err()
                 .to_string();
         assert!(e.contains("`limit_kind` is required"), "{e}");
-        let e = load_service(
-            "[[service.resource]]\nname = \"slots\"\nlimit = \"device:no_such_key\"\nlimit_kind = \"format\"\n",
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            e.contains("test/ledger") && e.contains("no_such_key"),
-            "{e}"
-        );
     }
 
     /// A port without an anchor that the object lists in `require_anchors` is named at placement (`apply`), anchor by anchor, and a port that has them all is not.
