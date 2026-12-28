@@ -9,8 +9,8 @@ installer calls
   flush blk2+0 188
   flush blk2+0 188
   flush blk2+4 184
-  flush blk5+0 118624
-  flush blk5+0 118624
+  flush blk5+0 118612
+  flush blk5+0 118612
   mask
   write 0x40016eac 8
   write 0x400da3ac 8
@@ -31,8 +31,8 @@ installer calls
   flush 0x400184e0 32
   flush 0x401f2ec0 16
   restore
-  flush blk8+0 127476
-  flush blk8+0 127476
+  flush blk8+0 127828
+  flush blk8+0 127828
   mask
   write 0x400a13e6 8
   write 0x40043b1e 8
@@ -47,8 +47,8 @@ installer calls
   flush 0x400a1360 16
   flush 0x40043a30 16
   restore
-  flush blk11+0 80696
-  flush blk11+0 80696
+  flush blk11+0 80680
+  flush blk11+0 80680
   mask
   write 0x40036c40 6
   write 0x40074ff8 6
@@ -71,16 +71,16 @@ installer calls
   flush 0x40074dc0 16
   flush 0x401f2f50 16
   restore
-  flush blk14+0 41768
-  flush blk14+0 41768
+  flush blk14+0 41764
+  flush blk14+0 41764
   mask
   write 0x4010c83c 6
   write 0x400e1b68 6
   flush 0x4010c830 32
   flush 0x400e1b60 16
   restore
-  flush blk17+0 9130
-  flush blk17+0 9130
+  flush blk17+0 9126
+  flush blk17+0 9126
   flush blk20+0 218
   flush blk20+0 218
   flush blk22+0 162
@@ -143,9 +143,9 @@ arena blocks
   0x00300000 2896 bytes
   0x00500000 118624 bytes
   0x00600000 544 bytes
-  0x00800000 127488 bytes
+  0x00800000 127840 bytes
   0x00900000 240 bytes
-  0x00b00000 80704 bytes
+  0x00b00000 80688 bytes
   0x00c00000 416 bytes
   0x00e00000 41776 bytes
   0x00f00000 192 bytes
@@ -162,11 +162,11 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk28+266
-  64 magic 0x444b4358 rec 64 tick blk5+17186
+  64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+66876
+  68 magic 0x444b4358 rec 68 tick blk8+30014
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 0 reloads 0
@@ -181,11 +181,11 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x01800000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
-  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118624 fini 0x00507354
-  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80696 fini 0x00b114de
-  66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41768 fini 0x00e007d6
-  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9130 fini 0x0110056e
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127476 fini 0x00807d6c
+  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
+  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
+  66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41764 fini 0x00e009de
+  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
   69 port ports/dt2-1.17.dkport version 0x100 base 0x00200000 size 188 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -214,9 +214,9 @@ arena blocks
   0x00300000 2896 bytes
   0x00500000 118624 bytes
   0x00600000 544 bytes
-  0x00800000 127488 bytes
+  0x00800000 127840 bytes
   0x00900000 240 bytes
-  0x00b00000 80704 bytes
+  0x00b00000 80688 bytes
   0x00c00000 416 bytes
   0x00e00000 41776 bytes
   0x00f00000 192 bytes
@@ -233,11 +233,11 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk28+266
-  64 magic 0x444b4358 rec 64 tick blk5+17186
+  64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+66876
+  68 magic 0x444b4358 rec 68 tick blk8+30014
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 1 reloads 1
@@ -252,11 +252,11 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02100000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
-  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118624 fini 0x00507354
-  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80696 fini 0x00b114de
-  66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41768 fini 0x00e007d6
-  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9130 fini 0x0110056e
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127476 fini 0x00807d6c
+  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
+  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
+  66 core/services/lfo services/lfo.dks version 0x900 base 0x00e00000 size 41764 fini 0x00e009de
+  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
   69 port ports/dt2-1.17.dkport version 0x100 base 0x00200000 size 188 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -286,9 +286,9 @@ arena blocks
   0x00300000 2896 bytes
   0x00500000 118624 bytes
   0x00600000 544 bytes
-  0x00800000 127488 bytes
+  0x00800000 127840 bytes
   0x00900000 240 bytes
-  0x00b00000 80704 bytes
+  0x00b00000 80688 bytes
   0x00c00000 416 bytes
   0x01100000 9136 bytes
   0x01200000 128 bytes
@@ -302,10 +302,10 @@ contexts and ticks
   1 magic 0x444b4358 rec 1 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk28+266
-  64 magic 0x444b4358 rec 64 tick blk5+17186
+  64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+66876
+  68 magic 0x444b4358 rec 68 tick blk8+30014
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 3 4 64 65 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 4 ui 0 core_cause 0 stable 0 unloads 2 reloads 2
@@ -319,10 +319,10 @@ records
   1 test/dyn-fx-gain modules/dyn-fx-gain.dkm version 0x100 base 0x01600000 size 162 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
-  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118624 fini 0x00507354
-  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80696 fini 0x00b114de
-  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9130 fini 0x0110056e
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127476 fini 0x00807d6c
+  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
+  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
+  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
   69 port ports/dt2-1.17.dkport version 0x100 base 0x00200000 size 188 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -330,8 +330,8 @@ card sectors
 == live load
 result 0
 installer calls
-  flush blk38+0 41768
-  flush blk38+0 41768
+  flush blk38+0 41764
+  flush blk38+0 41764
   mask
   write 0x4010c83c 6
   write 0x400e1b68 6
@@ -361,9 +361,9 @@ arena blocks
   0x00300000 2896 bytes
   0x00500000 118624 bytes
   0x00600000 544 bytes
-  0x00800000 127488 bytes
+  0x00800000 127840 bytes
   0x00900000 240 bytes
-  0x00b00000 80704 bytes
+  0x00b00000 80688 bytes
   0x00c00000 416 bytes
   0x01100000 9136 bytes
   0x01200000 128 bytes
@@ -380,11 +380,11 @@ contexts and ticks
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
   4 magic 0x444b4358 rec 4 tick blk28+266
-  64 magic 0x444b4358 rec 64 tick blk5+17186
+  64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+66876
+  68 magic 0x444b4358 rec 68 tick blk8+30014
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 4 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 5 ui 0 core_cause 0 stable 0 unloads 2 reloads 3
@@ -399,11 +399,11 @@ records
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02a00000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
   4 test/entry-demo modules/entry-demo.dkm version 0x100 base 0x01c00000 size 1760 fini 0x01c0020a
-  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118624 fini 0x00507354
-  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80696 fini 0x00b114de
-  66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41768 fini 0x026007d6
-  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9130 fini 0x0110056e
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127476 fini 0x00807d6c
+  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
+  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
+  66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41764 fini 0x026009de
+  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
   69 port ports/dt2-1.17.dkport version 0x100 base 0x00200000 size 188 fini 0x00000000
 card sectors
   5094 b6b695370e18
@@ -428,9 +428,9 @@ arena blocks
   0x00300000 2896 bytes
   0x00500000 118624 bytes
   0x00600000 544 bytes
-  0x00800000 127488 bytes
+  0x00800000 127840 bytes
   0x00900000 240 bytes
-  0x00b00000 80704 bytes
+  0x00b00000 80688 bytes
   0x00c00000 416 bytes
   0x01100000 9136 bytes
   0x01200000 128 bytes
@@ -446,11 +446,11 @@ contexts and ticks
   1 magic 0x444b4358 rec 1 tick 0
   2 magic 0x444b4358 rec 2 tick 0
   3 magic 0x444b4358 rec 3 tick 0
-  64 magic 0x444b4358 rec 64 tick blk5+17186
+  64 magic 0x444b4358 rec 64 tick blk5+23984
   65 magic 0x444b4358 rec 65 tick 0
   66 magic 0x444b4358 rec 66 tick 0
   67 magic 0x444b4358 rec 67 tick 0
-  68 magic 0x444b4358 rec 68 tick blk8+66876
+  68 magic 0x444b4358 rec 68 tick blk8+30014
   69 magic 0x444b4358 rec 69 tick 0
 live set 0 1 2 3 64 65 66 67 68 69
 boot info magic 0x444b4254 version 2 safe 0 reason 0 counter 0 seq 1 copy 0 count 5 loaded 4 ui 0 core_cause 0 stable 0 unloads 3 reloads 4
@@ -464,11 +464,11 @@ records
   1 test/dyn-fx-gain modules/dyn-fx-gain.dkm version 0x100 base 0x01600000 size 162 fini 0x00000000
   2 test/lfo-shape modules/lfo-shape.dkm version 0x100 base 0x02a00000 size 116 fini 0x00000000
   3 test/local-ping-user modules/local-ping-user.dkm version 0x101 base 0x01a00000 size 60 fini 0x00000000
-  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118624 fini 0x00507354
-  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80696 fini 0x00b114de
-  66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41768 fini 0x026007d6
-  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9130 fini 0x0110056e
-  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127476 fini 0x00807d6c
+  64 core/services/machines services/machines.dks version 0xe00 base 0x00500000 size 118612 fini 0x0050824c
+  65 core/services/fx services/fx.dks version 0xb00 base 0x00b00000 size 80680 fini 0x00b114de
+  66 core/services/lfo services/lfo.dks version 0x900 base 0x02600000 size 41764 fini 0x026009de
+  67 test/local-ping services/local-ping.dks version 0x10200 base 0x01100000 size 9126 fini 0x01100428
+  68 core/services/project services/project.dks version 0xd08 base 0x00800000 size 127828 fini 0x00809964
   69 port ports/dt2-1.17.dkport version 0x100 base 0x00200000 size 188 fini 0x00000000
 card sectors
   5094 b6b695370e18
