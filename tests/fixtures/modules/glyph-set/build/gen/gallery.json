@@ -128,28 +128,28 @@
           "clone_of": 0,
           "knobs": [
             {
-              "param": "pitch_detune",
+              "param": "pitch-detune",
               "slot": 25
             },
             {
-              "param": "lfo_trig_mode",
+              "param": "lfo-trig-mode",
               "slot": 26
             },
             {
-              "param": "env_curve",
+              "param": "env-curve",
               "slot": 27
             },
             null,
             {
-              "param": "pitch_bend_amount",
+              "param": "pitch-bend-amount",
               "slot": 29
             },
             {
-              "param": "play_mode",
+              "param": "play-mode",
               "slot": 30
             },
             {
-              "param": "mod_depth",
+              "param": "mod-depth",
               "slot": 31
             }
           ],
@@ -172,28 +172,28 @@
               "stock": 202
             },
             {
-              "param": "lfo_trig_mode",
+              "param": "lfo-trig-mode",
               "slot": 1
             },
             {
-              "param": "env_curve",
+              "param": "env-curve",
               "slot": 2
             },
             null,
             {
-              "param": "pitch_bend_amount",
+              "param": "pitch-bend-amount",
               "slot": 4
             },
             {
-              "param": "play_mode",
+              "param": "play-mode",
               "slot": 5
             },
             {
-              "param": "mod_depth",
+              "param": "mod-depth",
               "slot": 6
             },
             {
-              "param": "pitch_detune",
+              "param": "pitch-detune",
               "slot": 7
             }
           ],
@@ -216,28 +216,28 @@
           "clone_of": 0,
           "knobs": [
             {
-              "param": "play_start_knob",
+              "param": "play-start-knob",
               "slot": 25
             },
             {
-              "param": "wave_saw_square",
+              "param": "wave-saw-square",
               "slot": 26
             },
             {
-              "param": "pitch_bend",
+              "param": "pitch-bend",
               "slot": 27
             },
             null,
             {
-              "param": "play_end_knob",
+              "param": "play-end-knob",
               "slot": 29
             },
             {
-              "param": "widget_switch",
+              "param": "widget-switch",
               "slot": 30
             },
             {
-              "param": "widget_knob_bipolar",
+              "param": "widget-knob-bipolar",
               "slot": 31
             }
           ],
@@ -260,28 +260,28 @@
               "stock": 202
             },
             {
-              "param": "wave_saw_square",
+              "param": "wave-saw-square",
               "slot": 1
             },
             {
-              "param": "pitch_bend",
+              "param": "pitch-bend",
               "slot": 2
             },
             null,
             {
-              "param": "play_end_knob",
+              "param": "play-end-knob",
               "slot": 4
             },
             {
-              "param": "widget_switch",
+              "param": "widget-switch",
               "slot": 5
             },
             {
-              "param": "widget_knob_bipolar",
+              "param": "widget-knob-bipolar",
               "slot": 6
             },
             {
-              "param": "play_start_knob",
+              "param": "play-start-knob",
               "slot": 7
             }
           ],
@@ -304,28 +304,28 @@
           "clone_of": 0,
           "knobs": [
             {
-              "param": "tone_fold",
+              "param": "tone-fold",
               "slot": 25
             },
             {
-              "param": "widget_pan",
+              "param": "widget-pan",
               "slot": 26
             },
             {
-              "param": "tone_bright",
+              "param": "tone-bright",
               "slot": 27
             },
             null,
             {
-              "param": "widget_tune",
+              "param": "widget-tune",
               "slot": 29
             },
             {
-              "param": "tone_drive",
+              "param": "tone-drive",
               "slot": 30
             },
             {
-              "param": "tone_fm",
+              "param": "tone-fm",
               "slot": 31
             }
           ],
@@ -348,28 +348,28 @@
               "stock": 202
             },
             {
-              "param": "widget_pan",
+              "param": "widget-pan",
               "slot": 1
             },
             {
-              "param": "tone_bright",
+              "param": "tone-bright",
               "slot": 2
             },
             null,
             {
-              "param": "widget_tune",
+              "param": "widget-tune",
               "slot": 4
             },
             {
-              "param": "tone_drive",
+              "param": "tone-drive",
               "slot": 5
             },
             {
-              "param": "tone_fm",
+              "param": "tone-fm",
               "slot": 6
             },
             {
-              "param": "tone_fold",
+              "param": "tone-fold",
               "slot": 7
             }
           ],
@@ -392,28 +392,28 @@
           "clone_of": 0,
           "knobs": [
             {
-              "param": "voice_pick",
+              "param": "voice-pick",
               "slot": 25
             },
             {
-              "param": "tone_pd_curve",
+              "param": "tone-pd-curve",
               "slot": 26
             },
             {
-              "param": "tone_pd",
+              "param": "tone-pd",
               "slot": 27
             },
             null,
             {
-              "param": "tone_ratio",
+              "param": "tone-ratio",
               "slot": 29
             },
             {
-              "param": "tone_softness",
+              "param": "tone-softness",
               "slot": 30
             },
             {
-              "param": "tone_sub_fold",
+              "param": "tone-sub-fold",
               "slot": 31
             }
           ],
@@ -436,28 +436,28 @@
               "stock": 202
             },
             {
-              "param": "tone_pd_curve",
+              "param": "tone-pd-curve",
               "slot": 1
             },
             {
-              "param": "tone_pd",
+              "param": "tone-pd",
               "slot": 2
             },
             null,
             {
-              "param": "tone_ratio",
+              "param": "tone-ratio",
               "slot": 4
             },
             {
-              "param": "tone_softness",
+              "param": "tone-softness",
               "slot": 5
             },
             {
-              "param": "tone_sub_fold",
+              "param": "tone-sub-fold",
               "slot": 6
             },
             {
-              "param": "voice_pick",
+              "param": "voice-pick",
               "slot": 7
             }
           ],
@@ -480,28 +480,28 @@
           "clone_of": 0,
           "knobs": [
             {
-              "param": "widget_steps",
+              "param": "widget-steps",
               "slot": 25
             },
             {
-              "param": "wave_pulse",
+              "param": "wave-pulse",
               "slot": 26
             },
             {
-              "param": "wave_saw_pulse",
+              "param": "wave-saw-pulse",
               "slot": 27
             },
             null,
             {
-              "param": "widget_bar",
+              "param": "widget-bar",
               "slot": 29
             },
             {
-              "param": "widget_fader",
+              "param": "widget-fader",
               "slot": 30
             },
             {
-              "param": "widget_knob",
+              "param": "widget-knob",
               "slot": 31
             }
           ],
@@ -524,28 +524,28 @@
               "stock": 202
             },
             {
-              "param": "wave_pulse",
+              "param": "wave-pulse",
               "slot": 1
             },
             {
-              "param": "wave_saw_pulse",
+              "param": "wave-saw-pulse",
               "slot": 2
             },
             null,
             {
-              "param": "widget_bar",
+              "param": "widget-bar",
               "slot": 4
             },
             {
-              "param": "widget_fader",
+              "param": "widget-fader",
               "slot": 5
             },
             {
-              "param": "widget_knob",
+              "param": "widget-knob",
               "slot": 6
             },
             {
-              "param": "widget_steps",
+              "param": "widget-steps",
               "slot": 7
             }
           ],
@@ -568,7 +568,7 @@
     "dn2": [
       {
         "default": 0,
-        "id": "lfo_trig_mode",
+        "id": "lfo-trig-mode",
         "max": 1024,
         "min": 0,
         "name": "lfo/trig-mode",
@@ -578,7 +578,7 @@
       },
       {
         "default": 16384,
-        "id": "env_curve",
+        "id": "env-curve",
         "max": 32512,
         "min": 0,
         "name": "env/curve",
@@ -588,7 +588,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_bend_amount",
+        "id": "pitch-bend-amount",
         "max": 32512,
         "min": 0,
         "name": "pitch/bend-amount",
@@ -598,7 +598,7 @@
       },
       {
         "default": 0,
-        "id": "play_mode",
+        "id": "play-mode",
         "max": 768,
         "min": 0,
         "name": "play/mode",
@@ -608,7 +608,7 @@
       },
       {
         "default": 16384,
-        "id": "mod_depth",
+        "id": "mod-depth",
         "max": 32512,
         "min": 0,
         "name": "mod/depth",
@@ -618,7 +618,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_detune",
+        "id": "pitch-detune",
         "max": 32512,
         "min": 0,
         "name": "pitch/detune",
@@ -628,7 +628,7 @@
       },
       {
         "default": 0,
-        "id": "wave_saw_square",
+        "id": "wave-saw-square",
         "max": 256,
         "min": 0,
         "name": "wave/saw-square",
@@ -638,7 +638,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_bend",
+        "id": "pitch-bend",
         "max": 32512,
         "min": 0,
         "name": "pitch/bend",
@@ -648,7 +648,7 @@
       },
       {
         "default": 16384,
-        "id": "play_end_knob",
+        "id": "play-end-knob",
         "max": 32512,
         "min": 0,
         "name": "play/end-knob",
@@ -658,7 +658,7 @@
       },
       {
         "default": 0,
-        "id": "widget_switch",
+        "id": "widget-switch",
         "max": 256,
         "min": 0,
         "name": "widget/switch",
@@ -668,7 +668,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_knob_bipolar",
+        "id": "widget-knob-bipolar",
         "max": 32512,
         "min": 0,
         "name": "widget/knob-bipolar",
@@ -678,7 +678,7 @@
       },
       {
         "default": 16384,
-        "id": "play_start_knob",
+        "id": "play-start-knob",
         "max": 32512,
         "min": 0,
         "name": "play/start-knob",
@@ -688,7 +688,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_pan",
+        "id": "widget-pan",
         "max": 32512,
         "min": 0,
         "name": "widget/pan",
@@ -698,7 +698,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_bright",
+        "id": "tone-bright",
         "max": 32512,
         "min": 0,
         "name": "tone/bright",
@@ -708,7 +708,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_tune",
+        "id": "widget-tune",
         "max": 32512,
         "min": 0,
         "name": "widget/tune",
@@ -718,7 +718,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_drive",
+        "id": "tone-drive",
         "max": 32512,
         "min": 0,
         "name": "tone/drive",
@@ -728,7 +728,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_fm",
+        "id": "tone-fm",
         "max": 32512,
         "min": 0,
         "name": "tone/fm",
@@ -738,7 +738,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_fold",
+        "id": "tone-fold",
         "max": 32512,
         "min": 0,
         "name": "tone/fold",
@@ -748,7 +748,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_pd_curve",
+        "id": "tone-pd-curve",
         "max": 32512,
         "min": 0,
         "name": "tone/pd-curve",
@@ -758,7 +758,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_pd",
+        "id": "tone-pd",
         "max": 32512,
         "min": 0,
         "name": "tone/pd",
@@ -768,7 +768,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_ratio",
+        "id": "tone-ratio",
         "max": 32512,
         "min": 0,
         "name": "tone/ratio",
@@ -778,7 +778,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_softness",
+        "id": "tone-softness",
         "max": 32512,
         "min": 0,
         "name": "tone/softness",
@@ -788,7 +788,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_sub_fold",
+        "id": "tone-sub-fold",
         "max": 32512,
         "min": 0,
         "name": "tone/sub-fold",
@@ -798,7 +798,7 @@
       },
       {
         "default": 16384,
-        "id": "voice_pick",
+        "id": "voice-pick",
         "max": 32512,
         "min": 0,
         "name": "voice/pick",
@@ -808,7 +808,7 @@
       },
       {
         "default": 16384,
-        "id": "wave_pulse",
+        "id": "wave-pulse",
         "max": 32512,
         "min": 0,
         "name": "wave/pulse",
@@ -818,7 +818,7 @@
       },
       {
         "default": 16384,
-        "id": "wave_saw_pulse",
+        "id": "wave-saw-pulse",
         "max": 32512,
         "min": 0,
         "name": "wave/saw-pulse",
@@ -828,7 +828,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_bar",
+        "id": "widget-bar",
         "max": 32512,
         "min": 0,
         "name": "widget/bar",
@@ -838,7 +838,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_fader",
+        "id": "widget-fader",
         "max": 32512,
         "min": 0,
         "name": "widget/fader",
@@ -848,7 +848,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_knob",
+        "id": "widget-knob",
         "max": 32512,
         "min": 0,
         "name": "widget/knob",
@@ -858,7 +858,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_steps",
+        "id": "widget-steps",
         "max": 32512,
         "min": 0,
         "name": "widget/steps",
@@ -870,7 +870,7 @@
     "dt2": [
       {
         "default": 0,
-        "id": "lfo_trig_mode",
+        "id": "lfo-trig-mode",
         "max": 1024,
         "min": 0,
         "name": "lfo/trig-mode",
@@ -880,7 +880,7 @@
       },
       {
         "default": 16384,
-        "id": "env_curve",
+        "id": "env-curve",
         "max": 32512,
         "min": 0,
         "name": "env/curve",
@@ -890,7 +890,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_bend_amount",
+        "id": "pitch-bend-amount",
         "max": 32512,
         "min": 0,
         "name": "pitch/bend-amount",
@@ -900,7 +900,7 @@
       },
       {
         "default": 0,
-        "id": "play_mode",
+        "id": "play-mode",
         "max": 768,
         "min": 0,
         "name": "play/mode",
@@ -910,7 +910,7 @@
       },
       {
         "default": 16384,
-        "id": "mod_depth",
+        "id": "mod-depth",
         "max": 32512,
         "min": 0,
         "name": "mod/depth",
@@ -920,7 +920,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_detune",
+        "id": "pitch-detune",
         "max": 32512,
         "min": 0,
         "name": "pitch/detune",
@@ -930,7 +930,7 @@
       },
       {
         "default": 0,
-        "id": "wave_saw_square",
+        "id": "wave-saw-square",
         "max": 256,
         "min": 0,
         "name": "wave/saw-square",
@@ -940,7 +940,7 @@
       },
       {
         "default": 16384,
-        "id": "pitch_bend",
+        "id": "pitch-bend",
         "max": 32512,
         "min": 0,
         "name": "pitch/bend",
@@ -950,7 +950,7 @@
       },
       {
         "default": 16384,
-        "id": "play_end_knob",
+        "id": "play-end-knob",
         "max": 32512,
         "min": 0,
         "name": "play/end-knob",
@@ -960,7 +960,7 @@
       },
       {
         "default": 0,
-        "id": "widget_switch",
+        "id": "widget-switch",
         "max": 256,
         "min": 0,
         "name": "widget/switch",
@@ -970,7 +970,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_knob_bipolar",
+        "id": "widget-knob-bipolar",
         "max": 32512,
         "min": 0,
         "name": "widget/knob-bipolar",
@@ -980,7 +980,7 @@
       },
       {
         "default": 16384,
-        "id": "play_start_knob",
+        "id": "play-start-knob",
         "max": 32512,
         "min": 0,
         "name": "play/start-knob",
@@ -990,7 +990,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_pan",
+        "id": "widget-pan",
         "max": 32512,
         "min": 0,
         "name": "widget/pan",
@@ -1000,7 +1000,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_bright",
+        "id": "tone-bright",
         "max": 32512,
         "min": 0,
         "name": "tone/bright",
@@ -1010,7 +1010,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_tune",
+        "id": "widget-tune",
         "max": 32512,
         "min": 0,
         "name": "widget/tune",
@@ -1020,7 +1020,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_drive",
+        "id": "tone-drive",
         "max": 32512,
         "min": 0,
         "name": "tone/drive",
@@ -1030,7 +1030,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_fm",
+        "id": "tone-fm",
         "max": 32512,
         "min": 0,
         "name": "tone/fm",
@@ -1040,7 +1040,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_fold",
+        "id": "tone-fold",
         "max": 32512,
         "min": 0,
         "name": "tone/fold",
@@ -1050,7 +1050,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_pd_curve",
+        "id": "tone-pd-curve",
         "max": 32512,
         "min": 0,
         "name": "tone/pd-curve",
@@ -1060,7 +1060,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_pd",
+        "id": "tone-pd",
         "max": 32512,
         "min": 0,
         "name": "tone/pd",
@@ -1070,7 +1070,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_ratio",
+        "id": "tone-ratio",
         "max": 32512,
         "min": 0,
         "name": "tone/ratio",
@@ -1080,7 +1080,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_softness",
+        "id": "tone-softness",
         "max": 32512,
         "min": 0,
         "name": "tone/softness",
@@ -1090,7 +1090,7 @@
       },
       {
         "default": 16384,
-        "id": "tone_sub_fold",
+        "id": "tone-sub-fold",
         "max": 32512,
         "min": 0,
         "name": "tone/sub-fold",
@@ -1100,7 +1100,7 @@
       },
       {
         "default": 16384,
-        "id": "voice_pick",
+        "id": "voice-pick",
         "max": 32512,
         "min": 0,
         "name": "voice/pick",
@@ -1110,7 +1110,7 @@
       },
       {
         "default": 16384,
-        "id": "wave_pulse",
+        "id": "wave-pulse",
         "max": 32512,
         "min": 0,
         "name": "wave/pulse",
@@ -1120,7 +1120,7 @@
       },
       {
         "default": 16384,
-        "id": "wave_saw_pulse",
+        "id": "wave-saw-pulse",
         "max": 32512,
         "min": 0,
         "name": "wave/saw-pulse",
@@ -1130,7 +1130,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_bar",
+        "id": "widget-bar",
         "max": 32512,
         "min": 0,
         "name": "widget/bar",
@@ -1140,7 +1140,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_fader",
+        "id": "widget-fader",
         "max": 32512,
         "min": 0,
         "name": "widget/fader",
@@ -1150,7 +1150,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_knob",
+        "id": "widget-knob",
         "max": 32512,
         "min": 0,
         "name": "widget/knob",
@@ -1160,7 +1160,7 @@
       },
       {
         "default": 16384,
-        "id": "widget_steps",
+        "id": "widget-steps",
         "max": 32512,
         "min": 0,
         "name": "widget/steps",

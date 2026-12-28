@@ -27,7 +27,7 @@
               "slot": 5
             },
             {
-              "param": "env_mod",
+              "param": "env-mod",
               "slot": 6
             },
             {
@@ -94,7 +94,7 @@
       },
       {
         "default": 16384,
-        "id": "env_mod",
+        "id": "env-mod",
         "max": 32512,
         "min": 0,
         "name": "Env Mod",

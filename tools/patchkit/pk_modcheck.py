@@ -336,6 +336,10 @@ def _write_measured(
 
     manifest = tomllib.loads((moddir / "module.toml").read_text(encoding="utf-8"))
     ids = [m["id"] for m in manifest.get("machine", [])]
+    declared = moddir / "declared_ids.txt"
+    knobs = pk_committed.knob_ids(
+        declared.read_text(encoding="utf-8") if declared.is_file() else "", ids
+    )
     counts = pk_committed.uses(per)
     write_uses(moddir / "module.toml", counts)
     changed = (moddir / "module.toml").read_text(encoding="utf-8") != original
@@ -343,7 +347,12 @@ def _write_measured(
     text = (
         json.dumps(
             pk_committed.gallery(
-                mid, ids, per, models, [f["id"] for f in manifest.get("fx", [])]
+                mid,
+                ids,
+                knobs,
+                per,
+                models,
+                [f["id"] for f in manifest.get("fx", [])],
             ),
             indent=2,
             sort_keys=True,

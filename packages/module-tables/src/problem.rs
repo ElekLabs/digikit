@@ -16,8 +16,10 @@ pub enum Rule {
     Unreadable(u32, Fault),
     /// An id that is not 1 to 31 characters of `a-z`, `0-9`, `-` and `_`.
     BadId,
-    /// An id, or its hash, given twice: a machine or an effect in the module, a parameter in its unit.
+    /// The id of a machine or an effect, or its hash, given twice in the module.
     DuplicateId,
+    /// The id of a parameter, or its hash, that the earlier parameter at this place has: of the same unit or of another.
+    ParameterIdTaken(u32),
     /// A label or a short label that is empty, too long or not printable ASCII.
     BadText,
     /// A `unit` that is no machine or effect of the module (a page: no machine).

@@ -28,7 +28,8 @@ const PROJECT: u32 = 0x4000_0000;
 enum Asked {
     Project,
     ObjectOf(u32, u32),
-    Set(u32, i32, u32),
+    /// The code, the value, the track and the setter's three switches.
+    Set(u32, i32, u32, [u32; 3]),
     KeyDown,
 }
 
@@ -67,11 +68,16 @@ unsafe extern "C" fn set_value(
     code: u32,
     raw: i32,
     track: u32,
-    _: u32,
-    _: u32,
-    _: u32,
+    record_lock: u32,
+    send_midi: u32,
+    tell_page: u32,
 ) -> u32 {
-    note(Asked::Set(code, raw, track));
+    note(Asked::Set(
+        code,
+        raw,
+        track,
+        [record_lock, send_midi, tell_page],
+    ));
     0
 }
 unsafe extern "C" fn key_down(_: u32) -> u32 {
@@ -265,9 +271,9 @@ fn a_track_the_syntakt_bars_reaches_no_firmware_function() {
         assert_eq!(asked(), []);
         // the same wiring does reach the firmware for a digital track
         assert_eq!(dk_param_set(knob(), 0, 0x100), OK);
-        assert!(asked().contains(&Asked::Set(100, 0x100, 0)));
+        assert!(asked().contains(&Asked::Set(100, 0x100, 0, [0, 0, 1])));
         assert_eq!(dk_param_turn(knob(), 0, 0x200), OK);
-        assert!(asked().contains(&Asked::Set(100, 0x200, 0)));
+        assert!(asked().contains(&Asked::Set(100, 0x200, 0, [1, 1, 1])));
     });
 }
 

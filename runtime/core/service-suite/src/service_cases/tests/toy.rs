@@ -44,6 +44,8 @@ pub enum Fault {
     KeptNeverReleased,
     /// Two parameters have one firmware number.
     SharesRowCode,
+    /// A module declares two knobs with one name.
+    NamesTwoKnobsAlike,
     /// The store states a wider range than the module declared.
     StatesAWiderRange,
     /// The store writes before it refuses a track that has no parameter.
@@ -303,7 +305,11 @@ fn declare(i: &mut Init) {
     if !shape().parameters {
         return;
     }
-    let parameters = NAMES
+    let names = match fault() {
+        Fault::NamesTwoKnobsAlike => [NAMES[0]; 2],
+        _ => NAMES,
+    };
+    let parameters = names
         .map(|name| DeclaredParameter {
             id: name_hash(name),
             unit_kind: unit_kind::MACHINE,
