@@ -1,0 +1,83 @@
+# Commands of a view: keys, lights and hints from one list (design, 2026-12-29)
+
+Status: proposed, no code. A view declares once what its keys do and when; key handling, the exclusion from shortcuts, the lit key and later the text of a hint follow from that list. The first user is MIDI learn (NO is lit while learn is on). It extends sections 15 to 17 of [the design system](design-system.md).
+
+Static reading only; nothing was run.
+
+**What the firmware does**
+- The LED frame does not ask our views today. The walker (DT2 0x4011bd1e) does `dynamic_cast<LedHandler>` on each view and calls slot 2. Our view is a plain `View` with a copied vtable (`runtime/platform/ui/src/module_views.c:28-31,75-89`).
+- Stock AssignPrompt is View plus LedHandler at +0x4c. Its method (DT2 0x40019330) calls `setter(mgr, 0xe, 2, 0x71)` for NO and claims YES off (0xd, layer 1).
+- Ids are in data: `devices/digitakt-ii-leds.toml:134-139` has NO `led = 13`, which is firmware id minus 1 (line 5). The header still says OS 1.16.
+- Syntakt: 28 is NO's key code, not an LED id. `devices/syntakt-leds.toml:200-203` has `seen = "none"` and no LED.
+
+**1. Toolkits**
+- Cocoa asks the responder "is this item valid" when it needs to (`validateUserInterfaceItem`); Qt stores `enabled` on the action, which is the second copy we want to avoid.
+- VS Code and Emacs resolve keys by nested scopes in one matcher. Games draw the button prompt bar from the active action map.
+- The fit here is the Cocoa pull with the game prompt bar, where the lit key replaces the glyph. Stock already does this per view through LedHandler.
+
+**2. Design**
+- **Owner:** `CommandList` of a view, in the view pool. It replaces `ChordList` (`runtime/platform/ui/views/src/chord_list.rs`). The pure rules (match, "lit now") go in `packages/dkcontrols`; the pool applies the effects.
+- **Record:** `dk_command` is the five words of `dk_chord`, then `id`, `label`, `flags` (HINT) and `can` (NULL means always).
+- **Call:** `dk_ui_view_set_commands(view, part, list, count, modal)` replaces `dk_ui_view_set_chords`. `part` is VIEW (the module's own) or FOCUS (pushed by `dk_focus`, as chords are today). Both are kept by pointer.
+- **Delivery:** `id` 0 means the key reaches `input` as a key (components; the walk test binds list to behaviour as now). Any other `id` means the pool takes the press and `input` gets `DK_INPUT_COMMAND` with that id.
+
+```c
+/* learn: a display overlay */
+static const dk_command learn[] = {{.chord = {DK_INPUT_KEY, DK_KEY_NO}, .id = END, .label = "END", .flags = DK_COMMAND_HINT}};
+dk_ui_view_set_commands(view, DK_COMMANDS_VIEW, learn, 1, 0);
+/* a list: own commands beside the focus list */
+{.chord = {DK_INPUT_KEY, DK_KEY_NO}, .id = CANCEL, .label = "CANCEL", .flags = DK_COMMAND_HINT, .can = capturing},
+{.chord = {DK_INPUT_KEY, DK_KEY_NO, 0, DK_INPUT_FLAG_FUNC}, .id = RESET, .label = "RESET", .can = row_changed},
+/* a dialog: nothing; the confirm component pushes its own list, modal */
+```
+
+- **Who asks "possible now":** the pool calls `can(arg)` at a matching press and in each LED frame, for HINT commands only. The frame is in the UI task (finding 205 §5c). Nothing is stored.
+- **Not possible:** the command still owns its chord, so no shortcut fires under it; it does not run and has no light.
+- **Order:** own commands that are possible, then the focused component, then `key_default`. This is what `shortcut_page_key` already does by hand, but it changes the wording of design-system §16.
+- **LED:** our view gets a LedHandler part and its own type info. Slot 2 writes `setter(id, 2, value)` per lit command, with id and value from device data.
+- **Overlay:** an overlay with commands takes only those chords (`key.rs:25` passes all today). This is §15's planned "interactive overlay".
+- **Close, unload, crash:** claims last one frame and the firmware clears them (0x4003098e, 0x400309b6). Nothing to restore.
+- **Stock view on top, two views:** the walker and the key walker both go top-down and the first claim wins, so light and key agree.
+- **Nested focus:** unchanged; precedence stays in `services/shortcuts/src/chords/precedence.rs`.
+- **Hint rule:** a light only for a single key that acts in a mode. Never list or dialog navigation, never FUNC combinations. Steady, stock value.
+
+**Requirements of the design-system owner**
+- One list as the only source: met for module commands. Components keep code checked against the list by the walk test.
+- Replaces `set_chords`: met; the old import is removed in the same PR.
+- "Possible now" asked, not stored: met.
+- LED through the frame claim: met in design; needs the probe.
+- Components declare the same way: `CHORDS` becomes `COMMANDS` in dkcontrols.
+
+**3. What it replaces**
+- `dk_chord` and `set_chords` (`sdk/include/dk/platform/ui.h:167-185`), `ChordSink`, and the 20-byte stride in `precedence.rs:21`.
+- Shortcut manager: `shortcut_page.c:223` and `:233` (handlers) and `:348` ("NO CANCELS").
+- Track manager: `manager_view.c:79-94` tests each key twice and declares no chords, so shortcuts are not excluded.
+- Learn: the planned `key_subscribers` row and the "[NO]END" text.
+- Moves: learn now; shortcut manager when it becomes mappings; track manager only when touched. The menu, chooser and mantra get the rename only, which is not worth more.
+
+**4. First step**
+- Probe first, half a day, no product code: a view with a LedHandler part on DT2 and DN2, read with `leds.get`.
+- Then one PR of about two days: record, call, overlay dispatch, LED claim, dkcontrols rename, shortcuts stride.
+- Bytes are estimates to measure: about 300-450 flashed, 12 heap per view, 36 per command.
+- ABI: one import replaced, one event kind, `ui_scope_info` version 2, five anchors per device, a key-to-LED table generated from `devices/*-leds.toml`.
+- Missing LED: no light and one log line; the hand text stays in this step.
+- Confidence: medium on the probe, high on the rest.
+
+**5. Foot guns and tests**
+- Removed: handler, hint, light and exclusion disagreeing; undeclared module keys; a light left on.
+- Brought: `can` runs module code at 30 Hz; type info built by us on a firmware object; an own chord shadows a component's.
+- Unit: contract cases in the views host tests and dkcontrols. Stories: a learn key script with the lit keys beside each frame. Device: one test on `ui-views` (NO lit, command arrives, off on close).
+
+**6. Not now**
+Derived hint text and key names in the package (second use: mappings), menu-panel rows, off-claims over lower views, blink or colours, an LED call for modules, rebinding of view commands.
+
+**Conflicts and order**
+- `midi-mappings.md` §4 (NO through a service key row) conflicts with the overlay command.
+- The view pool and the matcher belong to the shortcuts session.
+- Order: probe, the core/ui PR, then learn (midi step 4), then mappings screens with derived text.
+- If the probe fails on a device: `led_pulse` re-armed each UI pass with a short count, so it ends by itself.
+
+## To decide
+1. **Where NO lives in learn.** (a) On the learn overlay: key and light follow the screen stack, so a stock menu opened during learn gets NO first and the light goes off. (b) On the service: NO always ends learn, and the light must go past the claims. I recommend (a).
+2. **Text beside the light.** Keep "[NO]END" on every device in the first step, then show text only where the key has no light once text comes from the list. I recommend this. The other option is to drop the text on DT2 and DN2 now.
+3. **Which keys get a light.** One key, acting in a mode, steady stock white; never navigation. I recommend this rule, with dialogs doing what stock does.
