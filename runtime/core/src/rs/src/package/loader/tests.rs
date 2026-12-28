@@ -38,6 +38,7 @@ mod refusal_walk;
 mod reload_room;
 mod seam_tests;
 mod service_versions;
+mod service_versions_assembly_tests;
 mod settle;
 mod staging_size;
 mod state_reload_assembly_tests;
