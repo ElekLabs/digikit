@@ -19,6 +19,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
+import { MANIFESTS, ownClippyProjects } from './own-clippy.mjs';
 import { graphNodes, once } from './graph-build.mjs';
 import { modulesDeclaring } from './module-manifests.mjs';
 import { hasRustTests } from './test-source.mjs';
@@ -721,8 +722,9 @@ const rustEnvInputs = (rust) => [
   ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
-export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
-  files.map((f) => {
+export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
+  files.flatMap((f) => {
+    if (f !== 'Cargo.toml') return [];
     const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
     const rootOf = new Map(
       workspaceMembers(ctx.workspaceRoot).map((r) => [read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name, r]),
@@ -936,7 +938,10 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
         },
       };
     }
-    return [f, { projects }];
+    return [
+      [f, { projects }],
+      [f, { projects: ownClippyProjects(ctx.workspaceRoot, files) }],
+    ];
   }),
 );
 
