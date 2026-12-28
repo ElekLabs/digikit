@@ -1,0 +1,198 @@
+# Names of SHARC functions from findings, in our words (docs/findings/<finding>*.md).
+# Addresses are short words of dt2-1.17. Read by tools/sharc_dev/sharc_names.py.
+
+[[function]]
+addr = 0x1c06ba
+name = "float_divide"
+finding = "72"
+mark = "D"
+text = "Float divide, R4 / R8 to F0, plain call"
+
+[[function]]
+addr = 0x1c0d68
+name = "powf"
+finding = "72"
+mark = "D"
+text = "powf with table lookups"
+
+[[function]]
+addr = 0x1c1199
+name = "scalar_mapping"
+finding = "functions/blk88-1c1199"
+mark = "D"
+text = "Two reciprocals and a polynomial that map a value"
+
+[[function]]
+addr = 0x1c127c
+name = "reciprocal_sqrt"
+finding = "72"
+mark = "D"
+text = "Reciprocal square root"
+
+[[function]]
+addr = 0x1c14e7
+name = "track_bus_scale"
+finding = "55"
+mark = "D"
+text = "Scales the track buses after the master mix"
+
+[[function]]
+addr = 0x1c18a6
+name = "word_forwarder"
+finding = "functions/blk93-1c18a6"
+mark = "D"
+text = "Forwards a bounded range of RAM words"
+
+[[function]]
+addr = 0x1c207b
+name = "master_mix"
+finding = "55"
+mark = "D"
+text = "Master mix of one block"
+
+[[function]]
+addr = 0x1c28b5
+name = "output_pack"
+finding = "55"
+mark = "D"
+text = "Packs the output channels after the master mix"
+
+[[function]]
+addr = 0x1c2b24
+name = "block_orchestrator"
+finding = "53"
+mark = "D"
+text = "Per-block frame orchestrator: unpacks, renders, mixes"
+
+[[function]]
+addr = 0x1c4ecf
+name = "voice_block_render"
+finding = "53"
+mark = "D"
+text = "One voice block renderer of the sample machines"
+
+[[function]]
+addr = 0x1c5576
+name = "stretch_block_render"
+finding = "53"
+mark = "D"
+text = "Voice block renderer of the Stretch machine"
+
+[[function]]
+addr = 0x1c642a
+name = "voice_render_all"
+finding = "53"
+mark = "D"
+text = "Renders all voices of one block"
+
+[[function]]
+addr = 0x1c74a1
+name = "master_to_q31"
+finding = "72"
+mark = "D"
+text = "Master float buffer to Q31 converter"
+
+[[function]]
+addr = 0x1c80f2
+name = "post_master_copy"
+finding = "55"
+mark = "D"
+text = "Block copy after the master mix, takes the master pointer"
+
+[[function]]
+addr = 0x1cb3d8
+name = "saturator"
+finding = "72"
+mark = "D"
+text = "Overdrive saturator with ramped drive and output gain"
+
+[[function]]
+addr = 0x1cb4b2
+name = "coefficient_table_refresh"
+finding = "functions/blk93-1cb4b2"
+mark = "D"
+text = "Refreshes an envelope and coefficient table"
+
+[[function]]
+addr = 0x1cbb57
+name = "envelope_generator"
+finding = "72"
+mark = "D"
+text = "Multi-stage envelope: one block of gain values"
+
+[[function]]
+addr = 0x1cbdea
+name = "state_update_wrapper"
+finding = "functions/blk93-1cbdea"
+mark = "D"
+text = "Wrapper that updates a state record"
+
+[[function]]
+addr = 0x1cbe19
+name = "pitch_to_frequency"
+finding = "functions/blk93-1cbe19"
+mark = "D"
+text = "Note to frequency conversion with a response curve table"
+
+[[function]]
+addr = 0x1cbf07
+name = "delay_interpolated"
+finding = "72"
+mark = "D"
+text = "Modulated delay line with interpolated read and feedback write"
+
+[[function]]
+addr = 0x1cc6b8
+name = "zero_store"
+finding = "functions/blk93-1cc6b8"
+mark = "D"
+text = "Small shared zero and store routine"
+
+[[function]]
+addr = 0x1ccbca
+name = "block_biquad_reset"
+finding = "72"
+mark = "D"
+text = "Clears the two state words of the block biquad"
+
+[[function]]
+addr = 0x1ccbd8
+name = "block_biquad"
+finding = "72"
+mark = "D"
+text = "Block biquad: second-order IIR over one block of floats"
+
+[[function]]
+addr = 0x1ccfa4
+name = "coefficient_interpolation"
+finding = "functions/blk93-1ccfa4"
+mark = "D"
+text = "Interpolates coefficients from several tables"
+
+[[function]]
+addr = 0x1cdbb2
+name = "filter_type_process"
+finding = "72"
+mark = "D"
+text = "Processing of one filter type"
+
+[[function]]
+addr = 0x1cdd8b
+name = "block_copy_fill"
+finding = "72"
+mark = "D"
+text = "Block copy or fill"
+
+[[function]]
+addr = 0xb80000
+name = "decimator_2x"
+finding = "53"
+mark = "D"
+text = "Half-band decimator of the sample machines, 64 samples to 32"
+
+[[function]]
+addr = 0xb819bd
+name = "envelope_shaper"
+finding = "functions/blk69-b819bd"
+mark = "D"
+text = "Polynomial envelope shaper over a chain of structs"
