@@ -1,73 +1,83 @@
-// Who holds a resource of the device, in words. The data is the section of `core` in each MODULES record (runtime `claim_words`): three words per claim, the
-// service's name hash, the pool's, and `place << 16 | units` (the place plus one, 0 for a resource that is only counted). A runtime before it sends none, and then
-// nothing is said. The one place of these texts, for the desktop app and the site.
-import { poolHash, type DkModule } from '@digi/dk-session';
+// Who holds a resource of the device, in words. The workbench works it out from what it has: the modules MODULES reports and the claims in each one's file (the header
+// table of the card file, or the needs of the library's build). The device says nothing for it. A claim made while the device runs (a send place) is in no file, so
+// the count the device gives for the pool says that there is more. The one place of these texts, for the desktop app and the site.
+import { fmtVersion, type PoolEntry } from '@digi/dk-session';
 import { poolByHash } from '../gen_resources.ts';
-
-const CORE_SECTION = poolHash('core').toString(16).padStart(8, '0');
-const WORDS = 3;
+import type { HeaderReader } from './header-reader.ts';
+import type { LibraryModule } from './transfer-types.ts';
 
 export interface Claim {
   owner: number;
   pool: number;
-  /** Which one of a resource with places, plus one; 0 for a count. */
-  place: number;
   units: number;
 }
 
-/** What one loaded module holds of the services' pools. */
+/** What one loaded module claims; null when the workbench does not have its file. */
 export interface Held {
   module: string;
-  claims: readonly Claim[];
+  claims: readonly Claim[] | null;
 }
 
-/** One module's share of one resource. */
-export interface Holder {
-  module: string;
-  units: number;
-  /** The places it holds, from 1, rising; empty for a count. */
-  places: number[];
-}
-
-export function heldOf(modules: readonly Pick<DkModule, 'name' | 'sections'>[]): Held[] {
-  return modules.map((m) => {
-    const words = m.sections?.[CORE_SECTION] ?? [];
-    const claims: Claim[] = [];
-    for (let at = 0; at + WORDS <= words.length; at += WORDS) {
-      const share = words[at + 2]!;
-      claims.push({ owner: words[at]!, pool: words[at + 1]!, place: share >>> 16, units: share & 0xffff });
-    }
-    return { module: m.name, claims };
+/**
+ * What each loaded module claims. The card file of the module's name and version says it; without one, the library's build of that name and version does.
+ * `versions` is what MODULES says is loaded: a file of another version is not the module.
+ */
+export function loadedClaims(
+  reader: HeaderReader,
+  loaded: readonly string[],
+  versions: Readonly<Record<string, string>>,
+  card: readonly { path: string }[],
+  headers: Readonly<Record<string, Uint8Array | null>>,
+  library: readonly LibraryModule[],
+): Held[] {
+  const onCard = card.flatMap((c) => {
+    const bytes = c.path.endsWith('.dkm') ? headers[c.path] : undefined;
+    const header = bytes ? reader.header(bytes) : null;
+    return header?.table ? [header] : [];
+  });
+  return loaded.map((module) => {
+    const version = versions[module];
+    const isIt = (name: string, other: string): boolean =>
+      name === module && (version === undefined || other === version);
+    const file = onCard.find((h) => isIt(h.name, fmtVersion(h.version)));
+    const claims = file
+      ? file.table!.claims.map(([owner, pool, units]) => ({ owner, pool, units }))
+      : library.find((m) => !m.uncompiled && isIt(m.name, m.version))?.needs?.claims;
+    return { module, claims: claims ?? null };
   });
 }
 
-/** The modules that hold the pool, the largest share first. */
-export function holdersOf(held: readonly Held[], owner: number, pool: number): Holder[] {
-  const holders = held.map((h) => {
-    const mine = h.claims.filter((c) => c.owner === owner && c.pool === pool);
-    return {
+/**
+ * `lfo_shapes_1 uses 8 shapes, b uses 2 shapes, 1 more in use`: who holds the pool, the largest share first, then what the device counts beyond them and the
+ * modules whose file is not known. Undefined when there is nothing to say: a pool of the core (no module's file claims it), or nothing is known to hold it, or the
+ * files claim more than the device counts (they are not what is loaded).
+ */
+export function holdersText(
+  held: readonly Held[],
+  owner: number,
+  pool: number,
+  capacity: readonly PoolEntry[] | null,
+): string | undefined {
+  const info = poolByHash(owner, pool);
+  if (info?.id.startsWith('core.')) return undefined;
+  const unit = info?.unit ?? 'units';
+  const holders = held
+    .map((h) => ({
       module: h.module,
-      units: mine.reduce((sum, c) => sum + c.units, 0),
-      places: mine.flatMap((c) => (c.place ? [c.place] : [])).toSorted((a, b) => a - b),
-    };
-  });
-  return holders.filter((h) => h.units > 0).toSorted((a, b) => b.units - a.units);
-}
-
-/** `place 2`, `places 1, 2`; empty for none. */
-export function placesText(places: readonly number[]): string {
-  return places.length ? `${places.length === 1 ? 'place' : 'places'} ${places.join(', ')}` : '';
-}
-
-function holderText(h: Holder, unit: string): string {
-  const what = h.units === 1 ? unit.replace(/s$/, '') : unit;
-  const where = placesText(h.places);
-  return `${h.module} uses ${h.units} ${what}${where ? ` (${where})` : ''}`;
-}
-
-/** `lfo_shapes_1 uses 8 shapes, b uses 2 shapes`: every holder of the pool, the largest first; undefined when no loaded module is known to hold it. */
-export function holdersText(held: readonly Held[], owner: number, pool: number): string | undefined {
-  const unit = poolByHash(owner, pool)?.unit ?? 'units';
-  const holders = holdersOf(held, owner, pool);
-  return holders.length ? holders.map((h) => holderText(h, unit)).join(', ') : undefined;
+      units: (h.claims ?? []).filter((c) => c.owner === owner && c.pool === pool).reduce((sum, c) => sum + c.units, 0),
+    }))
+    .filter((h) => h.units > 0)
+    .toSorted((a, b) => b.units - a.units);
+  const parts = holders.map((h) => `${h.module} uses ${h.units} ${h.units === 1 ? unit.replace(/s$/, '') : unit}`);
+  // a pool that counts its largest claim for every voice is no sum of the claims
+  const used =
+    info?.aggregate === 'max' ? undefined : capacity?.find((e) => e.owner === owner && e.name === pool)?.used;
+  const rest = used === undefined ? undefined : used - holders.reduce((sum, h) => sum + h.units, 0);
+  if (rest !== undefined && rest < 0) return undefined;
+  if (rest) parts.push(`${rest} ${holders.length ? 'more ' : ''}in use`);
+  if (!parts.length) return undefined;
+  // a module whose file is not known matters only while something of the pool is not accounted for
+  const unknown = rest === 0 ? [] : held.filter((h) => !h.claims).map((h) => h.module);
+  if (unknown.length) parts.push(`what ${unknown.join(' and ')} ${unknown.length === 1 ? 'uses' : 'use'} is not known`);
+  return parts.join(', ');
 }

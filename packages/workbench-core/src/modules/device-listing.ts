@@ -1,7 +1,6 @@
 // What the device behind a session holds, as SysEx alone gives it: the store's LIST, the loaded modules, CAPACITY and the header bytes of the card
 // files. Nothing here needs the library or patchkit.wasm: the bytes are decoded in the view (build-view.ts).
-import { heldOf, type Held } from './holders.ts';
-import { DkError, DkSession, hasCap } from '@digi/dk-session';
+import { DkError, DkSession, fmtVersion, hasCap } from '@digi/dk-session';
 import type { DkEntry, DkInfoFull, DkModule, ModuleState, PoolEntry } from '@digi/dk-session';
 import { systemPackageReads } from '../runtime/system-package.ts';
 import { isCancelled } from './backend.ts';
@@ -14,8 +13,8 @@ export interface DeviceListing {
   /** The module, service and port files of the store. */
   card: DkEntry[];
   loaded: string[];
-  /** What the loaded modules hold of the services' pools, as the device says it (absent or empty: not known). */
-  held?: Held[];
+  /** The version of each loaded module, by name. */
+  versions?: Record<string, string>;
   /** CAPACITY as the device gave it (null: none, or not asked yet). */
   capacity: readonly PoolEntry[] | null;
   states: ModuleState[];
@@ -123,7 +122,7 @@ export function createDeviceReader() {
     const readLoaded = options.readLoaded ?? readLoadedModules;
     const records = await readLoaded(s, info, pkg);
     listing.loaded = records.map((m) => m.name);
-    listing.held = heldOf(records);
+    listing.versions = Object.fromEntries(records.map((m) => [m.name, fmtVersion(m.version)]));
     listing.coreOnly = pkg.coreOnly;
     show();
     const capacity = await pkg.command('POOLS', () => s.capacity());
@@ -134,7 +133,6 @@ export function createDeviceReader() {
     if (pkg.coreOnly && listing.loaded.length > 0) {
       await readLoaded(s, info, pkg);
       listing.loaded = [];
-      listing.held = [];
     }
     show();
     if (!hasCap(info, 'READ')) return listing;

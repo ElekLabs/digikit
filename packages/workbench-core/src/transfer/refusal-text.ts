@@ -1,6 +1,6 @@
 // What a refused live load says, from the runtime's refusal detail word (dk-session `refusalDetail`: rule << 24 | package << 16 | arg16).
 // The words name the service, file or pool the rule is about; a name the workbench cannot resolve from its 16-bit hash is told by the hash.
-import { refusalDetail, nameHash } from '@digi/dk-session';
+import { refusalDetail, nameHash, type PoolEntry } from '@digi/dk-session';
 import { POOLS, type PoolInfo } from '../gen_resources.ts';
 import { holdersText, type Held } from '../modules/holders.ts';
 
@@ -10,8 +10,9 @@ const CORE_PACKAGE = 0xff;
 /** The names a refusal's 16-bit hashes resolve against: the service stems and file names the workbench knows. */
 export interface RefusalNames {
   services: readonly string[];
-  /** What the loaded modules hold (`heldOf`), for the sentence of a full pool; absent when it is not known. */
+  /** What the loaded modules claim (`loadedClaims`) and the device's counts, for the sentence of a full pool; absent when they are not known. */
   held?: readonly Held[];
+  capacity?: readonly PoolEntry[] | null;
 }
 
 /** The package byte of a pool that no service declares (the runtime's `pool_detail`): there is no record to name. */
@@ -62,7 +63,7 @@ export function refusalReason(word: number | undefined, module: string, names: R
       const what = pool.title ?? pool.label;
       const label = what ? ` (${what})` : '';
       if (d.package === NO_SERVICE_PACKAGE) return `${me} uses ${pool.id}${label}, which no service it needs offers.`;
-      const holders = names.held && holdersText(names.held, pool.ownerHash, pool.hash);
+      const holders = names.held && holdersText(names.held, pool.ownerHash, pool.hash, names.capacity ?? null);
       const full = holders ? `${what ?? pool.id} is full: ${holders}.` : `${pool.id}${label} is short.`;
       return `Not enough ${pool.unit} for ${me}: ${full} Unload a module that uses it.`;
     }

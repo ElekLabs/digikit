@@ -152,7 +152,7 @@ export function mergeView(
   sv?: ServiceView,
   /** The runtime word of the device (INFO): with a card header it makes the text of an E_CONTRACT refusal name both versions. */
   deviceRuntime?: number,
-  /** What the loaded modules hold, for the text of a refusal for a full pool. */
+  /** What the loaded modules claim (`loadedClaims`), for the text of a refusal for a full pool. */
   held: readonly Held[] = [],
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
@@ -165,7 +165,7 @@ export function mergeView(
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
-    const text = f && moduleStateText(f, words, poolTitle, (owner, pool) => holdersText(held, owner, pool));
+    const text = f && moduleStateText(f, words, poolTitle, (owner, pool) => holdersText(held, owner, pool, cap));
     return f && text
       ? { not_loaded: text, load_state: f.state, ...(built ? { built_runtime: built.version } : {}) }
       : {};

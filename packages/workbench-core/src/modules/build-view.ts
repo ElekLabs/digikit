@@ -3,6 +3,7 @@ import { fmtVersion, hasCap, storeFree } from '@digi/dk-session';
 import { type HeaderReader } from './header-reader.ts';
 import { usageOf } from '../target-ops/store.ts';
 import { type ServiceRefusal } from './services.ts';
+import { loadedClaims } from './holders.ts';
 import { checkModules, needsOfManifest, serviceRefusalOf, type CompatibilityTarget } from '../library/compatibility.ts';
 import type { TransferRow, TransferView, InstallDeps, LibraryModule } from './transfer-types.ts';
 import { type ServiceView, mergeView } from './transfer-view.ts';
@@ -56,7 +57,6 @@ export function combineView(
     device: info.port,
     runtime: fmtVersion(info.runtime),
     loaded,
-    ...(device.held ? { held: device.held } : {}),
     free_bytes: storeFree(info, cap).free,
     capacity: cap,
     usage: usageOf(everything, storeFree(info, cap)),
@@ -109,10 +109,12 @@ export function combineView(
     refused = checked.flatMap((m) => serviceRefusalOf(m.compatibility) ?? []);
   }
   const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
-  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime, device.held);
+  const held = loadedClaims(reader, loaded, device.versions ?? {}, card, headers, modules);
+  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime, held);
   return {
     ...identity,
     ...merged,
+    held,
     // without the library no card file is said to be missing from it
     ...(own
       ? {}

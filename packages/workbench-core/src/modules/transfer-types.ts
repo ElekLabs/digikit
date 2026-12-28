@@ -77,7 +77,7 @@ export interface TransferView {
   runtime: string;
   free_bytes: number;
   loaded: string[];
-  /** What the loaded modules hold of the services' pools (`heldOf`), for the sentence of a full resource. */
+  /** What the loaded modules hold of the services' pools (`loadedClaims`), for the sentence of a full resource. */
   held?: readonly Held[];
   /** CAPACITY of the device (null: it has none): the figures the fit of each module is judged by. */
   capacity?: readonly PoolEntry[] | null;
