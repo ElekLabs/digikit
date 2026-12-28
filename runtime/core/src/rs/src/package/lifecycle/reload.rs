@@ -13,7 +13,7 @@ use crate::package::reload::Change;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::{PROVIDER_BASE, REC_MAX};
-use dkrt_lifecycle::{LifecycleError, OperationReport, State};
+use dkrt_lifecycle::{LifecycleError, State};
 use dkrt_sdk::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
@@ -151,21 +151,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             if m.restore_pending().is_some() {
                 return Change::Waiting;
             }
-            if let Some(refused) = self.reload_fault.take() {
-                return Change::Over(self.reload_end(Err(refused), rec, &[]));
-            }
-            if self.closure_attaching(rec) {
+            let out = if let Some(refused) = self.reload_fault.take() {
+                Err(refused)
+            } else if self.closure_attaching(rec) {
                 return Change::Waiting;
-            }
-            if !m.live().contains(id) {
+            } else if !m.live().contains(id) {
                 // an attach was refused or did not end, and the manager took the closure down: the reload did not end well
-                return Change::Over(self.reload_end(
-                    Err(LifecycleError::NotLive { package: id }),
-                    rec,
-                    &[],
-                ));
-            }
-            return Change::Over(self.reload_end(Ok(OperationReport::default()), rec, &[]));
+                Err(LifecycleError::NotLive { package: id })
+            } else {
+                Ok(())
+            };
+            return Change::Over(self.reload_end(out, rec, &[]));
         }
         if !is_service_rec(rec) || !m.live().contains(id) {
             return Change::Unchanged(E_NOT_FOUND);
@@ -229,7 +225,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return Change::Waiting;
         }
         if down || out.is_ok() {
-            let code = self.reload_end(out, rec, members);
+            let code = self.reload_end(out.map(drop), rec, members);
             return if self.reload.is_waiting() {
                 Change::Waiting
             } else {
@@ -237,7 +233,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             };
         }
         // refused before the take-down: the old file stays loaded with its own table
-        let code = self.reload_end(out, rec, members);
+        let code = self.reload_end(out.map(drop), rec, members);
         l.provider_table_restore(rec, &old[..old_len]);
         m.manifest_mut().reread(BOOT_ROWS);
         Change::Unchanged(super::codes::after_restore(code, m.refresh_graph()))
@@ -271,9 +267,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// The end of one call of the reload: the code, and whether a restore keeps the rest pending.
+    #[inline(never)]
     unsafe fn reload_end(
         &mut self,
-        out: Result<OperationReport, LifecycleError>,
+        out: Result<(), LifecycleError>,
         root: usize,
         members: &[usize],
     ) -> i32 {
@@ -281,7 +278,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return E_NOT_FOUND;
         };
         match out {
-            Ok(_) => {
+            Ok(()) => {
                 let l = self.loader();
                 self.reload.done(&mut self.session.carried, l);
                 // every module that is back hears it (a module of the closure has no DSP part: the job refused one)

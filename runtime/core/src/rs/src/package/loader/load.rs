@@ -467,6 +467,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// A file or I/O step of the record still runs, or the DSP loader keeps a module's rows: the record must not be freed yet.
     pub(super) unsafe fn cannot_retire(&mut self, rec: usize) -> bool {
-        (rec < PROVIDER_BASE && dsp::retained()) || !retire_jobs(rec)
+        (rec < PROVIDER_BASE && dsp::keeps(rec)) || !retire_jobs(rec)
     }
 }

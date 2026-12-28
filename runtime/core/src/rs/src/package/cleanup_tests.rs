@@ -456,7 +456,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         !REAL_CORE.link_run(Owner::Core, &one),
         "a retained link sends nothing"
     );
-    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_BUSY);
+    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_RELOAD_RETAINED);
     dsp::cancel(0);
     dsp::release_range(0);
     dsp::launch(crate::package::dsp::col().waiting[0]);
@@ -586,6 +586,22 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert_eq!(dsp::ds().nwait, 0);
     assert_eq!(dsp::ds().transfers, 2);
     assert_eq!(dsp::ds().failures, 1);
+}
+/// A package that cannot leave keeps its DSP range and nothing else: its rows are cleared, so the loader goes on with the queued load.
+#[test]
+fn a_held_package_keeps_its_range_and_the_dsp_goes_on() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        // its processor never retires, so its stop does not end
+        (*crate::package::loader::real()).hold_processor_for_test(0);
+        pass();
+        assert!(!dsp::retained());
+        assert_eq!(crate::package::records::module(0).used, 1);
+        assert_eq!(crate::package::dsp::col().mod_len[0], 256);
+        assert_eq!(dsp::ds().pending.rec, 1);
+        assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
+    }
 }
 #[test]
 fn acknowledged_voice_cleanup_reclaims_and_advances_queue() {

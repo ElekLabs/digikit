@@ -649,15 +649,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             let id = PackageId(w.rec as u8);
             if past_restore(m, id) {
                 self.dsp_down = None;
-                self.end_down(w, false);
+                self.end_down(w);
             } else if m.restore_pending().is_none() {
                 // the take-down it waited for is over, or left this record out: ask for it
                 self.settle_down(id, &report);
-                if let Down::Done(reclaimed) = self.take_down_dsp(w.rec) {
-                    self.dsp_down = None;
-                    let kept = report.restart_needed().as_slice().contains(&id);
-                    self.end_down(w, reclaimed && !kept);
-                }
+                self.dsp_down = None;
+                self.fail_part(w);
             }
         }
     }
@@ -718,22 +715,25 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         (k != u8::MAX).then_some(k as u32)
     }
 
-    /// The take-down of a DSP part waits for a busy restore: remember it, the DSP load stays pending.
-    fn wait_down(&mut self, rec: usize, idx: u32, code: i32, in_flight: bool) {
-        self.dsp_down = Some(DspWait {
-            in_flight,
-            rec,
-            idx,
-            code,
-        });
+    /// Take down the package of a DSP part that failed or was given up, then end the part (`end_down`). A take-down that waits keeps the part pending, and
+    /// `step_packages` ends it here.
+    #[inline(never)]
+    unsafe fn fail_part(&mut self, d: DspWait) {
+        match self.take_down_dsp(d.rec) {
+            Down::Done(_) => self.end_down(d),
+            Down::Busy => self.dsp_down = Some(d),
+        }
     }
 
-    /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on (or stays retained when memory is not back).
-    unsafe fn end_down(&mut self, d: DspWait, reclaimed: bool) {
+    /// The end of a DSP part's take-down: the boot record gets the code and the DSP loader goes on. It stays retained only when the DSP cannot be used
+    /// (`dsp::usable`); a package that did not leave keeps its own range either way.
+    #[inline(never)]
+    unsafe fn end_down(&mut self, d: DspWait) {
         crate::package::resident::boot::report_dsp(d.idx, d.code);
+        let usable = dsp::usable(d.rec, d.in_flight);
         if d.in_flight {
-            dsp::fail_done(reclaimed, d.code);
-        } else if !reclaimed {
+            dsp::fail_done(usable, d.code);
+        } else if !usable {
             dsp::ds().phase = dsp::PH_RETAINED;
         }
     }
@@ -749,34 +749,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return true;
         }
         let d = dsp::ds();
-        if d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec {
-            let idx = d.pending.boot_idx;
-            match self.take_down_dsp(rec) {
-                Down::Done(reclaimed) => {
-                    crate::package::resident::boot::report_dsp(idx, code);
-                    dsp::fail_done(reclaimed, code);
-                }
-                Down::Busy => self.wait_down(rec, idx, code, true),
-            }
-            true
-        } else if dsp::dequeue(rec) {
-            let idx = self
-                .session
-                .loader
-                .as_ref()
-                .map_or(u8::MAX, |l| l.sel_index(rec)) as u32;
-            match self.take_down_dsp(rec) {
-                Down::Done(reclaimed) => self.end_down(
-                    DspWait {
-                        in_flight: false,
-                        rec,
-                        idx,
-                        code,
-                    },
-                    reclaimed,
-                ),
-                Down::Busy => self.wait_down(rec, idx, code, false),
-            }
+        let in_flight = d.phase != dsp::PH_IDLE && d.pending.rec as usize == rec;
+        if in_flight || dsp::dequeue(rec) {
+            let idx = if in_flight {
+                d.pending.boot_idx
+            } else {
+                self.session
+                    .loader
+                    .as_ref()
+                    .map_or(u8::MAX, |l| l.sel_index(rec)) as u32
+            };
+            self.fail_part(DspWait {
+                in_flight,
+                rec,
+                idx,
+                code,
+            });
             true
         } else if let Some(m) = self
             .mgr()
@@ -845,17 +833,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         match self.loader().dsp_advance(l) {
             dsp::Advance::Pending => {}
             dsp::Advance::Failed(code) => {
-                let (rec, idx) = {
-                    let p = &dsp::ds().pending;
-                    (p.rec as usize, p.boot_idx)
-                };
-                match self.take_down_dsp(rec) {
-                    Down::Done(reclaimed) => {
-                        crate::package::resident::boot::report_dsp(idx, code);
-                        dsp::fail_done(reclaimed, code);
-                    }
-                    Down::Busy => self.wait_down(rec, idx, code, true),
-                }
+                let p = &dsp::ds().pending;
+                self.fail_part(DspWait {
+                    in_flight: true,
+                    rec: p.rec as usize,
+                    idx: p.boot_idx,
+                    code,
+                });
             }
             dsp::Advance::Loaded => self.loader().dsp_loaded(l),
         }

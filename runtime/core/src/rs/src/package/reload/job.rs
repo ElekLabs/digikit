@@ -42,7 +42,7 @@ pub trait Ops {
         false
     }
     /// Does the DSP loader hold a module it could not release? Permanent until the next boot.
-    unsafe fn dsp_retained(&mut self) -> bool;
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool;
     /// How far the DSP loader has got with its loads (a counter that moves with every image or row it sends and every load it starts).
     unsafe fn dsp_progress(&mut self) -> u32;
     /// The boot record's view of the module goes to INIT (`boot::begin_live`).
@@ -237,9 +237,6 @@ impl Job {
         if n == 0 || n >= 64 {
             return dkrt_sdk::proto::E_MSG;
         }
-        if o.dsp_retained() {
-            return E_RELOAD_RETAINED;
-        }
         let service = o.is_service(path);
         if service && op != LIVE_RELOAD {
             return E_FORMAT;
@@ -378,7 +375,8 @@ impl Job {
                     o.phase(self.rec as u8 + 1);
                 }
             }
-            if o.dsp_retained() {
+            // a load has no record yet
+            if rec.is_some_and(|r| o.dsp_retained(r)) {
                 o.phase(0);
                 return self.refused(o, E_RELOAD_RETAINED);
             }
@@ -442,19 +440,19 @@ impl Job {
             // no budget of the job's own: the manager bounds the wait. A DSP loader that holds rows it could not clear is permanent: say so at once.
             Change::Waiting => {
                 self.waiting = true;
-                if o.dsp_retained() {
+                if o.dsp_retained(self.rec) {
                     self.torn = true;
                     self.end(o, E_RELOAD_RETAINED, false);
                 }
             }
             Change::Unchanged(r) => {
-                if r != E_BUSY || o.dsp_retained() || self.busy(o) {
+                if r != E_BUSY || o.dsp_retained(self.rec) || self.busy(o) {
                     // the old module is whole and gets its tick and commands back
                     if o.retain_unload(self.rec) {
                         self.end(o, E_RELOAD_RETAINED, false);
                     } else {
                         o.abort(self.rec);
-                        let retained = o.dsp_retained();
+                        let retained = o.dsp_retained(self.rec);
                         self.end(o, if retained { E_RELOAD_RETAINED } else { r }, false);
                     }
                 }

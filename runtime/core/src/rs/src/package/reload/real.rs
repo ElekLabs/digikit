@@ -191,8 +191,8 @@ impl Ops for RealOps {
     unsafe fn retain_unload(&mut self, rec: usize) -> bool {
         crate::package::lifecycle::get().is_some_and(|rt| rt.retain_unload(rec))
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
-        crate::package::loader::dsp_retained()
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool {
+        crate::package::loader::dsp_retained(rec)
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
         crate::package::loader::dsp_progress()

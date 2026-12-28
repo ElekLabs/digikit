@@ -112,7 +112,7 @@ impl Ops for Script {
     unsafe fn is_service(&mut self, _: *const u8) -> bool {
         self.service
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
+    unsafe fn dsp_retained(&mut self, _rec: usize) -> bool {
         self.retained
     }
     unsafe fn dsp_progress(&mut self) -> u32 {

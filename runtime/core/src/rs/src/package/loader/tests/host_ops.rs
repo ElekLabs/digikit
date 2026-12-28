@@ -75,8 +75,8 @@ impl Ops for HostOps<'_> {
     unsafe fn unload(&mut self, rec: usize) -> Change {
         self.rt.unload(rec)
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
-        RealOps.dsp_retained()
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool {
+        RealOps.dsp_retained(rec)
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
         RealOps.dsp_progress()

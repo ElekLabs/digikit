@@ -107,6 +107,19 @@ fn a_reload_check_runs_the_planner_over_the_live_set_with_the_file_in_the_old_sl
 }
 
 #[test]
+fn a_module_with_no_dsp_part_leaves_while_the_dsp_is_retained() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut l = live_a();
+        let mut rt = adopt(&mut l, &[0]);
+        dsp::ds().phase = dsp::PH_RETAINED;
+        assert_eq!(rt.unload(0), Change::Over(OK));
+        assert_eq!(crate::package::records::module(0).used, 0);
+        dsp::ds().phase = dsp::PH_IDLE;
+    }
+}
+
+#[test]
 fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_gives_the_tick_back(
 ) {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
@@ -118,6 +131,8 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         let unloads = crate::boot::info().unloads;
         // the job's quiesce stops the tick; the DSP stays retained: the unload is busy and takes nothing down
         assert_eq!(l.reload_quiesce(0), E_BUSY);
+        // the retained state holds this record: it has a range on the DSP
+        dsp::col().mod_len[0] = 256;
         dsp::ds().phase = dsp::PH_RETAINED;
         assert_eq!(rt.unload(0), Change::Unchanged(E_BUSY));
         assert_eq!(

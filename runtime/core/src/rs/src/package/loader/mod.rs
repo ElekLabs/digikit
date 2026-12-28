@@ -358,8 +358,8 @@ pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
 }
 
 /// Does the DSP loader hold a module it could not release? Permanent until the next boot: every load and reload is refused.
-pub unsafe fn dsp_retained() -> bool {
-    dsp::retained()
+pub unsafe fn dsp_retained(rec: usize) -> bool {
+    dsp::keeps(rec)
 }
 
 /// How far the DSP loader has got with its loads: a counter that moves when an image or a row goes out or a load starts.
