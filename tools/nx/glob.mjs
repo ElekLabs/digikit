@@ -17,6 +17,7 @@ const OPTIONS = {
 
 const compiled = new Map();
 
+/** @type {(path: string, pattern: string) => boolean} */
 export const matchesGlob = (path, pattern) => {
   let matcher = compiled.get(pattern);
   if (!matcher) {

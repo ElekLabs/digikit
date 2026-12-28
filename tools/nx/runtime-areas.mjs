@@ -176,7 +176,8 @@ export const candidateFiles = (root, areas = loadAreas()) => {
     ['ls-files', '--cached', '--others', '--exclude-standard', ...(roots.includes('') ? [] : ['--', ...roots])],
     { cwd: root, encoding: 'utf8' },
   );
-  if (listed.status !== 0) throw new Error(`runtime-areas: git ls-files failed: ${listed.stderr ?? listed.error}`);
+  if (listed.status !== 0)
+    throw new Error(`runtime-areas: git ls-files failed: ${listed.error?.message ?? listed.stderr}`);
   return listed.stdout.split('\n').filter(Boolean);
 };
 
