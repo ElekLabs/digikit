@@ -207,6 +207,10 @@ impl Env for DkHost {
         }
         ModulePath::new(&found[..n as usize]).ok_or(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_removed(&mut self, project: u32, file: &[u8]) -> bool {
+        // SAFETY: the UI task.
+        unsafe { CORE.module_removed(project, file) }
+    }
     fn module_changes_pending(&self) -> bool {
         // SAFETY: the UI task.
         unsafe { CORE.module_changes_pending() }
@@ -225,6 +229,7 @@ impl Env for DkHost {
             op: job.op,
             serial: job.serial,
             done_result: job.done_result,
+            torn: job.unloaded != 0,
         }
     }
     fn selection_add(&mut self, path: &ModulePath) -> i32 {

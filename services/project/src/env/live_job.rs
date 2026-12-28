@@ -13,4 +13,6 @@ pub struct LiveJob {
     pub serial: u32,
     /// The result of the last job that ended before this one was queued.
     pub done_result: i32,
+    /// The job took the old module down.
+    pub torn: bool,
 }

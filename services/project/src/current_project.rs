@@ -21,6 +21,7 @@ pub use source_file::*;
 pub use write_live::*;
 
 use crate::dkp::{self, Image};
+use crate::env::{Env, ModuleId};
 use crate::open_project::OpenProject;
 use dkrt_sdk::E_NOT_FOUND;
 
@@ -116,6 +117,16 @@ impl CurrentProject {
     /// The number of images installed so far.
     pub fn epoch(&self) -> u32 {
         self.epoch
+    }
+    /// The number under which the runtime keeps the user's removals of modules for this project: of the slot of the file the image came from, so that it is the same after a
+    /// restart, and at a save into another slot until that file is written. None without a file: there is no list on the card that a removal could be taken from.
+    pub fn removal_number(&self) -> Option<u32> {
+        self.file.map(|file| u32::from(file.head.slot) + 1)
+    }
+    /// Did the user remove module `id` while this project was open?
+    pub fn removed<E: Env + ?Sized>(&self, env: &mut E, id: &ModuleId) -> bool {
+        self.removal_number()
+            .is_some_and(|number| env.module_removed(number, id.file().as_bytes()))
     }
     /// The live image's bytes: its module list and its data.
     pub fn image_bytes(&self) -> &[u8] {

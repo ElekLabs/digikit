@@ -1,7 +1,7 @@
 //! `ProjectService::pass`: the one UI pass.
 use super::{Host, ProjectService};
 use crate::project_work::Outcome;
-use dkrt_sdk::{LIVE_RELOAD, LIVE_UNLOAD};
+use dkrt_sdk::LIVE_RELOAD;
 
 impl<H: Host> ProjectService<H> {
     /// One UI pass of the service (the last service phase, after the files tick and before the settings tick). The order of the work is fixed:
@@ -9,8 +9,8 @@ impl<H: Host> ProjectService<H> {
     /// 1. `begin_pass`: the host starts the pass (the clock, when the image has no block counter).
     /// 2. The hooks' record is taken, with interrupts masked and cleared in the same section.
     /// 3. `work.add`: the stock setter's slot is bound by the current project (it says whether its file must be read) and what the hooks recorded joins the queue.
-    /// 4. `watch_live_job`: a live job that ended takes the modules the user unloaded out of the module list and may let the restore try again; a reload that starts keeps the
-    ///    loaded modules in the list, so that one whose load is refused is remembered.
+    /// 4. `removals.pass`: the runtime is told which project is open, for the user's removals of modules. `watch_live_job`: a live job that ended may let the restore try again; a
+    ///    reload that starts keeps the loaded modules in the list, so that one whose load is refused is remembered.
     /// 5. `restore.step`: a new project replaces the list of modules to restore (and starts nothing in this pass); otherwise the next module of the list.
     /// 6. `work.step`: a job that ended is taken, then the stage advances: when it is idle the queue is asked and the listing of the work it gave is started and polled in the same pass; a listing that ends posts the first task in
     ///    that pass; a run posts its next task. A save that is next in the queue, with its project bound, does not start before the part's `before_freeze` ran for that project: the step makes
@@ -24,6 +24,7 @@ impl<H: Host> ProjectService<H> {
         let job = self.host.job();
         let asked = self.host.hook_record().take(&self.host);
         self.work.add(&asked, &mut self.current, &mut self.host);
+        self.removals.pass(&mut self.host, &self.current);
         self.watch_live_job();
         self.restore.step(&mut self.host, &self.current);
         match self
@@ -45,20 +46,17 @@ impl<H: Host> ProjectService<H> {
 
     /// The end of the watched live job, then the start of the next one.
     fn watch_live_job(&mut self) {
-        let room = self.part.room();
         if let Some(end) = self.watch.ended(&self.host) {
-            if end.op == LIVE_UNLOAD {
-                let watch = &self.watch;
-                self.current
-                    .update_modules(&mut self.host, room, &mut |env, id| !watch.lost(env, id));
-            }
-            if self.watch.changed_room(&self.host, end) {
+            if end.changed_room {
                 self.restore.job_ended(end.serial);
             }
         }
         if self.watch.begin(&self.host) == Some(LIVE_RELOAD) {
+            let number = self.current.removal_number();
             self.current
-                .update_modules(&mut self.host, room, &mut |_, _| true);
+                .update_modules(&mut self.host, self.part.room(), &mut |env, id| {
+                    !number.is_some_and(|number| env.module_removed(number, id.file().as_bytes()))
+                });
         }
     }
 }

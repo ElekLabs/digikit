@@ -80,6 +80,9 @@ impl Env for TestHost {
     fn find_module_file(&mut self, _: &[u8]) -> Result<ModulePath, i32> {
         Err(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_removed(&mut self, _: u32, _: &[u8]) -> bool {
+        false
+    }
     fn module_changes_pending(&self) -> bool {
         false
     }
@@ -93,6 +96,7 @@ impl Env for TestHost {
             op: 0,
             serial: 0,
             done_result: 0,
+            torn: false,
         }
     }
     fn selection_add(&mut self, _: &ModulePath) -> i32 {

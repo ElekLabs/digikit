@@ -232,7 +232,13 @@ fn a_refused_effect_keeps_its_values_through_a_save_and_returns_with_them() {
     assert_eq!(r.l.load(0, &effect_module(0)), dkrt_sdk::E_PLAN_FIT);
     pass(&r.l);
     r.tell(BEFORE_FREEZE);
+    let saved = r.project.bytes_now();
     r.l.unload(1);
+    // another project in between, then the saved one: what `a` gets back comes from the saved part
+    r.project.set(&[]);
+    r.tell(INSTALLED);
+    r.project.set(&saved);
+    r.tell(INSTALLED);
     assert_eq!(r.l.load(0, &effect_module(0)), dkrt_sdk::OK);
     pass(&r.l);
     assert_eq!(amount(&r, 2), 70);

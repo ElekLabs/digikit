@@ -25,6 +25,7 @@ mod project;
 mod project_browser;
 mod project_work;
 mod record_part;
+mod removal_scope;
 pub mod store_name;
 
 pub use env::{

@@ -33,6 +33,7 @@ use crate::module_restore::ModuleRestore;
 use crate::project_browser::ProjectBrowser;
 use crate::project_work::ProjectWork;
 use crate::record_part::RecordPart;
+use crate::removal_scope::RemovalScope;
 
 /// `dk_project_status` bits.
 pub const ST_FILE: u32 = 1;
@@ -46,6 +47,7 @@ pub struct ProjectService<H: Host> {
     work: ProjectWork,
     restore: ModuleRestore,
     watch: LiveWatch,
+    removals: RemovalScope,
     browser: ProjectBrowser,
     part: RecordPart,
     host: H,
@@ -59,6 +61,7 @@ impl<H: Host> ProjectService<H> {
             work: ProjectWork::new(),
             restore: ModuleRestore::new(),
             watch: LiveWatch::new(),
+            removals: RemovalScope::new(),
             browser: ProjectBrowser::new(),
             part: RecordPart::new(),
             host,

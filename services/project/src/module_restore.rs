@@ -9,6 +9,8 @@
 //!   the live job shares the staging buffer. A load that ended well is added to the saved selection, as the menu saves the selection of a module it loads; a path or a selection that
 //!   cannot take it is the warning `NotKept`, and the module stays loaded. UI task only.
 //!
+//! An entry whose module the user removed while the project was open (`CurrentProject::removed`) is not loaded.
+//!
 //! When a live job that the restore did not queue has ended and changed what is loaded or what there is room for (`job_ended`), the list is gone through once more, quietly: what
 //! the project remembers comes back when there is room.
 //!
@@ -127,14 +129,18 @@ impl ModuleRestore {
         if self.step != Step::Running && env.module_changes_pending() {
             return;
         }
+        if self.step == Step::Next && !self.read_entry(bound) {
+            return;
+        }
+        // asked until the load is queued: the user may remove the module while the entry waits
+        if self.step != Step::Running && bound.removed(env, &self.entry) {
+            self.advance();
+            return;
+        }
         match self.step {
             Step::Running => self.poll_job(env),
             Step::Queue => self.queue_entry(env),
-            _ => {
-                if self.read_entry(bound) {
-                    self.begin_entry(env);
-                }
-            }
+            _ => self.begin_entry(env),
         }
     }
 

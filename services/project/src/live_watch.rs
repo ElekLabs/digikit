@@ -1,7 +1,5 @@
-//! `LiveWatch`: what one job of the runtime's live job does to the loaded content modules. The job's state names no module, so the watch keeps which modules were loaded when it first
-//! saw the job running; a job tears a module down some passes after it was queued. So an unload, which the user asked for, is told from a reload whose load was refused.
-use crate::current_project::MODULES_MAX;
-use crate::env::{Env, ModuleId};
+//! `LiveWatch`: the runtime's live job as it ends, once each job. The job's state names no module; a job tears a module down some passes after it was queued.
+use crate::env::Env;
 use dkrt_sdk::OK;
 
 /// A job that ended.
@@ -9,7 +7,8 @@ use dkrt_sdk::OK;
 pub struct JobEnd {
     pub serial: u32,
     pub op: u32,
-    pub result: i32,
+    /// It may have changed what there is room for: it ended well or took a module down. A job that was refused before it changed anything did not.
+    pub changed_room: bool,
 }
 
 /// The job under watch. All-zero bytes are its start state (no job).
@@ -17,9 +16,6 @@ pub struct LiveWatch {
     running: bool,
     serial: u32,
     op: u32,
-    /// The id hashes of the modules that were loaded when the job was first seen.
-    before: [u32; MODULES_MAX],
-    count: usize,
 }
 
 impl LiveWatch {
@@ -28,12 +24,10 @@ impl LiveWatch {
             running: false,
             serial: 0,
             op: 0,
-            before: [0; MODULES_MAX],
-            count: 0,
         }
     }
 
-    /// The end of the job under watch, once. The next job may be queued already: it has torn nothing down yet, so `lost` still answers for the one that ended, until `begin`.
+    /// The end of the job under watch, once. When the next job is queued already, what the ended one took down is not told any more: it counts as a change.
     pub fn ended<E: Env + ?Sized>(&mut self, env: &E) -> Option<JobEnd> {
         let job = env.live_job();
         let same = job.serial == self.serial;
@@ -44,7 +38,7 @@ impl LiveWatch {
         Some(JobEnd {
             serial: self.serial,
             op: self.op,
-            result: if same { job.result } else { job.done_result },
+            changed_room: !same || job.result == OK || job.torn,
         })
     }
 
@@ -57,29 +51,7 @@ impl LiveWatch {
         self.running = true;
         self.serial = job.serial;
         self.op = job.op;
-        self.count = 0;
-        for record in 0..MODULES_MAX {
-            if let Some(module) = env.loaded_module(record) {
-                self.before[self.count] = module.id.hash();
-                self.count += 1;
-            }
-        }
         Some(job.op)
-    }
-
-    /// Was module `id` loaded when the job started, and is it not loaded now?
-    pub fn lost<E: Env + ?Sized>(&self, env: &E, id: &ModuleId) -> bool {
-        self.before[..self.count].contains(&id.hash()) && env.find_loaded(id).is_none()
-    }
-
-    /// Did the job change what there is room for? It ended well, or a module that was loaded when it started is gone. A job that was refused before it changed anything did not.
-    pub fn changed_room<E: Env + ?Sized>(&self, env: &E, end: JobEnd) -> bool {
-        let loaded = |hash: u32| {
-            (0..MODULES_MAX)
-                .filter_map(|record| env.loaded_module(record))
-                .any(|module| module.id.hash() == hash)
-        };
-        end.result == OK || self.before[..self.count].iter().any(|&hash| !loaded(hash))
     }
 }
 

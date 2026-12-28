@@ -87,6 +87,8 @@ pub(crate) struct Fake {
     pub(crate) live_asked: u32,
     /// `selection_add` answers this when set.
     pub(crate) selection_answer: Option<i32>,
+    /// The runtime's set of the user's removals, the real one.
+    pub(crate) removed: dkrt_abi::removed_modules::RemovedModules,
 }
 
 impl Fake {
@@ -133,6 +135,7 @@ impl Fake {
                 op: 0,
                 serial: 0,
                 done_result: 0,
+                torn: false,
             },
             work: None,
             changes_pending: false,
@@ -146,6 +149,7 @@ impl Fake {
             hash_reads: Default::default(),
             live_asked: 0,
             selection_answer: None,
+            removed: Default::default(),
         }
     }
     /// A module file on the card, at `modules/<kind>/<author>-<name>.dkm`.
@@ -161,6 +165,15 @@ impl Fake {
         } else {
             self.job.done_result
         };
+        // as the runtime does when it queues an unload or a load
+        match &work {
+            Work::Unload(id) => {
+                let file = String::from_utf8_lossy(id).replace('/', "-") + ".dkm";
+                self.removed.remove(file.as_bytes());
+            }
+            Work::Load(path) => self.removed.add(path),
+            Work::Reload(_) => {}
+        }
         self.job = LiveJob {
             phase: 1,
             result: 0,
@@ -171,6 +184,7 @@ impl Fake {
             },
             serial: self.job.serial + 1,
             done_result,
+            torn: false,
         };
         self.work = Some(work);
     }
@@ -187,7 +201,13 @@ impl Fake {
         };
         self.job.phase = 2;
         self.job.result = result;
-        match self.work.take().unwrap() {
+        let work = self.work.take().unwrap();
+        self.job.torn = match work {
+            Work::Load(_) => false,
+            Work::Unload(_) => result == OK,
+            Work::Reload(_) => !self.playing,
+        };
+        match work {
             Work::Load(path) => {
                 if result == OK {
                     let file =
@@ -359,6 +379,9 @@ impl Env for Fake {
             .find(|k| k.starts_with(b"modules/") && k.rsplit(|c| *c == b'/').next() == Some(file))
             .and_then(|k| ModulePath::new(k))
             .ok_or(E_NOT_FOUND)
+    }
+    fn module_removed(&mut self, project: u32, file: &[u8]) -> bool {
+        self.removed.removed(project, file)
     }
     fn module_changes_pending(&self) -> bool {
         self.changes_pending

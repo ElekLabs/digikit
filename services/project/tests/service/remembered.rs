@@ -203,9 +203,13 @@ fn a_swap_of_two_modules_is_not_taken_over_by_the_restore() {
     let mut r = one_refused();
     r.f().card("fx", "c/z");
     r.f().queue_job(Work::Unload(b"a/x".to_vec()));
-    r.pass();
-    // the menu queues its next job a pass after the end
-    r.pass();
+    r.f().changes_pending = true;
+    // the menu queues its next job some passes after the end: the runtime says that a change is pending for as long
+    for _ in 0..10 {
+        r.pass();
+    }
+    assert_eq!(asked(&r, "b/y"), 1, "no try in the gap");
+    r.f().changes_pending = false;
     r.f().job_results.extend([OK, E_PLAN_FIT, E_PLAN_FIT]);
     r.f().queue_job(Work::Load(file_of("c/z")));
     run(&mut r);
@@ -226,4 +230,103 @@ fn a_list_past_the_module_limit_keeps_the_loaded_ones_and_tells_what_it_left_out
         r.f().warnings.last(),
         Some(&(ModuleWarning::NotKept, b"b/y".to_vec()))
     );
+}
+
+/// An untick in MODULES of a module that is not loaded runs no job: the runtime keeps it as a removal.
+fn untick(r: &mut Rig, id: &str) {
+    r.f().removed.remove(&file_of(id));
+}
+
+/// A restart, or a power-off: a service in its start state over the same card. A restart keeps the runtime's removals, a power-off does not.
+fn boot_again(mut before: Rig, keeps_ram: bool) -> Rig {
+    let mut r = Rig::new();
+    r.f().store = std::mem::take(&mut before.f().store);
+    r.f().recs = std::mem::take(&mut before.f().recs);
+    if keeps_ram {
+        r.f().removed = std::mem::take(&mut before.f().removed);
+    }
+    r
+}
+
+#[test]
+fn a_module_that_is_not_loaded_and_is_unticked_leaves_the_list_and_is_not_tried_again() {
+    let mut r = one_refused();
+    untick(&mut r, "b/y");
+    job(&mut r, Work::Reload(b"a/x".to_vec()));
+    assert_eq!(asked(&r, "b/y"), 1);
+    assert_eq!(save(&mut r), ["a/x"]);
+}
+
+#[test]
+fn a_restart_before_the_save_does_not_bring_a_removed_module_back() {
+    let mut r = project_of(&["a/x", "b/y"]);
+    r.load(7);
+    save(&mut r);
+    untick(&mut r, "b/y");
+    let mut r = boot_again(r, true);
+    r.load(7);
+    assert_eq!(loaded(&r), ["a/x"]);
+    assert_eq!(save(&mut r), ["a/x"]);
+}
+
+#[test]
+fn a_power_off_before_the_save_brings_the_removed_module_back() {
+    let mut r = project_of(&["a/x"]);
+    r.load(7);
+    unload(&mut r, "a/x");
+    let mut r = boot_again(r, false);
+    r.load(7);
+    assert_eq!(loaded(&r), ["a/x"]);
+}
+
+/// Also from safe mode, where no service hears the untick: the runtime keeps it under the project that was open before.
+#[test]
+fn a_removal_is_not_taken_from_another_project_that_is_open_after_the_restart() {
+    let mut r = project_of(&["a/x"]);
+    r.f().store.insert(
+        path(8, b"OTHER"),
+        file_with_modules(8, b"OTHER", 0x88, 1, &[(b"a/x", 1)]),
+    );
+    r.load(7);
+    untick(&mut r, "a/x");
+    let mut r = boot_again(r, true);
+    r.f().card("fx", "a/x");
+    r.load(8);
+    assert_eq!(loaded(&r), ["a/x"]);
+}
+
+#[test]
+fn a_load_of_another_project_gives_up_the_removals_that_were_not_saved() {
+    let mut r = project_of(&["a/x"]);
+    r.f().store.insert(
+        path(8, b"OTHER"),
+        file_with_modules(8, b"OTHER", 0x88, 1, &[]),
+    );
+    r.load(7);
+    unload(&mut r, "a/x");
+    r.load(8);
+    r.load(7);
+    assert_eq!(loaded(&r), ["a/x"]);
+}
+
+#[test]
+fn every_removal_between_two_passes_counts() {
+    let mut r = project_of(&["a/x", "b/y"]);
+    r.f().job_results.extend([E_PLAN_FIT, E_PLAN_FIT]);
+    r.load(7);
+    untick(&mut r, "a/x");
+    untick(&mut r, "b/y");
+    user_has(&mut r, "c/z");
+    assert_eq!(save(&mut r), ["c/z"]);
+}
+
+/// The teardown of an unload comes some passes before the end of its job.
+#[test]
+fn a_save_while_the_unload_job_still_runs_does_not_keep_the_module() {
+    let mut r = project_of(&["a/x", "b/y"]);
+    r.load(7);
+    r.f().hold_jobs = true;
+    r.f().queue_job(Work::Unload(b"a/x".to_vec()));
+    r.f().loaded.retain(|(id, _)| id != b"a/x");
+    assert_eq!(save(&mut r), ["b/y"]);
 }

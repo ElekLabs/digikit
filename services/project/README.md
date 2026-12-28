@@ -62,7 +62,8 @@ src/project_work/       `ProjectWork`: the hooks' record (`pending.rs`), the sav
                         (`job.rs`, `writer.rs`, `buffer.rs`); `ProjectWork` itself is `project_work.rs`: one step of the work in a pass (`step.rs`, `listing.rs`, `run.rs`, `add.rs`), which says what happened (`outcome.rs`)
 src/record_part.rs      `RecordPart`: the registered part of another service and the calls due to it (`installed` after an image became current, `before_freeze` just before a stock save freezes the image); `project/part.rs` is the calls of its exports; the window into the image is `dkp/part.rs` and the size rule `dkp/room.rs`
 src/module_restore/     `ModuleRestore`: loading a project's modules live after a switch
-src/live_watch.rs       `LiveWatch`: the loaded set before a live job, so that an unload is told from a refused reload
+src/live_watch.rs       `LiveWatch`: the end of each live job (the restore tries again after one that may have made room)
+src/removal_scope.rs    `RemovalScope`: which project the runtime keeps the user's removals of modules for (`CoreApi::module_removed`)
 src/project_browser/    `ProjectBrowser`: the index of the slots that have a file, the peek cache, and the calls of the Project Manager (`list`, `get`, `modules`, `settings`, `read`)
 src/carry.rs, carry/    the reader and the writer of the bytes a reload carries
 src/env.rs, env/        what the service reaches outside itself: `Env` and `Files`, and the plain values they pass (`SlotRecord`, `ListRow`, module ids and paths, the live job)
