@@ -255,11 +255,11 @@ describe('dock', () => {
     await p.until('document.querySelector(\'.dock-button[title^="Split"]\')');
     await p.click('.dock-button[title^="Split"]');
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
-    expect(await sides(p)).toEqual(['Scope Spectrum [Performance]', '[Log]']);
+    expect(await sides(p)).toEqual(['MIDI Scope Spectrum [Performance]', '[Log]']);
     expect(await focusedTab(p)).toBe('Instrument pane 2, Log, true');
     await p.click(dockButton('Move Performance to the right side'));
     await p.until(`document.querySelector('${dockButton('Move Performance to the left side')}')`);
-    expect(await sides(p)).toEqual(['Scope [Spectrum]', '[Performance] Log']);
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum]', '[Performance] Log']);
 
     const heightBefore = await p.eval<number>("document.querySelector('.workbench-dock').offsetHeight");
     // the keyboard resizes (a synthetic pointer does not keep its capture on the separator)
@@ -277,13 +277,13 @@ describe('dock', () => {
 
     await p.reload();
     await p.until("document.querySelectorAll('.dock-pane').length === 2");
-    expect(await sides(p)).toEqual(['Scope [Spectrum]', '[Performance] Log']);
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum]', '[Performance] Log']);
     expect(await p.eval("document.querySelector('.workbench-dock').offsetHeight")).toBe(height);
     expect(await p.eval("Number(document.querySelector('.dock-divider').getAttribute('aria-valuenow'))")).toBe(split);
 
     await p.click(dockButton('End the split'));
     await p.until("document.querySelectorAll('.dock-pane').length === 1");
-    expect(await sides(p)).toEqual(['Scope [Spectrum] Performance Log']);
+    expect(await sides(p)).toEqual(['MIDI Scope [Spectrum] Performance Log']);
 
     // the right side's only tab goes back: the split ends and the focus follows the tab
     await p.click(byRole('button', 'Split'));
