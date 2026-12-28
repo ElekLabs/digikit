@@ -457,7 +457,8 @@ Cancel or finish is the service's choice, since a load can be thrown away and a 
 2. **One driver.** The manager's `step` ends every wait by itself, in the UI pass, also when no job runs. Job and `Rt` only read what it reports.
 3. **A wait is a condition, not a count.** A refusal is "wait" (playing, a menu open, busy) or final; only a final one ends the attempt. (The reload queue does this with the open-menu fix.)
 4. **Work in progress cannot be forgotten.** A service must say whether it has work that outlives a call: no default. The contract suite then unloads it in the middle of that work: nothing writes afterwards, everything claimed is back, the memory is free within a bounded number of passes.
-5. **What cannot end is shown.** After a bound the package stays, marked, and MODULES says RESTART NEEDED for it; everything else goes on working. Today it retries in silence and blocks every later load.
+5. **A wait is asked while everything it needs still runs.** A service first finishes its own work, with its consumers gone and its tick still running; only then is it unpublished and stopped. (Found in the review of 2026-12-29: asked after the tick had stopped, work that only the tick ends never ended.) The contract case unloads a service in the same change as its last consumer, with work begun.
+6. **What cannot end is shown.** After a bound the package stays, marked, and MODULES says RESTART NEEDED for it; everything else goes on working. Today it retries in silence and blocks every later load.
 
 Proof: the fakes answer "not yet" at every step, 0, 1 or 2 times, with a load, unload or reload in between; the invariants are "gone holds nothing", "free comes last and after the readers", "the step alone ends it". Card files only, no resident code; expected size about neutral, above 1 KB to Em. It goes before anything new on the lifecycle, and before MIDI.
 
