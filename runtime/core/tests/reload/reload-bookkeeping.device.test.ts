@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { type Device, pollUntil, word } from '@digi/test-support';
-import { expect } from 'vitest';
+import { expect, test } from 'vitest';
 import { LOG_KIND } from '@digi/dk-session/gen_proto';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
@@ -10,7 +10,12 @@ import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { bootInfo } from '@digi/regression/runtime/guest-mailbox.ts';
 import { loadCode } from '@digi/regression/runtime/load-states.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
-import { PLACEHOLDER_PC, TRACK_OBJ_WORD, voiceRows } from '@digi/regression/runtime/project-kit.ts';
+import { buildPanelProject, loadPanelProject, PLACEHOLDER_PC, savePanelProject, TRACK_OBJ_WORD, trackType, voiceRows } from '@digi/regression/runtime/project-kit.ts';
+import { cardRig } from '@digi/regression/runtime/card-rig.ts';
+import { RT } from '@digi/regression/runtime/runtime-roots.ts';
+import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
+import { FIRMWARE, describeOn } from '@digi/regression/runtime/devices.ts';
+import { dynType } from '@digi/regression/runtime/machine-type.ts';
 import { planSymbol, prepareRuntimePlan, type RuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { cliInstall, transferCommand } from '@digi/regression/runtime/transfer-cli.ts';
 import { imagelessBlock } from '@digi/regression/runtime/synth.ts';
@@ -19,14 +24,17 @@ import { epochOf, moduleRows, popcount, reloadChecked } from './reload-support.t
 
 /**
  * The bookkeeping of a reload, a load and an unload on the real firmware: no DSP code runs and no PCM is read, so the file runs on link (the code channel is acknowledged, the DSP part of
- * `test/sine` loads). The sound of a reload (silence inside the swap, the level and the pitch after it) is reload.device.test.ts on the SHARC.
+ * `test/sine` loads). The sound of a reload (silence inside the swap, the pitch after it) is reload.device.test.ts on the SHARC.
  *
  * - (a) a code-only module (`test/lfo-shape`) reloads: result 0 with the old module torn down, no new boot, no row or placeholder left over, the machine selection view still remembered.
  * - (c) the reload of the machine `test/sine` is refused while the transport plays (`E_RELOAD_PLAYING`, the old module is live and the counter did not move) and goes through after STOP. This
  *   is the one proof that the firmware's transport state reaches the refusal; the order and wording of the refusals are unit tests.
- * - an absent machine module reads MISSING (below).
+ * - (d) five more reloads of the machine: the machine type, its voice row and what the image has in use stay as they were.
+ * - an absent machine module reads MISSING, and a project that uses a reloaded machine still finds it (below).
  */
 const E_RELOAD_PLAYING = loadCode('E_RELOAD_PLAYING');
+const RELOADS = 5;
+const CAPACITY_POOLS = ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena'];
 
 async function expectReloadRefusals(rt: TestRuntime): Promise<void> {
   const device = rt.session.options.device as 'dt2' | 'dn2';
@@ -52,6 +60,16 @@ async function expectReloadRefusals(rt: TestRuntime): Promise<void> {
   await rt.ui.tap('STOP', { until: { ms: 300, why: 'the transport stops' } });
   await rt.ui.tap('STOP', { until: { ms: 300, why: 'the second STOP resets the transport' } });
   await reloadChecked(rt, plan, machinePath, '(c) after STOP', epoch);
+
+  // (d) more reloads of the machine: a reload that leaks DSP area, arena or a row shows in what the image accounts for
+  const start = await rt.dk.capacity();
+  for (let cycle = 1; cycle <= RELOADS; cycle++) {
+    await reloadChecked(rt, plan, machinePath, `(d) reload ${cycle}`, epoch);
+    const now = (await moduleRows(rt)).find((m) => m.name === 'test/sine')!;
+    expect({ types: now.types, rows: now.rows, faults: now.faults }, `(d) reload ${cycle}: the machine type and the voice row stay, no fault`).toEqual({ types: sine.types, rows: sine.rows, faults: 0 });
+    const cap = await rt.dk.capacity();
+    for (const id of CAPACITY_POOLS) expect(poolOf(cap, id)?.used, `(d) reload ${cycle}: ${id} in use changed`).toBe(poolOf(start, id)?.used);
+  }
 }
 
 runtimeTests('RELOAD of a code-only module, and the refusal of a machine while the transport plays', expectReloadRefusals);
@@ -64,7 +82,7 @@ runtimeTests('RELOAD of a code-only module, and the refusal of a machine while t
  * Before the unload the machine is in the selection list (its row has a list name). `UNLOAD` of the machine with the module outside the saved selection:
  * - the machine row's short name (the text the track label draws) is `MISS`, and the machine is not in the selection list (the row's list name is the empty string);
  * - the machine's voice row is the MISSING placeholder (the registry word `pc` the ColdFire wrote is `PLACEHOLDER_PC`, a row no engine calls), against its own code before the unload: this is what
- *   keeps the type silent, and it fails when the unload left the module's row or a gap row. That the DSP renders silence for such a row is the SHARC proof of `reload.device.test.ts` (b)
+ *   keeps the type silent, and it fails when the unload left the module's row or a gap row. That the DSP renders silence for such a row is the SHARC proof of `reload.device.test.ts`
  *   and the rig case of the placeholder window, not repeated here;
  * - `LOAD` of it again: the short name is the machine's own, the voice row is the row it had (the same `pc` as before the unload), and the kit's stored knob bytes of track 1 (the sound array, DT2:
  *   `+0x14`, 0x8c bytes of the track object) are the bytes before the unload: the unload and the load wrote nothing to the track.
@@ -147,8 +165,6 @@ async function expectJobLeftNothing(rt: TestRuntime, why: string, epoch: number,
   expect(needPool(cap, 'machines.voice_rows').used, `${why}: voice rows in use (the row masks of the modules name ${named}; a placeholder is not counted)`).toBe(named);
   expect((await rt.dk.readLog()).filter((e) => e.kind === LOG_KIND.TABLE_BAD), `${why}: a table check failed`).toEqual([]);
 }
-
-const CAPACITY_POOLS = ['core.modules', 'machines.types', 'machines.voice_rows', 'machines.param_rows', 'core.dsp_area', 'core.arena'];
 
 /**
  * A code-only module (`test/c-demo`: no service, no menu, no DSP part) on the card and outside the boot selection: `wb transfer load` loads it at a new selection index, LOADS says ACTIVE,
@@ -272,3 +288,23 @@ async function restart(rt: TestRuntime, plan: RuntimePlan): Promise<void> {
 }
 
 runtimeTests('an unloaded machine reads MISSING and holds a placeholder voice row, and the load restores the sound only', expectMissingAndSilent);
+
+// ---- A project that uses the machine ----
+/** DT2 only: `trackType` reads a Digitakt II track object. */
+describeOn('dt2', `DT2 ${FIRMWARE.dt2} reload: a project that uses the reloaded machine`, () => {
+  const run = cardRig('dt2', 'reload-project', { dsp: 'link', roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true });
+
+  test('a project saved with the machine finds it again after a reload', async () => {
+    const sinePath = moduleStorePath('dt2', 'test/sine');
+    const rt = await run.load('project', { modules: ['test/sine'], selection: [sinePath] });
+    const type = await dynType(rt.session, run.plan, 'test/sine', 'sine');
+    // two parameter values, a trig with a p-lock and a sound lock, built on the panel; the stock project loader resolves the type
+    await buildPanelProject(rt, [{ track: 1, type, hint: 7 }]);
+    expect(await trackType(rt.session, 1), 'track 1 holds the machine').toBe(type);
+    await savePanelProject(rt);
+    expect(await run.usb(rt, (dk) => dk.reloadAndWait(sinePath)), 'the reload of the machine').toEqual({ result: 0, unloaded: true });
+    await loadPanelProject(rt);
+    expect(await trackType(rt.session, 1), 'after the project load track 1 holds the type of the reloaded machine').toBe(type);
+    await rt.session.expectNoFault('project round trip of a reloaded machine');
+  }, 900_000);
+});
