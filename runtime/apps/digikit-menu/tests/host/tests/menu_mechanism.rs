@@ -1,9 +1,9 @@
 //! The DIGIKIT menu as a mechanism, on the fake runtime table: the structure comes from the data the table gives (one row per scanned module, the saved selection read with
 //! `dkrt_selection_get` and written with `dkrt_selection_set`, the health and status pages read the table), the SETTINGS rows come from the one hook function, and empty or degraded
 //! data leave a working menu. No row text and no item name is pinned here: `menu.rs` owns what the screens say.
-use dkui_host::driver::*;
-use dkui_host::modules_view::*;
-use dkui_host::*;
+use dkmenu_host::driver::*;
+use dkmenu_host::modules_view::*;
+use dkmenu_host::*;
 use std::ffi::{c_char, c_int, CStr, CString};
 
 extern "C" {

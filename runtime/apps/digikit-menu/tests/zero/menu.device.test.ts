@@ -19,14 +19,14 @@ import { stackChanged, stackKey } from '@digi/regression/runtime/ui.ts';
 /**
  * The DIGIKIT menu is part of the system package (docs/plans/resident-core-and-system-package.md, RC2s-3). What only the firmware shows: core/ui's hook at the end of the real
  * SETTINGS rebuild asks the runtime for the package's rows, and the package's menu appears and opens on the real views; with no package the same hook has nothing to add and the
- * firmware goes on. The menu's structure (rows from the data, the selection, the pages) is host tested with a fake runtime: `runtime/platform/ui/host/tests/menu_mechanism.rs` and
+ * firmware goes on. The menu's structure (rows from the data, the selection, the pages) is host tested with a fake runtime: `runtime/apps/digikit-menu/tests/host/tests/menu_mechanism.rs` and
  * `menu.rs`; the hook, its null default and the table entries are `core/runtime:rust-tests` and `patchkit:rust-tests` (`syspkg.rs`, `menu_part`).
  * The first case reads where the menu's own state lies (`MENU_POPUPS` of the host directory, its count of dialogs) and the item count of the firmware's SETTINGS menu (the Menu object's item vector,
  * `readTopMenuItems`); the second boots with no package and reads the same count: the DIGIKIT row is the one item more of the first.
  *
  * The third case is the one proof of what every module's row does, over the fixture `test/menu-row`: a module's device test opens its page through the row but asserts only what is its own. The row's
  * text is not read here (the root is a view of our own): that it is the module's name is `core/runtime:test-assembly` (`menu_rows.rs`), that the view draws the registry's texts is
- * `runtime/platform/ui/host/tests/root_view.rs`.
+ * `runtime/apps/digikit-menu/tests/host/tests/root_view.rs`.
  */
 const MAX_STACK = 32;
 
