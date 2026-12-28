@@ -779,6 +779,7 @@ fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked(
             let (user, service) = (id(0), id(PROVIDER_BASE));
             dsp::ds().phase = dsp::PH_ROWS;
             dsp::ds().pending.rec = service.0 as u32;
+            dsp::col().mod_len[PROVIDER_BASE] = 64;
             l.busy_restores = u32::MAX;
             assert!(
                 rt.cancel_dsp(service.0 as usize, dkrt_sdk::E_DSP_XFER),
@@ -794,6 +795,9 @@ fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked(
                 "{}: the wait is given up",
                 dev.name
             );
+            // held before its stop: its rows were never asked to clear and its range stays its own, so the DSP loader goes on beside it
+            assert!(!dsp::retained(), "{}", dev.name);
+            assert_eq!(dsp::col().mod_len[PROVIDER_BASE], 64, "{}", dev.name);
             let m = rt.manager().unwrap();
             assert!(m.restart_needed(service), "{}", dev.name);
             assert!(m.restore_pending().is_none(), "{}: nothing waits", dev.name);
@@ -806,7 +810,7 @@ fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked(
             );
             // the tasks park at last: the restore goes through, the rows drain over a few passes
             l.busy_restores = 0;
-            for _ in 0..16 {
+            for _ in 0..dkrt_lifecycle::HELD_ASK_EVERY + 16 {
                 rt.dsp_step(crate::package::handlers::tests::two());
             }
             // its entries are back, the DSP is in use still, so its stop ends and it is gone after all
@@ -2107,6 +2111,64 @@ fn the_live_job_holds_a_module_back_while_a_service_has_work_in_flight() {
                 dev.name
             );
             crate::package::provider_rows::remove(at);
+        }
+        clean_state();
+    }
+}
+
+/// A module whose DSP part failed while its way out waits on a processor is not done: its row stays DSP_LOADING. Held at the pass limit it says RESTART NEEDED, and when
+/// the processor acknowledges after all the mark goes and the module loads again.
+#[test]
+fn a_held_module_says_restart_needed_and_can_be_loaded_again_when_it_is_gone() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            let row = || {
+                let r = *records::index().get(0).unwrap().entry().row();
+                (r.state(), r.result())
+            };
+            let record = records::index().get(0).unwrap();
+            let mut loading = *record.entry().row();
+            loading.loaded(dkrt_sdk::LOADING, &[0; dkrt_sdk::NEEDS_LEN]);
+            record.entry_mut().set_row(&loading);
+            l.hold_processor_for_test(0);
+            crate::package::dsp::ds().nwait = 1;
+            crate::package::dsp::col().waiting[0].rec = 0;
+            assert!(rt.cancel_dsp(0, dkrt_sdk::E_DSP_XFER), "{}", dev.name);
+            assert_eq!(
+                row(),
+                (dkrt_sdk::STATE_DSP_LOADING, dkrt_sdk::E_DSP_XFER),
+                "{}: still leaving",
+                dev.name
+            );
+            for _ in 0..=6000 {
+                rt.dsp_step(crate::package::handlers::tests::two());
+            }
+            assert!(rt.manager().unwrap().restart_needed(id(0)), "{}", dev.name);
+            assert_eq!(
+                row(),
+                (dkrt_sdk::STATE_FAILED, dkrt_sdk::E_RELOAD_RETAINED),
+                "{}",
+                dev.name
+            );
+            l.processor_reclaimed(0);
+            for _ in 0..dkrt_lifecycle::HELD_ASK_EVERY {
+                rt.dsp_step(crate::package::handlers::tests::two());
+            }
+            assert_eq!(rt.manager().unwrap().state_of(id(0)), None, "{}", dev.name);
+            assert_eq!(
+                row(),
+                (dkrt_sdk::STATE_UNLOADED, dkrt_sdk::OK),
+                "{}",
+                dev.name
+            );
+            let path = std::format!("modules/{}.dkm\0", LOCAL_PING_USER.leaf);
+            assert_eq!(rt.live_load(0, path.as_ptr()), dkrt_sdk::OK, "{}", dev.name);
         }
         clean_state();
     }

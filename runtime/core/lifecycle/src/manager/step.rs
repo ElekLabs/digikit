@@ -4,6 +4,10 @@ use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMem
 use crate::steps::Steps;
 use crate::PackageId;
 
+/// The passes between two asks of a held package. It has not moved within the pass limit, so it is in no hurry: 256 passes are 2 to 9 seconds of a UI loop at
+/// 30 to 120 passes a second, soon enough for a user who waits for RESTART NEEDED to clear, and one ask in 256 costs nothing that shows.
+pub const HELD_ASK_EVERY: u32 = 256;
+
 impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
 where
     M: Manifest,
@@ -12,13 +16,14 @@ where
     I: PackageInstaller,
     H: PackageCode,
 {
-    /// One UI pass of what waits (the runtime calls it once per pass). `None` when nothing waits: nothing leaves and no attach is open, so no report is built.
+    /// One UI pass of what waits (the runtime calls it once per pass). `None` when nothing is due: nothing leaves, no attach is open and no held package is to be
+    /// asked, so no report is built.
     /// Else:
     ///
     /// - the pending take-down goes on (its bring-up again at the end of a reload). A package that has waited in one step for more than the manager's
     ///   `pass_limit` passes, or whose restore failed, is held: the report's `restart_needed` names it, it stays with the services it needs, and the rest of the
     ///   take-down goes on;
-    /// - each held package is asked again, so that one that does end after all is gone (the report's `taken_down`);
+    /// - each held package is asked again every [`HELD_ASK_EVERY`] passes, so that one that does end after all is gone (the report's `taken_down`);
     /// - each package in `Attaching` is attached again (`PackageCode::attach`, in package order): `Done` makes it `Active` (the report's `brought_up`), `Pending`
     ///   keeps it (the report's `attaching`), and a refusal, or more passes pending than the `pass_limit`, takes its closure down here (the report's `refused`
     ///   has the package and why, its `taken_down` the packages that went).
@@ -26,11 +31,17 @@ where
     /// A failed attach waits for a take-down that is pending already (one at a time): the package stays in `Attaching` as a failed attach (it is not attached
     /// again) and a later pass takes it down.
     pub fn step(&mut self) -> Option<OperationReport> {
-        if self.pending_take_down.is_none() && !self.progress.any_open() {
+        self.passes = self.passes.wrapping_add(1);
+        let due = if self.passes.is_multiple_of(HELD_ASK_EVERY) {
+            self.progress.all_held()
+        } else {
+            Steps::new()
+        };
+        if self.pending_take_down.is_none() && due.is_empty() && !self.is_attaching() {
             return None;
         }
         let mut report = OperationReport::default();
-        for p in self.progress.all_held() {
+        for &p in due.as_slice() {
             if let Ok(outcome) = self.leave(p, false) {
                 report.taken_down.push(p);
                 if outcome == super::leave::Outcome::Retained {

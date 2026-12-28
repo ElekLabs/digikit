@@ -31,7 +31,7 @@ enum Which {
     /// In `Attaching`, with no failed attach.
     Attaching,
     AttachFailed,
-    /// Held, or in `Attaching`.
+    /// In `Attaching`, a failed attach included.
     Open,
 }
 
@@ -85,7 +85,7 @@ impl Progress {
             } else if which == Which::Leaving {
                 leaving && !s.held
             } else if which == Which::Open {
-                attaching || s.held
+                attaching
             } else {
                 attaching && s.failed.is_some() == (which == Which::AttachFailed)
             };
@@ -194,8 +194,8 @@ impl Progress {
         self.select(Which::AttachFailed)
     }
 
-    /// Whether `step` has something to do: a held package to ask again, or a package in `Attaching`.
-    pub(super) fn any_open(&self) -> bool {
+    /// Whether a package is in `Attaching`.
+    pub(super) fn any_attaching(&self) -> bool {
         !self.select(Which::Open).is_empty()
     }
 

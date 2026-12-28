@@ -42,6 +42,7 @@ mod take_down;
 pub use error::LifecycleError;
 pub use operation_report::OperationReport;
 pub use refused::Refused;
+pub use step::HELD_ASK_EVERY;
 
 use pending_take_down::PendingTakeDown;
 use progress::Progress;
@@ -56,6 +57,8 @@ pub struct PackageManager<M, P, L, I, H> {
     pending_take_down: Option<PendingTakeDown>,
     /// The passes (`step` calls) a package may wait: for its attach before it is taken down, and for one step of its way out before it is held for a restart.
     pass_limit: u32,
+    /// The `step` calls so far: a held package is asked at every [`HELD_ASK_EVERY`]th.
+    passes: u32,
     placer: P,
     linker: L,
     installer: I,
@@ -127,6 +130,7 @@ where
         addr_of_mut!((*out).progress).write(Progress::new());
         addr_of_mut!((*out).pending_take_down).write(None);
         addr_of_mut!((*out).pass_limit).write(pass_limit);
+        addr_of_mut!((*out).passes).write(0);
         addr_of_mut!((*out).manifest).write(manifest);
         addr_of_mut!((*out).placer).write(placer);
         addr_of_mut!((*out).linker).write(linker);
@@ -171,6 +175,11 @@ where
     /// Whether `package` needs a restart to be gone (see [`PackageManager::step`]).
     pub fn restart_needed(&self, package: PackageId) -> bool {
         self.progress.held(package)
+    }
+
+    /// Whether a package is in `Attaching`, one whose attach failed included.
+    pub fn is_attaching(&self) -> bool {
+        self.progress.any_attaching()
     }
 
     /// The package that waits for a step of its way out, if any: [`PackageManager::step`] asks again each pass and finishes it with the packages behind it in

@@ -2,7 +2,7 @@
 //! that does not end holds the package for a restart and blocks nothing else.
 use super::*;
 use crate::fake::ATTACH_LIMIT;
-use crate::State;
+use crate::{State, HELD_ASK_EVERY};
 use SeamCall::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +146,7 @@ fn a_step_that_does_not_end_holds_the_package_and_nothing_else_waits_for_it() {
         pm.unload(id(4)).unwrap();
         assert_eq!(live(&pm, &[1, 2, 3, 4]), [1, 2], "{wait:?}");
         // one that does end after all is gone
-        let r = (0..3)
+        let r = (0..4 * HELD_ASK_EVERY)
             .find_map(|_| pm.step().filter(|r| !r.taken_down().is_empty()))
             .expect("the last wait ends");
         assert_eq!(taken(&r), ids(&[2]), "{wait:?}");
@@ -218,4 +218,90 @@ fn a_claim_goes_back_when_nothing_of_the_package_can_use_it() {
         pm.step().expect("it leaves");
         assert_eq!(used(&pm), 0, "{wait:?}");
     }
+}
+
+/// Holds package 2 in its stop: `unload` and the passes up to the limit.
+fn hold_in_stop(pm: &mut FakeManager, probe: &Probe, times: usize) {
+    probe.pending_stop(id(2), times);
+    assert!(pm.unload(id(2)).is_err());
+    for _ in 0..=ATTACH_LIMIT {
+        pm.step().expect("it leaves");
+    }
+    assert!(pm.restart_needed(id(2)));
+}
+
+#[test]
+fn a_held_package_is_asked_once_in_an_interval_and_costs_nothing_between() {
+    let (mut pm, probe) = bench();
+    hold_in_stop(&mut pm, &probe, 1000);
+    probe.clear();
+    let asked = (0..3 * HELD_ASK_EVERY)
+        .filter(|_| pm.step().is_some())
+        .count();
+    assert_eq!(asked, 3);
+    assert_eq!(probe.calls(), [Stop(id(2)); 3]);
+}
+
+#[test]
+fn a_load_a_reload_and_an_unload_succeed_while_another_package_waits_for_its_attach() {
+    let (mut pm, probe) = bench();
+    probe.pending_attach(id(4), 3);
+    let r = pm.load(id(4)).unwrap();
+    assert_eq!(r.attaching().as_slice(), ids(&[4]));
+    pm.unload(id(3)).unwrap();
+    pm.load(id(3)).unwrap();
+    pm.reload(id(2)).unwrap();
+    assert_eq!(pm.state_of(id(4)), Some(State::Attaching));
+    let brought = (0..4).find_map(|_| pm.step().filter(|r| !r.brought_up().is_empty()));
+    assert_eq!(
+        brought.expect("it attaches").brought_up().as_slice(),
+        ids(&[4])
+    );
+    assert_eq!(live(&pm, &[1, 2, 3, 4]), [1, 2, 3, 4]);
+}
+
+#[test]
+fn a_service_that_waits_by_itself_is_ended_by_step_and_a_load_brings_it_up_again() {
+    let (mut pm, probe) = bench();
+    pm.unload(id(2)).unwrap();
+    pm.unload(id(3)).unwrap();
+    pm.load(id(2)).unwrap();
+    pm.unload(id(2)).unwrap();
+    let (order, _) = pm.unneeded();
+    if order.is_empty() {
+        // the unload took the service with it
+        assert_eq!(pm.state_of(id(1)), None);
+    }
+    pm.load(id(2)).unwrap();
+    probe.pending_stop(id(1), 2);
+    // the module leaves at once, its service waits
+    assert!(pm.unload(id(2)).is_err());
+    assert_eq!(pm.state_of(id(2)), None);
+    pm.step().expect("it leaves");
+    pm.step().expect("it leaves");
+    assert!(pm.step().is_none());
+    assert_eq!(pm.state_of(id(1)), None);
+    pm.load(id(2)).unwrap();
+    assert_eq!(live(&pm, &[1, 2]), [1, 2]);
+}
+
+#[test]
+fn a_hold_in_the_middle_of_a_reload_brings_nothing_back_and_blocks_nothing_else() {
+    let (mut pm, probe) = bench();
+    probe.pending_stop(id(2), 1000);
+    assert!(pm.reload(id(1)).is_err());
+    let report = (0..=ATTACH_LIMIT)
+        .find_map(|_| pm.step().filter(|r| !r.restart_needed().is_empty()))
+        .expect("held");
+    assert_eq!(report.restart_needed().as_slice(), ids(&[2]));
+    assert_eq!(
+        report.refused().first().map(|r| r.reason),
+        Some(LifecycleError::RestartNeeded { package: id(2) })
+    );
+    assert!(report.brought_up().is_empty());
+    // the service the held package needs stays; the other consumer left before the service could
+    assert_eq!(live(&pm, &[1, 2, 3]), [1, 2]);
+    pm.load(id(3)).unwrap();
+    pm.load(id(4)).unwrap();
+    pm.unload(id(4)).unwrap();
 }

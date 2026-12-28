@@ -16,7 +16,7 @@ use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::plan::{Reason, Verdict};
-use dkrt_abi::state::{path_leaf, BootRows};
+use dkrt_abi::state::{path_leaf, BootRow, BootRows};
 use dkrt_abi::{PROVIDER_BASE, REC_CEIL};
 use dkrt_fit::ledger::Owner;
 use dkrt_lifecycle::{
@@ -600,7 +600,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         // a take-down that ended outside `step` leaves no stale wait behind
         self.watch.follow(leaving);
         let l = self.loader();
-        let quiet = leaving.is_some() && !self.reload.is_waiting();
+        // the asks of a held package are quiet too: nothing but them runs when nothing leaves and nothing attaches
+        let quiet = (leaving.is_some() || !m.is_attaching()) && !self.reload.is_waiting();
         let name = match leaving {
             Some(p) if quiet => {
                 Trace::name_of(&RtTrace::new(Handle(&mut self.session as *mut _)), p)
@@ -626,6 +627,20 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 crate::package::resident::boot::report_dsp(idx, OK);
             }
         }
+        // a package that is gone: its row takes the end it parked while it was leaving (`end_row`), or loses the RESTART NEEDED of one that was held (not while the
+        // DSP is retained: it could not be loaded again)
+        for &p in report.taken_down().as_slice() {
+            if report.restart_needed().as_slice().contains(&p) {
+                continue;
+            }
+            if let Some((idx, row)) = self.boot_index(p).and_then(|i| Some((i, row_of(i)?))) {
+                if row.state() == STATE_DSP_LOADING && row.result() < OK {
+                    crate::package::resident::boot::report_dsp(idx, row.result());
+                } else if !dsp::retained() {
+                    row.released();
+                }
+            }
+        }
         if let Some(first) = report.refused().first() {
             self.settle_down(first.package, &report);
         }
@@ -636,6 +651,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             // a module that is up shows it too, not only one whose load was not over
             if let Some(idx) = self.boot_index(p) {
                 crate::package::resident::boot::report_taken_down(idx, E_RELOAD_RETAINED);
+                // a row that had failed before the package was held says it too
+                if let Some(row) = row_of(idx) {
+                    row.held();
+                }
             } else {
                 self.report_failed(p, E_RELOAD_RETAINED);
             }
@@ -687,10 +706,22 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
     }
 
+    /// The DSP part or the attach of package `p` (boot index `idx`) ended with `code`. A package that is still leaving is not done: its row stays DSP_LOADING and only
+    /// keeps the code, and `step_packages` ends it when the package is gone, or says RESTART NEEDED when it is held.
+    unsafe fn end_row(&mut self, p: PackageId, idx: u32, code: i32) {
+        let leaving = self
+            .mgr()
+            .is_some_and(|m| m.is_leaving(p) && !m.restart_needed(p));
+        match row_of(idx) {
+            Some(row) if leaving && row.state() == STATE_DSP_LOADING => row.set_result(code),
+            _ => crate::package::resident::boot::report_dsp(idx, code),
+        }
+    }
+
     /// The boot record's account of package `p` that failed or needs a restart, with `code`.
     unsafe fn report_failed(&mut self, p: PackageId, code: i32) {
         if let Some(idx) = self.boot_index(p) {
-            crate::package::resident::boot::report_dsp(idx, code);
+            self.end_row(p, idx, code);
         } else if let Some(j) = (p.0 as usize).checked_sub(PROVIDER_BASE) {
             let l = self.loader();
             crate::package::resident::boot::report_provider(
@@ -729,8 +760,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     /// (`dsp::usable`); a package that did not leave keeps its own range either way.
     #[inline(never)]
     unsafe fn end_down(&mut self, d: DspWait) {
-        crate::package::resident::boot::report_dsp(d.idx, d.code);
         let usable = dsp::usable(d.rec, d.in_flight);
+        if usable {
+            self.end_row(PackageId(d.rec as u8), d.idx, d.code);
+        } else {
+            // the retained DSP ends the load here: nothing can finish it, and the row says RESTART NEEDED when the package is held
+            crate::package::resident::boot::report_dsp(d.idx, d.code);
+        }
         if d.in_flight {
             dsp::fail_done(usable, d.code);
         } else if !usable {
@@ -785,7 +821,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             };
             self.settle_down(id, &report);
             if let Some(idx) = self.boot_index(id) {
-                crate::package::resident::boot::report_dsp(idx, code);
+                self.end_row(id, idx, code);
             }
             true
         } else {
@@ -844,6 +880,13 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             dsp::Advance::Loaded => self.loader().dsp_loaded(l),
         }
     }
+}
+
+/// The boot record's row of selection index `idx`.
+unsafe fn row_of(idx: u32) -> Option<&'static mut BootRow> {
+    crate::package::records::index()
+        .get(idx as usize)
+        .map(|r| r.entry_mut().row_mut())
 }
 
 /// The verdict the module states show for a package the manager refused for `why`: the planner's reasons for a refusal that is the graph's or the rules of the core's, none for a
