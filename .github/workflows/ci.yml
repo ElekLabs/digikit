@@ -369,12 +369,12 @@ jobs:
           restore-keys: |
             nx-${{ runner.os }}-shard${{ matrix.shard }}-
             nx-${{ runner.os }}-
-      # the runtime's crate is its own workspace (own Cargo.lock); `rust-tests-compile` builds it offline
+      - run: pnpm install --frozen-lockfile
+      # crates that are a workspace of their own (own Cargo.lock): `rust-tests-compile` and `rust-clippy` build them offline
       - name: Fetch Rust crates
         run: |
           cargo fetch --locked
-          cargo fetch --locked --manifest-path runtime/core/src/rs/Cargo.toml
-      - run: pnpm install --frozen-lockfile
+          node tools/nx/clippy.mjs --fetch
       - name: Gate base
         id: base
         env:

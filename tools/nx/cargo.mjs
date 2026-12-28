@@ -3,7 +3,7 @@
 // rust-tests is cached for HERMETIC crates (direct cargo nextest into dist/cargo-tests); the others run
 // through tools/nx/rust-env.mjs uncached.
 import { existsSync, readFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DependencyType } from '@nx/devkit';
 import {
@@ -18,6 +18,9 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
+import { KINDS, pathDeps } from './path-deps.mjs';
+import { MANIFESTS, ownClippyProjects } from './own-clippy.mjs';
+export { pathDeps };
 import { graphNodes, once } from './graph-build.mjs';
 import { modulesDeclaring } from './module-manifests.mjs';
 import { hasRustTests } from './test-source.mjs';
@@ -27,8 +30,6 @@ import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from '
 const NEEDS_PACKS = JSON.parse(
   readFileSync(new URL('../../tests/regression/runtime/needs-packs.json', import.meta.url), 'utf8'),
 ).modules;
-
-const KINDS = ['dependencies', 'dev-dependencies', 'build-dependencies'];
 
 // The host plumbing of the daemon is the digi-control crate: digi-engine (the guest) does not depend on it, and the guest key
 // (tools/nx/emud-key.mjs `guestKeyOf`) follows only what the engine reaches. The `daemons` target leaves the crate out of its inputs,
@@ -620,18 +621,6 @@ export const LIB_TESTS = Object.fromEntries(
   Object.entries(patchkitCrates(PATCHKIT_LIB_TESTS)).filter(([c]) => c !== 'patchkit-wasm'),
 );
 
-// Normalized repo-relative roots of the path dependencies of a crate (all dependency tables).
-export const pathDeps = (workspaceRoot, crateRoot, kinds = KINDS) => {
-  const t = read(workspaceRoot, join(crateRoot, 'Cargo.toml'));
-  const tables = [t, ...Object.values(t.target ?? {})].flatMap((s) => kinds.map((k) => s[k] ?? {}));
-  const deps = tables.flatMap((tbl) =>
-    Object.values(tbl)
-      .filter((d) => d?.path)
-      .map((d) => normalize(join(crateRoot, d.path))),
-  );
-  return [...new Set(deps)];
-};
-
 // Package names of the path dependencies of a crate, transitively (each is a project of this plugin).
 const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS) => {
   for (const dep of pathDeps(workspaceRoot, crateRoot, kinds)) {
@@ -718,8 +707,9 @@ const rustEnvInputs = (rust) => [
   ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
-export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
-  files.map((f) => {
+export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
+  files.flatMap((f) => {
+    if (f !== 'Cargo.toml') return [];
     const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
     const rootOf = new Map(
       workspaceMembers(ctx.workspaceRoot).map((r) => [read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name, r]),
@@ -915,7 +905,10 @@ export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
         },
       };
     }
-    return [f, { projects }];
+    return [
+      [f, { projects }],
+      [f, { projects: ownClippyProjects(ctx.workspaceRoot, files) }],
+    ];
   }),
 );
 
