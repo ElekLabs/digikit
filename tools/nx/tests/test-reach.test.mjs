@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BASELINE, checkTestReach, entryOf, testReaches } from '../layercheck/test-reach.mjs';
+import { BASELINE, checkTestReach, entryOf, grownEntries, testReaches } from '../layercheck/test-reach.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -108,5 +108,43 @@ describe('test-reach', () => {
     expect(checkTestReach(root, tables).map((v) => v.where)).toEqual(['services/fx/tests/fake.c:2', BASELINE]);
     writeFileSync(join(root, BASELINE), '["services/fx/tests/fake.c: services/lfo/src/lfo.c"]');
     expect(checkTestReach(root, tables)).toEqual([]);
+  });
+
+  it("gives the unit tests among a crate's sources to the crate", () => {
+    expect(
+      reached({
+        'services/fx/Cargo.toml': crate('quick'),
+        'services/fx/src/foo/tests/t.rs': 'const A: &str = include_str!("../../bar.txt");\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it('counts a join only on a path that comes from the manifest folder', () => {
+    const build = [
+      'let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());',
+      'manifest.join("../../../a");',
+      'PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../b");',
+      'let up = manifest.join("..");',
+      'up.join("../../c");',
+      'std::env::temp_dir().join("../../../d");',
+      'scratch.join("../../../e");',
+    ].join('\n');
+    expect(
+      reached({
+        'services/fx/tests/host/Cargo.toml': crate('quick'),
+        'services/fx/tests/host/build.rs': build,
+      }).map((e) => e.split(': ')[1]),
+    ).toEqual(['services/a', 'services/b', 'services/c']);
+  });
+
+  it('takes a renamed test or a renamed target as the same reach', () => {
+    const was = ['a/tests/t.rs: b/src/x.rs', 'a/tests/u.test.ts: b/src/y'];
+    const renamed = new Map([
+      ['b/src/new.rs', 'b/src/x.rs'],
+      ['b/src/z.ts', 'b/src/y.ts'],
+      ['a/tests/v.rs', 'a/tests/t.rs'],
+    ]);
+    const now = ['a/tests/v.rs: b/src/new.rs', 'a/tests/u.test.ts: b/src/z', 'a/tests/t.rs: c/src/x.rs'];
+    expect(grownEntries(now, was, renamed)).toEqual(['a/tests/t.rs: c/src/x.rs']);
   });
 });

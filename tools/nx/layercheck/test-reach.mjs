@@ -9,7 +9,7 @@
 // It does NOT see everything. It reads literal relative paths only: C `#include "../.."`, Rust `include!`, `include_str!`,
 // `include_bytes!`, `#[path]`, `CARGO_MANIFEST_DIR` plus a literal and `.join("../..")`, TypeScript imports, `import()`, `new URL`,
 // `join(import.meta.dirname, ..)` and file reads of a literal. Not seen: a path built from a repository-root constant or helper or from a
-// variable, a climb to the repository root itself, a package or Cargo dependency, an include found through `-I`, a Rust `extern` subject
+// variable, a join split over functions, `push` or a variable that no `let` took from the manifest folder, a climb to the repository root itself, a package or Cargo dependency, an include found through `-I`, a Rust `extern` subject
 // and `#[cfg(test)]` blocks inside a source file.
 //
 // Today's cases are config/test-reach-baseline.json (`"file: target"` entries). The list only shrinks: an entry that is gone must be
@@ -17,7 +17,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from 'smol-toml';
-import { growth } from '../../lint/ratchet.mjs';
+import { listAtMergeBase, renamedSince } from '../../lint/ratchet.mjs';
 import { ARTIFACT_TESTS, HERMETIC, LIB_TESTS } from '../cargo.mjs';
 import { levelOfTarget, targetOfVitestProject } from '../test-levels.mjs';
 import { stripComments } from './comments.mjs';
@@ -29,6 +29,7 @@ export const BASELINE = 'config/test-reach-baseline.json';
 export const ALLOWED = [
   // the SDK and its public headers
   'sdk',
+  // the SDK's drawing code, which the import table hands out to modules; it holds real .c files, not only headers
   'runtime/apps/ui-components',
   'runtime/core/include',
   'runtime/platform/ui/include',
@@ -118,7 +119,7 @@ function quickTypeScript(files, read, isQuickTest) {
   const queue = [...quick];
   while (queue.length > 0) {
     const file = queue.pop();
-    for (const ref of references(withoutComments(read(file), '.ts'), '.ts', false)) {
+    for (const ref of references(withoutComments(read(file), '.ts'), '.ts')) {
       const target = posix.normalize(posix.join(posix.dirname(file), ref.path));
       const helper = [target, `${target}.ts`, `${target}.tsx`, `${target}.mjs`, `${target}/index.ts`].find((c) =>
         known.has(c),
@@ -152,14 +153,46 @@ export function ownerOf(file, crate, modules) {
   const parts = file.split('/');
   const at = parts.indexOf('tests');
   if (at === 0) return parts.length > 2 ? parts.slice(0, 2).join('/') : 'tests';
-  const folder = at > 0 && at < parts.length - 1 ? parts.slice(0, at).join('/') : crate;
+  // a `tests/` folder among a crate's sources holds its unit tests: the crate owns them, not the folder above
+  const inSources = crate !== undefined && file.endsWith('.rs') && file.startsWith(`${crate}/src/`);
+  const folder = !inSources && at > 0 && at < parts.length - 1 ? parts.slice(0, at).join('/') : crate;
   if (folder === undefined || modules.has(folder)) return folder;
   const parent = posix.dirname(folder);
   return modules.has(parent) ? parent : folder;
 }
 
+const JOINS = String.raw`((?:\s*\.join\(\s*"[^"]*"\s*\))+)`;
+const literals = (chain) => [...chain.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+
+/**
+ * The paths a Rust source builds with `.join` from the manifest folder: on `CARGO_MANIFEST_DIR` itself, or on a variable that a `let` took
+ * from it. A join on any other receiver (a temporary folder) is not read.
+ */
+function manifestJoins(text) {
+  const direct = new RegExp(
+    `CARGO_MANIFEST_DIR"(?:\\s*\\))?(?:\\s*\\.(?:unwrap|expect)\\([^)]*\\))?\\s*\\)+${JOINS}`,
+    'g',
+  );
+  const variables = new Map();
+  for (const m of text.matchAll(/\blet\s+(?:mut\s+)?(\w+)(?:\s*:[^=;]+)?\s*=\s*([^;]+);/g)) {
+    const [, name, value] = m;
+    if (value.includes('CARGO_MANIFEST_DIR')) {
+      const climbed = [...value.matchAll(direct)].flatMap((d) => literals(d[1]));
+      variables.set(name, posix.join('.', ...climbed));
+    } else {
+      const from = new RegExp(`^&?\\s*(\\w+)${JOINS}`).exec(value);
+      if (from && variables.has(from[1])) variables.set(name, posix.join(variables.get(from[1]), ...literals(from[2])));
+    }
+  }
+  const out = [...text.matchAll(direct)].map((m) => ({ path: posix.join(...literals(m[1])), index: m.index }));
+  for (const m of text.matchAll(new RegExp(`\\b(\\w+)${JOINS}`, 'g'))) {
+    if (variables.has(m[1])) out.push({ path: posix.join(variables.get(m[1]), ...literals(m[2])), index: m.index });
+  }
+  return out.filter((r) => r.path.startsWith('..')).map((r) => ({ from: 'crate', ...r }));
+}
+
 /** The literal relative paths a source names: `{ from: 'file' | 'crate', path, index }`. */
-function references(text, ext, isBuild) {
+function references(text, ext) {
   const out = [];
   const add = (from, regex, pick = (m) => m[1]) => {
     for (const m of text.matchAll(regex)) {
@@ -172,7 +205,7 @@ function references(text, ext, isBuild) {
   } else if (ext === '.rs') {
     add('file', /(?:\binclude(?:_str|_bytes)?!\s*\(|#\[\s*path\s*=)\s*"([^"]+)"/g);
     add('crate', /env!\("CARGO_MANIFEST_DIR"\)\s*,\s*"\/?([^"{}]+)"/g);
-    add('crate', isBuild ? /\broot\s*\.join\(\s*"([^"]+)"/g : /\.join\(\s*"(\.\.\/[^"]+)"/g);
+    out.push(...manifestJoins(text));
   } else {
     add('file', /^[ \t]*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]/gm);
     add('file', /^\}[ \t]*from\s*['"]([^'"]+)['"]/gm);
@@ -238,7 +271,7 @@ export function testReaches(root, tables = CRATE_TABLES) {
     const owner = ownerOf(file, crate, modules);
     if (owner === undefined) continue;
     const text = withoutComments(raw, ext);
-    for (const ref of references(text, ext, isBuild)) {
+    for (const ref of references(text, ext)) {
       const base = ref.from === 'crate' ? crate : posix.dirname(file);
       const target = posix.normalize(posix.join(base, ref.path)).replace(/\/$/, '');
       // '.' is the repository root (a test that computes it); '..' leaves the repository
@@ -251,6 +284,28 @@ export function testReaches(root, tables = CRATE_TABLES) {
 }
 
 export const entryOf = (reach) => `${reach.file}: ${reach.target}`;
+
+/** A path as it was before the renames `renamed` (new -> old); a TypeScript import names its file without the extension. */
+const before = (path, renamed) => {
+  if (renamed.has(path)) return renamed.get(path);
+  for (const end of ['.ts', '.tsx', '.mjs', '/index.ts']) {
+    const old = renamed.get(`${path}${end}`);
+    if (old !== undefined) return old.endsWith(end) ? old.slice(0, -end.length) : old;
+  }
+  return path;
+};
+
+/**
+ * The entries of `now` that `was` (the merge-base list, undefined when the file is new) does not have. A renamed test or a renamed target
+ * is the same reach.
+ */
+export function grownEntries(now, was, renamed = new Map()) {
+  if (was === undefined) return [];
+  return now.filter((entry) => {
+    const [file, target] = entry.split(': ');
+    return !was.includes(entry) && !was.includes(`${before(file, renamed)}: ${before(target, renamed)}`);
+  });
+}
 
 export function checkTestReach(root, tables = CRATE_TABLES) {
   const listed = existsSync(join(root, BASELINE)) ? JSON.parse(readFileSync(join(root, BASELINE), 'utf8')) : [];
@@ -272,7 +327,11 @@ export function checkTestReach(root, tables = CRATE_TABLES) {
   if (existsSync(join(root, BASELINE))) {
     let grown = [];
     try {
-      grown = growth(root, BASELINE, (data) => data);
+      grown = grownEntries(
+        listed,
+        listAtMergeBase(root, BASELINE, (data) => data),
+        renamedSince(root),
+      );
     } catch {
       // no merge-base to compare with (a shallow clone, a made-up tree)
     }
