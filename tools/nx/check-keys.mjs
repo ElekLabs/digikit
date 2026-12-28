@@ -15,7 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildKeyOf, guestKeyOf, keyOf, resolveInputs } from './emud-key.mjs';
 import { coreGuestKey } from './core-key.mjs';
@@ -30,6 +30,7 @@ import { defaultDevices, recordDevices } from './device-tests.mjs';
 import { moduleManifests, packDevices } from './module-manifests.mjs';
 import { notBuildFiles } from './not-build-inputs.mjs';
 import { testSourceGlobs } from './test-source.mjs';
+import { matchesGlob } from './glob.mjs';
 import { closureFiles, testImportInputs, trackedImporters } from './ts-imports.mjs';
 import { foundationsOf, isProverFile, proverRuns } from './foundations.mjs';
 

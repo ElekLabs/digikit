@@ -36,6 +36,8 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
     throw new Error(ts.formatDiagnosticsWithColorAndContext(errors, ts.createCompilerHost(parsed.options)));
   const options = parsed.options;
   const cache = new Map();
+  // Without it TypeScript probes the disk again for every import of the same package or folder. It lives as long as this instance.
+  const resolutions = ts.createModuleResolutionCache(workspaceRoot, (name) => name, options);
   // Each file is read once per instance (one createNodes call).
   const texts = new Map();
   const text = (file) => {
@@ -104,7 +106,8 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
         result.push({ path: resolve(dirname(file), specifier), names: null });
         continue;
       }
-      const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName;
+      const resolved = ts.resolveModuleName(specifier, file, options, ts.sys, resolutions).resolvedModule
+        ?.resolvedFileName;
       if (resolved) {
         if (local(resolved)) {
           result.push({ path: resolved, names: whole ? null : names(specifier) });
@@ -143,7 +146,8 @@ export const testImportInputs = (workspaceRoot, { whole = false } = {}) => {
     return parses.get(file);
   };
   const resolveLocal = (specifier, file) => {
-    const resolved = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName;
+    const resolved = ts.resolveModuleName(specifier, file, options, ts.sys, resolutions).resolvedModule
+      ?.resolvedFileName;
     return resolved && local(resolved) ? resolved : null;
   };
   // Barrel: only `export ... from` statements, every target a local file. Returns [{ path, star, ns, map }], or null.

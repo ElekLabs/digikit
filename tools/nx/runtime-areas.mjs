@@ -3,9 +3,9 @@
 // in no area and not host-proven is an error (`checkComplete`; there is no full-suite fallback). Used by test-subset.mjs `--gate`.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
-import { matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { leavesOf } from './device-owners.mjs';
+import { matchesGlob } from './glob.mjs';
 
 const DATA = fileURLToPath(new URL('./runtime-areas.json', import.meta.url));
 
@@ -160,6 +160,27 @@ export const portAreaSelection = (projects, mapped, areas = loadAreas()) => {
   };
 };
 
+// The folder a glob cannot leave: its segments up to the first with glob syntax, '' when the first one has some.
+const literalRoot = (glob) => {
+  const segments = glob.split('/');
+  const magic = segments.findIndex((s) => /[*?[\]{}()]/.test(s));
+  return segments.slice(0, magic < 0 ? segments.length : magic).join('/');
+};
+
+/** The repository files that `checkComplete` can fail: only a file in `scope` is ever unclassified, so git lists the folders `scope` starts in
+ * (the whole tree when a scope glob starts with glob syntax). */
+export const candidateFiles = (root, areas = loadAreas()) => {
+  const roots = areas.scope.map(literalRoot);
+  const listed = spawnSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', ...(roots.includes('') ? [] : ['--', ...roots])],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (listed.status !== 0)
+    throw new Error(`runtime-areas: git ls-files failed: ${listed.error?.message ?? listed.stderr}`);
+  return listed.stdout.split('\n').filter(Boolean);
+};
+
 /** The files among `files` under the runtime scope that are in no area and not host-proven. */
 export const checkComplete = (files, areas = loadAreas()) =>
   files.filter((f) => classify(f, areas)?.kind === 'unclassified');
@@ -170,13 +191,7 @@ if (
   process.argv[2] === '--check'
 ) {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-    .stdout.split('\n')
-    .filter(Boolean);
-  const bad = checkComplete(files);
+  const bad = checkComplete(candidateFiles(root));
   if (bad.length) {
     console.error(
       `runtime-areas: ${bad.length} runtime file(s) in no area and not host-proven (add them to tools/nx/runtime-areas.json):`,

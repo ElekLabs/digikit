@@ -3,21 +3,14 @@
 // is true to the repository.
 //  - every tracked runtime file is in an area or host-proven (`node tools/nx/runtime-areas.mjs --check` says the same for one purpose);
 //  - every test the map names is a device test of a project in the resolved Nx project graph, so no area selects nothing by a typo or after a rename;
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readTaskProjects } from './project-graph.mjs';
-import { checkComplete, danglingEntries, loadAreas } from './runtime-areas.mjs';
+import { candidateFiles, checkComplete, danglingEntries, loadAreas } from './runtime-areas.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const projects = readTaskProjects(root);
 const areas = loadAreas();
-const files = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
-  cwd: root,
-  encoding: 'utf8',
-})
-  .stdout.split('\n')
-  .filter(Boolean);
-const unclassified = checkComplete(files, areas);
+const unclassified = checkComplete(candidateFiles(root, areas), areas);
 const dangling = danglingEntries(areas, projects);
 for (const f of unclassified.slice(0, 30))
   console.error(`runtime-areas: ${f} is in no area and not host-proven (add it to tools/nx/runtime-areas.json)`);
