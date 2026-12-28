@@ -320,9 +320,7 @@ where
 
         // one call: the host walks the records over all the services (an error leaves nothing attached); the first call of a pending walk is this one, the staged file is
         // valid for it, and `step` makes the others
-        self.spent = None;
-        let attached = self.host.attach(p, services.as_slice());
-        let step = attached.map_err(|status| self.attach_refusal(p, status))?;
+        let step = self.attach_call(p, services.as_slice())?;
         self.progress.set_attached(p, true);
         self.progress.set(
             p,
