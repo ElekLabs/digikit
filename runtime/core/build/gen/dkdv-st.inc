@@ -19,12 +19,12 @@ dkrt_dev:
     .long 0x8    /* dyn_types: DYN_TYPES */
     .long 0xc    /* tracks: TRACKS */
     .long 0x0    /* key_codes[0]: the panel code of logical key 0 (0: none) */
-    .long 0x0    /* key_codes[1]: the panel code of logical key 1 (0: none) */
-    .long 0x0    /* key_codes[2]: the panel code of logical key 2 (0: none) */
+    .long 0x13    /* key_codes[1]: the panel code of logical key 1 (0: none) */
+    .long 0x14    /* key_codes[2]: the panel code of logical key 2 (0: none) */
     .long 0x15    /* key_codes[3]: the panel code of logical key 3 (0: none) */
     .long 0x16    /* key_codes[4]: the panel code of logical key 4 (0: none) */
     .long 0x7    /* key_codes[5]: the panel code of logical key 5 (0: none) */
-    .long 0x0    /* key_codes[6]: the panel code of logical key 6 (0: none) */
+    .long 0x17    /* key_codes[6]: the panel code of logical key 6 (0: none) */
     .long 0x0    /* key_codes[7]: the panel code of logical key 7 (0: none) */
     .long 0x6    /* key_codes[8]: the panel code of logical key 8 (0: none) */
     .long 0x8    /* key_codes[9]: the panel code of logical key 9 (0: none) */
