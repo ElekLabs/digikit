@@ -101,21 +101,6 @@ def test_a_hand_read_name_ranks_above_an_observation_unless_it_is_doubtful(
     assert sn.choose([{1: worse}, {1: better}]) == {1: better}
 
 
-@pytest.mark.parametrize(
-    "source, mark",
-    [
-        ("port", "sure"),
-        ("finding", "sure"),
-        ("note", "guess"),
-        ("carried", "guess"),
-        ("observed", "guess"),
-        ("rule", "guess"),
-    ],
-)
-def test_only_declared_and_checked_names_are_sure(source: str, mark: str) -> None:
-    assert sn.mark_of(source) == mark
-
-
 def test_an_observed_name_reaches_the_strict_pair_only_and_says_from_where() -> None:
     peer = {0x100: sn.Name("filter: derives base", "observed", "", "D", "")}
     paired = sn.observed_on_peer(

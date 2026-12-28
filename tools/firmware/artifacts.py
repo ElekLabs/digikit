@@ -49,7 +49,7 @@ class FirmwareArtifacts:
 
     @property
     def observed(self) -> Path:
-        """Local emulator observations (tools/sharc_dev/sharc_observed.py)."""
+        """Local emulator observations (tools/sharc_dev/sharc_observations.py)."""
         return self.directory / "observed"
 
     @property

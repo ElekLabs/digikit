@@ -1,11 +1,15 @@
 //! A service version change against packed fixtures: the real packed header tables of the fixtures through the package graph, which decides the needs of a load, no firmware.
 //! A need for a service is met by a provider of the same MINOR and a patch at least the need's (0.x); a module that needs only the runtime does not look at a service.
 use super::assembly_tests::{packed, Fixture, DEVICES, DYN_MACHINE, FX_GAIN};
-use super::boot_effects_assembly_tests::ENTRY_DEMO;
 use super::service_versions::{provider, refusal_of};
 use dkheader::name_hash;
 use dkrt_abi::package::PackageId;
 use dkrt_lifecycle::{Api, LiveSet, PackageGraph, Refusal};
+
+const ENTRY_DEMO: Fixture = Fixture {
+    leaf: "entry-demo",
+    nx: "test/entry-demo",
+};
 
 /// The header table of the packed fixture `fx` (`pnpm nx:pilot run nx:pack`), as the loader reads it.
 fn table_of(fx: Fixture) -> Vec<u8> {

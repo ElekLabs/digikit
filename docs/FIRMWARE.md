@@ -179,7 +179,7 @@ Firmware and generated output are local to the checkout.
 Both kinds of `firmware.sqlite` offer the same read-only views, so that a program never reads an inner
 table: `x_function`, `x_edge`, `x_parameter`, `x_reads`, `x_responds`, `x_evidence`, `x_string`, `x_meta`, and the
 full-text table `x_search`. [tools/firmware/reader_views.py](../tools/firmware/reader_views.py) defines
-the columns, their version and the search query. Read `views_version` in `x_meta` first, then check that
+the columns and their version. Read `views_version` in `x_meta` first, then check that
 it has no `stale` row: that row means an analysis step changed the database after the views were written
 (run the command below). A part that a database lacks is an empty view with a `missing:` row in `x_meta`.
 

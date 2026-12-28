@@ -12,7 +12,13 @@ from pathlib import Path
 from typing import Any
 
 from tools.firmware import reader_views
-from tools.firmware.query_db import ROOT, _has, load_reference, short_image
+from tools.firmware.query_db import (
+    ROOT,
+    _has,
+    load_reference,
+    release_of,
+    short_image,
+)
 from tools.patchkit.port_files import has_port, load_port
 from tools.sharc_dev import sharc_params
 
@@ -25,9 +31,8 @@ def publish(db: sqlite3.Connection) -> None:
 def collect(db: sqlite3.Connection) -> reader_views.Content:
     (image,) = db.execute("SELECT image FROM meta LIMIT 1").fetchone()
     meta = dict(db.execute("SELECT key, value FROM meta WHERE image=?", (image,)))
-    release = short_image(image)
-    peer = release.endswith("-peer")
-    release = release.removesuffix("-peer")
+    release = release_of(image)
+    peer = short_image(image) != release
     content = reader_views.Content(
         {
             "cpu": "coldfire",
@@ -90,7 +95,7 @@ def _functions(
             )
         )
     carried: dict[int, tuple[str, str, int, str]] = {
-        entry: (name, short_image(src), at, method)
+        entry: (name, release_of(src), at, method)
         for entry, name, src, at, method in db.execute(
             "SELECT entry, name, from_image, from_entry, method FROM ported "
             "WHERE image=? ORDER BY name DESC",
@@ -143,19 +148,21 @@ def _functions(
         ref = None
         if entry in declared:
             a = declared[entry]
-            row.update(name=a["name"], name_source="declared", mark="sure")
+            row.update(name=a["name"], name_source="declared")
             row["text"] = a["doc"] or None
         elif entry in found:
-            row.update(name=found[entry], name_source="finding", mark="sure")
+            row.update(name=found[entry], name_source="finding")
             ref = "tools/coldfire/cf_names*.py"
         elif entry in carried:
             name, release, at, method = carried[entry]
-            row.update(name=name, name_source="carried", mark="guess")
+            row.update(name=name, name_source="carried")
             row.update(carried_from_release=release, carried_from_entry=at)
             ref = "%s 0x%08x, %s" % (release, at, method)
         elif name and not name.startswith("FUN_"):
             # Thousands of these: name_source says all that is known.
-            row.update(name=name, name_source="symbol", mark="guess")
+            row.update(name=name, name_source="symbol")
+        if row["name_source"]:
+            row["mark"] = reader_views.mark_of(row["name_source"])
         if entry in pairs:
             row["pair_release"], row["pair_entry"] = pairs[entry]
         if ref:
@@ -173,7 +180,7 @@ def _pairs(
         content.missing["x_function.pair_entry"] = "no paired catalog: fw build --other"
         return {}
     return {
-        entry: (short_image(src).removesuffix("-peer"), pair)
+        entry: (release_of(src), pair)
         for entry, src, pair in db.execute(
             "SELECT c.addr, m.src_image, c.pair_addr FROM catalog c JOIN matches m "
             "ON m.image=? AND m.dst_entry=c.addr AND m.src_entry=c.pair_addr "

@@ -30,7 +30,9 @@ Addresses are the processor's own: byte addresses on ColdFire, short words on SH
 `cost` is a static estimate of the instructions that one call executes in the function's own code, NULL
 when a loop count is not a constant. Values of `x_edge.kind`: call, jump, indirect_call, indirect_jump;
 of `name_source`: declared, finding, note, observed, carried, symbol; of `scope`: track, master.
-An x_evidence row of kind `observed` has `entry` NULL when no function differed.
+Values of
+`x_evidence.kind`: name, label (the decoder's guess, no name), declared, note, observed; an `observed` row has
+`entry` NULL when no function differed.
 
 Version 2 adds x_responds, the name source `observed` and the evidence kind `observed`. In x_function, `mark`
 replaces `name_mark`, `label` takes the decoder's guesses out of `name` (the name source `rule` is gone) and
@@ -59,6 +61,9 @@ from pathlib import Path
 from typing import Any
 
 VERSION = 2
+SURE_SOURCES = frozenset(
+    {"declared", "finding"}
+)  # the values of name_source that are no guess
 
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "x_function": (
@@ -167,6 +172,11 @@ class Content:
 def parameter_id(page: str, name: str, mirror_index: int) -> str:
     """The same text on both processors of a release: the mirror word tells apart equal names."""
     return "%s/%s@%d" % (page, name, mirror_index)
+
+
+def mark_of(name_source: str) -> str:
+    """`mark` of a name, on both processors: sure when it is declared or checked, else a guess."""
+    return "sure" if name_source in SURE_SOURCES else "guess"
 
 
 def publish(
