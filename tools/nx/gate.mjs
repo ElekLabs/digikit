@@ -378,7 +378,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const quiet = Boolean(tier) && !explain && !process.env.CI && !process.env.DIGI_NX_TICKS;
   const details = quiet ? `out/runs/gate-log/${new Date().toISOString().replace(/[:.]/g, '-')}.txt` : undefined;
   const narration = details ? detailsWriter(resolve(details)) : console.log;
-  const divert = (line) => Boolean(details) && NARRATION.test(line.replace(/^\[\w+\] /, '')) && (narration(line), true);
+  const divert = (line) =>
+    Boolean(details) && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);
   const note = (line) => divert(line) || console.log(line);
   const hostTally = newTally();
   const deviceTally = newTally();
