@@ -719,7 +719,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let Some(m) = self.mgr() else {
             return;
         };
-        let report = m.step();
+        let Some(report) = m.step() else {
+            return;
+        };
         for &p in report.brought_up().as_slice() {
             if let Some(idx) = self.boot_index(p) {
                 crate::package::resident::boot::report_dsp(idx, OK);
