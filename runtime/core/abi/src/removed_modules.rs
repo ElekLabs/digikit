@@ -4,8 +4,10 @@
 //!
 //! A module is named by the leaf of its file's path (`<author>-<name>.dkm`), the one part that both a path of the selection and a project's module id give.
 //!
-//! The set counts for one project, named by a number the project service chooses (0: no project). A question with another number empties the set first, so what was removed
-//! while one project was open is never taken from another. A removal while the set counts for no project is dropped: no project was known that it could be of.
+//! The set counts for one project, named by a number the project service chooses (`open_for`, 0: no project). Another number empties the set, so what was removed while one
+//! project was open is never taken from another. A removal while the set counts for no project is dropped: no project was known that it could be of.
+//!
+//! Every verb that changes the set says so, so that the caller writes the cache back only then.
 use dkrt_sdk::REC_CEIL;
 
 const MAGIC: u32 = 0x524d_564d; // "RMVM"
@@ -55,9 +57,14 @@ impl RemovedModules {
         sum
     }
 
+    /// Is the memory a set? What it held at power-on is not.
+    fn valid(&self) -> bool {
+        self.magic == MAGIC && self.count as usize <= REC_CEIL && self.check == self.sum()
+    }
+
     /// Make the memory a set: an empty one when it holds none.
     fn open(&mut self) {
-        if self.magic != MAGIC || self.count as usize > REC_CEIL || self.check != self.sum() {
+        if !self.valid() {
             self.magic = MAGIC;
             self.project = 0;
             self.count = 0;
@@ -75,23 +82,28 @@ impl RemovedModules {
             .position(|&held| held == id)
     }
 
-    /// Was the module at `path` removed while `project` was open? The set counts for `project` from now on.
-    pub fn removed(&mut self, project: u32, path: &[u8]) -> bool {
-        self.open();
-        if self.project != project {
-            self.project = project;
-            self.count = 0;
-            self.seal();
+    /// The set counts for `project` from now on; another one than it counted for empties it. True when the set changed.
+    pub fn open_for(&mut self, project: u32) -> bool {
+        if self.valid() && self.project == project {
+            return false;
         }
-        self.position(leaf(path)).is_some()
+        self.open();
+        self.project = project;
+        self.count = 0;
+        self.seal();
+        true
     }
 
-    /// The user removed the module at `path`. A full set drops its oldest entry.
-    pub fn remove(&mut self, path: &[u8]) {
-        self.open();
+    /// Was the module at `path` removed, and not taken back, since the set counts for its project?
+    pub fn holds(&self, path: &[u8]) -> bool {
+        self.valid() && self.position(leaf(path)).is_some()
+    }
+
+    /// The user removed the module at `path`. A full set drops its oldest entry. True when the set changed.
+    pub fn remove(&mut self, path: &[u8]) -> bool {
         let id = leaf(path);
-        if self.project == 0 || self.position(id).is_some() {
-            return;
+        if !self.valid() || self.project == 0 || self.position(id).is_some() {
+            return false;
         }
         if self.count as usize == REC_CEIL {
             self.ids.copy_within(1.., 0);
@@ -100,16 +112,21 @@ impl RemovedModules {
         self.ids[self.count as usize] = id;
         self.count += 1;
         self.seal();
+        true
     }
 
-    /// The user added the module at `path` again.
-    pub fn add(&mut self, path: &[u8]) {
-        self.open();
-        if let Some(at) = self.position(leaf(path)) {
-            self.ids.copy_within(at + 1..self.count as usize, at);
-            self.count -= 1;
-            self.seal();
+    /// The user added the module at `path` again. True when the set changed.
+    pub fn add(&mut self, path: &[u8]) -> bool {
+        if !self.valid() {
+            return false;
         }
+        let Some(at) = self.position(leaf(path)) else {
+            return false;
+        };
+        self.ids.copy_within(at + 1..self.count as usize, at);
+        self.count -= 1;
+        self.seal();
+        true
     }
 }
 

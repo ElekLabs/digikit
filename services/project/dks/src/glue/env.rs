@@ -207,9 +207,13 @@ impl Env for DkHost {
         }
         ModulePath::new(&found[..n as usize]).ok_or(dkrt_sdk::E_NOT_FOUND)
     }
-    fn module_removed(&mut self, project: u32, file: &[u8]) -> bool {
+    fn module_removals_of(&mut self, project: u32) {
         // SAFETY: the UI task.
-        unsafe { CORE.module_removed(project, file) }
+        unsafe { CORE.module_removals_of(project) }
+    }
+    fn module_removed(&mut self, file: &[u8]) -> bool {
+        // SAFETY: the UI task.
+        unsafe { CORE.module_removed(file) }
     }
     fn module_changes_pending(&self) -> bool {
         // SAFETY: the UI task.

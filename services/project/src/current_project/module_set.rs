@@ -8,6 +8,10 @@ use dkrt_sdk::REC_CEIL;
 
 /// The most modules of a list: the runtime's module limit.
 pub const MODULES_MAX: usize = REC_CEIL;
+const _: () = assert!(
+    MODULES_MAX <= 64,
+    "the marks of a list are one bit per entry"
+);
 
 /// A list of modules with the store hash of each file, in order.
 #[derive(Clone, Copy)]
@@ -15,6 +19,9 @@ pub struct ModuleSet {
     ids: [ModuleId; MODULES_MAX],
     hashes: [u32; MODULES_MAX],
     count: usize,
+    /// The entries that are not loaded, and those of them that were left out for want of room.
+    remembered: u64,
+    left_out: u64,
 }
 
 impl ModuleSet {
@@ -23,6 +30,8 @@ impl ModuleSet {
             ids: [ModuleId::EMPTY; MODULES_MAX],
             hashes: [0; MODULES_MAX],
             count: 0,
+            remembered: 0,
+            left_out: 0,
         }
     }
 
@@ -53,6 +62,7 @@ impl ModuleSet {
                     over(env, &id);
                 } else {
                     spare -= 1;
+                    set.remembered |= 1 << set.count;
                     set.push(id, hash);
                 }
             }
@@ -65,6 +75,23 @@ impl ModuleSet {
             }
         }
         set
+    }
+
+    /// Leave out the last entry that is not loaded: `false` when every entry that is left is loaded.
+    pub fn leave_out_last(&mut self) -> bool {
+        let open = self.remembered & !self.left_out;
+        if open == 0 {
+            return false;
+        }
+        self.left_out |= 1 << (63 - open.leading_zeros());
+        true
+    }
+
+    /// The entries that `leave_out_last` left out, in order.
+    pub fn left_out(&self) -> impl Iterator<Item = &ModuleId> {
+        (0..self.count)
+            .filter(|&at| self.left_out & (1 << at) != 0)
+            .map(|at| &self.ids[at])
     }
 
     /// The list holds the same ids with the same hashes, in the same order, as the module list of an image (an id that is too long for a module is not counted). The image's list
@@ -83,8 +110,11 @@ impl ModuleSet {
         listed.next().is_none()
     }
 
+    /// The entries that were not left out.
     fn entries(&self) -> impl Iterator<Item = (&ModuleId, u32)> {
-        (0..self.count).map(|at| (&self.ids[at], self.hashes[at]))
+        (0..self.count)
+            .filter(|&at| self.left_out & (1 << at) == 0)
+            .map(|at| (&self.ids[at], self.hashes[at]))
     }
 
     fn contains(&self, id: &ModuleId) -> bool {

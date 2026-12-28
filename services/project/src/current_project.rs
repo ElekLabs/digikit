@@ -125,8 +125,7 @@ impl CurrentProject {
     }
     /// Did the user remove module `id` while this project was open?
     pub fn removed<E: Env + ?Sized>(&self, env: &mut E, id: &ModuleId) -> bool {
-        self.removal_number()
-            .is_some_and(|number| env.module_removed(number, id.file().as_bytes()))
+        self.removal_number().is_some() && env.module_removed(id.file().as_bytes())
     }
     /// The live image's bytes: its module list and its data.
     pub fn image_bytes(&self) -> &[u8] {

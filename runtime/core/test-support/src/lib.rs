@@ -1137,8 +1137,11 @@ impl CoreApi for FakeCore {
     unsafe fn module_changes_pending(&self) -> bool {
         self.module_changes_pending.get()
     }
-    unsafe fn module_removed(&self, project: u32, path: &[u8]) -> bool {
-        self.removed_modules.borrow_mut().removed(project, path)
+    unsafe fn module_removals_of(&self, project: u32) {
+        self.removed_modules.borrow_mut().open_for(project);
+    }
+    unsafe fn module_removed(&self, path: &[u8]) -> bool {
+        self.removed_modules.borrow().holds(path)
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
         self.settings_changed.borrow_mut().push(id.to_vec());

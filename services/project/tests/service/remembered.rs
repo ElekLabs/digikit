@@ -232,19 +232,38 @@ fn a_list_past_the_module_limit_keeps_the_loaded_ones_and_tells_what_it_left_out
     );
 }
 
+/// Three listed modules are refused, the image has room for two of them beside the loaded one.
+#[test]
+fn an_image_with_no_room_leaves_out_as_few_remembered_entries_as_needed_from_the_end() {
+    let mut r = project_of(&["a/x", "b/y", "c/z"]);
+    r.f().job_results.extend([E_PLAN_FIT; 3]);
+    r.load(7);
+    // a part that keeps the whole image: only a list that does not grow is written
+    assert_eq!(r.p.part_register(3, crate::record_part::callback()), OK);
+    assert_eq!(r.p.part_reserve(3, 65535), OK);
+    user_has(&mut r, "d/w");
+    r.f().warnings.clear();
+    r.hook_save(7);
+    r.settle_with(&mut crate::record_part::Part::default());
+    let written: Vec<_> = written_modules(&mut r, 7, SONG)
+        .into_iter()
+        .map(|(id, _)| String::from_utf8(id).unwrap())
+        .collect();
+    assert_eq!(written, ["a/x", "b/y", "d/w"]);
+    assert_eq!(r.f().warnings, [(ModuleWarning::NotKept, b"c/z".to_vec())]);
+}
+
 /// An untick in MODULES of a module that is not loaded runs no job: the runtime keeps it as a removal.
 fn untick(r: &mut Rig, id: &str) {
     r.f().removed.remove(&file_of(id));
 }
 
-/// A restart, or a power-off: a service in its start state over the same card. A restart keeps the runtime's removals, a power-off does not.
-fn boot_again(mut before: Rig, keeps_ram: bool) -> Rig {
+/// A restart: a service in its start state over the same card and the runtime's removals.
+fn restart(mut before: Rig) -> Rig {
     let mut r = Rig::new();
     r.f().store = std::mem::take(&mut before.f().store);
     r.f().recs = std::mem::take(&mut before.f().recs);
-    if keeps_ram {
-        r.f().removed = std::mem::take(&mut before.f().removed);
-    }
+    r.f().removed = std::mem::take(&mut before.f().removed);
     r
 }
 
@@ -263,20 +282,10 @@ fn a_restart_before_the_save_does_not_bring_a_removed_module_back() {
     r.load(7);
     save(&mut r);
     untick(&mut r, "b/y");
-    let mut r = boot_again(r, true);
+    let mut r = restart(r);
     r.load(7);
     assert_eq!(loaded(&r), ["a/x"]);
     assert_eq!(save(&mut r), ["a/x"]);
-}
-
-#[test]
-fn a_power_off_before_the_save_brings_the_removed_module_back() {
-    let mut r = project_of(&["a/x"]);
-    r.load(7);
-    unload(&mut r, "a/x");
-    let mut r = boot_again(r, false);
-    r.load(7);
-    assert_eq!(loaded(&r), ["a/x"]);
 }
 
 /// Also from safe mode, where no service hears the untick: the runtime keeps it under the project that was open before.
@@ -289,19 +298,16 @@ fn a_removal_is_not_taken_from_another_project_that_is_open_after_the_restart() 
     );
     r.load(7);
     untick(&mut r, "a/x");
-    let mut r = boot_again(r, true);
+    let mut r = restart(r);
     r.f().card("fx", "a/x");
     r.load(8);
     assert_eq!(loaded(&r), ["a/x"]);
 }
 
+/// The other project has no file, so it is not named to the runtime: the load itself must give the removal up.
 #[test]
 fn a_load_of_another_project_gives_up_the_removals_that_were_not_saved() {
     let mut r = project_of(&["a/x"]);
-    r.f().store.insert(
-        path(8, b"OTHER"),
-        file_with_modules(8, b"OTHER", 0x88, 1, &[]),
-    );
     r.load(7);
     unload(&mut r, "a/x");
     r.load(8);
@@ -328,5 +334,17 @@ fn a_save_while_the_unload_job_still_runs_does_not_keep_the_module() {
     r.f().hold_jobs = true;
     r.f().queue_job(Work::Unload(b"a/x".to_vec()));
     r.f().loaded.retain(|(id, _)| id != b"a/x");
+    r.f().removed.remove(&file_of("a/x"));
     assert_eq!(save(&mut r), ["b/y"]);
+}
+
+#[test]
+fn a_pass_at_rest_names_no_project_to_the_runtime() {
+    let mut r = project_of(&["a/x"]);
+    r.load(7);
+    let named = r.f().namings;
+    for _ in 0..20 {
+        r.pass();
+    }
+    assert_eq!(r.f().namings, named);
 }

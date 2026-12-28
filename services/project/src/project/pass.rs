@@ -52,10 +52,10 @@ impl<H: Host> ProjectService<H> {
             }
         }
         if self.watch.begin(&self.host) == Some(LIVE_RELOAD) {
-            let number = self.current.removal_number();
+            let listed = self.current.removal_number().is_some();
             self.current
                 .update_modules(&mut self.host, self.part.room(), &mut |env, id| {
-                    !number.is_some_and(|number| env.module_removed(number, id.file().as_bytes()))
+                    !(listed && env.module_removed(id.file().as_bytes()))
                 });
         }
     }

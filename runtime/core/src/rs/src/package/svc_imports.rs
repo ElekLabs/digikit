@@ -193,8 +193,12 @@ pub mod shims {
         REAL_CORE.module_changes_pending() as u32
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_module_removed(project: u32, path: *const u8, len: u32) -> u32 {
-        REAL_CORE.module_removed(project, core::slice::from_raw_parts(path, len as usize)) as u32
+    pub unsafe extern "C" fn dkc_module_removals_of(project: u32) {
+        REAL_CORE.module_removals_of(project)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_module_removed(path: *const u8, len: u32) -> u32 {
+        REAL_CORE.module_removed(core::slice::from_raw_parts(path, len as usize)) as u32
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_live(op: u32, path: *const u8) -> i32 {

@@ -226,8 +226,11 @@ impl CoreApi for RealCore {
     unsafe fn module_changes_pending(&self) -> bool {
         crate::package::settings_reload::module_changes_pending()
     }
-    unsafe fn module_removed(&self, project: u32, path: &[u8]) -> bool {
-        crate::package::removed_modules::removed(project, path)
+    unsafe fn module_removals_of(&self, project: u32) {
+        crate::package::removed_modules::open_for(project)
+    }
+    unsafe fn module_removed(&self, path: &[u8]) -> bool {
+        crate::package::removed_modules::holds(path)
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
         // the list of the user's bindings is no module: the bindings read it again

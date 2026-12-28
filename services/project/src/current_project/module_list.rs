@@ -12,17 +12,17 @@ impl CurrentProject {
     /// A stock save is about to write the image. The list becomes the loaded modules and the entries that are not loaded, whose file is still on the card and that the user did not remove. The store is not
     /// searched while a live job stages (the staging buffer is shared with the loader), and a search that fails keeps the entry.
     pub fn record_modules<E: Env + ?Sized>(&mut self, env: &mut E, room: Room) {
-        let number = self.removal_number();
+        let listed = self.removal_number().is_some();
         self.update_modules(env, room, &mut |env, id| {
-            !number.is_some_and(|number| env.module_removed(number, id.file().as_bytes()))
+            !(listed && env.module_removed(id.file().as_bytes()))
                 && (env.live_op() != 0
                     || !matches!(env.find_module_file(id.file().as_bytes()), Err(E_NOT_FOUND)))
         });
     }
 
-    /// Bring the list up to date: the loaded modules, and the entries that are not loaded and that `keeps` names. A list that differs counts as a change. The loaded modules go
-    /// first when not all fit (`MODULES_MAX`, or `room` in the image), and each entry that is left out is told; an image with no room for them all holds the loaded ones alone,
-    /// and one too full for those keeps the list it has. No current project: nothing.
+    /// Bring the list up to date: the loaded modules, and the entries that are not loaded and that `keeps` names. A list that differs counts as a change. When the entries do not
+    /// all fit (`MODULES_MAX`, or `room` in the image) the loaded ones go first and each entry that is left out is told. An image too full for the loaded modules alone keeps the
+    /// list it has. No current project: nothing.
     pub fn update_modules<E: Env + ?Sized>(
         &mut self,
         env: &mut E,
@@ -33,38 +33,23 @@ impl CurrentProject {
             return;
         }
         let slot = self.slot().as_i32() as u32;
-        let set = ModuleSet::of_project(env, &self.live.0, keeps, &mut |env, id| {
+        let mut set = ModuleSet::of_project(env, &self.live.0, keeps, &mut |env, id| {
             not_kept(env, slot, id)
         });
-        if self.write_modules(room, &set) {
-            return;
-        }
-        let loaded = ModuleSet::of_project(
-            env,
-            &self.live.0,
-            &mut |env, id| {
-                if keeps(env, id) {
+        while !set.same_as_image(&self.live.0) {
+            let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
+            let count = set.list(&mut list);
+            if crate::dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok() {
+                self.note_change();
+                for id in set.left_out() {
                     not_kept(env, slot, id);
                 }
-                false
-            },
-            &mut |_, _| {},
-        );
-        self.write_modules(room, &loaded);
-    }
-
-    /// Put `set` into the image: false when the image has no room for it.
-    fn write_modules(&mut self, room: Room, set: &ModuleSet) -> bool {
-        if set.same_as_image(&self.live.0) {
-            return true;
+                return;
+            }
+            if !set.leave_out_last() {
+                return;
+            }
         }
-        let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
-        let count = set.list(&mut list);
-        let written = crate::dkp::set_modules(&mut self.live.0, room, &list[..count]).is_ok();
-        if written {
-            self.note_change();
-        }
-        written
     }
 }
 
