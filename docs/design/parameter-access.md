@@ -189,15 +189,15 @@ The device tests run once, before the PR of step 1 merges. Later changes in the 
 
 Size: **limit 4 KB in all per device** (Em, 2026-12-26), of it at most 2.5 KB for the system package and the rest for the stores. Measured on DT2 (2026-12-26): 2,364 bytes of the package's parameter functions; the import rows are on top. No value is copied, so the size does not grow with the number of parameters.
 
-Where it stands (2026-12-28): the net of the whole branch against its merge base with `main` (5fa27e4ca1), in bytes of image and bss. The branch holds the declaration tables too, so the net is not the parameter calls alone, and the package's parameter calls and resident rows that `main` already has are not in it.
+Where it stands (2026-12-28), against `main` with the declaration tables (#1577), in bytes of image and bss. It covers the parameter stores, the removed click calls and the shortcuts suite.
 
 | | DT2 | DN2 | Syntakt |
 | --- | --- | --- | --- |
-| system package | +12,140 | +12,140 | +12,140 |
-| resident | 0 | 0 | 0 |
-| `machines.dks` | -5,532 | -5,532 | -5,540 |
-| `fx.dks` | -3,404 | -3,404 | none |
-| SHOT | +32 | +32 | +32 |
-| all | +3,236 | +3,236 | +6,632 |
+| system package | +700 | +700 | +700 |
+| `machines.dks` | -1,508 | -1,508 | -1,504 |
+| `fx.dks` | +548 | +548 | none |
+| `shortcuts.dks` | 0 | 0 | 0 |
+| SHOT | +48 | +48 | +48 |
+| all | -212 | -212 | -756 |
 
-**The Syntakt is over the limit of 4 KB; Em decides.** It has no `fx` to give anything back. The largest parts of the package's growth: the reading and check of a module's tables (`module_tables`, about 6.7 KB, which the services give back in part), the loader's view of each module record (`DECLARATIONS`, 2,820 B of bss, 2,308 B net after the smaller binding directory) and the loader code that calls them (about 2.2 KB). The view could live in each loaded module's arena block, which costs nothing while no module is loaded and changes who owns it. Of the parameter calls (2,786 B), `dk_param_next` and `dk_param_info`, which nothing calls yet, are about 460 B and their import rows; no single cut among the calls reaches the limit.
+The limit holds. `dk_param_next` and `dk_param_info`, which nothing calls yet, are about 460 B and their import rows.

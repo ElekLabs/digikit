@@ -88,7 +88,8 @@ fn needing(service: &str, version: u32) -> Vec<u8> {
 fn a_module_with_tables_is_refused_by_the_service_and_the_runtime_before_them() {
     let runtime = dkrt_sdk::RUNTIME_VERSION;
     for (fixture, service, before, after) in [
-        (DYN_MACHINE, "machines", 0x000D03, 0x000E00),
+        // 0.x meets a need by its own MINOR only, so each `after` is the current MINOR of the service (machines: 0.15, which removed the click calls)
+        (DYN_MACHINE, "machines", 0x000D03, 0x000F00),
         (FX_GAIN, "fx", 0x000A00, 0x000B00),
     ] {
         let module = table_of(fixture);
