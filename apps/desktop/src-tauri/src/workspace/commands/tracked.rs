@@ -38,7 +38,7 @@ impl Tracked {
         Ok(())
     }
 
-    /// The exit fallback, run as the app exits: keep the workspace unless the page decided this quit.
+    /// The exit fallback, run as the app exits: keep the workspace unless the page kept it.
     pub(crate) fn checkpoint(&self, host: &crate::Host, dirs: &StateDirs, quit: &Quit) {
         let kept = paths(dirs).and_then(|(workspaces, slot)| {
             self.keep(&host.handle, &workspaces, &slot, quit, &Monotonic)
@@ -49,7 +49,7 @@ impl Tracked {
     }
 
     /// The tracked document, the working card's overlay and its running state go to the working folder, or the slot, within the quit's
-    /// deadline. A saved workspace whose document and card are as saved has nothing to keep. After the page's decision nothing is written:
+    /// deadline. A saved workspace whose document and card are as saved has nothing to keep. After the page's approval nothing is written:
     /// it saved (and `Tracked`'s document may be older than that), or the user discarded.
     fn keep(
         &self,
@@ -76,6 +76,7 @@ impl Tracked {
             document,
             card,
             QUIT_PATIENCE.after(clock.now().saturating_duration_since(began)),
+            clock,
         )
         .map(drop)
     }
