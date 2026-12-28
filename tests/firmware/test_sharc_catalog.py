@@ -2,7 +2,14 @@
 
 import sqlite3
 import unittest
+from collections import Counter
+from contextlib import closing
 
+import pytest
+
+from tools.coldfire import fw
+from tools.firmware import artifacts
+from tools.firmware import catalog as shared
 from tools.sharc_dev import sharc_catalog as sc
 from tools.sharc_dev.sharc_cost import cost_evidence, fn_cost
 
@@ -46,6 +53,103 @@ class RoleTest(unittest.TestCase):
         self.assertEqual(sc.dsp_role("", False, False, True, False), "frame")
         self.assertEqual(sc.dsp_role("", False, False, False, False), "other")
         self.assertEqual(sc.dsp_role("", True, True, False, True), "voice")
+
+
+def inventory(extra: tuple[int, ...] = ()) -> sc.DspImg:
+    """The three DT2 roots, one function they call, and `extra` functions that nothing puts on a path."""
+    roots = sc.DSP_ROOTS["dt2-1.17"]
+    d = sc.DspImg()
+    called = 0x10
+    d.fn = {
+        entry: (entry + 4, 2, "", "") for entry in (*roots.values(), called, *extra)
+    }
+    d.starts = sorted(d.fn)
+    d.callees = {roots["voice"]: [called]}
+    d.callers = {called: {roots["voice"]}}
+    d.callee_n = {roots["voice"]: Counter({called: 1})}
+    for a, b in zip(extra[::2], extra[1::2], strict=False):
+        d.callee_n[a] = Counter({b: 1})
+    return d
+
+
+def rows_of(d: sc.DspImg) -> list[dict]:
+    return sc.dsp_rows("dt2-1.17", d, None, {}, None, Counter())
+
+
+def test_every_function_has_a_row_and_candidates_have_reasons() -> None:
+    rows = rows_of(inventory((0x100, 0x200, 0x300)))
+    by_addr = {r["addr"]: r for r in rows}
+    assert sorted(by_addr) == sorted(inventory((0x100, 0x200, 0x300)).starts)
+    assert by_addr[0x10]["candidate"] == 1
+    assert by_addr[0x10]["tags"] == "voice_path"
+    assert (by_addr[0x300]["candidate"], by_addr[0x300]["tags"]) == (0, "")
+
+
+def test_other_functions_do_not_move_the_groups_of_the_candidates() -> None:
+    d = sc.DspImg()
+    # Two rings of candidates and two of other functions, with one call from the second kind into the first.
+    rings = [list(range(base, base + 4)) for base in (0x10, 0x20, 0x100, 0x200)]
+    d.callee_n = {
+        a: Counter({ring[(i + 1) % 4]: 1}) for ring in rings for i, a in enumerate(ring)
+    }
+    d.callee_n[0x100][0x10] += 1
+    candidates = rings[0] + rings[1]
+
+    d.starts = candidates
+    alone = sc.dsp_groups(d, candidates)
+    d.starts = [a for ring in rings for a in ring] + [0x300]
+    mixed = sc.dsp_groups(d, candidates)
+
+    assert max(alone.values()) >= 0
+    assert {a: mixed[a] for a in alone} == alone
+    assert min(mixed[a] for a in rings[2] + rings[3] if mixed[a] >= 0) > max(
+        alone.values()
+    )
+    assert mixed[0x300] == -2
+    d.starts = [*d.starts, 0x400]
+    assert sc.dsp_groups(d, [*candidates, 0x400])[0x400] == -1
+    d.starts = d.starts[:-1]
+    assert mixed == sc.dsp_groups(d, candidates)
+
+
+def test_fw_catalog_ungrouped_candidates_exclude_the_others(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(artifacts, "OUTPUT_ROOT", tmp_path)
+    path = artifacts.FirmwareArtifacts("dt2-1.17", "sharc").database
+    path.parent.mkdir(parents=True)
+    rows = rows_of(inventory((0x100,)))
+    with closing(sqlite3.connect(path)) as db, db:
+        shared._write_table(db, "catalog", sc.CATALOG_COLUMNS, rows)
+        groups = shared.catalog_group_rows(rows, "role", "label")
+        shared._write_table(db, "catalog_groups", shared.GROUP_COLUMNS, groups)
+
+    def listed(group: int) -> list[str]:
+        out = fw.cmd_catalog("dt2-1.17", "", None, 30, False, group=group, cpu="sharc")
+        return [line.split()[0] for line in out[1:]]
+
+    assert "000100" not in listed(-1)
+    assert listed(-2) == ["000100"]
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_fw_catalog_lists_candidates_unless_all(tmp_path, monkeypatch, stored) -> None:
+    monkeypatch.setattr(artifacts, "OUTPUT_ROOT", tmp_path)
+    path = artifacts.FirmwareArtifacts("dt2-1.17", "sharc").database
+    path.parent.mkdir(parents=True)
+    columns = [c for c in sc.CATALOG_COLUMNS if stored or c[0] != "candidate"]
+    rows = rows_of(inventory((0x100,)))
+    with closing(sqlite3.connect(path)) as db, db:
+        shared._write_table(db, "catalog", columns, rows)
+
+    def total(every: bool) -> str:
+        return fw.cmd_catalog(
+            "dt2-1.17", "", None, 30, False, cpu="sharc", every=every
+        )[0]
+
+    # A database from before the column holds only candidates, so it lists all of its rows.
+    assert ("4 rows match" if stored else "5 rows match") in total(False)
+    assert "5 rows match" in total(True)
 
 
 def test_recursive_cost_exposes_unresolved_callee_edges() -> None:
