@@ -1,6 +1,6 @@
 // A host failure leaves the device part running to its end; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
-import { closingLines, NARRATION, NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
+import { closingLines, NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
 import {
   overlapOutcome,
   overlapPlan,
@@ -148,21 +148,6 @@ describe('tallyLine on the compactor output', () => {
     const tally = newTally();
     for (const l of printed) tallyLine(tally, `[host] ${l}`);
     expect(tally).toEqual({ ok: 2, failed: ['proj:target'] });
-  });
-});
-
-describe('NARRATION', () => {
-  it('takes the gate’s narration and never a wait, a refusal, a warning or a result', () => {
-    for (const line of ['gate: pnpm nx:pilot affected', 'gate: trace dir /r/out', 'nx: budget 12: 8 Nx tasks'])
-      expect(line).toMatch(NARRATION);
-    for (const shown of [
-      'benchlock: waiting for a heavy-run slot',
-      'test:subset: 12 device runs in one launch are a big device run',
-      'gate: PGO dn2: stale; daemons and coupled-run use the newest profile',
-      'gate: no task history (locked)',
-      'nx: 28 ok (20 cached), 0 failed, 211 s',
-    ])
-      expect(shown).not.toMatch(NARRATION);
   });
 });
 

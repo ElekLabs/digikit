@@ -376,7 +376,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   installShutdown();
   // A tier run prints its results only (not under CI or DIGI_NX_TICKS): the narration goes to the details file.
   const quiet = Boolean(tier) && !explain && !process.env.CI && !process.env.DIGI_NX_TICKS;
-  const details = quiet ? `out/runs/gate-log/${new Date().toISOString().replace(/[:.]/g, '-')}.txt` : undefined;
+  const details = quiet
+    ? `out/runs/gate-log/${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.txt`
+    : undefined;
   const narration = details ? detailsWriter(resolve(details)) : console.log;
   const divert = (line) =>
     Boolean(details) && NARRATION.test(line.replace(/^\[(host|device)\] /, '')) && (narration(line), true);

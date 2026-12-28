@@ -534,7 +534,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
-    console.log(
+    console.warn(
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
     );
   const importInputs = testImportInputs(root);
@@ -847,7 +847,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         `  harness group ${harnessGroupOf(f)}: ${f} is proved by the contract and the device check of its group${selection.groupNames.length > 1 ? ` (groups ${selection.groupNames.join(' ')})` : ''}`,
       );
   for (const { file, leaks } of selection.groupLeaks ?? [])
-    console.log(
+    console.warn(
       `  harness group file ${file}: imported outside its group (${leaks.slice(0, 3).join(' ')}${leaks.length > 3 ? ` and ${leaks.length - 3} more` : ''}), today's rules apply`,
     );
   for (const { file, project } of (selection.quiet ?? []).slice(0, 20))
