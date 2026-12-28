@@ -1,4 +1,4 @@
-//! `dkrt_holder`: the loaded module that holds most of a service's pool, for the menu's text of a full resource.
+//! `dkm_holder`: the loaded module that holds most of a service's pool, for the menu's text of a full resource.
 
 use super::pool_figures::service_pool;
 use super::rt::{get, Rt};
@@ -23,7 +23,7 @@ pub(crate) unsafe fn holder_of<P: PackagePlatform, M: Images, R: Registry>(
 ///
 /// # Safety
 /// `units` is valid for a write.
-pub(crate) unsafe extern "C" fn dkrt_holder(service: u32, name: u32, units: *mut u32) -> *const u8 {
+pub(crate) unsafe extern "C" fn dkm_holder(service: u32, name: u32, units: *mut u32) -> *const u8 {
     match get().and_then(|rt| holder_of(rt, service, name)) {
         Some((file, held)) => {
             *units = held;

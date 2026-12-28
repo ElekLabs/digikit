@@ -440,7 +440,7 @@ void bf_reset(void);
 int bf_views(void);
 void bh_reset_menu(void);
 
-/* The package's dkrt_holder, scripted: the file that holds a short pool, if any. */
+/* The package's dkm_holder, scripted: the file that holds a short pool, if any. */
 static char g_holder[32];
 static uint32_t g_holder_units;
 
@@ -450,7 +450,7 @@ void fk_holder(const char *file, uint32_t units)
     g_holder_units = units;
 }
 
-const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units)
+const uint8_t *dkm_holder(uint32_t owner, uint32_t name, uint32_t *units)
 {
     (void)owner, (void)name;
     *units = g_holder_units;

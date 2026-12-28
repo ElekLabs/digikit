@@ -328,7 +328,7 @@ fn a_module_that_does_not_fit_is_refused_with_a_message() {
     assert!(!view_open(), "no changes pending: NO went back at once");
 }
 
-/// The INFO page names who has a resource only where the live ledger refused (RESULT; the holder is the package's, `dkrt_holder`): the FITS answer is of the ticked set, which
+/// The INFO page names who has a resource only where the live ledger refused (RESULT; the holder is the package's, `dkm_holder`): the FITS answer is of the ticked set, which
 /// the live ledger does not hold. The longest text is whole: a label of 4 characters, a name cut at 16 and 6 digits, the 47 characters of a value (no pool of a service holds more).
 #[test]
 fn only_a_refusal_of_the_live_ledger_names_who_has_the_resource() {

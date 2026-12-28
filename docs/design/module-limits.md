@@ -146,7 +146,7 @@ The lfo service sizes its store by the contract ceiling and not by the largest d
 
 Agreed 2026-12-28: at most 2.5 KB for all of this per device; the device shows only the message of a full resource, the full list is in the workbench, and that list costs the device nothing.
 
-**Device.** The module's INFO page adds the largest holder to the text of a refusal the live ledger made, the `RESULT` row: `REFUSED FULL LFO, LFO SHAPES 1 USES 8`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
+**Device.** The module's INFO page adds the largest holder to the text of a refusal the live ledger made, the `RESULT` row: `REFUSED FULL LFO, LFO SHAPES 1 USES 8`. The holder is a loaded module (`dkm_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
 
 The `FITS` row names no holder (2026-12-28): its answer is of the ticked set in an empty runtime, and a holder comes from the live ledger, so it could be a module that is not in that set. A claim on a loaded service that has no such resource reads `NO: POOL 1 > 0 FREE`; the pool of a service that is not up is not judged. The loader's words (`NO SERVICE`) would be at least 48 bytes, more than the 24 left under the ceiling (measured 2026-12-28). The workbench says `no service offers …` and takes a service as loaded when CAPACITY has a pool of it.
 

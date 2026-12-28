@@ -45,7 +45,7 @@ mod session;
 mod trace;
 
 pub(crate) use codes::{code_of, graph_detail};
-pub(crate) use holder::dkrt_holder;
+pub(crate) use holder::dkm_holder;
 #[cfg(test)]
 pub(crate) use holder::holder_of;
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};

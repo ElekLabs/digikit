@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { portConcern, portIds } from '@digi/devices/ports';
+import { registry } from '@digi/devices/node';
 import { dirname, join } from 'node:path';
 import { test, vi } from 'vitest';
 import {
@@ -21,12 +22,11 @@ import {
 // test that took 408 s on a loaded machine. The limit fits that work.
 vi.setConfig({ testTimeout: 900_000 });
 
-/** A `[limits]` number of a device file (devices/*.toml, the one source of the reserved row counts). */
+/** A number of a device: its `[limits]` and its effect places, as the device registry joins them. */
 function limit(dev: 'dt2' | 'dn2', key: string): number {
-  const file = join(root, 'devices', dev === 'dt2' ? 'digitakt-ii.toml' : 'digitone-ii.toml');
-  const m = readFileSync(file, 'utf8').match(new RegExp(`^${key}\\s*=\\s*(\\d+)`, 'm'));
-  assert.ok(m, `${file}: no limit ${key}`);
-  return Number(m[1]);
+  const value = registry().get(dev).limits[key];
+  assert.ok(value !== undefined, `${dev}: no limit ${key}`);
+  return value;
 }
 
 type Registry = {
