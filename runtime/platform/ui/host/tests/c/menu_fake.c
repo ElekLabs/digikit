@@ -445,6 +445,22 @@ void bf_reset(void);
 int bf_views(void);
 void bh_reset_menu(void);
 
+/* The package's dkrt_holder, scripted: the file that holds a short pool, if any. */
+static char g_holder[32];
+
+void fk_holder(const char *file)
+{
+    snprintf(g_holder, sizeof g_holder, "%s", file);
+}
+
+const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units, uint32_t *more)
+{
+    (void)owner, (void)name;
+    *units = 8;
+    *more = 1;
+    return g_holder[0] ? (const uint8_t *)g_holder : 0;
+}
+
 void fk_reset(void)
 {
     browser_view_close();
@@ -468,6 +484,7 @@ void fk_reset(void)
     STORE = 0;
     g_selection_error = 0;
     NENT = 0;
+    g_holder[0] = 0;
 }
 
 /* A .dkm in the store: flags are DKRT_SCAN_* bits; arena is the bytes it takes; fx_slots or machines say what kind it is. */

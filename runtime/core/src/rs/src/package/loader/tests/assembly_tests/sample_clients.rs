@@ -43,6 +43,14 @@ fn without_the_pool(file: &mut [u8]) {
     assert!(renamed > 0, "the file names the pool");
 }
 
+/// The limit of the pool `clients`.
+fn claim_limit(pools: &[PoolReport]) -> u32 {
+    pools
+        .iter()
+        .find(|r| r.pool().name() == name_hash("clients"))
+        .map_or(0, |r| r.limit())
+}
+
 /// Takes every client that is left, as the service does at run time for a module (the one of the first selection index).
 fn take_every_client(rt: &mut Runtime) {
     let pool = pools(rt)
@@ -93,6 +101,13 @@ fn a_sample_machine_that_does_not_fit_is_refused_by_the_pool_and_leaves_nothing(
                 "{}: the pool is named",
                 dev.name
             );
+            // who the menu says has it
+            let (samples, clients) = (name_hash("samples"), name_hash("clients"));
+            let (module, units, more) =
+                crate::package::lifecycle::holder_of(&mut rt, samples, clients)
+                    .expect("the clients are held");
+            assert!(module.starts_with(b"test/track-select\0"), "{}", dev.name);
+            assert_eq!((units, more), (claim_limit(&before), 0), "{}", dev.name);
             assert_eq!(rt.live_load(1, path.as_ptr()), E_PLAN_FIT, "{}", dev.name);
             assert_eq!(
                 pools(&mut rt),

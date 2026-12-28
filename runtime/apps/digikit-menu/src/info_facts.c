@@ -66,6 +66,33 @@ static void why_not(txt *t, uint32_t needs_runtime)
     t_num(t, needs_runtime & 255);
 }
 
+/* The package (`dkrt_holder` of core/runtime): the id of the loaded module that holds most of the pool, its units and how many others hold some; 0 when none does. */
+const uint8_t *dkrt_holder(uint32_t owner, uint32_t name, uint32_t *units, uint32_t *more);
+
+/* Who has a full resource, after the text that says it is full: `, LFO SHAPES 1 USES 8 +1 MORE`. Nothing for a pool no loaded module holds. */
+static void holder_text(txt *t, uint32_t owner, uint32_t name)
+{
+    uint32_t units, more;
+    const uint8_t *file = dkrt_holder(owner, name, &units, &more);
+    if (!file)
+        return;
+    t_s(t, ", ");
+    /* the record's name is the module's id, `author/name`: the name alone is said */
+    int from = 0;
+    for (int i = 0; i < 32 && file[i]; i++)
+        if (file[i] == '/')
+            from = i + 1;
+    for (int i = from; i < from + 16 && i < 32 && file[i]; i++)
+        t_c(t, file[i] == '_' || file[i] == '-' ? ' ' : upper((char)file[i]));
+    t_s(t, " USES ");
+    t_num(t, units);
+    if (more) {
+        t_s(t, " +");
+        t_num(t, more);
+        t_s(t, " MORE");
+    }
+}
+
 void info_gather(int i, info_facts *f)
 {
     const DkrtScan *e = store_row(i);
@@ -106,6 +133,7 @@ void info_gather(int i, info_facts *f)
     } else if (wont(i)) {
         f->fit = 1;
         t_b(&f->reason, store_fit()->rows[i].reason, DKRT_FIT_REASON);
+        holder_text(&f->reason, store_fit()->rows[i].short_owner, store_fit()->rows[i].short_name);
     } else {
         f->fit = 0;
     }
@@ -120,6 +148,8 @@ void info_gather(int i, info_facts *f)
         result_text(&said, store_boot()->states[k], store_boot()->results[k],
                     store_boot()->needs[k], store_boot()->detail[k]);
         t_s(&f->result, said.b[0] == '-' && said.b[1] == ' ' ? said.b + 2 : said.b);
+        if (store_boot()->states[k] == DKRT_STATE_REFUSED)
+            holder_text(&f->result, store_boot()->detail[k][0], store_boot()->detail[k][1]);
     }
     f->traced = (e->flags & DKRT_SCAN_TRACE) != 0;
     refit();

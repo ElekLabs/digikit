@@ -311,12 +311,34 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         } else {
             id
         };
+        let service = self.provided_name(service);
+        let absent = self.absent_service(id, why);
         verdict_of(
             why,
             self.session.reason(id),
-            self.provided_name(service),
+            service,
             |p| self.provided_name(p),
+            absent,
         )
+    }
+
+    /// The whole name hash of the service that `id` claims and nobody provides, when `why` is that shortage (`Owner::Absent` keeps only its low byte, which stands for it
+    /// when no claim of the file says more).
+    unsafe fn absent_service(&mut self, id: PackageId, why: &LifecycleError) -> u32 {
+        let LifecycleError::Short { short, .. } = *why else {
+            return 0;
+        };
+        let (Owner::Absent(low), pool) = (short.pool().owner(), short.pool().name()) else {
+            return 0;
+        };
+        self.loader()
+            .package_table(id)
+            .and_then(|t| dkheader::PackageHeader::parse(t).ok())
+            .and_then(|h| {
+                h.claims()
+                    .find(|c| c.resource == pool && c.owner as u8 == low)
+            })
+            .map_or(low as u32, |c| c.owner)
     }
 
     /// The log and the counters from what the manager did, and the boot report's rows: one per module of the selection, by selection index, which the modules' records take
@@ -934,12 +956,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
 /// The verdict the module states show for a package the manager refused for `why`: the planner's reasons for a refusal that is the graph's or the rules of the core's, none for a
 /// failure of a step (its code is its result). `admission` is why the rules of the core refused the package, `service` the name hash of the service a need refused, `named` the name hash of
-/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool.
+/// the service a package provides (0: none): the service of a `Short` is the owner of a service pool, or the holder of a platform pool. `claimed` is the whole name hash
+/// of the absent service a `Short` names (0 otherwise).
 pub(crate) fn verdict_of(
     why: &LifecycleError,
     admission: Option<Reason>,
     service: u32,
     named: impl Fn(PackageId) -> u32,
+    absent: u32,
 ) -> Verdict {
     // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
     if let LifecycleError::Graph(Refusal::Unmet { service, .. }) = *why {
@@ -953,8 +977,8 @@ pub(crate) fn verdict_of(
         Verdict::Refused(Reason::Short(service, dkrt_abi::plan::POOL_SERVICES))
     } else if let LifecycleError::Short { short, .. } = *why {
         let pool = short.pool();
-        if let Owner::Absent(service) = pool.owner() {
-            return Verdict::Refused(Reason::NoPool(service, pool.name()));
+        if let Owner::Absent(_) = pool.owner() {
+            return Verdict::Refused(Reason::NoPool(absent, pool.name()));
         }
         let holder = if let Owner::Package(o) = pool.owner() {
             Some(o)

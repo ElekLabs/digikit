@@ -31,6 +31,7 @@ extern "C" {
     fn fk_flushes() -> c_int;
     fn fk_puts() -> c_int;
     fn fk_tick(i: c_int) -> c_int;
+    fn fk_holder(file: *const c_char);
     fn fk_live_script(i: c_int, queue_result: c_int, job_result: c_int);
     fn fk_live_waits(n: c_int);
     fn fk_poll();
@@ -324,6 +325,23 @@ fn a_module_that_does_not_fit_is_refused_with_a_message() {
     assert!(dialog().is_none());
     leave();
     assert!(!view_open(), "no changes pending: NO went back at once");
+}
+
+/// The INFO page of a module that does not fit says who has the resource, after why it does not (the holder is the package's, `dkrt_holder`).
+#[test]
+fn the_info_page_of_a_module_that_does_not_fit_names_who_has_the_resource() {
+    let _g = digikit();
+    store_of_three();
+    let file = CString::new("digikit/lfo_shapes_1").unwrap();
+    unsafe { fk_holder(file.as_ptr()) };
+    open_modules();
+    choose("HUGE", "INFO");
+    let rows = info_rows();
+    assert!(
+        rows.iter()
+            .any(|r| r == "FITS NO: CPU 900K > 512K FREE, LFO SHAPES 1 USES 8 +1 MORE"),
+        "{rows:?}"
+    );
 }
 
 #[test]

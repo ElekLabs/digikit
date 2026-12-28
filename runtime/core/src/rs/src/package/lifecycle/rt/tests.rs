@@ -123,7 +123,7 @@ fn a_consumer_of_two_refused_packages_is_settled_once() {
 #[test]
 fn the_graphs_refusals_are_the_planners_verdicts() {
     let p = PackageId(1);
-    let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0, |_| 0);
+    let graph = |r| verdict_of(&LifecycleError::Graph(r), None, 0, |_| 0, 0);
     assert_eq!(
         graph(Refusal::Unmet {
             package: p,

@@ -215,6 +215,29 @@ fn used(pm: &FakeManager) -> u32 {
 }
 
 #[test]
+fn an_attach_that_its_own_claim_stopped_is_a_shortage_of_that_pool() {
+    let (mut pm, _) = world(&[reference(), user(2), user(3)]);
+    pm.boot(&[id(2), id(3)]).unwrap();
+    for place in 1..=4 {
+        assert_eq!(take(&mut pm, 2, place), Some(true));
+    }
+    assert_eq!(take(&mut pm, 3, 5), Some(false));
+    // another module's failure, or another status, is not this shortage
+    let failed = |r: LifecycleError| matches!(r, LifecycleError::Failed { .. });
+    assert!(failed(pm.attach_refusal(id(2), dkrt_sdk::E_PLAN_FIT)));
+    assert_eq!(take(&mut pm, 3, 5), Some(false));
+    let LifecycleError::Short { package, short } = pm.attach_refusal(id(3), dkrt_sdk::E_PLAN_FIT)
+    else {
+        panic!("not a shortage")
+    };
+    assert_eq!((package, short.pool().name()), (id(3), send().1));
+    assert!(
+        failed(pm.attach_refusal(id(3), dkrt_sdk::E_PLAN_FIT)),
+        "told once"
+    );
+}
+
+#[test]
 fn a_claim_at_run_time_is_the_modules_and_goes_with_its_take_down() {
     // a unit no record claims (a send cell): the service claims it for a module, which holds it whatever the service does next
     let (mut pm, _) = world(&[reference(), user(2), user(3)]);

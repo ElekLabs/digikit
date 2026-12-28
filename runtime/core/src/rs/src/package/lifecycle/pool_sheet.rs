@@ -295,7 +295,7 @@ impl PoolSheet {
                 return Some(PoolKey::new(Owner::Package(OwnerId(pid.0)), name));
             }
         }
-        Some(PoolKey::new(Owner::Absent(owner), name))
+        Some(PoolKey::new(Owner::absent(owner), name))
     }
 
     fn push_decl(&mut self, d: ResourceDecl) -> bool {

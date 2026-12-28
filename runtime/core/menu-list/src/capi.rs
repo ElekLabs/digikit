@@ -112,13 +112,13 @@ pub struct CInfo {
     pub result: *const u8,
 }
 
-/// The NUL ended text at `p` (at most 64 bytes read), or empty for null or text that is not UTF-8.
+/// The NUL ended text at `p` (at most 80 bytes read), or empty for null or text that is not UTF-8.
 unsafe fn cstr<'a>(p: *const u8) -> &'a str {
     if p.is_null() {
         return "";
     }
     let mut n = 0;
-    while n < 64 && *p.add(n) != 0 {
+    while n < 80 && *p.add(n) != 0 {
         n += 1;
     }
     text(p, n as u32)

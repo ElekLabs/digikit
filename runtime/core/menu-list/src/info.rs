@@ -3,8 +3,8 @@
 
 use crate::{ModuleEntry, RowText, TextOut};
 
-/// The bytes of a row's value (the longest is `NO: ` and the fit rule's reason, 40 bytes).
-pub const VALUE_MAX: usize = 48;
+/// The bytes of a row's value (the longest is `NO: `, the fit rule's reason of 40 bytes and who holds the resource).
+pub const VALUE_MAX: usize = 80;
 /// The longest label of a row, in bytes (`VERSION`).
 pub const LABEL_MAX: usize = 8;
 /// The most rows a page has: kind, version, author, size, DSP, CPU, needs, fit, status, the boot's result and the trace build.

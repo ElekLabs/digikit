@@ -181,7 +181,7 @@ fn a_claim_on_a_pool_no_service_declares_never_fits_and_names_it() {
     });
     let s = sheet(&[(id(0), t)]);
     let absent =
-        |owner: &str, name: &str| PoolKey::new(Owner::Absent(name_hash(owner)), name_hash(name));
+        |owner: &str, name: &str| PoolKey::new(Owner::absent(name_hash(owner)), name_hash(name));
     // an unknown name of the core is not a pool claim (the record block is such a one)
     let wants: Vec<_> = s.wants(id(0)).iter().map(|w| w.pool()).collect();
     assert_eq!(wants, [absent("machines", "types"), absent("nobody", "x")]);

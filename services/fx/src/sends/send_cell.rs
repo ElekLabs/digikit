@@ -69,6 +69,10 @@ impl Sends {
         while c < free_to && self.row[c] != 0 {
             c += 1;
         }
+        // the ledger is asked for a cell past the last too, so that its refusal says who holds them
+        if picked.is_err() && cells.is_some() {
+            core.pool_claim(SEND_SLOTS, ConsumerId::new(owner), Some(free_to as u8));
+        }
         if picked.is_err()
             || want
                 && !(c < free_to

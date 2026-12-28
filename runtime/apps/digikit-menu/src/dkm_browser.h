@@ -69,7 +69,7 @@ uint32_t dkm_browser_input(dkm_browser *b, uint32_t now, uint32_t kind, uint32_t
 const char *dkm_entry_status(const dkm_entry *e);
 
 /* The sizes of an INFO row's buffers: a value is VALUE_MAX bytes at most, the rows are MAX_ROWS at most, a label fits its own buffer (`info::VALUE_MAX` and `MAX_ROWS` of the Rust crate; a test compares). */
-enum { DKM_INFO_ROWS = 11, DKM_INFO_VALUE = 48, DKM_INFO_LABEL = 12 };
+enum { DKM_INFO_ROWS = 11, DKM_INFO_VALUE = 80, DKM_INFO_LABEL = 12 };
 
 /* What the menu knows of one module for its INFO page (`CInfo` of the Rust crate). Each text is NUL ended and need stay valid for the call of dkm_browser_info_open only (the model copies it), or NULL for a fact the menu does not have: the page says `--`. */
 typedef struct dkm_info {

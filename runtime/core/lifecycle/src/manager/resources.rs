@@ -5,8 +5,8 @@ use super::refused::RefusedList;
 use super::{LifecycleError, PackageManager};
 use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
-use crate::{PackageId, MAX_PACKAGES};
-use dkrt_abi::provider::Declarations;
+use crate::{PackageId, State, MAX_PACKAGES};
+use dkrt_abi::provider::{Declarations, Status};
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, PoolKey, ResourceDecl, Want,
     MAX_POOLS,
@@ -93,7 +93,25 @@ where
         place: u8,
     ) -> Option<Result<(), ClaimError>> {
         let key = self.pool_for(service, pool, module)?;
-        Some(self.ledger.claim_place(owner_id(module), key, place))
+        let claimed = self.ledger.claim_place(owner_id(module), key, place);
+        if let Err(ClaimError::Short(short)) = claimed {
+            self.spent = Some((module, short));
+        }
+        Some(claimed)
+    }
+
+    /// Why the attach of `p` that answered `status` failed: the shortage its own run-time claim met during it, else the step's status.
+    pub(super) fn attach_refusal(&mut self, p: PackageId, status: Status) -> LifecycleError {
+        if let Some((package, short)) = self.spent.take() {
+            if package == p && status == dkrt_sdk::E_PLAN_FIT {
+                return LifecycleError::Short { package, short };
+            }
+        }
+        LifecycleError::Failed {
+            package: p,
+            entering: State::Active,
+            status,
+        }
     }
 
     /// Returns the unit [`Self::claim_for`] took. `false`: no such service or module.

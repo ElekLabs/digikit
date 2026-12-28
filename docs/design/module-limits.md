@@ -54,7 +54,7 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
 | with the pool | without the claim | nothing claimed; the service's own check |
 | with the pool | with the claim | judged: `REFUSED FULL SMPL` when both clients are taken |
 
-A claim does not add a need. A module with a sample track table that imports nothing from `samples` therefore loads only beside a module that needs `samples`. Only the fixture `test/sample-table` is such a module.
+A claim does not add a need. A module with a sample track table calls `dk_sample_pool_open` in `init` to use it, and that import is its need of `samples`; one that imports nothing from `samples` loads only beside a module that needs it.
 
 **Not in the ledger, against the plan:**
 
@@ -141,6 +141,16 @@ The lfo service sizes its store by the contract ceiling and not by the largest d
 | `send_param_rows` (table) | `fx.send_rows` |
 | `sample_clients` | `samples.clients` |
 | `fx_slots`, `send_slots` (profile names of `chain:`) | `fx.slots`, `fx.send_slots` |
+
+## Who has a full resource
+
+Agreed 2026-12-28: at most 2.5 KB for all of this per device; the device shows only the message of a full resource, the full list is in the workbench.
+
+**Device.** The module's INFO page adds the largest holder to the text that says a resource is full, after `FITS NO:` or `RESULT`: `REFUSED FULL LFO, LFO SHAPES 1 USES 8 +1 MORE`. The holder is a loaded module (`dkrt_holder`; the ledger's `largest_holder`), and its name is that of its id, cut at 16 characters. A claim refused at run time that stops the attach is a shortage like one refused before it (`REFUSED FULL SEND`, not `NO FIT`).
+
+Left out to keep the size (the first build was 6.3 KB): the resource's long title (`LFO SHAPES FULL`), a line for each holder, a second holder, holders among ticked but not yet loaded files, the name of a limit that the image does not know, and the holder in the MODULES dialog.
+
+**Workbench.** Each MODULES record of a module that holds something has a section of `core` (three words a claim: service, pool, `place << 16 | units`). The refusal texts name the holders and the Memory panel uses the amounts and places. A runtime without the section leaves the texts as they were; a workbench without this ignores it.
 
 ## For the user
 
