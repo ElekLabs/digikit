@@ -3,33 +3,34 @@
 #include <dk/ui/ui.h>
 #include "../script.h"
 #include "../stories.h"
-#include "mappings-look/screens.h"
+#include "mappings-look/mapping_screens.h"
+#include "mappings-look/open_list.h"
 
-/* twelve mappings, four kinds of source */
-static const md_map md_t1[] = {
-    {"CUTOFF", "CC 74", 0, 0, "CHAN 1", 0},
-    {"DECAY", "CC 75", 0, 0, "CHAN 1", 0},
-    {"GRAIN SPRAY AMT", "NRPN 127:127", 0, 0, "CHAN 16", 0},
-    {"SHOT START", "CC 20", 0, 0, "CHAN 2", "REPLACES FILTER FREQ"},
+/* mappings of CC, NRPN and notes only */
+static const open_list_row md_t1[] = {
+    {"CUTOFF", "CC 74", 0, 0, "CHAN 1", 0, 0},
+    {"DECAY", "CC 75", 0, 0, "CHAN 1", 0, 0},
+    {"GRAIN SPRAY AMT", "NRPN 127:127", 0, 0, "CHAN 16", 0, 0},
+    {"SHOT START", "CC 20", 0, 0, "CHAN 2", "REPLACES FILTER FREQ", 0},
 };
-static const md_map md_t2[] = {
-    {"PLUCK DECAY", "CC 21", 0, 0, "CHAN 1", "MODULE NOT LOADED"},
-    {"FILTER PAN", "CC 10", 0, 0, "CHAN 1", 0},
-    {"NEXT MANTRA", 0, "TRK", "PAGE", 0, "MODULE DEFAULT"},
-    {"RANDOMIZE", "NOTE C3", 0, 0, "CHAN 1", 0},
-    {"FILTER ENV", "NRPN 1:20", 0, 0, "CHAN 1", 0},
+static const open_list_row md_t2[] = {
+    {"PLUCK DECAY", "CC 21", 0, 0, "CHAN 1", "MODULE NOT LOADED", 0},
+    {"FILTER PAN", "CC 10", 0, 0, "CHAN 1", "MODULE DEFAULT", 0},
+    {"RANDOMIZE", "NOTE C3", 0, 0, "CHAN 1", 0, 0},
+    {"FILTER ENV", "NRPN 1:20", 0, 0, "CHAN 1", 0, 0},
 };
-static const md_map md_fx[] = {
-    {"DELAY TIME", "CC 82", 0, 0, "CHAN 1", "SAVED IN PROJECT"},
-    {"FEEDBACK", "CC 83", 0, 0, "CHAN 1", "SAVED IN PROJECT"},
-    {"NEXT TRACK", 0, "FUNC", "UP", 0, 0},
+static const open_list_row md_fx[] = {
+    {"DELAY TIME", "CC 82", 0, 0, "CHAN 1", "THIS PROJECT", 0},
+    {"FEEDBACK", "CC 83", 0, 0, "CHAN 1", "THIS PROJECT", 0},
+    {"REVERB MIX", "CC 91", 0, 0, "CHAN 1", 0, 0},
 };
-static const md_group md_groups[3] = {
-    {"TRACK 1", md_t1, 4}, {"TRACK 2", md_t2, 5}, {"FX", md_fx, 3}};
+static const open_list_group md_groups[3] = {
+    {"TRACK 1", md_t1, 4}, {"TRACK 2", md_t2, 4}, {"FX", md_fx, 3}};
 
 static void md_show(const dk_canvas *c, int group, int at)
 {
-    md_list(c, md_groups, 3, group, at, 0);
+    const open_list v = {md_groups, 3, group, at, 0, 0, 0, 0};
+    open_list_draw(c, &v);
 }
 
 #define MD_STORY(fn, call)                                                                         \
@@ -38,30 +39,40 @@ static void md_show(const dk_canvas *c, int group, int at)
         call;                                                                                      \
     }
 MD_STORY(md_s_list, md_show(c, 0, 0))
-MD_STORY(md_s_sources, md_show(c, 1, 1))
+MD_STORY(md_s_sources, md_show(c, 1, 2))
 MD_STORY(md_s_long, md_show(c, 0, 2))
 MD_STORY(md_s_clash, md_show(c, 0, 3))
 MD_STORY(md_s_missing, md_show(c, 1, 0))
-MD_STORY(md_s_default, md_show(c, 1, 2))
+MD_STORY(md_s_default, md_show(c, 1, 1))
 MD_STORY(md_s_project, md_show(c, 2, 0))
 MD_STORY(md_s_empty, md_empty(c))
-MD_STORY(md_s_signal, md_list(c, md_groups, 3, 0, 0, 1))
+
+static void md_s_signal(const dk_canvas *c)
+{
+    const open_list v = {md_groups, 3, 0, 0, 0, 0, 0, 1};
+    open_list_draw(c, &v);
+}
 
 /* ---- the actions a user can learn, grouped by module; SHOT has none, so it is not listed ---- */
-static const md_map md_mantra[] = {
-    {"NEXT MANTRA", 0, "TRK", "PAGE", 0, 0},
-    {"PREV MANTRA", 0, 0, 0, 0, 0},
-    {"RANDOM MANTRA", "NOTE C3", 0, 0, "CHAN 1", 0},
+static const open_list_row md_mantra[] = {
+    {"NEXT MANTRA", 0, 0, 0, 0, 0, 0},
+    {"PREV MANTRA", 0, 0, 0, 0, 0, 0},
+    {"RANDOM MANTRA", "NOTE C3", 0, 0, "CHAN 1", 0, 0},
 };
-static const md_map md_tracks[] = {
-    {"NEXT TRACK", 0, "FUNC", "UP", 0, 0},
-    {"PREV TRACK", 0, "FUNC", "DN", 0, 0},
+static const open_list_row md_track[] = {
+    {"NEXT TRACK", "CC 102", 0, 0, "CHAN 1", 0, 0},
+    {"PREV TRACK", "CC 103", 0, 0, "CHAN 1", 0, 0},
 };
-static const md_group md_actions[2] = {{"MANTRA PLAYER", md_mantra, 3},
-                                       {"TRACK MANAGER", md_tracks, 2}};
-MD_STORY(md_s_actions, md_list(c, md_actions, 2, 0, 0, 0))
-MD_STORY(md_s_actions_next, md_list(c, md_actions, 2, 0, 1, 0))
-MD_STORY(md_s_no_actions, md_no_actions(c))
+static const open_list_group md_actions[2] = {{"MANTRA PLAYER", md_mantra, 3},
+                                              {"TRACK MANAGER", md_track, 2}};
+static void md_actions_at(const dk_canvas *c, int at)
+{
+    const open_list v = {md_actions, 2, 0, at, 0, 0, 0, 0};
+    open_list_draw(c, &v);
+}
+MD_STORY(md_s_actions, md_actions_at(c, 0))
+MD_STORY(md_s_actions_next, md_actions_at(c, 2))
+MD_STORY(md_s_no_actions, empty_text(c, "NO ACTIONS"))
 
 /* RIGHT in the list: what to learn */
 static void md_s_learn_menu(const dk_canvas *c)
@@ -75,18 +86,7 @@ static void md_s_learn_menu(const dk_canvas *c)
 static void md_s_idle(const dk_canvas *c)
 {
     md_show(c, 0, 0);
-    md_learn_hint(c);
-}
-
-static void md_s_filter(const dk_canvas *c)
-{
-    static const char *const items[] = {"KEYS", "CC", "NRPN", "NOTE"};
-    static const uint8_t checked[] = {1, 1, 1, 0};
-    dk_side_panel_view left = {DK_PANEL_SIDE_LEFT, 1, items, 4, checked, 0, 3};
-    dk_side_panel_draw(c, &left, 0);
-    c->text(c, 52, 1, "TRACK 1");
-    for (int i = 0; i < 4; i++)
-        c->text(c, 54, 14 + i * 11, md_t1[i].name);
+    open_list_hint(c, "LEARN");
 }
 
 /* ---- one mapping ---- */
@@ -107,11 +107,11 @@ static const dk_story_script md_turn_script = {
     .step_count = 2,
 };
 
-static void md_one_at(const dk_canvas *c, uint32_t steps, const char *saved_in)
+static void md_one_at(const dk_canvas *c, uint32_t steps, const char *project)
 {
     dk_story_state state;
     char from[12], to[12];
-    md_one page = {"T1 CUTOFF", "CC 74", from, to, "1", saved_in, 0, 0, 0, -1};
+    md_one page = {"T1 CUTOFF", "CC 74", from, to, "1", project, 0, 0, 0, -1};
     dk_story_script_play(&md_turn_script, steps, 0, 0, &state);
     dk_story_number_text(from, state.value[0]);
     dk_story_number_text(to, state.value[1]);
@@ -121,8 +121,15 @@ static void md_one_at(const dk_canvas *c, uint32_t steps, const char *saved_in)
     page.turned = state.peeked;
     md_dial_page(c, &page);
 }
-MD_STORY(md_s_one, md_one_at(c, 0, "DEVICE"))
-MD_STORY(md_s_turn, md_one_at(c, 2, "PROJECT"))
+MD_STORY(md_s_one, md_one_at(c, 0, "EVERY"))
+MD_STORY(md_s_turn, md_one_at(c, 2, "THIS"))
+
+/* the target is an action: no dial */
+static void md_s_one_action(const dk_canvas *c)
+{
+    const md_one page = {"RANDOM MANTRA", "NOTE C3", 0, 0, "1", "EVERY", 0, 0, 0, -1};
+    md_dial_page(c, &page);
+}
 
 static void md_s_menu(const dk_canvas *c)
 {
@@ -174,7 +181,7 @@ static void md_learn_on(const dk_canvas *c, int touched, const uint16_t *icon, c
                         int step)
 {
     md_stock_page(c, &md_filter_page, touched, "86");
-    md_learn(c, icon, words, step);
+    step_header_draw(c, icon, words, step, 1);
 }
 MD_STORY(md_s_learn_1, md_learn_on(c, -1, mk_turn, "TURN A KNOB", 1))
 MD_STORY(md_s_learn_page, md_stock_page(c, &md_amp_page, -1, 0))
@@ -184,14 +191,14 @@ MD_STORY(md_s_action_1, md_learn_on(c, -1, 0, "NEXT MANTRA", 2))
 MD_STORY(md_s_action_2, md_learn_on(c, -1, mk_cc, "MOVE A CONTROL", 2))
 MD_STORY(md_s_action_saved, md_learn_on(c, -1, mk_tick, "CC 80 SAVED", 3))
 MD_STORY(md_s_full, md_learn_on(c, -1, mk_warn, "LIST FULL", 0))
-MD_STORY(md_s_learn_end, md_learn_on(c, -1, 0, "NO: END", 1))
+MD_STORY(md_s_learn_end, md_learn_on(c, -1, 0, "NO: CANCEL", 1))
 
 static const dk_story md_stories[] = {
     {"mappings-list", md_s_list, 0,
      "the list: the group, the chosen mapping opened, what comes next", DK_STORY_SCREEN},
     {"mappings-list-signal", md_s_signal, 0,
      "a message just came in for the chosen mapping: the small square", DK_STORY_SCREEN},
-    {"mappings-list-sources", md_s_sources, 0, "keys, note, NRPN and CC sources", DK_STORY_SCREEN},
+    {"mappings-list-sources", md_s_sources, 0, "note, NRPN and CC sources", DK_STORY_SCREEN},
     {"mappings-list-long", md_s_long, 0, "a name of 15 letters with NRPN 127:127 on channel 16",
      DK_STORY_SCREEN},
     {"mappings-list-clash", md_s_clash, 0, "the control did something else before",
@@ -201,12 +208,12 @@ static const dk_story md_stories[] = {
      DK_STORY_SCREEN},
     {"mappings-list-project", md_s_project, 0, "a mapping of the project", DK_STORY_SCREEN},
     {"mappings-list-idle", md_s_idle, 0, "after a moment without input", DK_STORY_SCREEN},
-    {"mappings-list-filter", md_s_filter, 0, "LEFT: the filter", DK_STORY_SCREEN},
     {"mappings-list-empty", md_s_empty, 0, "no mappings", DK_STORY_SCREEN},
     {"mappings-one", md_s_one, 0, "one mapping (YES): encoders A to D; RIGHT opens the menu",
      DK_STORY_SCREEN},
-    {"mappings-one-turn", md_s_turn, 0, "encoder A turns FROM; saved in the project",
+    {"mappings-one-action", md_s_one_action, 0, "the target is an action: no dial",
      DK_STORY_SCREEN},
+    {"mappings-one-turn", md_s_turn, 0, "encoder A turns FROM; this project only", DK_STORY_SCREEN},
     {"mappings-one-menu", md_s_menu, 0, "RIGHT: the menu", DK_STORY_SCREEN},
     {"mappings-learn-menu", md_s_learn_menu, 0, "RIGHT in the list: what to learn",
      DK_STORY_SCREEN},

@@ -18,9 +18,9 @@ GOLDEN = ROOT / "sdk/stories/golden/dt2"
 OUT = ROOT / "out/mappings-look"
 SCALE = 6
 LIT, DARK, PAPER, INK, FAINT = (236, 240, 244), (0, 0, 0), (38, 40, 44), (240, 240, 240), (160, 164, 170)
-STORY = re.compile(r'\{"(mappings-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN\}')
+STORY = re.compile(r'\{"((?:mappings|shortcuts)-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN\}')
 # the sections of the sheet, by the start of the story name
-SECTIONS = [("List", "mappings-list"), ("One mapping", "mappings-one"), ("Learn", "mappings-learn")]
+SECTIONS = [("List", "mappings-list"), ("One mapping", "mappings-one"), ("Learn", "mappings-learn"), ("Shortcut manager", "shortcuts-")]
 W, H, PAD, COLS = 128 * SCALE, 64 * SCALE, 24, 3
 CELL_H = H + 74
 
@@ -54,7 +54,7 @@ def reference(stories):
     sheet.save(OUT / "reference.png")
 
 
-PAGE = """<!doctype html><meta charset="utf-8"><title>Mappings screens</title>
+PAGE = """<!doctype html><meta charset="utf-8"><title>Mappings and shortcuts</title>
 <style>body{background:#26282c;color:#eee;font:16px system-ui;margin:24px}img{image-rendering:pixelated;width:768px;border:6px solid #000;display:block}p{color:#aaa;max-width:780px}</style>
 <img id="screen"><p id="caption"></p><p>Left/Right arrow or click the screen: step through. Space: play.</p>
 <script>const D=__DATA__;let i=0,t=0;const $=id=>document.getElementById(id);
@@ -62,6 +62,34 @@ function show(){const s=D[i];$('screen').src=s[2];$('caption').textContent=(i+1)
 const step=n=>{i=(i+n+D.length)%D.length;show()};$('screen').onclick=()=>step(1);
 onkeydown=e=>{if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key===' '){e.preventDefault();if(t){clearInterval(t);t=0}else t=setInterval(()=>step(1),1400)}};show();</script>
 """
+
+
+# the two screens side by side, state by state
+PAIRS = [
+    ("mappings-list", "shortcuts-list"),
+    ("mappings-list-default", "shortcuts-list-changed"),
+    ("mappings-list-clash", "shortcuts-list-clash"),
+    ("mappings-learn-menu", "shortcuts-menu"),
+    ("mappings-learn-1", "shortcuts-press"),
+    ("mappings-learn-actions", "shortcuts-press-save-for"),
+    ("mappings-learn-full", "shortcuts-note-refused"),
+    ("mappings-list-empty", "shortcuts-empty"),
+]
+
+
+def family(stories):
+    captions = dict(stories)
+    sheet = Image.new("RGB", (PAD + 2 * (W + PAD), 70 + len(PAIRS) * CELL_H + PAD), PAPER)
+    draw = ImageDraw.Draw(sheet)
+    for i, title in enumerate(("MIDI MAPPINGS", "SHORTCUT MANAGER")):
+        draw.text((PAD + i * (W + PAD), 20), title, font=font(32), fill=INK)
+    for row, pair in enumerate(PAIRS):
+        for i, name in enumerate(pair):
+            x, y = PAD + i * (W + PAD), 74 + row * CELL_H
+            draw.rectangle([x - 4, y - 4, x + W + 3, y + H + 3], fill=DARK)
+            sheet.paste(screen(name), (x, y))
+            draw.text((x, y + H + 12), captions[name], font=font(21), fill=FAINT)
+    sheet.save(OUT / "family.png")
 
 
 def play_page(stories):
@@ -75,9 +103,9 @@ def play_page(stories):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    source = (ROOT / "sdk/stories/scenarios/mappings.c").read_text()
-    stories = [(m[1], m[2]) for m in STORY.finditer(source)]
+    stories = [(m[1], m[2]) for f in ("mappings.c", "shortcuts.c") for m in STORY.finditer((ROOT / "sdk/stories/scenarios" / f).read_text())]
     reference(stories)
+    family(stories)
     play_page(stories)
     print(OUT / "reference.png", len(stories))
 
