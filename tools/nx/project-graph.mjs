@@ -13,7 +13,7 @@ export const readTaskGraph = (root) => {
     return readCachedProjectGraph();
   } catch (error) {
     throw new Error(
-      `no cached Nx graph: run this check through its Nx task, e.g. \`pnpm nx:pilot run workspace:runtime-areas\` (${error.message})`,
+      `no cached Nx graph: run this check through its Nx task: \`pnpm nx:pilot run workspace:<task>\` (runtime-areas, device-keys, device-settings) (${error.message})`,
       { cause: error },
     );
   } finally {
