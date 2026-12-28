@@ -4,8 +4,8 @@ import { DOCK_MIN_PX } from './dock-core';
 import { TABS, type InspectorTab } from './inspector-core';
 
 /** What a side of the dock can show. */
-export type Instrument = 'Scope' | 'Spectrum' | 'Performance' | 'Log';
-export const INSTRUMENTS: readonly Instrument[] = ['Scope', 'Spectrum', 'Performance', 'Log'];
+export type Instrument = 'Scope' | 'Spectrum' | 'Performance' | 'Log' | 'MIDI';
+export const INSTRUMENTS: readonly Instrument[] = ['Scope', 'Spectrum', 'Performance', 'Log', 'MIDI'];
 
 export const LAYOUT_VERSION = 2;
 /** Below this window width the inspector starts folded (it would take a quarter of the window). */

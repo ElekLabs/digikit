@@ -208,6 +208,18 @@ disabled ("desktop only for now"). Headless: the control socket's `card.load {di
 
 The Log records boot reports from the selected target while the window is visible, even with Follow off. The Emulator page shows the safe-mode or core-only reason for the running guest. On the DSP page, that reason explains why selected-target audition is unavailable, and the offline rig remains available.
 
+**MIDI Controller (desktop app).** MIDI for the emulated device, without hardware. Open the dock (⌘J) and pick **MIDI**, or choose View › MIDI Controller (macOS). It works while the Emulator is the target and runs; else the panel says why it is off. It never sends to a real device.
+
+- **Channel** (1 to 16) is used by the knobs and pads. With the factory channels a track listens on its own number (DT2 1 to 8, DN2 1 to 16).
+- **Knobs:** drag up or down (Shift: fine), use the wheel or the arrow keys (Page Up and Down: 10), or type a value. Click the number under a knob to give it another CC or NRPN. The defaults are CC 74, 75, 20 to 23 and NRPN 1:20, 1:21. An NRPN value of 0 to 127 is spread over the 14-bit range. A knob shows what the panel last sent, not the device's value.
+- **Pads** send notes 48 to 55 (C3 up, note 60 is C4) at velocity 100, with a note off when you let go or leave the pad.
+- **Input:** "This panel", or a MIDI input port of the computer. Its channel messages and start, continue and stop go to the emulated device, on their own channels; SysEx and clock are not passed. A port named like a device (its Digitakt or Digitone) is not offered: Transfer and Remote use it. A chosen port stays forwarded while another instrument shows.
+- **Last** shows the last message sent to the emulated device, from the panel or the port.
+
+The channel, the knobs' numbers and the input are kept per workspace (page storage, like the dock layout). The bytes go in through `midi.usb.in` ([CONTROL.md](CONTROL.md)), the firmware's own USB MIDI receive path, which a CC and a note also take from a computer on hardware; `midi.in` (DIN) runs at the wire rate and slows the emulator while bytes are queued. If a message has no effect, check SETTINGS > MIDI CONFIG > PORT CONFIG on the emulated device: INPUT FROM with USB, and RECEIVE NOTES and RECEIVE CC/NRPN on.
+
+To send from a DAW on macOS, turn on the IAC Driver (Audio MIDI Setup › Window › Show MIDI Studio › IAC Driver › "Device is online"), pick it as the DAW's output and as the panel's Input.
+
 ### workbench-core, the two apps and the command line
 
 `packages/workbench-core` is the code that the site (`apps/web`) and the desktop app (`apps/desktop`) share. The apps import it as `@digi/workbench-core/<path>` with the file extension (`@digi/workbench-core/transfer/app.ts`, `@digi/workbench-core/ui/transfer/TransferPage.tsx`); there is no `@web` alias.

@@ -58,6 +58,8 @@ export const commandTable = {
   sidebar: { label: 'Sidebar', accelerator: 'CmdOrCtrl+0', group: 'pane' },
   instruments: { label: 'Instruments', accelerator: 'CmdOrCtrl+J', group: 'pane' },
   inspector: { label: 'Inspector', accelerator: 'CmdOrCtrl+Alt+0', group: 'pane' },
+  // the instrument in the dock: shown, or the dock closed
+  'midi-controller': { label: 'MIDI Controller', group: 'view' },
   'use-layout-default': { label: 'Use Layout as Default', group: 'view' },
   'reset-layout': { label: 'Reset Layout', group: 'view' },
 } as const satisfies Record<string, CommandSpec>;

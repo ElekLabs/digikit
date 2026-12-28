@@ -21,8 +21,8 @@ import {
 const base = (): Layout => builtInLayout(true);
 const side = (active: Instrument, ...tabs: Instrument[]): Side => ({ tabs, active });
 const withSides = (...sides: Side[]): Layout => ({ ...base(), dock: { ...base().dock, sides } });
-const one = (active: Instrument) => side(active, 'Scope', 'Spectrum', 'Performance', 'Log');
-const two = () => withSides(side('Scope', 'Scope', 'Spectrum'), side('Log', 'Performance', 'Log'));
+const one = (active: Instrument) => side(active, 'Scope', 'Spectrum', 'Performance', 'Log', 'MIDI');
+const two = () => withSides(side('Scope', 'Scope', 'Spectrum', 'MIDI'), side('Log', 'Performance', 'Log'));
 const all = () => true;
 const noAnalyzer = (i: Instrument) => i !== 'Scope' && i !== 'Spectrum';
 const sidesOf = (layout: Layout | undefined) => layout?.dock.sides;
@@ -64,7 +64,7 @@ describe('a layout that comes from outside', () => {
       ],
     });
     expect(sidesOf(parseLayout(damaged))).toEqual([
-      side('Spectrum', 'Spectrum', 'Performance', 'Log'),
+      side('Spectrum', 'Spectrum', 'Performance', 'Log', 'MIDI'),
       side('Scope', 'Scope'),
     ]);
     expect(sidesOf(parseLayout(saved({ sides: [{ tabs: ['Log'], active: 'Log' }, 7] })))).toEqual([one('Log')]);
@@ -78,7 +78,7 @@ describe('a layout that comes from outside', () => {
       dock: {
         open: true,
         height: 300,
-        sides: [side('Log', 'Spectrum', 'Performance', 'Log'), side('Scope', 'Scope')],
+        sides: [side('Log', 'Spectrum', 'Performance', 'Log', 'MIDI'), side('Scope', 'Scope')],
         split: 0.3,
       },
       inspector: base().inspector,
@@ -106,7 +106,7 @@ describe('the steps', () => {
   test('showing an instrument opens the dock and activates it on its side; the other side stays', () => {
     expect(show(base(), 'Scope').dock).toMatchObject({ open: true, sides: [one('Scope')] });
     expect(sidesOf(show(two(), 'Performance'))).toEqual([
-      side('Scope', 'Scope', 'Spectrum'),
+      side('Scope', 'Scope', 'Spectrum', 'MIDI'),
       side('Performance', 'Performance', 'Log'),
     ]);
     // a tab of the other side is not one to pick
@@ -115,10 +115,10 @@ describe('the steps', () => {
 
   test('a split moves the active tab to the right and leaves its neighbour; two sides stay two', () => {
     const fromEnd = split(base(), all);
-    expect(sidesOf(fromEnd)).toEqual([side('Performance', 'Scope', 'Spectrum', 'Performance'), side('Log', 'Log')]);
+    expect(sidesOf(fromEnd)).toEqual([side('MIDI', 'Scope', 'Spectrum', 'Performance', 'MIDI'), side('Log', 'Log')]);
     expect(split(fromEnd, all)).toEqual(fromEnd);
     expect(sidesOf(split(withSides(one('Spectrum')), all))).toEqual([
-      side('Performance', 'Scope', 'Performance', 'Log'),
+      side('Performance', 'Scope', 'Performance', 'Log', 'MIDI'),
       side('Spectrum', 'Spectrum'),
     ]);
   });
@@ -127,16 +127,16 @@ describe('the steps', () => {
     expect(split(base(), (i) => i === 'Log')).toEqual(base());
     expect(split(withSides(one('Scope')), noAnalyzer)).toEqual(withSides(one('Scope')));
     // the neighbour is one that can show
-    expect(sidesOf(split(withSides(one('Performance')), (i) => i !== 'Log'))?.[0]?.active).toBe('Spectrum');
+    expect(sidesOf(split(withSides(one('Performance')), (i) => i !== 'Log'))?.[0]?.active).toBe('MIDI');
   });
 
   test('a move takes the active tab to the other side, where it shows', () => {
     expect(sidesOf(move(two(), 1, all))).toEqual([
-      side('Log', 'Scope', 'Spectrum', 'Log'),
+      side('Log', 'Scope', 'Spectrum', 'Log', 'MIDI'),
       side('Performance', 'Performance'),
     ]);
     expect(sidesOf(move(two(), 0, all))).toEqual([
-      side('Spectrum', 'Spectrum'),
+      side('Spectrum', 'Spectrum', 'MIDI'),
       side('Scope', 'Scope', 'Performance', 'Log'),
     ]);
   });
