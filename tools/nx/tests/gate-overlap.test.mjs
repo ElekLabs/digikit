@@ -1,6 +1,6 @@
 // A host failure leaves the device part running to its end; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
-import { NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
+import { closingLines, NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
 import {
   overlapOutcome,
   overlapPlan,
@@ -148,6 +148,22 @@ describe('tallyLine on the compactor output', () => {
     const tally = newTally();
     for (const l of printed) tallyLine(tally, `[host] ${l}`);
     expect(tally).toEqual({ ok: 2, failed: ['proj:target'] });
+  });
+});
+
+describe('closingLines', () => {
+  it('ends a failing gate with each failed task, its rerun command and the details file', () => {
+    const tally = newTally();
+    for (const line of ['✖ a:test  at 3 s', '  | boom', '  rerun only these: pnpm test a', '✖ b:lint  at 4 s']) {
+      tallyLine(tally, line);
+    }
+    expect(closingLines(1, [tally], 'd.txt')).toEqual([
+      'gate: failed: a:test',
+      '  rerun only these: pnpm test a',
+      'gate: failed: b:lint',
+      'gate: failed; details in d.txt',
+    ]);
+    expect(closingLines(0, [tally], 'd.txt')).toEqual(['gate: passed; details in d.txt']);
   });
 });
 

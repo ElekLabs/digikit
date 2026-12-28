@@ -138,8 +138,13 @@ export const leaveRules = {
     plan(ctx) {
       const left = departure(ctx, 'quit');
       if (left.kind !== 'departure') return left;
+      // a mounted card that cannot be read now (it boots, or another owner holds the emulator) is in nothing the steps before keep: the
+      // host keeps it. Don't Save keeps nothing.
+      const unread = ctx.facts.card === 'mounted' && captureNow(ctx.facts) === 'none';
+      const hostKeeps = unread && ctx.answers.leave !== 'discard';
+      const quit: Step = { kind: 'hostQuit', ...(hostKeeps && { hostKeeps }) };
       // the app is going away only when everything before it worked: a failed or cancelled leave stays open
-      return makePlan('Quitting', [...left.before, { kind: 'hostQuit' }, ...left.after], {
+      return makePlan('Quitting', [...left.before, quit, ...left.after], {
         leaves: true,
         job: false,
         commit: 'hostQuit',

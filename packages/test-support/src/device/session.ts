@@ -44,6 +44,7 @@ import {
   isLinkMemoryRpc,
   minFreeGb,
   resolveDsp,
+  runsRealDsp,
   type DspMode,
 } from '../session-policy.ts';
 
@@ -83,7 +84,8 @@ function guardDspClient(client: Client, dsp: DspMode, peerAudio: boolean, onTapS
       if (prop !== 'call') return typeof value === 'function' ? value.bind(target) : value;
       return async (method: string, ...rest: unknown[]) => {
         if (dspRpcRefused(method, dsp, peerAudio)) throw needsDsp(method, dsp);
-        if (isDspOnlyRpc(method) && !isLinkMemoryRpc(method, dsp, peerAudio)) noteDspUse(method);
+        const stops = (rest[0] as { action?: string } | undefined)?.action === 'capture_stop'; // the rig's own clean-up after each case
+        if (isDspOnlyRpc(method) && !isLinkMemoryRpc(method, dsp, peerAudio) && !stops) noteDspUse(method);
         const result = await (target.call as (...a: unknown[]) => Promise<unknown>)(method, ...rest);
         if (isLinkMemoryRpc(method, dsp, peerAudio)) logPeek(method, rest[0], result);
         const params = rest[0] as { action?: string } | undefined;
@@ -301,7 +303,11 @@ export class Session {
     refuseUncoveredStart();
     refuseLiveStartUnderReplay(given);
     const options: SessionOptions = { ...given, dsp: resolveDsp(given) };
-    noteDeclared({ device: options.device, dsp: options.dsp! });
+    noteDeclared({
+      device: options.device,
+      dsp: options.dsp!,
+      realDsp: runsRealDsp(options.dsp!, hasPeerAudio(options.device)),
+    });
     if (options.startEmpty && (!acksCodeChannel(options.dsp!, hasPeerAudio(options.device)) || !options.runtime?.reuse))
       throw new Error(
         "empty startup requires a reusable coupled session (dsp:'sharc' or dsp:'link' on a device with a SHARC)",
@@ -583,7 +589,6 @@ export class Session {
       this.#load = load;
       this.#card = image;
       this.#preparedImage = prepared;
-      if (this.dsp === 'sharc') for (const id of prepared?.modules ?? []) noteDspUse(`load:${id}`);
       this.#lastReload = { loadMs, totalMs: performance.now() - reloadStart };
       this.#unverified = [];
       this.#collect();

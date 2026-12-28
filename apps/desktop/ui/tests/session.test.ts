@@ -416,9 +416,9 @@ test('Quit enters the quitting state only when it goes through: a failed save st
   await workspace.open();
   workspace.setName('Changed');
   host.persist.mockRejectedValueOnce(new Error('disk full'));
-  expect(await workspace.quit()).toBe(false);
+  expect(await workspace.quit()).toBe('stay');
   expect(session.explain({ kind: 'save' })).toMatchObject({ enabled: true });
-  expect(await workspace.quit()).toBe(true);
+  expect(await workspace.quit()).toBe('quit');
   expect(session.explain({ kind: 'save' })).toEqual({ visible: true, enabled: false, reason: 'The app is quitting.' });
 });
 

@@ -5,8 +5,8 @@
 #define SHORTCUTS_VIEW_H
 #include <dk/platform/ui.h>
 
-/* The handle the views and the confirm use. */
-void shortcuts_view_init(dk_ui *ui);
+/* The handle the views and the confirm use, and the device whose panel names the keys. */
+void shortcuts_view_init(dk_ui *ui, uint32_t device);
 /* The menu row: opens the page; nothing when it is open. */
 void shortcuts_view_open(void *arg);
 

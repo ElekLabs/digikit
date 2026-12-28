@@ -90,7 +90,7 @@ int32_t shortcuts_list(dk_module_ctx *ctx, const shortcuts_ListRequest *request,
 int32_t shortcuts_keys(dk_module_ctx *ctx, const shortcuts_KeysRequest *request,
                        shortcuts_KeysReply *reply)
 {
-    (void)ctx;
+    const uint32_t device = dk_module_ctx_device(ctx);
     shortcut_key keys[KEYS_PAGE];
     const uint32_t count =
         shortcut_query_keys(probe, request->first, keys, KEYS_PAGE, &reply->next);
@@ -102,7 +102,7 @@ int32_t shortcuts_keys(dk_module_ctx *ctx, const shortcuts_KeysRequest *request,
         k->hold = keys[i].hold;
         k->press = keys[i].press;
         line_text name = line_text_make(k->name, sizeof k->name);
-        key_text_add(&name, 0, keys[i].first, keys[i].count);
+        key_text_add(&name, device, 0, keys[i].first, keys[i].count);
         k->name_len = name.len;
     }
     reply->keys_count = count;

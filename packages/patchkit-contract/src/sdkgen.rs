@@ -81,6 +81,8 @@ pub const C_RECORDS_OUT: &str = "sdk/include/dk/shared/records.h";
 pub const C_LOG_KINDS_OUT: &str = "sdk/include/dk/shared/log_kinds.h";
 /// The logical key names of the device files (`[input.keys]`), written by `devgen::keys_h`.
 pub const C_KEYS_OUT: &str = "sdk/include/dk/shared/keys.h";
+/// What the panels print where that is not the logical name (`[input.key_labels]`), written by `devgen::key_labels_h`.
+pub const C_KEY_LABELS_OUT: &str = "sdk/include/dk/shared/key_labels.h";
 /// The generated C header of the sample pool numbers, relative to the repository root.
 pub const C_SAMPLE_OUT: &str = "sdk/include/dk/sample/gen/sample.h";
 /// The generated SHARC+ include of the sample pool record layout, relative to the repository root.
