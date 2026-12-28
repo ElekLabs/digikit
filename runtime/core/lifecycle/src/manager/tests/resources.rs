@@ -204,7 +204,7 @@ fn send() -> (u32, u32) {
     (dkheader::name_hash("ref"), dkheader::name_hash("slots"))
 }
 
-/// A claim of place `place` (plus one) for module `n`.
+/// A claim of place `place` for module `n`.
 fn take(pm: &mut FakeManager, n: u8, place: u8) -> Option<bool> {
     let (service, pool) = send();
     pm.claim_for(service, pool, id(n), place).map(|r| r.is_ok())
@@ -214,27 +214,45 @@ fn used(pm: &FakeManager) -> u32 {
     rows(pm)[0].used()
 }
 
+/// The next attach of module `n` claims place 4, a fifth send cell, for module `of`, as a service does from its attach, and fails with the ledger's status.
+fn attach_past_the_limit(probe: &Probe, pm: *mut FakeManager, n: u8, of: u8) {
+    // SAFETY: the manager outlives the test's calls, and the claim re-enters it from its attach as the runtime's does
+    probe.during_attach(id(n), move || {
+        assert_eq!(take(unsafe { &mut *pm }, of, 4), Some(false));
+    });
+    probe.fail(Attach(id(n)), dkrt_sdk::E_PLAN_FIT);
+}
+
 #[test]
 fn an_attach_that_its_own_claim_stopped_is_a_shortage_of_that_pool() {
-    let (mut pm, _) = world(&[reference(), user(2), user(3)]);
-    pm.boot(&[id(2), id(3)]).unwrap();
-    for place in 1..=4 {
+    let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
+    pm.boot(&[id(2)]).unwrap();
+    for place in 0..4 {
         assert_eq!(take(&mut pm, 2, place), Some(true));
     }
-    assert_eq!(take(&mut pm, 3, 5), Some(false));
-    // another module's failure, or another status, is not this shortage
-    let failed = |r: LifecycleError| matches!(r, LifecycleError::Failed { .. });
-    assert!(failed(pm.attach_refusal(id(2), dkrt_sdk::E_PLAN_FIT)));
-    assert_eq!(take(&mut pm, 3, 5), Some(false));
-    let LifecycleError::Short { package, short } = pm.attach_refusal(id(3), dkrt_sdk::E_PLAN_FIT)
-    else {
-        panic!("not a shortage")
+    let at: *mut FakeManager = &mut pm;
+    let shortage = |r: LifecycleError| {
+        let LifecycleError::Short { package, short } = r else {
+            panic!("not a shortage: {r:?}")
+        };
+        assert_eq!((package, short.pool().name()), (id(3), send().1));
     };
-    assert_eq!((package, short.pool().name()), (id(3), send().1));
-    assert!(
-        failed(pm.attach_refusal(id(3), dkrt_sdk::E_PLAN_FIT)),
-        "told once"
-    );
+    let failed = |r: LifecycleError| assert!(matches!(r, LifecycleError::Failed { .. }), "{r:?}");
+
+    attach_past_the_limit(&probe, at, 3, 3);
+    shortage(err(pm.load(id(3))));
+    // the refused claim was told: an attach that then fails on its own is no shortage
+    probe.fail(Attach(id(3)), dkrt_sdk::E_PLAN_FIT);
+    failed(err(pm.load(id(3))));
+    // nor is one that another module's claim was refused in
+    attach_past_the_limit(&probe, at, 3, 2);
+    failed(err(pm.load(id(3))));
+    // the same from a later pass of a pending attach
+    probe.pending_attach(id(3), 1);
+    pm.load(id(3)).unwrap();
+    attach_past_the_limit(&probe, at, 3, 3);
+    let report = pm.step();
+    shortage(report.refused()[0].reason);
 }
 
 #[test]
