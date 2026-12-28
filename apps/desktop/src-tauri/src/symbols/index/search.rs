@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
-use rusqlite::{Connection, Row, params_from_iter, types::Value};
+use rusqlite::{Connection, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Database, FirmwareIndex, FunctionRef, ParameterRef, Processor, source::Source, sql_error,
+    DatabaseStatus, FirmwareIndex, FunctionRef, ParameterRef, Processor,
+    release_database::ReleaseDatabase, sql_error,
 };
 
 /// The trigram index finds a part of a word from this many characters on; a shorter term is compared.
@@ -45,7 +46,7 @@ pub(crate) struct Results {
     pub(crate) parameters: Vec<ParameterRef>,
     pub(crate) dsp: Group,
     pub(crate) main: Group,
-    pub(crate) databases: Vec<Database>,
+    pub(crate) databases: Vec<DatabaseStatus>,
 }
 
 impl FirmwareIndex {
@@ -62,19 +63,19 @@ impl FirmwareIndex {
             return Ok(results);
         }
         let mut seen = HashSet::new();
-        for source in [&self.sharc, &self.coldfire] {
-            if query.cpu.is_some_and(|cpu| cpu != source.cpu()) {
+        for database in [&self.sharc, &self.coldfire] {
+            if query.cpu.is_some_and(|cpu| cpu != database.cpu()) {
                 continue;
             }
-            let Some(db) = source.ready() else { continue };
+            let Some(db) = database.ready() else { continue };
             for parameter in parameters(db, &terms, limit).map_err(sql_error)? {
                 if results.parameters.len() < limit && seen.insert(parameter.id.clone()) {
                     results.parameters.push(parameter);
                 }
             }
             let group =
-                functions(source, db, &terms, query.named_only, limit).map_err(sql_error)?;
-            match source.cpu() {
+                functions(database, db, &terms, query.named_only, limit).map_err(sql_error)?;
+            match database.cpu() {
                 Processor::Sharc => results.dsp = group,
                 Processor::Coldfire => results.main = group,
             }
@@ -161,17 +162,11 @@ fn parameters(
         terms.filter, terms.order
     );
     let mut stmt = db.prepare(&sql)?;
-    let rows = stmt.query_map(params_from_iter(terms.values(limit)), parameter_ref)?;
+    let rows = stmt.query_map(
+        params_from_iter(terms.values(limit)),
+        ParameterRef::from_row,
+    )?;
     rows.collect()
-}
-
-pub(super) fn parameter_ref(row: &Row<'_>) -> rusqlite::Result<ParameterRef> {
-    Ok(ParameterRef {
-        id: row.get(0)?,
-        page: row.get(1)?,
-        name: row.get(2)?,
-        scope: row.get(3)?,
-    })
 }
 
 /// `0x1c24e9`, `1c24e9` or `FUN_1c24e9`.
@@ -186,7 +181,7 @@ fn address(terms: &[&str]) -> Option<i64> {
 }
 
 fn functions(
-    source: &Source,
+    database: &ReleaseDatabase,
     db: &Connection,
     terms: &[&str],
     named_only: bool,
@@ -208,7 +203,7 @@ fn functions(
         if exists {
             seen.insert(entry);
             hits.push(Hit {
-                function: source.function_ref(entry)?,
+                function: database.function_ref(entry)?,
                 string: None,
             });
         }
@@ -236,12 +231,7 @@ fn functions(
             break;
         }
         hits.push(Hit {
-            function: FunctionRef {
-                cpu: source.cpu(),
-                entry,
-                name: row.get(1)?,
-                name_source: row.get(2)?,
-            },
+            function: FunctionRef::from_row(database.cpu(), row)?,
             string: row.get(3)?,
         });
     }

@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use super::responds::{How, Responder};
-use super::source::State;
+use super::release_database::DatabaseState;
+use super::response::{How, Responder};
 use super::*;
 use crate::symbols::unique_port;
 
@@ -146,7 +146,12 @@ fn describes_a_function_and_counts_what_is_unknown() {
     assert_eq!((page.unknown_calls, page.unknown_jumps), (1, 0));
     let outside: Vec<_> = page.outside.iter().map(|o| (o.address, o.jump)).collect();
     assert_eq!(outside, [(0x9999, false)]);
-    assert_eq!(page.pair.unwrap().release, "dn2-1.12");
+    let pair = page.pair.unwrap();
+    let port = unique_port(|p| p.id == "dn2-1.12").unwrap().unwrap();
+    assert_eq!(
+        (pair.device.as_str(), pair.sha256),
+        ("dn2", Some(port.stock))
+    );
     assert_eq!(page.evidence.len(), 1);
     assert!(
         release
@@ -246,16 +251,16 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
         let database = release.index().databases().swap_remove(0);
         (database.state, database.command)
     };
-    assert_eq!(state(), (State::Ready, None));
+    assert_eq!(state(), (DatabaseState::Ready, None));
 
     for (change, expected) in [
         (
             "INSERT INTO xr_meta VALUES ('stale', 'changed')",
-            State::Stale,
+            DatabaseState::Stale,
         ),
         (
             "UPDATE xr_meta SET value = '1' WHERE key = 'views_version'",
-            State::OtherVersion,
+            DatabaseState::OtherVersion,
         ),
     ] {
         release.change(change);
@@ -272,7 +277,7 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
 
     release.change("UPDATE xr_meta SET value = 'dn2-1.12' WHERE key = 'release'");
     let (found, command) = state();
-    assert_eq!(found, State::WrongRelease);
+    assert_eq!(found, DatabaseState::WrongRelease);
     assert_eq!(
         command.unwrap(),
         "uv run python -m tools.coldfire.fw build --device dt2 --firmware 1.17 --core dsp"
@@ -282,10 +287,10 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
     assert!(message.contains("Firmware settings chose this file"));
 
     release.change("DROP VIEW x_meta; CREATE TABLE functions (entry)");
-    assert_eq!(state().0, State::NoViews);
+    assert_eq!(state().0, DatabaseState::NoViews);
 
     std::fs::remove_file(&release.dsp).unwrap();
-    assert_eq!(state().0, State::Missing);
+    assert_eq!(state().0, DatabaseState::Missing);
     assert!(release.index().function(Processor::Sharc, 0x1100).is_err());
     // the other processor still answers
     assert_eq!(entries(&release.search("filter").main), [0x40002000]);

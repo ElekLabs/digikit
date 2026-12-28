@@ -3,22 +3,27 @@
 
 pub(crate) mod commands;
 mod function;
+mod function_ref;
+mod pair;
 mod parameter;
-mod path;
-mod responds;
+mod parameter_path;
+mod parameter_ref;
+mod release_database;
+mod response;
 mod search;
-mod source;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 pub(crate) use function::Function;
+pub(crate) use function_ref::FunctionRef;
 pub(crate) use parameter::Parameter;
+pub(crate) use parameter_ref::ParameterRef;
+pub(crate) use release_database::DatabaseStatus;
 pub(crate) use search::{Query, Results};
-pub(crate) use source::Database;
 
-use source::Source;
+use release_database::ReleaseDatabase;
 
 use super::PortFingerprint;
 
@@ -32,28 +37,10 @@ pub(crate) enum Processor {
     Coldfire,
 }
 
-/// A function as a list or a link names it.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct FunctionRef {
-    pub(crate) cpu: Processor,
-    pub(crate) entry: i64,
-    pub(crate) name: Option<String>,
-    pub(crate) name_source: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct ParameterRef {
-    pub(crate) id: String,
-    pub(crate) page: String,
-    pub(crate) name: String,
-    pub(crate) scope: String,
-}
-
 /// The two databases of a release, each ready or with the reason why not.
 pub(crate) struct FirmwareIndex {
-    sharc: Source,
-    coldfire: Source,
+    sharc: ReleaseDatabase,
+    coldfire: ReleaseDatabase,
 }
 
 impl FirmwareIndex {
@@ -66,7 +53,7 @@ impl FirmwareIndex {
     ) -> Self {
         let dir = symbols.join(port.id);
         let source = |cpu, chosen: Option<PathBuf>, file: &str| {
-            Source::open(port, cpu, chosen, dir.join(file))
+            ReleaseDatabase::open(port, cpu, chosen, dir.join(file))
         };
         Self {
             sharc: source(Processor::Sharc, sharc, "dsp/firmware.sqlite"),
@@ -74,13 +61,13 @@ impl FirmwareIndex {
         }
     }
 
-    pub(crate) fn databases(&self) -> Vec<Database> {
+    pub(crate) fn databases(&self) -> Vec<DatabaseStatus> {
         [&self.sharc, &self.coldfire]
-            .map(|source| source.database().clone())
+            .map(|database| database.status().clone())
             .into()
     }
 
-    fn source(&self, cpu: Processor) -> &Source {
+    fn database(&self, cpu: Processor) -> &ReleaseDatabase {
         match cpu {
             Processor::Sharc => &self.sharc,
             Processor::Coldfire => &self.coldfire,

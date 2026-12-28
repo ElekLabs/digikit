@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::{FunctionRef, Processor};
@@ -11,7 +11,7 @@ const VIEWS_VERSION: &str = "2";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum State {
+pub(crate) enum DatabaseState {
     Ready,
     Missing,
     Unreadable,
@@ -25,22 +25,22 @@ pub(crate) enum State {
 /// of the repository fixes it, which.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Database {
+pub(crate) struct DatabaseStatus {
     pub(crate) cpu: Processor,
     pub(crate) path: String,
-    pub(crate) state: State,
+    pub(crate) state: DatabaseState,
     pub(crate) message: Option<String>,
     pub(crate) command: Option<String>,
     pub(crate) build_date: Option<String>,
 }
 
-pub(super) struct Source {
-    database: Database,
+pub(super) struct ReleaseDatabase {
+    status: DatabaseStatus,
     db: Option<Connection>,
     meta: HashMap<String, String>,
 }
 
-impl Source {
+impl ReleaseDatabase {
     pub(super) fn open(
         port: &PortFingerprint,
         cpu: Processor,
@@ -49,29 +49,29 @@ impl Source {
     ) -> Self {
         let other = chosen.as_ref().is_some_and(|path| *path != default);
         let path = chosen.unwrap_or_else(|| default.clone());
-        let mut database = Database {
+        let mut status = DatabaseStatus {
             cpu,
             path: path.display().to_string(),
-            state: State::Ready,
+            state: DatabaseState::Ready,
             message: None,
             command: None,
             build_date: None,
         };
         match check(port, cpu, &path) {
             Ok((db, meta)) => {
-                database.build_date = meta.get("build_date").filter(|d| !d.is_empty()).cloned();
+                status.build_date = meta.get("build_date").filter(|d| !d.is_empty()).cloned();
                 Self {
-                    database,
+                    status,
                     db: Some(db),
                     meta,
                 }
             }
             Err((state, message)) => {
-                database.command = command(port, cpu, state, &database.path);
-                database.state = state;
-                database.message = Some(match state {
+                status.command = command(port, cpu, state, &status.path);
+                status.state = state;
+                status.message = Some(match state {
                     // the command builds the default file, not the one that was checked
-                    State::Missing | State::WrongRelease if other => format!(
+                    DatabaseState::Missing | DatabaseState::WrongRelease if other => format!(
                         "{message} Firmware settings chose this file. The command builds {} \
                          instead: then choose Use Default there.",
                         default.display()
@@ -79,7 +79,7 @@ impl Source {
                     _ => message,
                 });
                 Self {
-                    database,
+                    status,
                     db: None,
                     meta: HashMap::new(),
                 }
@@ -87,12 +87,12 @@ impl Source {
         }
     }
 
-    pub(super) fn database(&self) -> &Database {
-        &self.database
+    pub(super) fn status(&self) -> &DatabaseStatus {
+        &self.status
     }
 
     pub(super) fn cpu(&self) -> Processor {
-        self.database.cpu
+        self.status.cpu
     }
 
     pub(super) fn ready(&self) -> Option<&Connection> {
@@ -102,7 +102,7 @@ impl Source {
     /// The connection, or why there is none.
     pub(super) fn db(&self) -> Result<&Connection, String> {
         self.ready()
-            .ok_or_else(|| self.database.message.clone().unwrap_or_default())
+            .ok_or_else(|| self.status.message.clone().unwrap_or_default())
     }
 
     /// Why a part of the views is empty, as the database says it.
@@ -111,26 +111,19 @@ impl Source {
     }
 
     pub(super) fn function_ref(&self, entry: i64) -> rusqlite::Result<FunctionRef> {
-        let mut found = FunctionRef {
-            cpu: self.cpu(),
-            entry,
-            name: None,
-            name_source: None,
+        let cpu = self.cpu();
+        let found = match self.ready() {
+            Some(db) => db
+                .prepare_cached("SELECT entry, name, name_source FROM x_function WHERE entry = ?1")?
+                .query_row([entry], |row| FunctionRef::from_row(cpu, row))
+                .optional()?,
+            None => None,
         };
-        if let Some(db) = self.ready() {
-            let mut stmt =
-                db.prepare_cached("SELECT name, name_source FROM x_function WHERE entry = ?1")?;
-            let mut rows = stmt.query([entry])?;
-            if let Some(row) = rows.next()? {
-                found.name = row.get(0)?;
-                found.name_source = row.get(1)?;
-            }
-        }
-        Ok(found)
+        Ok(found.unwrap_or_else(|| FunctionRef::unnamed(cpu, entry)))
     }
 }
 
-type Failure = (State, String);
+type Failure = (DatabaseState, String);
 
 fn check(
     port: &PortFingerprint,
@@ -138,9 +131,10 @@ fn check(
     path: &std::path::Path,
 ) -> Result<(Connection, HashMap<String, String>), Failure> {
     if !path.is_file() {
-        return Err((State::Missing, "No database at this path.".into()));
+        return Err((DatabaseState::Missing, "No database at this path.".into()));
     }
-    let unreadable = |e: rusqlite::Error| (State::Unreadable, format!("Cannot read it: {e}"));
+    let unreadable =
+        |e: rusqlite::Error| (DatabaseState::Unreadable, format!("Cannot read it: {e}"));
     let db = open_read_only(path).map_err(unreadable)?;
     // One snapshot for the check and every query of the answer; it ends when the connection closes.
     db.execute_batch("BEGIN").map_err(unreadable)?;
@@ -154,18 +148,21 @@ fn check(
     if !has("x_meta").map_err(unreadable)? {
         return Err(if has("functions").map_err(unreadable)? {
             (
-                State::NoViews,
+                DatabaseState::NoViews,
                 "An older build made this database: it has no reader views.".into(),
             )
         } else {
-            (State::Unreadable, "This is no firmware database.".into())
+            (
+                DatabaseState::Unreadable,
+                "This is no firmware database.".into(),
+            )
         });
     }
     let meta = read_meta(&db).map_err(unreadable)?;
     let value = |key: &str| meta.get(key).map(String::as_str).unwrap_or_default();
     if value("views_version") != VIEWS_VERSION {
         return Err((
-            State::OtherVersion,
+            DatabaseState::OtherVersion,
             format!(
                 "Its reader views have version {}; this app reads version {VIEWS_VERSION}.",
                 value("views_version")
@@ -174,7 +171,7 @@ fn check(
     }
     if meta.contains_key("stale") {
         return Err((
-            State::Stale,
+            DatabaseState::Stale,
             "The database changed after its reader views were written.".into(),
         ));
     }
@@ -185,7 +182,7 @@ fn check(
     let same_image = hash.is_some_and(|h| h.eq_ignore_ascii_case(value("image_sha256").trim()));
     if value("cpu") != kind || value("release") != port.id || !same_image {
         return Err((
-            State::WrongRelease,
+            DatabaseState::WrongRelease,
             format!(
                 "It was built from {} ({}), not from the {kind} image of {}.",
                 value("release"),
@@ -204,10 +201,15 @@ fn read_meta(db: &Connection) -> rusqlite::Result<HashMap<String, String>> {
 }
 
 /// The command, run from the repository root, that makes the database ready.
-fn command(port: &PortFingerprint, cpu: Processor, state: State, path: &str) -> Option<String> {
+fn command(
+    port: &PortFingerprint,
+    cpu: Processor,
+    state: DatabaseState,
+    path: &str,
+) -> Option<String> {
     match state {
-        State::Ready | State::Unreadable => None,
-        State::Missing | State::WrongRelease => {
+        DatabaseState::Ready | DatabaseState::Unreadable => None,
+        DatabaseState::Missing | DatabaseState::WrongRelease => {
             let core = match cpu {
                 Processor::Sharc => "dsp",
                 Processor::Coldfire => "main",
@@ -217,9 +219,11 @@ fn command(port: &PortFingerprint, cpu: Processor, state: State, path: &str) -> 
                 port.device, port.firmware
             ))
         }
-        State::NoViews | State::OtherVersion | State::Stale => Some(format!(
-            "uv run python -m tools.firmware.add_reader_views '{}'",
-            path.replace('\'', r"'\''")
-        )),
+        DatabaseState::NoViews | DatabaseState::OtherVersion | DatabaseState::Stale => {
+            Some(format!(
+                "uv run python -m tools.firmware.add_reader_views '{}'",
+                path.replace('\'', r"'\''")
+            ))
+        }
     }
 }

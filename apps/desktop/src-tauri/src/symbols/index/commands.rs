@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::{Database, FirmwareIndex, Function, Parameter, Processor, Query, Results};
+use super::{DatabaseStatus, FirmwareIndex, Function, Parameter, Processor, Query, Results};
 use crate::{state_dirs::StateDirs, symbols::unique_port};
 
 /// A release by its stock hash, and the files the user chose instead of the default ones.
@@ -38,7 +38,7 @@ async fn ask<T: Send + 'static>(
 pub(crate) async fn firmware_index_databases(
     dirs: tauri::State<'_, StateDirs>,
     source: IndexSource,
-) -> Result<Vec<Database>, String> {
+) -> Result<Vec<DatabaseStatus>, String> {
     ask(dirs, source, |index| Ok(index.databases())).await
 }
 

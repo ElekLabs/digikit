@@ -1,10 +1,12 @@
 //! What a function was seen to respond to (`x_responds`). It is an observation, not a load: nothing here
 //! says where a value comes from.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, Row, types::Type};
 use serde::Serialize;
 
-use super::{FunctionRef, ParameterRef, search::parameter_ref, source::Source};
+use super::{FunctionRef, ParameterRef, release_database::ReleaseDatabase};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,7 +43,11 @@ pub(crate) struct Response {
 pub(crate) struct Responder {
     #[serde(flatten)]
     pub(crate) function: FunctionRef,
+    /// The earliest of the cases; none when no case measured it.
     pub(crate) first_ms: Option<f64>,
+    /// The cases that saw it.
+    #[serde(skip)]
+    pub(crate) cases: BTreeSet<String>,
 }
 
 /// What `entry` responds to: derived state first, each by time.
@@ -53,7 +59,7 @@ pub(super) fn responses(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Res
     )?;
     let rows = stmt.query_map([entry], |row| {
         Ok(Response {
-            parameter: parameter_ref(row)?,
+            parameter: ParameterRef::from_row(row)?,
             how: how(row, 4)?,
             first_ms: row.get(5)?,
         })
@@ -63,28 +69,34 @@ pub(super) fn responses(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Res
 
 /// The functions that respond to a parameter as `how` says, the earliest first.
 pub(super) fn responders(
-    source: &Source,
+    database: &ReleaseDatabase,
     db: &Connection,
     id: &str,
     how: How,
 ) -> rusqlite::Result<Vec<Responder>> {
     let mut stmt = db.prepare_cached(
-        "SELECT entry, min(first_ms) AS first FROM x_responds \
+        "SELECT entry, first_ms, case_id FROM x_responds \
          WHERE parameter_id = ?1 AND how = ?2 AND entry IS NOT NULL \
-         GROUP BY entry ORDER BY first IS NULL, first, entry",
+         ORDER BY first_ms IS NULL, first_ms, entry",
     )?;
-    let found = stmt
-        .query_map([id, how.key()], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(i64, Option<f64>)>>>()?;
-    found
-        .into_iter()
-        .map(|(entry, first_ms)| {
-            Ok(Responder {
-                function: source.function_ref(entry)?,
-                first_ms,
-            })
-        })
-        .collect()
+    let mut rows = stmt.query([id, how.key()])?;
+    let mut found: Vec<Responder> = Vec::new();
+    while let Some(row) = rows.next()? {
+        let entry: i64 = row.get(0)?;
+        let case: String = row.get(2)?;
+        // the first row of a function has its earliest time
+        match found.iter_mut().find(|known| known.function.entry == entry) {
+            Some(known) => {
+                known.cases.insert(case);
+            }
+            None => found.push(Responder {
+                function: database.function_ref(entry)?,
+                first_ms: row.get(1)?,
+                cases: BTreeSet::from([case]),
+            }),
+        }
+    }
+    Ok(found)
 }
 
 fn how(row: &Row<'_>, column: usize) -> rusqlite::Result<How> {

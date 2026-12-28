@@ -3,10 +3,11 @@ use serde::Serialize;
 
 use super::{
     FirmwareIndex, FunctionRef, ParameterRef, Processor,
-    path::{Path, path},
-    responds::{Response, responses},
-    search::parameter_ref,
-    source::Source,
+    pair::Pair,
+    parameter::readers,
+    parameter_path::{Facts, ParameterPath},
+    release_database::ReleaseDatabase,
+    response::{How, Response, responders, responses},
     sql_error,
 };
 
@@ -43,12 +44,6 @@ pub(crate) struct Outside {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct Pair {
-    pub(crate) release: String,
-    pub(crate) entry: i64,
-}
-
-#[derive(Debug, Serialize)]
 pub(crate) struct Evidence {
     pub(crate) kind: String,
     pub(crate) text: String,
@@ -68,7 +63,7 @@ pub(crate) struct Function {
     /// The instructions of one call in its own code, as estimated without running it.
     pub(crate) cost: Option<i64>,
     pub(crate) cost_note: Option<String>,
-    pub(crate) path: Option<Path>,
+    pub(crate) path: Option<ParameterPath>,
     pub(crate) reads: Vec<Read>,
     pub(crate) reads_note: Option<String>,
     /// The parameters it was seen to respond to: those it works state out from first.
@@ -90,36 +85,35 @@ pub(crate) struct Function {
 impl FirmwareIndex {
     /// None when the database has no function at `entry`.
     pub(crate) fn function(&self, cpu: Processor, entry: i64) -> Result<Option<Function>, String> {
-        let source = self.source(cpu);
-        let db = source.db()?;
-        page(source, db, entry).map_err(sql_error)
+        let database = self.database(cpu);
+        let db = database.db()?;
+        page(database, db, entry).map_err(sql_error)
     }
 }
 
-fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option<Function>> {
+fn page(
+    database: &ReleaseDatabase,
+    db: &Connection,
+    entry: i64,
+) -> rusqlite::Result<Option<Function>> {
     let Some(mut page) = db
         .query_row(
-            "SELECT name, name_source, name_mark, role, text, insns, cost, pair_release, \
+            "SELECT entry, name, name_source, name_mark, role, text, insns, cost, pair_release, \
              pair_entry FROM x_function WHERE entry = ?1",
             [entry],
             |row| {
-                let release: Option<String> = row.get(7)?;
-                let pair_entry: Option<i64> = row.get(8)?;
+                let release: Option<String> = row.get(8)?;
+                let pair_entry: Option<i64> = row.get(9)?;
                 Ok(Function {
-                    function: FunctionRef {
-                        cpu: source.cpu(),
-                        entry,
-                        name: row.get(0)?,
-                        name_source: row.get(1)?,
-                    },
-                    name_mark: row.get(2)?,
-                    role: row.get(3)?,
-                    text: row.get(4)?,
-                    insns: row.get(5)?,
-                    cost: row.get(6)?,
+                    function: FunctionRef::from_row(database.cpu(), row)?,
+                    name_mark: row.get(3)?,
+                    role: row.get(4)?,
+                    text: row.get(5)?,
+                    insns: row.get(6)?,
+                    cost: row.get(7)?,
                     pair: release
                         .zip(pair_entry)
-                        .map(|(release, entry)| Pair { release, entry }),
+                        .map(|(release, entry)| Pair::of(release, entry)),
                     cost_note: None,
                     path: None,
                     reads: Vec::new(),
@@ -143,23 +137,23 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
         return Ok(None);
     };
     if page.cost.is_none() {
-        page.cost_note = source
+        page.cost_note = database
             .missing("x_function.cost")
             .or_else(|| Some("a loop count is not a constant".into()));
     }
     if page.pair.is_none() {
-        page.pair_note = source.missing("x_function.pair_entry");
+        page.pair_note = database.missing("x_function.pair_entry");
     }
     page.reads = reads(db, entry)?;
     if page.reads.is_empty() {
-        page.reads_note = source.missing("x_reads");
+        page.reads_note = database.missing("x_reads");
     }
     page.responds = responses(db, entry)?;
     if page.responds.is_empty() {
-        page.responds_note = source.missing("x_responds");
+        page.responds_note = database.missing("x_responds");
     }
     page.callers = links(
-        source,
+        database,
         db,
         "SELECT from_entry, count(DISTINCT site) FROM x_edge \
          WHERE to_entry = ?1 AND from_entry IS NOT NULL GROUP BY from_entry ORDER BY from_entry",
@@ -171,7 +165,7 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
         entry,
     )?;
     page.callees = links(
-        source,
+        database,
         db,
         "SELECT to_entry, count(DISTINCT site) FROM x_edge \
          WHERE from_entry = ?1 AND to_entry IS NOT NULL GROUP BY to_entry ORDER BY min(site)",
@@ -190,9 +184,9 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
          WHERE from_entry = ?1 AND to_entry IS NULL AND to_addr IS NULL AND kind IN ('jump', 'indirect_jump')",
         entry,
     )?;
-    page.calls_note = source
+    page.calls_note = database
         .missing("x_edge.unresolved")
-        .or_else(|| source.missing("x_edge.indirect"));
+        .or_else(|| database.missing("x_edge.indirect"));
     let mut stmt =
         db.prepare("SELECT kind, text, ref FROM x_evidence WHERE entry = ?1 ORDER BY kind, ref")?;
     page.evidence = stmt
@@ -204,8 +198,28 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    page.path = path(source, db, entry, &page.reads, &page.responds)?;
+    // the path of the first parameter it reads, else of the first it responds to
+    let parameter = page
+        .reads
+        .first()
+        .map(|read| &read.parameter)
+        .or_else(|| page.responds.first().map(|response| &response.parameter));
+    if let Some(parameter) = parameter.cloned() {
+        let facts = facts(database, db, &parameter.id)?;
+        page.path = Some(ParameterPath::through(entry, parameter, facts));
+    }
     Ok(Some(page))
+}
+
+fn facts(database: &ReleaseDatabase, db: &Connection, id: &str) -> rusqlite::Result<Facts> {
+    Ok(Facts {
+        readers: readers(db, id)?
+            .into_iter()
+            .map(|entry| database.function_ref(entry))
+            .collect::<rusqlite::Result<_>>()?,
+        derivers: responders(database, db, id, How::Derives)?,
+        signal: responders(database, db, id, How::Signal)?,
+    })
 }
 
 fn count(db: &Connection, sql: &str, entry: i64) -> rusqlite::Result<i64> {
@@ -219,14 +233,19 @@ pub(super) fn reads(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Read>> 
     )?;
     let rows = stmt.query_map([entry], |row| {
         Ok(Read {
-            parameter: parameter_ref(row)?,
+            parameter: ParameterRef::from_row(row)?,
             how: row.get(4)?,
         })
     })?;
     rows.collect()
 }
 
-fn links(source: &Source, db: &Connection, sql: &str, entry: i64) -> rusqlite::Result<Links> {
+fn links(
+    database: &ReleaseDatabase,
+    db: &Connection,
+    sql: &str,
+    entry: i64,
+) -> rusqlite::Result<Links> {
     let mut stmt = db.prepare(sql)?;
     let all = stmt
         .query_map([entry], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -237,7 +256,7 @@ fn links(source: &Source, db: &Connection, sql: &str, entry: i64) -> rusqlite::R
         .take(LINKS)
         .map(|(entry, sites)| {
             Ok(Link {
-                function: source.function_ref(entry)?,
+                function: database.function_ref(entry)?,
                 sites,
             })
         })
