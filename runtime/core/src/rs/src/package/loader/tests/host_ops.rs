@@ -2,19 +2,19 @@
 //! only the runtime's own tables, the real one is called; the DSP is not modelled (`without_dsp` modules), and no card transfer is in flight.
 use crate::package::reload::Change;
 
-use super::assembly_tests::{Boot, Card, DeviceRegistry};
+use super::{Images, Loader, Registry};
 use crate::boot::account_load;
 use crate::fake_platform::FakePlatform;
 use crate::package::lifecycle::Rt;
 use crate::package::reload::{refusal_for, Ops, RealOps};
 use dkrt_sdk::*;
 
-pub(super) struct HostOps<'a> {
-    pub(super) l: &'a mut Boot,
-    pub(super) rt: &'a mut Rt<FakePlatform, Card, DeviceRegistry>,
+pub(super) struct HostOps<'a, M: Images, R: Registry> {
+    pub(super) l: &'a mut Loader<FakePlatform, M, R>,
+    pub(super) rt: &'a mut Rt<FakePlatform, M, R>,
 }
 
-impl Ops for HostOps<'_> {
+impl<M: Images, R: Registry> Ops for HostOps<'_, M, R> {
     unsafe fn find(&mut self, path: *const u8) -> Option<(usize, usize)> {
         self.l
             .rec_of_path(path)

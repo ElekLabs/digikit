@@ -102,7 +102,6 @@
         "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
         "{workspaceRoot}/tools/nx/device-images.mjs",
-        "{workspaceRoot}/runtime/core/src/rs/src/package/loader/tests/snapshots/*.txt",
         { "dependentTasksOutputFiles": "dist/modules/*/*", "transitive": false },
         { "dependentTasksOutputFiles": "dist/syspkg/*/*", "transitive": false },
         { "dependentTasksOutputFiles": "dist/ports-test/*", "transitive": false },

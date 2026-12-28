@@ -1,6 +1,6 @@
 # Extensible digikit: architecture and migration plan
 
-Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 to 2 are done but for two parts, and most of Phase 3 is on main** ([where it stands](#where-it-stands-2026-12-26)). Agreed and open decisions are in [section 10](#10-decisions-for-em).
+Status: **adopted by Em, 2026-12-17; reviewed against the code and revised 2026-12-21. Phases 0 to 2 are done but for two parts, and most of Phase 3 is on main** ([where it stands](#where-it-stands-2026-12-29)). Agreed and open decisions are in [section 10](#10-decisions-for-em).
 
 **How sure each claim is.** Design claims carry one of these marks:
 
@@ -334,13 +334,14 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 **Load only what is needed, and nothing twice** (Em, 2026-12-26 and 27). A user installs the system and the modules they want. Each module brings its services, and they leave with the last module that needs them.
 
 - **A service is one concept, and the unit that is loaded.** A new feature (MIDI, filters, snapshots, a crossfader) is a service of its own, so it is there only for those who use it. Needs go down, never sideways: no service needs another one.
-- **A service leaves with its last module** (agreed 2026-12-27, being built). It is asked and answers for itself; the core knows no names. `samples`, `sequencer`, `lfo` and `shortcuts` go. Three stay for now, each until its reason is gone (Em, 2026-12-27, for the first two):
+- **A service leaves with its last module** (agreed 2026-12-27, built in #1577). It is asked and answers for itself; the core knows no names. `samples`, `sequencer`, `lfo` and `shortcuts` go. Three stay for now, each until its reason is gone (Em, 2026-12-27, for the first two):
   - `fx`, because it holds the turned knobs of the effects in its own memory. On the emulator they came back at their defaults when `fx` left with the last effect. It leaves once the project keeps them (`docs/design/project-parts.md`).
   - `project`, because modules that save settings per project do not say so. The packer adds the need from the calls a module makes, with the rebuild of all modules at the end of the builder calls. Then `project` leaves like the others.
   - `machines`, because it makes the empty, silent placeholder (MISSING) of a machine that is not loaded. That is the job of whoever is always there: it moves to the base system (`core/rows` and the DSP side, flashed). It also covers a boot without any machine module, where a track with a type of ours now gets a row that sounds like a stock machine [from the code, not tried]. A piece of its own; the silence in the DSP is looked at first.
 - **Services are not cut into parts that load by claim.** Measured on 2026-12-26 (static, Digitakt II): of the code of its services SHOT uses 99%, Ascend at best 87%, Mantra 79%, Pluck 74%; Track Solo 21% of 28 KB. Cutting `machines` as finely as possible would save a simple machine about 25 KB and SHOT nothing, for a new kind of file and one owner object cut in pieces. Looked at again if a service grows a large part that few modules use.
 - **Work that two services both do is written once.** Reading a module's tables is in the system: linked into `machines` it cost 21 KB and broke the limit of 128 KB for a service file. Reading and setting parameters (3e) is the second case. Drawing a module's page is the third: `machines` and `fx` each have their own today.
 - **What goes into the system** is what loading itself or almost every module needs, and nothing else. It is about 595 KB (code 348, constants 88, working memory 159), of which the menu, pages and shortcuts are about 75 KB. The first savings are three fixed blocks: the loader's (82 KB), the file jobs' (47 KB, initialised, so also in the file) and the lifecycle's (34 KB).
+- **An update that changes no flashed code should need no flash** (open, 2026-12-28). Today it does: the flashed core reports the runtime version and the service ABI, and the workbench compares those, though the system package on the card is what loads and judges a module. #1577 changed only card files and still needs a flash for that reason. To design: the core reports its own version (the resident table), the package reports the runtime's, and each file is compared with the one it depends on.
 - **A module depends on the contract, not on a file.** In the source that is so: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so moving a call to another one means rebuilding every module. Design to Em, for the SDK break at the end of the builder calls.
 - **One name per resource, in one place** (Em). An effect place has six names today: the service's pool, the record's claim, `[limits]`, `[chain.slots]`, the module's `[[fx]]`, the reserved rows. The name is the *resource*; "capability" is taken by four other things.
 
@@ -363,7 +364,7 @@ claim = "record:mapping"  # one for each declared mapping; or "call", at run tim
 - **What a user sees:** a full resource names who has it ("LFO SHAPES FULL: LFO SHAPES 1 USES 8"), and CAPACITY opens a line to the modules behind it.
 - **An unknown resource is refused by name.** Today a claim on a pool that no service has is skipped without a word, so a module loads without having been judged.
 - **Not in it:** no engine that shares or orders things, no new file kind, no central list. Internal queues stay private.
-- **Steps:** (1) the declaration and what is generated, nothing visible changes; (2) by whom and where, with the texts; (3) key bindings, actions and track claims become resources. A step that costs more than 1 KB goes to Em first. MIDI is the first new user, and the count of 6.2 is made with it.
+- **Steps:** (1) the declaration and what is generated, nothing visible changes (done, #1610); (2) by whom and where, with the texts (done, #1610); (3) key bindings, actions and track claims become resources. A step that costs more than 1 KB goes to Em first. MIDI is the first new user, and the count of 6.2 is made with it.
 
 ### 4.6 The standard service
 
@@ -449,6 +450,28 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 | the service itself leaves | `can_stop`: is anything still running? | waits for the cancelled load | stays |
 
 Cancel or finish is the service's choice, since a load can be thrown away and a save cannot. A service without such work writes nothing. To add to the standard suite: after `detach` nothing of the service writes for that module any more, and the service stops being busy after a limited number of ticks. That test would have found the fault of 2026-12-27, where `samples` could be freed under a running load.
+
+**One owner for leaving** (agreed with Em, 2026-12-28; done in #1614; [review](../design/unload-review.md), made before it). The order, the graph and the single way back after a failure are sound and stay. The gap: the lifecycle manager believes that stopping a package and freeing its memory cannot wait. They can, so the session, the loader, the live job and `Rt` each remember a part of "still leaving", with nine loops that ask again and five ways to give up. Its model tests never see a wait there. That gave the empty sweep loop (#1594), and a block that is freed before the readers of its table rows are known to be gone.
+
+1. **The manager owns leaving, to the end.** `stop` and `free` may answer "not yet". One state, `leaving`, one owner, one order: unpublish, wait for the readers, stop, free. Free is last, always. The copies of that fact in the session and the loader go.
+2. **One driver.** The manager's `step` ends every wait by itself, in the UI pass, also when no job runs. Job and `Rt` only read what it reports.
+3. **A wait is a condition, not a count.** A refusal is "wait" (playing, a menu open, busy) or final; only a final one ends the attempt. (The reload queue does this with the open-menu fix.)
+4. **Work in progress cannot be forgotten.** A service must say whether it has work that outlives a call: no default. The contract suite then unloads it in the middle of that work: nothing writes afterwards, everything claimed is back, the memory is free within a bounded number of passes.
+5. **A wait is asked while everything it needs still runs.** A service first finishes its own work, with its consumers gone and its tick still running; only then is it unpublished and stopped. (Found in the review of 2026-12-29: asked after the tick had stopped, work that only the tick ends never ended.) The contract case unloads a service in the same change as its last consumer, with work begun.
+6. **What cannot end is shown.** After a bound the package stays, marked, and MODULES says RESTART NEEDED for it; everything else goes on working. Today it retries in silence and blocks every later load.
+
+Proof: the fakes answer "not yet" at every step, 0, 1 or 2 times, with a load, unload or reload in between; the invariants are "gone holds nothing", "free comes last and after the readers", "the step alone ends it". Card files only, no resident code; expected size about neutral, above 1 KB to Em. It goes before anything new on the lifecycle, and before MIDI.
+
+**Before MIDI: what the parameter review asks for** (2026-12-29, [review](../design/parameter-review.md)). The shape is sound and stays: tables, one reader, the system answers what knobs there are, a service only places a value. In this order:
+
+1. **A knob's name is unique in its module** (done, #1613). Today the packer refuses a name twice in one machine only. Two machines of one module may both have `decay`; then the second is never found, and `dk_param_next` never ends. No module has it yet. The packer refuses it; the list of knobs ends in every case; a contract case covers it. The gallery takes its ids from the table.
+2. **A saved mapping can name a knob.** The binding row gets the kind of its target (action or knob), the track, and the range that the control covers, while `shortcuts` is its only reader.
+3. **Learn and stock knobs** (design to Em first): a store can say which knob a value belongs to, and can list knobs of its own; version 2 of that part, nothing breaks. Stock knobs are then one more store behind the same `dk_param_*` calls.
+4. **A write while a key is held** (same design): one owner keeps the latest value, not a queue in each caller; whether MIDI writes as a set or as a turn (step locks, MIDI echo).
+5. **Limits between two knobs** (SHOT's start and end) hold for every write, not only for turns.
+6. **"A set never locks a step and sends no MIDI" has a test.**
+
+Later, with their first user: one list of the kinds of units (filters), a device that lacks a function fails at build (new device), the cost of a call measured (snapshots).
 
 ### 4.7 Device differences
 
@@ -586,7 +609,7 @@ settings.remove(scope, owner, key)
 - It decides where a value goes. The project layer and the device record are behind it, and nothing else writes them.
 - A project write with no project service returns a named refusal. The caller chooses what to do, so a scope never changes in silence.
 - A module's `dk_settings_put` stays as it is for authors: it saves to the project and remembers the value on the card, so that a new project starts with the last used values. That is a named choice inside the interface, not a side effect.
-- The number maps stay in device scope. An effect's route is saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (key `~fx/route/<module id>`; built: [digikit-project](design/digikit-project.md) section 9, "Routes for each project"). The device key `fx/route/<id>` stays as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written); with no project to hold it, the device value is written. The send amounts are for each kit, not settings: they go into fx's record part of the `.dkp`, and `fx/send/<id>` is only a start value (Em, 2026-12-26). Design: [digikit-project](design/digikit-project.md) section 9.
+- The number maps stay in device scope. An effect's route is saved per project (Em, 2026-12-23), with `Scope::Project` writes under the owner `~fx` (key `~fx/route/<module id>`; built: [digikit-project](../design/digikit-project.md) section 9, "Routes for each project"). The device key `fx/route/<id>` stays as the starting point: a project with no value of its own reads the device value, and the first change in a project writes that project only (the device value is no longer written); with no project to hold it, the device value is written. The send amounts are for each kit, not settings: they go into fx's record part of the `.dkp`, and `fx/send/<id>` is only a start value (Em, 2026-12-26). Design: [digikit-project](../design/digikit-project.md) section 9.
 - `CoreApi` changes, so every service is rebuilt. The flashed runtime keeps storing the device record, so there is no flash.
 
 ### 4.10 The module contract
@@ -733,21 +756,37 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **A new resource:** 1 declaration in its service, and 1 line per device file if the number differs. Today about 9 files.
 - **A new device:** a device file, a port file, and the facets the compiler asks for.
 
+**Where we are** (Em's aim, 2026-12-28: no hotspots, related things together, no foot guns). Counted over the 95 merges of 2026-12-24 to 28, files changed by hand without docs: median 4 areas, upper quarter 10. Our own large ones were wide: #1577 34 areas, #1557 18, #1560 13; a contract that moves every module once explains the first, not the others. The files that most merges touch, and what ends it:
+
+| File | Merges | Ended by |
+| --- | --- | --- |
+| `tools/nx/runtime-areas.json` | 16 of 95 | the folder decides which tests run |
+| `packages/patchkit-contract/src/sdkgen.rs` | 13 | each contract has its own file and its own writer |
+| `tools/device/dklog_kinds.py` | 13 | a log kind is declared once, readers are generated |
+| `loader/tests/assembly_tests.rs` | 13 | each seam's test beside the seam |
+| `packages/patchkit-module/src/dkm.rs` | 12 | resources, step 1 to 3, then a file per part of the header |
+| `sdk/decl/version.toml` | 12 | a floor stands beside the thing that needs it |
+| `packages/patchkit-gen/src/devgen.rs` | 9 | resources, step 1; a file per output |
+
+Each milestone review counts this table again. A new feature that has to add a line to one of these files says so in its PR.
+
+**Missing support fails early, in this order:** the build (a required address, limit or place that a device lacks), then the packer (a module whose targets name a device that lacks a service or resource it uses), then the refusal at load, by name. Never later, and never by doing nothing. `optional = true` is the only way to be absent on purpose, with the reason beside it; three hooks use it today.
+
 **How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. The MIDI service is the first test (a new service), and Phase 5 the hardest: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
 
 ## 7. Phases
 
-### Where it stands (2026-12-27)
+### Where it stands (2026-12-29)
 
 - **Done:** Phases 0 to 2, the shared settings interface (2b) included, except the rest of T3. Probe 3 and the reading half of probe 5. T1, T2, T5. Of Phase 3: 3a `fx`, 3f `lfo`, 3g `project`, the firmware half of 3d (#1466 one hook list, #1494 a missing address stops the build), the chain files and the stage profile, LFO destinations for machine knobs (#1489).
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
 - **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
 - **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523). The [parameter table](../design/parameter-table.md) first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (#1564); the send amounts of each kit in the project (#1575); the [parameter table](../design/parameter-table.md), second and third PR in one (#1577): the system reads a module's tables once, all modules are on tables, the builder calls are gone, and a service leaves with its last module.
-- **In review or checks:** `machines` and `fx` as parameter stores (3e: get, set, turn, find and info of every knob, [parameter access](../design/parameter-access.md)) and `shortcuts` on the service suite, in one PR.
-- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
+- **Done since:** knob tables for every module (#1577); get, set, turn, find and info of every knob, with `machines` and `fx` as parameter stores (3e, [parameter access](../design/parameter-access.md)) and `shortcuts` on the service suite (#1600); shared resources, steps 1 and 2 (#1610); a knob name is unique in its module (#1613); one owner for leaving (#1614).
+- **Left of Phase 3:** the rest of 3c (step 3 of the shared resources: key bindings, actions and track claims; the checks for failing loads); `project` and `machines` able to leave (4.5); the count of 6.2 and the review of the whole architecture.
 - **Waiting on others:** Phase 5 filters.
-- **`shortcuts` on the service suite** (in the same PR as 3e): the standard folders and the shared suite; its limits as ledger pools are left to 3c.
+- **`shortcuts` on the service suite** (#1600): the standard folders and the shared suite; its limits as ledger pools are left to 3c.
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
@@ -826,7 +865,7 @@ Three more probes need the emulator. Each runs just before the phase that depend
 
 1. Add `Settings` with `Scope` (4.9) over the project layer and the device record. *2b-1 built:* `Scope`, `Owner` (module, service, bindings) and a typed `Refusal` in `dkrt-abi`; `Settings` in `package/settings.rs` over two ports, the overlay's `Provider` and the resident record (only `package::settings` can make that wrapper, and the table's settings slots ask for it). Two statuses: `E_SET_NO_PROJECT` (a project write with no project; it never falls back to the device) and `E_SET_SCOPE`.
 2. Move the module calls, the services and the runtime's own keys to it. What each saves, and where, stays the same. *2b-1 built:* the module calls (`dk_settings_get`, `put_with_card_copy`, `remove_with_card_copy`), the workbench edits, the `CoreApi` settings calls and the capacity read. Host tests recorded the record bytes, the layer calls and the save timing of each caller first and pass unchanged. *2b-2 built:* `CoreApi` has `settings_get`, `settings_get_from` and `settings_put`, each with an `Owner`, each write with a `Scope`, and answers with a `SettingsReply` (the status word; `Refusal` is decoded only where the reason is read); no `CoreApi` remove until a service needs one; nothing else in a service or the package writes. A service is `<name>.<key>` in device scope (`lfo.shapes`, `machines.types`; no key has a `/`). The reserved owners `~fx` (device `fx/`, project `~fx/`) and `~b` have both scopes and keys with `/`. `fx`, `lfo` and `machines` save in device scope, the same bytes at the same times (recorded first); a refused save of the send amounts is now logged. `SVC_ABI` moves, so every `.dks` is rebuilt; no import of a module changed, so the runtime version stays.
-3. Remove the paths it replaces from `CoreApi`. *2b-2 built.* The send amounts per kit are built (fx's record part, [digikit-project](design/digikit-project.md) section 9). An effect's route is saved per project (`~fx`, built). Next user: the shared binding list.
+3. Remove the paths it replaces from `CoreApi`. *2b-2 built.* The send amounts per kit are built (fx's record part, [digikit-project](../design/digikit-project.md) section 9). An effect's route is saved per project (`~fx`, built). Next user: the shared binding list.
 
 *Open in 2b-1:* the resident table has no remove that leaves the project layer alone (`module_remove` also removes the project's key), so `Settings::remove` in the device scope answers `E_SET_SCOPE` for every owner until the Phase 5 flash, and the device port has no remove. The bindings' keys are `~b/<key>`; since 2b-2 the key may hold `/`.
 
@@ -1062,6 +1101,9 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 3. The directory and the binding list are there already, and `dk_module_key_bindings` was replaced then, after the page scopes merged: they come with the shortcuts manager ([shortcuts](shortcuts.md) section 9), their first user.
 4. Save a mapping in the project, with the option to use it for all projects.
 5. Add learn mode, and remapping of a knob's stock number. A message the user has mapped is not also handled by the firmware. Clashes with stock numbers are shown.
+6. **Where a mapping is saved** (Em, 2026-12-28): the user chooses. The device is the default; a mapping can be put in the project instead. It is then saved when the project is saved, and needs the `project` service, which the choice brings with it; without it the choice PROJECT is not offered. Both are read as layers, as the shortcut manager does (#1562): a project's mapping wins over the device's for the same message, and removing it shows the device's again.
+7. **Stock knobs first:** `dk_param_*` covers the knobs of modules only. Mapping the cutoff needs the stock parameters behind the same calls and the same gate; a design of its own, before this PR.
+8. **Trying it on the emulator** (Em asked, 2026-12-28). The emulator takes CC, NRPN and raw MIDI today (`midi.cc`, `midi.nrpn`, `midi.in`, `midi.usb.in`), but only from code. The workbench gets a MIDI input for the emulator, as part of this PR's own tools: a small sender (CC or NRPN, channel, value slider) and a choice of a real MIDI port, forwarded to the emulated device (the desktop app has `midir` already). Tests: learn, matching, layers and clashes on the host; one device test that learns a CC through the real path, sends it again and reads the knob, then saves, restarts and reads it once more.
 
 6b and 6c come first, then snapshots (see "Features: after Phase 3"). 6c adds a module of its own that shows and edits the mappings; the service has no page.
 
@@ -1084,6 +1126,14 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 These can run at any time unless noted. No device runs except where noted.
 
 - **S1, device files and package edges:** one TypeScript reader, one Rust reader, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. `test-support` stops importing other packages' source files. Stop if merging the Rust readers forces emulator rebuilds.
+- **S5, split the shared crates by who uses them** (agreed with Em in the design-system session, 2026-12-28; each merge gets Em's own OK). `dkrt-sdk` (103 files, 46 dependents) and `dkrt-abi` (152 files, 38) make a change to one topic test everybody: 51 and 45 of the quick tasks of #1560. Counted over 80 merges: 16 touch the SDK crate; 13 of them the call tables or the version, 10 the constants (4 of these status codes), 3 the module file part, 2 the store and settings formats, 1 samples. So the quiet parts leave first, and their users are free of the busy ones. One PR per step, after `parameter-stores` and `resources-once`:
+  1. The status codes in a small crate at the bottom (generated, append-only), since the store uses them.
+  2. The store, settings and selection formats with their tests. The emulator uses nothing else and is free in at least 10 of the 16.
+  3. What a module file may say (declaration, shortcuts, binding keys, key pairs and ranges, menu row, sample pool, limits, system package), beside `packages/module-tables`, which reads it. It is what the packer needs.
+  4. Constants by topic, and the call tables with the version. Measured before it starts.
+  5. Samples. 6. `dkrt-abi`, only where a service or tool uses one part.
+
+  Pure moves on the moved-lines proof. After each step six merged PRs are replayed with `--explain`; a step that saves nothing is not merged. Never one crate per file: a crate costs build time too. Shared behaviour stays proven once, in the contract suites.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves. Agree the first with the SDK surface plan.
   - **Proposed (2026-12-24), not decided: `patchkit` rebuilds less.** Of about 129 h of compile time in one day, about 75 h were `patchkit_*` crates; many rebuilds follow an edit of `sdk/decl`, whose text and generated Rust are compiled in [measured there, not checked here]. Fix 1: native tools read `sdk/decl` at run time, only the wasm build embeds it. Fix 2: `patchkit` stops depending on `dkrt-sdk` and `dkrt-abi`; shared formats move to small crates used by both sides. The layouts of module tables stay compile-time constants, in the table crate of the [parameter table](../design/parameter-table.md). Order: S2, fix 1, then fix 2 after the parameter table's PR 2.
 - **S3, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
@@ -1217,7 +1267,7 @@ These can run at any time unless noted. No device runs except where noted.
 
 **When someone wants it**
 
-26. ~~Effect routes and send amounts per project (S6).~~ Decided 2026-12-23: part 2 of [digikit-project](design/digikit-project.md) section 9, after 2b-2. Built. The send amounts are for each kit (2026-12-26, same section).
+26. ~~Effect routes and send amounts per project (S6).~~ Decided 2026-12-23: part 2 of [digikit-project](../design/digikit-project.md) section 9, after 2b-2. Built. The send amounts are for each kit (2026-12-26, same section).
 27. **Effect pages without a restart, in the right place** (Em, 2026-12-25; comes right after the PR that moves the `fx` values to the `.dkp`, ahead of the remaining steps of Phase 3). Today `fx` adds its pages while the firmware builds the main screen, once at the start, so an effect that is loaded live has no page until a restart. New owner `ViewPages` in `services/fx`; send effects under FX and FUNC + FX, master effects as the last page of FUNC + MOD. Two hooks go. `machines` already changes the page list of the SRC view in place; the layout of that list (begin, end, current page) gets one home that both use. Design and firmware checks come first.
 28. **What the chain gives to screens** (Em, 2026-12-25; when it has a second reader): the page plan is the first reader of the places in `packages/chain` on the device, the workbench picture (S4) the first one on the host. When both exist, look at what they share before anything moves into the chain crate. The chain gives places and imports nothing from a service. Machine pages or buses can use `ViewPages` when they need it; no general page service before that.
 
