@@ -194,19 +194,8 @@ fn a_menu_built_during_the_drain_gives_the_old_module_back() {
 }
 
 #[test]
-fn a_retained_dsp_refuses_at_the_queue_and_in_a_running_job_at_once() {
-    // at the queue: no job, the code that says to restart
-    let mut s = Script::new();
-    s.retained = true;
-    let mut j = Job::new();
-    unsafe {
-        assert_eq!(
-            j.queue(&mut s, LIVE_RELOAD, b"mods/a.dkm\0".as_ptr()),
-            E_RELOAD_RETAINED
-        );
-        assert_eq!(j.phase, 0);
-    }
-    // in a job that was queued before the DSP was retained: the check refuses
+fn a_job_of_a_record_whose_dsp_range_is_retained_is_refused_at_once() {
+    // the check refuses
     let mut s = Script::new();
     let mut j = Job::new();
     unsafe {

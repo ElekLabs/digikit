@@ -6,12 +6,15 @@ use crate::service_run::ServiceRun;
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use dkrt_abi::binding::TargetId;
+use dkrt_abi::declared::{unit_kind, DeclaredParameter};
 use dkrt_abi::parameter::{
     ParameterInfo, ParameterPlace, ParameterRange, RowCode, Track, TrackLimits,
 };
 use dkrt_abi::provider::Status;
 use dkrt_abi::service::ServiceTable;
-use dkrt_parameters::{locate, Device, Moment, ParameterFirmware, Parameters, Stores, Write};
+use dkrt_parameters::{
+    locate, Declarations, Device, Moment, ParameterFirmware, Parameters, Stores, Write,
+};
 use dkrt_sdk::{E_CONTEXT, E_HELD, E_NOT_FOUND, OK};
 use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::{Provided, Recipe};
@@ -127,6 +130,26 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
         self.set_at(&self.moment(true, false), id, track, value)
     }
 
+    /// The knobs that the modules in the records `owners` declare, in the order of their records and tables.
+    fn declared_by(&self, owners: &[u8]) -> Vec<(u8, TargetId)> {
+        let core = &self.l.core;
+        let mut entry = DeclaredParameter::EMPTY;
+        let mut knobs = Vec::new();
+        core.within(|| {
+            for &owner in owners {
+                let mut index = 0;
+                while Declarations::parameter(core, owner, index, &mut entry) {
+                    if entry.unit_kind != unit_kind::SETTING {
+                        let module = Declarations::module(core, owner);
+                        knobs.push((owner, TargetId::new(module, entry.id)));
+                    }
+                    index += 1;
+                }
+            }
+        });
+        knobs
+    }
+
     /// The first track the gate takes for `p`.
     fn a_track(&self, p: &Declared) -> u32 {
         (0..self.limits().sound_tracks)
@@ -188,8 +211,8 @@ impl<'a, 'f, R: Recipe> Loaded<'a, 'f, R> {
             .within(|| self.parameters.next(&self.l.core, &moment, at))
         {
             assert!(
-                all.len() < 1000,
-                "{}: the list does not end",
+                !all.contains(&id),
+                "{}: {id:?} is listed twice",
                 self.run.f.name
             );
             all.push(id);
@@ -251,6 +274,32 @@ fn with_parameters<R: Recipe>(run: &ServiceRun, body: impl FnOnce(&Loaded<'_, '_
 fn a_value(p: &Declared, n: usize) -> i32 {
     let span = i64::from(p.max) - i64::from(p.min) + 1;
     (i64::from(p.min) + (n as i64 + 1) % span) as i32
+}
+
+/// Every knob of the loaded modules `a` and `b` has a name of its own: it is listed once, in the order of the tables, and its name finds it where it stands.
+pub fn every_knob_is_listed_once_and_found_by_its_name<R: Recipe>(run: &ServiceRun) {
+    with_parameters::<R>(run, |s| {
+        assert_eq!(
+            s.l.load(1, &run.f.b),
+            OK,
+            "{}: module B is refused",
+            run.f.name
+        );
+        // the made core gives every record one name unless it is told: two modules have two names
+        s.l.core.load_module(1, b"fake");
+        s.l.core.load_module(2, b"fake_b");
+        let declared = s.declared_by(&[1, 2]);
+        for (n, (owner, id)) in declared.iter().enumerate() {
+            assert!(
+                !declared[..n].iter().any(|(_, earlier)| earlier == id),
+                "{}: two knobs are named {id:?}",
+                run.f.name
+            );
+            assert_eq!(s.place(*id).owner, *owner, "{}: {id:?}", run.f.name);
+        }
+        let names: Vec<TargetId> = declared.iter().map(|&(_, id)| id).collect();
+        assert_eq!(s.listed(), names, "{}", run.f.name);
+    });
 }
 
 /// Every declared parameter is listed, and what is set on each is what is read back, whatever was set on the others after it.

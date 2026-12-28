@@ -16,6 +16,7 @@ use dkrt_abi::provider::{Consumer, ConsumerId, ParameterStore, Provider, Records
 use dkrt_sdk::records::KIND_GENERIC;
 use dkrt_sdk::{E_FORMAT, E_NOT_FOUND};
 use dkrt_tables::{Readers, TableDesc};
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{DeclaredFake, FakeCore};
 use dkrt_test_support::{Recipe, RowBuilder};
@@ -43,6 +44,8 @@ pub enum Fault {
     KeptNeverReleased,
     /// Two parameters have one firmware number.
     SharesRowCode,
+    /// A module declares two knobs with one name.
+    NamesTwoKnobsAlike,
     /// The store states a wider range than the module declared.
     StatesAWiderRange,
     /// The store writes before it refuses a track that has no parameter.
@@ -302,7 +305,11 @@ fn declare(i: &mut Init) {
     if !shape().parameters {
         return;
     }
-    let parameters = NAMES
+    let names = match fault() {
+        Fault::NamesTwoKnobsAlike => [NAMES[0]; 2],
+        _ => NAMES,
+    };
+    let parameters = names
         .map(|name| DeclaredParameter {
             id: name_hash(name),
             unit_kind: unit_kind::MACHINE,
@@ -412,6 +419,7 @@ pub struct ToyRecipe;
 
 impl Recipe for ToyRecipe {
     type P = Toy;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "toy";
     fn parts(b: RowBuilder<Toy>) -> RowBuilder<Toy> {
         let b = b.records(&KINDS);

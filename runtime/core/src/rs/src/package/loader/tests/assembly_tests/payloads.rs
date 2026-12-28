@@ -226,18 +226,15 @@ fn a_retire_that_is_pending_keeps_the_take_down_waiting_and_a_retry_finishes_it(
             );
             assert_eq!(run.pm.restore_pending(), Some(id(USER)));
             assert_eq!(seen()[2], 0, "{}: nothing retired yet", dev.name);
-            assert!(
-                matches!(run.pm.retry_pending(), Err(LifecycleError::Busy { .. })),
-                "{}",
-                dev.name
-            );
+            let r = run.pm.step().expect("the retire is pending");
+            assert_eq!(r.pending(), Some(id(USER)), "{}", dev.name);
             assert_eq!(
                 seen()[2],
                 0,
                 "{}: the second retire is still pending",
                 dev.name
             );
-            let r = run.pm.retry_pending().unwrap();
+            let r = run.pm.step().expect("the retire is done");
             assert_eq!(r.taken_down().as_slice(), [id(USER)], "{}", dev.name);
             assert_eq!(seen()[2], 1, "{}: retired once, when it was done", dev.name);
             assert!(run.pm.restore_pending().is_none());

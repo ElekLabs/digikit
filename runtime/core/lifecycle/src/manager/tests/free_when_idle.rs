@@ -42,15 +42,15 @@ fn rows_that_are_not_idle_keep_the_take_down_pending_in_retiring() {
     };
     assert_eq!(err(pm.unload(id(2))), busy);
     assert!(pm.live().contains(id(2)));
-    assert_eq!(err(pm.retry_pending()), busy);
+    still_pending(&mut pm, id(2));
     // nothing else runs while the rows wait
     assert_eq!(
         err(pm.unload(id(1))),
         LifecycleError::RestorePending { package: id(2) }
     );
-    let r = pm.retry_pending().unwrap();
+    let r = ended(&mut pm);
     assert_eq!(taken(&r), ids(&[2, 1]));
-    assert!(r.retained().is_empty());
+    assert!(r.restart_needed().is_empty());
     assert!(pm.live().is_empty());
 }
 
@@ -61,8 +61,8 @@ fn a_retry_in_retiring_runs_the_wait_alone() {
     probe.clear();
     probe.wait_quiet(id(2), 2);
     let _ = pm.unload(id(2));
-    let _ = pm.retry_pending();
-    pm.retry_pending().unwrap();
+    still_pending(&mut pm, id(2));
+    ended(&mut pm);
     let calls = probe.calls();
     for once in [
         Detach(id(2)),
@@ -90,7 +90,7 @@ fn a_reload_waits_for_the_rows_before_it_brings_the_closure_up() {
     probe.wait_quiet(id(2), 1);
     assert!(pm.reload(id(2)).is_err());
     assert_eq!(count(&probe.calls(), Start(id(2))), 0);
-    pm.retry_pending().unwrap();
+    ended(&mut pm);
     assert!(pm.live().contains(id(2)));
     assert_eq!(count(&probe.calls(), Start(id(2))), 1);
     assert_eq!(count(&probe.calls(), ExportState(id(2))), 1);
@@ -104,7 +104,7 @@ fn rows_that_never_become_idle_retain_the_memory_and_free_the_manager() {
     probe.stick(id(2));
     let r = pm.unload(id(2)).unwrap();
     assert_eq!(taken(&r), ids(&[2, 1]));
-    assert_eq!(r.retained().as_slice(), ids(&[2]));
+    assert_eq!(r.restart_needed().as_slice(), ids(&[2]));
     let calls = probe.calls();
     assert_eq!(count(&calls, Retain(id(2))), 1);
     assert_eq!(count(&calls, Free(id(2))), 0);
@@ -130,6 +130,6 @@ fn a_started_package_is_retiring_until_its_rows_are_idle() {
     pm.load(id(2)).unwrap();
     probe.wait_quiet(id(2), 1);
     let _ = pm.unload(id(2));
-    assert!(State::Retiring > State::RestorePending);
-    assert_eq!(pm.retry_pending().map(|r| taken(&r)), Ok(ids(&[2, 1])));
+    assert!(State::Draining > State::RestorePending);
+    assert_eq!(taken(&ended(&mut pm)), ids(&[2, 1]));
 }

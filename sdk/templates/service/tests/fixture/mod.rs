@@ -3,7 +3,7 @@ use dkrt_abi::provider::query_list::Q_LIST;
 use dkrt_abi::provider::Query;
 use dkrt_sdk::records::KIND___UPPER___ITEM as ITEM;
 use dkrt_service_suite::{
-    key_module, subject, Changed, FakeCore, HeldPool, Modules, ServiceFixture,
+    key_module, subject, Changed, FakeCore, HeldPool, Modules, ServiceFixture, Work,
 };
 use dkrt_svc___NAME__::__CAMEL__;
 
@@ -14,6 +14,9 @@ pub struct __CAMEL__Fixture;
 
 impl ServiceFixture for __CAMEL__Fixture {
     type Service = __CAMEL__;
+    /// Work that goes on after a call (a load, a save). A service that starts some says `Work::Outlives` with how a test starts it, and its `can_stop` answers
+    /// busy until the work has ended.
+    const WORK: Work = Work::Nothing("an item is claimed and released within its call");
 
     /// An item is its key, so no module can differ from another of the same key (`Changed::Nothing`). `refused` holds more items than the pool has.
     fn modules() -> Modules {

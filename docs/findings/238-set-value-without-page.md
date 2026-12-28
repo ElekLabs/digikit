@@ -62,7 +62,9 @@ Run once (debug run, not committed; `test/param-user`, `test/sine`, DSP mode `li
 
 This needs the `project` service to be up, which a service is only when a loaded module needs it: here `test/project-user` was on the card too. The first tries loaded no such module, so the service was not up and no event came, though the card's selection named it.
 
-**[O]** The same run without the service: the stock Save Project As, another value, and the load of slot 001 by the panel left the sound at that other value (0x3000). Without the service the test has no event for the end of the save or of the load, so it does not show whether the stock save, the load or the restored sound failed.
+Without the service the stock save and load are fine too **[D]**: one debug run (not committed; no module that needs `project` on the card) set the value by name, used Save Project As, turned in another value, loaded slot 001 and answered "any changes will be lost", and the sound held the set value (0x2000) again.
+
+**[C]** An earlier run without the service left the later value (0x3000). The fault was the test helper: `loadProject` used `dirty` only with `events`, so the firmware's question was never answered and nothing was loaded.
 
 ## 7. Saving, effect knobs and the object function (second probe)
 

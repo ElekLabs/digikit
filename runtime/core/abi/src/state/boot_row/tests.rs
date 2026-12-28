@@ -196,3 +196,23 @@ fn the_leaf_of_a_path_is_the_part_after_the_last_slash() {
     assert_eq!(leaf_of(b"a.dkm"), b"a.dkm");
     assert_eq!(leaf_of(b"dir/\0"), b"");
 }
+
+#[test]
+fn a_held_module_says_restart_needed_until_it_is_gone() {
+    let mut row = accepted();
+    row.init();
+    row.loaded(E_DSP_XFER, &[0; NEEDS_LEN]);
+    row.held();
+    assert_eq!(
+        (row.state(), row.result()),
+        (STATE_FAILED, E_RELOAD_RETAINED)
+    );
+    row.released();
+    assert_eq!((row.state(), row.result()), (STATE_UNLOADED, OK));
+    // a row that never said it keeps its own failure
+    let mut row = accepted();
+    row.init();
+    row.loaded(E_DSP_XFER, &[0; NEEDS_LEN]);
+    row.released();
+    assert_eq!((row.state(), row.result()), (STATE_FAILED, E_DSP_XFER));
+}

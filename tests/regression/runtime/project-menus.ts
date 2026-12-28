@@ -132,34 +132,38 @@ async function tapForEvent(
  */
 export type DirtyAnswer = 'save' | 'discard' | 'reload';
 
-/** YES on the project to load, then the answers to what a project with unsaved changes is asked (`DirtyAnswer`). Ends on PROJECT_LOADED. */
+/** YES on the project to load, then the answers to what a project with unsaved changes is asked (`DirtyAnswer`). Ends on PROJECT_LOADED; without `events` (no project service), when the PROJECT menu is on top again. */
 async function chooseAndAnswer(
   rt: Rt,
-  events: ProjectLog,
+  events: ProjectLog | undefined,
   slot: number,
   since: number,
   dirty: DirtyAnswer,
-): Promise<RuntimeEvent> {
+): Promise<RuntimeEvent | undefined> {
+  const menu = viewClassOf(rt.session.options.device, 'project_menu');
   const confirm = viewClassOf(rt.session.options.device, 'confirm');
   const screen = async () => (await rt.session.client.framebufferGet({ hash: true, data: true })).data_b64!;
-  let found: RuntimeEvent | 'asked' | undefined;
+  let found: RuntimeEvent | 'asked' | 'closed' | undefined;
   let answered = '';
   for (const key of dirty === 'discard' ? ['YES', 'NO', 'YES'] : ['YES', 'YES']) {
     await rt.ui.tap(key, {
       until: {
         state: async () => {
-          await events.pump();
-          found = events.all('PROJECT_LOADED', forSlot(slot), since)[0];
+          await events?.pump();
+          found = events?.all('PROJECT_LOADED', forSlot(slot), since)[0];
+          const top = (await rt.ui.stack())[0]?.vptr;
           // a question is another one when its text is
-          if (!found && (await rt.ui.stack())[0]?.vptr === confirm && (await screen()) !== answered) found = 'asked';
+          if (!found && top === confirm && (await screen()) !== answered) found = 'asked';
+          if (!found && !events && top === menu) found = 'closed';
           return found;
         },
-        done: (e?: RuntimeEvent | 'asked') => e !== undefined,
+        done: (e?: RuntimeEvent | 'asked' | 'closed') => e !== undefined,
         withinMs: 30_000,
         what: `PROJECT_LOADED slot ${slot} or a question about unsaved changes`,
       },
     });
-    if (found !== 'asked') return found!;
+    if (found === 'closed') return undefined;
+    if (found !== 'asked') return found;
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE });
     answered = await screen();
   }
@@ -262,6 +266,7 @@ export async function saveProjectAs(
 /**
  * LOAD PROJECT slot `slot`. The list holds the saved projects in slot order (`saved`), the cursor starts on the current one (`from`), and YES loads at once (no confirmation when
  * nothing is unsaved). With `events` the end is PROJECT_LOADED of the slot.
+ * `dirty` answers the question without `events` too (a run without the project service). No test calls it so; one debug run proved it (finding 238 section 6.1).
  */
 export async function loadProject(
   rt: Rt,
@@ -277,12 +282,16 @@ export async function loadProject(
   await openProjectItem(rt, 0);
   await slotCursor(rt, to);
   let loaded: RuntimeEvent | undefined;
-  if (events) {
+  if (events || dirty) {
     loaded = dirty
-      ? await chooseAndAnswer(rt, events, slot, since!, dirty)
-      : await tapForEvent(rt, 'YES', events, 'PROJECT_LOADED', slot, since!); // the project: loads
+      ? await chooseAndAnswer(rt, events, slot, since ?? 0, dirty)
+      : await tapForEvent(rt, 'YES', events!, 'PROJECT_LOADED', slot, since!); // the project: loads
     await rt.ui.wait({ ms: DIALOG_MS, why: SETTLE }); // as in saveProjectAs: no view change shown
-  } else await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
+  } else {
+    await rt.ui.tap('YES', { until: { ms: 6000, why: SETTLE } });
+    if ((await rt.ui.stack())[0]?.vptr === viewClassOf(rt.session.options.device, 'confirm'))
+      throw new Error(`loadProject: slot ${slot} asks about unsaved changes; say what to answer (\`dirty\`)`);
+  }
   await leaveMenus(rt);
   return loaded;
 }

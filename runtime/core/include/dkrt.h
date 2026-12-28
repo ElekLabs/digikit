@@ -295,7 +295,7 @@
 #define DKRT_E_RELOAD_MENUS (-84)        /* reload refused: the SETTINGS page of the module is open */
 #define DKRT_E_RELOAD_ROUTED (-85)       /* reload refused: a service cannot give back the module's state now */
 #define DKRT_E_RELOAD_KEYS (-86)         /* reload refused: the new file lacks a key of the file it replaces */
-#define DKRT_E_RELOAD_RETAINED (-87)     /* reload refused: the DSP loader holds a module it could not release; restart the device */
+#define DKRT_E_RELOAD_RETAINED (-87)     /* restart needed: a module or service could not be released; restart the device */
 #define DKRT_E_MEMORY_DAMAGED (-92)      /* the runtime's own memory is damaged (a guard of its arena or package block broke): no module is loaded, reloaded or unloaded until the device restarts */
 #define DKRT_E_PTR_RANGE (-93)           /* a platform-table row word points into a module's memory (host and debug builds): copy the data into service or platform memory */
 #define DKRT_E_CLAIMED (-94)             /* the track is owned by another module for trig shaping (dk_sequencer_shape_claim): dk_sequencer_track_owner names it */

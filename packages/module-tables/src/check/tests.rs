@@ -58,10 +58,10 @@ fn ids_are_well_formed_and_unique_and_units_exist() {
         assert_eq!(refused(vec![knob("pluck", bad)]), (0, Rule::BadId));
     }
     let twice = vec![knob("pluck", "decay"), knob("pluck", "decay")];
-    assert_eq!(refused(twice), (1, Rule::DuplicateId));
-    // the same id in another unit is another id
+    assert_eq!(refused(twice), (1, Rule::ParameterIdTaken(0)));
+    // another unit does not make it another knob
     let units = vec![knob("pluck", "rate"), effect_knob("ascend", "rate")];
-    assert_eq!(problem(&with(units)), None);
+    assert_eq!(refused(units), (1, Rule::ParameterIdTaken(0)));
     assert_eq!(refused(vec![knob("nope", "a")]), (0, Rule::UnknownUnit));
     let mut both = with(vec![]);
     both.effects[0].0 = ("pluck", "Again", "AGN");

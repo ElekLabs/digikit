@@ -8,7 +8,7 @@
 //! reader sees changes.
 //!
 //! A view reads the module's image, so nothing may read it after `withdraw`. Two owners keep that: the loader withdraws a module's record before it frees the record's block
-//! (`fail` and `release_record`), and the directory is the UI task's alone (`bindings`), so no read is under way when `withdraw` runs.
+//! (`fail` and `stop_record`), and the directory is the UI task's alone (`bindings`), so no read is under way when `withdraw` runs.
 //! `fire` copies the callback out of the view, with the load generation of its module, lets the directory go and runs it.
 
 use super::declared_action::DeclaredAction;

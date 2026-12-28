@@ -103,7 +103,8 @@ pub fn machine_id(i: u32) -> String {
 }
 
 /// The object of a spec with machines: a `dk_module` with no entry, and the tables of its machines and parameters as a compiler lays them out. Machine `i` is `m<i>`,
-/// named `M<i>`; its parameters are `p0`, `p1` ..., 0 to 127 with default 0, spread over the machines (the first `params % machines` take one more).
+/// named `M<i>`; its parameters are `p0`, `p1` ... through the module, labelled `P0`, `P1` ... on each machine, 0 to 127 with default 0, spread over the machines
+/// (the first `params % machines` take one more).
 fn declaration_object(spec: &Spec) -> Dko {
     let mut o = Tables::default();
     o.section(".rodata.dk_module", "dk_module", vec![0; 16]);
@@ -118,8 +119,9 @@ fn declaration_object(spec: &Spec) -> Dko {
             (layout::IDENTITY_DEF_SHORT_LABEL, Word::Text(name)),
         ]);
         for j in 0..of(i) {
+            let knob = format!("p{}", parameters.len());
             parameters.push(vec![
-                (layout::PARAMETER_DEF_ID, Word::Text(format!("p{j}"))),
+                (layout::PARAMETER_DEF_ID, Word::Text(knob)),
                 (layout::PARAMETER_DEF_UNIT, Word::Text(id.clone())),
                 (layout::PARAMETER_DEF_LABEL, Word::Text(format!("P{j}"))),
                 (

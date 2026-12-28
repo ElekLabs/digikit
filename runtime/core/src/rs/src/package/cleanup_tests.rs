@@ -39,6 +39,8 @@ impl Drop for Hold {
     fn drop(&mut self) {
         unsafe { BLOCKS = (0, 0) }
         crate::package::fake_checked_images::watch(DevAddr::NULL);
+        // the loader is one static: a processor job a test holds would keep record 0 of the next one
+        unsafe { (*crate::package::loader::real()).processor_reclaimed(0) }
     }
 }
 
@@ -456,7 +458,7 @@ unsafe fn assert_retained(fx: bool, pending_buf: u32) {
         !REAL_CORE.link_run(Owner::Core, &one),
         "a retained link sends nothing"
     );
-    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_BUSY);
+    assert_eq!(dsp::reserve(2, &dsp::Job::empty()), E_RELOAD_RETAINED);
     dsp::cancel(0);
     dsp::release_range(0);
     dsp::launch(crate::package::dsp::col().waiting[0]);
@@ -586,6 +588,22 @@ unsafe fn successful_case(fx: bool, published: bool) {
     assert_eq!(dsp::ds().nwait, 0);
     assert_eq!(dsp::ds().transfers, 2);
     assert_eq!(dsp::ds().failures, 1);
+}
+/// A package that cannot leave keeps its DSP range and nothing else: its rows are cleared, so the loader goes on with the queued load.
+#[test]
+fn a_held_package_keeps_its_range_and_the_dsp_goes_on() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        // its processor never retires, so its stop does not end
+        (*crate::package::loader::real()).hold_processor_for_test(0);
+        pass();
+        assert!(!dsp::retained());
+        assert_eq!(crate::package::records::module(0).used, 1);
+        assert_eq!(crate::package::dsp::col().mod_len[0], 256);
+        assert_eq!(dsp::ds().pending.rec, 1);
+        assert_eq!(crate::boot::rows().results[0], E_DSP_XFER);
+    }
 }
 #[test]
 fn acknowledged_voice_cleanup_reclaims_and_advances_queue() {
@@ -1040,5 +1058,123 @@ fn a_loaded_dsp_part_makes_its_module_active() {
         crate::package::lifecycle::get().unwrap().dsp_step(two());
         assert_eq!(crate::boot::rows().results[0], OK);
         assert_eq!(crate::boot::rows().states[0], STATE_ACTIVE);
+    }
+}
+
+/// No DSP load can follow a retained state, so the check of a file with a DSP section refuses it: a load or a reload ends before anything is taken down.
+#[test]
+fn a_dsp_section_is_refused_at_the_check_while_the_dsp_state_is_retained() {
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let mut file = [0u8; dsp::DSP_HEADER as usize];
+        file[dsp::DSP_H_MAGIC as usize..][..4].copy_from_slice(&dsp::DSP_MAGIC.to_be_bytes());
+        file[dsp::DSP_H_VERSION as usize..][..4].copy_from_slice(&dsp::DSP_V1.to_be_bytes());
+        dsp::ds().phase = dsp::PH_RETAINED;
+        let mut job: dsp::Job = core::mem::zeroed();
+        let size = dsp::DSP_HEADER;
+        assert_eq!(
+            dsp::check(file.as_ptr(), 0, size, size, &mut job),
+            E_RELOAD_RETAINED
+        );
+    }
+}
+
+/// The owner of the guarded service of the next test, and the way its table reaches it.
+static GATE: dkrt_svc_rt::Owner<crate::package::fixture_provider::Nothing> =
+    dkrt_svc_rt::Owner::new();
+struct Gated;
+impl dkrt_abi::provider::Enter<crate::package::fixture_provider::Nothing> for Gated {
+    unsafe fn begin(_: *mut core::ffi::c_void) -> *mut crate::package::fixture_provider::Nothing {
+        GATE.enter()
+    }
+    unsafe fn end(_: *mut core::ffi::c_void) {
+        GATE.leave()
+    }
+}
+
+/// A call that is inside a service when the manager comes to stop it: the answer is "not yet" and nothing is freed until the call has left.
+#[test]
+fn a_service_whose_owner_is_taken_is_neither_stopped_nor_freed_until_the_call_leaves() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use dkrt_abi::package::PackageId;
+    use dkrt_lifecycle::State;
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        for _ in 0..4 {
+            m.step();
+            assert_eq!(m.state_of(id), Some(State::Stopping));
+        }
+        GATE.leave();
+        m.step();
+        assert_eq!(m.state_of(id), None);
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
+    }
+}
+
+/// A service waits for module changes while the manager takes a package down with no job, and not for a package that is only held: it would wait for ever.
+#[test]
+fn a_take_down_with_no_job_is_a_pending_module_change_until_the_package_is_held() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use crate::package::settings_reload::module_changes_pending;
+    use dkrt_abi::package::PackageId;
+    static GATE: dkrt_svc_rt::Owner<Nothing> = dkrt_svc_rt::Owner::new();
+    struct Gated;
+    impl dkrt_abi::provider::Enter<Nothing> for Gated {
+        unsafe fn begin(_: *mut core::ffi::c_void) -> *mut Nothing {
+            GATE.enter()
+        }
+        unsafe fn end(_: *mut core::ffi::c_void) {
+            GATE.leave()
+        }
+    }
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!module_changes_pending());
+        // a call that never leaves
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        assert!(module_changes_pending(), "the manager drives it");
+        for _ in 0..10_000 {
+            if m.restart_needed(id) {
+                break;
+            }
+            m.step();
+        }
+        assert!(m.restart_needed(id));
+        assert!(
+            !module_changes_pending(),
+            "a held package is not waited for"
+        );
+        GATE.leave();
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
     }
 }

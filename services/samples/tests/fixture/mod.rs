@@ -10,6 +10,7 @@ use dkrt_abi::dsp::{DspSec, Job};
 use dkrt_abi::dsp_kind::DspKind;
 use dkrt_abi::provider::{Consumer, ConsumerId, DspPart, Provider, Status, Ticker};
 use dkrt_abi::service::Claim;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture,
 };
@@ -52,6 +53,12 @@ impl Provider<FakeCore> for ByDevice {
     }
     fn detach(&mut self, core: &FakeCore, c: ConsumerId) {
         self.samples.detach(core, c)
+    }
+    fn can_stop(&self, core: &FakeCore) -> Result<(), Status> {
+        Provider::can_stop(&self.samples, core)
+    }
+    fn can_detach(&self, core: &FakeCore) -> Result<(), Status> {
+        Provider::can_detach(&self.samples, core)
     }
 }
 
@@ -140,8 +147,33 @@ fn module(sel: u32, local: u32, init: fn(&mut Init)) -> Module {
 
 pub struct SamplesFixture;
 
+/// Module `a` selects a file of many chunks and one pass of the service starts its load. Only over a store can a host start one.
+fn start_load(core: &FakeCore) -> Result<(), &'static str> {
+    if DspKind::of(core.device_id()) != DspKind::Peer {
+        return Err("the card backing finds its adapter in a table of 32-bit addresses, which a host cannot fill; samples::tests::the_service_stays_while_the_adapter_may_still_write_and_is_usable_after covers it");
+    }
+    store::add_file("SND/A", &std::vec![0; 1 << 20]);
+    core.source.set(1);
+    let handle = subject::<ByDevice, _>(|s| s.samples.open_first(core));
+    // SAFETY: a NUL-terminated path
+    let set = unsafe {
+        table::pool_set(
+            &POOL_TABLE,
+            core,
+            handle as u32,
+            0,
+            c"SND/A".as_ptr().cast(),
+        )
+    };
+    assert!(set >= 0, "set: {set}");
+    core.source.set(0);
+    subject::<ByDevice, _>(|s| Ticker::tick(s, core, dkrt_abi::service::tick_phase::EARLY));
+    Ok(())
+}
+
 impl ServiceFixture for SamplesFixture {
     type Service = ByDevice;
+    const WORK: Work = Work::Outlives(start_load);
 
     fn modules() -> Modules {
         Modules {

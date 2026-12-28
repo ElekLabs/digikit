@@ -8,6 +8,7 @@ use dkrt_fixture_local_ping::{
     LocalPing, COUNTERS_LEN, OP_ADVANCE, OP_COUNT, OP_COUNTERS, STATE_VERSION,
 };
 use dkrt_sdk::{E_NOT_FOUND, E_TOO_BIG};
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, Driver, FakeCore, ProviderDriver, Recipe, RowBuilder};
 
@@ -16,6 +17,7 @@ struct PingRecipe;
 
 impl Recipe for PingRecipe {
     type P = LocalPing;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "local-ping";
     fn parts(b: RowBuilder<LocalPing>) -> RowBuilder<LocalPing> {
         b.tick().query().command().state()

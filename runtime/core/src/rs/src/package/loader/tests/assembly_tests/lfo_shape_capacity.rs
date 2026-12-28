@@ -1,6 +1,7 @@
 //! What a shape module takes of the runtime's memory, over the real packed `lfo` service and `lfo-shape` fixture: the shape takes one module record and its arena, nothing is refused,
 //! and taking it down gives the arena and the record back, as they were before the first load.
 use super::*;
+use crate::package::reload::Change;
 use dkrt_abi::plan::POOL_ARENA;
 use dkrt_fit::ledger::{Owner, PoolKey};
 
@@ -58,7 +59,7 @@ fn a_shape_takes_one_module_record_and_arena_and_unloading_it_gives_them_back() 
                 dev.name
             );
 
-            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             assert_eq!(
                 (arena_used(&mut rt), records::module(0).used),
                 before,

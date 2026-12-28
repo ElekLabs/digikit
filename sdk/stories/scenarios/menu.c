@@ -33,14 +33,15 @@ enum {
     MENU_JOB_OK,      /* the queued job ends well, and a pass sees it */
     MENU_JOB_FAILS,   /* the queued job is refused */
     MENU_PARTIAL,     /* the store's list came back full */
-    MENU_UNREAD       /* a scan that could not read the needs of the card's first module */
+    MENU_UNREAD,      /* a scan that could not read the needs of the card's first module */
+    MENU_HELD         /* the runtime holds the card's first module until a restart */
 };
 
 static struct {
     const menu_card *card;
     uint32_t count;
     uint8_t saved[DKRT_SCAN_MAX], loaded[DKRT_SCAN_MAX];
-    int taken, partial, unread;
+    int taken, partial, unread, held;
     int32_t result; /* what the queued job answers: 1 while it runs */
     uint32_t op;
     const uint8_t *job;
@@ -164,6 +165,7 @@ static void menu_entry(void *ctx, uint32_t i, dkm_entry *out, uint8_t *checked)
     out->category = m->category;
     out->too_big = m->too_big;
     out->incompatible = m->incompatible;
+    out->restart = menu_fake.held && i == 0;
     out->settings = m->settings;
     *checked =
         (uint8_t)dkm_selection_entry(dkm_selection_get(), dkm_apply_get(), i, m->path, len, out);
@@ -306,6 +308,7 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
     menu_fake.taken = 0;
     menu_fake.partial = 0;
     menu_fake.unread = 0;
+    menu_fake.held = 0;
     for (uint32_t i = 0; card->module[i].path; i++, menu_fake.count++) {
         menu_fake.saved[i] = card->module[i].saved;
         menu_fake.loaded[i] = card->module[i].loaded;
@@ -320,6 +323,9 @@ static void menu_frame(const dk_canvas *c, const menu_card *card, const uint8_t 
             menu_fake.taken = 1;
         else if (*steps == MENU_PARTIAL) {
             menu_fake.partial = 1;
+            browser_view_refresh();
+        } else if (*steps == MENU_HELD) {
+            menu_fake.held = 1;
             browser_view_refresh();
         } else if (*steps == MENU_UNREAD) {
             menu_fake.unread = 1;
@@ -389,6 +395,7 @@ MENU_FRAME(menu_too_big, card_too_big, 0)
 MENU_FRAME(menu_not_compatible, card_incompatible, 0)
 MENU_FRAME(menu_info_not_compatible, card_incompatible, DK_KEY_RIGHT, DK_KEY_DOWN, DK_KEY_YES,
            DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN, DK_KEY_DOWN)
+MENU_FRAME(menu_restart_needed, card_loaded, MENU_HELD)
 MENU_FRAME(menu_not_loaded, card_not_loaded, 0)
 MENU_FRAME(menu_unloads_at_restart, card_unsaved_loaded, 0)
 MENU_FRAME(menu_waiting, card_loaded, APPLY, MENU_TAKEN, MENU_PASS)
@@ -430,6 +437,8 @@ static const dk_story menu_stories[] = {
      "MODULES: a module built for another runtime: it keeps its name and kind", DK_STORY_SCREEN},
     {"menu-info-not-compatible", menu_info_not_compatible, 0,
      "MODULES: INFO of a module built for another runtime says which", DK_STORY_SCREEN},
+    {"menu-status-restart-needed", menu_restart_needed, 0,
+     "MODULES: a module the runtime holds until the device restarts", DK_STORY_SCREEN},
     {"menu-status-not-loaded", menu_not_loaded, 0,
      "MODULES: a saved module this boot did not load: its check is off", DK_STORY_SCREEN},
     {"menu-status-unloads-at-restart", menu_unloads_at_restart, 0,

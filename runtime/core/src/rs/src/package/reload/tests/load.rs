@@ -115,30 +115,6 @@ fn a_load_that_is_refused_or_fails_its_check_changes_nothing() {
 }
 
 #[test]
-fn a_load_into_a_retained_dsp_is_refused_at_the_queue_and_in_a_running_job() {
-    let mut s = Script::new();
-    s.retained = true;
-    let mut j = Job::new();
-    unsafe {
-        assert_eq!(
-            j.queue(&mut s, LIVE_LOAD, b"mods/a.dkm\0".as_ptr()),
-            E_RELOAD_RETAINED
-        );
-    }
-    assert_eq!(j.phase, 0);
-    let mut s = Script::new();
-    s.found = None;
-    let mut j = Job::new();
-    unsafe {
-        assert_eq!(j.queue(&mut s, LIVE_LOAD, b"mods/a.dkm\0".as_ptr()), OK);
-        s.retained = true;
-        j.poll(&mut s);
-    }
-    assert_eq!((j.phase, j.result), (2, E_RELOAD_RETAINED));
-    nothing_changed(&s, "retained");
-}
-
-#[test]
 fn a_busy_install_changes_nothing_and_the_load_completes_on_the_next_pass() {
     let mut s = Script::new();
     s.load_busy = 1;

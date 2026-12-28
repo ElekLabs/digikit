@@ -279,7 +279,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// Read the tables of the module in `rec`, before its code runs. Its shortcut tables go into the directory until it goes live (`bindings::admit`: `go_live` publishes them);
-    /// its declaration tables are read, checked and held (`declarations::admit`: the services are given their entries from here). `fail` and `release_record` withdraw both.
+    /// its declaration tables are read, checked and held (`declarations::admit`: the services are given their entries from here). `fail` and `stop_record` withdraw both.
     /// `Err`: the module is refused with this status, and the reason is logged.
     unsafe fn admit_tables(&self, rec: usize, place: &PlaceArgs) -> Result<(), i32> {
         let mut exports = [0u8; dkheader::table::BOOT_TABLE_MAX];
@@ -287,7 +287,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         let module = records::module(rec);
         let name =
             core::slice::from_raw_parts(module.name.as_ptr(), cstr_len(module.name.as_ptr(), 31));
-        // the image stays in its block until the record is released, after `fail` or `release_record` withdrew it
+        // the image stays in its block until the record is released, after `fail` or `stop_record` withdrew it
         let image = core::ptr::NonNull::new_unchecked(place.mem);
         let len = place.image_size + place.bss;
         crate::package::bindings::admit(
@@ -432,9 +432,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     /// `fail` for a record whose `init` returned `OK` and whose commit or entry derivation then refused: a provider file's `fini` runs first, so what `init` made (its owner
     /// object, `Owner::stop`) is given back, as the unload does. A content module's `fini` does not run (it never did on this path).
     ///
-    /// The other steps of `release_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
+    /// The other steps of `stop_record` are not needed here: the record never ticked (`go_live` publishes the tick), has no DSP part claimed (`dsp::quiesce` is for a module's
     /// rows) and is not attached, so no tick, no intro, no unload observer and no resident entry point at it. The listing client, the SDK jobs, the commands and sinks, and the
-    /// role's undo are `fail`'s own, the same ones `release_record` runs.
+    /// role's undo are `fail`'s own, the same ones `stop_record` runs.
     pub(super) unsafe fn fail_started(&mut self, rec: usize, r: i32) -> i32 {
         let fini = records::module(rec).fini;
         if self.roles[rec] == 1 && fini != 0 {
@@ -467,6 +467,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 
     /// A file or I/O step of the record still runs, or the DSP loader keeps a module's rows: the record must not be freed yet.
     pub(super) unsafe fn cannot_retire(&mut self, rec: usize) -> bool {
-        (rec < PROVIDER_BASE && dsp::retained()) || !retire_jobs(rec)
+        (rec < PROVIDER_BASE && dsp::keeps(rec)) || !retire_jobs(rec)
     }
 }

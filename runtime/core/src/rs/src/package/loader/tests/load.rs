@@ -1,6 +1,7 @@
 //! The load of one file: records, relocation, `init`, the undo of a failed load, providers and slot fills.
 use super::*;
 use crate::package::records::RecordBlock;
+use crate::package::reload::Change;
 
 #[test]
 fn a_module_loads_and_unloads_and_gives_back_every_block() {
@@ -26,7 +27,7 @@ fn a_module_loads_and_unloads_and_gives_back_every_block() {
         assert_eq!(l.r.log, vec![Ev::Add(0)]);
 
         let mut rt = adopt(&mut l, &[0]);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         // the module's block is back; what is left is the small image-less record that keeps its row (UNLOADED)
         assert_eq!(l.m.live.len(), 1);
         assert_eq!(
@@ -627,7 +628,7 @@ fn a_service_file_gets_the_listing_client_in_init_runs_its_tick_and_loses_both_w
             base + 8,
             "the tick of a service file runs as a module's"
         );
-        assert_eq!(adopt(&mut l, &[rec]).unload(rec), OK);
+        assert_eq!(adopt(&mut l, &[rec]).unload(rec), Change::Over(OK));
         assert_eq!(
             (
                 crate::package::files::ready_state(rec),

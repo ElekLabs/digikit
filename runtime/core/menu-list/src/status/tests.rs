@@ -23,6 +23,15 @@ fn a_module_that_does_not_load_says_so_before_the_fit_and_the_selection() {
 }
 
 #[test]
+fn a_held_module_says_restart_needed_over_the_selection() {
+    let mut e = entry();
+    e.loaded = true;
+    e.pending = Pending::Unload;
+    e.restart = true;
+    assert_eq!(e.status().map(Status::word), Some("RESTART NEEDED"));
+}
+
+#[test]
 fn a_pending_change_is_said_before_loaded_and_a_plain_module_has_none() {
     let mut e = entry();
     assert_eq!(e.status(), None);
