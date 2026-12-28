@@ -3097,7 +3097,8 @@ fn rust_profiles(module: &str, lib: &Library, facts: &Facts) -> Result<String> {
         let key_groups = {
             let mut items = String::from("&[\n");
             for g in crate::sdkgen::key_group_order() {
-                // a group that no range of logical keys states (the encoders: their labels are no logical keys) has no keys at run time, as a group the device lacks has none; a
+                // a group that no range of logical keys states (the encoders: their labels are no logical keys; the Syntakt's page keys: FX between them is none) has no keys at run time,
+                // as a group the device lacks has none; a
                 // binding that presses it is refused at pack (`KeyBindingStock::keys_on`)
                 let (first, count) = match stock.group_range(dev, &g) {
                     Ok(Some(r)) => (r.first(), r.count()),
