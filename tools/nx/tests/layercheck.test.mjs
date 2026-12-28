@@ -556,6 +556,19 @@ describe('sources', () => {
         'Instead: depend only on dkrt-sdk (the Rust view of the SDK); firmware bindings belong to adapters.',
     ]);
   });
+
+  it('lets a test crate link core crates, but no firmware binding', () => {
+    const out = run({
+      'runtime/core/abi/Cargo.toml': '[package]\nname = "abi"\n',
+      'runtime/apps/ui/module.toml': manifest('apps/ui', 'category = "core"\nrole = "app"\n'),
+      'runtime/apps/ui/tests/host/Cargo.toml':
+        '[dependencies]\nabi = { path = "../../../../core/abi" }\ndkfw = { path = "../../../../../ports/bindings/rs" }\n',
+    });
+    expect(out).toEqual([
+      'runtime/apps/ui/tests/host/Cargo.toml:3: sources: an app (apps/ui) depends on the core crate dkfw. ' +
+        'Instead: depend only on dkrt-sdk (the Rust view of the SDK); firmware bindings belong to adapters.',
+    ]);
+  });
 });
 
 describe('flashed-components', () => {
