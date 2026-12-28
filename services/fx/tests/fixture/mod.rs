@@ -4,10 +4,11 @@
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`, the suite's fixture of one device.
 #![allow(dead_code)]
+use dkrt_abi::binding::TargetId;
 use dkrt_service_suite::Work;
 use dkrt_service_suite::{
-    manifest_of, row_kinds, Changed, FakeCore, Hooks, Modules, Recipe, RowBuilder, RowParts,
-    ServiceFixture, ServiceRun, Wiring,
+    manifest_of, row_kinds, Changed, Declared, FakeCore, Hooks, Modules, Recipe, RowBuilder,
+    RowParts, ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_fx::fx::Fx;
 use dkrt_test_support::contract::{Fixture, Late, Rows};
@@ -132,6 +133,16 @@ impl ServiceFixture for FxFixture {
 
     /// The row's unload vacates its knob rows through the loader.
     const VACATES_ON_DETACH: bool = true;
+
+    /// The GAIN knob of `dyn_fx_gain`, for the module name the made core gives. It is the kit's: the raw range of the kit's array.
+    fn parameters() -> Vec<Declared> {
+        vec![Declared {
+            id: TargetId::new(dkheader::name_hash("fake"), dkheader::name_hash("Gain")),
+            kit: true,
+            min: 0,
+            max: 0x7f00,
+        }]
+    }
 
     fn hooks(h: &mut Hooks) {
         h.elsewhere(

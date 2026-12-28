@@ -19,9 +19,9 @@
 //!   decode, Reload kit, the undo of a paste) only marks the kit it ran on (`DKRT_FXP_KITS`, bit `k`), and the next pass of fx gives the kit its saved values. The initialiser gives a
 //!   new or cleared kit the defaults of the placed effects. The loader gives the same defaults to an array that is not one of the project's kits (Load Kit makes one and copies it in).
 //! - `fxp_copy`, `fxp_assign`: a kit from a file has no send amounts, so each kit it is written into is marked (`DKRT_FXP_FILE_KITS`, bit `k`), and the next pass of fx gives it the
-//!   start amounts. `fxp_copy` is the plain copy into an empty pattern's kit (LOAD TO ALL EMPTY PATTERNS), `fxp_assign` the end of the stock assignment of a kit object to the live
-//!   kit (Load Kit from the +Drive, the SysEx kit load; finding 244), where the destination is still the argument of the last call. A read of a kit file (the Load Kit list reads
-//!   each row's) runs the loader but writes no kit.
+//!   start amounts. `fxp_copy` is the plain copy into an empty pattern's kit (LOAD TO ALL EMPTY PATTERNS), `fxp_assign` follows the copy in the stock assignment of a kit object to
+//!   the live kit (Load Kit from the +Drive, the SysEx kit load; finding 244), while the copy's destination is still on the stack: a pattern change meanwhile changes nothing. A
+//!   read of a kit file (the Load Kit list reads each row's) runs the loader but writes no kit.
 //!
 //! Table offsets (bytes): the words `image::bind_table` makes from the device facts and the blocks of `rows_info`, and the computed words from `ROWS_N`. The return of each hook is the
 //! file's firmware words (`dk_exit_`).
@@ -135,12 +135,13 @@ fxp_graph:
 
     .globl fxp_assign
 fxp_assign:
-    movea.l (%sp),%a1                   | the live kit object the stock copy wrote: the argument of the last call, still on the stack
+    movea.l (%sp),%a1                   | the destination of the copy that just returned (the live kit object): its first argument, still on the stack
     adda.l  DKRT_FXP_TAB+T_ARRAY_OFF,%a1
     lea     DKRT_FXP_FILE_KITS,%a0
     bsr.w   fxp_mark
-    lea     0x10(%sp),%sp               | the displaced instructions
-    moveq   #1,%d0
+    movea.l (%a2),%a0                   | the displaced instructions
+    clr.l   -(%sp)
+    move.l  %a2,-(%sp)
     jmp     fx_x_assign
 
     .globl fxp_copy

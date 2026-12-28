@@ -4,23 +4,26 @@
 //!
 //! - `list` (the DIGIKIT menu row): one row for each effect with a page, `NAME: SEND` or `NAME: MASTER`;
 //! - `pick_effect` (a row of the list): the routes the effect may take now (`route_choice::choice`);
-//! - `pick_route` (a route): on a change, save `fx/route/<module id>` first, then queue the reload of the effect's module; the reload registers the effect again and reads the key.
+//! - `pick_route` (a route): on a change, save `fx/route/<module id>` first (in the open project, else on the device), then queue the reload of the effect's module; the reload registers the effect again and reads the key.
 //!
 //! A callback of the UI reaches the steps as an `Event` through the owner's `Reentry` queue (`RouteMenu::run`), so a pick that arrives while a call of the service runs is queued, never lost.
 //!
 //! `RouteMenu` keeps no state of its own: what the next step needs (the rows listed, the effect chosen) and the route change itself are in `RouteChange`, a field of the owner.
 mod menu_text;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod ui_bridge;
 pub use menu_text::*;
 #[cfg(not(target_arch = "m68k"))]
 pub use ui_bridge::HOST_TOASTS;
 pub(crate) use ui_bridge::{apply, attach, poll, toast};
 
+/// What follows the effect's name when no route can be given to it.
+const NO_ROUTE: &[u8] = b"NO ROUTE FREE";
+
 use crate::effects::Effects;
 use crate::route::Route;
-use crate::route_change::{Done, Request, RouteChange, Tail};
+use crate::route_change::{Done, Finished, Request, RouteChange, Tail};
 use crate::route_choice::{self, Choice};
 use crate::route_view::RouteView;
 use dkrt_abi::core_api::CoreApi;
@@ -132,7 +135,7 @@ impl RouteMenu {
             change.offered_len += 1;
         }
         if change.offered_len == 0 {
-            ui.toast(toast_start(effect.id()).put(b"NO ROUTE FREE"));
+            ui.toast(toast_start(effect.id()).put(NO_ROUTE));
             return;
         }
         let mut items = [Line::new(); 2];
@@ -194,11 +197,15 @@ impl RouteMenu {
         }
     }
 
-    /// Once per UI pass: the toast for the end of the reload a pick queued.
+    /// Once per UI pass: the toast for the end of the reload that was queued.
     pub fn poll<C: CoreApi, U: Ui>(change: &mut RouteChange, core: &C, ui: &mut U) {
-        let Some(finished) = change.poll(core) else {
-            return;
-        };
+        if let Some(finished) = change.poll(core) {
+            ui.toast(&Self::end_of(&finished));
+        }
+    }
+
+    /// The toast for the end of a reload.
+    fn end_of(finished: &Finished) -> Line {
         let mut line = toast_start(finished.id());
         match finished.done {
             Done::Applied(route) => {
@@ -207,11 +214,14 @@ impl RouteMenu {
             Done::OnStop(route) => {
                 line.put(route_text(route)).put(ON_STOP);
             }
+            Done::NoRoute => {
+                line.put(NO_ROUTE);
+            }
             Done::Restart => {
                 line.put(b"RESTART TO APPLY");
             }
         }
-        ui.toast(&line);
+        line
     }
 
     /// The effect of list row `index`, when it still is the one that was listed.

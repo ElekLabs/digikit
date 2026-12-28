@@ -36,6 +36,7 @@ impl Module {
     /// The next parameter of the table, a knob of `machine` with the range 0 to 127 units, the default `def` and nothing else: its place.
     pub fn knob(&mut self, machine: u32, label: &str, short: &str, def: i32) -> u32 {
         self.0.parameters.push(DeclaredParameter {
+            id: dkheader::name_hash(label),
             unit_kind: unit_kind::MACHINE,
             unit: machine,
             max: 127 << 8,

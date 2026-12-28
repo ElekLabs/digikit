@@ -182,6 +182,12 @@ impl Selection {
         self.ticked = self.saved;
     }
 
+    /// The rows the user unticked since the saved selection was read; none when nothing was read.
+    pub fn unticked(&self) -> impl Iterator<Item = usize> + '_ {
+        let rows = if self.read { self.count } else { 0 };
+        (0..rows).filter(|&i| self.saved[i] != 0 && self.ticked[i] == 0)
+    }
+
     /// The ticks are now the saved selection (the menu wrote them).
     pub fn saved(&mut self) {
         self.saved = self.ticked;

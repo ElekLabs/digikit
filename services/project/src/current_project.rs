@@ -7,6 +7,7 @@
 mod applied;
 mod binding;
 mod bound_view;
+mod module_list;
 mod module_set;
 mod slot;
 mod source_file;

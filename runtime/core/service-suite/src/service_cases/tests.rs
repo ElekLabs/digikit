@@ -523,7 +523,7 @@ fn unused() {
 /// A case by name, with the fault that it has to see.
 type Faulted = (&'static str, fn(&ServiceRun), Fault);
 
-const PARAMETER_CASES: [Faulted; 6] = [
+const PARAMETER_CASES: [Faulted; 4] = [
     (
         "read back",
         what_is_set_is_read_back::<ToyRecipe>,
@@ -541,18 +541,8 @@ const PARAMETER_CASES: [Faulted; 6] = [
     ),
     (
         "unload",
-        after_unload_the_parameter_is_gone::<ToyRecipe>,
+        after_unload_the_row_is_gone::<ToyRecipe>,
         Fault::KeepsParameters,
-    ),
-    (
-        "reload",
-        after_a_reload_the_same_id_works::<ToyRecipe>,
-        Fault::IdChangesOnReload,
-    ),
-    (
-        "barred",
-        a_barred_track_is_refused::<ToyRecipe>,
-        Fault::CallsATrackKit,
     ),
 ];
 

@@ -697,14 +697,21 @@ def cmd_cost(
             % (lp.do_sw, lp.trip, lp.body_insns, lp.depth)
         )
     out.append("  dm loads %s stores %s" % (c.dm_loads, c.dm_stores))
-    for (callee, mult, tail), sub in zip(c.calls, c.call_totals, strict=True):
+    for index, ((callee, mult, tail), sub) in enumerate(
+        zip(c.calls, c.call_totals, strict=True)
+    ):
+        choice = ""
+        if index in c.choices:
+            count, counted = c.choices[index]
+            choice = " (one of %d%s)" % (count, "" if counted else ", not counted")
         out.append(
-            "  -> 0x%x x %s  total %s%s"
+            "  -> 0x%x x %s  total %s%s%s"
             % (
                 callee,
                 mult,
                 "cut" if sub is None else sub,
                 " (tail alternative)" if tail else "",
+                choice,
             )
         )
     if c.unknown_calls:

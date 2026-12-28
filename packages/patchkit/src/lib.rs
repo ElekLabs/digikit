@@ -33,6 +33,7 @@ pub use patchkit_firmware::flash_rpc;
 pub use patchkit_firmware::port;
 pub use patchkit_firmware::record;
 pub use patchkit_firmware::syx;
+pub use patchkit_firmware::test_input;
 pub use patchkit_firmware::{Error, Result};
 #[cfg(not(target_arch = "wasm32"))]
 pub use patchkit_gen::budget_cli;

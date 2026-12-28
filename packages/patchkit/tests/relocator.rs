@@ -12,7 +12,7 @@ fn root() -> PathBuf {
 
 #[test]
 fn the_call_site_in_the_vector_121_handler_is_a_call_and_a_jump_and_copies_no_firmware_bytes() {
-    let Ok(fw) = std::fs::read(root().join("firmware/Digitakt_II_OS1.17.syx")) else {
+    let Some(fw) = patchkit::test_input::stock_image(&root(), "Digitakt_II_OS1.17.syx") else {
         return;
     };
     let reg = Registry::from_dir(&root().join("ports")).unwrap();

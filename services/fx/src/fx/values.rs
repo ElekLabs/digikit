@@ -26,6 +26,11 @@ impl Fx {
         self.part.reserve(self.project, placed);
         let mut notices = Notices::none();
         if let Some(news) = self.part.take(core, self.project, &mut notices) {
+            if news.installed {
+                // the routes of the settings are the installed project's now
+                self.route_change.installed();
+                self.route_view.publish(core, &self.effects);
+            }
             self.knobs
                 .project(core, self.project, &news, &mut self.part, &mut notices);
             self.sends

@@ -236,6 +236,9 @@ impl CoreApi for RealCore {
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         crate::package::settings_reload::reload_when_possible(id)
     }
+    unsafe fn module_changes_pending(&self) -> bool {
+        crate::package::settings_reload::module_changes_pending()
+    }
     unsafe fn settings_changed(&self, id: &[u8]) {
         // the list of the user's bindings is no module: the bindings read it again
         if SettingsOwner::filed(id) == Some(SettingsOwner::BINDINGS) {
@@ -342,6 +345,23 @@ impl CoreApi for RealCore {
     }
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
         declarations::entry(owner, index, Wanted::Page(out))
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        // the firmware read of the resident core, through its row: the package links no firmware
+        let read = crate::package::resident::imports::rows().dk_debug_track_type;
+        #[cfg(target_arch = "m68k")]
+        if !read.is_null() {
+            use dkrt_abi::dev_addr::DevAddr;
+            // SAFETY: a row of the table that is not null is the resident core's function of that signature, a plain read
+            unsafe {
+                let read: dkrt_sdk::api::DkDebugTrackTypeFn =
+                    dkrt_abi::dev_fn!(DevAddr::of_abi_addr(read).get());
+                return read(track);
+            }
+        }
+        // a host build has no firmware
+        let _ = (read, track);
+        -1
     }
     fn dsp(&self) -> &'static mut DspState {
         crate::package::dsp::ds()

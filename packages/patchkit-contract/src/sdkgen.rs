@@ -296,7 +296,7 @@ struct Import {
     #[serde(default)]
     test: bool,
     /// The import is a function of a service file (an export of a `.dks`, listed in its header from the provided imports of its service): the runtime's table has no entry for it, and a module resolves it at load from the provider's
-    /// exports (`dk_machine_param_get` of `machines.dks`).
+    /// exports (`dk_machine_page_set_turn_scale` of `machines.dks`).
     #[serde(default)]
     provided: bool,
     /// With `provided`: the module of the service's `dks/src` that holds the hand-written function (`fw`, `builder`, `glue`). Without it the export is a pure

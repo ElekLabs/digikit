@@ -17,7 +17,7 @@ use std::mem::{align_of, offset_of, size_of};
 
 /// Version of the header layout itself. A host refuses a header of another version without reading
 /// further.
-pub const HEADER_ABI: u32 = 4;
+pub const HEADER_ABI: u32 = 5;
 
 pub const SHA_LEN: usize = 64;
 pub const RUSTC_LEN: usize = 96;
@@ -43,6 +43,7 @@ pub const LAYOUT_NAMES: [&str; LAYOUT_LEN] = [
     "Mem.pages offset",
     "Mem.eff offset",
     "Mem.ddr_monitor_gen offset",
+    "Mem.direct offset",
     "Insn size",
     "Insn align",
     "Insn.type_name offset",
@@ -80,7 +81,7 @@ pub const LAYOUT_NAMES: [&str; LAYOUT_LEN] = [
     "Option<&[&[u32]]> align",
 ];
 
-pub const LAYOUT_LEN: usize = 52;
+pub const LAYOUT_LEN: usize = 53;
 
 /// Size, alignment and selected field offsets of the types that cross the boundary.
 pub const LAYOUT: [u64; LAYOUT_LEN] = {
@@ -103,6 +104,7 @@ pub const LAYOUT: [u64; LAYOUT_LEN] = {
         mem[2],
         mem[3],
         mem[4],
+        mem[5],
         size_of::<Insn>() as u64,
         align_of::<Insn>() as u64,
         offset_of!(Insn, type_name) as u64,

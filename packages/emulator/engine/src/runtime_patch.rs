@@ -294,6 +294,7 @@ pub fn image_maps(root: &Path, stock: &[u8], current: &[u8]) -> Result<ImageMaps
 /// The row counts of the code channel's windows 1 and 2 of `current` (a patched image), as the DSP's hook bounds a write: the DSP
 /// links them into its code, so they are read from the plan the image's own modules make from `stock`. Refuses an image that is not
 /// what those modules build now (an object changed on disk), whose counts could differ, and one without a code channel hook.
+/// The answer is stored: bump FORMAT in `engine/link_rows/entry.rs` when what this reads from the plan changes.
 pub fn dsp_window_rows(root: &Path, stock: &[u8], current: &[u8]) -> Result<DspLinkImage, String> {
     let e = |x: patchkit_firmware::Error| x.to_string();
     let record = verify::patch_record(current)

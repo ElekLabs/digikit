@@ -565,7 +565,7 @@ These fields change how a parameter behaves:
 | `min`, `max` | The range in knob units times 256, within 0 to 127 knob units. |
 | `feel` | The look, the value text and the step of the knob (the row template, `DK_ROW_*`). One row template per parameter. The range must fit the template. Default: `DK_ROW_ENCODER`. |
 | `DK_PARAM_LATCHED` | Snapshots the effective, clamped value at the actual `note_on`. `render` sees it until the next trigger; other words stay live. Snapshots are per adapter voice, including overlapping DN2 notes from the same source track. See [parameter views](design/param-views.md). |
-| `on_click`, `arg` | A click on the knob (press and release, no turn between) calls `on_click(arg, track)` in the UI task. It may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
+| `on_click`, `arg` | A click on the knob (press and release, no turn between) calls `on_click(arg, track, value)`, where `value` is the raw value that the page shows (a lock's value while its step key is held), in the UI task. It may open a `<dk/platform/ui.h>` menu over the page. One click handler per parameter; a knob without one keeps the stock click. `arg` points at module memory, never at the stack. Details: [machine-page-click.md](design/machine-page-click.md). |
 
 The row template constants are in `<dk/page/gen/page_consts.h>`:
 
@@ -1086,7 +1086,7 @@ The template `src/dsp/NAME.s` shows all of this in about 90 lines. Read it first
   float. An image without the effect pages (`core/dynfx` and the page hooks of the fx service) refuses a module with a page (`E_NO_REGISTRY`). The Digitone II image needs `core/dynfx` in its module list (it is in its `device` patch set).
 - Text is printable ASCII. Write titles in mixed case. The firmware font draws a capital Q like an O.
 - Routes: a send effect gets the sum of the tracks' send amounts as its input block. Its wet output times MIX is added to the FX return. The
-  user chooses the route in DIGIKIT > FX ROUTING (the setting `fx/route/<module id>`; a pick reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
+  user chooses the route in DIGIKIT > FX ROUTING (saved in the open project, else on the device; a pick, or a load of a project with another route, reloads the module, so the effect keeps no state across it). A stored route that the effect no longer allows is
   ignored. Pass `DK_ROUTE_MASTER` only for a gain or limiter or any effect with a dry path of its own, `DK_ROUTE_SEND` only for a pure return such as a reverb, and
   both for the rest. The send amounts live in the settings store and the DSP row, never in your state or in a kit file. FUNC + FX lists DEL, REV,
   CHO, the send effects, then the master effects. A changed route takes effect at once through a reload of the module; while the transport plays, at stop. The runtime refuses an unknown route, empty
@@ -1142,7 +1142,7 @@ The type is `dk_module_def`; the constant keeps the name `dk_module`, which the 
 (`<dk/shared/imports.h>`, generated from `sdk/decl`; the comment of each prototype gives its context and the runtime version that added it):
 
 - Without a handle: `dk_alloc`, `dk_free`, `dk_log`, `dk_log_event`, `dk_time_blocks`, `dk_host_register`, `dk_module_ctx_device`,
-  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_machine_param_get/set`, `dk_debug_*`.
+  `dk_module_ctx_runtime_version`, `dk_hash32_*`, `dk_io_*`, `dk_job_*`, `dk_intro_take`, `dk_param_*`, `dk_debug_*`.
 - With a handle opened in `init`: `dk_settings_open`, `dk_files_open` (one handle for listing, `dk_files_read` and for `dk_files_create`, `_write`, `_close`, `_abort` and `_delete`), `dk_sample_pool_open`, `dk_ui_open`, `dk_input_open`,
   `dk_usb_bulk_open`, `dk_dsp_link_open`. The service functions take the handle first (`dk_settings_get(s, key, out, cap)`).
 - A service that another module provides (`core/ui`, `core/input`, `core/usb-bulk`, `core/dsp-link`) may be absent. Its `_open` returns

@@ -32,23 +32,23 @@ impl PairStore for Store {
     }
 }
 
-fn store(root: PathBuf) -> (DspInits, Arc<Store>) {
+fn store(root: PathBuf) -> (StoredFiles, Arc<Store>) {
     let store = Arc::new(Store {
         root,
         evicted: Mutex::default(),
     });
-    (DspInits(store.clone()), store)
+    (StoredFiles::new(store.clone()), store)
 }
 
 #[test]
 fn publish_replaces_the_entry_and_leaves_no_staging_file() {
-    let root = std::env::temp_dir().join(format!("digi-dsp-inits-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("digi-stored-files-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let (inits, host) = store(root.clone());
-    assert_eq!(inits.read("e"), None);
-    inits.publish("e", b"one").unwrap();
-    inits.publish("e", b"two").unwrap();
-    assert_eq!(inits.read("e").unwrap(), b"two");
+    let (files, host) = store(root.clone());
+    assert_eq!(files.read("e"), None);
+    files.publish("e", b"one").unwrap();
+    files.publish("e", b"two").unwrap();
+    assert_eq!(files.read("e").unwrap(), b"two");
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     assert_eq!(*host.evicted.lock().unwrap(), vec![root.join("e"); 2]);
     // a root that cannot be a directory: the publish fails and nothing else happens

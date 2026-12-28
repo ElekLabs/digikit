@@ -88,17 +88,18 @@ mark = "D"
 users = ["core/services/fx"]
 doc = "Common exit of the kit's effect value array initialiser, `movem.l (SP),{D2 A2-A5}; lea (0x20,SP),SP` (8 bytes; a2 = the array); the fx service gives each effect row its defaults here."
 
-# The end of "assign a kit to the live kit" (FUN_40031cd6 on DN2 1.12, FUN_40036bfc on DT2 1.17: `f(KitActive, kit)` copies the whole kit object over the active one), after its last call:
-# `lea (0x10,SP),SP; moveq 1,D0` (6 bytes) on the path that copied. Its callers are the three Kit Load jobs of the +Drive and the SysEx kit load; a read of a kit file (the Load Kit list) does not reach it.
+# "Assign a kit to the live kit" (FUN_40031cd6 on DN2 1.12, FUN_40036bfc on DT2 1.17: `f(KitActive, kit)` copies the whole kit object over the active one), right after that copy
+# returns: `movea.l (A2),A0; clr.l -(SP); move.l A2,-(SP)` (6 bytes), on the one path that copies. Its callers are the three Kit Load jobs of the +Drive and the SysEx kit load;
+# a read of a kit file (the Load Kit list) does not reach it.
 [[site]]
-name = "cf.page.site.kit_assign.exit"
+name = "cf.page.site.kit_assign.copied"
 cpu = "cf"
-rule.dt2 = { kind = "cf_func", hash = "179904b0b5b2774f33be9b34120793be", offset = 0xae, len = 6 }
-rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset = 0xae, len = 6 }
+rule.dt2 = { kind = "cf_func", hash = "179904b0b5b2774f33be9b34120793be", offset = 0x44, len = 6 }
+rule.dn2 = { kind = "cf_func", hash = "5c322aae3611e40738c64e2d7d9bcbe1", offset = 0x44, len = 6 }
 devices = ["dt2", "dn2"]
 mark = "D"
 users = ["core/services/fx"]
-doc = "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. At this point the three arguments and the last call's argument are still on the stack: `0(SP)` is the live kit object the copy wrote (the destination). The fx service marks that kit, which then gets the device-wide send amounts."
+doc = "The stock assignment of a kit object to the live kit, right after its copy returns (`movea.l (A2),A0; clr.l -(SP); move.l A2,-(SP)`, 6 bytes; DT2 0x40036c40, DN2 0x40031d1a, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The copy's arguments are still on the stack and the copy writes none of them: `0(SP)` is its destination, the live kit object it wrote. The fx service marks that kit, which then gets the device-wide send amounts."
 
 # The plain copy of a kit in the Kit Load job that loads one kit to all empty patterns (FUN_4008474c on DN2 1.12, FUN_4008e9ea on DT2 1.17): `jsr (A0); lea (0x14,SP),SP` (6 bytes), the
 # copy of the kit object into the kit of an empty pattern (D2 = the kit number). The active pattern's kit goes by the assignment above instead.
@@ -231,15 +232,15 @@ doc = "The copy of a loaded kit into an empty pattern's kit `jsr (A0); lea (0x14
 
 [[hook]]
 name = "cf.page.hook.kit_assign"
-site = "cf.page.site.kit_assign.exit"
+site = "cf.page.site.kit_assign.copied"
 cpu = "cf"
 mode = "replace"
-regs = { in = [], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the displaced lea/moveq are repeated; 0(SP) is the kit object the copy wrote
+regs = { in = ["a2"], clobbers = ["d0", "d1", "a0", "a1", "ccr"] }   # the displaced instructions are repeated; 0(SP) is the copy's destination
 devices = ["dt2", "dn2"]
 mark = "D"
 context = "task"
 users = ["core/services/fx"]
-doc = "The copied path's exit of the assignment of a kit to the live kit `lea (0x10,SP),SP; moveq 1,D0` (6 bytes); the hook counts the assignments."
+doc = "The assignment of a kit to the live kit, after its copy `movea.l (A2),A0; clr.l -(SP); move.l A2,-(SP)` (6 bytes); the hook marks the kit the copy wrote."
 
 [[hook]]
 name = "cf.page.hook.sound_load_exit"

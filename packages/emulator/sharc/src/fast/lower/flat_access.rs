@@ -1,7 +1,17 @@
-//! Flat memory accesses: a load or store through the engine memory's page
-//! table (`Mem::fast_read` / `fast_write` inline) when no window serves it.
+//! Flat memory accesses: a load or store at any plain address when no window
+//! serves it.
 //!
-//! The access leaves the kernel (before the instruction) unless the page
+//! The hot path reads the engine memory's direct entry of the 4 KiB block
+//! (`Mem::direct_read` / `direct_write` inline): most blocks need none of the
+//! tests below, so one table load and a null and alignment test are all. A
+//! null entry or an unaligned address branches to a cold block that goes
+//! through the page table (`Mem::fast_read` / `fast_write` inline,
+//! `flat_rules`), with the rules that follow. That branch ignores the
+//! instruction's condition, because a conditional load still reads; the cold
+//! block then gives an instruction that does not run a readable address and
+//! skips the rules.
+//!
+//! There the access leaves the kernel (before the instruction) unless the page
 //! exists, every byte is present (loads) or already an overlay byte (stores)
 //! and, for a store, the page is not code-watched. The checks that fail
 //! often enough to matter do not leave: they branch to a cold block placed
@@ -40,18 +50,111 @@ struct Site {
 }
 
 impl Lower {
-    /// The page and offset of a guarded access of BYTES (1, 2 or 4) bytes at
-    /// byte address ADDR (see the module doc). Loads must stay on one page;
-    /// stores must stay inside one 32-bit word of the bitmaps. No address
-    /// range is needed.
+    /// The base and offset of a guarded access of BYTES (1, 2 or 4) bytes at
+    /// byte address ADDR (see the module doc). No address range is needed.
     pub fn flat_access(&mut self, addr: Val, bytes: u8, write: bool) -> LR<(Val, Val)> {
-        use crate::mem::{PAGE_BITS, PAGE_SIZE};
+        use crate::mem::BLOCK_BITS;
         let ptr64 = self.flat_ptr64();
         // Cold blocks reuse the instruction's `!cond`: define it where it
         // dominates them.
         if self.cond.is_some() {
             self.not_cond();
         }
+        let table = self.emit(
+            Ty::I64,
+            Op::Ctx64(if write {
+                CTX_DIRECT_STORE
+            } else {
+                CTX_DIRECT_LOAD
+            }),
+        );
+        let bits = self.ci(BLOCK_BITS);
+        let idx = self.bin(Bin::ShrU, addr, bits);
+        let (null, base) = self.direct_entry(table, idx, ptr64);
+        let bad = if bytes > 1 {
+            let low = self.ci(bytes as u32 - 1);
+            let rest = self.bin(Bin::And, addr, low);
+            let zero = self.ci(0);
+            let unaligned = self.bin(Bin::Ne, rest, zero);
+            self.bin(Bin::Or, null, unaligned)
+        } else {
+            null
+        };
+        let pv = self.flat_page_var();
+        let ov = self.flat_off_var();
+        let rules = self.new_label();
+        let cont = self.new_label();
+        // Not masked by the condition: a load happens whether or not the
+        // instruction runs, so a null entry may never reach it.
+        self.body.push(Inst::BrIf {
+            c: bad,
+            target: rules,
+        });
+        self.body.push(Inst::Set(pv, base));
+        self.body.push(Inst::Set(ov, addr));
+        self.body.push(Inst::Label(cont));
+        self.cold(|l| {
+            l.body.push(Inst::Label(rules));
+            let skip = l.cond.is_some().then(|| {
+                let skip = l.new_label();
+                let nc = l.not_cond();
+                l.body.push(Inst::BrIf {
+                    c: nc,
+                    target: skip,
+                });
+                skip
+            });
+            let o16 = l.flat_rules(addr, bytes, write, ptr64);
+            l.body.push(Inst::Set(ov, o16));
+            l.body.push(Inst::Jump(cont));
+            // Not executing: the rules do not apply; give the load an address
+            // it can read (the direct table itself), its value unused.
+            if let Some(skip) = skip {
+                l.body.push(Inst::Label(skip));
+                l.body.push(Inst::Set(pv, table));
+                let zero = l.ci(0);
+                l.body.push(Inst::Set(ov, zero));
+                l.body.push(Inst::Jump(cont));
+            }
+        });
+        let base = self.emit(Ty::I64, Op::GetVar(pv));
+        let off = self.emit(Ty::I32, Op::GetVar(ov));
+        Ok((base, off))
+    }
+
+    /// The direct entry IDX of TABLE: whether it is null (0/1) and the pointer
+    /// (64-bit).
+    fn direct_entry(&mut self, table: Val, idx: Val, ptr64: bool) -> (Val, Val) {
+        let psh = self.ci(if ptr64 { 3 } else { 2 });
+        let eoff = self.bin(Bin::Shl, idx, psh);
+        if ptr64 {
+            let base = self.emit(
+                Ty::I64,
+                Op::Load64 {
+                    base: table,
+                    off: eoff,
+                },
+            );
+            (self.un(Un::IsZero64, base), base)
+        } else {
+            let lo = self.emit(
+                Ty::I32,
+                Op::Load32 {
+                    base: table,
+                    off: eoff,
+                },
+            );
+            let zero = self.ci(0);
+            let null = self.bin(Bin::Eq, lo, zero);
+            (null, self.emit(Ty::I64, Op::Un(Un::Zext, lo)))
+        }
+    }
+
+    /// The access by the rules, through the page table: leaves the page in
+    /// `flat_page_var` and returns the offset in it. Loads must stay on one
+    /// page; stores must stay inside one 32-bit word of the bitmaps.
+    fn flat_rules(&mut self, addr: Val, bytes: u8, write: bool, ptr64: bool) -> Val {
+        use crate::mem::{PAGE_BITS, PAGE_SIZE};
         let eff = self.emit(Ty::I64, Op::Ctx64(CTX_FLAT_EFF));
         let bits = self.ci(PAGE_BITS);
         let idx = self.bin(Bin::ShrU, addr, bits);
@@ -115,8 +218,7 @@ impl Lower {
                 l.body.push(Inst::Jump(cont));
             });
         }
-        let page = self.emit(Ty::I64, Op::GetVar(pv));
-        Ok((page, o16))
+        o16
     }
 
     /// The cold block of an access whose bytes the page of ADDR does not hold:
@@ -364,7 +466,18 @@ impl Lower {
         ptr64
     }
 
-    /// The variable carrying the page of the access being lowered out of its
+    /// As `flat_page_var`, for the offset from it.
+    fn flat_off_var(&mut self) -> Var {
+        if let Some(v) = self.flat_ov {
+            return v;
+        }
+        self.vars.push(Ty::I32);
+        let v = Var((self.vars.len() - 1) as u32);
+        self.flat_ov = Some(v);
+        v
+    }
+
+    /// The variable carrying the base of the access being lowered out of its
     /// checks (one for the kernel: each access sets it before it reads it).
     fn flat_page_var(&mut self) -> Var {
         if let Some(v) = self.flat_pv {
@@ -379,8 +492,11 @@ impl Lower {
     /// Lower into the cold section placed after the kernel body.
     fn cold(&mut self, f: impl FnOnce(&mut Self)) {
         let saved = std::mem::take(&mut self.body);
+        let at = self.cold_blocks.len();
         f(self);
-        let mut block = std::mem::replace(&mut self.body, saved);
-        self.cold_blocks.append(&mut block);
+        let block = std::mem::replace(&mut self.body, saved);
+        // Before the blocks F made itself: they use values it defines, and a
+        // value must be defined above its use.
+        self.cold_blocks.splice(at..at, block);
     }
 }

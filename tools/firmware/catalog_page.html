@@ -471,6 +471,26 @@
   }
 </style>
 
+<!-- sharc:begin -->
+<style>
+  .chip.src-port {
+    background: var(--keep);
+    color: var(--accent-ink);
+  }
+  .chip.src-finding,
+  .chip.src-note {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .chip.src-carried {
+    box-shadow: inset 0 0 0 1px var(--later);
+  }
+  .chip.src-rule {
+    color: var(--muted);
+  }
+</style>
+
+<!-- sharc:end -->
 <div class="wrap">
   <header class="top">
     <div>
@@ -633,6 +653,10 @@
         r.tags,
         r.hash,
         r.anchors,
+        // sharc:begin
+        ...(r.known ? [r.known.name, r.known.src, r.known.text] : []),
+        r.params,
+        // sharc:end
         groupTitle(groupById.get(r.g)),
         ...r.lab.flatMap((l) => [l.role, l.anchor, l.sig, l.ev, l.use]),
       ]
@@ -843,6 +867,16 @@
         { class: 'rtop' },
         el('a', { class: 'mono', href: '#r-' + r.a, text: r.a, onclick: () => jump(r.a) }),
         el('span', { class: 'rname', text: r.n }),
+        // sharc:begin
+        r.known ? el('span', { class: 'rname', text: r.known.name }) : null,
+        r.known
+          ? el('span', {
+              class: 'chip src-' + r.known.src,
+              text: r.known.src,
+              title: 'Name from ' + r.known.src + ': ' + r.known.ref + ' [' + r.known.mark + ']',
+            })
+          : null,
+        // sharc:end
         r.wn ? el('span', { class: 'muted mono', text: r.wn }) : null,
         r.cls ? el('span', { class: 'chip', text: r.cls }) : null,
         // sharc:begin
@@ -856,6 +890,16 @@
       el(
         'dl',
         { class: 'kv' },
+        // sharc:begin
+        r.known
+          ? [
+              el('dt', { text: 'Name source' }),
+              el('dd', { text: r.known.src + ' · ' + r.known.ref + ' · [' + r.known.mark + ']' }),
+              r.known.text ? [el('dt', { text: 'Description' }), el('dd', { text: r.known.text })] : null,
+            ]
+          : null,
+        r.params ? [el('dt', { text: 'Reads parameters' }), el('dd', { text: r.params })] : null,
+        // sharc:end
         lab.sig ? [el('dt', { text: 'Signature' }), el('dd', { class: 'mono', text: lab.sig })] : null,
         lab.ev ? [el('dt', { text: 'Evidence' }), el('dd', { text: lab.ev })] : null,
         ...r.lab.filter((l) => l.use).map((l) => [el('dt', { text: 'SDK use' }), el('dd', { text: l.use })]),

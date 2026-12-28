@@ -1,8 +1,9 @@
 //! `StockKeys`: the stock key combinations of each device, read from `devices/<device>-keys.toml` (docs/plans/shortcuts.md section 6). The one reader of those files: the
 //! key groups of a device (`group_range`, which `patchkit gen` writes into the device profile for the runtime) and the check of a declared binding against the combinations the firmware already uses.
 //!
-//! A key label of the files (`TRIG 1`, `FUNC`, `TRIG` for the page key) names a logical key by [`logical_key`]; a label no logical key has (an encoder turn, a push, a key the
-//! SDK does not name) can never clash with a module's binding, so the check leaves it out.
+//! A key label of the files (`TRIG 1`, `FUNC`, `TRIG` for the page key) names a logical key by [`logical_key`], or as the device prints it (`[input.key_labels]` of the
+//! device file: `SYN`, `LFO`). A label no logical key has (an encoder turn, a push, a key the SDK does not name) can never clash with a module's binding, so the check leaves
+//! it out.
 
 use crate::error::*;
 use dkrt_sdk::key_pair::KeyPair;
@@ -117,6 +118,15 @@ struct DeviceKeys {
     runtime_id: u32,
     groups: BTreeMap<String, Vec<String>>,
     combos: Vec<Combo>,
+    /// What the panel prints, to the logical name: `[input.key_labels]` of the device file, turned round.
+    printed: BTreeMap<String, String>,
+}
+
+impl DeviceKeys {
+    /// The logical key of a label of the keys file: as the device prints it, else by its name.
+    fn key(&self, label: &str) -> Option<u8> {
+        logical_key(self.printed.get(label).map_or(label, String::as_str))
+    }
 }
 
 /// The keys files of the devices, by short name.
@@ -138,6 +148,7 @@ impl StockKeys {
                     runtime_id: *runtime_id,
                     groups,
                     combos: f.combo,
+                    printed: BTreeMap::new(),
                 },
             );
         }
@@ -145,7 +156,7 @@ impl StockKeys {
     }
 
     /// Every `<device>-keys.toml` among `files` (`(file name, text)` pairs of the device directory); the device's short name and runtime
-    /// id are the `[device] short` and `[digikit] id` of its sibling `<device>.toml`.
+    /// id are the `[device] short` and `[digikit] id` of its sibling `<device>.toml`, and its `[input.key_labels]` say what the labels name.
     pub fn from_files(files: &[(&str, &str)]) -> Result<StockKeys> {
         #[derive(Deserialize)]
         struct DeviceHead {
@@ -155,12 +166,20 @@ impl StockKeys {
         struct DigikitHead {
             id: u32,
         }
+        #[derive(Deserialize, Default)]
+        struct InputHead {
+            #[serde(default)]
+            key_labels: BTreeMap<String, String>,
+        }
         #[derive(Deserialize)]
         struct DeviceFile {
             device: DeviceHead,
             digikit: DigikitHead,
+            #[serde(default)]
+            input: InputHead,
         }
         let mut items: Vec<(String, u32, &str)> = vec![];
+        let mut printed = vec![];
         for (name, text) in files {
             let Some(stem) = name.strip_suffix("-keys.toml") else {
                 continue;
@@ -171,13 +190,21 @@ impl StockKeys {
                 .find(|(n, _)| *n == sibling)
                 .ok_or_else(|| err!("{name}: no {sibling} beside it"))?;
             let head: DeviceFile = toml::from_str(device).map_err(|e| err!("{sibling}: {e}"))?;
+            let labels = head.input.key_labels.into_iter().map(|(n, l)| (l, n));
+            printed.push((head.device.short.clone(), labels.collect()));
             items.push((head.device.short, head.digikit.id, text));
         }
         let items: Vec<(&str, u32, &str)> = items
             .iter()
             .map(|(s, id, t)| (s.as_str(), *id, *t))
             .collect();
-        StockKeys::from_texts(&items)
+        let mut stock = StockKeys::from_texts(&items)?;
+        for (short, labels) in printed {
+            if let Some(d) = stock.devices.get_mut(&short) {
+                d.printed = labels;
+            }
+        }
+        Ok(stock)
     }
 
     /// Every `<device>-keys.toml` of `dir`.
@@ -228,10 +255,13 @@ impl StockKeys {
     /// The logical keys of group `name` on `device` as one range: the first key and how many. `Ok(None)` when the device has no such group; an error when a key of the group is no
     /// logical key or the keys are not consecutive (a range is the one shape a binding's press has).
     pub fn group_range(&self, device: &str, name: &str) -> Result<Option<KeyRange>> {
-        let Some(labels) = self.group(device, name) else {
+        let Some(d) = self.devices.get(device) else {
             return Ok(None);
         };
-        let keys: Option<Vec<u8>> = labels.iter().map(|l| logical_key(l)).collect();
+        let Some(labels) = d.groups.get(name) else {
+            return Ok(None);
+        };
+        let keys: Option<Vec<u8>> = labels.iter().map(|l| d.key(l)).collect();
         let keys = keys.filter(|k| !k.is_empty()).ok_or_else(|| {
             err!("press group {name} on {device}: a key of the group is no logical key")
         })?;
@@ -249,9 +279,9 @@ impl StockKeys {
             Some(name) => device
                 .groups
                 .get(name)
-                .map(|g| g.iter().filter_map(|l| logical_key(l)).collect())
+                .map(|g| g.iter().filter_map(|l| device.key(l)).collect())
                 .unwrap_or_default(),
-            None => logical_key(entry).into_iter().collect(),
+            None => device.key(entry).into_iter().collect(),
         }
     }
 
@@ -398,6 +428,19 @@ context = "global"
         assert!(logical_key("TRIG1").is_some_and(|k| k > 1));
         assert_eq!(logical_key("ENCODER A push"), None);
         assert_eq!(logical_key("turn:ENCODER A"), None);
+    }
+
+    #[test]
+    fn a_label_the_device_prints_names_its_logical_key() {
+        let device = "[device]\nshort = \"da\"\n[digikit]\nid = 1\n[input.key_labels]\nSRC = \"SYN\"\n";
+        let keys = "[[combo]]\nhold = [\"FUNC\"]\npress = \"SYN\"\naction = \"machine\"\ncontext = \"global\"\n";
+        let s = StockKeys::from_files(&[("a-keys.toml", keys), ("a.toml", device)]).unwrap();
+        assert_eq!(s.clashes("da", &binding("FUNC", "SRC", 1)).len(), 1);
+        // without the label, SYN names no key
+        assert!(StockKeys::from_texts(&[("da", 1, keys)])
+            .unwrap()
+            .clashes("da", &binding("FUNC", "SRC", 1))
+            .is_empty());
     }
 
     #[test]

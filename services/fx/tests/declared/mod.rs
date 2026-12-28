@@ -52,6 +52,7 @@ impl Module {
         range: [f32; 3],
     ) -> u32 {
         self.0.parameters.push(DeclaredParameter {
+            id: dkheader::name_hash(label),
             unit_kind: unit_kind::EFFECT,
             unit: at,
             display: display as u8,

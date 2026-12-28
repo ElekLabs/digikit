@@ -451,6 +451,16 @@ def build_payload(
             }
             if r.get("cost"):
                 out_rows[-1]["dsp"]["cost"] = json.loads(r["cost"])
+            if r.get("known_name"):
+                out_rows[-1]["known"] = {
+                    "name": r["known_name"],
+                    "src": r["name_source"],
+                    "ref": r["name_ref"],
+                    "mark": r["name_mark"],
+                    "text": r["name_text"],
+                }
+            if r.get("params"):
+                out_rows[-1]["params"] = r["params"]
 
     out_groups: list[dict[str, Any]] = []
     for g in keep_groups:
