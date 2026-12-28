@@ -91,6 +91,14 @@ impl Progress {
             .min()
     }
 
+    /// Whether a package is in `Attaching`, a failed attach included.
+    pub(super) fn any_attaching(&self) -> bool {
+        self.slots
+            .iter()
+            .flatten()
+            .any(|s| s.state == State::Attaching)
+    }
+
     /// The packages in `Attaching`, ascending by id.
     pub(super) fn attaching(&self) -> Steps {
         let mut out = Steps::new();
