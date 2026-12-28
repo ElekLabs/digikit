@@ -1,6 +1,6 @@
 // Which quick tests `test:changed` keeps: the form of a declared input, the own inputs of a task, and the choice per changed file.
 import { describe, expect, it } from 'vitest';
-import { concretePattern, localTests, ownPatterns } from '../local-tests.mjs';
+import { concretePattern, localTests, ownPatterns, untestedNote } from '../local-tests.mjs';
 
 describe('concretePattern', () => {
   it('takes a pattern that names a folder or a file', () => {
@@ -8,11 +8,9 @@ describe('concretePattern', () => {
     for (const p of ok) expect(concretePattern(p), p).toBe(true);
   });
 
-  it('refuses a pattern over whole areas, and takes a named area for a file in no project', () => {
+  it('refuses a pattern over whole areas', () => {
     const broad = ['{modules,runtime}/**/src/**', 'sdk/**/*', '**/*.ts', 'tsconfig*.json', 'ports/*-*/**/*.toml'];
     for (const p of broad) expect(concretePattern(p), p).toBe(false);
-    expect(concretePattern('ports/*-*/**/*.toml', true)).toBe(true);
-    expect(concretePattern('{devices,ports}/**/*', true)).toBe(false);
   });
 });
 
@@ -31,9 +29,13 @@ describe('localTests', () => {
   });
   const projects = [
     project('menu', 'runtime/menu'),
-    project('ui', 'runtime/ui', ['{workspaceRoot}/runtime/menu/src/*.c', '{workspaceRoot}/sdk/include/**/*']),
-    project('suite', 'runtime/suite', [], ['contract-suite']),
-    project('broad', 'packages/broad', ['{workspaceRoot}/{runtime,services}/**/*', '{workspaceRoot}/ports/*-*/**/*']),
+    project('ui', 'runtime/ui', ['{workspaceRoot}/runtime/menu/src/*.c']),
+    project(
+      'suite',
+      'runtime/suite',
+      ['{workspaceRoot}/runtime/menu/src/*.c', '{workspaceRoot}/{runtime,services}/**/*'],
+      ['contract-suite'],
+    ),
     project('tools', 'tools', [], [], 'python-tests'),
     project('workspace', '.', [], [], 'test-host'),
   ];
@@ -41,53 +43,40 @@ describe('localTests', () => {
   const run = (file, affected) => localTests({ affected, files: [file], projects, named: {} });
   const names = (result) => result.local.map((p) => p.project);
   const menu = 'runtime/menu/src/a.c';
-  const wideRead = by(menu, '{runtime,services}/**/*');
 
   it('gives a changed test file to its suffix, then to its own project', () => {
     const tasks = { 'menu:rust-tests': [], 'workspace:test-host': [], 'tools:python-tests': [] };
     expect(names(run('runtime/menu/tests/a.contract.test.ts', tasks))).toEqual(['workspace']);
     expect(names(run('runtime/menu/tests/a.test.ts', tasks))).toEqual(['menu']);
     expect(names(run('tests/x/test_a.py', tasks))).toEqual(['tools']);
-    expect(run('services/x/tests/a.device.test.ts', tasks)).toMatchObject({ local: [], left: 3, wide: null });
+    expect(run('services/x/tests/a.device.test.ts', tasks)).toMatchObject({ local: [], left: 3, untested: [] });
   });
 
-  it('runs a source file by its own project and leaves the other readers to CI', () => {
+  it('runs a source file by its own project and the suites that name its folder, and counts the rest', () => {
     const result = run(menu, {
       'menu:rust-tests': [by(menu, 'runtime/menu/**/*')],
       'ui:rust-tests': [by(menu, 'runtime/menu/src/*.c')],
-      'broad:rust-tests': [wideRead],
+      'suite:rust-tests': [by(menu, 'runtime/menu/src/*.c')],
     });
-    expect(names(result)).toEqual(['menu']);
-    // Every affected task is here or counted: a dropped one that is not counted fails this.
-    expect(result).toMatchObject({ left: 2, wide: null });
-  });
-
-  it('adds the contract suites that read the file', () => {
-    const result = run(menu, { 'menu:rust-tests': [wideRead], 'suite:rust-tests': [wideRead] });
     expect(names(result)).toEqual(['menu', 'suite']);
+    // Every affected task is here or counted: a dropped one that is not counted fails this.
+    expect(result).toMatchObject({ left: 1, untested: [] });
   });
 
-  it('takes the tasks that name the folder when the project has no quick test', () => {
-    const result = run(menu, {
-      'ui:rust-tests': [by(menu, 'runtime/menu/src/*.c')],
-      'broad:rust-tests': [wideRead],
-    });
-    expect(names(result)).toEqual(['ui']);
+  it('leaves a file without its own test to CI and names it, a broad read of a suite too', () => {
     const port = 'ports/dn2-1.11/param.toml';
-    const ported = run(port, { 'broad:rust-tests': [by(port, 'ports/*-*/**/*')] });
-    expect(ported).toMatchObject({ left: 0, wide: null });
+    const result = run(port, {
+      'ui:rust-tests': [by(port, 'ports/*-*/**/*')],
+      'suite:rust-tests': [by(port, '{runtime,services}/**/*')],
+    });
+    expect(result).toEqual({ local: [], left: 2, untested: [port] });
+    expect(run('services/x/a.md', {}).untested).toEqual([]);
   });
+});
 
-  it('runs wide for a file that nothing covers, not for a doc', () => {
-    const orphan = run('services/x/a.rs', { 'broad:rust-tests': [by('services/x/a.rs', '{runtime,services}/**/*')] });
-    expect(orphan.wide).toBe('no test is about services/x/a.rs');
-    expect(orphan.local).toHaveLength(1);
-    const readme = run('services/x/a.md', { 'broad:rust-tests': [by('services/x/a.md', '{runtime,services}/**/*')] });
-    expect(readme).toMatchObject({ local: [], left: 1, wide: null });
-  });
-
-  it('attributes nothing to a root manifest or lock, and names it', () => {
-    const result = run('Cargo.lock', { 'broad:rust-tests': [{ kind: 'npm-package', package: 'vitest' }] });
-    expect(result).toMatchObject({ local: [], left: 1, wide: null, locks: ['Cargo.lock'] });
-  });
+it('notes the files without a test by folder, the five largest and a count of the rest', () => {
+  const files = ['a/b/c/1', 'a/b/2', 'c/3', 'd/e/4', 'f/g/5', 'h/i/6', 'j/k/7', 'Cargo.lock'];
+  expect(untestedNote(files)).toBe(
+    '8 changed files have no test of their own: a/b (2), c (1), d/e (1), f/g (1), h/i (1), and 2 more',
+  );
 });

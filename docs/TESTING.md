@@ -36,7 +36,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 
 | Change | While iterating |
 | --- | --- |
-| Any change | `mise run test:changed` (the static checks and the quick tests of the changed folders, plus the printed device command, when under 10 runs) |
+| Any change | `mise run test:changed` (the static checks and the changed projects' quick tests, plus the printed device command, when under 10 runs) |
 | TS package, app or host helper | `pnpm nx:pilot run <project>:test-host` and `<project>:typecheck` |
 | Web tests | `pnpm nx:pilot run @digi/web:test-host` (Vitest, no wasm); `@digi/web:test-wasm` (real `public/*.wasm` and the patchkit command line: `tests/*.wasm.test.ts`; builds the wasm first) |
 | Desktop UI or app | `pnpm nx:pilot run @digi/desktop:test-host`, `@digi/desktop:typecheck` (source and test types). `@digi/desktop:test-host-integration` (level integration: the preview in headless Chromium; menus, shortcuts, screen focus, dock, close question). `wb:preview` and `ui_shots.mjs` for pages ([desktop UI preview](DEVELOPMENT.md#desktop-ui-preview)) |
@@ -86,22 +86,20 @@ Run the printed command at a milestone; 10 or more runs print none ([A big devic
 | --- | --- |
 | `*.contract.test.ts` | `workspace:test-host` |
 | any other `*.test.ts` or `*.test.mjs` | the quick tests of its own project |
-| any other file whose project has a quick test | the quick tests of that project, and the contract suites that read it |
-| a file whose project has no quick test | the tasks whose own declared inputs name its folder or file concretely, and the contract suites that read it |
+| any other file | the quick tests of its own project, and the contract suites whose own inputs name its folder concretely |
 | `.py` | also `tools:python-tests` (py_select picks the files) |
-| `*.md`, `docs/` | only the tasks that name it concretely |
-| `Cargo.lock`, root `Cargo.toml`, `pnpm-lock.yaml`, root `package.json` | nothing; the pass line names the file |
+| `*.md`, `docs/` | nothing |
 
-A contract suite is a project with the tag `contract-suite`; it says so itself (`project.json`). A concrete input is one that does not start at the repository root with a wildcard or a brace set (`{modules,runtime,services}/**/src/**`, `**/*.ts`) and does not take a whole top-level area (`sdk/**/*`); `sdk/include/**/*` and `devices/*.toml` are concrete. For a file in no project (`ports/`) a named area is enough. Inputs reached through `^` or `dependentTasksOutputFiles` do not count. Every affected quick test runs when a source file is read by a quick test and none of the rules picks one (not for files under `tests/`), or when the query fails; the output says why.
+A contract suite is a project with the tag `contract-suite` in its `project.json`: `@digi/dkstories` and `dkrt-service-suite`. A concrete input is one that does not start at the repository root with a wildcard or a brace set (`{modules,runtime,services}/**/src/**`, `**/*.ts`) and does not take a whole top-level area (`sdk/**/*`); `sdk/include/**/*` and `devices/*.toml` are concrete. Inputs reached through `^` or `dependentTasksOutputFiles` do not count. Only a failed query runs every affected quick test.
 
-The rest is left to CI, which runs `mise run test` for every PR, so a break in a neighbour shows there and not here. The pass line counts them; `mise run test` runs everything CI runs here:
+The rest is left to CI, which runs `mise run test` for every PR, so a break outside a project shows there and not here. The pass line counts the tasks, and the changed files that have no test of their own by folder; `mise run test` runs everything CI runs here:
 
 ```sh
-mise run test:changed   # test:changed: 3 test tasks passed, 52 left to CI (mise run test runs them here)
+mise run test:changed   # test:changed: 3 test tasks passed, 61 left to CI (mise run test runs them here); 8 changed files have no test of their own: ports/bindings (3), sdk/decl (5)
 mise run test
 ```
 
-To have a folder's change run a test here, move the test into the folder's project, or name the folder in the `inputs` of a test whose project has none.
+To have a folder's change run a test here, move the test into the folder's project.
 
 ### A big device run
 
@@ -828,7 +826,7 @@ paths and defines into `$TMPDIR/digikit-c-harness/<hash>` (the hash covers the f
 program is not built again) and `run({ args, input })` returns `{ status, stdout, lines }`. Have the program print one line per fact
 (`name key=value ...`; `keyValues` parses a line) and assert on the values; a program that only asserts in C needs no parsing and fails on
 its exit status. Examples: `runtime/platform/sample-pool/tests/pool-transport.test.ts`, `modules/tool/digikit/debug/tests/debug.test.ts`,
-`sdk/tests/host-c.test.ts`. The sdk test and a module's `*.hostc.test.ts` (`test-host-c`) both sit at level `test`: the compiler builds the code under test, with no built artifact, no firmware and no pack (the CI runner and every lane have `cc`). Not all are small: `canvas-contract:test-host-c` is a cargo release build of three crates, and a core module's `test-host-c` depends on `fetch-objects` (`patchkit objects fetch`: the local object cache first, the objects branch by one `git fetch` only for an object the cache lacks). `mise run test` runs the affected `test-host-c` tasks (the module's C, its tests and the sdk, runtime core and port headers are its inputs) and `test:changed` those of them that name a changed folder ([Which quick tests run here](#which-quick-tests-run-here)), and a run of them takes no heavy-run slot.
+`sdk/tests/host-c.test.ts`. The sdk test and a module's `*.hostc.test.ts` (`test-host-c`) both sit at level `test`: the compiler builds the code under test, with no built artifact, no firmware and no pack (the CI runner and every lane have `cc`). Not all are small: `canvas-contract:test-host-c` is a cargo release build of three crates, and a core module's `test-host-c` depends on `fetch-objects` (`patchkit objects fetch`: the local object cache first, the objects branch by one `git fetch` only for an object the cache lacks). `mise run test` runs the affected `test-host-c` tasks (the module's C, its tests and the sdk, runtime core and port headers are its inputs) and `test:changed` those of the changed projects ([Which quick tests run here](#which-quick-tests-run-here)), and a run of them takes no heavy-run slot.
 
 ## Module-owned tests
 

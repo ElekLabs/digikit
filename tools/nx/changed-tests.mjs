@@ -152,9 +152,7 @@ export const gateReport = (stdout, stderr, status) => {
   const lines = `${stdout}\n${stderr}`.split('\n');
   const ok = lines.filter((l) => l.startsWith('✔')).length;
   const note = lines.find((l) => l.startsWith(BY_FOLDER))?.slice(BY_FOLDER.length + 1);
-  const narrowed = /^(\d+) test tasks here, (\d+) left to CI(; .* changed: its other users left to CI)?$/.exec(
-    note ?? '',
-  );
+  const narrowed = /^(\d+) test tasks here, (\d+) left to CI(; .*)?$/.exec(note ?? '');
   if (status === 0 && narrowed)
     return [
       `test:changed: ${narrowed[1]} test tasks passed, ${narrowed[2]} left to CI (mise run test runs them here)${narrowed[3] ?? ''}`,
