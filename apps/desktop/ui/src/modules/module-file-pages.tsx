@@ -1,5 +1,6 @@
 import {
   createModuleClient,
+  modulePageIcon,
   type DescribedSchema,
   type DynamicSettings,
   type FileNameSetting,
@@ -114,6 +115,7 @@ export function moduleFilePage(app: TransferApp, id: string, parts: ModulePagePa
       schema: schema ?? { version: 1, settings: [] },
       hasPage: definition !== undefined || imported !== undefined,
       hasFiles: spec !== undefined,
+      icon: modulePageIcon(definition ?? imported?.definition),
     },
     open(current) {
       const client = createModuleClient(channel(current));

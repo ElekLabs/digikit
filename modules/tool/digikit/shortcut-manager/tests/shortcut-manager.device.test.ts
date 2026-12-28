@@ -31,7 +31,7 @@ import { stackKey } from '@digi/regression/runtime/ui.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 /**
- * The shortcut manager on the device: DIGIKIT > SHORTCUT MANAGER over the shortcuts service and the binding list. The page's rules are host tests (tests/logic.hostc.test.ts); that a module's row opens its page
+ * The shortcut manager on the device: DIGIKIT > Shortcut Manager over the shortcuts service and the binding list. The page's rules are host tests (tests/logic.hostc.test.ts); that a module's row opens its page
  * and NO closes it is runtime/apps/digikit-menu/tests/zero. What the firmware shows here is that the stock confirm asks about keys the instrument uses, that keys kept for every project fire
  * and survive a restart, that [FUNC]+[NO] gives the module's keys back, and that keys kept for one project go with that project's file. The action is `hint` of the fixture
  * `test/shortcut-demo` ([TRK]+[YES]; its `on` logs "on"). `digikit/debug` is on the card for the log of the project service, `test/project-user` to bring that service. No SHARC.
@@ -45,7 +45,7 @@ const MODULE = 'digikit/shortcut-manager';
 const ACTIONS = 'test/shortcut-demo';
 const DEBUG = 'digikit/debug';
 const USER = 'test/project-user';
-const ROW = 'SHORTCUT MANAGER';
+const ROW = 'Shortcut Manager';
 const WORD_ON = 0x6f6e0000; // "on\0\0": the first word of the MOD_LOG message
 const WITHIN = { withinMs: 20_000 } as const;
 /** The period of the card's selection record (DSP blocks): short, so STABLE ends the wait for the boot's work soon. */
@@ -138,7 +138,7 @@ function screen(rt: TestRuntime, state: State) {
   };
 }
 
-/** DIGIKIT > SHORTCUT MANAGER from a closed menu, then YES on the module's row: the page is open on the modules with actions. Returns the view stack of the menu under it. */
+/** DIGIKIT > Shortcut Manager from a closed menu, then YES on the module's row: the page is open on the modules with actions. Returns the view stack of the menu under it. */
 async function openPage(rt: TestRuntime) {
   await openDigikitRow(rt, ROW, { moduleRows: [ROW] });
   const root = await rt.ui.stack();

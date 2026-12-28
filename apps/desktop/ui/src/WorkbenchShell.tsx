@@ -247,7 +247,9 @@ export default function WorkbenchShell(
     return app.inventory.modules().flatMap((module) => {
       const { name } = module;
       const view = runtimePage(module) ?? filePages.get(name);
-      return view && hasModuleEntry(view.descriptor) ? [{ id: name, name: view.descriptor.name, view }] : [];
+      return view && hasModuleEntry(view.descriptor)
+        ? [{ id: name, name: view.descriptor.name, icon: view.descriptor.icon, view }]
+        : [];
     });
   });
   function openModule(id: string) {
