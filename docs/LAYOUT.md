@@ -128,8 +128,9 @@ object.
   `patchkit objects fetch` with no arguments takes its list from the tree, not from an index: every core object the module manifests under
   `runtime/` and `services/` declare (`patchkit-build` `core_objects`, the same list as `storedObjects` in `tools/nx/tracked-objects.mjs`), each by
   the key the sources hash to, so a fresh lane fetches what the store holds even before main's index for its commit exists. A missing
-  index is walked back along the first-parent history (40 commits at most), and an older index stands only when no file that can change an
-  object differs since (`affects_objects`: everything but `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the
+  index is looked for on main's first-parent line, from the newest commit of it that the asked commit contains (40 commits at most; a lane
+  that merged main holds those behind second parents), and such an index stands only when no file that can change an object differs from the
+  asked commit (`affects_objects`: everything but the tests folders of runtime and service projects and `NEVER_AFFECT`: documents, apps, tests, CI files, content modules, the Nx and developer tools, the
   emulator crates the build does not link and the TypeScript packages; a guard test in `patchkit-build` computes the closure of what an object
   build reads and fails when a listed directory lies in it);
   otherwise it fails and says what to do (wait for `objects-publish`, or build). A tree whose sources changed since the merge base cannot be

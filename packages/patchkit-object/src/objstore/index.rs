@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// How many first-parent commits a reader looks back for an index.
+/// How many commits of main's first-parent line a reader looks back for an index.
 pub const WALK_LIMIT: usize = 40;
 
 /// The object a core object path names at one commit.
@@ -99,7 +99,20 @@ pub const NEVER_AFFECT: &[&str] = &[
     "packages/workbench-core/",
 ];
 
-/// Whether a change to `path` can change a core object: every path may, but the ones that cannot (see [`NEVER_AFFECT`]).
+/// Whether `path` lies in the tests folder of a runtime or service project: a folder `tests` that is not below a `src/`. It holds device,
+/// host and integration tests, which no object build reads (patchkit-build's guard test checks that). A `tests` folder below `src/` is part
+/// of a crate's sources and does not match.
+pub fn in_project_tests(path: &str) -> bool {
+    let Some((folders, _file)) = path.rsplit_once('/') else {
+        return false;
+    };
+    let mut folders = folders.split('/');
+    matches!(folders.next(), Some("runtime" | "services"))
+        && folders.find(|f| matches!(*f, "src" | "tests")) == Some("tests")
+}
+
+/// Whether a change to `path` can change a core object: every path may, but the ones that cannot (see [`NEVER_AFFECT`] and
+/// [`in_project_tests`]).
 /// A file named `*.dko.*` is object build output (the object, its sidecar, origin note, names, and the temporary file of an atomic write
 /// of any of them), never a source.
 pub fn affects_objects(path: &str) -> bool {
@@ -108,7 +121,9 @@ pub fn affects_objects(path: &str) -> bool {
     }
     // the CI build script decides what is built, so a change of it can change every object
     path == "tools/nx/ci-objects.mjs"
-        || !(path.ends_with(".md") || NEVER_AFFECT.iter().any(|p| path.starts_with(p)))
+        || !(path.ends_with(".md")
+            || in_project_tests(path)
+            || NEVER_AFFECT.iter().any(|p| path.starts_with(p)))
 }
 
 /// The index that stands for `commits[0]` (first-parent history, newest first). `index_of(c)` is the published index of `c`, if any;
@@ -142,7 +157,7 @@ pub fn pick(
         ));
     }
     Err(err!(
-        "no objects index for {first} or its {limit} first-parent ancestors on the `{BRANCH}` branch: wait for `objects-publish` on main (or run it), `git fetch origin {BRANCH}`, or build the objects locally (m68k toolchain)"
+        "no objects index for {first} or the {limit} main commits before it on the `{BRANCH}` branch: wait for `objects-publish` on main (or run it), `git fetch origin {BRANCH}`, or build the objects locally (m68k toolchain)"
     ))
 }
 
@@ -207,10 +222,27 @@ impl Store {
             .collect())
     }
 
-    /// The index that stands for `rev`: its own, else the nearest first-parent ancestor's (see [`pick`]). Cached beside the objects.
+    /// The index that stands for `rev`: its own, else that of the nearest of the main commits it contains (see [`pick`]). Cached beside the
+    /// objects. The search follows main's first parents, not those of `rev`: a lane that has merged main holds main's commits behind second
+    /// parents.
     pub fn index_at(&self, rev: &str) -> Result<Index> {
+        let commit = format!("{rev}^{{commit}}");
+        let own = self.lines(&["rev-parse", "--verify", &commit])?.remove(0);
+        // no history needed: a shallow checkout of a published commit has no main to search
+        if let Some(index) = self.published_index(&own)? {
+            return Ok(index);
+        }
+        let main = format!("refs/remotes/{}/main", self.remote);
+        // main's line above what `rev` contains: the parent of its oldest commit is the newest one `rev` contains
+        let not_own = format!("^{own}");
+        let above = self
+            .lines(&["rev-list", "--first-parent", &main, &not_own, "--"])
+            .map_err(|e| err!("{e}; `git fetch {} main` first", self.remote))?;
+        let from = above.last().map_or(main, |oldest| format!("{oldest}^1"));
         let n = format!("-n{}", WALK_LIMIT + 1);
-        let commits = self.lines(&["rev-list", "--first-parent", &n, rev, "--"])?;
+        let mut commits = self.lines(&["rev-list", "--first-parent", &n, &from, "--"])?;
+        commits.retain(|c| *c != own);
+        commits.insert(0, own);
         pick(
             &commits,
             |c| self.published_index(c),
