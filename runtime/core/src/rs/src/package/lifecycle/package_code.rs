@@ -182,6 +182,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     }
 
     fn stop(&mut self, package: PackageId) -> Step {
+        // A service answers first, through its owner's gate: busy while a call is inside it or its work goes on. `fini` would skip `Provider::stop` under a call
+        // and the memory would go, so the package stays in `Stopping`, and is held at the bound.
+        if ServiceCopy::of(package.0 as usize).is_some_and(|c| unsafe { c.can_stop() } != OK) {
+            return Step::Pending;
+        }
         let stopped = unsafe { self.0.get().1.package_stop(package) == OK };
         if stopped {
             Step::Done

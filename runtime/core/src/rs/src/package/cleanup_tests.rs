@@ -1077,3 +1077,50 @@ fn a_dsp_section_is_refused_at_the_check_while_the_dsp_state_is_retained() {
         );
     }
 }
+
+/// The owner of the guarded service of the next test, and the way its table reaches it.
+static GATE: dkrt_svc_rt::Owner<crate::package::fixture_provider::Nothing> =
+    dkrt_svc_rt::Owner::new();
+struct Gated;
+impl dkrt_abi::provider::Enter<crate::package::fixture_provider::Nothing> for Gated {
+    unsafe fn begin(_: *mut core::ffi::c_void) -> *mut crate::package::fixture_provider::Nothing {
+        GATE.enter()
+    }
+    unsafe fn end(_: *mut core::ffi::c_void) {
+        GATE.leave()
+    }
+}
+
+/// A call that is inside a service when the manager comes to stop it: the answer is "not yet" and nothing is freed until the call has left.
+#[test]
+fn a_service_whose_owner_is_taken_is_neither_stopped_nor_freed_until_the_call_leaves() {
+    use crate::package::fixture_provider::{Fixture, Nothing};
+    use dkrt_abi::package::PackageId;
+    use dkrt_lifecycle::State;
+    let _g = Hold::new();
+    unsafe {
+        seed(Completion::Ack, false, true, true);
+        let rec = dkrt_abi::PROVIDER_BASE;
+        let id = PackageId(rec as u8);
+        GATE.start(|slot| {
+            slot.write(Nothing);
+            Ok(())
+        })
+        .unwrap();
+        let row = Fixture::guarded::<Nothing, Gated>("gated").source();
+        assert_eq!(crate::package::provider_rows::add(rec, row, None), OK);
+        crate::package::lifecycle::test_up(1, &[rec]);
+        let m = crate::package::lifecycle::get().unwrap().manager().unwrap();
+        assert!(!GATE.enter().is_null());
+        assert!(m.take_down_closure(id).is_err());
+        for _ in 0..4 {
+            m.step();
+            assert_eq!(m.state_of(id), Some(State::Stopping));
+        }
+        GATE.leave();
+        m.step();
+        assert_eq!(m.state_of(id), None);
+        crate::package::provider_rows::remove(rec);
+        GATE.stop(|_| {});
+    }
+}
