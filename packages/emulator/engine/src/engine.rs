@@ -23,7 +23,7 @@ use elektron_native_boot::Snapshot;
 use serde_json::{Value, json};
 
 use crate::{
-    LoadOffers, cards,
+    HashedImage, LoadOffers, cards,
     firmware::{self, Analysis},
     resume::ImportPair,
     runtime_patch,

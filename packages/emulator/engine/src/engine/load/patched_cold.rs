@@ -170,7 +170,7 @@ impl Engine {
             base: base_bytes,
             base_sha,
             runtime_info: installed_runtime_info(&bytes, report),
-            current: bytes,
+            current: HashedImage::new(bytes),
             card: card.clone(),
             base_analysis: None,
             current_analysis: Some(new),
