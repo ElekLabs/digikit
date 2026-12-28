@@ -2,6 +2,13 @@
 
 Status: proposed, no code. A view declares once what its keys do and when; key handling, the exclusion from shortcuts, the lit key and later the text of a hint follow from that list. The first user is MIDI learn (NO is lit while learn is on). It extends sections 15 to 17 of [the design system](design-system.md).
 
+**Rules added in the check against the design system (2026-12-29); they win over the text below.**
+
+1. **Order:** a modal component (a confirm that is open), then the view's own commands that are possible now, then the focused component, then `key_default`. An own command on a chord that the focused component uses must have a `can`; the pool refuses it otherwise and logs it, with a contract case. A release goes to whoever took the press, also when `can` changed in between.
+2. **Not possible now:** on a page the key goes on to the component and then to `key_default`, and the page still keeps the chord from shortcuts. On an overlay the key goes on to the screen below, and the overlay keeps nothing: it takes only what it can do now.
+3. **`part` says how a key arrives,** not the value of `id`: FOCUS commands arrive as keys; VIEW commands need an `id`, and 0 is refused.
+4. **The light** goes through the view's own claim, as stock's prompt does it. The probe must show: every other `dynamic_cast` of the firmware on our view answers as today; the type data is constant and shared by all views; `can` runs under the fault guard of the view's draw; close, unload and a fault while the key is lit leave nothing behind; the LED ids of the device data hold on the current OS versions. If it fails, `led_pulse` serves for this one light, and only while our view is the top one that may claim.
+
 Static reading only; nothing was run.
 
 **What the firmware does**
