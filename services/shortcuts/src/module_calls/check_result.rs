@@ -42,13 +42,14 @@ impl<R: KeyRoutine> Shortcuts<R> {
     ) -> Result<(), Status> {
         on_ui_task(core)?;
         sized(out)?;
-        let (owner, scope) = if target == TargetId::new(0, 0) {
-            (0, 0)
+        // with no action there is no shape to keep to
+        let (owner, scope, group) = if target == TargetId::new(0, 0) {
+            (0, 0, None)
         } else {
             let found = actions(core, 0)
                 .find(|a| a.target == target)
                 .ok_or(E_NOT_FOUND)?;
-            (found.owner.id(), found.scope)
+            (found.owner.id(), found.scope, Some(found.group))
         };
         // the rule of `dk_bindings_rebind`: a hold key and a press key or key group
         let number = |v: u32| u16::try_from(v).map_err(|_| E_CONTRACT);
@@ -58,8 +59,8 @@ impl<R: KeyRoutine> Shortcuts<R> {
         if hold == 0 || fault.is_some_and(|f| f != KeyFault::Same) {
             return Err(E_CONTRACT);
         }
-        // the shape of the action's keys: a group or one key
-        if owner != 0 && binding_keys::is_group(press) != KeyVerdict::takes_group(core, target) {
+        // the shape of the action's keys, as its module declares it: a group or one key
+        if group.is_some_and(|group| binding_keys::is_group(press) != group) {
             return Err(E_CONTRACT);
         }
         let profile = DeviceProfile::by_id(core.device_id());

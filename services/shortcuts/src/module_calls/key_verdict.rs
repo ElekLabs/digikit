@@ -1,14 +1,11 @@
 //! [`KeyVerdict`]: what the service says about a pair of keys for one action: the flags, the binding that has the keys, what the firmware does on them and the form that saves them.
 //! The one rule for the keys of a capture (`capture_into`) and for keys that are asked about (`check_into`); it reads the bindings as they are now and changes nothing.
 use crate::bindings::{Clash, KeyBindings};
-use crate::core_lists::{key_bindings, key_source};
 use crate::key_pair::KeyPair;
-use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::stock_combo;
-use dkrt_sdk::binding_keys;
 
 /// A key of the pair is not on this device (`DK_SHORTCUT_CAPTURE_INACTIVE`).
 pub const CAPTURE_INACTIVE: u8 = 1;
@@ -35,12 +32,6 @@ pub(super) struct KeyVerdict {
 }
 
 impl KeyVerdict {
-    /// Whether `target` takes a key group and not one key: a binding it has is one. The one shape rule, for the keys a capture takes and the keys that are asked about.
-    pub(super) fn takes_group<C: CoreApi>(core: &C, target: TargetId) -> bool {
-        key_bindings(core, 0)
-            .any(|row| row.target == target && binding_keys::is_group(key_source(row.source).1))
-    }
-
     /// The verdict on `keys` as the keys of the action `target` (its module record + 1 and its id hash; 0 and 0 for no action) in the scope `scope`.
     pub(super) fn of<C: CoreApi>(
         core: &C,

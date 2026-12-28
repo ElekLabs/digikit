@@ -310,3 +310,35 @@ fn an_action_of_one_key_takes_no_key_group() {
     assert_eq!(got, Err(SaveRefusal::Shape));
     assert_eq!(user.revision(), 0);
 }
+
+/// A module update can change the shape of an action: what was saved before it then reads as the module's own keys, the other entries stay, and a new save replaces it.
+#[test]
+fn a_saved_entry_of_the_other_shape_reads_as_the_default_until_a_new_save() {
+    let (f, user) = (FakeSettings::new(), UserBindings::new());
+    let defaults = of_open(&f, &user);
+    let solo = target(ONE, "solo");
+    let mut saved = SavedBindings::new();
+    // `open` takes one key and has a key group saved; `solo` has keys of its own shape
+    let keys = |code| Choice::Keys(Source::new(SourceKind::KEY, code));
+    saved
+        .set(open().item, keys([0, 16, 1, 1]), |_| true)
+        .unwrap();
+    saved
+        .set(solo.item, keys([0, 16, 0, 33]), |_| true)
+        .unwrap();
+    f.set(Scope::Device, saved.bytes());
+    assert_eq!(of_open(&f, &user), defaults);
+    assert!(rows(&f, &user).contains(&(solo, 16, 33, layer::ALL_PROJECTS)));
+    assert_eq!(reset(&f, &user, open()), Ok(WrittenStores::NONE));
+
+    assert_eq!(
+        rebind(&f, &user, open(), Scope::Device, 31),
+        Ok(on_device())
+    );
+    assert_eq!(of_open(&f, &user), [(31, layer::ALL_PROJECTS)]);
+    assert!(rows(&f, &user).contains(&(solo, 16, 33, layer::ALL_PROJECTS)));
+    assert_eq!(
+        f.value(Scope::Device).map(|v| v.len()),
+        Some(saved.bytes().len())
+    );
+}

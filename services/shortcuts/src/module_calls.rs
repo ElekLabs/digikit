@@ -11,8 +11,8 @@ mod listing;
 pub use capture_result::CaptureResult;
 pub use check_result::CheckResult;
 pub use entry::{
-    Entry, MARK_CHANGED, MARK_CLASH, MARK_INACTIVE, MARK_NO_ROOM, MARK_PAGE_ONLY, MARK_STOCK,
-    MODULE_BYTES,
+    Entry, MARK_CHANGED, MARK_CLASH, MARK_GROUP, MARK_INACTIVE, MARK_NO_GROUP, MARK_NO_ROOM,
+    MARK_PAGE_ONLY, MARK_STOCK, MODULE_BYTES,
 };
 pub use key_verdict::{CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK, CHECK_SAME_KEY};
 

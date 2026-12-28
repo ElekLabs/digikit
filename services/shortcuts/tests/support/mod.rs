@@ -3,6 +3,7 @@
 use core::cell::Cell;
 use dkrt_abi::binding::{ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{name_hash, Status};
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_svc_shortcuts::module_calls::{CaptureResult, Entry, CAPTURE_CLASH, CAPTURE_INACTIVE};
@@ -154,6 +155,7 @@ impl Modules {
                 actions.push(ActionRow {
                     target: target(id, &a.name),
                     owner: owner(id),
+                    group: a.keys.iter().any(|&(_, press)| press > KEY_GROUP_BASE),
                     scope: a.scope.map_or(0, name_hash),
                     label,
                 });
@@ -273,7 +275,7 @@ pub fn entries(s: &Owner, core: &FakeCore) -> Vec<Entry> {
         marks: 0,
         pad: [0; 2],
         label: [0; 24],
-        module_id: [0; 32],
+        module_name: [0; 32],
     };
     let mut out = vec![empty; dkrt_sdk::limits::SHORTCUT_ACTIONS];
     let n = unsafe { s.list_into(core, 0, out.as_mut_ptr(), out.len() as u32) }.unwrap();

@@ -6,6 +6,7 @@
 mod entries;
 mod parse;
 
+use super::declared_action::DeclaredAction;
 use super::source::Source;
 use super::totals::Totals;
 use crate::package::unplaced::Unplaced;
@@ -102,8 +103,16 @@ impl ModuleBindings {
             .is_some_and(|i| self.action_at(i, out).is_ok())
     }
 
+    /// The action `item` with the shape of its keys, as the module declares it: the one answer to which keys it takes.
+    pub(crate) fn declared(&self, item: ItemId) -> DeclaredAction {
+        DeclaredAction {
+            item,
+            group: self.takes_group(item),
+        }
+    }
+
     /// Whether the action `item` takes a key group: a default key binding of it has one.
-    pub(crate) fn takes_group(&self, item: ItemId) -> bool {
+    fn takes_group(&self, item: ItemId) -> bool {
         (0..self.bindings.count())
             .filter_map(|i| self.binding(i))
             .filter(|b| b.target() == item && b.source().kind() == SourceKind::KEY)

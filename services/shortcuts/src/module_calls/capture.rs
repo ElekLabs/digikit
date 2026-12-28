@@ -1,6 +1,5 @@
 //! `dk_shortcuts_capture` and `dk_shortcuts_capture_cancel`. A capture is for the module whose page is on top: the module that runs now (`CoreApi::current_source`, which core/ui
 //! sets for a view's callbacks) must own that page. Only that module reads the capture (`capture_into`) and ends it.
-use super::key_verdict::KeyVerdict;
 use super::on_ui_task;
 use crate::chords::CaptureTarget;
 use crate::core_lists::actions;
@@ -48,15 +47,14 @@ impl<R: KeyRoutine> Shortcuts<R> {
     }
 
     /// Take the next chord for the listed action `found`, for the page `page` that is on top: what the capture needs to know is that the module declares it, the load of its file,
-    /// and whether its keys are a group, as its declared binding says (so the chord's press is the device's key group). Repeating it keeps the capture that waits.
+    /// and whether its keys are a group (`ActionRow::group`; the chord's press is then the device's key group). Repeating it keeps the capture that waits.
     fn begin_capture<C: CoreApi>(&mut self, core: &C, found: &ActionRow, page: &TopPage) {
         let owner = found.owner.id();
-        let group = KeyVerdict::takes_group(core, found.target);
         let target = CaptureTarget {
             owner,
             generation: core.load_generation(owner),
             target: found.target,
-            group,
+            group: found.group,
         };
         self.chords_mut().capture_next(target, page);
     }

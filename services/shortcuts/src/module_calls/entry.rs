@@ -17,8 +17,12 @@ pub const MARK_PAGE_ONLY: u8 = 8;
 pub const MARK_CHANGED: u8 = 16;
 /// The firmware of the device uses the keys too.
 pub const MARK_STOCK: u8 = 32;
+/// The action takes a key group, not one key (`ActionRow::group`).
+pub const MARK_GROUP: u8 = 64;
+/// The device does not have the key group of the action, so no keys can be given to it.
+pub const MARK_NO_GROUP: u8 = 128;
 
-/// The bytes of the module id, with its NUL.
+/// The bytes of a module's name, with its NUL.
 pub const MODULE_BYTES: usize = 32;
 
 /// `dk_shortcut_entry`: the C struct of `<dk/platform/shortcuts.h>`, which checks the same layout.
@@ -34,7 +38,7 @@ pub struct Entry {
     pub marks: u8,
     pub pad: [u8; 2],
     pub label: [u8; ACTION_LABEL_BYTES],
-    pub module_id: [u8; MODULE_BYTES],
+    pub module_name: [u8; MODULE_BYTES],
 }
 
 const _: () = assert!(core::mem::size_of::<Entry>() == 76);
@@ -52,6 +56,13 @@ impl Entry {
         if row.layer != layer::MODULE_DEFAULT {
             marks |= MARK_CHANGED;
         }
+        if row.action.group {
+            marks |= MARK_GROUP;
+            // a group the device has stands for several keys
+            if keys.press().count() <= 1 {
+                marks |= MARK_NO_GROUP;
+            }
+        }
         if bound && stock_combo::stock_action(core.device_id(), &keys).is_some() {
             marks |= MARK_STOCK;
         }
@@ -65,21 +76,26 @@ impl Entry {
             marks,
             pad: [0; 2],
             label: row.action.label,
-            module_id: module_id(core, row.action.owner.id()),
+            module_name: module_name(core, row.action.owner.id()),
         }
     }
 }
 
-/// The id of the module `owner`, NUL padded.
-fn module_id<C: CoreApi>(core: &C, owner: u8) -> [u8; MODULE_BYTES] {
-    let mut id = [0; MODULE_BYTES];
+/// The name of the module `owner`, NUL padded: the one a person reads, or its id for a file without one.
+fn module_name<C: CoreApi>(core: &C, owner: u8) -> [u8; MODULE_BYTES] {
+    let mut name = [0; MODULE_BYTES];
+    let mut title = [0; dkrt_abi::core_api::MODULE_TITLE_BYTES];
+    if core.module_title(owner, &mut title) {
+        name[..title.len()].copy_from_slice(&title);
+        return name;
+    }
     // SAFETY: the NUL-ended id of the record of a listed action, which stays while the module is loaded.
     unsafe {
-        let name = core.module_name(owner);
-        if !name.is_null() {
-            let len = dkrt_abi::mem::cstr_len(name, MODULE_BYTES - 1);
-            id[..len].copy_from_slice(core::slice::from_raw_parts(name, len));
+        let id = core.module_name(owner);
+        if !id.is_null() {
+            let len = dkrt_abi::mem::cstr_len(id, MODULE_BYTES - 1);
+            name[..len].copy_from_slice(core::slice::from_raw_parts(id, len));
         }
     }
-    id
+    name
 }

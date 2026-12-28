@@ -11,6 +11,7 @@
 //! (`fail` and `release_record`), and the directory is the UI task's alone (`bindings`), so no read is under way when `withdraw` runs.
 //! `fire` copies the callback out of the view, with the load generation of its module, lets the directory go and runs it.
 
+use super::declared_action::DeclaredAction;
 use super::load_order::LoadOrder;
 use super::module_bindings::{Action, ModuleBindings};
 use super::reason::{Reason, Refusal, Table};
@@ -141,6 +142,7 @@ impl Directory {
                         item: a.item,
                     },
                     owner,
+                    group: held.declared(a.item).group,
                     scope: a.scope,
                     label: a.label,
                 };
@@ -156,10 +158,11 @@ impl Directory {
         held.action(target.item, out).then_some(owner)
     }
 
-    /// Whether the live action `target` takes a key group.
-    pub(super) fn takes_group(&self, target: TargetId) -> bool {
-        self.live()
-            .any(|(_, h)| h.module() == target.module && h.takes_group(target.item))
+    /// The record of the live module that declares `target`, and what it declares of the action.
+    pub(super) fn declared(&self, target: TargetId) -> Option<(ModuleOwner, DeclaredAction)> {
+        let owner = self.find(target, &mut Action::EMPTY)?;
+        let (_, held) = self.live().find(|(_, h)| h.module() == target.module)?;
+        Some((owner, held.declared(target.item)))
     }
 
     /// Copy out what `CoreApi::action` tells of `target`. `E_NOT_FOUND` for a module that is not live or an action it does not declare.

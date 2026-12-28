@@ -41,8 +41,11 @@
 #define DK_SHORTCUT_PAGE_ONLY 8u /**< the action operates only on its page */
 #define DK_SHORTCUT_CHANGED 16u  /**< the user chose these keys */
 #define DK_SHORTCUT_STOCK 32u    /**< the device also uses these keys */
+#define DK_SHORTCUT_GROUP 64u    /**< the action takes a key group, not one key */
+#define DK_SHORTCUT_NO_GROUP                                                                       \
+    128u /**< this device does not have the key group of the action, so keys cannot be set */
 
-/** The number of bytes of a module id, with its NUL. */
+/** The number of bytes of a module name, with its NUL. */
 #define DK_SHORTCUT_MODULE_BYTES 32
 
 /** One action of a loaded module. */
@@ -56,12 +59,13 @@ typedef struct dk_shortcut_entry {
         press_count; /**< the number of keys from `press` that operate the action: 1, or more for a key group; 0 when no keys are set */
     uint8_t marks;   /**< DK_SHORTCUT_* bits */
     uint8_t pad[2];  /**< padding */
-    char label[DK_ACTION_LABEL_BYTES];        /**< the label of the action, ended by NUL */
-    char module_id[DK_SHORTCUT_MODULE_BYTES]; /**< `<author>/<name>`, ended by NUL */
+    char label[DK_ACTION_LABEL_BYTES]; /**< the label of the action, ended by NUL */
+    char module_name
+        [DK_SHORTCUT_MODULE_BYTES]; /**< the name of the module, or its `<author>/<name>` id when its file has none, ended by NUL */
 } dk_shortcut_entry;
 _Static_assert(sizeof(dk_shortcut_entry) == 76, "dk_shortcut_entry layout");
 _Static_assert(offsetof(dk_shortcut_entry, label) == 20, "dk_shortcut_entry.label");
-_Static_assert(offsetof(dk_shortcut_entry, module_id) == 44, "dk_shortcut_entry.module_id");
+_Static_assert(offsetof(dk_shortcut_entry, module_name) == 44, "dk_shortcut_entry.module_name");
 
 /** The values of dk_shortcut_capture.phase. */
 #define DK_SHORTCUT_CAPTURE_IDLE 0u      /**< no capture */
