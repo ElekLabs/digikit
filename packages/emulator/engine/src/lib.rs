@@ -12,6 +12,8 @@ mod card_additions;
 mod card_identity;
 mod card_image;
 pub mod cards;
+#[cfg(feature = "sharc")]
+mod dsp_init_store;
 mod engine;
 pub mod firmware;
 mod load_offers;

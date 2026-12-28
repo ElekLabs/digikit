@@ -18,8 +18,8 @@ cardRigs('project manager', { dsp: 'zero', devices: ['dn2'], symbols: CARD_SYMBO
     const info = await bootInfo(rt.session, h.plan);
     expect(info.results.slice(0, 1), 'the module loads').toEqual([0]);
 
-    // DIGIKIT > Project manager. The fault check waits for the first picture after the menu's; what the screen draws is proven by its stories
-    await openDigikitRow(rt, 'Project manager', { moduleRows: ['Project manager'] });
+    // DIGIKIT > Project Manager. The fault check waits for the first picture after the menu's; what the screen draws is proven by its stories
+    await openDigikitRow(rt, 'Project Manager', { moduleRows: ['Project Manager'] });
     const [root, menu] = [await rt.ui.stack(), await rt.session.frameHash()];
     await rt.ui.tap('YES', { until: { stack: (now) => now.length === root.length + 1, what: 'the screen opened' } });
     await rt.ui.wait({ state: () => rt.session.frameHash(), done: (now: string) => now !== menu, what: 'the picture of the menu is gone' });

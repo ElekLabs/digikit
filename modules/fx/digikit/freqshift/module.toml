@@ -1,7 +1,7 @@
 [module]
 id = "digikit/freqshift"
 version = "0.1.1"
-name = "Frequency shifter"
+name = "Frequency Shifter"
 category = "fx"
 type = "fx"
 author = "digikit"
