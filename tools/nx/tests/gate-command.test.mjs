@@ -98,12 +98,13 @@ describe('gate command shards', () => {
 });
 
 describe('arguments the gate does not honour', () => {
-  it('are refused, with the command that runs the named tasks', () => {
+  it('are refused wherever they stand, with the command that runs the named tasks', () => {
     expect(refusalOf(['run-many', '-t', 'lint', '-p', 'a'])).toContain('node tools/nx/nx.mjs run-many -t lint -p a');
-    expect(refusalOf(['-t', 'lint', '--projects=a'], { tiered: true })).toContain(
-      'node tools/nx/nx.mjs run-many -t lint --projects=a',
-    );
-    expect(refusalOf(['-t', 'lint', '--base', 'B'])).toBeUndefined();
-    expect(refusalOf(['-p', 'a'], { tiered: true, runMany: true })).toBeUndefined();
+    expect(refusalOf(['--verbose', 'run-many', '-t', 'lint'])).toContain('nx.mjs run-many --verbose -t lint');
+    expect(refusalOf(['-t', 'lint', '-plint'])).toContain('nx.mjs run-many -t lint -plint');
+    expect(refusalOf(['-t', 'lint', '--projects=a'])).toBeDefined();
+    expect(refusalOf(['a:lint'])).toContain('nx.mjs run a:lint');
+    expect(refusalOf(['-t', 'lint', '--base', 'B', '--files', 'x', 'y', '--exclude', 'run'])).toBeUndefined();
+    expect(refusalOf(['-p', 'a'], { runMany: true })).toBeUndefined();
   });
 });

@@ -344,7 +344,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       flags: args,
     };
   }
-  const refusal = refusalOf(args, { tiered: Boolean(tier), runMany: Boolean(tier?.runMany) });
+  const refusal = refusalOf(args, { runMany: Boolean(tier?.runMany) });
   if (refusal) {
     console.error(refusal);
     process.exit(2);

@@ -3,19 +3,43 @@
 // `diff` is what selects projects for `affected`; `flags` are the other flags; `projects` names a shard's projects for `run-many`.
 // A command without `targets` is a raw one (the arguments given without a level): `flags` alone.
 
+import { parseArgs } from 'node:util';
+
+// The `nx affected` flags that take a value: without them the value would read as a verb or a task.
+const VALUE_FLAGS = [
+  'base',
+  'head',
+  'files',
+  'uncommitted',
+  'untracked',
+  'exclude',
+  'parallel',
+  'configuration',
+  'graph',
+];
+const OPTIONS = Object.fromEntries([
+  ...[...VALUE_FLAGS, 'target', 'output-style', 'nxBail'].map((name) => [name, { type: 'string' }]),
+  ['targets', { type: 'string', short: 't' }],
+  ['projects', { type: 'string', short: 'p' }],
+  ['c', { type: 'string', short: 'c' }],
+]);
+const VERBS = new Set(['affected', 'run', 'run-many']);
+
 /**
  * The refusal of the arguments a gate call would not honour, or undefined. Without a level or tier the arguments go to `nx affected`,
  * which takes no verb of its own and ignores a project list; a level or tier other than a `runMany` one selects by the diff, so it
- * ignores one too (and the device selection does not read it). `tiered` tells whether `--tier`/`--level` was given.
+ * ignores one too (and the device selection does not read it).
  */
-export function refusalOf(args, { tiered = false, runMany = false } = {}) {
-  const verb = !tiered && args[0] && !args[0].startsWith('-') ? args[0] : undefined;
-  const projects = runMany ? undefined : args.find((arg) => /^(-p|--projects)(=|$)/.test(arg));
+export function refusalOf(args, { runMany = false } = {}) {
+  const { tokens } = parseArgs({ args, options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
+  const verb = tokens.find((t) => t.kind === 'positional' && (VERBS.has(t.value) || t.value.includes(':')));
+  const projects = runMany ? undefined : tokens.find((t) => t.kind === 'option' && t.name === 'projects');
   if (!verb && !projects) return undefined;
-  const rest = verb ? args.slice(1) : args;
+  const rest = args.filter((_, i) => i !== verb?.index);
+  const command = verb?.value.includes(':') ? `run ${verb.value}` : (verb?.value ?? 'run-many');
   return [
-    `gate: ${verb ? `'${verb}'` : `'${projects}'`} is not honoured here: the gate selects by the diff, so the call would run other tasks than the ones named.`,
-    `To run named tasks: node tools/nx/nx.mjs ${verb ?? 'run-many'} ${rest.join(' ')}`,
+    `gate: '${verb?.value ?? projects.rawName}' is not honoured here: the gate selects its tasks by the diff, so it would run other tasks than the ones named.`,
+    `To run named tasks: node tools/nx/nx.mjs ${[command, ...rest].join(' ')}`,
   ].join('\n');
 }
 
