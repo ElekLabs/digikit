@@ -5,6 +5,15 @@
 
 import { parseArgs } from 'node:util';
 
+const isExplainFlag = (arg) => arg === '--explain' || arg.startsWith('--explain=');
+
+/** Whether the arguments ask for the plan only (`--explain`, or `--explain=FILE`). */
+export const asksExplain = (args) => args.some(isExplainFlag);
+
+/** The commands of a plan-only run: every one carries the flag, because a command without it runs its tasks. */
+export const explainOnly = (commands) =>
+  commands.map((c) => (asksExplain(c.flags) ? c : { ...c, flags: [...c.flags, '--explain'] }));
+
 // The `nx affected` flags that take a value: without them the value would read as a verb or a task.
 const VALUE_FLAGS = [
   'base',

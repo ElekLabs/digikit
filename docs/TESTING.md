@@ -1463,6 +1463,8 @@ and nested `.gitignore` and `.editorconfig` files change its result.
 Compiler depfiles provide separate evidence. For the `HERMETIC` `rust-tests`, run
 `node tools/nx/cargo-depfiles.mjs` after the targets ran. It checks every repository file in cargo's
 dep-info files under `dist/cargo-tests` against the crate, its path dependencies and its extra inputs.
+It judges only the units of the build the target just made, which cargo names when the check asks for the same build again
+with `--message-format=json` (nothing compiles): a target dir also holds the dep-info of other and older builds.
 Dep-info does not show run-time reads (`std::fs`), so a crate is `HERMETIC` only if its tests read no
 firmware, generated core or `out/` data.
 
