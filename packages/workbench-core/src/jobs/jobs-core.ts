@@ -14,6 +14,15 @@ export interface ControllerJob {
   /** A boot: the card it loads (a path), or none. */
   card?: string | null;
 }
+/** What closing the app while a job runs comes to, as the job says it for its present phase (close-guard.ts asks). */
+export interface CloseWarning {
+  /** The question: what runs and what closing does to it. */
+  message: string;
+  /** The label of the answer that keeps the app open. */
+  stay: string;
+  /** The job is to be cancelled, and waited for, before the app goes. */
+  stop?: true;
+}
 export interface Job {
   id: number;
   group: JobGroup;
@@ -29,6 +38,8 @@ export interface Job {
   external?: boolean;
   /** The job writes a device's flash: it ranks above every other job where one is shown, and its page is the Firmware page. */
   writesFlash?: boolean;
+  /** Set while leaving the app needs a question. */
+  closeWarning?: CloseWarning;
   /** The owner that opened the job, when it is one that must tell its own jobs from the others' (the workspace session's). */
   owner?: string;
 }
@@ -53,7 +64,7 @@ export function addJob(
 export function updateJob(
   s: JobsState,
   id: number,
-  patch: Pick<Partial<Job>, 'progress' | 'detail' | 'label' | 'cancel'>,
+  patch: Pick<Partial<Job>, 'progress' | 'detail' | 'label' | 'cancel' | 'closeWarning'>,
 ): JobsState {
   // An update that changes nothing returns the same state, so no reader is notified.
   const job = s.list.find((j) => j.id === id);

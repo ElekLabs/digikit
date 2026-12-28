@@ -153,8 +153,10 @@ test.each([false, true])('holds both job groups through the emulator flash and s
         expect(jobs.busy('target')).toBe(true);
         expect(jobs.busy('emulator')).toBe(true);
         expect(jobs.currentJob()?.cancel).toBeTypeOf('function');
+        expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Sending', stop: true });
         report({ phase: 'rebooting', rpc: true, stage: 'leaving', nowMs: 0, sinceMs: 0 });
         expect(jobs.currentJob()?.cancel).toBeUndefined();
+        expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Waiting' });
         state.cancelFlash();
         expect(signal.aborted).toBe(false);
         return { state: { phase: 'done', message: 'Verified', lines: [] } };
@@ -259,6 +261,7 @@ test('reports verified emulator setup through package check, services, and defau
   const expectSetup = (text: string, fraction?: number) => {
     expect(state.run()).toMatchObject({ phase: 'rebooting', stage: 'asking', setup: { text, fraction } });
     expect(jobs.currentJob()).toMatchObject({ detail: text, progress: fraction });
+    expect(jobs.currentJob()?.closeWarning).toMatchObject({ stay: 'Keep Installing' });
   };
   const flashing = state.startFlash();
   try {

@@ -36,6 +36,7 @@ function deps(patch: Partial<FactsDeps> = {}) {
     copied: () => undefined,
     recoveryOffered: () => false,
     holds: () => [],
+    closeWarning: () => undefined,
     target: () => ({ kind: 'emulator' }),
     firmware: {
       source: () => '/fw/os.syx',

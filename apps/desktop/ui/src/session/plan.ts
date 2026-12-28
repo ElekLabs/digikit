@@ -90,6 +90,8 @@ export type Step = { text?: string } &
     | { kind: 'refollow' }
     | { kind: 'preserve' }
     | { kind: 'stop' }
+    /** The running jobs that are to end before the app goes are cancelled and waited for (close-guard.ts). */
+    | { kind: 'stopWork' }
     | { kind: 'selectTarget'; target: Target }
     | { kind: 'buildCard'; build: CardBuild }
     | { kind: 'copyDspReport'; module: string; source: DspReportSource }
@@ -159,8 +161,9 @@ export type Inquiry = {
   | { ask: 'destination'; purpose: 'save' | 'export'; name: string; for?: string }
   | { ask: 'device'; port?: string }
   | { ask: 'cardChange' }
-  | { ask: 'leave'; message: string; save: string; discard: string }
-  | { ask: 'confirm'; message: string; action: string }
+  /** `stay`: the label of the default answer that keeps the app open; `warned`: the running job's warning the message has. */
+  | { ask: 'leave'; message: string; save: string; discard: string; stay?: string; warned?: string }
+  | { ask: 'confirm'; message: string; action: string; stay?: string; warned?: string }
   | { ask: 'firmware'; start: string | null }
   | { ask: 'input'; source: CardSource }
   | { ask: 'recovery' }
@@ -220,6 +223,8 @@ type Ask = Inquiry extends infer I ? (I extends unknown ? Omit<I, 'kind'> : neve
 
 /** The answers so far. A `null` is the user's Cancel (or a pick or a read that came back empty). */
 export interface Answers {
+  /** The job warning the last question of a quit had: another one is asked again. */
+  warned?: string;
   last?: SavedWorkspace | null;
   /** The boot the native side ran has ended: the facts say what it left. */
   native?: true;

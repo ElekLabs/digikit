@@ -15,7 +15,9 @@ export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof cre
                 </button>
               )}
             </For>
-            <button onClick={() => q().answer()}>Cancel</button>
+            <button ref={(button) => q().stay && queueMicrotask(() => button.focus())} onClick={() => q().answer()}>
+              {q().stay ?? 'Cancel'}
+            </button>
           </div>
         </div>
       )}

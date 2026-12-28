@@ -641,6 +641,7 @@ export default function WorkbenchShell(
           ],
           'cancel',
           signal,
+          prompt.stay,
         ),
       slow: (prompt) =>
         workspaceConfirm.choose<SlowChoice>(

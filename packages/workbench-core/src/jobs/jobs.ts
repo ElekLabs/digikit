@@ -9,6 +9,7 @@ import {
   startingPhase,
   syncController,
   updateJob,
+  type CloseWarning,
   type ControllerJob,
   type Job,
   type JobGroup,
@@ -43,6 +44,8 @@ export interface JobHandle {
   /** A line in the Log while the job runs (the progress detail is written too, when it changes); `level` and `detail` as in a JobLogLine. */
   note(text: string, extra?: { level?: LogLevel; detail?: string; data?: unknown }): void;
   disableCancel?(): void;
+  /** What closing the app comes to from now on; undefined: nothing to ask. */
+  warnOnClose?(warning: CloseWarning | undefined): void;
   /** The result no longer belongs to anything (the run's session was left): the job writes no end line, neither done nor failed. */
   discard(): void;
 }
@@ -114,6 +117,7 @@ export function createJobs(log: JobLogger = () => {}) {
         },
         note: (text, extra) => line(extra?.level ?? 'info', text, extra),
         disableCancel: () => setJobs((s) => updateJob(s, id, { cancel: undefined })),
+        warnOnClose: (closeWarning) => setJobs((s) => updateJob(s, id, { closeWarning })),
         discard: () => void (discarded = true),
       });
       if (!discarded)

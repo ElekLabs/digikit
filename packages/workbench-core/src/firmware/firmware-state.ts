@@ -27,6 +27,7 @@ import {
   type FlashState,
   type PrepareState,
 } from './firmware-core.ts';
+import { flashCloseWarning } from './close-warning.ts';
 import { runFlash, runRpcFlash } from './firmware-flow.ts';
 import { createFirmwareOps } from './firmware-ops.ts';
 import { errorText } from '@digi/error-text';
@@ -251,7 +252,11 @@ export function createFirmwareState({
         });
         setNotice('');
         defaults.installer.resetPostRun();
+        const warn = (s: FlashState) =>
+          job.warnOnClose?.(flashCloseWarning(s, { emulator: !!emulator, setup: leavesRuntime(p) }));
+        warn(IDLE);
         const report = (s: FlashState): void => {
+          warn(s);
           if (emulator && s.phase === 'rebooting' && !committed) {
             committed = true;
             controller = undefined;
