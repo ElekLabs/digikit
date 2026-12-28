@@ -1,8 +1,7 @@
 // "May the app close now?": the one owner. A running job says by itself whether leaving needs a question (`Job.closeWarning`: the text, the label
 // of staying, whether it is to be stopped first); this asks the jobs and joins their answer with the unsaved changes into one question. No dialog
-// and no window here: the desktop's quit (session/planner/leave.ts) and the site's `beforeunload` (`askWhileWarned`) are its adapters.
-import { createEffect, createMemo, createRoot, onCleanup, untrack } from 'solid-js';
-import type { OnPageLeave } from '../firmware/page-leave.ts';
+// and no window here: the desktop's quit (session/planner/leave.ts) and the site's `beforeunload` (ask-while-warned.ts) are its adapters.
+import { createEffect, createRoot, untrack } from 'solid-js';
 import type { CloseWarning, JobsState } from './jobs-core.ts';
 import type { JobsApp } from './jobs.ts';
 
@@ -46,10 +45,15 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export function createCloseGuard(jobs: Pick<JobsApp, 'jobs'>, limit: (ms: number) => Promise<void> = sleep) {
   const warning = (): CloseWarning | undefined => pendingWarning(jobs.jobs());
 
-  /** Stop the jobs that are to be stopped before the app goes: settles when they have ended, or after `STOP_LIMIT_MS`. */
-  async function stopWork(): Promise<void> {
+  /**
+   * Stop the jobs that are to be stopped before the app goes: settles when they have ended, or after `STOP_LIMIT_MS`. False, and nothing is
+   * stopped, when the jobs warn of something else than `asked` by now: what the user agreed to no longer holds.
+   */
+  async function stopWork(asked: string): Promise<boolean> {
+    const now = untrack(warning);
+    if (now && now.message !== asked) return false;
     const stopping = untrack(() => jobs.jobs().list.filter((job) => job.closeWarning?.stop && job.cancel));
-    if (!stopping.length) return;
+    if (!stopping.length) return true;
     const ids = new Set(stopping.map((job) => job.id));
     let dispose = () => {};
     const ended = new Promise<void>((resolve) =>
@@ -66,16 +70,9 @@ export function createCloseGuard(jobs: Pick<JobsApp, 'jobs'>, limit: (ms: number
     } finally {
       dispose();
     }
+    return true;
   }
 
   return { warning, stopWork };
 }
 export type CloseGuard = ReturnType<typeof createCloseGuard>;
-
-/** The site's adapter: leaving the page asks while a job warns, and no longer once none does. In a reactive owner, which ends it. */
-export function askWhileWarned(guard: Pick<CloseGuard, 'warning'>, onPageLeave: OnPageLeave): void {
-  const warns = createMemo(() => !!guard.warning());
-  createEffect(() => {
-    if (warns()) onCleanup(onPageLeave({ asks: true }));
-  });
-}

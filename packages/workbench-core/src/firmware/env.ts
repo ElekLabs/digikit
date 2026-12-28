@@ -5,7 +5,7 @@
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
 import type { DkSession, EmuStatus } from '@digi/dk-session';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
-import type { OnPageLeave } from './page-leave.ts';
+import type { OnPageLeave } from '../host/page-leave.ts';
 import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core.ts';
 import type { TargetApp } from '../transfer/target.ts';
 import type { DeviceState, FlashState } from './firmware-core.ts';

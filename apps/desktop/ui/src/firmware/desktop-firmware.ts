@@ -2,7 +2,7 @@
 // `firmware_prepare` (the checkout's modules, ports and device files), the Rust sender and the RPC flash machine through patchkit.wasm (the same code the site runs),
 // the system's save dialog, and the Log panel. The MIDI port is the Transfer pane's (desktop-env.ts).
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
-import { createPageLeave } from '@digi/workbench-core/firmware/page-leave.ts';
+import { createPageLeave } from '@digi/workbench-core/host/page-leave.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import { preparedFromSummary, type FlashSummary } from '@digi/workbench-core/patch/patchkit-core.ts';
 import { senderKit } from '@digi/workbench-core/patch/sender-kit.ts';

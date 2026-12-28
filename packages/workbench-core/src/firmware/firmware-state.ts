@@ -26,6 +26,7 @@ import {
   type FlashRoute,
   type FlashState,
   type PrepareState,
+  canTakeBack,
 } from './firmware-core.ts';
 import { flashCloseWarning } from './close-warning.ts';
 import { runFlash, runRpcFlash } from './firmware-flow.ts';
@@ -232,8 +233,7 @@ export function createFirmwareState({
     // commit 0 and keeps its flash. Besides its Cancel button, an emulator flash is also cancelled when the workspace lets the emulator go
     // (Change Firmware, Locate Firmware, New from Firmware: session/holds.ts `stopHolds`).
     const closing = () => {
-      const r = run();
-      if (r.phase === 'sending' && !r.flashing) cancelFlash();
+      if (canTakeBack(run())) cancelFlash();
     };
     const unregister = env.onPageLeave({ left: closing });
     try {

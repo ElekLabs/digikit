@@ -1,6 +1,6 @@
 // What closing the app comes to in each phase of a flash: the flash jobs' own answer to close-guard.ts.
 import type { CloseWarning } from '../jobs/jobs-core.ts';
-import type { FlashState } from './firmware-core.ts';
+import { canTakeBack, type FlashState } from './firmware-core.ts';
 
 export interface FlashRun {
   /** The flash goes into the emulator, which stops with the app. */
@@ -8,10 +8,6 @@ export interface FlashRun {
   /** A system package and modules are installed after the flash. */
   setup: boolean;
 }
-
-/** The image can still be taken back: nothing is committed (the menu route commits with its last message). */
-const sending = (s: FlashState): boolean =>
-  s.phase === 'idle' || (s.phase === 'sending' && !s.flashing && (s.unit === 'bytes' || s.sent < s.total));
 
 function installingWarning({ emulator }: FlashRun): CloseWarning {
   return {
@@ -36,7 +32,7 @@ function writingWarning({ emulator, setup }: FlashRun): CloseWarning {
 
 export function flashCloseWarning(state: FlashState, run: FlashRun): CloseWarning | undefined {
   if (state.phase === 'stopped' || state.phase === 'failed') return undefined;
-  if (sending(state))
+  if (canTakeBack(state))
     return {
       message: `Firmware is being sent. Quit anyway? The ${run.emulator ? 'emulator' : 'device'} keeps its present firmware.`,
       stay: 'Keep Sending',

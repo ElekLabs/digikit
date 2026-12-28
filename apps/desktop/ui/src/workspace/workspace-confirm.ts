@@ -6,8 +6,6 @@ import { createSignal } from 'solid-js';
 export interface Choice<T> {
   label: string;
   value: T;
-  /** Shown as a destructive action. */
-  danger?: boolean;
 }
 
 interface Question {
@@ -52,6 +50,6 @@ export function createWorkspaceConfirm() {
     choose,
     /** One action or Cancel. */
     ask: (message: string, action: string, signal?: AbortSignal, stay?: string): Promise<boolean> =>
-      choose(message, [{ label: action, value: true, danger: true }], false, signal, stay),
+      choose(message, [{ label: action, value: true }], false, signal, stay),
   };
 }

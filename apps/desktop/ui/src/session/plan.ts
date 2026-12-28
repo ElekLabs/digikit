@@ -90,8 +90,11 @@ export type Step = { text?: string } &
     | { kind: 'refollow' }
     | { kind: 'preserve' }
     | { kind: 'stop' }
-    /** The running jobs that are to end before the app goes are cancelled and waited for (close-guard.ts). */
-    | { kind: 'stopWork' }
+    /**
+     * The running jobs that are to end before the app goes are cancelled and waited for (close-guard.ts). `warned`: what the user was told;
+     * the step fails, and the app stays, when a job warns of something else by now (it moved on while the workspace was saved).
+     */
+    | { kind: 'stopWork'; warned: string }
     | { kind: 'selectTarget'; target: Target }
     | { kind: 'buildCard'; build: CardBuild }
     | { kind: 'copyDspReport'; module: string; source: DspReportSource }

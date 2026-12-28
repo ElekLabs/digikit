@@ -475,6 +475,18 @@ test('unsaved changes and a flash are one question', async () => {
   expect(folderWrites(host)).toEqual([]);
 });
 
+test('a save that fails keeps the app open and the flash running', async () => {
+  const { workspace, jobs, host } = setup({ choice: 'save' });
+  await workspace.open();
+  workspace.setName('Changed');
+  const flash = sendingJob(jobs);
+  host.persist.mockRejectedValueOnce(new Error('disk full'));
+  expect(await workspace.quit()).toBe('stay');
+  expect(flash.cancel).not.toHaveBeenCalled();
+  expect(jobs.jobs().list.map((job) => job.label)).toEqual(['Flashing firmware']);
+  flash.end();
+});
+
 test('the workspace says its emulator is starting from the card mount to the end of the boot, before any controller job shows it', async () => {
   const { workspace, firmware } = setup({ loaded: false });
   await workspace.open();

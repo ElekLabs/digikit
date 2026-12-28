@@ -2,7 +2,8 @@
 // Without Web MIDI (Safari) or without the SysEx permission the page still opens and works up to the checks; its device step says why there is
 // no port. The island builds the site's apps once and gives them to the page (AppProvider).
 import { Show, createSignal, onMount, type JSX } from 'solid-js';
-import { askWhileWarned, createCloseGuard } from '@digi/workbench-core/jobs/close-guard.ts';
+import { askWhileWarned } from '@digi/workbench-core/jobs/ask-while-warned.ts';
+import { createCloseGuard } from '@digi/workbench-core/jobs/close-guard.ts';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 import { createWebFirmwareApp } from './web-env';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';

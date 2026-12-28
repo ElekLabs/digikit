@@ -637,7 +637,7 @@ export default function WorkbenchShell(
           prompt.message,
           [
             { label: prompt.save, value: 'save' },
-            { label: prompt.discard, value: 'discard', danger: true },
+            { label: prompt.discard, value: 'discard' },
           ],
           'cancel',
           signal,
@@ -647,7 +647,7 @@ export default function WorkbenchShell(
         workspaceConfirm.choose<SlowChoice>(
           prompt.message,
           [
-            { label: prompt.leave, value: 'leave', danger: true },
+            { label: prompt.leave, value: 'leave' },
             { label: prompt.wait, value: 'wait' },
           ],
           'cancel',

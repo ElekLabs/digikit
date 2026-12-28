@@ -80,7 +80,7 @@ export function departure(read: LeaveRead, action: LeaveAction, label?: string):
     const answered = question.kind === 'confirm' ? answers.confirm !== undefined : !!answers.leave;
     if (!answered || (warning && answers.warned !== warning.message)) return inquiry(question, warning?.message);
   }
-  const before: Step[] = warning?.stop ? [{ kind: 'stopWork' }] : [];
+  const before: Step[] = [];
   const after: Step[] = [];
   let copied = false;
   if (prompt) {
@@ -101,6 +101,8 @@ export function departure(read: LeaveRead, action: LeaveAction, label?: string):
   if (doc.slot && (action === 'open' || action === 'quit') && !copied && (mounted || doc.edited)) {
     before.push(persistStep({ target: 'folder', capture: captureNow(facts), quiet: true, background: false }));
   }
+  // last before the app goes: a step that fails before this leaves the running job as it was
+  if (warning?.stop) before.push({ kind: 'stopWork', warned: warning.message });
   return { kind: 'departure', before, after };
 }
 

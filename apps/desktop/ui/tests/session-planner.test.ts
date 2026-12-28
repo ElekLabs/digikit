@@ -487,6 +487,14 @@ describe('quit while a job warns', () => {
       'stopWork',
       'hostQuit',
     ]);
+    // the job is stopped last: what saves before it runs while it goes on
+    const changed = { ...s.savedEdited(), closeWarning: sending };
+    expect(kindsOf(plan(changed, quit, { leave: 'save', warned: 'Being sent.' }))).toEqual([
+      'persist',
+      'stopWork',
+      'hostQuit',
+      'discardWorking',
+    ]);
     expect(kindsOf(plan(during(writing), quit, { confirm: true, warned: 'Writing.' }))).toEqual(['hostQuit']);
   });
 

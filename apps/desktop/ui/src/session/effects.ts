@@ -76,8 +76,8 @@ export interface EffectsDeps {
   /** The files a new emulator workspace's card holds before its first boot. */
   prepareCard: PrepareCard;
   announce(text: string): void;
-  /** Cancel the jobs that are to end before the app goes, and wait for them (close-guard.ts). */
-  stopWork(): Promise<void>;
+  /** Cancel the jobs that are to end before the app goes, and wait for them; false: they moved on since `asked` (close-guard.ts). */
+  stopWork(asked: string): Promise<boolean>;
   /** The question UI. */
   ask: {
     confirm(message: string, action: string, signal: AbortSignal, stay?: string): Promise<boolean>;
@@ -282,7 +282,10 @@ export function createEffects(deps: EffectsDeps) {
       case 'stop':
         return emulator.detach();
       case 'stopWork':
-        return deps.stopWork();
+        if (await deps.stopWork(step.warned)) return;
+        throw new Error(
+          'The running job moved on while the workspace was saved. Quit again to see what quitting does now.',
+        );
       case 'selectTarget': {
         // the target that owns it opens it; a failure is the step's, so nothing after it (the document's target) is written
         const owner = [emulator, device].find((candidate) => candidate.owns(step.target));

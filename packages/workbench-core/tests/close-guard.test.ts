@@ -101,13 +101,13 @@ test('the running job answers, and no longer once it has ended', async () => {
 test('stopWork cancels what is to be stopped and waits for its end; the rest runs on', async () => {
   const jobs = createJobs();
   const left = run(jobs, false);
-  await createCloseGuard(jobs).stopWork();
+  await createCloseGuard(jobs).stopWork(warning.message);
   expect(left.cancelled).toEqual([]);
   left.finish();
   await left.job;
 
   const sent = run(jobs, true);
-  await createCloseGuard(jobs, () => new Promise(() => {})).stopWork();
+  await createCloseGuard(jobs, () => new Promise(() => {})).stopWork(warning.message);
   expect(sent.cancelled).toEqual(['cancel']);
   expect(jobs.jobs().list).toEqual([]);
 });
@@ -115,8 +115,16 @@ test('stopWork cancels what is to be stopped and waits for its end; the rest run
 test('stopWork goes on after its limit when the job does not end', async () => {
   const jobs = createJobs();
   const stuck = run(jobs, true, false);
-  await createCloseGuard(jobs, async () => {}).stopWork();
+  await createCloseGuard(jobs, async () => {}).stopWork(warning.message);
   expect(stuck.cancelled).toEqual(['cancel']);
   expect(jobs.jobs().list).toHaveLength(1);
   stuck.finish();
+});
+
+test('stopWork stops nothing when the job warns of something else than was asked', async () => {
+  const jobs = createJobs();
+  const moved = run(jobs, true);
+  expect(await createCloseGuard(jobs).stopWork('Being sent.')).toBe(false);
+  expect(moved.cancelled).toEqual([]);
+  moved.finish();
 });
