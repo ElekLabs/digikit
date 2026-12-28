@@ -13,7 +13,7 @@ export const readTaskGraph = (root) => {
     return readCachedProjectGraph();
   } catch (error) {
     throw new Error(
-      `no cached Nx graph: run this check through its Nx task, e.g. \`pnpm nx:pilot run workspace:runtime-areas\` (${error.message})`,
+      `no cached Nx graph: run this check through its Nx task: \`pnpm nx:pilot run workspace:<task>\` (runtime-areas, device-keys, device-settings) (${error.message})`,
       { cause: error },
     );
   } finally {
@@ -30,6 +30,7 @@ export const projectsOfNodes = (nodes) =>
     name: n.name,
     root: n.data.root,
     tags: n.data.tags ?? [],
+    namedInputs: n.data.namedInputs ?? {},
     modulesUnderTest: n.data.implicitDependencies ?? [],
     targets: Object.keys(n.data.targets ?? {}),
     targetDeps: Object.fromEntries(Object.entries(n.data.targets ?? {}).map(([t, v]) => [t, v.dependsOn ?? []])),

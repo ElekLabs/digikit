@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
+import { once } from './graph-build.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -24,29 +25,30 @@ const parseDevices = (files, texts) =>
   });
 
 // The parsed devices per workspace root, valid while the names and texts of `devices/*.toml` are those it was parsed from. The Nx daemon keeps this
-// process alive across graph builds: a stale entry is never served, because each call re-reads the few device files (cheap next to the parse) and
-// compares their text, not their mtimes. A root without a `devices/` folder has no devices.
+// process alive across graph builds: a stale entry is never served. A graph build reads the device files once (graph-build.mjs); each call outside
+// one re-reads them (cheap next to the parse) and compares their text, not their mtimes. A root without a `devices/` folder has no devices.
 const parsed = new Map();
-const devices = (workspaceRoot) => {
-  let names;
-  try {
-    names = readdirSync(join(workspaceRoot, 'devices'));
-  } catch (e) {
-    if (e.code === 'ENOENT') return [];
-    throw e;
-  }
-  const files = names
-    .filter((n) => n.endsWith('.toml') && !n.startsWith('.'))
-    .toSorted()
-    .map((n) => `devices/${n}`);
-  const texts = files.map((f) => readFileSync(join(workspaceRoot, f), 'utf8'));
-  const stamp = files.map((f, i) => `${f}\0${texts[i]}`).join('\0\0');
-  const hit = parsed.get(workspaceRoot);
-  if (hit?.stamp === stamp) return hit.list;
-  const list = parseDevices(files, texts);
-  parsed.set(workspaceRoot, { stamp, list });
-  return list;
-};
+const devices = (workspaceRoot) =>
+  once(`devices\0${workspaceRoot}`, () => {
+    let names;
+    try {
+      names = readdirSync(join(workspaceRoot, 'devices'));
+    } catch (e) {
+      if (e.code === 'ENOENT') return [];
+      throw e;
+    }
+    const files = names
+      .filter((n) => n.endsWith('.toml') && !n.startsWith('.'))
+      .toSorted()
+      .map((n) => `devices/${n}`);
+    const texts = files.map((f) => readFileSync(join(workspaceRoot, f), 'utf8'));
+    const stamp = files.map((f, i) => `${f}\0${texts[i]}`).join('\0\0');
+    const hit = parsed.get(workspaceRoot);
+    if (hit?.stamp === stamp) return hit.list;
+    const list = parseDevices(files, texts);
+    parsed.set(workspaceRoot, { stamp, list });
+    return list;
+  });
 const globsOf = ({ stem, short }) => [
   `devices/${stem}.toml`,
   `devices/**/${stem}-*.toml`,

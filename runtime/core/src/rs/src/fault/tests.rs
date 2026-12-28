@@ -187,16 +187,22 @@ fn a_fault_in_an_interrupt_or_with_no_call_in_progress_names_no_module() {
 }
 
 #[test]
-fn the_next_boot_reports_that_the_named_module_was_running() {
-    let _arena = TestArena::lock();
+fn the_next_boot_reports_and_saves_that_the_named_module_was_running() {
+    // the boot saves the fault in the settings record, so the test has a card of its own; its lock is the one of the arena too
+    let _card = crate::store_tests::Fixture::new();
+    let _arena = crate::fake_platform::test_arena::ArenaMap::install();
     in_call_of_module_2(crate::dlog::PHASE_CALLBACK, || {
         assert_eq!(run_exc(2, 0x40), Err("soft reset".into()));
     });
     unsafe {
         write_volatile(addr_of_mut!(IN_EXC), 0);
-        // the settings as before the boot has read the card: `at_boot` then keeps the fault in RAM and writes no sector (this test has no card)
         *addr_of_mut!(crate::settings::DKRT_SET) = crate::settings::State::INITIAL;
         assert!(at_boot(), "the record is found");
+        assert_eq!(
+            read_volatile(addr_of!(DKRT_CRASH.saved)),
+            1,
+            "the settings hold the fault"
+        );
     }
     let (oldest, newest) = crate::dlog::range();
     let site = (oldest..=newest).rev().find_map(|seq| {
