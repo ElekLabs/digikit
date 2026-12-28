@@ -174,14 +174,15 @@ export function createTransferState({
     return next;
   };
 
-  /** The running transfer job in the shared store (a write; a read is not a job). */
-  const targetJob = () => jobs.jobs().list.find((j) => j.group === 'target');
+  /** The job of Transfer's last write run (runTransfer gives it); other jobs of the target group (a flash, a calibration) are not Transfer's. */
+  let ownJob: number | undefined;
+  const holdJob = (id: number): void => {
+    ownJob = id;
+  };
 
-  /** Report the progress of the running transfer job to the shared store (no-op with none). A target job that writes a flash is not a
-   * transfer: what the Transfer page still holds of an earlier run does not overwrite it. */
+  /** Report the progress of the running transfer job to the shared store (no-op once it ended). */
   const jobProgress = (fraction?: number, detail?: string): void => {
-    const job = targetJob();
-    if (job && !job.writesFlash) jobs.setJobs((s) => updateJob(s, job.id, { progress: fraction, detail }));
+    if (ownJob !== undefined) jobs.setJobs((s) => updateJob(s, ownJob!, { progress: fraction, detail }));
   };
 
   /** The user asked to stop the running job (its Cancel button): a job that loops over files checks this before the next one. */
@@ -283,6 +284,7 @@ export function createTransferState({
     banner,
     clearBanner,
     beginStopWindow,
+    holdJob,
     jobProgress,
     askStop,
     stopWasAsked,

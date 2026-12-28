@@ -51,7 +51,7 @@ function page(
     async () =>
       ({ ok: true, restore: false, device: 'locked', imageId: '0123456789abcdef', image: new Uint8Array(0) }) as never,
   );
-  const env = { log: () => {}, prepare, ...over } as unknown as FirmwareEnv;
+  const env = { log: () => {}, onPageLeave: () => () => {}, prepare, ...over } as unknown as FirmwareEnv;
   const transfer = {
     target: target ?? { target: () => ({ kind: 'emulator' }) },
     jobs: createJobs(),

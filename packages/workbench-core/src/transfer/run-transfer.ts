@@ -129,6 +129,7 @@ export const runTransfer = async (app: TransferApp, what: string, f: () => Promi
         }),
       },
       async (job) => {
+        state.holdJob(job.id);
         state.banner.begin(job.id);
         try {
           // a job that the user stopped is not a failure: no error line, the log says so, and both sides are read again

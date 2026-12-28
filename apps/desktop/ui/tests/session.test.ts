@@ -463,7 +463,7 @@ test('unsaved changes and a flash are one question', async () => {
   expect(await workspace.quit()).toBe('quit');
   await flash.running;
   expect(decide).toHaveBeenCalledOnce();
-  const [prompt] = decide.mock.calls[0]! as [{ message: string }];
+  const prompt = decide.mock.calls[0]![0] as { message: string };
   expect(prompt.message).toMatch(/^Being sent\. Save changes to Changed before quitting\?/);
   expect(prompt).toMatchObject({
     save: 'Save and Quit',

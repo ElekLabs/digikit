@@ -5,6 +5,7 @@
 //   site:    apps/web/src/firmware/web-env.ts (patchkit.wasm in a worker, a download link)
 import type { DkSession, EmuStatus } from '@digi/dk-session';
 import type { SystemPackage } from '../runtime/activate-system-package.ts';
+import type { OnPageLeave } from './page-leave.ts';
 import type { FlashSender, PreparedFlash, RpcMachine } from '../patch/patchkit-core.ts';
 import type { TargetApp } from '../transfer/target.ts';
 import type { DeviceState, FlashState } from './firmware-core.ts';
@@ -36,6 +37,8 @@ export interface EmulatorFlash {
 }
 
 export interface FirmwareEnv {
+  /** The page's leaving: a flash that is being sent is cancelled on it, and the site asks first. */
+  onPageLeave: OnPageLeave;
   emulatorFlash?: EmulatorFlash;
   /**
    * Which devices' patched images this app offers. The public site passes its own list (apps/web/src/firmware/site-policy.ts: a publication decision, not a device

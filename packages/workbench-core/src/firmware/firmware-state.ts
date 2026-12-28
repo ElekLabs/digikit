@@ -228,15 +228,14 @@ export function createFirmwareState({
     const rpc = !!emulator || flashRoute === 'rpc';
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
-    // On `pagehide` while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
+    // When the page is left while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
     // commit 0 and keeps its flash. Besides its Cancel button, an emulator flash is also cancelled when the workspace lets the emulator go
     // (Change Firmware, Locate Firmware, New from Firmware: session/holds.ts `stopHolds`).
     const closing = () => {
       const r = run();
       if (r.phase === 'sending' && !r.flashing) cancelFlash();
     };
-    const host = typeof window === 'undefined' ? undefined : window;
-    host?.addEventListener('pagehide', closing);
+    const unregister = env.onPageLeave({ left: closing });
     try {
       const flash = async (job: JobHandle, targetJob?: JobHandle): Promise<FlashState> => {
         controller = new AbortController();
@@ -419,7 +418,7 @@ export function createFirmwareState({
         log({ level: 'error', text: `${what} failed: ${final.message}` });
       } else throw e;
     } finally {
-      host?.removeEventListener('pagehide', closing);
+      unregister();
     }
     setAck(false);
     // the device is another device now (or the same one, restarted): read it again

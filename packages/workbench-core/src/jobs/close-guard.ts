@@ -1,7 +1,8 @@
 // "May the app close now?": the one owner. A running job says by itself whether leaving needs a question (`Job.closeWarning`: the text, the label
 // of staying, whether it is to be stopped first); this asks the jobs and joins their answer with the unsaved changes into one question. No dialog
-// and no window here: the desktop's quit (session/planner/leave.ts) and the site's `beforeunload` (apps/web unload-warning.ts) are its adapters.
-import { createEffect, createRoot, untrack } from 'solid-js';
+// and no window here: the desktop's quit (session/planner/leave.ts) and the site's `beforeunload` (`askWhileWarned`) are its adapters.
+import { createEffect, createMemo, createRoot, onCleanup, untrack } from 'solid-js';
+import type { OnPageLeave } from '../firmware/page-leave.ts';
 import type { CloseWarning, JobsState } from './jobs-core.ts';
 import type { JobsApp } from './jobs.ts';
 
@@ -70,3 +71,11 @@ export function createCloseGuard(jobs: Pick<JobsApp, 'jobs'>, limit: (ms: number
   return { warning, stopWork };
 }
 export type CloseGuard = ReturnType<typeof createCloseGuard>;
+
+/** The site's adapter: leaving the page asks while a job warns, and no longer once none does. In a reactive owner, which ends it. */
+export function askWhileWarned(guard: Pick<CloseGuard, 'warning'>, onPageLeave: OnPageLeave): void {
+  const warns = createMemo(() => !!guard.warning());
+  createEffect(() => {
+    if (warns()) onCleanup(onPageLeave({ asks: true }));
+  });
+}

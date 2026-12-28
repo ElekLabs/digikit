@@ -2,6 +2,7 @@
 // `firmware_prepare` (the checkout's modules, ports and device files), the Rust sender and the RPC flash machine through patchkit.wasm (the same code the site runs),
 // the system's save dialog, and the Log panel. The MIDI port is the Transfer pane's (desktop-env.ts).
 import type { TransferApp } from '@digi/workbench-core/transfer/app.ts';
+import { createPageLeave } from '@digi/workbench-core/firmware/page-leave.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import { preparedFromSummary, type FlashSummary } from '@digi/workbench-core/patch/patchkit-core.ts';
 import { senderKit } from '@digi/workbench-core/patch/sender-kit.ts';
@@ -38,6 +39,7 @@ export function createDesktopFirmwareEnv(
   const kit = senderKit(hostWasmSource(host));
   const rpc: FirmwareEnv['rpc'] = async (image, chunk) => (await kit()).rpcFlash(image, chunk);
   return {
+    onPageLeave: createPageLeave(),
     emulatorFlash: createEmulatorFlash(host.rpc, rpc, emulator),
     async prepare(stock, restore, set = '') {
       const raw = new Uint8Array(await host.firmware.prepare(stock, { restore, set }));
