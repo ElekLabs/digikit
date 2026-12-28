@@ -100,6 +100,10 @@ pub(super) fn identify(
 
 pub(super) trait WorkingCard {
     fn path(&self) -> Result<PathBuf, String>;
+    /// `path`, giving up at the deadline.
+    fn path_by(&self, _: &Deadline) -> Result<PathBuf, String> {
+        self.path()
+    }
     fn read(&self, card: &Path) -> Result<CardCheckpoint, String>;
     /// `read`, giving up at the deadline.
     fn read_by(&self, card: &Path, _: &Deadline) -> Result<CardCheckpoint, String> {

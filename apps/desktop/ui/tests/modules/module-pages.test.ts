@@ -84,7 +84,7 @@ describe('the pages of the modules loaded on the selected target', () => {
     const h = harness({ definition: page });
     h.setModules([record(sample.module, 7)]);
     await vi.waitFor(() => expect(h.lookup(record(sample.module, 7))).toBeDefined());
-    expect(h.lookup(record(sample.module, 7))?.descriptor.name).toBe('Boot settings');
+    expect(h.lookup(record(sample.module, 7))?.descriptor.name).toBe('Boot Settings');
     expect(h.built).toHaveLength(1);
     expect(h.built[0]).toMatchObject({ id: sample.module, definition: page });
     h.dispose();

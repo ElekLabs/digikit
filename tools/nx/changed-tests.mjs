@@ -199,6 +199,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 1 << 28,
+    env: { ...process.env, DIGI_NX_TICKS: '1' }, // gateReport counts them
   });
   for (const line of gateReport(gate.stdout ?? '', gate.stderr ?? '', gate.status)) console.log(line);
   const count = spawnSync('git', ['rev-list', '--count', `${base}..HEAD`], { cwd: root, encoding: 'utf8' });

@@ -294,7 +294,12 @@ export function setup(
       },
       native: { status: async () => undefined, cancel: async () => {}, join: async () => {}, next: async () => {} },
       prepareCard,
-      cardModules: { rows: async () => [], update: async () => ({ outcomes: [] }) },
+      cardModules: {
+        rows: async () => [],
+        compilerReady: () => false,
+        compile: async () => [],
+        update: async () => ({ outcomes: [] }),
+      },
       now: () => new Date('2026-12-04T10:00:00.000Z'),
       confirm,
       decide,

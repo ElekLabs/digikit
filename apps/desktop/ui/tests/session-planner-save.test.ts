@@ -229,9 +229,12 @@ describe('edits', () => {
     expect(kindsOf(plan(s.saved(), { kind: 'dspModule', module: 'a/b' }, {}))).toEqual(['edit']);
   });
 
-  test('Rename is enabled in the empty slot, and the restore choice is hidden without an emulator section', () => {
+  test('Rename is enabled in the empty slot, and the restore choice is refused with a reason without an emulator section', () => {
     expect(plan(s.emptySlot(), { kind: 'rename', name: 'X' }, {}).kind).toBe('plan');
-    expect(plan(s.emptySlot(), { kind: 'setRestoreCheckpoint', restore: false }, {})).toEqual(hidden);
+    expect(plan(s.emptySlot(), { kind: 'setRestoreCheckpoint', restore: false }, {})).toMatchObject({
+      why: 'invalid',
+      reason: 'This workspace has no emulator.',
+    });
   });
 
   test('a DSP report is copied into the workspace folder first, and its folder goes into the document', () => {
