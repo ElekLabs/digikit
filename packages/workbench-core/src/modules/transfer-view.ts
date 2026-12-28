@@ -1,4 +1,5 @@
 // The merged Transfer list: the library, the card and what is loaded, with the services each row needs and the fit warnings.
+import { holdersText, type Held } from './holders.ts';
 import {
   RUNTIME_SERVICE_NAMES,
   moduleStateText,
@@ -41,6 +42,7 @@ export function fitWarnings(row: { loaded: boolean; needs?: Needs }, cap: readon
   if (!cap || row.loaded || !row.needs) return [];
   const now = fitsNow(row.needs, cap);
   if (!now) return [];
+  if (now.notOffered) return [now.describe_by];
   const alone = fitsNow(row.needs, cap, true) === null;
   return [
     `${now.describe_by}${alone ? '; fits when the modules loaded now are not selected' : '; more than this device has'}`,
@@ -151,6 +153,8 @@ export function mergeView(
   sv?: ServiceView,
   /** The runtime word of the device (INFO): with a card header it makes the text of an E_CONTRACT refusal name both versions. */
   deviceRuntime?: number,
+  /** What the loaded modules claim (`loadedClaims`), for the text of a refusal for a full pool. */
+  held: readonly Held[] = [],
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
   const whyNot = (
@@ -162,7 +166,7 @@ export function mergeView(
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
-    const text = f && moduleStateText(f, words, poolTitle);
+    const text = f && moduleStateText(f, words, poolTitle, (owner, pool) => holdersText(held, owner, pool, cap));
     return f && text
       ? { not_loaded: text, load_state: f.state, ...(built ? { built_runtime: built.version } : {}) }
       : {};

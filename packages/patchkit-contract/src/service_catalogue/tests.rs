@@ -3,13 +3,17 @@ use super::*;
 const HEAD: &str = "[module]\nid = \"core/services/demo\"\nversion = \"0.1.0\"\nname = \"demo\"\ncategory = \"core\"\nrole = \"service\"\nservice = \"demo\"\ncallback_order = 10\ntype = \"raw\"\nauthor = \"digikit\"\nstatus = \"experimental\"\nsummary = \"s\"\nports = []\nrequires = []\nconflicts = []\n";
 
 fn service(extra: &str) -> Result<Option<ServiceFile>> {
-    parse("services/demo/dks/module.toml", &format!("{HEAD}{extra}"))
+    parse(
+        "services/demo/dks/module.toml",
+        &format!("{HEAD}{extra}"),
+        crate::resource::IMAGE_TABLES,
+    )
 }
 
 #[test]
 fn a_service_manifest_gives_its_records_and_pools() {
     let f = service(
-        "[[service.resource]]\nname = \"rows\"\nlimit = \"profile:fx_slots\"\nlimit_kind = \"budget\"\nunit = \"rows\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n",
+        "[[service.resource]]\nname = \"rows\"\nlimit = \"chain:slots.total\"\nlimit_kind = \"budget\"\nunit = \"rows\"\n[[service.record]]\nname = \"row\"\nkind = 21\nlen = 24\nclaims = { rows = 2 }\n",
     )
     .unwrap()
     .expect("a service");
@@ -22,7 +26,7 @@ fn a_service_manifest_gives_its_records_and_pools() {
 #[test]
 fn a_module_that_is_no_service_is_not_one() {
     let text = HEAD.replace("role = \"service\"", "role = \"module\"");
-    assert_eq!(parse("m/module.toml", &text).unwrap(), None);
+    assert_eq!(parse("m/module.toml", &text, &[]).unwrap(), None);
 }
 
 #[test]

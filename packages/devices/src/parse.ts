@@ -184,6 +184,23 @@ function limits(file: string, t: unknown): Readonly<Record<string, number>> {
   return out;
 }
 
+/** The effect places of the device of `file`, from the generated `chain-numbers.toml` (`patchkit gen` writes it from the chain files). A runtime device
+ * has them; a device that does not run digikit has none. */
+function chainNumbers(
+  files: Readonly<Record<string, string>>,
+  file: string,
+  runtime: boolean,
+): Readonly<Record<string, number>> {
+  const text = files[CHAIN_NUMBERS_FILE];
+  const stem = file.replace(/\.toml$/, '');
+  const mine = text === undefined ? undefined : parseToml(text)[stem];
+  if (mine !== undefined) return limits(CHAIN_NUMBERS_FILE, mine);
+  if (runtime) throw new Error(`devices/${CHAIN_NUMBERS_FILE}: a runtime device needs [${stem}]: run \`patchkit gen\``);
+  return {};
+}
+
+const CHAIN_NUMBERS_FILE = 'chain-numbers.toml';
+
 const SLOT_KEYS = ['path', 'count', 'bytes_max', 'rate', 'channels', 'bits', 'byte_order', 'apply'] as const;
 
 function storageSlots(file: string, t: unknown): SlotStorage {
@@ -405,7 +422,10 @@ export function parse(files: Readonly<Record<string, string>>): Registry {
       container: container(file, doc.container, caps),
       firmware: fw,
       patchSets: patchSets(file, doc.patch_sets),
-      limits: limits(file, doc.limits),
+      limits: {
+        ...limits(file, doc.limits),
+        ...chainNumbers(files, file, doc.digikit !== undefined && doc.patch !== undefined),
+      },
     };
     const dspArea = isTable(doc.digikit) ? doc.digikit.dsp_area_bytes : undefined;
     if (isInt(dspArea)) rec.dspAreaBytes = dspArea;

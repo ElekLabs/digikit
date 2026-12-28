@@ -1,6 +1,6 @@
 //! The pools a service owns (`[[service.resource]]`), judged the way the runtime judges them. A pool is one of these, by where its capacity comes from:
 //!
-//! - a table pool (`limit = "table:NAME"`): the rows of a platform table. The suite fills the table and loads a module; the refusal is the one of the table.
+//! - a table pool (`limit = "device:NAME"` of a table): the rows of a platform table. The suite fills the table and loads a module; the refusal is the one of the table.
 //! - a counted pool (a number, `profile:KEY`, `init`): the service takes its units at run time (`CoreApi::pool_claim`), and the case runs that code. It loads module A, sees what
 //!   the service holds, then sets the pool to the size of that and loads B: the load is refused by a code that says the pool is full, and nothing changes. What the package manager
 //!   judges at load from the numbers of `module.toml` (`dkrt_fit::ledger`) is the tests of that crate's, not the service's: such a pool, and a pool the host cannot judge
@@ -15,6 +15,7 @@ use crate::service_fixture::HeldPool;
 use crate::service_manifest::{Limit, Pool};
 use crate::service_run::ServiceRun;
 use dkheader::name_hash;
+use dkrt_abi::core_api::ResourceId;
 use dkrt_sdk::{E_PAGE_FULL, E_PARAM_FULL, E_PLAN_FIT, E_POOL, E_TABLE_FULL, OK};
 use dkrt_test_support::contract::{expect, locked, Lifecycle, Module};
 use dkrt_test_support::FakeCore;
@@ -63,7 +64,6 @@ fn judge(run: &ServiceRun, pool: &Pool) -> Judged {
     }
     match &pool.limit {
         Limit::None => Judged::Unjudged("has no limit of its own".into()),
-        Limit::Init => Judged::Counted,
         Limit::Number(0) => Judged::Absent("its limit is 0 here".into()),
         Limit::Number(_) => Judged::Counted,
         Limit::Profile(key) => {
@@ -108,15 +108,14 @@ fn fill(core: &FakeCore, table: u32) {
     t.end_start();
 }
 
-/// The units the service holds of `pool` that it took at run time (`CoreApi::pool_claim`).
+/// The units modules hold of `pool` that the service claimed for them at run time (`CoreApi::pool_claim`).
 fn claimed(core: &FakeCore, pool: &Pool, service: &str) -> u32 {
-    let (s, p) = (name_hash(service), name_hash(&pool.name));
+    let of = ResourceId::new(name_hash(service), name_hash(&pool.name));
     core.pool_claims
         .borrow()
         .iter()
-        .filter(|c| c.0 == s && c.1 == p)
-        .map(|c| c.2)
-        .sum()
+        .filter(|c| c.0 == of)
+        .count() as u32
 }
 
 fn who(case: &str, pool: &Pool) -> String {

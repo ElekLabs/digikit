@@ -7,6 +7,7 @@
 #include "dkrt.h"
 #include "dkm_apply.h"
 #include "info_facts.h"
+#include "module_names.h"
 #include "result_words.h"
 #include "store.h"
 #include "text_builder.h"
@@ -67,6 +68,26 @@ static void why_not(txt *t, uint32_t needs_runtime)
     t_num(t, needs_runtime & 255);
 }
 
+/* The package (`dkm_holder` of core/runtime): the id of the loaded module that holds most of the pool and its units; 0 when none does. */
+const uint8_t *dkm_holder(uint32_t owner, uint32_t name, uint32_t *units);
+
+/* Who has a resource the live ledger refused, after the text that says it is full: `, LFO SHAPES 1 USES 8`. Nothing for a pool no loaded module holds. */
+static void holder_text(txt *t, uint32_t owner, uint32_t name)
+{
+    uint32_t units;
+    const uint8_t *id = dkm_holder(owner, name, &units);
+    if (!id)
+        return;
+    t_s(t, ", ");
+    int from = t->n;
+    name_of(id, path_len(id, 32), 16, 1, t);
+    for (int i = from; i < t->n; i++)
+        if (t->b[i] == '_' || t->b[i] == '-')
+            t->b[i] = ' ';
+    t_s(t, " USES ");
+    t_num(t, units);
+}
+
 void info_gather(int i, info_facts *f)
 {
     const DkrtScan *e = store_row(i);
@@ -121,6 +142,8 @@ void info_gather(int i, info_facts *f)
         result_text(&said, store_boot()->states[k], store_boot()->results[k],
                     store_boot()->needs[k], store_boot()->detail[k]);
         t_s(&f->result, said.b[0] == '-' && said.b[1] == ' ' ? said.b + 2 : said.b);
+        if (store_boot()->states[k] == DKRT_STATE_REFUSED)
+            holder_text(&f->result, store_boot()->detail[k][0], store_boot()->detail[k][1]);
     }
     f->traced = (e->flags & DKRT_SCAN_TRACE) != 0;
     refit();
