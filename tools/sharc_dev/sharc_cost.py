@@ -210,9 +210,10 @@ class _Own:
 
 
 def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
+    # `+sw` keeps SQLite on the (image, function_sw) index: for a bare `ORDER BY sw` it walks every row of the image.
     rows = db.execute(
         "SELECT sw, form, fields, width FROM insn "
-        "WHERE image=? AND function_sw=? AND aligned=1 ORDER BY sw",
+        "WHERE image=? AND function_sw=? AND aligned=1 ORDER BY +sw",
         (image, entry),
     ).fetchall()
     notes: list[str] = []
@@ -274,9 +275,10 @@ def _own(db: sqlite3.Connection, image: str, entry: int) -> _Own:
     loads, stores = Poly(), Poly()
     miss_mem: list[int] = []
     for sw, direction in db.execute(
-        "SELECT m.sw, m.direction FROM mem_access m JOIN insn i "
-        "ON i.image=m.image AND i.sw=m.sw "
-        "WHERE m.image=? AND i.function_sw=? AND i.aligned=1 AND m.space='DM'",
+        # CROSS JOIN fixes the order: the function's instructions first, then the accesses of each.
+        "SELECT m.sw, m.direction FROM insn i CROSS JOIN mem_access m "
+        "ON m.image=i.image AND m.sw=i.sw "
+        "WHERE i.image=? AND i.function_sw=? AND i.aligned=1 AND m.space='DM'",
         (image, entry),
     ):
         mm = mults.get(sw)
