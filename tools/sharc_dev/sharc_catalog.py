@@ -43,7 +43,13 @@ from tools.firmware.query_db import (
     SHARC_DIR,
     short_image,
 )
-from tools.sharc_dev import sharc_flow, sharc_jumps, sharc_names, sharc_params
+from tools.sharc_dev import (
+    reader_content,
+    sharc_flow,
+    sharc_jumps,
+    sharc_names,
+    sharc_params,
+)
 from tools.sharc_dev.fw_query import Sharc, port_anchors
 from tools.sharc_dev.fw_query import anchor_sw as anchor_sw
 
@@ -814,6 +820,7 @@ def publish(
             sharc_params.write(
                 db, image, analysis.params, analysis.base, analysis.reads
             )
+            reader_content.publish(db)
         for source, target in zip(staged, final, strict=True):
             os.replace(source, target)
     return groups
