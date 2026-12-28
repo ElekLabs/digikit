@@ -1,12 +1,10 @@
 // `rust-clippy` of the standalone crates, for the Nx plugin of tools/nx/cargo.mjs and for `clippy.mjs --own` and `--fetch`.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pathDeps } from './path-deps.mjs';
 import { read } from './toml.mjs';
 
 // A crate below these folders with a `[workspace]` of its own is no member of the repository workspace, so the ratchet above misses it.
 const OWN_ROOTS = ['runtime', 'services', 'packages'];
-// packages/service-declarations is one because cargo refuses it as a root member ("multiple workspace roots"): it has its own Cargo.lock.
 // The folders that already are Nx projects (tools/nx/modules.mjs, project.json).
 const PROJECT_FILES = ['module.toml', 'project.json'];
 
@@ -15,20 +13,13 @@ export const ownWorkspaces = (workspaceRoot, manifests) =>
   manifests
     .filter((file) => OWN_ROOTS.some((r) => file.startsWith(`${r}/`)))
     .filter((file) => {
+      // one without a lock is out: `patchkit gen` rewrites packages/service-declarations for each new service and writes no lock
+      if (!existsSync(join(workspaceRoot, dirname(file), 'Cargo.lock'))) return false;
       const toml = read(workspaceRoot, file);
       return toml.workspace && toml.package;
     })
     .map(dirname)
     .toSorted();
-
-// The folders of a crate and of its path dependencies, transitively: what clippy compiles of the repository.
-const pathClosure = (workspaceRoot, dir, seen = new Set()) => {
-  if (!seen.has(dir)) {
-    seen.add(dir);
-    for (const dep of pathDeps(workspaceRoot, dir)) pathClosure(workspaceRoot, dep, seen);
-  }
-  return seen;
-};
 
 // The nearest folder that is a project, else the crate's own. A project nested in another would take its files out of the outer one.
 const owningProject = (workspaceRoot, dir) => {
@@ -47,16 +38,13 @@ export const ownClippyProjects = (workspaceRoot, manifests) => {
   }
   return Object.fromEntries(
     [...owned].map(([root, { name, crates }]) => {
-      const dirs = [...new Set(crates.flatMap((c) => [...pathClosure(workspaceRoot, c)]))].toSorted();
       const target = {
         executor: 'nx:run-commands',
         // uncached: nothing proves what these builds read (cargo-depfiles.mjs knows the workspace members only)
         cache: false,
-        inputs: [
-          ...dirs.flatMap((d) => [`{workspaceRoot}/${d}/{Cargo.toml,Cargo.lock}`, `{workspaceRoot}/${d}/**/*.rs`]),
-          '{workspaceRoot}/tools/nx/clippy.mjs',
-          '{workspaceRoot}/tools/nx/rust-env.mjs',
-        ],
+        // the crates' own files only: `nx affected` takes a whole project for any file input of one of its targets, so a dependency
+        // or a script here would add projects with all their targets
+        inputs: crates.flatMap((c) => [`{workspaceRoot}/${c}/{Cargo.toml,Cargo.lock}`, `{workspaceRoot}/${c}/**/*.rs`]),
         outputs: [],
         options: { command: `node tools/nx/clippy.mjs --own ${crates.join(' ')}`, cwd: '.' },
       };
