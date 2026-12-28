@@ -1,3 +1,4 @@
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
@@ -9,7 +10,7 @@ import { liveArtifacts, record } from '@digi/regression/runtime/artifacts.ts';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
-import { RATE, captureNote, selectDynamicMachine, trackApi, until, type Capture } from './shot-support.ts';
+import { RATE, captureNote, trackApi, until, type Capture } from './shot-support.ts';
 import { clickFrames, pcmWav } from './shot-signals.ts';
 import { replaceSlotOne, selectStockSampler } from './stock-sampler.ts';
 

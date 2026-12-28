@@ -9,6 +9,7 @@ import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { selectTrackFreeAt } from '@digi/regression/runtime/pattern-flags.ts';
+import { LOCK_DATA } from '@digi/regression/runtime/pattern-locks.ts';
 import { setTrackLengths } from '@digi/regression/runtime/sequencer-song.ts';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
@@ -32,8 +33,8 @@ const PLAYS = 0x11;
 const REST = 0x1a;
 const PLAYHEAD = 0x71;
 const OFF = 0x01;
-/** The lock count of (track, step), from the pattern's start (the lock data at 0x17e50 and its count table 0x5510 on DT2 1.17, 0x56f0 on DN2 1.12; finding 205 section 5b): a byte at + track * 0x80 + step. */
-const LOCK_COUNT_AT: Partial<Record<string, number>> = { dt2: 0x17e50 + 0x5510, dn2: 0x17e50 + 0x56f0 };
+/** The lock count of (track, step), from the pattern's start (the lock data at LOCK_DATA and its count table 0x5510 on DT2 1.17, 0x56f0 on DN2 1.12; finding 205 section 5b): a byte at + track * 0x80 + step. */
+const LOCK_COUNT_AT: Partial<Record<string, number>> = { dt2: LOCK_DATA + 0x5510, dn2: LOCK_DATA + 0x56f0 };
 const WITHIN = { withinMs: 60_000, intervalMs: 20 } as const;
 
 cardRigs('sequencer: the trig keys of rested steps', { devices: devicesOf((d) => portHasAnchor(d, FIRMWARE[d], SERVICE_SITE)), dsp: 'zero', symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true }, (h) => {

@@ -1,5 +1,5 @@
 //! The calls a module makes (`dk_shortcuts_*` of `<dk/platform/shortcuts.h>`): the typed form of the `Query` and `Command` parts, over the same owners. The service file
-//! (`dks/src/glue`) turns a C pointer into the arguments here. All run in the UI task: another task is refused (`E_CONTEXT`) and nothing changes.
+//! (`dks/src/exports`) turns a C pointer into the arguments here. All run in the UI task: another task is refused (`E_CONTEXT`) and nothing changes.
 mod capture;
 mod capture_result;
 mod check_result;

@@ -1,6 +1,6 @@
 [module]
 id = "core/services/machines"
-version = "0.14.0"
+version = "0.15.0"
 name = "machines service"
 category = "core"
 role = "service"
@@ -10,7 +10,7 @@ type = "raw"
 author = "digikit"
 status = "experimental"
 ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
-summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_machine_param_get, dk_machine_param_set and dk_machine_page_set_turn_scale and takes the hooks of the machine framework"
+summary = "The machines service of the runtime as a service file: machine types, parameters, pages, page clicks and native pages; it owns their record kinds, exports dk_machine_page_set_turn_scale and takes the hooks of the machine framework"
 requires = ["core/rows"]
 conflicts = []
 

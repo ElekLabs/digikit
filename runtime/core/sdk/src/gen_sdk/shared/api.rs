@@ -44,13 +44,13 @@ pub type PageDrawFn = unsafe extern "C" fn(arg: *mut u8, canvas: *const u8, stat
 pub type PageInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8, state: *const u8);
 
 /// The callback type `param_click_fn` of `[handle.callbacks]`.
-pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32);
+pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i32);
 
 /// The callback type `ui_view_input_fn` of `[handle.callbacks]`.
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 248] = [
+pub const IMPORT_NAMES: [&str; 247] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -116,8 +116,6 @@ pub const IMPORT_NAMES: [&str; 248] = [
     "dk_project_modules",
     "dk_project_settings",
     "dk_project_read",
-    "dk_machine_param_get",
-    "dk_machine_param_set",
     "dk_record_add",
     "dk_service_declare_kind",
     "dk_service_declare_slot",
@@ -288,6 +286,7 @@ pub const IMPORT_NAMES: [&str; 248] = [
     "dk_param_info",
     "dk_param_get",
     "dk_param_set",
+    "dk_param_turn",
     "dk_bindings_rebind",
     "dk_bindings_reset",
     "dk_bindings_stores",
@@ -302,7 +301,7 @@ pub const IMPORT_NAMES: [&str; 248] = [
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 157] = [
+pub const BUILTIN_NAMES: [&str; 158] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -455,6 +454,7 @@ pub const BUILTIN_NAMES: [&str; 157] = [
     "dk_param_info",
     "dk_param_get",
     "dk_param_set",
+    "dk_param_turn",
     "dk_bindings_rebind",
     "dk_bindings_reset",
     "dk_bindings_stores",
@@ -463,7 +463,7 @@ pub const BUILTIN_NAMES: [&str; 157] = [
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.
-pub const PROVIDED: [(&str, &str); 43] = [
+pub const PROVIDED: [(&str, &str); 41] = [
     ("project", "dk_project_current"),
     ("project", "dk_project_status"),
     ("project", "dk_project_list"),
@@ -471,8 +471,6 @@ pub const PROVIDED: [(&str, &str); 43] = [
     ("project", "dk_project_modules"),
     ("project", "dk_project_settings"),
     ("project", "dk_project_read"),
-    ("machines", "dk_machine_param_get"),
-    ("machines", "dk_machine_param_set"),
     ("samples", "dk_sample_pool_open"),
     ("samples", "dk_sample_pool_add"),
     ("samples", "dk_sample_pool_clear"),

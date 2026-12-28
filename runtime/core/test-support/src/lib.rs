@@ -209,6 +209,8 @@ pub struct FakeCore {
     /// The ordered record a test asked for with [`FakeCore::journal_start`]; none by default.
     journal: RefCell<Option<Journal>>,
     pub source: Cell<u8>,
+    /// What `track_type` answers, by track; -1 for a track a test set none of.
+    pub track_types: RefCell<std::collections::BTreeMap<u32, i32>>,
     /// The test runs on another task than the UI task: the binding reads are refused.
     pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
@@ -497,6 +499,7 @@ impl FakeCore {
             calls: RefCell::new(Vec::new()),
             journal: RefCell::new(None),
             source: Cell::new(0),
+            track_types: Default::default(),
             other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -1194,6 +1197,9 @@ impl CoreApi for FakeCore {
     fn current_source(&self) -> u8 {
         self.source.get()
     }
+    fn track_type(&self, track: u32) -> i32 {
+        self.track_types.borrow().get(&track).copied().unwrap_or(-1)
+    }
     fn load_generation(&self, owner: u8) -> u16 {
         let at = usize::from(owner).wrapping_sub(1);
         self.generations.borrow().get(at).copied().unwrap_or(0)
@@ -1422,10 +1428,6 @@ pub enum FwCall {
         code: u32,
         track: u32,
     },
-    ObjectValue {
-        obj: usize,
-        code: u32,
-    },
     Store {
         obj: usize,
         code: u32,
@@ -1449,8 +1451,6 @@ pub struct FakeFw {
     pub no_object: bool,
     /// What `page_value` answers.
     pub page_value: i32,
-    /// What `object_value` answers.
-    pub object_value: i32,
     /// What `view_track` answers.
     pub track: u32,
     /// What `param_code` answers.
@@ -1464,7 +1464,6 @@ impl Default for FakeFw {
             held: false,
             no_object: false,
             page_value: 0x0500,
-            object_value: 0xffff_f800u32 as i32, // a negative halfword with garbage above
             track: 0,
             param_code: -1,
             calls: RefCell::new(Vec::new()),
@@ -1499,10 +1498,6 @@ impl Fw for FakeFw {
         } else {
             0x7000
         }
-    }
-    fn object_value(&self, obj: usize, code: u32) -> i32 {
-        self.rec(FwCall::ObjectValue { obj, code });
-        self.object_value
     }
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32) {
         self.rec(FwCall::Store {

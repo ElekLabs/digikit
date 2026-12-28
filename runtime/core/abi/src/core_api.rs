@@ -270,6 +270,10 @@ pub trait CoreApi: crate::mem::FwMem {
     /// `declared_machine` for the table of custom pages.
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32;
 
+    // ---- the sound -------------------------------------------------------------------------------------------------------
+    /// The machine type of `track` of the active kit, from the firmware's own accessors (read only); -1 for none: no project, or no such track.
+    fn track_type(&self, track: u32) -> i32;
+
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.
     fn link_set(&self, slot: Slot, value: u32);

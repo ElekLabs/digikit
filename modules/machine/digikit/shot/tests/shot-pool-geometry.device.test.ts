@@ -1,3 +1,4 @@
+import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sample, prepareUpload, type Prepared } from '@digi/dk-session/dksample';
@@ -10,7 +11,7 @@ import { memory } from '@digi/regression/runtime/memory.ts';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { prepareRuntimePlan } from '@digi/regression/runtime/runtime-plan.ts';
 import { serviceSymbol } from '@digi/regression/runtime/service-symbols.ts';
-import { RATE, captureNote, selectDynamicMachine, trackApi, trackRecord, until } from './shot-support.ts';
+import { RATE, captureNote, trackApi, trackRecord, until } from './shot-support.ts';
 import { clickFrames, clicks, pcmWav, pulseWidth, ramp } from './shot-signals.ts';
 
 // DT2 1.17: where our sample pool adapter (core/sample-pool, DT2) puts the PCM of a borrowed stock slot, against the stock DSP slot table.

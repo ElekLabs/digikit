@@ -3,12 +3,13 @@
 //!
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`.
 #![allow(dead_code, unused_imports)]
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_sdk::limits;
 use dkrt_service_suite::{
-    manifest_of, row_kinds, AbsentRows, Changed, FakeCore, Hooks, Modules, OwnerGuard, Recipe,
-    RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
+    manifest_of, row_kinds, AbsentRows, Changed, Declared, FakeCore, Hooks, Modules, OwnerGuard,
+    Recipe, RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
 };
 use dkrt_svc_machines::machines::Machines;
 use dkrt_svc_machines::published::types_of;
@@ -143,6 +144,34 @@ impl ServiceFixture for MachinesFixture {
     /// The row's unload vacates its knob rows through the loader.
     const VACATES_ON_DETACH: bool = true;
 
+    /// The one knob of `sine`, for the module name the made core gives.
+    fn parameters() -> Vec<Declared> {
+        vec![Declared {
+            id: parameter("Level"),
+            kit: false,
+            min: 0,
+            max: 127 << 8,
+        }]
+    }
+
+    /// Another machine is on it.
+    fn absent_track() -> Option<u32> {
+        Some(1)
+    }
+
+    fn tracks(core: &FakeCore) {
+        let mut ids = [0u8; 8];
+        assert!(
+            types_of(core, &reg().types, 1, &mut ids) > 0,
+            "A has a machine"
+        );
+        for track in (0..16).filter(|&t| Some(t) != Self::absent_track()) {
+            core.track_types
+                .borrow_mut()
+                .insert(track, i32::from(ids[0]));
+        }
+    }
+
     fn hooks(h: &mut Hooks) {
         h.elsewhere(
             &HOOKS,
@@ -150,6 +179,11 @@ impl ServiceFixture for MachinesFixture {
              of `native_page`, and the hooks run in the machine device tests",
         );
     }
+}
+
+/// The parameter `id` of the module name the made core answers with.
+pub fn parameter(id: &str) -> TargetId {
+    TargetId::new(dkheader::name_hash("fake"), dkheader::name_hash(id))
 }
 
 /// The row and the guard of the service file, as `service_contract!` makes them.

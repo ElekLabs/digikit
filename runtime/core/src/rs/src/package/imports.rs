@@ -259,6 +259,7 @@ import_table! {
     ("dk_param_info", own parameters::dk_param_info),
     ("dk_param_get", own parameters::dk_param_get),
     ("dk_param_set", own parameters::dk_param_set),
+    ("dk_param_turn", own parameters::dk_param_turn),
     ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
     ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
     ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),

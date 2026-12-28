@@ -344,6 +344,27 @@ The interrupt does not read claims today. It reads only the sequencer's skip mas
 - **A module depends on the contract, not on a file.** In the source that is so: a call's service is one line in `sdk/decl/imports`. The packed file names the service, so moving a call to another one means rebuilding every module. Design to Em, for the SDK break at the end of the builder calls.
 - **One name per resource, in one place** (Em). An effect place has six names today: the service's pool, the record's claim, `[limits]`, `[chain.slots]`, the module's `[[fx]]`, the reserved rows. The name is the *resource*; "capability" is taken by four other things.
 
+**One declaration per resource** (agreed with Em, 2026-12-27). The service that owns a resource declares it once, in its own `module.toml`. Everything else is generated from that or reads it:
+
+```toml
+# services/midi/dks/module.toml
+[[service.resource]]
+name  = "mappings"        # midi.mappings, everywhere
+label = "MIDI MAPPINGS"   # what CAPACITY, MODULES and the workbench show
+limit = 64                # or "device:NAME" (devices/*.toml), or "chain:PLACE" (the chain files)
+why   = "budget"          # firmware | physical | budget
+claim = "record:mapping"  # one for each declared mapping; or "call", at run time
+```
+
+- **From it come** the pool in the ledger, the constant for the service's array, the claim in a module's header, the lines in CAPACITY and MODULES and the texts of the workbench. Today a new one means about nine files changed by hand, with a field in `devdata.rs` and an array size in `devgen.rs` (counted on #1529). Target: the service's folder, and one line in a device file if the number differs per device.
+- **Where a limit has two homes, one goes:** `[chain.slots]` and `fx_slots`/`send_slots` agree today with no check. The chain keeps the number (4.8), and the pool says `limit = "chain:slots.total"`. This is part of step 1.
+- **The chain says where, the ledger says who** (Em, 2026-12-27): `planner.place(&wish)` gives the place, and the claim records the module and that place. The chain crate stays pure: it counts nothing and knows no module. Key bindings, memory and mappings are not in it.
+- **The ledger says by whom.** Each claim holds the module, a run-time claim too, which today counts for the service. A place also holds which one: track 3, or the second insert. The service still decides who gets it.
+- **What a user sees:** a full resource names who has it ("LFO SHAPES FULL: LFO SHAPES 1 USES 8"), and CAPACITY opens a line to the modules behind it.
+- **An unknown resource is refused by name.** Today a claim on a pool that no service has is skipped without a word, so a module loads without having been judged.
+- **Not in it:** no engine that shares or orders things, no new file kind, no central list. Internal queues stay private.
+- **Steps:** (1) the declaration and what is generated, nothing visible changes; (2) by whom and where, with the texts; (3) key bindings, actions and track claims become resources. A step that costs more than 1 KB goes to Em first. MIDI is the first new user, and the count of 6.2 is made with it.
+
 ### 4.6 The standard service
 
 The layout, the template, the checker and the shared tests are designed in [the standard service](../design/service-standard.md).
@@ -709,6 +730,7 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **A declaration that several services read:** at most 8 areas. The last one took about 35.
 - **A fact about a device:** 1 line in its TOML.
 - **A new service:** its own folder only.
+- **A new resource:** 1 declaration in its service, and 1 line per device file if the number differs. Today about 9 files.
 - **A new device:** a device file, a port file, and the facets the compiler asks for.
 
 **How they are checked.** Each phase ends by making the change its targets describe, in a throwaway branch, and counting the files. A miss is written down with its reason. The MIDI service is the first test (a new service), and Phase 5 the hardest: filters took 171 files in #689. Outside `machines`, the DSP hooks, the SDK declaration, the template and the module itself, the new filter work should touch no more than 10 hand-edited files.
@@ -721,11 +743,11 @@ A change to one idea should touch one place, plus what is generated from it. The
 - **Merged since:** the Syntakt track limit (#1495, with finding 240); `sequencer` (3h, first half, #1500); [samples by concept](../design/samples-structure.md) (3h, second half, #1503; the inside of the pool follows #1347); steps 1 to 4 of 6 of 3b `machines` (#1505; the machine contract of step 4 moved to the parameter table).
 - **3b `machines`:** done with the third PR (step 5) and, after runtime 0.21.0, page calls through the core (step 6). The second PR gave the type numbers and the voice rows their owners ([machines owners](../design/machines-owners.md), #1530).
 - **3c, first part:** sample modules are counted in the shared limits (#1529).
-- **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523), the [parameter table](../design/parameter-table.md) first PR (#1557: the tables, one reader, the checks of the packer).
-- **In review or checks:** the [parameter table](../design/parameter-table.md), second PR and third in one: the system reads a module's tables once, `machines` and `fx` use the entries, all modules are on tables and the builder calls are gone, in one PR with a service that leaves with its last module; reading and setting any parameter, shared part (#1560, 3e); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (lane `st-paste`).
-- **Left of Phase 3:** `machines` and `fx` as parameter stores (3e); the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `shortcuts` on the service suite; `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
-- **Waiting on others:** `shortcuts` on the service suite, after the shortcuts session's PRs; Phase 5 filters.
-- **Built, not merged:** the user's changes of the binding list ([shortcuts](shortcuts.md) 9.6).
+- **Merged since then:** the third `machines` PR (#1543), page calls through the core (#1548), the service template and its generator (#1523). The [parameter table](../design/parameter-table.md) first PR (#1557: the tables, one reader, the checks of the packer); reading and setting any parameter, shared part (#1560); the crash report names the running module (#1552); the Syntakt kit loader (#1554) and the same rule for pasting (#1564); the send amounts of each kit in the project (#1575); the [parameter table](../design/parameter-table.md), second and third PR in one (#1577): the system reads a module's tables once, all modules are on tables, the builder calls are gone, and a service leaves with its last module.
+- **In review or checks:** `machines` and `fx` as parameter stores (3e: get, set, turn, find and info of every knob, [parameter access](../design/parameter-access.md)) and `shortcuts` on the service suite, in one PR.
+- **Left of Phase 3:** the rest of 3c (pools for key bindings and actions, the checks for pools and failing loads, what the menu and the workbench show); `project` and `machines` able to leave (4.5); one name per resource and a central view of claims (design to Em); the count of 6.2 and the review of the whole architecture.
+- **Waiting on others:** Phase 5 filters.
+- **`shortcuts` on the service suite** (in the same PR as 3e): the standard folders and the shared suite; its limits as ledger pools are left to 3c.
 - **Agreed:** 3c (module limits) and the owners of `machines` (machines owners). Each comes with its own PR.
 - **Not started:** the nine general tests of T3, Phases 4 to 7.
 - **Parked by Em:** 3i [project start check](../design/project-start-check.md) (findings 229, 230).
@@ -890,7 +912,7 @@ The header moves in [the SDK surface plan](sdk-surface-selection.md) (steps 2 an
 1. Add the `ParameterStore` part and the directory of parameters in the system package (4.4), without offsets.
 2. `machines` and `fx` implement it and pass the contract suite.
 3. Remove value actions. A parameter replaces them.
-4. Move `shot`'s sample picker and the `native-page` fixture to `get` and `set`, then retire `dk_machine_param_get` and `_set`.
+4. Done: `shot`'s sample picker takes the shown value from its click and sets with `turn`, the `native-page` fixture reads with `get`, and `dk_machine_param_get` and `_set` are gone (machines 0.15.0).
 5. Show parameters in the workbench.
 6. Callbacks the firmware makes without an object (`Describe::describe`, the route names of `fx`) get the service's owner from the runtime, so no service keeps state in a static cell that an explicit `clear()` empties (today's pattern in `fx`, `sequencer` and `machines`). An interface change for every service (Em, 2026-12-22).
 

@@ -17,8 +17,6 @@ pub trait Fw {
     fn page_value(&self, view: usize, code: u32) -> i32;
     /// The parameter object of `code` for `track` (0: none).
     fn object(&self, view: usize, code: u32, track: u32) -> usize;
-    /// The value of `code` in `obj`, raw.
-    fn object_value(&self, obj: usize, code: u32) -> i32;
     /// The stock absolute setter.
     fn store(&self, obj: usize, code: u32, raw: i32, track: u32);
     /// The track the page shows (`track_ref` is the page's track reference word).

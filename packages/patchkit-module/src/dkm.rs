@@ -2447,10 +2447,10 @@ pub(crate) mod tests {
         assert!(!table["dk_settings_open"].provided);
         assert_eq!(needed_runtime(["dk_settings_open", "memcpy"]), 0x000700);
         // an import of a service file is a need of its service, not of the runtime: it does not count
-        assert!(table["dk_machine_param_get"].provided);
-        assert_eq!(needed_runtime(["dk_machine_param_get"]), 0);
+        assert!(table["dk_machine_page_set_turn_scale"].provided);
+        assert_eq!(needed_runtime(["dk_machine_page_set_turn_scale"]), 0);
         assert_eq!(
-            needed_runtime(["dk_machine_param_get", "dk_settings_open"]),
+            needed_runtime(["dk_machine_page_set_turn_scale", "dk_settings_open"]),
             0x000700
         );
         assert!(
@@ -2470,9 +2470,9 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_param_get", None, 0));
+        o.symbols.push(sym("dk_machine_page_set_turn_scale", None, 0));
         o.relocs
-            .push(rel(".text", 0, "cf.32", "dk_machine_param_get", 0));
+            .push(rel(".text", 0, "cf.32", "dk_machine_page_set_turn_scale", 0));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);

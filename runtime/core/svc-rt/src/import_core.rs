@@ -290,6 +290,9 @@ impl CoreApi for ImportCore {
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
         declared(owner, kind::PAGE, index, out)
     }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe { dkc_track_type(track) }
+    }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }
     }
