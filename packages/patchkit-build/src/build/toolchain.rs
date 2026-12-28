@@ -128,8 +128,19 @@ impl Env {
                 self.m68k_prefix().display()
             );
         }
-        eprintln!("SKIP: the m68k-elf toolchain is not installed ({install})");
+        patchkit_firmware::test_input::skip(&format!("the m68k-elf toolchain ({install})"));
         false
+    }
+
+    /// [`Env::codegen_gcc_ready`] for tests: a toolchain that is not built is a skip (`test_input::skip`).
+    pub fn codegen_gcc_or_skip(&self) -> bool {
+        let ready = self.codegen_gcc_ready();
+        if !ready {
+            patchkit_firmware::test_input::skip(
+                "the codegen-gcc back end (uv run python -m tools.patchkit.pk_toolchains codegen-gcc)",
+            );
+        }
+        ready
     }
 
     pub fn libgcc_cf(&self) -> Option<PathBuf> {
