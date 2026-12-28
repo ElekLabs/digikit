@@ -33,7 +33,7 @@ fn fails(case: impl Fn(&ServiceRun), fault: Fault, shape: Shape) -> String {
 #[test]
 fn a_service_without_a_fault_passes_every_new_case() {
     let profile = Shape {
-        counted: Some("profile:fx_slots"),
+        counted: Some("chain:slots.total"),
         ..Shape::COUNTED
     };
     for shape in [Shape::TABLE, Shape::COUNTED, profile, Shape::BARE] {
@@ -87,7 +87,7 @@ fn a_full_pool_that_refuses_under_another_name_is_seen() {
             Fault::FullAnswersOtherCode,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is full, and the load answered -5, which does not say so (one of [-14, -24, -25])"
+        "toy (dt2): the pool `rows` (page_rows) is full, and the load answered -5, which does not say so (one of [-14, -24, -25])"
     );
 }
 
@@ -111,7 +111,7 @@ fn a_pool_that_keeps_a_row_is_seen() {
             Fault::KeepsRow,
             Shape::TABLE
         ),
-        "assertion `left == right` failed: toy (dt2): the pool `rows` (toy_rows) holds rows after its modules left\n  left: Some(2)\n right: Some(0)"
+        "assertion `left == right` failed: toy (dt2): the pool `rows` (page_rows) holds rows after its modules left\n  left: Some(2)\n right: Some(0)"
     );
 }
 
@@ -147,7 +147,7 @@ fn a_table_pool_that_no_module_fills_is_a_failure_that_names_it() {
             Fault::TakesNoRow,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is on this device and no example module takes rows of it: give a module of the fixture a record that does"
+        "toy (dt2): the pool `rows` (page_rows) is on this device and no example module takes rows of it: give a module of the fixture a record that does"
     );
     assert_eq!(
         fails(
@@ -155,7 +155,7 @@ fn a_table_pool_that_no_module_fills_is_a_failure_that_names_it() {
             Fault::TakesNoRow,
             Shape::TABLE
         ),
-        "toy (dt2): the pool `rows` (toy_rows) is on this device and no example module takes rows of it"
+        "toy (dt2): the pool `rows` (page_rows) is on this device and no example module takes rows of it"
     );
 }
 

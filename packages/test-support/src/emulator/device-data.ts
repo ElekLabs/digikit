@@ -3,6 +3,7 @@ import path from 'node:path';
 import { repoRoot, type Device } from '../firmware-inputs.ts';
 import { parse } from 'smol-toml';
 import { usbPortAddresses } from '@digi/dk-session';
+import { registry } from '@digi/devices/node';
 import { concernOf, portConcern as ownerConcern, portText as ownerText } from '@digi/devices/ports';
 
 /** The one reader of devices/<profile>.toml and the port folders ports/<device>-<firmware>/. Only the keys read by the tests are typed. */
@@ -108,6 +109,8 @@ export const deviceProfile = (device: Device): DeviceProfile => {
   let profile = profiles.get(device);
   if (!profile) {
     profile = readToml<DeviceProfile>('devices', `${PROFILES[device]}.toml`);
+    // `fx_slots` and `send_slots` are in the generated chain-numbers.toml, not in the device file: the registry has them with the other limits
+    profile.limits = { ...profile.limits, ...registry().get(device).limits };
     profiles.set(device, profile);
   }
   return structuredClone(profile);

@@ -482,7 +482,7 @@ those edits only. Running fx code inside the hook (BgWorker thread) is not propo
 | File header | 42 | 42 | counted |
 | Module list | 1152 | 1152 | est.: 32 modules at 36 bytes (1 + 31 id + 4 hash); the list has no cap |
 | fx knob values, 3 placed effects, all 128 kits turned | 6979 | 6979 | counted: 1 + 3 x 2326; this is the reserve |
-| fx send amounts for each kit | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[limits] send_slots`) |
+| fx send amounts for each kit | 4652 | 2326 | counted: 2326 for each send effect, with the send slots of `devices/*.toml` (`[chain.slots] send` of the chain file) |
 | fx routes (later) | 120 | 120 | est.: about 40 bytes for each of 3 effects |
 | User shortcuts at project scope (later) | 1024 | 1024 | est.: up to 198 bytes for each changed module, 1 KB planned (from the shortcuts session; not built or approved) |
 | **Sum of the parts above** | **13969** | **11643** | |

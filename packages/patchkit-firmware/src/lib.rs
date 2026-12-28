@@ -6,6 +6,7 @@ pub mod error;
 pub mod aplib;
 pub mod boot_fill;
 pub mod bootrom;
+pub mod chain_numbers;
 pub mod devdata;
 pub mod dsp;
 pub mod firmware;

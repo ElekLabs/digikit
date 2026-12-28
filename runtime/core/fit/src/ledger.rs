@@ -111,6 +111,11 @@ impl ResourceLedger {
 
     /// Claims `wants` for `consumer`, all or nothing. A consumer that claims a pool again adds to its claim.
     pub fn claim(&mut self, consumer: OwnerId, wants: &[Want]) -> Result<(), ClaimError> {
+        self.claim_at(consumer, wants, 0)
+    }
+
+    /// [`Self::claim`] into the consumer's rows of `place` (`Claim::place`).
+    fn claim_at(&mut self, consumer: OwnerId, wants: &[Want], place: u8) -> Result<(), ClaimError> {
         self.view(&[], &[], &[(consumer, wants)])
             .check()
             .map_err(ClaimError::Short)?;
@@ -118,11 +123,7 @@ impl ResourceLedger {
         let mut fresh = 0;
         for (k, w) in wants.iter().enumerate() {
             let i = self.find(w.pool).unwrap();
-            let known = self
-                .claims
-                .iter()
-                .flatten()
-                .any(|c| c.consumer() == consumer && c.pool() == i);
+            let known = self.row_of(consumer, i, place).is_some();
             let earlier = wants[..k].iter().any(|e| e.pool == w.pool);
             if !known && !earlier {
                 fresh += 1;
@@ -133,16 +134,17 @@ impl ResourceLedger {
         }
         for w in wants {
             let i = self.find(w.pool).unwrap();
-            let existing = self
-                .claims
-                .iter_mut()
-                .flatten()
-                .find(|c| c.consumer() == consumer && c.pool() == i);
-            match existing {
-                Some(c) => c.units = c.units.saturating_add(w.units),
+            match self.row_of(consumer, i, place) {
+                Some(at) => {
+                    if let Some(c) = self.claims[at].as_mut() {
+                        c.units = c.units.saturating_add(w.units);
+                    }
+                }
                 None => {
                     let slot = self.claims.iter().position(|c| c.is_none()).unwrap();
-                    self.claims[slot] = Some(Claim::new(consumer, i, w.units));
+                    let mut row = Claim::new(consumer, i, w.units);
+                    row.place = place;
+                    self.claims[slot] = Some(row);
                 }
             }
         }
@@ -158,20 +160,61 @@ impl ResourceLedger {
         }
     }
 
-    /// Returns `units` of what `consumer` claimed on the pool `key` (all of it when it holds fewer): the release that goes with a claim made at run time, one unit at a time. A
-    /// consumer that holds nothing on the pool, or a pool that is not declared, is nothing to do.
-    pub fn release_units(&mut self, consumer: OwnerId, key: PoolKey, units: u32) {
-        let Some(i) = self.find(key) else {
-            return;
-        };
-        for c in self.claims.iter_mut() {
-            let Some(x) = c else { continue };
-            if x.consumer() == consumer && x.pool() == i {
-                x.units = x.units.saturating_sub(units);
-                if x.units == 0 {
-                    *c = None;
+    /// The row of `consumer` on pool `i` at `place` (`Claim::place`).
+    fn row_of(&self, consumer: OwnerId, i: usize, place: u8) -> Option<usize> {
+        self.claims.iter().position(|c| {
+            matches!(c, Some(c) if c.consumer() == consumer && c.pool() == i && c.place == place)
+        })
+    }
+
+    /// Who holds most of the pool `key`, and its units (of equals, the one with the earlier claim).
+    pub fn largest_holder(&self, key: PoolKey) -> Option<(OwnerId, u32)> {
+        let i = self.find(key)?;
+        let mut best = None;
+        let mut most = 0;
+        for c in self.claims.iter().flatten() {
+            if c.pool() != i {
+                continue;
+            }
+            // the claims on a pool were admitted against its `u32` limit, so no sum of them overflows
+            let mut units = 0u32;
+            for o in self.claims.iter().flatten() {
+                if o.pool() == i && o.consumer() == c.consumer() {
+                    units = units.wrapping_add(o.units);
                 }
             }
+            if units > most {
+                most = units;
+                best = Some((c.consumer(), units));
+            }
+        }
+        best
+    }
+
+    /// Claims one unit of the pool `key` for `consumer` while it runs. `place` says which one it holds, from 0; a place it holds already is nothing to do.
+    pub fn claim_place(
+        &mut self,
+        consumer: OwnerId,
+        key: PoolKey,
+        place: u8,
+    ) -> Result<(), ClaimError> {
+        // the claims a module's header lists are in the rows of place 0: no run-time claim gives a unit of theirs back
+        let place = place.saturating_add(1);
+        if self
+            .find(key)
+            .and_then(|i| self.row_of(consumer, i, place))
+            .is_some()
+        {
+            return Ok(());
+        }
+        self.claim_at(consumer, &[Want::new(key, 1)], place)
+    }
+
+    /// Returns the unit [`Self::claim_place`] took. What the consumer does not hold (the pool is not declared, or its claims went back already) is nothing to do.
+    pub fn release_place(&mut self, consumer: OwnerId, key: PoolKey, place: u8) {
+        let place = place.saturating_add(1);
+        if let Some(at) = self.find(key).and_then(|i| self.row_of(consumer, i, place)) {
+            self.claims[at] = None;
         }
     }
 

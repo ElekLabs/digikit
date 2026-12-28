@@ -1157,7 +1157,7 @@ pub struct LimitsMax {
 }
 
 /// The value of the `[limits.max]` key `key`.
-fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
+pub fn limits_max_value(m: &LimitsMax, key: &str) -> Option<u64> {
     Some(match key {
         "modules" => m.modules,
         "selection_paths" => m.selection_paths,
@@ -3776,45 +3776,29 @@ fn catalogue_files(
             (short, id, keys)
         })
         .collect();
-    let mut tables = vec![];
-    let mut folders: Vec<_> = std::fs::read_dir(root.join("runtime/platform"))
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .collect();
-    folders.sort();
-    for folder in folders {
-        let Ok(text) = std::fs::read_to_string(folder.join("module.toml")) else {
-            continue;
-        };
-        let doc: toml::Table = toml::from_str(&text)
-            .map_err(|e| err!("{}: {e}", folder.join("module.toml").display()))?;
-        let module = doc
-            .get("module")
-            .and_then(|m| m.get("id"))
-            .and_then(|i| i.as_str())
-            .unwrap_or("")
-            .to_string();
-        for t in doc
-            .get("table")
-            .and_then(|t| t.as_array())
-            .into_iter()
-            .flatten()
-        {
-            tables.push(PlatformTable {
-                module: module.clone(),
-                fields: serde_json::to_value(t).map_err(|e| err!("{module}: {e}"))?,
-            });
-        }
-    }
+    let platform = crate::resource::PlatformTables::read(root)?;
+    let tables = platform
+        .docs()
+        .iter()
+        .map(|t| {
+            Ok(PlatformTable {
+                module: t.module().to_string(),
+                fields: serde_json::to_value(t.fields())
+                    .map_err(|e| err!("{}: {e}", t.module()))?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let runtime = crate::service_catalogue::runtime_devices();
+    let image_tables = platform.image_tables(&runtime, &crate::service_catalogue::is_number)?;
     let doc = crate::catalogue::build(&Sources {
         devices,
         tables,
         services,
         core,
     })?;
-    Ok(vec![
+    let mut files = vec![crate::resource::image_tables_file(&image_tables)];
+    files.extend(service_constants(services)?);
+    files.extend([
         (
             crate::catalogue::JSON_OUT.to_string(),
             crate::catalogue::json_text(&doc),
@@ -3823,7 +3807,38 @@ fn catalogue_files(
             crate::catalogue::TS_OUT.to_string(),
             crate::catalogue::ts_text(&doc),
         ),
-    ])
+    ]);
+    Ok(files)
+}
+
+/// `src/gen_resources.rs` of every service of the repository that declares a resource (`resource::constants`).
+fn service_constants(
+    services: &[crate::service_catalogue::ServiceFile],
+) -> Result<Vec<(String, String)>> {
+    let mut files = vec![];
+    for f in services
+        .iter()
+        .filter(|f| !f.decl.test && !f.decl.resource.is_empty())
+    {
+        let mut devices = vec![];
+        for short in &f.targets {
+            let numbers = crate::resource::DeviceLimits::of(short)?;
+            devices.push((numbers.get("id")? as u32, numbers));
+        }
+        devices.sort_by_key(|(id, _)| *id);
+        devices.dedup_by_key(|(id, _)| *id);
+        let Some(crate_dir) = f.path.strip_suffix("dks/module.toml") else {
+            return Err(err!(
+                "{}: a service manifest is `<crate>/dks/module.toml`",
+                f.path
+            ));
+        };
+        files.push((
+            format!("{crate_dir}src/gen_resources.rs"),
+            crate::resource::constants::render(&f.service, &f.decl.resource, &devices),
+        ));
+    }
+    Ok(files)
 }
 
 /// The outputs, reading `sdk/decl` and the runtime's `abi.toml` under the repository root.

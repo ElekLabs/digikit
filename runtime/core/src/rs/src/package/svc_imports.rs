@@ -482,12 +482,17 @@ pub mod shims {
         REAL_CORE.table_release(handle, at)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_pool_claim(service: u32, pool: u32, units: u32) -> i32 {
-        REAL_CORE.pool_claim(service, pool, units)
+    pub unsafe extern "C" fn dkc_pool_claim(service: u32, pool: u32, module: u8, place: u8) -> i32 {
+        crate::package::lifecycle::claim_service_pool(service, pool, module, place)
     }
     #[cfg_attr(test, no_mangle)]
-    pub unsafe extern "C" fn dkc_pool_release(service: u32, pool: u32, units: u32) -> i32 {
-        REAL_CORE.pool_release(service, pool, units)
+    pub unsafe extern "C" fn dkc_pool_release(
+        service: u32,
+        pool: u32,
+        module: u8,
+        place: u8,
+    ) -> i32 {
+        crate::package::lifecycle::release_service_pool(service, pool, module, place)
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_table_row(handle: u32, key: u32) -> i32 {

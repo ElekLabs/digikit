@@ -25,6 +25,7 @@ pub mod dsp;
 pub mod events;
 mod extrema;
 mod files;
+pub mod gen_resources;
 pub mod peak_windows;
 pub mod pool;
 mod pool_size;

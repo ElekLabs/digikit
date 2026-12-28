@@ -29,7 +29,7 @@ claims = { slots = 1 }
 [[service.resource]]
 name = "slots"          # effects in the chain
 title = "effects in the chain"
-limit = "profile:fx_slots"
+limit = "chain:slots.total"
 limit_kind = "format"
 label = "FX"
 unit = "effects"
@@ -37,7 +37,7 @@ unit = "effects"
 [[service.resource]]
 name = "send_slots"     # effects on a send bus (0 on a device with no send page)
 title = "send effects"
-limit = "profile:send_slots"
+limit = "chain:slots.send"
 limit_kind = "format"
 label = "SEND"
 unit = "effects"
@@ -45,14 +45,14 @@ unit = "effects"
 [[service.resource]]
 name = "param_rows"    # parameter rows of the effects' knobs (the rows of the platform table fx_param_rows)
 title = "effect knob rows"
-limit = "table:fx_param_rows"
+limit = "device:fx_param_rows"
 limit_kind = "format"
 unit = "rows"
 
 [[service.resource]]
 name = "send_rows"     # parameter rows of the send knobs (the rows of the platform table send_param_rows)
 title = "send knob rows"
-limit = "table:send_param_rows"
+limit = "device:send_param_rows"
 limit_kind = "format"
 unit = "rows"
 

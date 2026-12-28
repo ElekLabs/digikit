@@ -3935,6 +3935,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkpatchrecord",
  "dkports",
  "dkupload",

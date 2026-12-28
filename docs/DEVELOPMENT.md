@@ -410,7 +410,8 @@ Use [the firmware query CLI](TOOLS.md#firmware-query-cli-and-the-atlas) for both
 The query backends are `tools/coldfire/fw_query.py` and `tools/sharc_dev/fw_query.py`.
 
 The [firmware guide](FIRMWARE.md) covers section extraction, database builds,
-the output layout, and browser review. DSP decoding uses the public manuals
+the output layout, browser review and the [reader views](FIRMWARE.md#reader-views)
+that programs read. DSP decoding uses the public manuals
 in [SHARC sources](sharc/SOURCES.md).
 
 ### Syntakt main OS and DSP

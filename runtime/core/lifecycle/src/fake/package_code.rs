@@ -72,6 +72,7 @@ impl PackageCode for FakePackageCode {
 
     fn attach(&mut self, consumer: PackageId, services: &[PackageId]) -> Result<Step, Status> {
         self.probe.walk(consumer, services);
+        self.probe.run_attach_work(consumer);
         self.probe.record(SeamCall::Attach(consumer))?;
         Ok(if self.probe.take_pending_attach(consumer) {
             Step::Pending

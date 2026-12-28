@@ -1,10 +1,10 @@
 //! What a module declared of the machines: the collected machines, pages and parameters (`Collection`), laid over the load scratch block.
 use dkrt_sdk::*;
 
-/// The most machines, pages and parameters of one module on any device: the device's own pools (`[limits.max]` machine_rows, machine_pages and param_rows). The collection holds
+/// The most machines, pages and parameters of one module on any device: the device's own pools (machines of `gen_resources::voice_rows`, `[limits.max]` machine_pages and param_rows). The collection holds
 /// what the module's header counts (`CollectionSize::of`), never more than these: an entry past its capacity is the module declaring more than it said it uses (`E_DECL_USES`), or,
 /// with the capacity at a pool, more than any device has rows for (`E_DECL_FULL`). A click action belongs to a parameter, so the parameters bound the actions too.
-pub const MAX_M: usize = limits::MACHINE_ROWS;
+pub const MAX_M: usize = crate::gen_resources::voice_rows::MAX;
 pub const MAX_PG: usize = limits::MACHINE_PAGES;
 pub const MAX_PA: usize = limits::PARAM_ROWS;
 // the lowering's plan indexes the parameters with a byte

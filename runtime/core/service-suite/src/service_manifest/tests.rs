@@ -30,7 +30,7 @@ claims = { rows = 1 }
 [[service.resource]]
 name = "rows"
 title = "demo rows"
-limit = "table:demo_rows"
+limit = "device:page_rows"
 limit_kind = "format"
 label = "ROWS"
 unit = "rows"
@@ -63,7 +63,7 @@ fn the_targets_kinds_pools_and_hooks_are_read_from_the_manifest() {
         m.pools(),
         [Pool {
             name: "rows".into(),
-            limit: Limit::Table("demo_rows".into()),
+            limit: Limit::Table("page_rows".into()),
             max: false,
             draws_from: None,
         }]
@@ -93,12 +93,12 @@ fn two_firmware_versions_of_one_device_are_one_device() {
 /// A pool says where its limit comes from, and a record what it claims.
 #[test]
 fn a_pool_has_the_source_of_its_limit_and_a_record_its_claims() {
-    let text = DEMO.replace("limit = \"table:demo_rows\"", "limit = 4");
+    let text = DEMO.replace("limit = \"device:page_rows\"", "limit = 4");
     let m = ServiceManifest::parse(&text).expect("reads");
     assert_eq!(m.pools()[0].limit, Limit::Number(4));
     let text = DEMO.replace(
-        "limit = \"table:demo_rows\"",
-        "limit = \"profile:fx_slots\"",
+        "limit = \"device:page_rows\"",
+        "limit = \"chain:slots.total\"",
     );
     let m = ServiceManifest::parse(&text).expect("reads");
     assert_eq!(m.pools()[0].limit, Limit::Profile("fx_slots".into()));

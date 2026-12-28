@@ -19,6 +19,7 @@ pub mod row_layout;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod versiongen;
 pub(crate) use patchkit_contract::sdkgen;
+pub(crate) use patchkit_firmware::chain_numbers;
 pub(crate) use patchkit_contract::stock_keys;
 pub(crate) use patchkit_firmware::devdata;
 pub(crate) use patchkit_firmware::error;

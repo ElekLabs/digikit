@@ -10,7 +10,14 @@ import os
 import time
 from pathlib import Path
 
-from tools.sharc_dev import sharcflow, sharcfn, sharcimm, sharcinv, sharcstrings
+from tools.sharc_dev import (
+    reader_content,
+    sharcflow,
+    sharcfn,
+    sharcimm,
+    sharcinv,
+    sharcstrings,
+)
 
 from .analysis import analyze_image
 from .cfg import _after_sw, _build_blocks_and_succ, _overwritten_bytes, _slots
@@ -572,6 +579,7 @@ def build_database(
             counts["analyze"] = analyze_image(
                 db, name, mem=ctx["mem"], blocks=ctx["blocks"]
             )
+            reader_content.publish(db)
             db.commit()
         finally:
             db.close()

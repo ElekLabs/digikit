@@ -66,11 +66,9 @@ fn a_table_has_its_capacity_from_the_device_limit_times_per_and_none_when_the_li
     assert_eq!(t.iter().map(|t| t.capacity).collect::<Vec<_>>(), [16, 128]);
     let zero = |_: &str| Some(0);
     assert!(plan([("a".to_string(), &none)], &zero).unwrap().is_empty());
-    assert!(
-        plan([("a".to_string(), &none)], &|_| None)
-            .unwrap()
-            .is_empty()
-    );
+    // a key the device lacks is not a device without rows
+    let e = plan([("a".to_string(), &none)], &|_| None).unwrap_err().0;
+    assert!(e.contains("`[limits] machine_rows`"), "{e}");
 }
 
 #[test]
