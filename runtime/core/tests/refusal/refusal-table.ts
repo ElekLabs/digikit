@@ -45,7 +45,7 @@ const MACHINES_BUILD = 'services/machines/tests/collection.rs';
 const CAP_RS = 'runtime/core/sdk/src/capacity/tests.rs';
 const STORE_RS = 'runtime/core/sdk/src/store/tests.rs';
 const CLEANUP = 'runtime/core/src/rs/src/package/cleanup_tests.rs';
-const CONTRACT = 'runtime/core/src/rs/src/contract_tests.rs';
+const CONTRACT = 'runtime/core/src/rs/src/contract_assembly_tests.rs';
 const SAMPLES_RS = 'runtime/core/sdk/src/sample_tracks/tests.rs';
 
 const RELOAD_TESTS = 'runtime/core/src/rs/src/package/reload/tests';

@@ -4,7 +4,7 @@ use super::*;
 use crate::workspace::{
     bundle::tests::{Card, controller_checkpoint, document, edited},
     document::Document,
-    resume::{Clock, Deadline, Patience},
+    resume::{Clock, Deadline, Patience, QUIT_PATIENCE},
     working_card::Controller,
 };
 use digi_control::{
@@ -407,6 +407,30 @@ fn a_quit_whose_controller_hangs_on_the_card_and_its_read_ends_by_one_deadline()
     assert!(
         clock.spent.get() < QUIT.total,
         "took {:?}",
+        clock.spent.get()
+    );
+}
+
+#[test]
+fn the_exit_fallbacks_waits_leave_time_to_write() {
+    let clock = Fake::new();
+    let card = Scripted {
+        clock: Some(&clock),
+        hang: &["checkpoint", "job.cancel"],
+        ..Default::default()
+    };
+    capture_on(
+        &clock,
+        &card,
+        Path::new("live"),
+        Mode::Snapshot,
+        &pin(),
+        Some(QUIT_PATIENCE),
+    )
+    .unwrap();
+    assert!(
+        clock.spent.get() + Duration::from_secs(3) <= QUIT_PATIENCE.total,
+        "waited {:?}",
         clock.spent.get()
     );
 }

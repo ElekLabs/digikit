@@ -5,6 +5,11 @@ use crate::keys;
 /// The first number of the key groups (`DK_KEYGROUP_BASE`): group `i` of `[keys] groups` is `KEY_GROUP_BASE + i + 1`, and a logical key is below it.
 pub const KEY_GROUP_BASE: u32 = 0x100;
 
+/// Is `press` a key group? An action takes a group or one key, as its module's default binding does.
+pub const fn is_group(press: u16) -> bool {
+    press as u32 > KEY_GROUP_BASE
+}
+
 /// What is wrong with a pair of keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyFault {

@@ -101,7 +101,7 @@ export const changedObjectsAgainst = (root, base, io = {}) => {
       idOf: (hash, name) => objectId(root, hash, name, io),
     });
   } catch (error) {
-    console.log(`gate: every object counts as changed: ${error.message.split('\n')[0]}`);
+    console.warn(`gate: every object counts as changed: ${error.message.split('\n')[0]}`);
   }
   return changed.flatMap((path) => [path, path.replace(/\.dko\.json$/, '.dko.prov.json')]);
 };

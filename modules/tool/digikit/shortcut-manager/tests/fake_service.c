@@ -47,6 +47,8 @@ static uint32_t marks_of(uint32_t index)
         marks |= DK_SHORTCUT_NO_ROOM;
     if (a->page_only)
         marks |= DK_SHORTCUT_PAGE_ONLY;
+    if (a->default_count > 1)
+        marks |= a->press_count > 1 ? DK_SHORTCUT_GROUP : DK_SHORTCUT_GROUP | DK_SHORTCUT_NO_GROUP;
     if (a->hold != a->default_hold || a->press != a->default_press)
         marks |= DK_SHORTCUT_CHANGED;
     if (stock_of(a->hold, a->press, a->press_count))
@@ -79,7 +81,7 @@ static int32_t list(dk_shortcut_entry *out, uint32_t max)
         e->press_count = a->press_count;
         e->marks = (uint8_t)marks_of(i);
         strncpy(e->label, a->label, sizeof e->label - 1);
-        strncpy(e->module_id, a->module, sizeof e->module_id - 1);
+        strncpy(e->module_name, a->module, sizeof e->module_name - 1);
     }
     return (int32_t)n;
 }
@@ -245,9 +247,9 @@ void fake_fixture(int (*stock)(uint32_t, uint32_t, uint32_t, char *, uint32_t))
 {
     fake_empty();
     fake.stock = stock;
-    fake_add("test/shortcut-demo", "TRACK NAME HINT", DK_KEY_TRK, DK_KEY_YES, 1, 0);
-    fake_add("test/shortcut-demo", "Show the page", DK_KEY_TRK, DK_KEY_UP, 1, 0);
-    fake_add("test/shortcut-demo", "Page hint", DK_KEY_FUNC, DK_KEY_DOWN, 1, 1);
+    fake_add("Shortcut demo", "TRACK NAME HINT", DK_KEY_TRK, DK_KEY_YES, 1, 0);
+    fake_add("Shortcut demo", "Show the page", DK_KEY_TRK, DK_KEY_UP, 1, 0);
+    fake_add("Shortcut demo", "Page hint", DK_KEY_FUNC, DK_KEY_DOWN, 1, 1);
 }
 
 void fake_chord(uint32_t hold, uint32_t press)

@@ -370,7 +370,7 @@ jobs:
             nx-${{ runner.os }}-shard${{ matrix.shard }}-
             nx-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      # crates that are a workspace of their own (own Cargo.lock): `rust-tests-compile` and `rust-clippy` build them offline
+      # crates that are a workspace of their own (own Cargo.lock): `core/runtime:rust-tests` and `rust-clippy` build them offline
       - name: Fetch Rust crates
         run: |
           cargo fetch --locked

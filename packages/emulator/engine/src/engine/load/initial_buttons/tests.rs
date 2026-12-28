@@ -62,3 +62,11 @@ fn initial_button_transitions_follow_real_panel_profiles_and_start_released() {
         }
     }
 }
+
+#[test]
+fn a_boot_with_other_initial_buttons_has_another_cache_name_and_one_without_keeps_the_plain_one() {
+    let held = initial_buttons_key(&[(19, true)]);
+    let tapped = initial_buttons_key(&[(19, true), (19, false)]);
+    assert_eq!(initial_buttons_key(&[]), "");
+    assert!(held.starts_with("-b") && held != tapped, "{held} {tapped}");
+}

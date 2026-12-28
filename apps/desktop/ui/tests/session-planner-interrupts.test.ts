@@ -5,7 +5,7 @@ import type { Command } from '../src/session/command';
 import { admission, explain, plan } from '../src/session/planner';
 import type { SessionFacts } from '../src/session/session-state';
 import { admitted, autosave, dropped, edit, save, startupBoot, wait } from './fixtures/session-admission';
-import { facts, run, situations as s, stepsOf } from './fixtures/session-facts';
+import { facts, kindsOf, run, situations as s, stepsOf } from './fixtures/session-facts';
 import { EMULATOR_JOB, LIBRARY_JOB } from '../src/session/resources';
 
 describe('Stop Emulator', () => {
@@ -163,6 +163,15 @@ describe('Quit', () => {
       'a run that only asks has had no effect: Quit cancels it and goes',
     ).toBe('interrupt');
     expect(admitted(plan(clean({ kind: 'open', run: run(), next: 'save' }), quit, {}))).toBe('queue');
+  });
+
+  test('before the first workspace it waits for nothing the start runs', () => {
+    const creating = facts({
+      state: { kind: 'starting', run: run({ command: 'startup', label: 'Opening os.syx' }) },
+      document: undefined,
+    });
+    expect(admitted(plan(creating, quit, {}))).toBe('beside');
+    expect(kindsOf(plan(creating, quit, {}))).toEqual(['hostQuit']);
   });
 
   test('a second Quit while one runs or waits is dropped', () => {

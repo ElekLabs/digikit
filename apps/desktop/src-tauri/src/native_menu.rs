@@ -1,5 +1,6 @@
-//! The native menu (macOS), drawn from a spec the page sends. The page owns the commands: this module knows no id, label or
-//! accelerator. The page's items stand at the top of the File and View menus and follow each spec (state set in place, structure drawn again); a click is sent back as the
+//! The native menu (macOS), drawn from a spec the page sends. The page owns the commands: this module knows no command id, label or
+//! accelerator. The one item of the host's own is Quit, in place of the standard one; it goes to the quit's owner (`workspace::Quit`),
+//! so it works with no page. The page's items stand at the top of the File and View menus and follow each spec (state set in place, structure drawn again); a click is sent back as the
 //! item's command id and argument (`workbench-menu-command`). Other platforms have no native menu: the page handles the keys.
 
 mod spec;

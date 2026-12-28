@@ -5,7 +5,7 @@ use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_res
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{
-    CaptureResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+    CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;
 use crate::settings::tests as layer;
@@ -321,10 +321,18 @@ fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
             dlog::set_source_for_test(1);
             let mut s = Shortcuts::<ItsPage>::new();
             dkrt_abi::provider::Ticker::tick(&mut s, &REAL_CORE, tick_phase::EARLY);
+            // the name is read from the header tables of the device's one loader, not of the test's: that one gets the table of the same file, at record 0 and selection index 0
+            let file = packed(*dev, SHORTCUT_CALLS.leaf, "dkm", SHORTCUT_CALLS.nx);
+            let kept = crate::package::loader::loader();
+            kept.reset_plan();
+            kept.tables.keep(0, &table_of(&file));
+            kept.tables.set_accepted(0, true);
+            kept.sel_of_rec[0] = 1;
             let mut entry: Entry = core::mem::zeroed();
             entry.size = core::mem::size_of::<Entry>() as u32;
             assert_eq!(s.list_into(&REAL_CORE, 0, &mut entry, 1), Ok(1));
-            assert!(entry.module_id.starts_with(b"test/shortcut-calls\0"));
+            // the NAME entry of the packed file
+            assert!(entry.module_name.starts_with(b"Shortcut calls\0"));
             assert_eq!(u32::from(entry.press), DOWN, "{}", dev.name);
             let target = TargetId::new(entry.module, entry.action);
             assert_eq!(s.capture_by_module(&REAL_CORE, target), Ok(()));
@@ -335,6 +343,13 @@ fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
             got.size = core::mem::size_of::<CaptureResult>() as u32;
             assert_eq!(s.capture_into(&REAL_CORE, &mut got), Ok(()));
             assert_eq!(u32::from(got.press), LEFT, "{}", dev.name);
+            let mut checked: CheckResult = core::mem::zeroed();
+            checked.size = core::mem::size_of::<CheckResult>() as u32;
+            assert_eq!(
+                s.check_into(&REAL_CORE, target, TRK, LEFT, &mut checked),
+                Ok(())
+            );
+            assert_eq!(checked.source, got.source, "{}", dev.name);
             let device = Scope::Device.code();
             let saved = dk_bindings_rebind(entry.module, entry.action, device, got.source.as_ptr());
             assert_eq!(saved, WrittenStores::of(Scope::Device).bits() as i32);
@@ -351,6 +366,8 @@ fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
                 WrittenStores::of(Scope::Device).bits() as i32
             );
             dlog::set_source_for_test(0);
+            kept.reset_plan();
+            kept.sel_of_rec[0] = 0;
             layer::close_project();
         }
         let _ = clean_state();

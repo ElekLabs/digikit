@@ -1,22 +1,25 @@
 /* key_text: see key_text.h. */
 #include "key_text.h"
 
-#include <dk/shared/keys.h>
+#include <dk/shared/key_labels.h>
 
-/* The names of the logical keys, by key number (sdk/decl/keys.toml; 0 is no key). */
+/* The logical keys by key number (sdk/decl/keys.toml; 0 is no key), as most panels print them: where a device prints another name, dk_key_label has it. */
 static const char *const names[] = {
-    "",         "PAGE_TRIG",  "SRC",      "FLTR",   "AMP",    "FX",     "MOD",    "PRESET",
-    "SETTINGS", "TEMPO",      "YES",      "UP",     "NO",     "LEFT",   "DOWN",   "RIGHT",
-    "TRK",      "FUNC",       "KEYBOARD", "RECORD", "PLAY",   "STOP",   "PAGE",   "PTN",
-    "SONG",     "TRIG1",      "TRIG2",    "TRIG3",  "TRIG4",  "TRIG5",  "TRIG6",  "TRIG7",
-    "TRIG8",    "TRIG9",      "TRIG10",   "TRIG11", "TRIG12", "TRIG13", "TRIG14", "TRIG15",
-    "TRIG16",   "ENC1",       "ENC2",     "ENC3",   "ENC4",   "ENC5",   "ENC6",   "ENC7",
-    "ENC8",     "LEVEL_PUSH",
+    "",         "TRIG",       "SRC",      "FLTR",    "AMP",     "FX",      "MOD",     "PRESET",
+    "SETTINGS", "TEMPO",      "YES",      "UP",      "NO",      "LEFT",    "DOWN",    "RIGHT",
+    "TRK",      "FUNC",       "KEYBOARD", "RECORD",  "PLAY",    "STOP",    "PAGE",    "PTN",
+    "SONG",     "TRIG 1",     "TRIG 2",   "TRIG 3",  "TRIG 4",  "TRIG 5",  "TRIG 6",  "TRIG 7",
+    "TRIG 8",   "TRIG 9",     "TRIG 10",  "TRIG 11", "TRIG 12", "TRIG 13", "TRIG 14", "TRIG 15",
+    "TRIG 16",  "ENC1",       "ENC2",     "ENC3",    "ENC4",    "ENC5",    "ENC6",    "ENC7",
+    "ENC8",     "LEVEL PUSH",
 };
 _Static_assert(sizeof names / sizeof names[0] == DK_KEY_LEVEL_PUSH + 1, "one name for each key");
 
-static const char *name_of(uint32_t key)
+static const char *name_of(uint32_t device, uint32_t key)
 {
+    const char *printed = dk_key_label(device, key);
+    if (printed)
+        return printed;
     return key < sizeof names / sizeof names[0] ? names[key] : "?";
 }
 
@@ -42,18 +45,18 @@ static const char *run_number(const char *first, const char *last)
     return last[stem] ? last + stem : 0;
 }
 
-void key_text_add(line_text *t, uint32_t hold, uint32_t press, uint32_t count)
+void key_text_add(line_text *t, uint32_t device, uint32_t hold, uint32_t press, uint32_t count)
 {
     if (hold) {
-        line_text_add(t, name_of(hold));
+        line_text_add(t, name_of(device, hold));
         line_text_add(t, "+");
     }
-    const char *first = name_of(press);
+    const char *first = name_of(device, press);
     line_text_add(t, first);
     if (count <= 1)
         return;
-    /* consecutive numbered keys read as TRIG1-16; others as A-B */
-    const char *last = name_of(press + count - 1);
+    /* consecutive numbered keys read as TRIG 1-16; others as A-B */
+    const char *last = name_of(device, press + count - 1);
     const char *number = run_number(first, last);
     line_text_add(t, "-");
     line_text_add(t, number ? number : last);

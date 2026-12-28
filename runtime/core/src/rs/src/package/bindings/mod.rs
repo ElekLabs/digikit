@@ -15,6 +15,7 @@
 //! nothing and calls no service.
 
 mod binding_list;
+mod declared_action;
 mod directory;
 mod load_order;
 mod module_bindings;
@@ -27,6 +28,7 @@ mod user_bindings;
 
 pub(in crate::package) use crate::package::unplaced::Unplaced;
 pub(crate) use binding_list::BindingList;
+use declared_action::DeclaredAction;
 pub(crate) use directory::Directory;
 pub(crate) use module_bindings::ModuleBindings;
 pub(crate) use reason::{Reason, Refusal, Table};
@@ -249,7 +251,8 @@ pub(crate) fn project_changed() {
 
 /// `CoreApi::actions`.
 pub(crate) fn actions(from: u32, out: &mut [ActionRow]) -> Result<usize, Status> {
-    read(|directory| directory.actions(from as usize, out))
+    let device = dkrt_abi::platform::DeviceProfile::by_id(REAL_CORE.device_id());
+    read(|directory| directory.actions(device.as_ref(), from as usize, out))
 }
 
 /// `CoreApi::action`.

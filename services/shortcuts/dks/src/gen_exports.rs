@@ -8,8 +8,9 @@ const _: api::DkShortcutsRevisionFn = crate::glue::dk_shortcuts_revision;
 const _: api::DkShortcutsCaptureFn = crate::glue::dk_shortcuts_capture;
 const _: api::DkShortcutsCaptureResultFn = crate::glue::dk_shortcuts_capture_result;
 const _: api::DkShortcutsCaptureCancelFn = crate::glue::dk_shortcuts_capture_cancel;
+const _: api::DkShortcutsCheckFn = crate::glue::dk_shortcuts_check;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 5] {
+pub fn exports() -> [(u32, *const u8); 6] {
     [
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_list"),
@@ -30,6 +31,10 @@ pub fn exports() -> [(u32, *const u8); 5] {
         (
             dkrt_svc_rt::name_hash("dk_shortcuts_capture_cancel"),
             crate::glue::dk_shortcuts_capture_cancel as *const u8,
+        ),
+        (
+            dkrt_svc_rt::name_hash("dk_shortcuts_check"),
+            crate::glue::dk_shortcuts_check as *const u8,
         ),
     ]
 }

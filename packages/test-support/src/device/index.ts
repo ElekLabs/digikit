@@ -9,3 +9,4 @@ export * from './live-session.ts';
 export * from './reusable-lifecycle.ts';
 export * from './runtime-rig.ts';
 export * from './test-runtime.ts';
+export { usesRealDspFor } from '../test-events/dsp-usage.ts';
