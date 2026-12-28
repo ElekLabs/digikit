@@ -104,6 +104,10 @@ dependencies = [
 [[package]]
 name = "dkchain"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
 
 [[package]]
 name = "dkcontrols"
@@ -619,6 +623,7 @@ dependencies = [
 name = "patchkit-firmware"
 version = "0.1.0"
 dependencies = [
+ "dkchain",
  "dkpatchrecord",
  "dkports",
  "dkupload",

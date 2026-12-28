@@ -24,8 +24,9 @@
 //! The files carry no firmware bytes, only numbers of the device files.
 
 use crate::error::*;
-pub use crate::module::check_needed_when;
 use crate::module::Library;
+pub use crate::module::check_needed_when;
+use patchkit_contract::resource::DeviceLimits;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -40,7 +41,7 @@ struct Doc {
     digikit: Option<Digikit>,
     capabilities: Option<Capabilities>,
     card: Option<Card>,
-    limits: Option<Limits>,
+    limits: Option<std::collections::BTreeMap<String, u64>>,
     adapter: Option<AdapterDoc>,
     modules: Option<ModulesDoc>,
     input: Option<InputDoc>,
@@ -436,26 +437,14 @@ struct FrameDoc {
     group: Option<u64>,
     gap: Option<u64>,
 }
-#[derive(Deserialize)]
-struct Limits {
-    modules: u64,
-    machine_rows: u64,
-    arena_bytes: u64,
-    stage_bytes: u64,
-    fx_slots: u64,
-    send_slots: u64,
-    send_rows: u64,
-    param_rows: u64,
-    page_rows: u64,
-    /// Added LFO wave numbers (`core/lfo-table`); absent: 0 (a device whose LFO has no table to extend).
-    #[serde(default)]
-    lfo_waves: u64,
-    /// Rows of the platform table `machine_types` from the first run-time type (`core/rows`); absent: 0 (no such table).
-    #[serde(default)]
-    machine_type_rows: u64,
-    /// Key bindings of all modules together in the shortcuts service (a pool of its manifest); absent: 0.
-    #[serde(default)]
-    shortcut_bindings: u64,
+/// The numbers of the device `short`: `[limits]` of its file and the chain's.
+fn device_limits(
+    short: &str,
+    mut numbers: std::collections::BTreeMap<String, u64>,
+) -> Result<DeviceLimits> {
+    let file = crate::devdata::device_file(short).unwrap_or_else(|| format!("{short}.toml"));
+    crate::devdata::add_chain_numbers(&file, short, &mut numbers)?;
+    Ok(DeviceLimits::new(short, &file, numbers))
 }
 #[derive(Deserialize)]
 struct Dev {
@@ -585,7 +574,7 @@ struct Entry {
     store: Option<StoreF>,
     /// `DEV_HAS_*` bits of `core/runtime/abi.toml`, derived from `[capabilities]` and the tables present.
     caps: u64,
-    limits: LimitsF,
+    limits: DeviceLimits,
     adapter: Option<AdapterF>,
     sample_pool: Option<SamplePoolF>,
     /// `None`: no `[card.guard]`.
@@ -839,28 +828,13 @@ struct RowsF {
     caps: Vec<u64>,
 }
 
-fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
+fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &DeviceLimits) -> Result<RowsF> {
     let Some(r) = rows else {
         return Ok(RowsF::default());
     };
     let device_limit = |key: &str| -> Result<u64> {
-        Ok(match key {
-            "modules" => l.modules,
-            "machine_rows" => l.machine_rows,
-            "arena_bytes" => l.arena_bytes,
-            "stage_bytes" => l.stage_bytes,
-            "fx_slots" => l.fx_slots,
-            "send_slots" => l.send_slots,
-            "send_rows" => l.send_rows,
-            "param_rows" => l.param_rows,
-            "page_rows" => l.page_rows,
-            "lfo_waves" => l.lfo_waves,
-            _ => {
-                return Err(err!(
-                    "{short}: [rows] names {key:?}, which is no key of [limits]"
-                ));
-            }
-        })
+        l.find(key)
+            .ok_or_else(|| err!("{short}: [rows] names {key:?}, which is no key of [limits]"))
     };
     for key in r.reservation.keys() {
         device_limit(key)?;
@@ -894,20 +868,6 @@ fn rows_facts(short: &str, rows: Option<RowsDoc>, l: &Limits) -> Result<RowsF> {
     })
 }
 
-#[derive(Debug)]
-struct LimitsF {
-    modules: u64,
-    machine_rows: u64,
-    arena_bytes: u64,
-    stage_bytes: u64,
-    fx_slots: u64,
-    send_slots: u64,
-    send_rows: u64,
-    param_rows: u64,
-    page_rows: u64,
-    lfo_waves: u64,
-    machine_type_rows: u64,
-}
 #[derive(Debug)]
 struct BoardF {
     console_uart_base: u64,
@@ -976,11 +936,12 @@ impl Facts {
             let Some(k) = d.digikit else {
                 continue;
             };
-            let (Some(b), Some(l), Some(cap)) = (d.board, d.limits, d.capabilities) else {
+            let (Some(b), Some(numbers), Some(cap)) = (d.board, d.limits, d.capabilities) else {
                 return Err(err!(
                     "{short}: [digikit] needs [board], [limits] and [capabilities] (a runtime target)"
                 ));
             };
+            let l = device_limits(&short, numbers)?;
             let guard = d
                 .card
                 .as_ref()
@@ -1056,7 +1017,7 @@ impl Facts {
             let key_labels = key_label_facts(&short, d.input.as_ref())?;
             swallowed_release_facts(&short, d.input.as_ref())?;
             let input = input_facts(&short, d.input, d.panel, &keys)?;
-            let fx = fx_facts(&short, d.fx, l.fx_slots, l.send_slots)?;
+            let fx = fx_facts(&short, d.fx, l.get("fx_slots")?, l.get("send_slots")?)?;
             let rows = rows_facts(&short, d.rows, &l)?;
             let (adapter_machine, sample_pool, peer_layout) = match d.adapter {
                 Some(a) => (a.machine, a.sample_pool, a.peer_audio),
@@ -1121,19 +1082,7 @@ impl Facts {
                             header_b: s.header_b_sector,
                         }),
                         caps: cap_bits,
-                        limits: LimitsF {
-                            modules: l.modules,
-                            machine_rows: l.machine_rows,
-                            arena_bytes: l.arena_bytes,
-                            stage_bytes: l.stage_bytes,
-                            fx_slots: l.fx_slots,
-                            send_slots: l.send_slots,
-                            send_rows: l.send_rows,
-                            param_rows: l.param_rows,
-                            page_rows: l.page_rows,
-                            lfo_waves: l.lfo_waves,
-                            machine_type_rows: l.machine_type_rows,
-                        },
+                        limits: l,
                         adapter,
                         sample_pool,
                         guard,
@@ -1210,44 +1159,36 @@ impl Facts {
 /// limit is 0 where the runtime needs at least one (a device without page rows says `page_rows = 0`).
 fn check_limits(
     short: &str,
-    l: &Limits,
+    l: &DeviceLimits,
     dsp_area_bytes: u64,
     max: &crate::sdkgen::LimitsMax,
 ) -> Result<()> {
-    for (name, v, m) in [
-        ("modules", l.modules, max.modules),
-        ("fx_slots", l.fx_slots, max.fx_slots),
-        ("send_slots", l.send_slots, max.send_slots),
-        ("param_rows", l.param_rows, max.param_rows),
-        ("page_rows", l.page_rows, max.page_rows),
-        ("machine_rows", l.machine_rows, max.machine_rows),
-        (
-            "shortcut_bindings",
-            l.shortcut_bindings,
-            max.shortcut_bindings,
-        ),
-        ("lfo_waves", l.lfo_waves, max.lfo_waves),
-        ("stage_bytes", l.stage_bytes, max.stage_bytes),
-        (
-            "[digikit] dsp_area_bytes",
-            dsp_area_bytes,
-            max.dsp_area_bytes,
-        ),
-    ] {
+    let numbers = l.iter().map(|(name, v)| (name, name, v)).chain([(
+        "[digikit] dsp_area_bytes",
+        "dsp_area_bytes",
+        dsp_area_bytes,
+    )]);
+    for (shown, name, v) in numbers {
+        let Some(m) = crate::sdkgen::limits_max_value(max, name) else {
+            continue;
+        };
         if v > m {
+            let shown = match shown.starts_with('[') {
+                true => shown.to_string(),
+                false => format!("[limits] {shown}"),
+            };
             return Err(err!(
-                "{short}: [limits] {name} is {v}, above the contract maximum {m} of sdk/decl [limits.max]"
+                "{short}: {shown} is {v}, above the contract maximum {m} of sdk/decl [limits.max]"
             ));
         }
     }
-    if l.modules == 0 {
+    if l.get("modules")? == 0 {
         return Err(err!("{short}: [limits] modules must be at least 1"));
     }
-    if l.send_rows < l.send_slots {
+    let (rows, slots) = (l.get("send_rows")?, l.get("send_slots")?);
+    if rows < slots {
         return Err(err!(
-            "{short}: [limits] send_rows ({}) is below send_slots ({}): a send cell needs a parameter row",
-            l.send_rows,
-            l.send_slots
+            "{short}: [limits] send_rows ({rows}) is below send_slots ({slots}): a send cell needs a parameter row"
         ));
     }
     Ok(())
@@ -2117,8 +2058,8 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
     let n = (last - first + 1) as u64;
     let abi = abi_consts()?;
     for (what, have, key) in [
-        ("arena_bytes", e.limits.arena_bytes, "ARENA_BYTES"),
-        ("stage_bytes", e.limits.stage_bytes, "STAGE_BYTES"),
+        ("arena_bytes", e.limits.get("arena_bytes")?, "ARENA_BYTES"),
+        ("stage_bytes", e.limits.get("stage_bytes")?, "STAGE_BYTES"),
     ] {
         if have != abi[key] {
             return Err(err!(
@@ -2135,7 +2076,7 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
     }
     // with a DSP the resident limit is the count; a device that only reserves rows in its image says it in `[rows]`
     let have = if has_dsp {
-        e.limits.machine_rows
+        e.limits.get("machine_rows")?
     } else {
         reserved_types
     };
@@ -2144,10 +2085,10 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "{dev}: [limits] machine_rows (or the [rows] reservation of a device without a DSP) is {have}, but core/rows types.toml reserves {n} run-time machine types (dynamic_first ..= last)"
         ));
     }
-    if has_types && e.limits.machine_type_rows < n {
+    if has_types && e.limits.get("machine_type_rows")? < n {
         return Err(err!(
             "{dev}: [limits] machine_type_rows is {}, below the {n} run-time machine types of core/rows types.toml",
-            e.limits.machine_type_rows
+            e.limits.get("machine_type_rows")?
         ));
     }
     let name_word = k
@@ -2211,7 +2152,7 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         ),
         c(
             "MACHINE_TYPE_ROWS",
-            e.limits.machine_type_rows,
+            e.limits.get("machine_type_rows")?,
             "[limits] machine_type_rows (rows of the platform table machine_types from the first run-time type; the types behind DYN_TYPES are gap rows)",
         ),
         c(
@@ -2285,47 +2226,47 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
         c("KEEP_BYTES", k.keep_bytes, "[digikit] keep_bytes"),
         c(
             "LIMIT_MODULES",
-            e.limits.modules,
+            e.limits.get("modules")?,
             "[limits] modules (module records)",
         ),
         c(
             "LIMIT_MACHINE_ROWS",
-            e.limits.machine_rows,
+            e.limits.get("machine_rows")?,
             "[limits] machine_rows (run-time machine and voice rows)",
         ),
         c(
             "LIMIT_ARENA_BYTES",
-            e.limits.arena_bytes,
+            e.limits.get("arena_bytes")?,
             "[limits] arena_bytes (the module arena)",
         ),
         c(
             "LIMIT_FX_SLOTS",
-            e.limits.fx_slots,
+            e.limits.get("fx_slots")?,
             "[limits] fx_slots (effects in the chain: CAPACITY's limit and the free effect rows of core/dynfx)",
         ),
         c(
             "LIMIT_PARAM_ROWS",
-            e.limits.param_rows,
+            e.limits.get("param_rows")?,
             "[limits] param_rows (parameter rows the run-time machines fill: the first block of core/rows)",
         ),
         c(
             "LIMIT_PAGE_ROWS",
-            e.limits.page_rows,
+            e.limits.get("page_rows")?,
             "[limits] page_rows (machine page rows; 0 on a device that keeps the knobs in the machine row)",
         ),
         c(
             "LIMIT_SEND_ROWS",
-            e.limits.send_rows,
+            e.limits.get("send_rows")?,
             "[limits] send_rows (parameter rows reserved for the cells of the send page)",
         ),
         c(
             "LFO_WAVES",
-            e.limits.lfo_waves,
+            e.limits.get("lfo_waves")?,
             "[limits] lfo_waves (wave numbers core/lfo-table adds to the LFO WAVE parameter: 7 .. 6 + lfo_waves; 0 when the device has none)",
         ),
         c(
             "LIMIT_STAGE_BYTES",
-            e.limits.stage_bytes,
+            e.limits.get("stage_bytes")?,
             "[limits] stage_bytes (the staging buffer of a .dkm file)",
         ),
         c(
@@ -2493,7 +2434,7 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             if fx.track_page == 0 {
                 0
             } else {
-                e.limits.send_slots
+                e.limits.get("send_slots")?
             },
             "[limits] send_slots (effects on a send bus: the cells of the send page; 0 on a device without one)",
         ),
@@ -3047,7 +2988,10 @@ fn rust_stock_combos(module: &str, facts: &Facts) -> Result<String> {
         "];\n\n/// The bit of the device with runtime id `id` in the rows of `COMBOS`; `None` for a device the files do not list.\npub(crate) fn device_bit(id: u32) -> Option<u8> {{"
     );
     for (id, bit) in &ids {
-        let _ = writeln!(s, "    if id == {id} {{\n        return Some({bit});\n    }}");
+        let _ = writeln!(
+            s,
+            "    if id == {id} {{\n        return Some({bit});\n    }}"
+        );
     }
     let _ = writeln!(s, "    None\n}}");
     Ok(s)

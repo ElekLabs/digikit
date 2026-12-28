@@ -7,8 +7,10 @@ use dkrt_sdk::E_FORMAT;
 
 /// Samples of one shape.
 pub const SAMPLES: usize = 32;
-/// Shapes the store holds: the format ceiling of the wave rows (`[limits.max] lfo_waves` of sdk/sdk.toml, `dkrt_sdk::limits::LFO_WAVES`). A device has the rows of its own `[limits] lfo_waves`
+/// Shapes the store holds: the format ceiling of the wave rows (`[limits.max] lfo_waves` of sdk/decl, `dkrt_sdk::limits::LFO_WAVES`). A device has the rows of its own `[limits] lfo_waves`
 /// (at most this): the table's capacity decides how many shapes a boot keeps (`Waves::range`), so the store is sized once for every device.
+/// It is not the largest number of the devices (`gen_resources::shapes::MAX`): the saved map (`lfo.shapes`) has this many words, so its size must not
+/// change with a device file.
 pub const MAX_SHAPES: usize = dkrt_sdk::limits::LFO_WAVES;
 /// The widest range of wave numbers of the shapes: 7 (the first above RAND) up, `MAX_SHAPES` of them, all below 0x80. The UI hooks test this range inline (`tests/shape_index.rs`); a device's
 /// range is its table's (`Waves::range`).

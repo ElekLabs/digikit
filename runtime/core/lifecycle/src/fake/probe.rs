@@ -1,5 +1,6 @@
 use crate::PackageId;
 use dkrt_abi::provider::Status;
+use std::boxed::Box;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::vec::Vec;
@@ -59,6 +60,7 @@ struct Inner {
     work_on_detach: Vec<(PackageId, PackageId, usize)>,
     /// The ticks left of each service's work.
     work: Vec<(PackageId, usize)>,
+    attach_work: Vec<(PackageId, Box<dyn FnOnce()>)>,
 }
 
 /// The call log and the faults of one fake world. Clones share the same state.
@@ -119,6 +121,25 @@ impl Probe {
     /// The next `times` `attach` calls for `package` that would succeed answer `Pending` first (the call is recorded each time).
     pub fn pending_attach(&self, package: PackageId, times: usize) {
         self.0.borrow_mut().attach_pending.push((package, times));
+    }
+
+    /// The next `attach` of `package` runs `work` first, as a service's attach calls back into the runtime.
+    pub fn during_attach(&self, package: PackageId, work: impl FnOnce() + 'static) {
+        self.0
+            .borrow_mut()
+            .attach_work
+            .push((package, Box::new(work)));
+    }
+
+    pub(super) fn run_attach_work(&self, package: PackageId) {
+        let work = {
+            let mut i = self.0.borrow_mut();
+            let at = i.attach_work.iter().position(|(p, _)| *p == package);
+            at.map(|k| i.attach_work.remove(k).1)
+        };
+        if let Some(work) = work {
+            work();
+        }
     }
 
     /// The next `times` `detach` calls for `package` answer `Pending` (the call is recorded each time).

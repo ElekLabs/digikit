@@ -1,4 +1,5 @@
 // The shapes of the Transfer list and install: rows, view, events, install dependencies and the library module.
+import type { Held } from './holders.ts';
 import type { DkInfoFull, ModuleStateName, PoolEntry } from '@digi/dk-session';
 import type { ManifestNeed } from '../library/manifest.ts';
 import type { Group } from './module-path.ts';
@@ -76,6 +77,8 @@ export interface TransferView {
   runtime: string;
   free_bytes: number;
   loaded: string[];
+  /** What the loaded modules hold of the services' pools (`loadedClaims`), for the sentence of a full resource. */
+  held?: readonly Held[];
   /** CAPACITY of the device (null: it has none): the figures the fit of each module is judged by. */
   capacity?: readonly PoolEntry[] | null;
   /** The resident core is running without the system package. */

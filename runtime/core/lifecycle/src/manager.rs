@@ -23,7 +23,7 @@ use crate::state::State;
 use crate::PackageId;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use dkrt_fit::ledger::{Owner, ResourceLedger};
+use dkrt_fit::ledger::{Owner, PoolShort, ResourceLedger};
 
 mod attach;
 mod bring_up;
@@ -59,6 +59,8 @@ pub struct PackageManager<M, P, L, I, H> {
     pass_limit: u32,
     /// The `step` calls so far: a held package is asked at every [`HELD_ASK_EVERY`]th.
     passes: u32,
+    /// The package whose run-time claim the ledger refused last, and what it was short of: the reason of the attach that then fails ([`PackageManager::attach_refusal`]).
+    spent: Option<(PackageId, PoolShort)>,
     placer: P,
     linker: L,
     installer: I,
@@ -131,6 +133,7 @@ where
         addr_of_mut!((*out).pending_take_down).write(None);
         addr_of_mut!((*out).pass_limit).write(pass_limit);
         addr_of_mut!((*out).passes).write(0);
+        addr_of_mut!((*out).spent).write(None);
         addr_of_mut!((*out).manifest).write(manifest);
         addr_of_mut!((*out).placer).write(placer);
         addr_of_mut!((*out).linker).write(linker);

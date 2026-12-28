@@ -37,9 +37,9 @@ pub fn param_first<C: CoreApi>(core: &C) -> u32 {
 pub type Glyphs = dkrt_svc_bitmap::glyph::GlyphTable<{ limits::PARAM_ROWS }>;
 
 pub(crate) const KNOB_PARAM: u32 = 0x8000_0000;
-pub(crate) const MAX_MACH: usize = limits::MACHINE_ROWS;
+pub(crate) const MAX_MACH: usize = crate::gen_resources::voice_rows::MAX;
 pub(crate) const MAX_PARAM: usize = limits::PARAM_ROWS;
-pub(crate) const MAX_PAGE: usize = limits::PAGE_ROWS;
+pub(crate) const MAX_PAGE: usize = crate::gen_resources::page_rows::MAX;
 pub(crate) const KNOBS: usize = limits::PAGE_KNOBS;
 
 /// The texts of machine row `k`: the long and short name copied into the row's own buffers (`MACH_TEXT` bytes each) and their firmware string representations

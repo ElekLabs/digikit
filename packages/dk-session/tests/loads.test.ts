@@ -130,3 +130,12 @@ test('failures keep the loader text, a missing module names core/<module>, and a
   expect(moduleStateText(mod({ state: 'DSP_LOADING', result: 1 }))).toBeUndefined();
   expect(moduleReason(mod({ state: 'INIT' }))).toBe('loading has not finished');
 });
+
+test('a full pool names its holders when the caller knows them', () => {
+  const full = mod({ state: 'REFUSED', result: -78, detail: [1, 2] });
+  const name = () => 'LFO shapes';
+  expect(moduleReason(full, undefined, name, () => 'lfo_shapes_1 uses 8 shapes')).toBe(
+    'no room: LFO shapes is full. lfo_shapes_1 uses 8 shapes',
+  );
+  expect(moduleReason(full, undefined, name)).toBe('no room: LFO shapes is full (what is short is held by its owner)');
+});

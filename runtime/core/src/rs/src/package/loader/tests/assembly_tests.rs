@@ -1267,13 +1267,19 @@ impl Run {
                     .node(service)
                     .and_then(|n| n.provides())
                     .map_or(0, |a| a.name());
-                crate::package::lifecycle::verdict_of(&why, self.s.reason(id), hash, |p| {
-                    self.pm
-                        .graph()
-                        .node(p)
-                        .and_then(|n| n.provides())
-                        .map_or(0, |a| a.name())
-                })
+                crate::package::lifecycle::verdict_of(
+                    &why,
+                    self.s.reason(id),
+                    hash,
+                    |p| {
+                        self.pm
+                            .graph()
+                            .node(p)
+                            .and_then(|n| n.provides())
+                            .map_or(0, |a| a.name())
+                    },
+                    0,
+                )
             }
         }
     }

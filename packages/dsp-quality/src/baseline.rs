@@ -111,7 +111,7 @@ fn effect_budget() -> Result<u64, String> {
                     .card_layout(&device.short)
                     .is_some_and(|card| card.store.is_some())
         })
-        .filter_map(|device| device.fx_slots)
+        .filter_map(|device| device.limit_of("fx_slots"))
         .max()
         .filter(|&slots| slots > 0)
         .ok_or("no FX slots in the device registry")?;

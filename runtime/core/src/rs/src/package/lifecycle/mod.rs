@@ -26,6 +26,7 @@
 mod carried_state;
 mod codes;
 mod fit_check;
+mod holder;
 mod install;
 mod linker;
 mod manifest;
@@ -44,13 +45,16 @@ mod session;
 mod trace;
 
 pub(crate) use codes::{code_of, graph_detail};
+pub(crate) use holder::dkm_holder;
+#[cfg(test)]
+pub(crate) use holder::holder_of;
 pub(crate) use install::{RtColdFire, RtInstallers, RtSharc};
 pub(crate) use linker::RtLinker;
 pub(crate) use manifest::RtManifest;
 pub(crate) use package_code::RtPackageCode;
 pub(crate) use package_memory::RtPackageMemory;
 pub(crate) use platform_set::PlatformSet;
-pub(crate) use pool_figures::{dsp_load, pool_row_at, pool_shape_at};
+pub(crate) use pool_figures::{dsp_load, pool_row_at, pool_shape_at, service_up};
 #[cfg(test)]
 pub(crate) use pool_sheet::PoolSheet;
 #[cfg(test)]

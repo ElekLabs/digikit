@@ -323,12 +323,11 @@ pub fn validate_manifest(m: &Manifest) -> Result<()> {
             return Err(err!("{id}: registry {}: max is 0", r.name));
         }
         if let Some(l) = &r.limit
-            && !crate::devdata::LIMIT_NAMES.contains(&l.as_str())
+            && !crate::devdata::has_limit(l)
         {
             return Err(err!(
-                "{id}: registry {}: limit {l:?} is not a device limit ({})",
-                r.name,
-                crate::devdata::LIMIT_NAMES.join(", ")
+                "{id}: registry {}: limit {l:?} is a limit of no device file",
+                r.name
             ));
         }
         expr::parse(&r.first.text()).map_err(|e| err!("{id}: registry {} first: {e}", r.name))?;
@@ -621,15 +620,16 @@ pub fn collect<'a>(lib: &'a Library, order: &[String], dev: &str) -> Result<Acti
             ));
         }
         // a device limit below the framework's maximum (`[limits]` of the device file)
-        if let Some(l) = &r.def.limit
-            && let Some(cap) = crate::devdata::by_short(dev).and_then(|d| d.limit(l))
-            && r.entries.len() as u64 > cap
-        {
-            return Err(err!(
-                "registry {} is full on {dev}: {} entries, the device file's [limits] {l} is {cap}",
-                r.def.name,
-                r.entries.len()
-            ));
+        if let Some(l) = &r.def.limit {
+            let cap = device_limit(dev, l)
+                .map_err(|e| err!("registry {} (limit): {e}", r.def.name))?;
+            if r.entries.len() as u64 > cap {
+                return Err(err!(
+                    "registry {} is full on {dev}: {} entries, the device file's [limits] {l} is {cap}",
+                    r.def.name,
+                    r.entries.len()
+                ));
+            }
         }
         // fields without a value anywhere are an error here, so the sizes below cannot fail later
         for e in &r.entries {
@@ -661,6 +661,14 @@ pub fn collect<'a>(lib: &'a Library, order: &[String], dev: &str) -> Result<Acti
         }
     }
     Ok(act)
+}
+
+/// The number `name` of the device `dev`: a device a registry is built for has it (0 for none of the thing), else the build stops.
+fn device_limit(dev: &str, name: &str) -> Result<u64> {
+    let file = crate::devdata::device_file(dev).unwrap_or_else(|| format!("{dev}.toml"));
+    crate::devdata::by_short(dev)
+        .and_then(|d| d.limit_of(name))
+        .ok_or_else(|| err!("devices/{file} ({dev}): [limits] has no `{name}`"))
 }
 
 impl<'a> Active<'a> {
@@ -721,9 +729,9 @@ impl<'a> Active<'a> {
             }
             let mut span = (placed.last().unwrap().0 - first + 1) as usize;
             if let (Some(key), Some(dynamic_first)) = (&r.def.reserve_limit, da.dynamic_first) {
-                let rows = crate::devdata::by_short(dev)
-                    .and_then(|d| d.limit_of(key))
-                    .unwrap_or(0) as i64;
+                let rows = device_limit(dev, key)
+                    .map_err(|e| err!("registry {} (reserve_limit): {e}", r.def.name))?
+                    as i64;
                 span = span.max((dynamic_first + rows - first).max(0) as usize);
             }
             if span > r.def.max as usize {

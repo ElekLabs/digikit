@@ -13,6 +13,7 @@
 use crate::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use crate::dsp::DspState;
 use crate::link::{LinkResult, Owner as LinkOwner, Sequence, Slot, Stream, Ticket};
+use crate::provider::ConsumerId;
 use crate::settings_owner::Owner;
 use crate::settings_reply::SettingsReply;
 use crate::settings_scope::Scope;
@@ -37,6 +38,28 @@ pub const ITEMS_TOO_SMALL: u32 = u32::MAX;
 
 /// The flags of an info-level log record.
 pub const LOG_INFO: u16 = dkrt_sdk::logk::L_INFO << dkrt_sdk::logk::LEVEL_SHIFT;
+
+/// A resource of a service as a claim names it: the name hashes of the service and of its pool. `patchkit gen` writes one for each resource of a service
+/// (`gen_resources.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResourceId {
+    service: u32,
+    pool: u32,
+}
+
+impl ResourceId {
+    pub const fn new(service: u32, pool: u32) -> ResourceId {
+        ResourceId { service, pool }
+    }
+
+    pub const fn service(self) -> u32 {
+        self.service
+    }
+
+    pub const fn pool(self) -> u32 {
+        self.pool
+    }
+}
 
 pub trait CoreApi: crate::mem::FwMem {
     // ---- the registry's rows ---------------------------------------------------------------------------------------------
@@ -224,11 +247,12 @@ pub trait CoreApi: crate::mem::FwMem {
     fn table_put(&self, handle: u32, at: u32, column: u8, bytes: &[u8]) -> i32;
     /// Vacate one row.
     fn table_release(&self, handle: u32, at: u32) -> i32;
-    /// Take `units` of the pool `pool` of the service `service` (name hashes) as that service: a unit that no record of a module claims because the device chooses it while it
-    /// runs. 0, `E_MISSING` (the service is not up) or `E_PLAN_FIT`.
-    fn pool_claim(&self, service: u32, pool: u32, units: u32) -> i32;
-    /// Return `units` of what the service took of its pool with [`CoreApi::pool_claim`]. 0 or `E_MISSING`.
-    fn pool_release(&self, service: u32, pool: u32, units: u32) -> i32;
+    /// Claim one unit of the resource `of` for `module`: a unit that no record of the module claims because the device chooses it while it runs. `place` says which one,
+    /// from 0; the same place again is nothing to do. The module holds it until [`CoreApi::pool_release`] or its take-down. 0, `E_MISSING` (the service is not up or there is no such
+    /// module) or `E_PLAN_FIT`.
+    fn pool_claim(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
+    /// Return what [`CoreApi::pool_claim`] took with the same arguments; nothing to do when the module holds it no more. 0 or `E_MISSING`.
+    fn pool_release(&self, of: ResourceId, module: ConsumerId, place: u8) -> i32;
     /// Read the first `out.len()` bytes of column `column` of row `at` into `out` (at most the column's stride): the bytes the firmware reads there now, a free row's vacant value
     /// too. The table is the one owner of the bytes of its rows, so a service that needs a row back asks here. 0 or a negative status.
     fn table_read(&self, handle: u32, at: u32, column: u8, out: &mut [u8]) -> i32;

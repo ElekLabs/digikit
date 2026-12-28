@@ -23,6 +23,7 @@ where
         }
         for p in self.progress.attaching() {
             let services = self.attach_order(p);
+            self.spent = None;
             match self.host.attach(p, services.as_slice()) {
                 Ok(Attach::Done) => {
                     self.progress.set(p, State::Active);
@@ -38,11 +39,7 @@ where
                 Err(status) => {
                     // the host undid its walk (an `Err` leaves nothing attached)
                     self.progress.set_attached(p, false);
-                    let reason = LifecycleError::Failed {
-                        package: p,
-                        entering: State::Active,
-                        status,
-                    };
+                    let reason = self.attach_refusal(p, status);
                     self.fail_attach(p, reason, report);
                 }
             }

@@ -47,6 +47,8 @@ pub enum Reason {
     /// A pool of the ledger lacks what the package claims: (service hash, pool name hash). The service is the owner of a service pool, or the holder of a platform pool (a hook
     /// site, a slot or a table another service already holds): the service that has what the package lacks. `core` for a core pool.
     Short(u32, u32),
+    /// The package claims a pool that no service of the boot declares: (service hash, pool name hash).
+    NoPool(u32, u32),
 }
 
 impl Reason {
@@ -55,7 +57,7 @@ impl Reason {
         // if-let chains, not a `match`: a dense match becomes a PC-relative jump table, which is not ColdFire code
         if *self == Reason::NeedVersion {
             E_CONTRACT
-        } else if let Reason::NeedMissing(_) = *self {
+        } else if matches!(*self, Reason::NeedMissing(_) | Reason::NoPool(..)) {
             E_MISSING
         } else if let Reason::UnownedKind(..) = *self {
             E_PLAN_KIND
@@ -69,7 +71,7 @@ impl Reason {
 
 impl Reason {
     /// The two words `LOADS` v2 and `DkrtBootInfo.detail` carry for a refused module (`[load.state]`): the service and the kind (`UnownedKind`), the service hash (`NeedMissing`), the service
-    /// and the key (`DuplicateKey`), the service and the pool name (`Short`); zeros when the code says it all.
+    /// and the key (`DuplicateKey`), the service and the pool name (`Short`, `NoPool`); zeros when the code says it all.
     pub fn detail(&self) -> [u32; 2] {
         if let Reason::UnownedKind(service, kind) = *self {
             [service, kind]
@@ -77,7 +79,7 @@ impl Reason {
             [h, 0]
         } else if let Reason::DuplicateKey(service, key) = *self {
             [service, key]
-        } else if let Reason::Short(service, name) = *self {
+        } else if let Reason::Short(service, name) | Reason::NoPool(service, name) = *self {
             [service, name]
         } else {
             [0, 0]

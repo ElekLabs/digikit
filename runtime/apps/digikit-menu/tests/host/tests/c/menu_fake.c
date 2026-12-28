@@ -440,6 +440,23 @@ void bf_reset(void);
 int bf_views(void);
 void bh_reset_menu(void);
 
+/* The package's dkm_holder, scripted: the file that holds a short pool, if any. */
+static char g_holder[32];
+static uint32_t g_holder_units;
+
+void fk_holder(const char *file, uint32_t units)
+{
+    snprintf(g_holder, sizeof g_holder, "%s", file);
+    g_holder_units = units;
+}
+
+const uint8_t *dkm_holder(uint32_t owner, uint32_t name, uint32_t *units)
+{
+    (void)owner, (void)name;
+    *units = g_holder_units;
+    return g_holder[0] ? (const uint8_t *)g_holder : 0;
+}
+
 void fk_reset(void)
 {
     browser_view_close();
@@ -463,6 +480,7 @@ void fk_reset(void)
     STORE = 0;
     g_selection_error = 0;
     NENT = 0;
+    g_holder[0] = 0;
 }
 
 /* A .dkm in the store: flags are DKRT_SCAN_* bits; arena is the bytes it takes; fx_slots or machines say what kind it is. */
@@ -743,6 +761,17 @@ void fk_boot_held(int k)
 {
     fk.boot.results[k] = DKRT_E_RELOAD_RETAINED;
     fk.boot.states[k] = DKRT_STATE_FAILED;
+    if ((uint32_t)k >= fk.boot.count)
+        fk.boot.count = (uint32_t)k + 1;
+}
+
+/* The boot plan refused selection index k: the fake's pool with a label (MACH) is full. */
+void fk_boot_full(int k)
+{
+    fk.boot.results[k] = DKRT_E_PLAN_FIT;
+    fk.boot.states[k] = DKRT_STATE_REFUSED;
+    fk.boot.detail[k][0] = FAKE_OTHER_OWNER;
+    fk.boot.detail[k][1] = FAKE_OTHER_POOL;
     if ((uint32_t)k >= fk.boot.count)
         fk.boot.count = (uint32_t)k + 1;
 }
