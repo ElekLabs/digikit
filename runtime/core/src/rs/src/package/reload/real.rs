@@ -154,12 +154,11 @@ impl Ops for RealOps {
             }
         }
     }
-    unsafe fn queued_for(&mut self, op: u32, path: &[u8]) {
-        if op == LIVE_UNLOAD {
-            crate::package::removed_modules::remove(path);
-        } else if op == LIVE_LOAD {
-            crate::package::removed_modules::add(path);
-        }
+    unsafe fn queued_load(&mut self, path: &[u8]) {
+        crate::package::removed_modules::add(path);
+    }
+    unsafe fn removed(&mut self, path: &[u8]) {
+        crate::package::removed_modules::remove(path);
     }
     unsafe fn refusal_detail(&mut self) -> u32 {
         crate::package::loader::take_refusal().word()

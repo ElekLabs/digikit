@@ -168,16 +168,9 @@ impl Fake {
         } else {
             self.job.done_result
         };
-        // as the runtime does when it queues an unload or a load
-        match &work {
-            Work::Unload(id) => {
-                let file = String::from_utf8_lossy(id).replace('/', "-") + ".dkm";
-                self.removed.remove(file.as_bytes());
-            }
-            Work::Load(path) => {
-                self.removed.add(path);
-            }
-            Work::Reload(_) => {}
+        // as the runtime does when it queues a load
+        if let Work::Load(path) = &work {
+            self.removed.add(path);
         }
         self.job = LiveJob {
             phase: 1,
@@ -225,6 +218,8 @@ impl Fake {
             Work::Unload(id) => {
                 if result == OK {
                     self.loaded.retain(|(loaded, _)| *loaded != id);
+                    let file = String::from_utf8_lossy(&id).replace('/', "-") + ".dkm";
+                    self.removed.remove(file.as_bytes());
                 }
             }
             // a refusal of the transport changes nothing

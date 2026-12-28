@@ -72,9 +72,10 @@ pub trait Ops {
     fn blocks(&mut self) -> Option<u32>;
     /// Number a new operation for the lifecycle events (`Rt::next_op`): the job takes one when it is queued and keeps it to its end.
     unsafe fn next_op(&mut self) -> u32;
-    /// A job `op` (`LIVE_LOAD`, `LIVE_UNLOAD` or `LIVE_RELOAD`) for the file `path` was queued: only the user (the menu, a host) queues a load or an unload, but for a
-    /// service that loads a project's modules back.
-    unsafe fn queued_for(&mut self, _op: u32, _path: &[u8]) {}
+    /// A load of the file at `path` was queued: the user asks for the module again, or a service that loads a project's modules back.
+    unsafe fn queued_load(&mut self, _path: &[u8]) {}
+    /// The module of the file at `path` was unloaded as an unload job asked; only the user queues one.
+    unsafe fn removed(&mut self, _path: &[u8]) {}
     /// The job runs as operation `op` (`Rt::enter_op`): called at each pass until the job ends.
     unsafe fn enter_op(&mut self, op: u32);
     /// The job ended (`Rt::leave_op`).
@@ -289,7 +290,9 @@ impl Job {
         self.sweeping = false;
         self.detail = 0;
         self.trace.queued(o.next_op());
-        o.queued_for(op, &self.path[..n]);
+        if op == LIVE_LOAD {
+            o.queued_load(&self.path[..n]);
+        }
         OK
     }
 
@@ -491,6 +494,7 @@ impl Job {
                 self.torn = true;
                 if is_unload(self.op) {
                     o.unloaded(self.sel);
+                    o.removed(&self.path[..dkrt_abi::mem::cstr_len(self.path.as_ptr(), 64)]);
                     self.end(o, OK, true);
                 } else {
                     o.begin_load(self.sel);
