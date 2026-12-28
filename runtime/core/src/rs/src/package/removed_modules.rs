@@ -1,12 +1,14 @@
-//! The package's [`RemovedModules`]: in its region of the RAM a soft reset keeps (`dkrt_abi::keep_layout`). Its writers are the live job (an unload or a load that was queued) and the DIGIKIT menu's save of the selection (an untick or a tick, also in safe mode); a service reads it (`CoreApi::module_removed`). UI task only.
+//! The package's [`RemovedModules`]: in its region of the RAM a soft reset keeps (`dkrt_abi::keep_layout`). Its writers are the live job (a load that was queued, an unload that happened), the selection a boot loads and the DIGIKIT menu's save of the selection (an untick or a tick, also in safe mode); a service reads it (`CoreApi::module_removed`). UI task only.
 #[cfg(not(test))]
 use crate::package::resident::platform::PLATFORM;
+use dkrt_abi::boot_paths::BootPaths;
 use dkrt_abi::keep_layout;
 #[cfg(not(test))]
 use dkrt_abi::package_platform::PackagePlatform;
 use dkrt_abi::removed_modules::RemovedModules;
 #[cfg(test)]
 use dkrt_abi::ui_task::UiTask;
+use dkrt_sdk::SEL_PATH;
 
 const _: () =
     assert!(core::mem::size_of::<RemovedModules>() <= keep_layout::REMOVED_MODULES.bytes as usize);
@@ -68,6 +70,15 @@ pub(crate) unsafe fn remove(path: &[u8]) {
 /// The user loaded or ticked the module of `path`.
 pub(crate) unsafe fn add(path: &[u8]) {
     change(|set| set.add(path))
+}
+
+/// The selection this boot loads is what the user asks for, also when it was written where nothing else is heard (a host's SELECT).
+pub(crate) unsafe fn selected(paths: &BootPaths) {
+    for k in 0..paths.count() {
+        if let Some(path) = paths.path(k) {
+            add(core::slice::from_raw_parts(path, SEL_PATH));
+        }
+    }
 }
 
 /// A row of MODULES that the menu saved as changed.
