@@ -187,9 +187,15 @@ macro_rules! service {
 
         /// What `fini` does: `Provider::stop` on the instance, once.
         pub fn dk_svc_stop() {
-            DK_SVC_OWNER.stop(|instance| {
+            let live = !DK_SVC_OWNER.instance().is_null();
+            let stopped = DK_SVC_OWNER.stop(|instance| {
                 <$svc as $crate::dkrt_abi::provider::Provider<$crate::ImportCore>>::stop(instance, &$crate::ImportCore)
             });
+            // The invariant of the take-down: the manager stops a package only when its readers are gone, so no call into a live instance runs here. A refusal
+            // would skip `Provider::stop` before the memory goes, so a debug build stops on it. It holds because the manager asks `can_stop` through the owner's gate
+            // right before, and a taken gate answers busy. An export that does not take the gate (a `Shared` table, the effect of `Owner::step`) is not seen by it, and
+            // must not sleep.
+            ::core::debug_assert!(stopped || !live);
         }
 
         unsafe extern "C" fn dk_svc_init(ctx: *mut u8) -> i32 {

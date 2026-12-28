@@ -54,6 +54,11 @@ pub fn rows_after_stop<R: Recipe>(run: &ServiceRun) {
     dkrt_test_support::rows_after_stop::<R>(&run.f)
 }
 
+/// The service's work that outlives a call, over the fixture of the run (it takes the lock itself).
+pub fn unload_in_the_middle_of_its_work<R: Recipe>(run: &ServiceRun) {
+    dkrt_test_support::contract::unload_in_the_middle_of_its_work::<R>(&run.f)
+}
+
 /// The case called `name` for the recipe `R`.
 pub fn case<R: Recipe>(name: &str) -> Option<Case> {
     cases::<R>()

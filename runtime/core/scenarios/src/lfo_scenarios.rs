@@ -1,6 +1,7 @@
 //! The lfo service on the platform table `lfo_waves` (docs/plans/extensibility.md, sections 4.3 and 7): a saved sound names a wave number, so a number is the service's policy and the table
 //! only keeps it. The scenario brings two shape modules up in one order, takes the closure down (modules, then the service), starts a new copy of the service over the same core and brings the
 //! modules up in the other order: every key has the same wave number, the row of that number holds the same samples, and `Q_LIST` lists the shapes with their consumers.
+use dkrt_test_support::contract::Work;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::provider::query_list::{ListItems, ListRequest, ANY_KIND, CURSOR_END, Q_LIST};
@@ -24,6 +25,7 @@ struct LfoRecipe;
 
 impl Recipe for LfoRecipe {
     type P = Lfo;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "lfo";
     fn parts(b: RowBuilder<Lfo>) -> RowBuilder<Lfo> {
         b.records(&KINDS_LFO).query()

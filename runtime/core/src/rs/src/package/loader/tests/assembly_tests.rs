@@ -16,6 +16,7 @@
 use super::*;
 use crate::fake_platform::{FakePlatform, PlatformCall};
 use crate::package::lifecycle::{Manager, RtManifest, Session};
+use crate::package::reload::Change;
 use crate::test_lock::LOCK;
 use dkheader::{name_hash, tag, PackageHeader};
 use dkrt_abi::plan::{Reason, Verdict};
@@ -1900,7 +1901,12 @@ fn a_closure_reload_of_the_lfo_service_passes_the_provider_rules() {
             );
             let mut members = [0usize; records::REC_MAX];
             assert_eq!(rt.closure(lfo, &mut members), 2, "{}", dev.name);
-            assert_eq!(rt.reload_closure(lfo, path.as_ptr()), OK, "{}", dev.name);
+            assert_eq!(
+                rt.reload_closure(lfo, path.as_ptr()),
+                Change::Over(OK),
+                "{}",
+                dev.name
+            );
             let m = rt.manager().unwrap();
             assert!(
                 m.live().contains(PackageId(0)) && m.live().contains(PackageId(lfo as u8)),
@@ -2177,7 +2183,7 @@ fn a_packed_module_is_reloaded_twice_through_the_plan_and_a_service_file_is_refu
                     "{} round {round}",
                     dev.name
                 );
-                assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
+                assert_eq!(rt.unload(0), Change::Over(OK), "{} round {round}", dev.name);
                 assert_eq!(
                     rt.reload_load(0, path.as_ptr()),
                     OK,
@@ -2219,7 +2225,7 @@ fn a_packed_effect_module_is_reloaded_twice_through_the_plan() {
                     "{} round {round}",
                     dev.name
                 );
-                assert_eq!(rt.unload(0), OK, "{} round {round}", dev.name);
+                assert_eq!(rt.unload(0), Change::Over(OK), "{} round {round}", dev.name);
                 assert_eq!(
                     rt.reload_load(0, path.as_ptr()),
                     OK,
@@ -2296,7 +2302,7 @@ fn a_refused_boot_module_has_an_image_less_record_that_a_live_load_into_its_slot
             // the module of the first slot goes; its copy loads into the refused one's slot
             crate::package::boot_idx::set(u32::MAX);
             l.phase = Phase::Closed;
-            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             l.retire_index(0);
             assert_eq!(l.live_check_load(1, copy.as_ptr()), OK, "{}", dev.name);
             assert_eq!(rt.live_load(1, copy.as_ptr()), OK, "{}", dev.name);
@@ -2358,7 +2364,7 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 (0, false)
             );
             // an unload, then the copy at a new index (its file name was not in the boot's selection)
-            assert_eq!(rt.unload(0), OK, "{}", dev.name);
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
             l.retire_index(0);
             assert_eq!(
                 (
@@ -2383,7 +2389,7 @@ fn a_packed_module_is_unloaded_loaded_under_a_new_path_and_loaded_again_at_run_t
                 dev.name
             );
             // and down again, then the first path at its index
-            assert_eq!(rt.unload(1), OK, "{}", dev.name);
+            assert_eq!(rt.unload(1), Change::Over(OK), "{}", dev.name);
             l.retire_index(1);
             assert_eq!(l.live_check_load(0, path.as_ptr()), OK, "{}", dev.name);
             assert_eq!(rt.live_load(0, path.as_ptr()), OK, "{}", dev.name);

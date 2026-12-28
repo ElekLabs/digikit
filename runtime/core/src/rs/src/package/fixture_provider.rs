@@ -38,6 +38,21 @@ impl Fixture {
         }
     }
 
+    /// The same service with the lifecycle part reaching its instance through `G`, as the tables of a service file reach theirs through its owner.
+    pub(crate) fn guarded<P: Provider<RealCore>, G: dkrt_abi::provider::Enter<P>>(
+        name: &'static str,
+    ) -> Fixture {
+        let mut out = Fixture::of::<P>(name);
+        let life: &'static LifecycleV1 =
+            Box::leak(Box::new(LifecycleV1::of_in::<P, RealCore, G>()));
+        out.parts[0] = PartRef::new(
+            PART_LIFECYCLE,
+            LIFECYCLE_NEWEST,
+            life as *const _ as *const (),
+        );
+        out
+    }
+
     /// The row of a service file built before the leave part.
     pub(crate) fn without_leave(mut self) -> Fixture {
         // `of` puts it second

@@ -1,6 +1,6 @@
 use super::{Probe, SeamCall};
 use crate::{PackageId, PackageMemory};
-use dkrt_abi::provider::Status;
+use dkrt_abi::provider::{Status, Step};
 
 /// Places package `n` at `0x1000 * (n + 1)`.
 pub struct FakePackageMemory {
@@ -19,8 +19,13 @@ impl PackageMemory for FakePackageMemory {
         Ok(0x1000 * (package.0 as u32 + 1))
     }
 
-    fn free(&mut self, package: PackageId) {
+    fn free(&mut self, package: PackageId) -> Step {
         let _ = self.probe.record(SeamCall::Free(package));
+        if self.probe.take_pending_free(package) {
+            Step::Pending
+        } else {
+            Step::Done
+        }
     }
 
     fn retain(&mut self, package: PackageId) {

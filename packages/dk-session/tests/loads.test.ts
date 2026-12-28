@@ -123,6 +123,9 @@ test('failures keep the loader text, a missing module names core/<module>, and a
   expect(moduleStateText(mod({ state: 'UNLOADED', result: 0, name: 'sine.dkm' }))).toBe(
     'sine not loaded: it was unloaded while the device was running; its file is still on the card',
   );
+  expect(moduleStateText(mod({ state: 'FAILED', result: code('E_RELOAD_RETAINED'), name: 'b.dkm' }))).toBe(
+    'b: restart needed: a module or service could not be released; restart the device',
+  );
   expect(moduleReason(mod({ state: 'ACTIVE' }))).toBeUndefined();
   expect(moduleStateText(mod({ state: 'DSP_LOADING', result: 1 }))).toBeUndefined();
   expect(moduleReason(mod({ state: 'INIT' }))).toBe('loading has not finished');

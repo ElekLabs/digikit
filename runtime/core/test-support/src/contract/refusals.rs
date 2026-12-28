@@ -1,4 +1,5 @@
 //! The cases that a refusal leaves nothing.
+use super::outliving::PASSES;
 use super::*;
 
 /// `a_refused_commit_leaves_nothing`: a refused commit, then the loader's `remove`, leaves the state as it was. A row that was used and released holds the service's free values and a
@@ -48,9 +49,16 @@ pub fn teardown_refusal_leaves_no_residue<S: Subject>(f: &Fixture) {
         f.name
     );
     l.unload(0);
-    assert_eq!(
-        unsafe { l.driver.teardown_refusal(&l.core, 1) },
-        OK,
+    // work the module started (a load) ends over a few passes
+    let gone = (0..PASSES).any(|_| {
+        let answer = unsafe { l.driver.teardown_refusal(&l.core, 1) };
+        if answer != OK {
+            l.pass();
+        }
+        answer == OK
+    });
+    assert!(
+        gone,
         "{}: teardown_refusal still refuses after the unload",
         f.name
     );

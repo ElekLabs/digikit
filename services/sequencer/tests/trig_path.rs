@@ -4,6 +4,7 @@
 use dkrt_abi::site_frame::{CONSUMED, CONTINUE, FRAME_BYTES};
 use dkrt_service_suite::{manifest_of, OwnerGuard, Recipe, RowBuilder, ServiceRun, Wiring};
 use dkrt_svc_sequencer::TrigBuild;
+use dkrt_test_support::contract::Work;
 use dkrt_test_support::contract::{locked, Lifecycle};
 use dkrt_test_support::Provided;
 
@@ -16,6 +17,7 @@ struct Service;
 
 impl Recipe for Service {
     type P = ByDevice;
+    const WORK: Work = Work::Nothing("as SequencerFixture");
     const NAME: &'static str = "sequencer";
     fn parts(b: RowBuilder<ByDevice>) -> RowBuilder<ByDevice> {
         b

@@ -6,7 +6,7 @@ use super::{LifecycleError, PackageManager};
 use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
 use crate::steps::Steps;
 use crate::{PackageId, State, MAX_PACKAGES};
-use dkrt_abi::provider::{Declarations, Status};
+use dkrt_abi::provider::{Declarations, Status, Step};
 use dkrt_fit::ledger::{
     Aggregate, ClaimError, FitError, LedgerError, Owner, OwnerId, PoolKey, ResourceDecl, Want,
     MAX_POOLS,
@@ -100,8 +100,19 @@ where
         Some(claimed)
     }
 
+    /// One `attach` call of `p`; a failure carries its reason ([`Self::attach_refusal`]).
+    pub(super) fn attach_call(
+        &mut self,
+        p: PackageId,
+        services: &[PackageId],
+    ) -> Result<Step, LifecycleError> {
+        self.spent = None;
+        let attached = self.host.attach(p, services);
+        attached.map_err(|status| self.attach_refusal(p, status))
+    }
+
     /// Why the attach of `p` that answered `status` failed: the shortage its own run-time claim met during it, else the step's status.
-    pub(super) fn attach_refusal(&mut self, p: PackageId, status: Status) -> LifecycleError {
+    fn attach_refusal(&mut self, p: PackageId, status: Status) -> LifecycleError {
         if let Some((package, short)) = self.spent.take() {
             if package == p && status == dkrt_sdk::E_PLAN_FIT {
                 return LifecycleError::Short { package, short };

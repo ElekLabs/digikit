@@ -1,5 +1,6 @@
 //! A content module (role 0) that carries `EXPORTS` items: plain data a service looks up by name, never published or linked.
 use super::*;
+use crate::package::reload::Change;
 use dkheader::{name_hash, Pair, Table};
 
 const SHARED: &str = "dk_modexp_shared";
@@ -139,7 +140,7 @@ fn a_content_module_with_exports_loads_live_and_again_on_reload() {
             module_with_exports(b'a', &reloaded, 0),
         );
         assert_eq!(l.reload_check(0, PATH.as_ptr()), OK);
-        assert_eq!(rt.unload(0), OK);
+        assert_eq!(rt.unload(0), Change::Over(OK));
         assert_eq!(rt.reload_load(0, PATH.as_ptr()), OK);
         row_loaded(0);
         assert_eq!(crate::package::records::module(0).used, 1);

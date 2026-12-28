@@ -1,5 +1,6 @@
 //! The port file (role 2): the check, the copies of its sites and the firmware imports of a service file.
 use super::*;
+use crate::package::reload::Change;
 
 #[test]
 fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
@@ -34,7 +35,7 @@ fn a_port_file_loads_as_a_provider_copies_its_tail_sites_and_unloads_clean() {
         assert_eq!((l.installer.count(), l.exports.count()), (0, 0));
         assert_eq!(site_bytes(&l, 6), STOCK);
         // taken down, it gives both blocks back
-        assert_eq!(adopt(&mut l, &[rec]).unload(rec), OK);
+        assert_eq!(adopt(&mut l, &[rec]).unload(rec), Change::Over(OK));
         assert!(l.m.live.is_empty());
         assert_eq!(records::module(rec).used, 0);
     }

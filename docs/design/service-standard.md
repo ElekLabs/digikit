@@ -48,6 +48,8 @@ pub struct LfoFixture;
 
 impl ServiceFixture for LfoFixture {
     type Service = Lfo;
+    // no default: does any work go on after a call? (`Work::Outlives(start)` when it does)
+    const WORK: Work = Work::Nothing("every write ends with its call");
 
     fn modules() -> Modules {
         Modules {

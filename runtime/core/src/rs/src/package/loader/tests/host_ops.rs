@@ -1,5 +1,6 @@
 //! The live job on the host (`reload::Ops`): the job's steps over the loader and the lifecycle the test built and the capacity of its platform. Where the real system's step reads
 //! only the runtime's own tables, the real one is called; the DSP is not modelled (`without_dsp` modules), and no card transfer is in flight.
+use crate::package::reload::Change;
 
 use super::assembly_tests::{Boot, Card, DeviceRegistry};
 use crate::boot::account_load;
@@ -68,14 +69,14 @@ impl Ops for HostOps<'_> {
         }
         RealOps.menu_built(rec)
     }
-    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> i32 {
+    unsafe fn reload_service(&mut self, rec: usize, path: *const u8) -> Change {
         self.rt.reload_closure(rec, path)
     }
-    unsafe fn unload(&mut self, rec: usize) -> i32 {
+    unsafe fn unload(&mut self, rec: usize) -> Change {
         self.rt.unload(rec)
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
-        RealOps.dsp_retained()
+    unsafe fn dsp_retained(&mut self, rec: usize) -> bool {
+        RealOps.dsp_retained(rec)
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
         RealOps.dsp_progress()
