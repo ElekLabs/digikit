@@ -2,7 +2,7 @@
 // Edges: path dependencies between members, in every dependency table.
 // rust-tests is cached for HERMETIC crates (direct cargo nextest into dist/cargo-tests); the others run
 // through tools/nx/rust-env.mjs uncached.
-import { CACHED_INTEGRATION } from './cached-integration.mjs';
+import { CACHED_INTEGRATION, cachedIntegration } from './cached-integration.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -780,19 +780,6 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
               },
             };
     // The rest of a crate with cached library tests: tests/*.rs and the binary's tests (firmware, toolchains, out/ data), uncached.
-    const cachedIntegration = (name) =>
-      cachedTests(
-        name,
-        `node tools/nx/junit-archive.mjs ${name}-integration target -- rustup run ${rust} cargo nextest run -p ${name} --bins --test '*' --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
-        [
-          ...reads(name),
-          ...(FIXTURE_SOURCE[name] ?? []),
-          '{workspaceRoot}/devices/**/*',
-          ...CC_ENV,
-          ...CACHED_INTEGRATION[name].inputs,
-        ],
-        { ...LIB_TESTS[name].env, ...CACHED_INTEGRATION[name].env },
-      );
     const rustTestsIntegration = (name) => ({
       executor: 'nx:run-commands',
       cache: false,
@@ -908,7 +895,12 @@ export const createNodesV2 = graphNodes(MANIFESTS, (files, _opts, ctx) =>
           ...(LIB_TESTS[name]?.integration && {
             'rust-tests-integration':
               name in CACHED_INTEGRATION
-                ? { ...cachedIntegration(name), dependsOn: CACHED_INTEGRATION[name].dependsOn }
+                ? cachedIntegration(name, {
+                    rust,
+                    cachedTests,
+                    inputs: [...reads(name), ...(FIXTURE_SOURCE[name] ?? []), ...CC_ENV],
+                    env: LIB_TESTS[name].env,
+                  })
                 : rustTestsIntegration(name),
           }),
           ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),

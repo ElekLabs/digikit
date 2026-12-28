@@ -16,6 +16,7 @@ export const CACHED_INTEGRATION = {
       'moduleBuildSources',
       'coldfireToolchain',
       '{workspaceRoot}/packages/patchkit/tests/fixtures/**/*',
+      '{workspaceRoot}/devices/**/*',
       // node: the glyph render (dkglyph) and the wasm decode of format_v4
       '{workspaceRoot}/packages/dkglyph/{package.json,cli/**/*,src/**/*}',
       '{workspaceRoot}/packages/workbench-core/{package.json,src/modules/**/*.ts}',
@@ -33,4 +34,18 @@ export const CACHED_INTEGRATION = {
       { runtime: 'cc --version' },
     ],
   },
+};
+
+/** The cached `rust-tests-integration` target of crate `name`: `tests/*.rs` and the binaries' tests, with the crate's `inputs` and `env` and those of its entry above. `cachedTests` builds a cached Rust test target (cargo.mjs). */
+export const cachedIntegration = (name, { rust, cachedTests, inputs, env }) => {
+  const entry = CACHED_INTEGRATION[name];
+  return {
+    ...cachedTests(
+      name,
+      `node tools/nx/junit-archive.mjs ${name}-integration target -- rustup run ${rust} cargo nextest run -p ${name} --bins --test '*' --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+      [...inputs, ...entry.inputs],
+      { ...env, ...entry.env },
+    ),
+    dependsOn: entry.dependsOn,
+  };
 };
