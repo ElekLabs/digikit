@@ -227,8 +227,9 @@ def test_a_failed_publish_leaves_the_old_database_and_files(
     monkeypatch.setattr(sc, "write_function_index", fail)
     d = inventory()
     analysis = sc.Analysis(0, None, set(), [])
-    with pytest.raises(RuntimeError):
-        sc.publish("dt2-1.17", None, d, {}, rows_of(d), {}, analysis, str(out))
+    final = artifacts.FirmwareArtifacts("dt2-1.17", "sharc").catalog_exports(str(out))
+    with pytest.raises(RuntimeError), sc.staged_exports(final) as exports:
+        sc.publish("dt2-1.17", None, d, {}, rows_of(d), {}, analysis, exports)
     with closing(sqlite3.connect(database)) as db:
         columns = [r[1] for r in db.execute("PRAGMA table_info(catalog)")]
     assert columns == ["old"]
@@ -251,24 +252,53 @@ def paired_databases(tmp_path, monkeypatch) -> dict[str, str]:
     return paths
 
 
-def test_a_catalog_that_fails_on_one_image_replaces_neither(
+def test_a_catalog_that_fails_on_the_second_image_replaces_nothing(
     tmp_path, monkeypatch
 ) -> None:
     paths = paired_databases(tmp_path, monkeypatch)
+    out = tmp_path / "exports"
+    out.mkdir()
+    old_files = []
+    for image, path in paths.items():
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE catalog (old)")
+        final = artifacts.FirmwareArtifacts(image, "sharc").catalog_exports(str(out))
+        for file in final:
+            file.write_text("old")
+            old_files.append(file.name)
+    d = inventory()
+    rows = rows_of(d)
+    published = []
 
-    def fail(databases, *_) -> None:
-        for staged in databases.values():
-            with closing(sqlite3.connect(staged)) as db, db:
-                db.execute("DELETE FROM function_index_meta")
-        raise RuntimeError("second image failed")
+    def index(image, *_args) -> None:
+        published.append(image)
+        if len(published) == 2:
+            raise RuntimeError("second image failed")
 
-    monkeypatch.setattr(sc, "_catalog", fail)
-    with pytest.raises(RuntimeError):
-        sc.catalog("dt2-1.17", "dn2-1.12")
-    assert [sc.paired_image(p) for p in paths.values()] == ["dn2-1.12", "dt2-1.17"]
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
-        f"{image}.sqlite" for image in paths
-    )
+    # The facts that need a real image are made up; catalog() and publish() run as they are.
+    analysis = sc.Analysis(0, None, set(), [])
+    monkeypatch.setattr(sc, "analyse", lambda *_: analysis)
+    monkeypatch.setattr(sc, "collect_dsp", lambda *_: d)
+    monkeypatch.setattr(sc, "observed_rows", lambda *_: [])
+    monkeypatch.setattr(sc, "dsp_names", lambda *_: {})
+    monkeypatch.setattr(sc, "pair_up", lambda *_: {})
+    monkeypatch.setattr(sc, "old_groups", lambda _: None)
+    monkeypatch.setattr(sc, "dsp_rows", lambda *_: rows)
+    monkeypatch.setattr(sc.sharc_jumps, "write", lambda *_: None)
+    monkeypatch.setattr(sc.reader_content, "publish", lambda _: None)
+    monkeypatch.setattr(sc, "write_function_index", index)
+
+    with pytest.raises(RuntimeError, match="second image failed"):
+        sc.catalog("dt2-1.17", "dn2-1.12", str(out), report=lambda _: None)
+
+    assert published == ["dt2-1.17", "dn2-1.12"]
+    for path in paths.values():
+        with closing(sqlite3.connect(path)) as db:
+            columns = [r[1] for r in db.execute("PRAGMA table_info(catalog)")]
+        assert columns == ["old"]
+    assert sorted(p.name for p in out.iterdir()) == sorted(old_files)
+    assert {(out / name).read_text() for name in old_files} == {"old"}
+    assert not list(tmp_path.glob("*.next-*"))
 
 
 def test_a_paired_catalog_is_not_replaced_by_one_image_alone(

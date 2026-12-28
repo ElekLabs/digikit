@@ -551,12 +551,20 @@ def _build_inputs(blob_path, name, blocks):
     return sha, name, code_blocks, build_input_sha256()
 
 
-def is_current(blob_path, out_path, name=None, min_depth=8, blocks=None):
-    """True when `out_path` holds the analysis that a build of `blob_path` would make now."""
+def why_stale(blob_path, out_path, name=None, min_depth=8, blocks=None):
+    """-> why `out_path` does not hold what a build of `blob_path` would make now, or "" if it does."""
     sha, name, code_blocks, input_sha = _build_inputs(blob_path, name, blocks)
-    return os.path.exists(out_path) and build_matches(
-        read_meta(out_path), name, sha, code_blocks, min_depth, input_sha
-    )
+    meta = read_meta(out_path) if os.path.exists(out_path) else {}
+    if build_matches(meta, name, sha, code_blocks, min_depth, input_sha):
+        return ""
+    if (meta.get("image"), meta.get("image_sha256")) != (name, sha):
+        return "built from another image"
+    if (meta.get("build_input_sha256"), meta.get("db_version")) != (
+        input_sha,
+        str(DB_VERSION),
+    ):
+        return "built from other analysis sources"
+    return "built with other options"
 
 
 def build_database(

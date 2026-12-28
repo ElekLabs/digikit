@@ -23,8 +23,8 @@ import re
 import sqlite3
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack, closing
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
@@ -819,9 +819,9 @@ def catalog(
         if peer:
             report("%s is paired with %s: name it too" % (names[0], peer))
             return 2
-    # Every image's database is replaced only after all of them are complete.
-    with ExitStack() as replacements:
-        databases = {}
+    # Databases and export files are replaced only after those of every image are complete.
+    with ExitStack() as swaps:
+        databases, exports = {}, {}
         for n in names:
             # Without the blob nothing can be built, so the database that exists is completed.
             target = (
@@ -830,11 +830,25 @@ def catalog(
                 else database_path(n, "sharc", SHARC_DIR)
             )
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            databases[n] = replacements.enter_context(
+            exports[n] = swaps.enter_context(
+                staged_exports(FirmwareArtifacts(n, "sharc").catalog_exports(out_dir))
+            )
+            databases[n] = swaps.enter_context(
                 ReleaseDatabase(target).replacement(blob_path(n), name=n)
             )
-        _catalog(databases, out_dir, profiles, report)
+        _catalog(databases, exports, profiles, report)
     return 0
+
+
+@contextmanager
+def staged_exports(final: CatalogExports) -> Iterator[CatalogExports]:
+    """Paths to write the export files to; they move over `final` when the block ends without an error."""
+    final.catalog.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
+        staged = CatalogExports(*(Path(staging) / path.name for path in final))
+        yield staged
+        for source, target in zip(staged, final, strict=True):
+            os.replace(source, target)
 
 
 def paired_image(database: str) -> str:
@@ -852,7 +866,7 @@ def paired_image(database: str) -> str:
 
 def _catalog(
     databases: dict[str, str],
-    out_dir: str | None,
+    exports: dict[str, CatalogExports],
     profiles: dict[str, str] | None,
     report: Callable[[str], None],
 ) -> None:
@@ -890,7 +904,7 @@ def _catalog(
             rows,
             known,
             a,
-            out_dir,
+            exports[n],
             observed[n],
             working,
             database=databases[n],
@@ -921,32 +935,24 @@ def publish(
     rows: list[dict[str, Any]],
     names: dict[int, sharc_names.Name],
     analysis: Analysis,
-    out_dir: str | None,
+    exports: CatalogExports,
     observed: Sequence[sharc_observations.Observation] = (),
     working: Mapping[int, sharc_names.Name] | None = None,
     *,
     database: str | None = None,
 ) -> int:
-    """Everything of one image in one transaction; the export files move in after it. Returns the group count."""
-    final = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
-    final.catalog.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
-        staged = CatalogExports(*(Path(staging) / path.name for path in final))
-        path = database or database_path(image, "sharc", SHARC_DIR)
-        with closing(sqlite3.connect(path)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            sharc_jumps.write(db, image, analysis.jumps)
-            groups = write_dsp_catalog(image, rows, d, staged, db)
-            write_function_index(image, peer, d, pair, db, names, path)
-            sharc_params.write(
-                db, image, analysis.params, analysis.base, analysis.reads
-            )
-            sharc_observations.write(db, observed)
-            sharc_working_names.write(db, image, working or {})
-            sharc_names.write_origins(db, image, names)
-            reader_content.publish(db)
-        for source, target in zip(staged, final, strict=True):
-            os.replace(source, target)
+    """Everything of one image in one transaction, and its export files. Returns the group count."""
+    path = database or database_path(image, "sharc", SHARC_DIR)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        sharc_jumps.write(db, image, analysis.jumps)
+        groups = write_dsp_catalog(image, rows, d, exports, db)
+        write_function_index(image, peer, d, pair, db, names, path)
+        sharc_params.write(db, image, analysis.params, analysis.base, analysis.reads)
+        sharc_observations.write(db, observed)
+        sharc_working_names.write(db, image, working or {})
+        sharc_names.write_origins(db, image, names)
+        reader_content.publish(db)
     return groups
 
 

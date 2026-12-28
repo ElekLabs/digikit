@@ -1,6 +1,7 @@
 """tools/sharc_dev/sharcdb/release.py: a release's database is replaced only by one that is at least
 as complete. Over a made-up boot stream, with made-up catalog tables."""
 
+import os
 import sqlite3
 from contextlib import closing
 
@@ -130,8 +131,80 @@ def test_a_replacement_of_a_stale_database_builds_the_analysis_first(
     def build(_blob, out, **_):
         run(out, "CREATE TABLE fresh (x)")
 
-    monkeypatch.setattr(release, "is_current", lambda *_: False)
+    monkeypatch.setattr(release, "why_stale", lambda *_: "stale")
     monkeypatch.setattr(release, "build_database", build)
     with sharcdb.ReleaseDatabase(shared).replacement(blob, name="synthetic") as staged:
         assert staged != shared
     assert run(shared, "SELECT name FROM sqlite_master") == [("fresh",)]
+
+
+@pytest.mark.parametrize(
+    ("stale", "options", "reason"),
+    [
+        (True, {}, "built from other analysis sources"),
+        (False, {"min_depth": 2}, "built with other options"),
+        (False, {"force": True}, "a forced build"),
+    ],
+)
+def test_every_use_of_a_private_copy_says_why(
+    blob, shared, tmp_path, capsys, stale, options, reason
+):
+    if stale:
+        make_stale(shared)
+    database = sharcdb.ReleaseDatabase(shared, str(tmp_path / "private"))
+    for _ in range(2):
+        database.analysis(blob, **{**OPTIONS, **options})
+        line = capsys.readouterr().err
+        assert f"({reason}, and it has a catalog)" in line
+        assert "fw build -i synthetic --core dsp --other PEER" in line
+
+
+def test_a_replacement_removes_what_interrupted_builds_left(shared, tmp_path):
+    gone, running = 999_999_999, os.getppid()
+    leftovers = [
+        f"shared.sqlite.next-{gone}",
+        f"shared.sqlite.next-{gone}-journal",
+        f".shared.sqlite.next-{gone}.tmp-{gone}-1",
+    ]
+    others = [
+        f"shared.sqlite.next-{running}",
+        f"shared.sqlite.next-{gone}.bak",
+        f"other.sqlite.next-{gone}",
+    ]
+    for name in leftovers + others:
+        (tmp_path / name).write_bytes(b"")
+    database = sharcdb.ReleaseDatabase(shared)
+    with database.replacement(str(tmp_path / "no-blob"), name="synthetic"):
+        pass
+    assert not [name for name in leftovers if (tmp_path / name).exists()]
+    assert all((tmp_path / name).exists() for name in others)
+
+
+def test_notes_stay_with_the_release_when_a_private_copy_is_picked(
+    blob, shared, tmp_path, monkeypatch
+):
+    sections = tmp_path / "sections" / "synthetic"
+    sections.mkdir(parents=True)
+    with open(blob, "rb") as stream:
+        (sections / "section_7_BLOB.bin").write_bytes(stream.read())
+    monkeypatch.setattr(sharc, "database_path", lambda *_: shared)
+    monkeypatch.setattr(release, "PRIVATE_DIR", str(tmp_path / "private"))
+
+    def load():
+        return sharc.load(
+            "synthetic",
+            sections_dir=str(tmp_path / "sections"),
+            db_dir=str(tmp_path / "release"),
+            min_depth=1,
+            blocks=(0,),
+        )
+
+    image = load()  # the shared database
+    image.note(BASE_SW, summary="kept")
+    image.close()
+    make_stale(shared)
+    image = load()  # this checkout's copy
+    assert image.db_path != shared
+    assert [n["summary"] for n in image.notes()] == ["kept"]
+    image.close()
+    assert not list((tmp_path / "private").glob("*.notes.sqlite"))
