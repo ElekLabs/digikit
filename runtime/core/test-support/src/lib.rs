@@ -264,8 +264,6 @@ pub struct FakeCore {
     /// The serial of the job `live_job` describes (`CoreApi::live` counts one for each queued job), and the serial and result of the last job that finished.
     pub live_serial: Cell<u32>,
     pub live_done: Cell<(u32, i32)>,
-    /// What `CoreApi::module_removed` reads; a test calls `remove` and `add` as the live job and MODULES do.
-    pub removed_modules: RefCell<dkrt_abi::removed_modules::RemovedModules>,
     /// The paths `CoreApi::selection_add` was given, in order, and what it answers.
     pub selection_adds: RefCell<Vec<Vec<u8>>>,
     pub selection_result: Cell<i32>,
@@ -529,7 +527,6 @@ impl FakeCore {
             live_job: Cell::new([0; 5]),
             live_serial: Cell::new(0),
             live_done: Cell::new((0, 0)),
-            removed_modules: RefCell::new(dkrt_abi::removed_modules::RemovedModules::new()),
             selection_adds: RefCell::new(Vec::new()),
             selection_result: Cell::new(0),
             loaded: RefCell::new(Vec::new()),
@@ -1136,12 +1133,6 @@ impl CoreApi for FakeCore {
     }
     unsafe fn module_changes_pending(&self) -> bool {
         self.module_changes_pending.get()
-    }
-    unsafe fn module_removals_of(&self, project: u32) {
-        self.removed_modules.borrow_mut().open_for(project);
-    }
-    unsafe fn module_removed(&self, path: &[u8]) -> bool {
-        self.removed_modules.borrow().holds(path)
     }
     unsafe fn settings_changed(&self, id: &[u8]) {
         self.settings_changed.borrow_mut().push(id.to_vec());

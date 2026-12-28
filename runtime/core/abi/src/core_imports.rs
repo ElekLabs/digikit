@@ -106,10 +106,6 @@ macro_rules! core_imports {
             fn dkc_call_module_args(owner: u8, generation: u16, f: *const (), args: *const *const u8, count: u32) -> i32;
             // ---- appended: `CoreApi::module_changes_pending`: 1 or 0
             fn dkc_module_changes_pending() -> u32;
-            // ---- appended: `CoreApi::module_removals_of`
-            fn dkc_module_removals_of(project: u32);
-            // ---- appended: `CoreApi::module_removed`: 1 or 0
-            fn dkc_module_removed(path: *const u8, len: u32) -> u32;
         } }
     };
 }

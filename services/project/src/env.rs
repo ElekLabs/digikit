@@ -120,10 +120,6 @@ pub trait Env {
     fn store_hash(&self, path: &[u8]) -> u32;
     /// The store path of the module file `file` (`<author>-<name>.dkm`, under `modules/` at any depth): `E_NOT_FOUND` for none, `E_BUSY` when the store cannot be listed now.
     fn find_module_file(&mut self, file: &[u8]) -> Result<ModulePath, i32>;
-    /// The user's removals of modules count for the project numbered `project` from now on, 0 for none (`CoreApi::module_removals_of`).
-    fn module_removals_of(&mut self, project: u32);
-    /// Did the user remove the module of the file `file` while that project was open (`CoreApi::module_removed`)?
-    fn module_removed(&mut self, file: &[u8]) -> bool;
     /// Is any module change of the runtime waiting or running (`CoreApi::module_changes_pending`)?
     fn module_changes_pending(&self) -> bool;
     /// Queue the live load of the module file at `path`, as DIGIKIT > MODULES does (`dkrt_live` with `LIVE_LOAD`): its status.

@@ -136,18 +136,6 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Add the store file at `path` to the saved selection (what the next boot loads), as the DIGIKIT menu saves it for a module it loads live: `OK` also when the path is
     /// there already, `E_SEL_COUNT` when the selection is full, `E_SEL_PATH` for a path that is no selection entry, `E_READ` when the record cannot be read. UI task only.
     unsafe fn selection_add(&self, path: &[u8]) -> i32;
-    /// The user's removals of modules count for `project` from now on, a number the caller chooses for the project that is open (0: none); another number than before
-    /// forgets every removal. A removal is an unload, or an untick saved in DIGIKIT > MODULES, also in safe mode; a load or a tick takes it back. The set is in RAM that a
-    /// restart keeps (`dkrt_abi::removed_modules`). UI task only.
-    ///
-    /// # Safety
-    /// UI task only.
-    unsafe fn module_removals_of(&self, project: u32);
-    /// Did the user remove the module of the file `path` (only its name counts) while the project of `module_removals_of` was open? UI task only.
-    ///
-    /// # Safety
-    /// UI task only.
-    unsafe fn module_removed(&self, path: &[u8]) -> bool;
 
     // ---- the loaded modules and the store's module files ------------------------------------------------------------------------
     /// The NUL-terminated store path (at most 63 bytes) that the content module in record `owner - 1` was loaded from (`owner` as for `module_name`); null for a record that

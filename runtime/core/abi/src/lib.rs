@@ -11,8 +11,6 @@
 //! - `hooks`: `PackageHooks`, what the resident core calls on the system package (one typed entry per crossing, grouped by owner; a missing entry has a default in the core).
 //! - `dev_addr`: `DevAddr`, a device address as its own type (the host maps it through an installed `AddressSpace`).
 //! - `module`: `Module`, `Ctx` and the names of the log (`LOG_NAME`, `PROVIDER_IDX`); `boot_path`: the selection index a file takes; `fw_id`: the image's firmware identity; `store_path`: string rules of store paths.
-//! - `keep_layout`: who has which bytes of the RAM a soft reset keeps.
-//! - `removed_modules`: the modules the user removed while a project was open, kept over a soft reset.
 //! - `written_stores`: which stores a saved change of the user's bindings wrote.
 //! - `stock_combo`: what the stock firmware does on a combination of keys (`stock_tables`: generated from `devices/*-keys.toml`), for the SHORTCUTS page.
 //! - `dsp`, `registry`, `mem`: types, constants and helpers with no state. The core owns the objects (`DKRT_DSP`, `DKRT_REG`) and hands them out through `CoreApi`.
@@ -43,7 +41,6 @@ pub mod handoff;
 pub mod hooks;
 pub mod host_dir;
 pub mod image;
-pub mod keep_layout;
 pub mod keys;
 pub mod link;
 pub mod log;
@@ -61,7 +58,6 @@ pub mod provider;
 pub mod record_mask;
 pub mod regcheck;
 pub mod registry;
-pub mod removed_modules;
 pub mod resident;
 pub mod runtime_state;
 pub mod save_refusal;

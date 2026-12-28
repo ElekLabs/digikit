@@ -87,10 +87,8 @@ pub(crate) struct Fake {
     pub(crate) live_asked: u32,
     /// `selection_add` answers this when set.
     pub(crate) selection_answer: Option<i32>,
-    /// The runtime's set of the user's removals, the real one.
-    pub(crate) removed: dkrt_abi::removed_modules::RemovedModules,
-    /// The calls of `module_removals_of`.
-    pub(crate) namings: u32,
+    /// The files of the unloads that happened, which the rig tells the service as the runtime does.
+    pub(crate) told: Vec<Vec<u8>>,
 }
 
 impl Fake {
@@ -151,8 +149,7 @@ impl Fake {
             hash_reads: Default::default(),
             live_asked: 0,
             selection_answer: None,
-            removed: Default::default(),
-            namings: 0,
+            told: vec![],
         }
     }
     /// A module file on the card, at `modules/<kind>/<author>-<name>.dkm`.
@@ -168,10 +165,6 @@ impl Fake {
         } else {
             self.job.done_result
         };
-        // as the runtime does when it queues a load
-        if let Work::Load(path) = &work {
-            self.removed.add(path);
-        }
         self.job = LiveJob {
             phase: 1,
             result: 0,
@@ -219,7 +212,7 @@ impl Fake {
                 if result == OK {
                     self.loaded.retain(|(loaded, _)| *loaded != id);
                     let file = String::from_utf8_lossy(&id).replace('/', "-") + ".dkm";
-                    self.removed.remove(file.as_bytes());
+                    self.told.push(file.into_bytes());
                 }
             }
             // a refusal of the transport changes nothing
@@ -379,13 +372,6 @@ impl Env for Fake {
             .find(|k| k.starts_with(b"modules/") && k.rsplit(|c| *c == b'/').next() == Some(file))
             .and_then(|k| ModulePath::new(k))
             .ok_or(E_NOT_FOUND)
-    }
-    fn module_removals_of(&mut self, project: u32) {
-        self.namings += 1;
-        self.removed.open_for(project);
-    }
-    fn module_removed(&mut self, file: &[u8]) -> bool {
-        self.removed.holds(file)
     }
     fn module_changes_pending(&self) -> bool {
         self.changes_pending

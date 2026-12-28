@@ -154,11 +154,8 @@ impl Ops for RealOps {
             }
         }
     }
-    unsafe fn queued_load(&mut self, path: &[u8]) {
-        crate::package::removed_modules::add(path);
-    }
     unsafe fn removed(&mut self, path: &[u8]) {
-        crate::package::removed_modules::remove(path);
+        crate::package::settings_overlay::module_removed(path);
     }
     unsafe fn refusal_detail(&mut self) -> u32 {
         crate::package::loader::take_refusal().word()

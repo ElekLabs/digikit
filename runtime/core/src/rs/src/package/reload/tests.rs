@@ -59,8 +59,8 @@ struct Script {
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
-    /// What `queued_load` and `removed` were told, in order: (removed, path).
-    told: Vec<(bool, Vec<u8>)>,
+    /// The paths `removed` was told, in order.
+    told: Vec<Vec<u8>>,
 }
 
 impl Script {
@@ -105,11 +105,8 @@ impl Script {
 }
 
 impl Ops for Script {
-    unsafe fn queued_load(&mut self, path: &[u8]) {
-        self.told.push((false, path.to_vec()));
-    }
     unsafe fn removed(&mut self, path: &[u8]) {
-        self.told.push((true, path.to_vec()));
+        self.told.push(path.to_vec());
     }
     unsafe fn find(&mut self, _: *const u8) -> Option<(usize, usize)> {
         self.log.push("find");
@@ -511,7 +508,7 @@ fn nothing_is_swept_once_the_transport_plays() {
 }
 
 #[test]
-fn a_load_is_told_when_it_is_queued_and_a_removal_when_the_unload_happened() {
+fn a_removal_is_told_when_the_unload_happened() {
     let mut o = Script::new();
     let mut job = Job::new();
     unsafe {
@@ -524,12 +521,8 @@ fn a_load_is_told_when_it_is_queued_and_a_removal_when_the_unload_happened() {
         // an unload that is refused later removes nothing
         o.refusal = Some(E_RELOAD_PLAYING);
         finish_job(&mut job, &mut o, LIVE_UNLOAD);
-        o.refusal = None;
-        o.found = None;
-        assert_eq!(job.queue(&mut o, LIVE_LOAD, path), OK);
     }
-    let a = b"mods/a.dkm".to_vec();
-    assert_eq!(o.told, [(true, a.clone()), (false, a)]);
+    assert_eq!(o.told, [b"mods/a.dkm".to_vec()]);
 }
 
 /// A service waits while the runtime changes modules: a live job that runs, and the gap after a job of several.
@@ -556,21 +549,5 @@ fn a_live_change_is_a_pending_module_change_until_it_is_over() {
         }
         assert!(!pending());
         *job = Job::new();
-    }
-}
-
-/// The real job's two words to the set of removals.
-#[test]
-fn the_real_job_takes_a_removal_back_at_a_load_and_records_one_at_an_unload() {
-    let _lock = crate::test_lock::lock_shared_with_package();
-    let kept = || unsafe { &*crate::package::removed_modules::KEPT.get().get() };
-    let mut real = super::real::RealOps;
-    unsafe {
-        crate::package::removed_modules::open_for(1);
-        real.removed(b"modules/a.dkm");
-        assert!(kept().holds(b"a.dkm"));
-        real.queued_load(b"modules/a.dkm");
-        assert!(!kept().holds(b"a.dkm"));
-        crate::package::removed_modules::open_for(0);
     }
 }

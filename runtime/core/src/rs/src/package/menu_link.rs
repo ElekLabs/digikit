@@ -150,5 +150,5 @@ dkrt_menu_list::export_c_api!(
     selection: crate::package::menu::selection,
     run: crate::package::menu::apply_run,
     menu_rows: menu_rows,
-    edited: crate::package::removed_modules::edited
+    unticked: crate::package::settings_overlay::module_removed
 );

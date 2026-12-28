@@ -86,7 +86,7 @@ pub fn with_menu_rows<R>(change: impl FnOnce(&mut FakeMenuRows) -> R) -> R {
 }
 
 /// No removal of a module is kept without the runtime.
-unsafe fn edited(_path: &[u8], _ticked: bool) {}
+unsafe fn unticked(_path: &[u8]) {}
 
 dkrt_menu_list::export_c_api!(
     alloc: heap_alloc,
@@ -95,7 +95,7 @@ dkrt_menu_list::export_c_api!(
     selection: selection,
     run: apply_run,
     menu_rows: menu_rows,
-    edited: edited
+    unticked: unticked
 );
 
 /// The chords the browser pushed last (how many), whether they were modal, and how many pushes there were.

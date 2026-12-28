@@ -65,7 +65,7 @@ pub unsafe extern "C" fn menu_story_rows(names: *const *const core::ffi::c_char,
 }
 
 /// No removal of a module is kept without the runtime.
-unsafe fn edited(_path: &[u8], _ticked: bool) {}
+unsafe fn unticked(_path: &[u8]) {}
 
 dkrt_menu_list::export_c_api!(
     alloc: alloc,
@@ -74,7 +74,7 @@ dkrt_menu_list::export_c_api!(
     selection: selection,
     run: apply_run,
     menu_rows: menu_rows,
-    edited: edited
+    unticked: unticked
 );
 
 /// The story that shows each status word. A new status does not compile until it has one here; `dk-stories` fails when the named story is missing.

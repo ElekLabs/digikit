@@ -31,6 +31,5 @@ pub(crate) unsafe fn find_providers(count: usize) {
 
 /// The package manager's load of the selection.
 pub(crate) unsafe fn load(paths: &BootPaths) {
-    crate::package::removed_modules::selected(paths);
     lifecycle::boot(paths)
 }

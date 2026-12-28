@@ -9,7 +9,7 @@ impl<H: Host> ProjectService<H> {
     /// 1. `begin_pass`: the host starts the pass (the clock, when the image has no block counter).
     /// 2. The hooks' record is taken, with interrupts masked and cleared in the same section.
     /// 3. `work.add`: the stock setter's slot is bound by the current project (it says whether its file must be read) and what the hooks recorded joins the queue.
-    /// 4. `removals.pass`: the runtime is told which project is open, for the user's removals of modules. `watch_live_job`: a live job that ended may let the restore try again; a
+    /// 4. `watch_live_job`: a live job that ended may let the restore try again; a
     ///    reload that starts keeps the loaded modules in the list, so that one whose load is refused is remembered.
     /// 5. `restore.step`: a new project replaces the list of modules to restore (and starts nothing in this pass); otherwise the next module of the list.
     /// 6. `work.step`: a job that ended is taken, then the stage advances: when it is idle the queue is asked and the listing of the work it gave is started and polled in the same pass; a listing that ends posts the first task in
@@ -24,7 +24,6 @@ impl<H: Host> ProjectService<H> {
         let job = self.host.job();
         let asked = self.host.hook_record().take(&self.host);
         self.work.add(&asked, &mut self.current, &mut self.host);
-        self.removals.pass(&mut self.host, &self.current);
         self.watch_live_job();
         self.restore.step(&mut self.host, &self.current);
         match self
@@ -52,11 +51,8 @@ impl<H: Host> ProjectService<H> {
             }
         }
         if self.watch.begin(&self.host) == Some(LIVE_RELOAD) {
-            let listed = self.current.removal_number().is_some();
             self.current
-                .update_modules(&mut self.host, self.part.room(), &mut |env, id| {
-                    !(listed && env.module_removed(id.file().as_bytes()))
-                });
+                .update_modules(&mut self.host, self.part.room(), &mut |_, _| true);
         }
     }
 }

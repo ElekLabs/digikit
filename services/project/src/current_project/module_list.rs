@@ -1,4 +1,4 @@
-//! The module list of the live image: what the project remembers of its modules. Only the user removes a module from it, by an unload or an untick (`CurrentProject::removed`) or by
+//! The module list of the live image: what the project remembers of its modules. Only the user removes a module from it, by an unload or an untick (`forget_module`) or by
 //! deleting its file: a module that could not be loaded stays.
 use crate::current_project::*;
 use crate::dkp::Room;
@@ -9,15 +9,46 @@ use dkrt_sdk::{logk, E_NOT_FOUND, E_SEL_COUNT};
 pub type Keeps<'a, E> = dyn FnMut(&mut E, &ModuleId) -> bool + 'a;
 
 impl CurrentProject {
-    /// A stock save is about to write the image. The list becomes the loaded modules and the entries that are not loaded, whose file is still on the card and that the user did not remove. The store is not
+    /// A stock save is about to write the image. The list becomes the loaded modules and the entries that are not loaded, whose file is still on the card. The store is not
     /// searched while a live job stages (the staging buffer is shared with the loader), and a search that fails keeps the entry.
     pub fn record_modules<E: Env + ?Sized>(&mut self, env: &mut E, room: Room) {
-        let listed = self.removal_number().is_some();
         self.update_modules(env, room, &mut |env, id| {
-            !(listed && env.module_removed(id.file().as_bytes()))
-                && (env.live_op() != 0
-                    || !matches!(env.find_module_file(id.file().as_bytes()), Err(E_NOT_FOUND)))
+            env.live_op() != 0
+                || !matches!(env.find_module_file(id.file().as_bytes()), Err(E_NOT_FOUND))
         });
+    }
+
+    /// The user removed the module of the file `path` (only its name counts): its entry goes, in RAM; a stock save writes the list.
+    pub fn forget_module(&mut self, path: &[u8]) {
+        if !self.is_bound() {
+            return;
+        }
+        let name = path.rsplit(|&byte| byte == b'/').next().unwrap_or(path);
+        let mut kept = ModuleSet::new();
+        let mut gone = false;
+        for (id, hash) in crate::dkp::modules(&self.live.0) {
+            let Some(id) = ModuleId::new(id) else {
+                continue;
+            };
+            if id.file().as_bytes() == name {
+                gone = true;
+            } else {
+                kept.push(id, hash);
+            }
+        }
+        if gone {
+            let mut list: [(&[u8], u32); MODULES_MAX] = [(&[], 0); MODULES_MAX];
+            let count = kept.list(&mut list);
+            // a shorter list needs no room
+            if crate::dkp::set_modules(&mut self.live.0, Room::whole(), &list[..count]).is_ok() {
+                self.note_change();
+            }
+        }
+    }
+
+    /// Is module `id` in the list?
+    pub fn lists(&self, id: &ModuleId) -> bool {
+        crate::dkp::modules(&self.live.0).any(|(listed, _)| listed == id.as_bytes())
     }
 
     /// Bring the list up to date: the loaded modules, and the entries that are not loaded and that `keeps` names. A list that differs counts as a change. When the entries do not

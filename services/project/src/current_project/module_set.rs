@@ -121,7 +121,7 @@ impl ModuleSet {
         self.ids[..self.count].iter().any(|mine| mine == id)
     }
 
-    fn push(&mut self, id: ModuleId, hash: u32) {
+    pub(super) fn push(&mut self, id: ModuleId, hash: u32) {
         if self.count < MODULES_MAX {
             self.ids[self.count] = id;
             self.hashes[self.count] = hash;
