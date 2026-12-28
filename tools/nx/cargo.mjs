@@ -455,6 +455,7 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/core/include/dkrt.h',
   ], // tests compare the headers' numbers
   'dkrt-tables': [],
+  'dkrt-service-suite': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],
