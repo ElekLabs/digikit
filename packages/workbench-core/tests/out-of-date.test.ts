@@ -1,5 +1,5 @@
 // What "out of date" means on the Transfer page (`isOutOfDate`), over rows built by `mergeView` from a fake card and library.
-import { E_CONTRACT } from '@digi/dk-session';
+import { E_CONTRACT, E_SVC_ABI } from '@digi/dk-session';
 import { expect, test } from 'vitest';
 import { FakeHeaders } from '../src/modules/fake-headers.ts';
 import { libraryModule } from '../src/modules/library-module.ts';
@@ -7,7 +7,7 @@ import { isOutOfDate, outOfDate } from '../src/modules/stale-modules.ts';
 import { mergeView, uncompiledModule } from '../src/modules/dktransfer.ts';
 import { fakeDkm } from '../src/target-ops/fake-store.ts';
 import { outOfDateText } from '../src/transfer/pane-groups.ts';
-import { localTags } from '../src/transfer/transfer-core.ts';
+import { deviceTags, localTags } from '../src/transfer/transfer-core.ts';
 
 const DEVICE = 0x001f00;
 const OLD = 0x001e00;
@@ -26,6 +26,7 @@ const view = (
   library: Parameters<typeof mergeView>[1],
   files: Record<string, Uint8Array | null | undefined>,
   states: Parameters<typeof mergeView>[6] = [],
+  installed?: ReadonlySet<string>,
 ) =>
   mergeView(
     headers,
@@ -37,6 +38,8 @@ const view = (
     states,
     undefined,
     DEVICE,
+    [],
+    installed,
   );
 
 const A = 'modules/tool/a-x.dkm';
@@ -56,13 +59,16 @@ test('a built library module whose bytes differ from the card file is out of dat
   expect(isOutOfDate(row!)).toBe(true);
 });
 
-test('a readable header decides: a new file is not out of date for the verdict on the file before it', () => {
-  const states = [
-    { index: 0, name: 'a-x.dkm', state: 'REFUSED' as const, result: E_CONTRACT, detail: [0, 0] as [number, number] },
-  ];
-  const [replaced] = view([source('a/x')], { [A]: file('a/x') }, states).modules;
-  expect(isOutOfDate(replaced!)).toBe(false);
-  const [old] = view([source('a/x')], { [A]: file('a/x', OLD) }, states).modules;
+test('the verdict of the last boot counts for a passing header (another service build), unless the file was installed since', () => {
+  const states = [...refusedAtBoot].map((s) => ({ ...s, result: E_SVC_ABI }));
+  const before = view([source('a/x')], { [A]: file('a/x') }, states);
+  expect(before.modules.map(isOutOfDate)).toEqual([true]);
+  expect(outOfDate(before).replace.map((r) => r.id)).toEqual(['a/x']);
+  const [installed] = view([source('a/x')], { [A]: file('a/x') }, states, new Set([A])).modules;
+  expect(isOutOfDate(installed!)).toBe(false);
+  expect(deviceTags(installed!)).toEqual([]);
+  // a header this runtime refuses counts whatever was installed
+  const [old] = view([source('a/x')], { [A]: file('a/x', OLD) }, states, new Set([A])).modules;
   expect(isOutOfDate(old!)).toBe(true);
 });
 

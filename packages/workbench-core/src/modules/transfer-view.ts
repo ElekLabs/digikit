@@ -157,6 +157,8 @@ export function mergeView(
   deviceRuntime?: number,
   /** What the loaded modules claim (`loadedClaims`), for the text of a refusal for a full pool. */
   held: readonly Held[] = [],
+  /** The module files installed since the boot of `states`: what it said of them is about the files before. */
+  installed: ReadonlySet<string> = new Set(),
 ): Pick<TransferView, 'modules' | 'card_only'> {
   /** The refusal or load failure of the file at `path` (the runtime keeps the file name, 27 characters at most). */
   const whyNot = (
@@ -166,7 +168,9 @@ export function mergeView(
     const base = loadsName(path);
     const found = states.find((x) => x.name === base);
     // a module held until a restart is still listed as loaded
-    const f = isLoaded && !(found && needsRestart(found)) ? undefined : found;
+    // a module held until a restart needs one whatever is on the card now
+    const untilRestart = found !== undefined && needsRestart(found);
+    const f = (isLoaded || installed.has(path)) && !untilRestart ? undefined : found;
     const head = headers[path];
     const built = head && readRuntimeWord(head);
     const words = deviceRuntime !== undefined && built ? { built: built.version, device: deviceRuntime } : undefined;
@@ -179,15 +183,18 @@ export function mergeView(
         }
       : {};
   };
-  /** The `other_runtime` of the module file at `path`; `note` is its `whyNot`. The header decides; the verdict of the last boot counts only while
-   * the header is unknown (it names the file that was there then) or when the header is refused too. */
+  /** The `other_runtime` of the module file at `path`; `note` is its `whyNot`, the verdict of the last boot (none for a file installed since). That
+   * verdict counts also when the header passes: the header says nothing of the services the file was built against (E_SVC_ABI). */
   const otherRuntime = (path: string, note: { not_loaded?: string }): { other_runtime?: string } => {
     if (!path.endsWith('.dkm')) return {};
     const verdict = states.some((x) => x.name === loadsName(path) && isStale(x)) ? note.not_loaded : undefined;
     const head = headers[path];
-    if (!head || !headerInfo(reader, head)) return verdict === undefined ? {} : { other_runtime: verdict };
-    const [text] = cardWarnings(checkCardFile(reader, head, deviceRuntime)).warnings ?? [];
-    return text === undefined ? {} : { other_runtime: verdict ?? text };
+    const header =
+      head && headerInfo(reader, head)
+        ? cardWarnings(checkCardFile(reader, head, deviceRuntime)).warnings?.[0]
+        : undefined;
+    const text = verdict ?? header;
+    return text === undefined ? {} : { other_runtime: text };
   };
   const onCard = new Map(card.map((c) => [c.path, c]));
   const needsByPath = new Map(sv?.card.map((file) => [file.path, file.needs]));

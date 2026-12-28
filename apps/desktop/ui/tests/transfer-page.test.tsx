@@ -3,6 +3,7 @@
 // The Transfer page rendered over the fake Transfer app (no Tauri): what the page shows and where the output of a job goes.
 import { afterEach, expect, test, vi } from 'vitest';
 import { CAP } from '@digi/dk-session/gen_proto';
+import { E_SVC_ABI, fileHashHex } from '@digi/dk-session';
 import { render } from 'solid-js/web';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
@@ -197,4 +198,57 @@ test('the load at boot of Replace goes off when the install fails; the one the u
   app.state.setTicks(new Set(['a/x']));
   await install();
   expect(atBoot().checked).toBe(true);
+});
+
+test('a module refused for another service build is out of date until it is installed, again after a restart that still refuses it', async () => {
+  // the card holds the library's build; the last boot refused it (E_SVC_ABI), and so does every later one
+  const sessions = createFakeSessions(() => {
+    const base = emptyDeviceSession();
+    const path = pathOf('a/x');
+    const file = moduleFile('a/x');
+    return {
+      ...base,
+      info: async () => ({
+        ...(await base.info()),
+        caps: (1 << CAP.READ) | (1 << CAP.LOADS),
+        free_bytes: 1 << 20,
+      }),
+      list: async () => [{ path, size: file.length, hash: fileHashHex(file) }],
+      header: async () => file,
+      loadStates: async () => [{ index: 0, name: 'a-x.dkm', state: 'REFUSED', result: E_SVC_ABI, detail: [0, 0] }],
+      restart: async () => {},
+      waitForRestart: async () => [],
+    };
+  });
+  const { app, root } = await page(
+    { scan: async () => [{ path: pathOf('a/x'), size: 0xa0 }], read: async () => moduleFile('a/x') },
+    sessions,
+  );
+  const button = (name: RegExp) =>
+    Array.from(root.querySelectorAll('button')).find((b) => name.test(b.textContent)) as HTMLButtonElement;
+  const line = () => root.textContent.includes('1 module is out of date.');
+  const idle = async () => {
+    await vi.waitFor(() => expect(app.state.busy()).toBe(''));
+    await settle();
+  };
+  const replaceAndInstall = async () => {
+    button(/^Replace$/).click();
+    // no restart: Replace's load at boot off
+    (root.querySelector('label[title^="After the upload"] input') as HTMLInputElement).click();
+    button(/^Install \(1\)$/).click();
+    await idle();
+    await vi.waitFor(() => expect(line()).toBe(false));
+  };
+  await vi.waitFor(() => expect(line()).toBe(true));
+
+  await replaceAndInstall();
+
+  button(/^Restart$/).click();
+  await idle();
+  await vi.waitFor(() => expect(line()).toBe(true));
+
+  // another target knows nothing of that install
+  await replaceAndInstall();
+  await app.target.selectTarget({ kind: 'midi', port: 'another' });
+  await vi.waitFor(() => expect(line()).toBe(true));
 });
