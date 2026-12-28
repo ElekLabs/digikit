@@ -171,7 +171,8 @@ def _parameters(
             if _has(db, "catalog")
             else NO_CATALOG
         )
-        content.missing["x_parameter"] = content.missing["x_reads"] = why
+        for view in ("x_parameter", "x_reads", "x_responds"):
+            content.missing[view] = why
         return
     aliases = sharc_params.read_aliases()
     parameters: dict[str, dict[str, Any]] = {}
@@ -196,40 +197,58 @@ def _parameters(
         )
     content.rows["x_parameter"].extend(parameters.values())
     reads = {
-        (entry, key, "direct load of its frame word")
+        (entry, key)
         for entry, offset in db.execute(
             'SELECT function_sw, "offset" FROM param_reads WHERE image=?', (image,)
         )
         for key in at_offset.get(offset, ())
     }
-    for response in _responses(db):
-        for offset, keys in at_offset.items():
-            reads.update(
-                (response.function, key, response.how)
-                for key in keys
-                if _is_word(parameters[key], offset, response)
-            )
-    for entry, key, how in sorted(reads):
+    for entry, key in sorted(reads):
         content.rows["x_reads"].append(
-            {"entry": entry, "parameter_id": key, "how": how}
+            {
+                "entry": entry,
+                "parameter_id": key,
+                "how": "direct load of its frame word",
+            }
         )
+    _responds(db, parameters, at_offset, content)
 
 
-def _responses(db: sqlite3.Connection) -> list[sharc_observed.Response]:
+def _responds(
+    db: sqlite3.Connection,
+    parameters: dict[str, dict[str, Any]],
+    at_offset: dict[int, list[str]],
+    content: reader_views.Content,
+) -> None:
+    """One row per observation and parameter: the observed word by its names, and by its frame offset when
+    the case says one."""
     if not _has(db, "observed"):
-        return []
-    return sharc_observed.responses(sharc_observed.load(db))
-
-
-def _is_word(
-    parameter: dict[str, Any], offset: int, response: sharc_observed.Response
-) -> bool:
-    """The observed word: by name, and by its frame offset when the case says one."""
-    named = (parameter["page"], parameter["name"]) in sharc_observed.names_of(
-        response.parameter
-    )
-    offsets = {sharc_observed.case_offset(c) for c in response.cases}
-    return named and (offset in offsets or offsets == {None})
+        return
+    found: dict[tuple[int, str, str, str], float | None] = {}
+    for row in sharc_observed.load(db):
+        how = {"derive": "derives", "signal": "signal"}.get(row.cls)
+        if how is None or row.function is None:
+            continue
+        names = sharc_observed.names_of(row.parameter)
+        offset = sharc_observed.case_offset(row.case)
+        keys = (
+            [k for keys in at_offset.values() for k in keys]
+            if offset is None
+            else at_offset.get(offset, [])
+        )
+        for key in keys:
+            if (parameters[key]["page"], parameters[key]["name"]) in names:
+                found[(row.function, key, how, row.case)] = row.first_ms
+    for (entry, key, how, case), first_ms in sorted(found.items()):
+        content.rows["x_responds"].append(
+            {
+                "entry": entry,
+                "parameter_id": key,
+                "how": how,
+                "first_ms": first_ms,
+                "case_id": case,
+            }
+        )
 
 
 def _evidence(

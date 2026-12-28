@@ -1,15 +1,19 @@
 """sharc_observed.py: what was observed in the emulator, as facts and working names of SHARC functions.
 
 The files are local, `out/firmware/<release>/dsp/observed/*.tsv`, and are never committed: a rebuild of the
-database reads them again. One row says what one parameter did to one function in one case:
+database reads them again. A first line `# run: 2026-12-29T07:11` may give the date of the run; a file
+without it counts as the oldest. For the same case and parameter the rows of the newest run replace all older
+ones; rows of that run that disagree are an error. Then comes the line of column names. One row says what one
+parameter did to one function in one case:
 
-    image     sha256 of the firmware file (or of the DSP image) that ran; rows of another image are ignored
+    image     sha256 of the firmware file (or of the DSP image) that ran; rows of another image are ignored,
+              the others are kept under the hash of the DSP image
     case      what was changed, for example `frame+1754=0x2000` (the frame byte offset orders the names)
-    parameter `Page:Name`, several names of one word separated by a comma
-    function  entry in hex, or `-`
+    parameter `Page:Name` as in `frame_params`, several names of one word separated by a comma
+    function  entry in hex, or `-` (only for none and pcm-only)
     class     take (copies the frame), derive (writes only values that then hold still), signal (writes values
               that keep changing), none or pcm-only (no function differs)
-    first_ms  first difference in the run's window, or `-`
+    first_ms  first difference in the run's window, or `-` when it was not measured
     words     number of words that differ
 
 `take` rows say nothing about a function: the frame copy sees every parameter. A `none` row is kept as a fact of
@@ -27,9 +31,11 @@ by the first rule that fits. A function that only changes the signal gets no nam
 
 from __future__ import annotations
 
+import difflib
 import re
 import sqlite3
 from collections.abc import Callable, Collection, Iterable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -91,35 +97,101 @@ def _row(fields: Sequence[str]) -> Row:
     )
 
 
+RUN_LINE = "# run: "
+
+
+def _file(path: Path) -> tuple[datetime, list[tuple[int, Row]]]:
+    """The run date and the numbered rows of one file."""
+    lines = path.read_text().splitlines()
+    date = datetime.min
+    first = 1
+    if lines and lines[0].startswith(RUN_LINE):
+        try:
+            date = datetime.fromisoformat(lines[0].removeprefix(RUN_LINE).strip())
+        except ValueError as exc:
+            raise FwError("%s:1: %s" % (path, exc)) from exc
+        if date.tzinfo:
+            date = date.astimezone(UTC).replace(tzinfo=None)
+        lines, first = lines[1:], 2
+    if not lines or tuple(lines[0].split("\t")) != COLUMNS:
+        raise FwError("%s: the columns are not %s" % (path, " ".join(COLUMNS)))
+    rows = []
+    for number, line in enumerate(lines[1:], first + 1):
+        try:
+            row = _row(line.split("\t"))
+        except ValueError as exc:
+            raise FwError("%s:%d: %s" % (path, number, exc)) from exc
+        if row.function is None and row.cls not in NO_EFFECT:
+            raise FwError("%s:%d: %s needs a function" % (path, number, row.cls))
+        rows.append((number, row))
+    return date, rows
+
+
+def _check_parameter(where: str, parameter: str, known: Collection[str]) -> None:
+    for page, name in names_of(parameter):
+        word = "%s:%s" % (page, name)
+        if word not in known:
+            near = difflib.get_close_matches(word, sorted(known), 1, 0.0)
+            raise FwError(
+                "%s: unknown parameter %r; the nearest known is %r"
+                % (where, word, near[0] if near else None)
+            )
+
+
 def read(
     directory: Path,
     images: Collection[str],
+    image: str,
     functions: Collection[int],
+    parameters: Collection[str] | None,
     report: Callable[[str], None] = print,
 ) -> list[Row]:
-    """The rows of every file of `directory` that belong to `images` and name one of `functions`, sorted."""
-    out: set[Row] = set()
+    """The rows of the files of `directory` that belong to `images`, under the one hash `image`, and name one
+    of `functions`; sorted. `parameters` are the `Page:Name` of frame_params, None when there is no table."""
+    # (case, parameter) -> run date and the rows of that date, each with its file
+    cases: dict[tuple[str, str], tuple[datetime, list[tuple[Path, Row]]]] = {}
     for path in sorted(directory.glob("*.tsv")):
-        lines = path.read_text().splitlines()
-        if not lines or tuple(lines[0].split("\t")) != COLUMNS:
-            raise FwError("%s: the columns are not %s" % (path, " ".join(COLUMNS)))
+        date, rows = _file(path)
         other = unknown = 0
-        for number, line in enumerate(lines[1:], 2):
-            try:
-                row = _row(line.split("\t"))
-            except ValueError as exc:
-                raise FwError("%s:%d: %s" % (path, number, exc)) from exc
+        for number, row in rows:
             if row.image not in images:
                 other += 1
-            elif row.function is not None and row.function not in functions:
+                continue
+            if parameters is not None:
+                _check_parameter("%s:%d" % (path, number), row.parameter, parameters)
+            key = (row.case, row.parameter)
+            newest = cases.get(key)
+            if newest is None or date > newest[0]:
+                newest = cases[key] = (date, [])
+            if date < newest[0]:
+                continue
+            # A row of no function still counts above: it replaces an older run.
+            if row.function is not None and row.function not in functions:
                 unknown += 1
             else:
-                out.add(row)
+                newest[1].append((path, row._replace(image=image)))
         if other:
             report("%s: ignored %d rows of another image" % (path, other))
         if unknown:
             report("%s: ignored %d rows that name no function" % (path, unknown))
+    out: set[Row] = set()
+    for (case, parameter), (_date, group) in cases.items():
+        _agree(case, parameter, group)
+        out.update(row for _path, row in group)
     return sorted(out, key=_order)
+
+
+def _agree(case: str, parameter: str, group: Sequence[tuple[Path, Row]]) -> None:
+    """One result per function, and none beside "no function differs"."""
+    seen: dict[int | None, tuple[Path, Row]] = {}
+    for path, row in group:
+        first_path, first = seen.setdefault(row.function, (path, row))
+        silent = next((p for p, r in group if r.cls in NO_EFFECT), None)
+        if first != row or (silent and row.cls not in NO_EFFECT):
+            raise FwError(
+                "%s and %s disagree on %s, %s"
+                % (silent or first_path, path, case, parameter)
+            )
 
 
 def case_offset(case: str) -> int | None:
@@ -177,7 +249,10 @@ def _words(parameter: str) -> str:
     pages: dict[str, list[str]] = {}
     for page, name in names_of(parameter):
         pages.setdefault(name, []).append(page)
-    return ", ".join("%s %s" % ("/".join(p), n) for n, p in pages.items())
+    return ", ".join(
+        n if len(p) == 1 and n.startswith(p[0] + " ") else "%s %s" % ("/".join(p), n)
+        for n, p in pages.items()
+    )
 
 
 def _label(parameter: str) -> str:
@@ -241,16 +316,13 @@ class Response(NamedTuple):
     function: int
     parameter: str
     how: str  # derives (in any case), else signal
-    first_ms: float
+    first_ms: float | None  # None: not measured
     cases: tuple[str, ...]
 
     def text(self) -> str:
         did = "derives state" if self.how == "derives" else "changes the signal"
-        return "responds to %s: %s, first after %.3f ms" % (
-            _words(self.parameter),
-            did,
-            self.first_ms,
-        )
+        after = "" if self.first_ms is None else ", first after %.3f ms" % self.first_ms
+        return "responds to %s: %s%s" % (_words(self.parameter), did, after)
 
     def ref(self) -> str:
         return "observed, case " + ", ".join(self.cases)
@@ -271,7 +343,7 @@ def responses(rows: Iterable[Row]) -> list[Response]:
                 function,
                 parameter,
                 "derives" if derives else "signal",
-                min(r.first_ms or 0.0 for r in best),
+                min((r.first_ms for r in best if r.first_ms is not None), default=None),
                 tuple(r.case for r in best),
             )
         )

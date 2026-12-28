@@ -456,7 +456,10 @@ def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
 
 
 def observed_rows(
-    image: str, d: DspImg, report: Callable[[str], None] = print
+    image: str,
+    d: DspImg,
+    params: Sequence[sharc_params.Param] | None,
+    report: Callable[[str], None] = print,
 ) -> list[sharc_observed.Row]:
     """The observations of `image` from its local files; none when it has no files."""
     directory = FirmwareArtifacts(image, "sharc").observed
@@ -465,7 +468,12 @@ def observed_rows(
     with closing(Sharc(image)) as src:
         sha = src.meta.get("image_sha256", "")
     images = sharc_observed.accepted_images(image, sha)
-    return sharc_observed.read(directory, images, set(d.fn), report)
+    known = None
+    if params is None:
+        report("%s: observed parameter names are not checked: no table" % image)
+    else:
+        known = {"%s:%s" % (p.page, p.parameter) for p in params}
+    return sharc_observed.read(directory, images, sha, set(d.fn), known, report)
 
 
 def dsp_names(
@@ -784,7 +792,10 @@ def catalog(
             return 2
     analyses = {name: analyse(name, report) for name in names}
     images = {name: collect_dsp(name, analyses[name].jumps) for name in names}
-    observed = {name: observed_rows(name, images[name], report) for name in names}
+    observed = {
+        name: observed_rows(name, images[name], analyses[name].params, report)
+        for name in names
+    }
     seen = {name: sharc_observed.working_names(observed[name]) for name in names}
     for n, d in images.items():
         peer = next((name for name in names if name != n), None)
