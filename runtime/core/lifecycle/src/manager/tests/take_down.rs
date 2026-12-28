@@ -130,10 +130,10 @@ fn a_busy_restore_keeps_the_package_pending_and_a_retry_finishes_it() {
         !calls.contains(&Stop(id(2))),
         "not stopped while its entries are in firmware"
     );
-    // the claims were released before the restore
+    // its entries are still in firmware: it keeps its claims
     let mut rows = [dkrt_fit::ledger::PoolReport::EMPTY; 4];
     pm.ledger().report(&mut rows);
-    assert_eq!(rows[0].used(), 0);
+    assert_eq!(rows[0].used(), 2);
 
     // nothing else comes or goes while the restore waits
     assert_eq!(

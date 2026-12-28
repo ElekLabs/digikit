@@ -192,3 +192,30 @@ fn a_boot_goes_on_past_a_package_whose_memory_is_not_free_yet() {
     assert!(pm.step().is_none());
     assert_eq!(live(&pm, &[1, 2, 3]), [1, 3]);
 }
+
+#[test]
+fn a_claim_goes_back_when_nothing_of_the_package_can_use_it() {
+    let used = |pm: &FakeManager| {
+        let mut out = [dkrt_fit::ledger::PoolReport::EMPTY; 4];
+        pm.ledger().report(&mut out);
+        out[0].used()
+    };
+    for wait in [
+        Wait::Detach,
+        Wait::Restore,
+        Wait::Quiet,
+        Wait::Stop,
+        Wait::Free,
+    ] {
+        let (mut pm, probe) = world(&[reference(), user(2).wants(1, "slots", 3), user(3)]);
+        pm.load(id(2)).unwrap();
+        pm.load(id(3)).unwrap();
+        script(&probe, wait, id(2), 1);
+        assert!(pm.unload(id(2)).is_err(), "{wait:?}");
+        // only a wait for its memory comes after the stop
+        let held = if wait == Wait::Free { 0 } else { 3 };
+        assert_eq!(used(&pm), held, "{wait:?}");
+        pm.step().expect("it leaves");
+        assert_eq!(used(&pm), 0, "{wait:?}");
+    }
+}

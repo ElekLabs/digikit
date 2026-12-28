@@ -1,5 +1,5 @@
-//! The one way out of a package: unpublish (vacate its rows, deactivate), release its claims, restore its entries, wait for the readers of its rows, stop, free. The
-//! readers come before the stop, since one that holds an old row may still be inside the package's code, and the free is last. Each step that answers "not yet" leaves
+//! The one way out of a package: unpublish (vacate its rows, deactivate), restore its entries, wait for the readers of its rows, stop, release its claims, free. The
+//! readers come before the stop, since one that holds an old row may still be inside the package's code; the claims go back once nothing can use them. Each step that answers "not yet" leaves
 //! the package in its state; the next call goes on there.
 use super::{LifecycleError, PackageManager};
 use crate::install::InstallError;
@@ -64,6 +64,10 @@ where
             }
         }
         if at < State::Freeing {
+            // stopped: nothing of the package can use what it claimed any more. One that waits or is held keeps its claims and is named as their holder.
+            if reached >= State::Started {
+                self.release_resources(p);
+            }
             if reached >= State::Linked {
                 self.linker.unbind(p);
             }
@@ -82,7 +86,7 @@ where
         Ok(outcome)
     }
 
-    /// Detach from the services, then nothing of `p` is public and its claims are back. A pending detach keeps it in `Detaching`, attached and live.
+    /// Detach from the services, then nothing of `p` is public. A pending detach keeps it in `Detaching`, attached and live.
     fn unpublish(&mut self, p: PackageId, reached: State) -> Result<(), LifecycleError> {
         if self.progress.attached(p) {
             let services = self.attach_order(p);
@@ -102,9 +106,6 @@ where
         }
         if reached >= State::Activated {
             self.host.deactivate(p);
-        }
-        if reached >= State::Started {
-            self.release_resources(p);
         }
         Ok(())
     }
