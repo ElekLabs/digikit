@@ -1,10 +1,9 @@
 //! Draws the page's menu spec as native items, keeps them current, and turns a click into the page's event.
 
-use super::spec::{Change, Click, Entry, MenuSpec, Spec, change};
-use serde_json::from_str;
+use super::spec::{Change, Chosen, Click, Entry, HOST_QUIT, MenuSpec, Spec, change, chosen};
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
-    AppHandle, Emitter, Wry,
+    AppHandle, Emitter, Manager, Wry,
     menu::{
         CheckMenuItemBuilder, IsMenuItem, Menu, MenuItemBuilder, MenuItemKind, PredefinedMenuItem,
         Submenu,
@@ -121,7 +120,26 @@ fn submenu_titled(menu: &Menu<Wry>, title: &str) -> tauri::Result<Option<Submenu
 
 /// The standard macOS menus (app, Edit, Window, and File and View with their own items); the page's items come on top.
 pub(crate) fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    Menu::default(app)
+    let menu = Menu::default(app)?;
+    own_quit(app, &menu)?;
+    Ok(menu)
+}
+
+/// Put the host's Quit where the standard one is. The standard item sends `terminate:`, which ends the app without asking anyone
+/// (tao has no `applicationShouldTerminate`). The page's specs never touch it: `set` changes only the items it drew.
+fn own_quit(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
+    let items = menu.items()?;
+    let Some(MenuItemKind::Submenu(app_menu)) = items.first() else {
+        unreachable!("the app menu is the first of the standard macOS menus");
+    };
+    // the standard Quit is the app menu's last item
+    app_menu.remove_at(app_menu.items()?.len().saturating_sub(1))?;
+    let label = format!("Quit {}", app.package_info().name);
+    app_menu.append(
+        &MenuItemBuilder::with_id(HOST_QUIT, label)
+            .accelerator("Cmd+Q")
+            .build(app)?,
+    )
 }
 
 /// Make the native items of `submenu` the entries `items`, keeping `drawn` equal to what is drawn at every step: an item leaves the
@@ -191,8 +209,11 @@ pub(crate) fn set(app: &AppHandle, state: &State, spec: Spec) -> Result<(), Stri
 }
 
 pub(crate) fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
-    // an item of the standard menus has a plain id, not a click: it is the system's
-    if let Ok(click) = from_str::<Click>(event.id().as_ref()) {
-        let _ = app.emit_to("main", "workbench-menu-command", click);
+    match chosen(event.id().as_ref()) {
+        Some(Chosen::Quit) => app.state::<crate::workspace::Quit>().exit_when_allowed(app),
+        Some(Chosen::Page(click)) => {
+            let _ = app.emit_to("main", "workbench-menu-command", click);
+        }
+        None => {}
     }
 }
