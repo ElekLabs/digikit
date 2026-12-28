@@ -1,0 +1,66 @@
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+
+use super::{FirmwareIndex, FunctionRef, ParameterRef, search::parameter_ref, sql_error};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Parameter {
+    #[serde(flatten)]
+    pub(crate) parameter: ParameterRef,
+    pub(crate) short: Option<String>,
+    pub(crate) alias: Option<String>,
+    pub(crate) readers: Vec<FunctionRef>,
+    pub(crate) readers_note: Option<String>,
+}
+
+impl FirmwareIndex {
+    /// None when no ready database has the parameter. The DSP database says who reads it.
+    pub(crate) fn parameter(&self, id: &str) -> Result<Option<Parameter>, String> {
+        let mut found: Option<Parameter> = None;
+        for source in [&self.sharc, &self.coldfire] {
+            let Some(db) = source.ready() else { continue };
+            let Some((parameter, short, alias)) = row(db, id).map_err(sql_error)? else {
+                continue;
+            };
+            let page = found.get_or_insert_with(|| Parameter {
+                parameter,
+                short,
+                alias,
+                readers: Vec::new(),
+                readers_note: None,
+            });
+            for entry in readers(db, id).map_err(sql_error)? {
+                page.readers
+                    .push(source.function_ref(entry).map_err(sql_error)?);
+            }
+        }
+        if let Some(page) = found.as_mut()
+            && page.readers.is_empty()
+        {
+            page.readers_note = match self.sharc.ready() {
+                Some(_) => self.sharc.missing("x_reads"),
+                None => Some("no DSP database".into()),
+            };
+        }
+        Ok(found)
+    }
+}
+
+type Row = (ParameterRef, Option<String>, Option<String>);
+
+fn row(db: &Connection, id: &str) -> rusqlite::Result<Option<Row>> {
+    db.query_row(
+        "SELECT id, page, name, scope, short, alias FROM x_parameter WHERE id = ?1",
+        [id],
+        |row| Ok((parameter_ref(row)?, row.get(4)?, row.get(5)?)),
+    )
+    .optional()
+}
+
+fn readers(db: &Connection, id: &str) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt =
+        db.prepare("SELECT DISTINCT entry FROM x_reads WHERE parameter_id = ?1 ORDER BY entry")?;
+    let rows = stmt.query_map([id], |row| row.get(0))?;
+    rows.collect()
+}

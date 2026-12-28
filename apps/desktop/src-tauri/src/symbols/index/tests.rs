@@ -1,0 +1,238 @@
+use std::path::PathBuf;
+
+use rusqlite::Connection;
+use tempfile::TempDir;
+
+use super::source::State;
+use super::*;
+use crate::symbols::unique_port;
+
+struct Release {
+    _dir: TempDir,
+    port: &'static PortFingerprint,
+    dsp: PathBuf,
+    main: PathBuf,
+}
+
+impl Release {
+    fn new() -> Self {
+        let port = unique_port(|p| p.id == "dt2-1.17").unwrap().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let release = Self {
+            port,
+            dsp: dir.path().join("dsp.sqlite"),
+            main: dir.path().join("main.sqlite"),
+            _dir: dir,
+        };
+        for (path, sql, hash) in [
+            (
+                &release.dsp,
+                include_str!("fixtures/dsp.sql"),
+                port.dsp.unwrap(),
+            ),
+            (&release.main, include_str!("fixtures/main.sql"), port.main),
+        ] {
+            let db = Connection::open(path).unwrap();
+            db.execute_batch(sql).unwrap();
+            db.execute(
+                "UPDATE xr_meta SET value = ?1 WHERE key = 'image_sha256'",
+                [hash],
+            )
+            .unwrap();
+        }
+        release
+    }
+
+    fn index(&self) -> FirmwareIndex {
+        FirmwareIndex::open(self.port, self.dsp.clone(), self.main.clone())
+    }
+
+    fn change(&self, sql: &str) {
+        Connection::open(&self.dsp)
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap();
+    }
+
+    fn search(&self, text: &str) -> Results {
+        self.index()
+            .search(&Query {
+                text: text.into(),
+                cpu: None,
+                named_only: false,
+                limit: 10,
+            })
+            .unwrap()
+    }
+}
+
+fn entries(group: &search::Group) -> Vec<i64> {
+    group.hits.iter().map(|hit| hit.function.entry).collect()
+}
+
+#[test]
+fn groups_the_results_and_puts_exact_and_prefix_hits_first() {
+    let release = Release::new();
+    let found = release.search("filter");
+    let names: Vec<_> = found.parameters.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names.len(), 2);
+    // the exact title, then the title that starts with the term, then the others
+    assert_eq!(entries(&found.dsp)[0], 0x1500);
+    assert!(entries(&found.dsp).contains(&0x1100));
+    assert_eq!(entries(&found.main), [0x40002000]);
+
+    assert_eq!(release.search("Filter Q").parameters[0].name, "Q");
+    assert_eq!(release.search("cutoff").parameters[0].name, "Frequency");
+}
+
+#[test]
+fn finds_a_string_and_an_address_with_or_without_0x() {
+    let release = Release::new();
+    let found = release.search("example string");
+    assert_eq!(entries(&found.dsp), [0x1400]);
+    assert_eq!(
+        found.dsp.hits[0].string.as_deref(),
+        Some("example filter string")
+    );
+    for text in ["0x1100", "1100", "FUN_1100"] {
+        assert_eq!(entries(&release.search(text).dsp)[0], 0x1100, "{text}");
+    }
+}
+
+#[test]
+fn limits_each_group_and_filters_by_processor_and_name() {
+    let release = Release::new();
+    let index = release.index();
+    let query = |cpu, named_only, limit| Query {
+        text: "0x".into(),
+        cpu,
+        named_only,
+        limit,
+    };
+    let limited = index.search(&query(None, false, 2)).unwrap();
+    assert_eq!((limited.dsp.hits.len(), limited.dsp.more), (2, true));
+    let named = index
+        .search(&query(Some(Processor::Sharc), true, 10))
+        .unwrap();
+    assert!(named.main.hits.is_empty());
+    assert!(!entries(&named.dsp).contains(&0x1300));
+    assert!(!entries(&named.dsp).contains(&0x1400));
+    assert!(!named.dsp.more);
+    // what SQL and FTS read as syntax is only text
+    for text in ["\"", "%", "a'b OR (", "-x"] {
+        release.search(text);
+    }
+}
+
+#[test]
+fn describes_a_function_and_counts_what_is_unknown() {
+    let release = Release::new();
+    let page = release
+        .index()
+        .function(Processor::Sharc, 0x1100)
+        .unwrap()
+        .unwrap();
+    assert_eq!(page.reads[0].parameter.name, "Frequency");
+    assert_eq!(page.callers.functions[0].function.entry, 0x1000);
+    assert_eq!(page.callers_outside, 1);
+    assert_eq!(page.callees.functions.len(), 1);
+    assert_eq!(page.callees.functions[0].sites, 2);
+    assert_eq!((page.unknown_calls, page.unknown_jumps), (2, 0));
+    assert_eq!(page.pair.unwrap().release, "dn2-1.12");
+    assert_eq!(page.evidence.len(), 1);
+    assert!(
+        release
+            .index()
+            .function(Processor::Sharc, 0x1101)
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn leads_from_the_nearest_parameter_reader_down_to_the_function() {
+    let release = Release::new();
+    let path = |entry| {
+        let page = release.index().function(Processor::Sharc, entry).unwrap();
+        page.unwrap().path.map(|path| {
+            let chain: Vec<_> = path.functions.iter().map(|f| f.entry).collect();
+            (path.parameter.name, chain)
+        })
+    };
+    assert_eq!(path(0x1100), Some(("Frequency".into(), vec![0x1100])));
+    assert_eq!(
+        path(0x1500),
+        Some(("Frequency".into(), vec![0x1100, 0x1200, 0x1500]))
+    );
+    assert_eq!(path(0x1300), None);
+}
+
+#[test]
+fn a_parameter_names_its_readers_and_a_missing_part_says_why() {
+    let release = Release::new();
+    let index = release.index();
+    let id = &release.search("Frequency").parameters[0].id;
+    let parameter = index.parameter(id).unwrap().unwrap();
+    assert_eq!(parameter.alias.as_deref(), Some("cutoff"));
+    assert_eq!(parameter.readers[0].entry, 0x1100);
+    assert!(index.parameter("none").unwrap().is_none());
+    let main = index
+        .function(Processor::Coldfire, 0x40001000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        main.cost_note.as_deref(),
+        Some("no static estimate for ColdFire code")
+    );
+    assert!(main.reads_note.is_some() && main.calls_note.is_some());
+}
+
+#[test]
+fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
+    let release = Release::new();
+    let state = || {
+        let database = release.index().databases().swap_remove(0);
+        (database.state, database.command)
+    };
+    assert_eq!(state(), (State::Ready, None));
+
+    for (change, expected) in [
+        (
+            "INSERT INTO xr_meta VALUES ('stale', 'changed')",
+            State::Stale,
+        ),
+        (
+            "UPDATE xr_meta SET value = '0' WHERE key = 'views_version'",
+            State::OtherVersion,
+        ),
+    ] {
+        release.change(change);
+        let (found, command) = state();
+        assert_eq!(found, expected);
+        assert!(
+            command
+                .unwrap()
+                .contains("tools.firmware.add_reader_views '")
+        );
+        release.change("DELETE FROM xr_meta WHERE key = 'stale'");
+        release.change("UPDATE xr_meta SET value = '1' WHERE key = 'views_version'");
+    }
+
+    release.change("UPDATE xr_meta SET value = 'dn2-1.12' WHERE key = 'release'");
+    let (found, command) = state();
+    assert_eq!(found, State::WrongRelease);
+    assert_eq!(
+        command.unwrap(),
+        "uv run python -m tools.coldfire.fw build --device dt2 --firmware 1.17 --core dsp"
+    );
+
+    release.change("DROP VIEW x_meta; CREATE TABLE functions (entry)");
+    assert_eq!(state().0, State::NoViews);
+
+    std::fs::remove_file(&release.dsp).unwrap();
+    assert_eq!(state().0, State::Missing);
+    assert!(release.index().function(Processor::Sharc, 0x1100).is_err());
+    // the other processor still answers
+    assert_eq!(entries(&release.search("filter").main), [0x40002000]);
+    assert!(!release.dsp.exists());
+}
