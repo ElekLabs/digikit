@@ -523,7 +523,12 @@ fn unused() {
 /// A case by name, with the fault that it has to see.
 type Faulted = (&'static str, fn(&ServiceRun), Fault);
 
-const PARAMETER_CASES: [Faulted; 4] = [
+const PARAMETER_CASES: [Faulted; 5] = [
+    (
+        "names",
+        every_knob_is_listed_once_and_found_by_its_name::<ToyRecipe>,
+        Fault::NamesTwoKnobsAlike,
+    ),
     (
         "read back",
         what_is_set_is_read_back::<ToyRecipe>,

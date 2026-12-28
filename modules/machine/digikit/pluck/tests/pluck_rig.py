@@ -49,9 +49,9 @@ class PluckRig(MachineRig):
             {
                 "tune": int(tune * 256),
                 "decay": decay,
-                "pick_position": pick,
-                "brightness": bright,
-                "excitation_colour": color,
+                "pick": pick,
+                "bright": bright,
+                "color": color,
             }
         )
         self.rec_word(2 * track, 0x1B8, 1)  # the arm routine: ACTIVE = 1, mark cleared

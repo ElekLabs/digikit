@@ -7,7 +7,7 @@
           "knobs": [
             null,
             {
-              "param": "detune",
+              "param": "det",
               "slot": 26
             },
             {
@@ -43,7 +43,7 @@
               "stock": 202
             },
             {
-              "param": "detune",
+              "param": "det",
               "slot": 1
             },
             {
@@ -84,7 +84,7 @@
     "dn2": [
       {
         "default": 10240,
-        "id": "detune",
+        "id": "det",
         "max": 32512,
         "min": 0,
         "name": "Detune",
@@ -126,7 +126,7 @@
     "dt2": [
       {
         "default": 10240,
-        "id": "detune",
+        "id": "det",
         "max": 32512,
         "min": 0,
         "name": "Detune",

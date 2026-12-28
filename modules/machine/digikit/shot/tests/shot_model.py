@@ -75,7 +75,7 @@ class Shot:
         r = self.rig
         r.set_params(
             {
-                "sample": self.index << 8,
+                "smp": self.index << 8,
                 "start": 0,
                 "end": 0x7F00,
                 "play": FWD,

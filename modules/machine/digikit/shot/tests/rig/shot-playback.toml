@@ -20,7 +20,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 98
 trigger = true
 
@@ -49,7 +49,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 99
 trigger = true
 
@@ -78,7 +78,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 398
 trigger = true
 
@@ -107,7 +107,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 48
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 399
 trigger = true
 
@@ -136,7 +136,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 131
 trigger = true
 
@@ -165,7 +165,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 132
 trigger = true
 
@@ -194,7 +194,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 53
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 297
 trigger = true
 
@@ -223,7 +223,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 53
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 298
 trigger = true
 
@@ -253,7 +253,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
 blocks = 195
 trigger = true
 
@@ -282,7 +282,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
 blocks = 196
 trigger = true
 
@@ -312,7 +312,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
 blocks = 203
 trigger = true
 
@@ -341,7 +341,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
 blocks = 204
 trigger = true
 
@@ -371,7 +371,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16256 }
 blocks = 135
 trigger = true
 
@@ -400,7 +400,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16043 }
 blocks = 136
 trigger = true
 
@@ -439,7 +439,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 7
 trigger = true
 
@@ -499,7 +499,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 72
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -542,7 +542,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -602,7 +602,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 67
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
@@ -645,7 +645,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 84
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 5
 trigger = true
 
@@ -705,7 +705,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 84
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 6
 trigger = true
 
@@ -749,7 +749,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16448 }
 blocks = 10
 trigger = true
 
@@ -809,7 +809,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16555 }
 blocks = 11
 trigger = true
 
@@ -853,7 +853,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16576 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16576 }
 blocks = 10
 trigger = true
 
@@ -913,7 +913,7 @@ plane_r = 0x200F8190
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16896 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16896 }
 blocks = 11
 trigger = true
 
@@ -946,7 +946,7 @@ planes = "ref/gen-dc-16384-and-8192.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 7
 trigger = true
 
@@ -995,7 +995,7 @@ planes = "ref/gen-dc-16384-and-8192.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1030,7 +1030,7 @@ planes = "ref/gen-dc-full-scale.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 7
 trigger = true
 
@@ -1079,7 +1079,7 @@ planes = "ref/gen-dc-full-scale.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1114,7 +1114,7 @@ planes = "ref/gen-mono-dc-16384-centred.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 7
 trigger = true
 
@@ -1163,7 +1163,7 @@ planes = "ref/gen-mono-dc-16384-centred.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1198,7 +1198,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 60
 trigger = true
 
@@ -1236,7 +1236,7 @@ planes = "ref/gen-tone-6400.i16"
 [[case.step]]
 note = 60
 vel = 127
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 61
 trigger = true
 
@@ -1276,14 +1276,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1329,14 +1329,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 4
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
@@ -1375,14 +1375,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1428,14 +1428,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 4
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
@@ -1474,14 +1474,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 3
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1527,14 +1527,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 4
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
@@ -1573,14 +1573,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1626,14 +1626,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 10
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
@@ -1672,14 +1672,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 8
 trigger = true
 
@@ -1725,14 +1725,14 @@ plane_r = 0x200FC000
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 10
 trigger = true
 
 [[case.step]]
 note = 60
 vel = 100
-params = { sample = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
+params = { smp = 256, start = 0, end = 32512, play = 768, pitch = 16384 }
 blocks = 9
 trigger = true
 
