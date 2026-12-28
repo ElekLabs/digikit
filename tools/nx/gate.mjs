@@ -1,11 +1,12 @@
 // Scheduling policy only: native Nx still owns task dependencies and cache inputs.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { basename, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newTally, overlapOutcome, overlapPlan, runChain, runWithPrebuild, tallyLine } from './gate-overlap.mjs';
 import { parseGraph } from './heavy-tasks.mjs';
 import { readRuns, report, retrySummary, traceSummary } from './gate-history.mjs';
+import { readTestFiles, unusedDspLines } from './gate-history/tests.mjs';
 import { changedObjects, objectChangeMessage, objectState } from './object-state.mjs';
 import { readAuditComparison, readAuditMode, readAuditRecording } from './gate-read-audit.mjs';
 import { gateTestTargets, levelNameOf } from './test-levels.mjs';
@@ -627,6 +628,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           console.log(`gate: no ${what} (${error.message})`);
         }
       }
+    }
+  }
+  // Files of this run that had the real DSP and never used it: advice, never a failure.
+  if (results.length && !explain) {
+    try {
+      const since = Math.min(...results.map((r) => r.startedAt));
+      const mine = readTestFiles([resolve('.')], since).filter((r) => r.lane === basename(resolve('.')));
+      for (const line of unusedDspLines(mine)) console.log(line);
+    } catch (error) {
+      console.log(`gate: no report of the unused real DSP (${error.message})`);
     }
   }
   // The coverage map of the device runs of this gate: a step after the run, never a failure of it.

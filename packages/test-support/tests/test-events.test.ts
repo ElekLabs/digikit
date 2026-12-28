@@ -19,7 +19,10 @@ describe('record', () => {
   test('a test with DSP use and a declaration', () => {
     const rec = buildRecord(
       { run: 'r1', lane: 'lane-a', task: 'p:test-device--x--devx' },
-      facts({ declared: { device: 'devx', dsp: 'sharc' }, dspUsage: { used: true, calls: ['pcm.tap'] } }),
+      facts({
+        declared: { device: 'devx', dsp: 'sharc', realDsp: true },
+        dspUsage: { used: true, calls: ['pcm.tap'] },
+      }),
     );
     expect(rec).toMatchObject({
       run: 'r1',
@@ -138,8 +141,8 @@ describe('DSP attribution', () => {
     const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
     expect(meta[META_DSP]).toBeUndefined();
     noteDspUse('audio.capture');
-    noteDspUse('load:mod');
-    expect(meta[META_DSP]).toEqual({ used: true, calls: ['audio.capture', 'load:mod'] });
+    noteDspUse('reason: x');
+    expect(meta[META_DSP]).toEqual({ used: true, calls: ['audio.capture', 'reason: x'] });
   });
 
   test('the next test starts clean', () => {
@@ -181,14 +184,14 @@ describe('DSP attribution', () => {
 describe('declaration', () => {
   test('a root hook gives every test of the file the declared device and mode', async () => {
     const { noteDeclared } = await import('../src/test-events/dsp-usage.ts');
-    noteDeclared({ device: 'devx', dsp: 'sharc' });
+    noteDeclared({ device: 'devx', dsp: 'sharc', realDsp: true });
     const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
-    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
+    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc', realDsp: true });
   });
 
   test('the next test has it without a call of its own', () => {
     const meta = TestRunner.getCurrentTest<RunnerTestCase>().meta as Record<string, unknown>;
-    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc' });
+    expect(meta.declared).toEqual({ device: 'devx', dsp: 'sharc', realDsp: true });
   });
 });
 

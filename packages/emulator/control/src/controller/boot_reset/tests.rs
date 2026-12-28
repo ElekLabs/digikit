@@ -25,6 +25,7 @@ fn cold_fire_publishes_a_guest_flash_receipt_only_after_a_successful_boot() {
                     JobKind::Boot {
                         cache: None,
                         limit: engine::BOOT_LIMIT,
+                        initial_buttons: Vec::new(),
                     },
                     "firmware.load",
                 ))
@@ -66,6 +67,7 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
                 JobKind::Boot {
                     cache: None,
                     limit: engine::BOOT_LIMIT,
+                    initial_buttons: Vec::new(),
                 },
                 "firmware.load",
             ))
@@ -283,4 +285,46 @@ fn cf_reset_restores_card_and_kept_ram_before_boot_without_using_the_main_cache(
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
+}
+
+/// Needs the stock DT2 1.17 image (`DT2_SYX`, else `firmware/`); without it the test returns.
+#[test]
+fn a_key_held_from_power_on_is_still_down_when_the_guest_resets_before_ready() {
+    let path = std::env::var_os("DT2_SYX")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../firmware/Digitakt_II_OS1.17.syx")
+        });
+    let Ok(bytes) = std::fs::read(path) else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("digi-held-key-{}", std::process::id()));
+    let mut config = Config::new(None);
+    config.run_dir = dir.clone();
+    let (_tx, rx) = mpsc::channel();
+    let mut controller = Controller::new(rx, config);
+    let (reply, _result) = mpsc::channel();
+    let new = Analysis::of(&bytes).unwrap();
+    let base_sha = firmware::sha256_hex(&bytes);
+    let report = &mut json!({});
+    let held = Some(&[(19, true)][..]);
+    controller
+        .load_patched(
+            bytes,
+            None,
+            new,
+            base_sha,
+            None,
+            report,
+            Start::Cold,
+            held,
+            &reply,
+        )
+        .unwrap();
+    for boot in ["the cold boot", "the boot after the reset"] {
+        let runtime = controller.engine.runtime_mut();
+        assert!(runtime.as_ref().unwrap().button_held(), "{boot}");
+        controller.soft_reset();
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
