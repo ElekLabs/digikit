@@ -245,7 +245,7 @@ fn an_image_with_no_room_leaves_out_as_few_remembered_entries_as_needed_from_the
     r.f().warnings.clear();
     r.hook_save(7);
     r.settle_with(&mut crate::record_part::Part::default());
-    let written: Vec<_> = written_modules(&mut r, 7, SONG)
+    let written: Vec<_> = written_modules(&r, 7, SONG)
         .into_iter()
         .map(|(id, _)| String::from_utf8(id).unwrap())
         .collect();
