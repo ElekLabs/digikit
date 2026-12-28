@@ -108,7 +108,7 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
       for (const name of once(`include\0${join(workspaceRoot, path)}`, () =>
         globSync('**/project.json', {
           cwd: join(workspaceRoot, path),
-          exclude: (name) => ['node_modules', 'target'].includes(basename(name)),
+          exclude: (entry) => ['node_modules', 'target'].includes(basename(entry)),
         }).map((nested) => JSON.parse(readFileSync(join(workspaceRoot, path, nested), 'utf8')).name),
       ))
         if (name) projects.add(name);
@@ -160,7 +160,8 @@ export const packSourceInputs = (workspaceRoot, byId, manifests, { privateOnly =
     return [...found].filter((rel) => {
       if (!rel || isAbsolute(rel) || /[?*[]|^\.\.|\s/.test(rel) || sources.has(rel)) return false;
       // A built object counts whether or not it is built yet: a fresh checkout and one that has built must have the same key.
-      return rel.endsWith('.dko.json') || isFile(join(workspaceRoot, dir, rel));
+      if (rel.endsWith('.dko.json')) return true;
+      return isFile(join(workspaceRoot, dir, rel));
     });
   };
   for (const [id, module] of byId) {
