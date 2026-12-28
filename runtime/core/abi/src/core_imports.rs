@@ -108,6 +108,8 @@ macro_rules! core_imports {
             fn dkc_call_module_args(owner: u8, generation: u16, f: *const (), args: *const *const u8, count: u32) -> i32;
             // ---- appended: `CoreApi::module_title`. `out` points at `dkheader::DISPLAY_NAME_BYTES` bytes
             fn dkc_module_title(owner: u8, out: *mut u8) -> bool;
+            // ---- appended: `CoreApi::module_changes_pending`: 1 or 0
+            fn dkc_module_changes_pending() -> u32;
         } }
     };
 }

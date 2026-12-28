@@ -407,6 +407,35 @@ cardRigs(
       1_800_000,
     );
 
+    // that an unload reaches the open project's list, and that the stock save and load carry the shorter list, only the firmware shows; the rules are host tests (tests/service/removals.rs)
+    test('a module the user unloads stays out of the saved project', async () => {
+      const rt = await run.load('project-removal', spec());
+      const usb = usbOf(rt);
+      const log = await ProjectLog.openBoot(usb, rt.clock, [USER]);
+      await log.until('STABLE', () => true, { what: 'STABLE at the start' });
+      const loaded = async () => (await usb((dk) => dk.modules())).map((m) => m.name);
+      const unload = (id: string) => unloadLive(rt, usb, run.plan, run.mod(id).name);
+
+      // project A lists both modules; SINE is unloaded and A saved again
+      await saveProjectAs(rt, SLOT_FIRST, { events: log });
+      await unload(SINE);
+      await savePanelProject(rt, { events: log, from: SLOT_FIRST });
+      expect(await loaded(), 'the unloaded module did not come back').not.toContain(SINE);
+      const path = slotFile(await projectPaths(usb), SLOT_FIRST)!;
+      const file = dkpOf(await usb((dk) => readStoreFile(dk, path)));
+      expect(file.sections.includes(Buffer.from(SINE)), 'the saved list does not name it').toBe(false);
+      expect(file.sections.includes(Buffer.from(USER)), 'the saved list names the other').toBe(true);
+
+      // project B, then A again with the other module unloaded too: only that one is loaded
+      await saveProjectAs(rt, SLOT_SECOND, { events: log, from: SLOT_FIRST });
+      await unload(USER);
+      const since = await log.mark();
+      await loadProject(rt, SLOT_FIRST, { events: log, from: SLOT_SECOND, saved: [SLOT_FIRST, SLOT_SECOND], dirty: 'discard' });
+      await log.until('PROJECT_MODULE', (e) => e.args[1] === 2 && e.args[4]! >>> 0 === idHash(USER), { since, what: 'the module of A is loaded again' });
+      expect(await loaded()).toContain(USER);
+      expect(await loaded()).not.toContain(SINE);
+    }, 1_800_000);
+
     // No device case for the first bind at a start: the emulator's restart does not keep the firmware's persisted project record (the slot byte reads -1 after it, no
     // project is current), so the precondition cannot be made here. The first bind is covered by the service's unit tests; what the slot byte holds at a real boot stays [D].
   },

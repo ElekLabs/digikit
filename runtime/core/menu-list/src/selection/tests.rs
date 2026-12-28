@@ -149,3 +149,13 @@ fn only_what_was_read_may_be_saved() {
     );
     assert_eq!(s.leave(true), Leave::AskRestart(0));
 }
+
+/// What the menu tells the runtime as the user's removals; a saved module that is not loaded (safe mode) counts as any other.
+#[test]
+fn the_unticked_rows_are_those_saved_ticked_and_not_ticked_now() {
+    let mut s = loaded(3, |i| i < 2, |_| 0);
+    assert_eq!(s.unticked().count(), 0);
+    s.toggle(1, |_| true);
+    s.toggle(2, |_| true);
+    assert_eq!(s.unticked().collect::<std::vec::Vec<_>>(), [1]);
+}
