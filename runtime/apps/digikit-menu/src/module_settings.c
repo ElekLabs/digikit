@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <dk/platform/ui.h>
 #include <dk_ui_core.h>
+#include "capitals.h"
 #include "dkrt.h"
 #include "dkm_apply.h"
 #include "menu.h"

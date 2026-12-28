@@ -122,4 +122,12 @@ describe('NxCompactor', () => {
     c.end(1);
     expect(lines.filter((l) => l.includes('hint for'))).toEqual(['  hint for p:t']);
   });
+
+  it('prints no line for a passed task, and counts the cached ones in the summary', () => {
+    const lines = [];
+    const c = new NxCompactor({ print: (l) => lines.push(l) });
+    c.push('✔  nx run a:t\n✔  nx run b:t  [local cache]\n');
+    c.end(0);
+    expect(lines).toEqual(['nx: 2 ok (1 cached), 0 failed, 0 s']);
+  });
 });

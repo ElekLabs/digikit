@@ -1,4 +1,5 @@
-//! The registry state of the machines service (`DKRT_REG`: who owns each reserved machine, parameter and page row), its row counts and the texts of a machine row.
+//! What more than one part reads of the machine and parameter rows: who leases a machine row (the table says), the code of the first run-time parameter row, the pool
+//! sizes, the glyph table type and the texts of a machine row (`RegState`).
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::mem::iw;
 use dkrt_sdk::*;

@@ -26,7 +26,7 @@ Limits found in code and device files on lane `package-from-need` at `bfdbfbb68`
 | Effects on a send bus (`send_slots`, `SEND_MAX`) | `sdk/sdk.toml:2203`; `services/fx/src/fxsend/layout.rs:9` | 1 or 2 | format | pool `fx.send_slots`; the Sound array's free indices | later | [D] |
 | Send rows (`send_rows`) | `devices/*.toml` | 2 | format | tied to `send_slots`: one send page layout | later | [D] |
 | fx kit-tail ids, defaults, rows (`IDS_MAX`, `DEFS_MAX`, `ROWS_N`) | `services/fx/src/fxpage/layout.rs:21-22`; `table.rs:59` | 8, 64, 64 | format | the kit's array layout | later | [D] |
-| Voices a machine runs (`DK_MAX_VOICES`) and voice rows (`MAX_ROWS`, `MAX_VOICES`) | `sdk/sdk.toml:89`; `runtime/core/abi/src/dsp.rs:10-11` | 16; 8 | physical | pools `machines.voice_rows` (`profile:`) and `machines.voice_cost` against `core.dsp_cost` | never | [D] |
+| Voices a machine runs (`DK_MAX_VOICES`) and voice rows (`MAX_ROWS`, `MAX_VOICE_ROWS`) | `sdk/sdk.toml:89`; `runtime/core/abi/src/dsp.rs:10-11` | 16; 8 | physical | pools `machines.voice_rows` (`profile:`) and `machines.voice_cost` against `core.dsp_cost` | never | [D] |
 | Parameters per machine page (`DK_MAX_PARAMS`) | `sdk/sdk.toml:88` | 8 | format | 8 knobs a page [V, finding 100] | later | [D] |
 | Machine type and LFO wave number saved in projects | finding 100; `records.rs:27` | one byte; below 0x80 | format | a cap on how many are active at once | later | [V] type byte; [D] wave |
 | Stock machine types in firmware code (DT2 `type < 7`, list buffer `0x1c`; DN2 `type < 5`, `0x14`) | finding 100; `hook-map-verify.md` | 7, 5 | slots | core/rows' copied tables and bounds, and the machine hooks (the list getter hook in Phase 2) | 2 | [V] |

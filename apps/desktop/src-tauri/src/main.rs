@@ -14,6 +14,7 @@ mod analyzer;
 mod app_icon;
 mod assets;
 mod audio_inputs;
+mod boot_log;
 mod bulk_port;
 mod desktop_runtime;
 mod dsp_capture;
@@ -691,6 +692,7 @@ fn main() {
     });
     let has_scenario = config.scenario.is_some();
     let (handle, _controller) = spawn(config);
+    boot_log::follow(&handle);
     if has_scenario {
         exit_on_scenario_done(&handle, startup.report.clone());
     }

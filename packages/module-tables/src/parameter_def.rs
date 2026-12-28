@@ -1,83 +1,123 @@
 //! [`ParameterDef`]: one `dk_parameter_def`, a knob of a machine or an effect, or a setting of the module.
 
-use crate::identity::text;
-use crate::{Entry, Fault, Memory};
+use crate::row::{Field, Kind, Row};
+use crate::Memory;
 use dkrt_sdk::declaration as layout;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ParameterDef<'m> {
-    pub(crate) id: &'m [u8],
-    /// The id of the machine or effect; `None` for a setting of the module.
-    pub(crate) unit: Option<&'m [u8]>,
-    pub(crate) label: &'m [u8],
-    pub(crate) short_label: &'m [u8],
-    pub(crate) glyph: Option<u32>,
-    pub(crate) min: i32,
-    pub(crate) max: i32,
-    pub(crate) def: i32,
-    pub(crate) feel: u16,
-    pub(crate) role: u8,
-    pub(crate) display: u8,
-    pub(crate) flags: u16,
-    pub(crate) scope: u8,
-    /// The byte after `scope`: 0.
-    pub(crate) reserved: u8,
-    /// The decimal range of an effect's DSP and its default, as the bits of an `f32`.
-    pub(crate) dsp: [u32; 3],
-    /// The id of the parameter this one stays above.
-    pub(crate) above: Option<&'m [u8]>,
-    pub(crate) min_gap: u32,
-    pub(crate) on_click: Option<u32>,
-    pub(crate) arg: Option<u32>,
+const fn number(at: u32) -> Field {
+    Field::new(at, Kind::Number)
 }
 
-impl<'m> ParameterDef<'m> {
-    pub(crate) fn read<M: Memory>(memory: &'m M, entry: &Entry) -> Result<Self, (u32, Fault)> {
-        let number = |field| entry.plain(memory, field).map_err(|fault| (field, fault));
-        let pointer = |field| entry.pointer(memory, field).map_err(|fault| (field, fault));
-        // a null pointer is no text, unlike a pointer to an empty one
-        let optional = |field| match pointer(field)? {
-            None => Ok(None),
-            Some(_) => text(memory, entry, field).map(Some),
-        };
-        let feel = number(layout::PARAMETER_DEF_FEEL)?;
-        let flags = number(layout::PARAMETER_DEF_FLAGS)?;
-        Ok(ParameterDef {
-            id: text(memory, entry, layout::PARAMETER_DEF_ID)?,
-            unit: optional(layout::PARAMETER_DEF_UNIT)?,
-            label: text(memory, entry, layout::PARAMETER_DEF_LABEL)?,
-            short_label: text(memory, entry, layout::PARAMETER_DEF_SHORT_LABEL)?,
-            glyph: pointer(layout::PARAMETER_DEF_GLYPH)?,
-            min: number(layout::PARAMETER_DEF_MIN)? as i32,
-            max: number(layout::PARAMETER_DEF_MAX)? as i32,
-            def: number(layout::PARAMETER_DEF_DEF)? as i32,
-            feel: (feel >> 16) as u16,
-            role: (feel >> 8) as u8,
-            display: feel as u8,
-            flags: (flags >> 16) as u16,
-            scope: (flags >> 8) as u8,
-            reserved: flags as u8,
-            dsp: [
-                number(layout::PARAMETER_DEF_DSP_MIN)?,
-                number(layout::PARAMETER_DEF_DSP_MAX)?,
-                number(layout::PARAMETER_DEF_DSP_DEF)?,
-            ],
-            above: optional(layout::PARAMETER_DEF_ABOVE)?,
-            min_gap: number(layout::PARAMETER_DEF_MIN_GAP)?,
-            on_click: entry
-                .code(memory, layout::PARAMETER_DEF_ON_CLICK)
-                .map_err(|fault| (layout::PARAMETER_DEF_ON_CLICK, fault))?,
-            arg: entry
-                .value(memory, layout::PARAMETER_DEF_ARG)
-                .map_err(|fault| (layout::PARAMETER_DEF_ARG, fault))?,
-        })
-    }
+const fn text(at: u32) -> Field {
+    Field::new(at, Kind::Text)
+}
 
+pub(crate) const FIELDS: [Field; 17] = [
+    text(layout::PARAMETER_DEF_ID),
+    text(layout::PARAMETER_DEF_UNIT),
+    text(layout::PARAMETER_DEF_LABEL),
+    text(layout::PARAMETER_DEF_SHORT_LABEL),
+    Field::new(layout::PARAMETER_DEF_GLYPH, Kind::Pointer),
+    number(layout::PARAMETER_DEF_MIN),
+    number(layout::PARAMETER_DEF_MAX),
+    number(layout::PARAMETER_DEF_DEF),
+    number(layout::PARAMETER_DEF_FEEL),
+    number(layout::PARAMETER_DEF_FLAGS),
+    number(layout::PARAMETER_DEF_DSP_MIN),
+    number(layout::PARAMETER_DEF_DSP_MAX),
+    number(layout::PARAMETER_DEF_DSP_DEF),
+    text(layout::PARAMETER_DEF_ABOVE),
+    number(layout::PARAMETER_DEF_MIN_GAP),
+    Field::new(layout::PARAMETER_DEF_ON_CLICK, Kind::Code),
+    Field::new(layout::PARAMETER_DEF_ARG, Kind::Value),
+];
+
+pub struct ParameterDef<'m, M: Memory>(pub(crate) Row<'m, M>);
+
+impl<'m, M: Memory> ParameterDef<'m, M> {
     pub fn id(&self) -> &'m [u8] {
-        self.id
+        self.0.text(layout::PARAMETER_DEF_ID)
     }
 
+    /// The id of the machine or effect; `None` for a setting of the module. A null pointer is no text, unlike a pointer to an empty one.
     pub fn unit(&self) -> Option<&'m [u8]> {
-        self.unit
+        self.0.optional_text(layout::PARAMETER_DEF_UNIT)
+    }
+
+    pub fn label(&self) -> &'m [u8] {
+        self.0.text(layout::PARAMETER_DEF_LABEL)
+    }
+
+    pub fn short_label(&self) -> &'m [u8] {
+        self.0.text(layout::PARAMETER_DEF_SHORT_LABEL)
+    }
+
+    /// The address of the glyph in the module.
+    pub fn glyph(&self) -> Option<u32> {
+        self.0.pointer(layout::PARAMETER_DEF_GLYPH)
+    }
+
+    pub fn min(&self) -> i32 {
+        self.0.number(layout::PARAMETER_DEF_MIN) as i32
+    }
+
+    pub fn max(&self) -> i32 {
+        self.0.number(layout::PARAMETER_DEF_MAX) as i32
+    }
+
+    pub fn def(&self) -> i32 {
+        self.0.number(layout::PARAMETER_DEF_DEF) as i32
+    }
+
+    pub fn feel(&self) -> u16 {
+        (self.0.number(layout::PARAMETER_DEF_FEEL) >> 16) as u16
+    }
+
+    pub fn role(&self) -> u8 {
+        (self.0.number(layout::PARAMETER_DEF_FEEL) >> 8) as u8
+    }
+
+    pub fn display(&self) -> u8 {
+        self.0.number(layout::PARAMETER_DEF_FEEL) as u8
+    }
+
+    pub fn flags(&self) -> u16 {
+        (self.0.number(layout::PARAMETER_DEF_FLAGS) >> 16) as u16
+    }
+
+    pub fn scope(&self) -> u8 {
+        (self.0.number(layout::PARAMETER_DEF_FLAGS) >> 8) as u8
+    }
+
+    /// The byte after `scope`: 0.
+    pub(crate) fn reserved(&self) -> u8 {
+        self.0.number(layout::PARAMETER_DEF_FLAGS) as u8
+    }
+
+    /// `dsp_min`, `dsp_max` and `dsp_def` of an effect, as the bits of an `f32`.
+    pub fn dsp(&self) -> [u32; 3] {
+        [
+            layout::PARAMETER_DEF_DSP_MIN,
+            layout::PARAMETER_DEF_DSP_MAX,
+            layout::PARAMETER_DEF_DSP_DEF,
+        ]
+        .map(|field| self.0.number(field))
+    }
+
+    /// The id of the parameter this one stays above.
+    pub fn above(&self) -> Option<&'m [u8]> {
+        self.0.optional_text(layout::PARAMETER_DEF_ABOVE)
+    }
+
+    pub fn min_gap(&self) -> u32 {
+        self.0.number(layout::PARAMETER_DEF_MIN_GAP)
+    }
+
+    pub fn on_click(&self) -> Option<u32> {
+        self.0.pointer(layout::PARAMETER_DEF_ON_CLICK)
+    }
+
+    pub fn arg(&self) -> Option<u32> {
+        self.0.pointer(layout::PARAMETER_DEF_ARG)
     }
 }

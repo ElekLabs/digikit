@@ -1,7 +1,8 @@
 //! A page's callbacks over the fake core: run as its module, with and without `arg`, and not at all once the module is gone or another file is in its record.
 use super::*;
 use crate::native_page::fake_firmware::*;
-use crate::native_page::{draw_page, turn_page, Clipped, Draw, Event, PageModule, PageTable};
+use crate::native_page::{draw_page, turn_page, Clipped, Draw, Event, PageTable};
+use dkrt_abi::module_callback::ModuleInstance;
 use dkrt_test_support::FakeCore;
 use std::{boxed::Box, vec::Vec};
 
@@ -19,7 +20,7 @@ fn loaded(with_arg: bool) -> (FakeCore, Box<PageTable>) {
     core.place(&mut *t);
     let mut bindings = [[0u32; 3]; 8];
     bindings[0] = [2, 9, 0];
-    let module = PageModule::of(&core, OWNER);
+    let module = ModuleInstance::of(&core, OWNER);
     t.register(
         3,
         1,

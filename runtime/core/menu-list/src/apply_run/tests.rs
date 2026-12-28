@@ -1,7 +1,7 @@
 use super::{ApplyRun, ApplyStep, Busy, Jobs, Plan, BUSY_PASSES, PATH_LEN};
 use crate::selection::tests::loaded;
 use crate::{Pending, Selection};
-use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_UNLOAD, OK};
+use dkrt_sdk::{E_BUSY, LIVE_LOAD, LIVE_MORE, LIVE_UNLOAD, OK};
 extern crate std;
 use std::string::{String, ToString};
 use std::vec;
@@ -69,7 +69,8 @@ fn the_unloads_run_before_the_loads_and_the_last_one_ends_the_run() {
     assert_eq!(
         jobs.calls,
         [
-            (LIVE_UNLOAD, PATHS[2].to_string()),
+            // one change: the unload says that more follows, so no service leaves between the two
+            (LIVE_UNLOAD | LIVE_MORE, PATHS[2].to_string()),
             (LIVE_LOAD, PATHS[0].to_string())
         ]
     );

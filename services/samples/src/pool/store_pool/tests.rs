@@ -65,6 +65,8 @@ pub(crate) struct Host {
     /// What the host's `epoch` answers (0: not ready); another number is a host that started again with an empty pool.
     epoch: u32,
     files: Vec<(String, Vec<u8>)>,
+    /// Files opened and not closed: the leases out.
+    leases: u32,
 }
 
 std::thread_local! { pub(crate) static HOST: RefCell<Host> = RefCell::new(Host::default()); }
@@ -203,7 +205,7 @@ struct StoreTable {
 unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
     let path = CStr::from_ptr(path.cast()).to_str().unwrap();
     HOST.with(|h| {
-        let h = h.borrow();
+        let mut h = h.borrow_mut();
         match h
             .files
             .iter()
@@ -214,6 +216,7 @@ unsafe extern "C" fn open(path: *const u8, out: *mut DkrtStoreFile) -> i32 {
                 (*out).size = h.files[i].1.len() as u32;
                 let sha = &mut (*out).sha;
                 sha[..4].copy_from_slice(&h.hash.to_be_bytes());
+                h.leases += 1;
                 i as i32 + 1
             }
             None => dkrt_sdk::E_NOT_FOUND,
@@ -251,7 +254,9 @@ unsafe extern "C" fn read(
         0
     })
 }
-unsafe extern "C" fn close(_: i32) {}
+unsafe extern "C" fn close(_: i32) {
+    HOST.with(|h| h.borrow_mut().leases -= 1);
+}
 
 #[repr(C)]
 struct ReaderTable {
@@ -287,6 +292,16 @@ pub(crate) fn add_file(name: &str, frames: u32, channels: u32) {
             .files
             .push((name.into(), native(frames, channels)))
     });
+}
+
+/// The leases out now.
+pub(crate) fn leases() -> u32 {
+    HOST.with(|h| h.borrow().leases)
+}
+
+/// A host that knows no owner's voice yet: a load stays "not yet" and keeps its lease.
+pub(crate) fn know_no_owner() {
+    HOST.with(|h| h.borrow_mut().known = Some(Vec::new()));
 }
 
 pub(crate) struct Rig {

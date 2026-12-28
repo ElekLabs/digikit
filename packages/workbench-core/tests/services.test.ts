@@ -249,6 +249,14 @@ test('an older minor or another major of a service is refused as version', () =>
   assert.equal(newerMajor.refused[0]!.kind, 'version');
 });
 
+test('a module built for an earlier 0.x minor of a service is refused, as the loader refuses it', () => {
+  const machines = svc('machines', v(0, 14));
+  const old = resolveServices([{ id: 'a', needs: [need('machines', v(0, 13))] }], [machines], RT, RUNTIME);
+  assert.deepEqual(old.refused, [{ module: 'a', service: 'machines', kind: 'version', need: '0.13', have: '0.14' }]);
+  const current = resolveServices([{ id: 'a', needs: [need('machines', v(0, 14))] }], [machines], RT, RUNTIME);
+  assert.deepEqual(current.order, [machines]);
+});
+
 test('a service built for another ABI fingerprint refuses that module only', () => {
   const fx = svc('fx', v(1, 0), [], 0xaaaa, v(0, 5));
   const lfo = svc('lfo', v(1, 0), [], 0xbbbb, v(0, 5));

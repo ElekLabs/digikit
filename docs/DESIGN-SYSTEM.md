@@ -85,6 +85,6 @@ runtime/apps/digikit-menu/src/probe_screen.c not-drawn: no story calls its draw 
 
 These are the pictures the checks compare (Digitakt II, `sdk/stories/golden/dt2`).
 
-| Track manager | Track name hint | Project |
+| Track Manager | Track name hint | Project |
 | --- | --- | --- |
-| <img src="../sdk/stories/golden/dt2/track-manager-long.png" width="256" alt="Track manager"> | <img src="../sdk/stories/golden/dt2/track-manager-hint-named.png" width="256" alt="Track name hint"> | <img src="../sdk/stories/golden/dt2/project-manager-changed.png" width="256" alt="Project screen"> |
+| <img src="../sdk/stories/golden/dt2/track-manager-long.png" width="256" alt="Track Manager"> | <img src="../sdk/stories/golden/dt2/track-manager-hint-named.png" width="256" alt="Track name hint"> | <img src="../sdk/stories/golden/dt2/project-manager-changed.png" width="256" alt="Project screen"> |

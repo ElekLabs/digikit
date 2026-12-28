@@ -1297,6 +1297,17 @@ name = "dkheader"
 version = "0.1.0"
 
 [[package]]
+name = "dkmenu-host"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "dkrt-abi",
+ "dkrt-menu-list",
+ "dkrt-sdk",
+ "dkui-host",
+]
+
+[[package]]
 name = "dkmidi"
 version = "0.1.0"
 dependencies = [
@@ -1588,6 +1599,7 @@ dependencies = [
  "dkrt-sdk",
  "dkrt-table-fakes",
  "dkrt-tables",
+ "module-tables",
 ]
 
 [[package]]
@@ -3331,6 +3343,8 @@ dependencies = [
 name = "module-tables"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
+ "dkrt-abi",
  "dkrt-sdk",
 ]
 

@@ -34,7 +34,7 @@ id = "demo"
 "machines.voice_cost" = 360
 
 [uses.st]
-"machines.param_rows" = 8
+"machines.param_rows" = 6
 "machines.page_rows" = 0
 "core.arena" = 800
 

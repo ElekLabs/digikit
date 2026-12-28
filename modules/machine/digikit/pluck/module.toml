@@ -17,7 +17,7 @@ conflicts = []
 "dn2-1.12" = "experimental"
 
 # A machine loaded at run time (docs/findings/32-runtime-dsp-machines.md). `patchkit pack digikit/pluck --device dt2 -o ...dkm` links the DSP
-# object into the `.dkm` DSP section; the machine is declared by builder calls in init (src/module.c). The digikit runtime sends the code
+# object into the `.dkm` DSP section; the machine is declared by tables (src/module.c). The digikit runtime sends the code
 # to the DSP and publishes the voice row (type 18 on the Digitakt II, 17 on the Digitone II) and the machine row.
 [[machine]]
 id = "pluck"

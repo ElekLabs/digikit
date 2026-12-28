@@ -1,5 +1,6 @@
 /* A module's names: cut for a title, and matched against the boot's names (module_names.h). */
 #include <stdint.h>
+#include "capitals.h"
 #include "module_names.h"
 
 static char lower(char c)

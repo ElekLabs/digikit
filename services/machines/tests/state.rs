@@ -46,10 +46,8 @@ fn core_with(words: Option<Vec<u32>>, device: u32) -> FakeCore {
 
 /// What a fresh owner shows from outside.
 fn assert_initial(m: &mut Machines) {
-    let ph = m.builder().placeholder();
-    assert!(!ph.is_null());
-    assert_eq!(m.builder().build().nm, 0);
-    assert!(m.builder().args().is_none());
+    assert_eq!(m.open_collection().collection().nm, 0);
+    assert!(m.open_collection().args().is_none());
     assert_eq!(m.clicks().pending().callback, 0);
     let p = m.parking();
     assert_eq!(
@@ -69,6 +67,14 @@ fn a_new_owner_has_nothing_collected_queued_or_parked() {
 /// Start in place, in a box that keeps its address (the rows point into the state): the way `init` and the test driver start it.
 fn started(core: &FakeCore) -> Result<OwnerBox<Machines>, dkrt_abi::provider::Status> {
     start_boxed::<Machines>(core)
+}
+
+#[test]
+fn it_does_not_leave_with_its_last_machine_since_it_keeps_the_missing_ones_silent() {
+    let _t = dkrt_test_support::contract::locked();
+    let core = core_with(Some(table(2)), 2);
+    let owner = started(&core).expect("starts");
+    assert!(!dkrt_abi::provider::Provider::can_leave(&*owner, &core));
 }
 
 #[test]

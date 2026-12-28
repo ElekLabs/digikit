@@ -624,7 +624,7 @@ fn dsp_headroom(_short: &str, _b: &Board, _voices: u64) -> u64 {
     0
 }
 /// The device facts of the builder commit (the services read them from `rows_info`): what the packer took from `[modules]` and
-/// `[adapter.machine]` before modules declared through builder calls. All 0 on a device without `[modules]`.
+/// `[adapter.machine]` before modules declared their machines themselves. All 0 on a device without `[modules]`.
 #[derive(Debug, Default)]
 struct ProfileF {
     knobs: u64,

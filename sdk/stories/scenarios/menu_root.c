@@ -4,6 +4,7 @@
 #include "../stories.h"
 #include "../../../runtime/apps/digikit-menu/src/dkm_browser.h" /* dkm_mem_free */
 #include "../../../runtime/apps/digikit-menu/src/dkm_pages.h"
+#include "../../../runtime/apps/digikit-menu/src/capitals.c"
 #include "../../../runtime/apps/digikit-menu/src/root_screen.c"
 
 /* packages/dkstories/src/menu_story.rs */
@@ -12,6 +13,8 @@ extern void menu_story_rows(const char *const *names, uint32_t count);
 static void root_row(const void *ctx, uint32_t i, char *out)
 {
     dkm_root_row(ctx, i, out);
+    capitals(out, ROOT_SCREEN_TEXT, out,
+             ROOT_SCREEN_TEXT); /* as the view fills it (pages_view.c) */
 }
 
 /* The root over the registry's `names`, `safe` why safe mode is on (or NULL), with the cursor on `cursor`. */
@@ -34,7 +37,7 @@ static void root_frame(const dk_canvas *c, const char *const *names, uint32_t co
 
 /* in load order, which the menu does not show */
 static const char *const root_three[] = {"TRACK MANAGER", "FX ROUTING", "PROJECT MANAGER"};
-/* made-up names of 19 characters, the most a module's name has, one in upper case and one with lower case and symbols */
+/* made-up names of 19 characters, the most a module's name has, one in upper case and one with lower case and symbols: the screen shows both in capitals */
 static const char *const root_long[] = {"SAMPLE SLICE EDITOR", "Slice_Edit+ (v2) #1", "FX ROUTING"};
 
 #define ROOT_FRAME(name, names, count, safe, cursor)                                               \

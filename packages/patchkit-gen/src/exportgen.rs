@@ -39,7 +39,7 @@ pub fn render(s: &ServiceExports) -> Result<String> {
     let build_crate = format_ident!("dkrt_svc_{service}");
     let pure = s.rows.iter().any(|r| r.wrapper.is_none());
     let doc = format!(
-        " The exports of the `{service}` service file: the builder calls that are thin wrappers over `dkrt_svc_{service}::build` and the list `service!` declares\n (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`."
+        " The exports of the `{service}` service file: the functions that are thin wrappers over `dkrt_svc_{service}` and the list `service!` declares\n (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`."
     );
     let doc_lines: Vec<String> = doc
         .lines()

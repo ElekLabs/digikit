@@ -15,6 +15,7 @@ dkrt-link = { path = "../link", features = ["fake"] }
 dkrt-tables = { path = "../tables" }
 dkrt-table-fakes = { path = "../table-fakes" }
 dkheader = { path = "../../../packages/dkheader" }
+module-tables = { path = "../../../packages/module-tables", features = ["entries"] }
 
 [features]
 # The C driver of the canvas contract (sdk/tests/canvas/sub_driver.c: the calls of every case, with the boxes of `dk_canvas_sub`), built for the conformance test of a provider

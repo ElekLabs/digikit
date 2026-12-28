@@ -34,7 +34,7 @@ const samplePath = 'turn-fixture';
 const FOLDER = 'turnproof';
 // The stock encoder moves a word of these pages by one unit (0x100) for a turn of 4 detents at the pace of scheduledTurns' default; a single detent is below a unit.
 const STEP = 4;
-// The encoders of SHOT's control page (src/module.c dk_machine_page_bind: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
+// The encoders of SHOT's control page (src/module.c `binds`: PITCH 0, SMP 3); the words they turn sit in the stock slots of [adapter.machine] (param_slots, tune_slot).
 // the machine page's logical key; the panel of the Digitone II prints it SYN
 const PAGE_KEY = 'SRC';
 // The overlay (modules/machine/digikit/shot/src/pages.c): the slot cell is the slot icon (`play/slot`) and the slot number to its right, the tune glyph (`widget/tune`) sits in the first
