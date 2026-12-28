@@ -23,7 +23,7 @@ _SOURCES = {"port": "declared"}
 
 def publish(db: sqlite3.Connection) -> None:
     """Write the views inside the caller's transaction."""
-    reader_views.publish(db, collect(db))
+    reader_views.publish(db, collect)
 
 
 def collect(db: sqlite3.Connection) -> reader_views.Content:
@@ -107,21 +107,24 @@ def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) ->
 
     edges: set[tuple[int | None, int | None, str, int]] = set()
 
-    def add(source: int | None, target: int | None, kind: str, site: int) -> None:
-        # A jump inside a function is no edge between functions; a call of itself is one.
-        if not (target is not None and source == target and kind.endswith("jump")):
-            edges.add((source, target, kind, site))
+    def add(source: int | None, address: int | None, kind: str, site: int) -> None:
+        edges.add((source, address, kind, site))
 
-    for source, target, to_sw, kind, site in db.execute(
-        "SELECT from_function, to_function, to_sw, kind, from_sw FROM edges "
-        "WHERE image=? AND kind IN ('call','jump','cond_jump')",
+    # The catalog writes the targets of a jump or call table as edges too (sharc_jumps.py);
+    # those sites come from indirect_jumps, which says that they are indirect.
+    indirect = _has(db, "indirect_jumps")
+    own = (
+        "AND from_sw NOT IN (SELECT sw FROM indirect_jumps WHERE image=edges.image)"
+        if indirect
+        else ""
+    )
+    for source, address, kind, site in db.execute(
+        "SELECT from_function, to_sw, kind, from_sw FROM edges "
+        "WHERE image=? AND kind IN ('call','jump','cond_jump') " + own,
         (image,),
     ):
-        # A target in the middle of a function has no to_function, as an indirect target has none.
-        if target is None and to_sw is not None:
-            target = owner(to_sw)
-        add(source, target, "call" if kind == "call" else "jump", site)
-    if _has(db, "indirect_jumps"):
+        add(source, address, "call" if kind == "call" else "jump", site)
+    if indirect:
         for source, site, kind, targets in db.execute(
             "SELECT function_sw, sw, kind, targets FROM indirect_jumps "
             "WHERE image=? AND kind IN ('call','jump')",
@@ -130,13 +133,8 @@ def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) ->
             found: list[int | None] = [
                 int(t, 16) for t in (targets or "").split(",") if t
             ]
-            for target in found or [None]:
-                add(
-                    source,
-                    None if target is None else owner(target),
-                    "indirect_" + kind,
-                    site,
-                )
+            for address in found or [None]:
+                add(source, address, "indirect_" + kind, site)
     else:
         content.missing["x_edge.indirect"] = (
             "indirect calls and jumps are not told apart: " + NO_CATALOG
@@ -146,11 +144,21 @@ def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) ->
             (image,),
         ):
             add(source, None, "indirect_jump", site)
-    for source, target, kind, site in sorted(
+    for source, address, kind, site in sorted(
         edges, key=lambda e: (e[3], e[2], e[1] or 0, e[0] or 0)
     ):
+        target = None if address is None else owner(address)
+        # A jump inside a function is no edge between functions; a call of itself is one.
+        if target is not None and source == target and kind.endswith("jump"):
+            continue
         content.rows["x_edge"].append(
-            {"from_entry": source, "to_entry": target, "kind": kind, "site": site}
+            {
+                "from_entry": source,
+                "to_entry": target,
+                "to_addr": address,
+                "kind": kind,
+                "site": site,
+            }
         )
 
 

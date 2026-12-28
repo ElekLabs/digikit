@@ -6,14 +6,15 @@ own tables (tools/coldfire/reader_content.py, tools/sharc_dev/reader_content.py)
 
     x_function   one function: entry, size in bytes, name and where it comes from, role, description,
                  instruction count, estimated instructions of one call, the paired function
-    x_edge       a call or jump between functions; `to_entry` is the function that holds the target, NULL
-                 when the target is not known or lies in no function
+    x_edge       a call or jump between functions. `to_addr` is the exact target, NULL when it is not
+                 known. `to_entry` is the entry of the function that holds the target, also when the target is
+                 in its middle; NULL when the target is not known or lies in no function
     x_parameter  a parameter of a page, per track or of the master
     x_reads      which function reads which parameter, and how
     x_evidence   how we know: names, declarations and notes of a function, with where each comes from
     x_string     a string and the function that refers to it
-    x_meta       version of these views, release, image hash, build date, and each missing part
-    x_search     full-text table over functions, parameters and strings; use SEARCH_SQL
+    x_meta       version of these views, release, image hash, build date, each missing part, and `stale`
+    x_search     full-text table over functions, parameters and strings; query it as `search_query` does
 
 A part that a database does not have is an empty view and a `missing:<view or column>` row in x_meta.
 Addresses are the processor's own: byte addresses on ColdFire, short words on SHARC. `size` is bytes.
@@ -23,7 +24,10 @@ of `name_source`: declared, finding, note, carried, symbol, rule; of `scope`: tr
 
 A reader first reads `views_version` from x_meta. A database without x_meta, or with another number, was
 built by another version of the code: the reader shows the command that adds the views again
-(tools/firmware/add_reader_views.py) and reads nothing else. Any change of a column, of its meaning or of
+(tools/firmware/add_reader_views.py) and reads nothing else. It does the same when x_meta has a `stale`
+row: a table that the views were made from (SOURCES) changed after that. Triggers on those tables and a
+view that counts them find this, so a step that writes them need not know about the views. A change of the
+files of the repository (ports/, names) is not seen: `fw build` or the command renews the views. Any change of a column, of its meaning or of
 the values of `kind`, `name_source` or `scope` needs a new VERSION.
 """
 
@@ -31,7 +35,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -54,6 +58,7 @@ VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "x_edge": (
         ("from_entry", "INTEGER"),
         ("to_entry", "INTEGER"),
+        ("to_addr", "INTEGER"),
         ("kind", "TEXT"),
         ("site", "INTEGER"),
     ),
@@ -84,13 +89,37 @@ INDEXES = {
     "x_string": ("entry",),
 }
 SEARCH_COLUMNS = ("kind", "entry", "id", "title", "body")
-# The one query of a reader. Bind (match_query(text), limit); no terms means no query.
-SEARCH_SQL = (
-    "SELECT kind, entry, id, title FROM x_search WHERE x_search MATCH ? "
-    "ORDER BY rank, kind, entry, id LIMIT ?"
-)
-# The trigram index finds a part of a word, from this many characters on.
+# The trigram index finds a part of a word from this many characters on; a shorter term is compared.
 MIN_TERM = 3
+# The inner tables that the fillers read, of both kinds of database. `publish` refuses to read another one.
+SOURCES = (
+    "bblocks",
+    "catalog",
+    "classes",
+    "dataref",
+    "datarefs",
+    "edges",
+    "frame_params",
+    "func_hash",
+    "function_anchors",
+    "function_index_meta",
+    "function_names",
+    "function_notes",
+    "functions",
+    "indirect_jumps",
+    "insn",
+    "loops",
+    "matches",
+    "mem_access",
+    "meta",
+    "param_reads",
+    "params",
+    "ported",
+    "strings",
+    "succ",
+)
+_WATCH = "name LIKE 'xr!_watch!_%' ESCAPE '!'"
+_STALE = "a source table changed after these views were written"
 
 
 @dataclass
@@ -109,14 +138,98 @@ def parameter_id(page: str, name: str, mirror_index: int) -> str:
     return "%s/%s@%d" % (page, name, mirror_index)
 
 
-def match_query(text: str) -> str:
-    """The FTS5 query for what a person typed: every term must be found. Empty when no term is long enough."""
-    terms = [t for t in text.split() if len(t) >= MIN_TERM]
-    return " ".join('"%s"' % t.replace('"', '""') for t in terms)
+def search_query(text: str, limit: int) -> tuple[str, list[str | int]] | None:
+    """The one query of a reader, for what a person typed: every term must be found, in the title or the body.
+    Returns the SQL and its parameters, or None when there is no term. The best matches come first when a
+    term has MIN_TERM characters or more, else the shortest titles."""
+    terms = text.split()
+    if not terms:
+        return None
+    where: list[str] = []
+    values: list[str | int] = []
+    indexed = [t for t in terms if len(t) >= MIN_TERM]
+    if indexed:
+        where.append("x_search MATCH ?")
+        values.append(" ".join('"%s"' % t.replace('"', '""') for t in indexed))
+    for term in terms:
+        if len(term) < MIN_TERM:
+            where.append("(title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')")
+            like = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            values += ["%%%s%%" % like] * 2
+    order = "rank" if indexed else "length(title), title"
+    sql = (
+        "SELECT kind, entry, id, title FROM x_search WHERE %s "
+        "ORDER BY %s, kind, entry, id LIMIT ?" % (" AND ".join(where), order)
+    )
+    return sql, [*values, limit]
 
 
-def publish(db: sqlite3.Connection, content: Content) -> None:
-    """Replace the views and the search table inside the caller's transaction."""
+def publish(
+    db: sqlite3.Connection, collect: Callable[[sqlite3.Connection], Content]
+) -> None:
+    """Replace the views and the search table with what `collect` reads, inside the caller's transaction."""
+    for (name,) in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='trigger' AND " + _WATCH
+    ).fetchall():
+        db.execute("DROP TRIGGER %s" % name)
+    content = _collected(db, collect)
+    _write(db, content)
+    _watch(db)
+
+
+def _collected(
+    db: sqlite3.Connection, collect: Callable[[sqlite3.Connection], Content]
+) -> Content:
+    """Run `collect` and refuse a table that is not watched, so that a new source cannot be forgotten."""
+    read: set[str] = set()
+
+    def note(action: int, table: str | None, *_: object) -> int:
+        if action == sqlite3.SQLITE_READ and table:
+            read.add(table)
+        return sqlite3.SQLITE_OK
+
+    db.set_authorizer(note)
+    try:
+        content = collect(db)
+    finally:
+        db.set_authorizer(None)
+    unlisted = read - set(SOURCES) - {"sqlite_master", "sqlite_schema"}
+    if unlisted:
+        raise RuntimeError(
+            "reader views: add to SOURCES: %s" % ", ".join(sorted(unlisted))
+        )
+    return content
+
+
+def _watch(db: sqlite3.Connection) -> None:
+    """A write to a source table marks the views stale. A dropped table loses its triggers, and a new one
+    has none: x_meta sees both by their number."""
+    db.execute("DROP TABLE IF EXISTS xr_state")
+    db.execute("CREATE TABLE xr_state (stale INTEGER, watched INTEGER)")
+    listed = ",".join("'%s'" % t for t in SOURCES)
+    tables = db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN (%s)" % listed
+    ).fetchall()
+    db.execute("INSERT INTO xr_state VALUES (0, ?)", (len(tables),))
+    for (table,) in tables:
+        for action in ("insert", "update", "delete"):
+            db.execute(
+                "CREATE TRIGGER xr_watch_%s_%s AFTER %s ON %s "
+                "BEGIN UPDATE xr_state SET stale=1; END"
+                % (table, action, action, table)
+            )
+    db.execute("DROP VIEW x_meta")
+    db.execute(
+        "CREATE VIEW x_meta AS SELECT key, value FROM xr_meta UNION ALL "
+        "SELECT 'stale', '%s' WHERE (SELECT stale FROM xr_state) OR "
+        "(SELECT count(*) FROM sqlite_master WHERE type='trigger' AND %s) <> "
+        "3 * (SELECT watched FROM xr_state) OR (SELECT count(*) FROM sqlite_master "
+        "WHERE type='table' AND name IN (%s)) <> (SELECT watched FROM xr_state)"
+        % (_STALE, _WATCH, listed)
+    )
+
+
+def _write(db: sqlite3.Connection, content: Content) -> None:
     db.execute("DROP TABLE IF EXISTS x_search")
     empty = {
         view: "none found in this database"

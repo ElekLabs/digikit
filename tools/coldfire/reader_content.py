@@ -16,16 +16,10 @@ from tools.firmware.query_db import ROOT, _has, load_reference, short_image
 from tools.patchkit.port_files import has_port, load_port
 from tools.sharc_dev import sharc_params
 
-_EDGE_KINDS = {
-    "UNCONDITIONAL_CALL": "call",
-    "COMPUTED_CALL": "indirect_call",
-    "COMPUTED_JUMP": "indirect_jump",
-}
-
 
 def publish(db: sqlite3.Connection) -> None:
     """Write the views inside the caller's transaction."""
-    reader_views.publish(db, collect(db))
+    reader_views.publish(db, collect)
 
 
 def collect(db: sqlite3.Connection) -> reader_views.Content:
@@ -184,18 +178,42 @@ def _pairs(
     }
 
 
+def _kind(raw: str) -> str:
+    """The kind of an edge from Ghidra's reference type, such as CONDITIONAL_COMPUTED_CALL."""
+    kind = "call" if "CALL" in raw else "jump"
+    return "indirect_" + kind if "COMPUTED" in raw else kind
+
+
 def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) -> None:
-    for source, target, raw, site in db.execute(
-        "SELECT DISTINCT from_func, to_func, raw_kind, site FROM edges WHERE image=? "
-        "ORDER BY site, to_func",
+    ranges = db.execute(
+        'SELECT entry, "end" FROM functions WHERE image=? ORDER BY entry', (image,)
+    ).fetchall()
+    starts = [r[0] for r in ranges]
+
+    def owner(address: int) -> int | None:
+        i = bisect.bisect_right(starts, address) - 1
+        return starts[i] if i >= 0 and address < ranges[i][1] else None
+
+    for source, target, address, raw, site in db.execute(
+        "SELECT DISTINCT from_func, to_func, to_addr, raw_kind, site FROM edges "
+        "WHERE image=? ORDER BY site, to_func, to_addr",
         (image,),
     ):
-        kind = _EDGE_KINDS.get(raw, "jump")
+        kind = _kind(raw)
+        # Ghidra names no function for a target in its middle.
+        if target is None and address is not None:
+            target = owner(address)
         # A jump inside a function is no edge between functions; a call of itself is one.
         if source == target and not kind.endswith("call"):
             continue
         content.rows["x_edge"].append(
-            {"from_entry": source, "to_entry": target, "kind": kind, "site": site}
+            {
+                "from_entry": source,
+                "to_entry": target,
+                "to_addr": address,
+                "kind": kind,
+                "site": site,
+            }
         )
 
 

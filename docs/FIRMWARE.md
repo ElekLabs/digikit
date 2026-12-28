@@ -154,8 +154,9 @@ Firmware and generated output are local to the checkout.
 Both kinds of `firmware.sqlite` offer the same read-only views, so that a program never reads an inner
 table: `x_function`, `x_edge`, `x_parameter`, `x_reads`, `x_evidence`, `x_string`, `x_meta`, and the
 full-text table `x_search`. [tools/firmware/reader_views.py](../tools/firmware/reader_views.py) defines
-the columns, their version and the search query. Read `views_version` in `x_meta` first. A part that a
-database lacks is an empty view with a `missing:` row in `x_meta`.
+the columns, their version and the search query. Read `views_version` in `x_meta` first, then check that
+it has no `stale` row: that row means an analysis step changed the database after the views were written
+(run the command below). A part that a database lacks is an empty view with a `missing:` row in `x_meta`.
 
 `fw build` writes the views. To add them to databases that an older version of the code built, or to renew
 them:
@@ -173,7 +174,9 @@ sqlite3 out/firmware/dt2-1.17/dsp/firmware.sqlite \
   "SELECT kind, entry, id, title FROM x_search WHERE x_search MATCH '\"cutoff\"' ORDER BY rank LIMIT 20"
 ```
 
-Each search term needs at least three characters.
+`search_query` in the module gives a program the query for what a person typed: every term counts, and a
+term of one or two characters is compared with `LIKE`, as `MATCH` cannot find it. Keep the `LIMIT`: a term that nearly every function
+has, such as `FUN_`, is ranked over all of them and takes about 0.5 s on a main OS database.
 
 ## Query the catalog
 
