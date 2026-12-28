@@ -5,6 +5,7 @@ import FirstSeen from './FirstSeen';
 import { SourceBadge, functionTitle } from './function-name';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
+  const unobserved = () => props.of.respondsNote ?? 'nothing observed';
   const Functions = (functions: { list: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (
     <ul class="explore-values">
       <For each={functions.list}>
@@ -43,11 +44,11 @@ export default function ParameterPage(props: { of: FirmwareParameter; open(item:
         </dd>
         <dt>Works it out</dt>
         <dd>
-          <Functions list={props.of.derives} none="nothing observed" />
+          <Functions list={props.of.derives} none={unobserved()} />
         </dd>
         <dt>Changes the sound</dt>
         <dd>
-          <Show when={props.of.signal.length} fallback={<span class="explore-muted">nothing observed</span>}>
+          <Show when={props.of.signal.length} fallback={<span class="explore-muted">{unobserved()}</span>}>
             <details class="explore-more">
               <summary>
                 {props.of.signal.length} {props.of.signal.length === 1 ? 'function' : 'functions'}

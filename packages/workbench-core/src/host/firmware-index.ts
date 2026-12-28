@@ -131,6 +131,8 @@ export interface FirmwareParameter extends FirmwareParameterRef {
   derives: FirmwareResponder[];
   /** Seen to change the signal with it. */
   signal: FirmwareResponder[];
+  /** Why nothing could be looked at, when both lists are empty for that reason. */
+  respondsNote: string | null;
 }
 
 /** The questions about one release; `Release` says which databases. */

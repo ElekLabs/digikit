@@ -266,6 +266,20 @@ fn an_answer_reads_one_snapshot_of_the_database() {
 }
 
 #[test]
+fn a_parameter_says_that_nothing_could_be_looked_at_without_the_dsp_database() {
+    let release = Release::new();
+    let id = release.search("Frequency").parameters[0].id.clone();
+    let notes = || {
+        let parameter = release.index().parameter(&id).unwrap().unwrap();
+        (parameter.readers_note, parameter.responds_note)
+    };
+    assert_eq!(notes(), (None, None));
+    std::fs::remove_file(&release.dsp).unwrap();
+    let missing = Some("no DSP database".to_string());
+    assert_eq!(notes(), (missing.clone(), missing));
+}
+
+#[test]
 fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
     let release = Release::new();
     let state = || {

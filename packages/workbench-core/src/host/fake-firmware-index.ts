@@ -109,6 +109,7 @@ function parameterPage(id: string): FirmwareParameter | null {
     readersNote: null,
     derives: responders(id, 'derives'),
     signal: responders(id, 'signal'),
+    respondsNote: null,
   };
 }
 

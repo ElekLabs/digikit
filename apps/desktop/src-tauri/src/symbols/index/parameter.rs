@@ -20,6 +20,8 @@ pub(crate) struct Parameter {
     pub(crate) derives: Vec<Responder>,
     /// Seen to change the signal with it.
     pub(crate) signal: Vec<Responder>,
+    /// Why nothing could be looked at, when both lists are empty for that reason.
+    pub(crate) responds_note: Option<String>,
 }
 
 impl FirmwareIndex {
@@ -39,6 +41,7 @@ impl FirmwareIndex {
                 readers_note: None,
                 derives: Vec::new(),
                 signal: Vec::new(),
+                responds_note: None,
             });
             for entry in readers(db, id).map_err(sql_error)? {
                 page.readers
@@ -49,15 +52,23 @@ impl FirmwareIndex {
             page.signal
                 .extend(responders(database, db, id, How::Signal).map_err(sql_error)?);
         }
-        if let Some(page) = found.as_mut()
-            && page.readers.is_empty()
-        {
-            page.readers_note = match self.sharc.ready() {
-                Some(_) => self.sharc.missing("x_reads"),
-                None => Some("no DSP database".into()),
-            };
+        if let Some(page) = found.as_mut() {
+            if page.readers.is_empty() {
+                page.readers_note = self.why_dsp_has_no("x_reads");
+            }
+            if page.derives.is_empty() && page.signal.is_empty() {
+                page.responds_note = self.why_dsp_has_no("x_responds");
+            }
         }
         Ok(found)
+    }
+
+    /// Why the DSP database gave no rows of `view`; none when it looked and found none.
+    fn why_dsp_has_no(&self, view: &str) -> Option<String> {
+        match self.sharc.ready() {
+            Some(_) => self.sharc.missing(view),
+            None => Some("no DSP database".into()),
+        }
     }
 }
 
