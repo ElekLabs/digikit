@@ -14,7 +14,7 @@ import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from 
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { parseShard } from './shard.mjs';
-import { renderCommand, shardCommand } from './gate-command.mjs';
+import { renderCommand, shardCommand, refusalOf } from './gate-command.mjs';
 import { planShard, readDurations } from './shard-plan.mjs';
 
 // The merge gate: builds and checks that have no level, then every test target of the table in test-levels.mjs that has a
@@ -335,6 +335,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       targets: targets.split(','),
       flags: args,
     };
+  }
+  const refusal = refusalOf(args, { tiered: Boolean(tier), runMany: Boolean(tier?.runMany) });
+  if (refusal) {
+    console.error(refusal);
+    process.exit(2);
   }
   const explain = args.includes('--explain');
   // `--reprove-from [commit]` (only with --explain): the head a passed device gate ran on (outcome.json, selection-record.mjs); without a commit

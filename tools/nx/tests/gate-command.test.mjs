@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderCommand, shardCommand } from '../gate-command.mjs';
+import { refusalOf, renderCommand, shardCommand } from '../gate-command.mjs';
 import { PINNED, planShard } from '../shard-plan.mjs';
 
 const graphOf = (ids) => ({
@@ -94,5 +94,16 @@ describe('gate command shards', () => {
     const tiny = graphOf(['pkg-0:lint']);
     const empty = [1, 2, 3, 4].map((n) => shardOf({ ...mainCommand, targets: ['lint'] }, tiny, n).part);
     expect(empty.filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe('arguments the gate does not honour', () => {
+  it('are refused, with the command that runs the named tasks', () => {
+    expect(refusalOf(['run-many', '-t', 'lint', '-p', 'a'])).toContain('node tools/nx/nx.mjs run-many -t lint -p a');
+    expect(refusalOf(['-t', 'lint', '--projects=a'], { tiered: true })).toContain(
+      'node tools/nx/nx.mjs run-many -t lint --projects=a',
+    );
+    expect(refusalOf(['-t', 'lint', '--base', 'B'])).toBeUndefined();
+    expect(refusalOf(['-p', 'a'], { tiered: true, runMany: true })).toBeUndefined();
   });
 });
