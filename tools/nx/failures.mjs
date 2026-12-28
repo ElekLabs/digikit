@@ -3,8 +3,8 @@
 //   node tools/nx/failures.mjs <log file | project:target> [--lines N]
 // A log file is a launcher run log (out/runs/nx/*.log), an Nx terminal output (.nx/cache/terminalOutputs/*)
 // or any tool output. `project:target` reads the newest launcher run log that has a failed section for it.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const BLOCK_LINES = 30;
@@ -91,11 +91,33 @@ const detectsFailure = (text) => {
   return DETECTORS.some((detect) => detect(lines));
 };
 
+// The last lines of a quiet gate: each failed task with its rerun line, then the outcome and where the rest is.
+export const closingLines = (code, tallies, details) => [
+  ...tallies.flatMap((t) =>
+    (code ? t.failed : []).flatMap((id) => [`gate: failed: ${id}`, ...[t.rerun?.[id] ?? []].flat()]),
+  ),
+  `gate: ${code ? 'failed' : 'passed'}; details in ${details}`,
+];
+
 // The compactor prints a passed task only when asked (`ticks`: CI, and the gate, which counts them and keeps them off its own stdout).
 export const PASSED_TASK_LINE = /^✔ \S+:\S+ .*at \d+ s$/;
-// What a passing gate keeps off the screen: its commands and trace dirs, the launcher's echo and budget line, Nx's chatter.
-export const PASS_NOISE =
-  /^(gate: (pnpm|node|trace dir|read audit of|PGO \w+: current)|\$ node tools\/nx\/nx\.mjs |nx: budget |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
+// What is no result, so a gate writes it to its details file and not on screen: commands, trace dirs, budget lines, Nx's chatter.
+export const NARRATION =
+  /^(gate: (pnpm|node|trace dir|read audit of|PGO \w+: current)|\$ node tools\/nx\/nx\.mjs |nx: budget |\[ELIFECYCLE\] |Creating project graph nodes |\s*NX\s+No tasks were run$|Performance Profile: )/;
+
+// The writer of a details file: each line is on disk as it comes, so an interrupt or a crash loses none. One warning on a write error.
+export const detailsWriter = (path, warn = console.log) => {
+  let warned = false;
+  return (line) => {
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      appendFileSync(path, `${line}\n`);
+    } catch (error) {
+      if (!warned) warn(`gate: details not written to ${path}: ${error.message}`);
+      warned = true;
+    }
+  };
+};
 export const failedTaskLine = (id, at) => `✖ ${id}  at ${at} s`;
 
 const TICK = /^(✔|✖|✘|✗|×)\s+nx run (\S+)(?:\s+(\[.*\]))?\s*$/;
@@ -116,8 +138,9 @@ export function parseNxLog(text) {
 // The filter: feed it the output of `nx ... --output-style=static-failures-only`; it prints a line and the first
 // failure block for each failed task as it finishes, and no line for a passed one unless `ticks`. `elapsed()` gives seconds since start.
 export class NxCompactor {
-  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined, ticks = false }) {
+  constructor({ print, logPath, elapsed = () => 0, hint = () => undefined, ticks = false, ci = false }) {
     this.print = print;
+    this.ci = ci;
     this.ticks = ticks;
     this.hint = hint;
     this.logPath = logPath;
@@ -225,6 +248,8 @@ export class NxCompactor {
     }
     const failed = this.tasks.filter((t) => !t.ok).length;
     const cached = this.tasks.filter((t) => t.ok && t.cache.includes('cache')).length;
+    if (!this.ci && status === 0 && !this.tasks.length && this.other.some((l) => /No tasks were run/.test(l)))
+      return this.print(`nx: nothing to run, ${Math.round(this.elapsed())} s`);
     this.print(
       `nx: ${this.tasks.length - failed} ok${cached ? ` (${cached} cached)` : ''}, ${failed} failed, ${Math.round(this.elapsed())} s${this.logPath ? `; full output ${this.logPath}` : ''}`,
     );

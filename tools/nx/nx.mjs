@@ -322,6 +322,7 @@ async function main() {
     logPath,
     hint: hintFor,
     ticks: [env.CI, env.DIGI_NX_TICKS].some(Boolean),
+    ci: Boolean(env.CI),
     elapsed: () => (Date.now() - started) / 1000,
   });
   const child = spawn(full[0], full.slice(1), { stdio: ['inherit', 'pipe', 'pipe'], env });

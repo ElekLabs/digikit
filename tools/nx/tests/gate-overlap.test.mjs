@@ -1,6 +1,6 @@
 // A host failure leaves the device part running to its end; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
-import { NxCompactor, PASS_NOISE, PASSED_TASK_LINE } from '../failures.mjs';
+import { closingLines, NARRATION, NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
 import {
   overlapOutcome,
   overlapPlan,
@@ -151,10 +151,10 @@ describe('tallyLine on the compactor output', () => {
   });
 });
 
-describe('PASS_NOISE', () => {
-  it('holds a passing gate’s narration and never a wait, a refusal, a warning or a total', () => {
-    for (const held of ['gate: pnpm nx:pilot affected', 'gate: trace dir /r/out', 'nx: budget 12: 8 Nx tasks'])
-      expect(held).toMatch(PASS_NOISE);
+describe('NARRATION', () => {
+  it('takes the gate’s narration and never a wait, a refusal, a warning or a result', () => {
+    for (const line of ['gate: pnpm nx:pilot affected', 'gate: trace dir /r/out', 'nx: budget 12: 8 Nx tasks'])
+      expect(line).toMatch(NARRATION);
     for (const shown of [
       'benchlock: waiting for a heavy-run slot',
       'test:subset: 12 device runs in one launch are a big device run',
@@ -162,7 +162,23 @@ describe('PASS_NOISE', () => {
       'gate: no task history (locked)',
       'nx: 28 ok (20 cached), 0 failed, 211 s',
     ])
-      expect(shown).not.toMatch(PASS_NOISE);
+      expect(shown).not.toMatch(NARRATION);
+  });
+});
+
+describe('closingLines', () => {
+  it('ends a failing gate with each failed task, its rerun command and the details file', () => {
+    const tally = newTally();
+    for (const line of ['✖ a:test  at 3 s', '  | boom', '  rerun only these: pnpm test a', '✖ b:lint  at 4 s']) {
+      tallyLine(tally, line);
+    }
+    expect(closingLines(1, [tally], 'd.txt')).toEqual([
+      'gate: failed: a:test',
+      '  rerun only these: pnpm test a',
+      'gate: failed: b:lint',
+      'gate: failed; details in d.txt',
+    ]);
+    expect(closingLines(0, [tally], 'd.txt')).toEqual(['gate: passed; details in d.txt']);
   });
 });
 

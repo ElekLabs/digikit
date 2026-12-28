@@ -9,6 +9,7 @@
 // and the tests that import a changed file, plus the basic device check gate-device-check-basic when `affected` selects a device test. Runtime
 // source files are decided by area first (tools/nx/runtime-areas.json, docs/TESTING.md "Runtime areas"): the mapped tests of the area, or none for a host-proven
 // file (a file in neither fails the gate). A changed path no project owns, or that no test names, selects nothing and is printed. What `affected` selects and the gate skips is listed.
+import { detailsWriter } from './failures.mjs';
 import { spawnSync } from 'node:child_process';
 import { deviceGate } from './device-ready.mjs';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -716,6 +717,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const level = levelAt >= 0 ? args[levelAt + 1] : undefined;
   if (levelAt >= 0) args.splice(levelAt, 2);
   // `--reprove-from SHA` (the explain only): the head the device gate ran on; tasks whose key moved but nothing since SHA selects are reproved.
+  // `--details FILE` (the gate on a quiet run): the narration goes to the file; `out` prints the results.
+  const detailsAt = args.indexOf('--details');
+  const details = detailsAt >= 0 ? args.splice(detailsAt, 2)[1] : undefined;
+  const out = console.log;
+  if (details) console.log = detailsWriter(details, out);
   const reproveAt = args.indexOf('--reprove-from');
   const reproveFrom = reproveAt >= 0 ? args[reproveAt + 1] : undefined;
   if (reproveAt >= 0) args.splice(reproveAt, 2);
@@ -728,14 +734,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   const wide = args.includes('--wide');
   const allDevices = args.includes('--all-devices');
   const guardOnly = args.includes('--guard');
-  // `--brief` (the gate on a quiet run): the selection prints as two count lines; the narration only after a failure.
-  const brief = args.includes('--brief');
-  const out = console.log;
-  if (brief) {
-    const told = [];
-    console.log = (line) => told.push(line);
-    process.on('exit', (code) => code && told.forEach((line) => out(line)));
-  }
   const prebuild = args.includes('--prebuild');
   const excludeDeps = args.includes('--exclude-deps');
   const flags = [
@@ -748,7 +746,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     '--wide',
     '--all-devices',
     '--guard',
-    '--brief',
     '--',
     '--base',
   ];
@@ -784,13 +781,14 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
       record,
       basic,
       worktree,
+      log: (line) => (line.startsWith('tia (shadow) FAILED') ? out : console.log)(line),
       universe: projects.flatMap((p) =>
         p.targets.filter((t) => t.startsWith('test-device')).map((t) => `${p.name}:${t}`),
       ),
     });
   if (gate && base && !selection.changed.length) {
     if (!guardOnly && !prebuild) shadowOf({ deviceRuns: [] }, !run);
-    console.log(`test:subset: no file changed since ${base}: no device tests to run.`);
+    out(`test:subset: no file changed since ${base}: no device tests to run.`);
     process.exit(0);
   }
   if (problem) {
@@ -910,7 +908,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     } catch (e) {
       out(`selection record not written: ${e.message}`);
     }
-  if (brief && base && !prebuild) {
+  if (details && base && !prebuild) {
     const count = withBasicDeviceRuns(pairs, picked.basicDeviceRuns).length;
     const list = recordTo ? `; list in ${relative(root, resolve(recordTo, 'selection.json'))}` : '';
     out(
@@ -1057,7 +1055,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     workspaceFacts(root, projects),
   );
   console.log(`test:subset: rig preflight: ${rig.deviceRuns.length} device runs, ${rig.problems.length} problems`);
-  for (const p of rig.problems) console.log(`  ${problemLine(p)}`);
+  for (const p of rig.problems) out(`  ${problemLine(p)}`);
   if (run && !prebuild && rig.problems.length) {
     console.error('test:subset: rig preflight failed: no device work started');
     process.exit(1);
