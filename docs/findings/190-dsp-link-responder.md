@@ -49,7 +49,8 @@ window stops the transfer with status 3; a bad check word counts in nerr and the
 check (the DSP reads the check word through a register that only a payload sets). The DSP holds the counts only as immediates linked into its code (`R3 = _dl_win1_rows`), so the responder takes them from the
 same link: the daemon re-applies the image's record modules to the stock image (`runtime_patch::dsp_window_rows`) and reads
 `Plan::dsp_window_rows` (`window1.count`, `window2.count`). An image that is not what those modules build now is refused at
-`--dsp link`, as is one without the code channel hook; the image and its patch record carry nothing extra for it.
+`--dsp link`, as is one without the code channel hook; the image and its patch record carry nothing extra for it. The check runs
+when an image is seen for the first time by this patching code; later loads take the stored answer.
 
 ## Shadow comparison (`DIGI_LINK_SHADOW`, `link_replay`)
 

@@ -345,7 +345,9 @@ pub fn export_state(s: &St, ranges: bool) -> Vec<u8> {
 /// Run configuration: 10 explicit_memory_model, 12 assume_nw32, 13 follow_loaded_calls, 14 max_call_depth, 15
 /// continue_external_calls, 16 data_memory_tainted, 17 has_concrete (a
 /// State with concrete=None), 18 dossier_bytes, 19 bank_model, 20
-/// stack_model, 21 core_timer, 22 peripheral_model.
+/// stack_model, 21 core_timer, 22 peripheral_model, 27 a store into a fully
+/// present 4 KiB block marks the block written (`Mem::mark_whole_blocks`; 16
+/// turns it off, and it is refused while 16 is on).
 pub fn set_option(s: &mut St, key: u32, value: i64) -> i32 {
     let b = value != 0;
     match key {
@@ -354,13 +356,24 @@ pub fn set_option(s: &mut St, key: u32, value: i64) -> i32 {
         13 => s.cfg.follow_loaded_calls = b,
         14 => s.cfg.max_call_depth = value as Int,
         15 => s.cfg.continue_external_calls = b,
-        16 => s.cfg.data_memory_tainted = b,
+        16 => {
+            s.cfg.data_memory_tainted = b;
+            if b {
+                s.mem.mark_whole_blocks(false);
+            }
+        }
         17 => s.cfg.has_concrete = b,
         18 => s.cfg.dossier_bytes = value as Int,
         19 => s.cfg.bank_model = b,
         20 => s.cfg.stack_model = b,
         21 => s.cfg.core_timer = b,
         22 => s.cfg.peripheral_model = b,
+        27 => {
+            if b && s.cfg.data_memory_tainted {
+                return -1;
+            }
+            s.mem.mark_whole_blocks(b);
+        }
         _ => return -1,
     }
     s.cfg.refresh(s.core);

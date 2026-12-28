@@ -4,9 +4,23 @@ use dkrt_abi::parameter::{RowCode, Track};
 use dkrt_abi::provider::Status;
 use dkrt_sdk::E_NOT_FOUND;
 
-/// The last three arguments of the firmware's setter (finding 238 section 7.1): record a step lock while live recording, send MIDI out, tell the page. A set writes the
-/// base value only, also during live recording.
-const BASE_VALUE_ONLY: [u32; 3] = [0, 0, 1];
+/// What a write is, as the last three arguments of the firmware's setter (finding 238 section 7.1): record a step lock while live recording, send MIDI out, tell the page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Write {
+    /// The base value only, also during live recording.
+    Base,
+    /// As a turn of the knob: recorded as a step lock in live recording, and sent over MIDI.
+    Turn,
+}
+
+impl Write {
+    fn switches(self) -> [u32; 3] {
+        match self {
+            Write::Base => [0, 0, 1],
+            Write::Turn => [1, 1, 1],
+        }
+    }
+}
 
 /// The firmware's functions of a parameter value. None of them checks the track.
 pub trait ParameterFirmware {
@@ -47,9 +61,9 @@ impl<'a, F: ParameterFirmware> StoredValue<'a, F> {
         i32::from(self.firmware.value(self.object, self.code) as i16)
     }
 
-    pub fn write(&self, raw: i32) {
+    pub fn write(&self, raw: i32, write: Write) {
         self.firmware
-            .set_value(self.object, self.code, raw, self.track, BASE_VALUE_ONLY);
+            .set_value(self.object, self.code, raw, self.track, write.switches());
     }
 }
 

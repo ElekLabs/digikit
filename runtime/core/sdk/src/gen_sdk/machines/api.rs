@@ -3,11 +3,5 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_machine_param_get`: Reads the value of a parameter of your machine on a track. It works only after a click of a knob. See <dk/platform/param.h>.
-pub type DkMachineParamGetFn = unsafe extern "C" fn(track: u32, word: u32) -> i32;
-
-/// `dk_machine_param_set`: Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works only after a click of a knob, as `dk_machine_param_get`.
-pub type DkMachineParamSetFn = unsafe extern "C" fn(track: u32, word: u32, raw: i32) -> i32;
-
 /// `dk_machine_page_set_turn_scale`: Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock.
 pub type DkMachinePageSetTurnScaleFn = unsafe extern "C" fn(slot: u32, raw_per_step: u32) -> i32;

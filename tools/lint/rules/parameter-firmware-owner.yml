@@ -1,7 +1,7 @@
 # The firmware's parameter object function and its setter check no track (docs/design/parameter-access.md, finding 238 section 7). `StoredValue` takes only a track
 # that `WriteGate` admitted, so it is the only code that may call them: a call from anywhere else could write a track that is not ours (the analog tracks of a Syntakt).
-# The files below carry the functions to it or are its fakes. `services/machines/dks/src/fw.rs` is the older click path (`dk_machine_param_set`, on the clicked
-# track of a machine of ours): it goes with those calls. Add no file.
+# The files below carry the functions to it or are its fakes. `services/machines/dks/src/fw.rs` is not one of them: it stores the knob turn of a module's row, on the
+# clicked page's own track, which `RowGate` admits (`row_turn`). Add no file.
 id: parameter-firmware-owner
 language: Rust
 severity: error

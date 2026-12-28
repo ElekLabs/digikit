@@ -97,9 +97,10 @@ typedef struct dk_parameter_def {
     float dsp_def;         /**< effect: the default */
     const char
         *above; /**< machine: the id of an earlier parameter that this one stays above, or NULL */
-    uint32_t min_gap;            /**< the smallest distance to `above`, in raw units, 1 to 255 */
-    dk_param_click_fn *on_click; /**< machine: runs at a click of the knob, or NULL */
-    void *arg;                   /**< given to `on_click` */
+    uint32_t min_gap; /**< the smallest distance to `above`, in raw units, 1 to 255 */
+    dk_param_click_fn
+        *on_click; /**< machine: runs at a click of the knob with its value, or NULL */
+    void *arg;     /**< given to `on_click` */
 } dk_parameter_def;
 
 /** What one encoder of a custom page holds. A page holds at least one. */

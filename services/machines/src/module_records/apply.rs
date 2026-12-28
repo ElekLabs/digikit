@@ -9,7 +9,7 @@ use crate::module_records::row_lowering;
 use crate::native_page::record;
 use crate::native_page::PageTable;
 use crate::registry::Glyphs;
-use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_PAGE, MAX_PARAM};
+use crate::registry::{copy_text, machine_text, KNOBS, KNOB_PARAM, MAX_MACH, MAX_PAGE, MAX_PARAM};
 use crate::type_numbers::TypeNumbers;
 use crate::voices::Voices;
 use dkrt_abi::core_api::CoreApi;
@@ -33,6 +33,8 @@ pub(crate) struct Owners<'a> {
     pub(crate) clicks: &'a mut ClickQueue,
     pub(crate) glyphs: &'a mut Glyphs,
     pub(crate) steps: &'a mut KnobTurns,
+    /// The machine table place of each run-time type the records fill.
+    pub(crate) machine_units: &'a mut [u8; MAX_MACH],
 }
 
 /// The parameter codes of the records `fill_rows` has written and the native pages seen so far: the state between `attach` and the per-record `apply` of one section (the
@@ -88,6 +90,7 @@ impl Applied {
             clicks: slots,
             glyphs,
             steps,
+            machine_units,
         } = owners;
         let (owner, base) = (consumer.id().get(), consumer.base());
         // a machine whose key has no run-time type number (none assigned, or one outside the range) is refused before any row is written, as `ck_rows` does at load: the rows are
@@ -235,10 +238,12 @@ impl Applied {
         }
         // machines
         let knobs = iw(inf, w::KNOBS) as usize;
-        for body in consumer.records(SERVICE_MACHINE, KIND_MACHINE) {
+        // the records of a module's machines come in the order of its machine table
+        for (unit, body) in consumer.records(SERVICE_MACHINE, KIND_MACHINE).enumerate() {
             let b = body.as_ptr();
             let t = numbers.resolve(core, rd32(b));
             let k = (t - iw(inf, w::M_DYN0)) as usize;
+            machine_units[k] = unit as u8;
             let fields = row_lowering::knob_fields(body, 20, knobs, &codes);
             // strings
             let (long, short) = machine_text(s, k, b.add(52), b.add(52 + MACH_TEXT), true);

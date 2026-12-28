@@ -613,6 +613,10 @@
    "owner": "rust:packages/emulator",
    "purpose": "Repository root that the runtime patcher uses to find the module library."
   },
+  "DIGI_REQUIRE_INPUTS": {
+   "owner": "rust:packages/patchkit-firmware",
+   "purpose": "1 makes a test that lacks a stock image, a tool or a build fail instead of skipping; the cached integration targets set it"
+  },
   "DIGI_REQUIRE_TOOLCHAINS": {
    "owner": "rust:packages/patchkit",
    "purpose": "1 makes a patchkit test fail when the m68k toolchain (out/tools/m68k-elf) is missing, instead of skipping; the patchkit rust-tests Nx target sets it"

@@ -16,7 +16,7 @@ fn root() -> PathBuf {
 }
 
 fn image(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(name)).ok()
+    patchkit::test_input::stock_image(&root(), name)
 }
 
 const DT2: &str = "Digitakt_II_OS1.17.syx";
@@ -393,15 +393,9 @@ fn emulator_set_applies_without_the_flash_cap(short: &str) {
                 .max_by_key(|v| key(v))
         })
         .expect("a port of the device");
-    let mut names: Vec<_> = std::fs::read_dir(root().join("firmware"))
-        .map(|d| d.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
-    names.sort();
+    let names = patchkit::test_input::stock_image_paths(&root());
     let mut checked = 0;
-    for path in names
-        .iter()
-        .filter(|p| p.extension().is_some_and(|e| e == "syx"))
-    {
+    for path in &names {
         let Ok(raw) = std::fs::read(path) else {
             continue;
         };
@@ -443,7 +437,7 @@ fn emulator_set_applies_without_the_flash_cap(short: &str) {
         checked += 1;
     }
     if checked == 0 {
-        eprintln!("SKIPPED the emulator set of {short}: no stock image in firmware/");
+        patchkit::test_input::skip(&format!("a stock image for the emulator set of {short}"));
     }
 }
 

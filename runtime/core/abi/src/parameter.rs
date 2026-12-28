@@ -1,5 +1,6 @@
-//! The shapes of the parameter store (docs/design/parameter-access.md): what a service that owns parameters says of one (`ParameterInfo`, `Row`, `RowCode`), the track of a
-//! call (`Track`) and the tracks a caller may name on each device (`TrackLimits`). A parameter is named by its `TargetId` (`binding`): its module and its id there.
+//! The shapes of the parameter store (docs/design/parameter-access.md): what a caller is told of a parameter (`ParameterInfo`), how a service that owns parameters is asked
+//! for one (`ParameterPlace`) and what it answers (`ParameterRange`, `RowCode`), the track of a call (`Track`) and the tracks a caller may name on each device
+//! (`TrackLimits`). A parameter is named by its `TargetId` (`binding`): its module and its id there.
 use crate::platform::DeviceProfile;
 use crate::profiles;
 
@@ -15,15 +16,23 @@ pub const SCOPE_KIT: u8 = 2;
 /// `ParameterInfo::flags`: an LFO may not move it.
 pub const PARAMETER_NO_LFO: u8 = 2;
 
-/// What a service says of one parameter (`dk_param_info` of `<dk/platform/parameters.h>`). Plain data in C layout: labels are copied, never pointed to.
+/// The values the firmware's row of a parameter holds: raw, the knob value times 256.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(C)]
+pub struct ParameterRange {
+    pub min: i32,
+    pub max: i32,
+    pub def: i32,
+}
+
+/// What a caller is told of one parameter (`dk_param_info` of `<dk/platform/parameters.h>`). Plain data in C layout: labels are copied, never pointed to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(C)]
 pub struct ParameterInfo {
     pub label: [u8; LABEL_BYTES],
     pub short_label: [u8; SHORT_LABEL_BYTES],
-    pub min: i32,
-    pub max: i32,
-    pub def: i32,
+    /// `min`, `max` and `def` of the C struct.
+    pub range: ParameterRange,
     /// `SCOPE_TRACK` or `SCOPE_KIT`.
     pub scope: u8,
     pub flags: u8,
@@ -33,13 +42,15 @@ pub struct ParameterInfo {
 const _: () = assert!(core::mem::size_of::<ParameterInfo>() == 64);
 
 impl ParameterInfo {
-    /// A buffer for `ParameterStore::info` to fill.
+    /// A buffer to fill.
     pub const EMPTY: ParameterInfo = ParameterInfo {
         label: [0; LABEL_BYTES],
         short_label: [0; SHORT_LABEL_BYTES],
-        min: 0,
-        max: 0,
-        def: 0,
+        range: ParameterRange {
+            min: 0,
+            max: 0,
+            def: 0,
+        },
         scope: 0,
         flags: 0,
         reserved: [0; 2],
@@ -51,10 +62,21 @@ impl ParameterInfo {
 #[repr(transparent)]
 pub struct Track(pub u32);
 
-/// A parameter as the service that owns it numbers it. It holds until the next load or unload.
+/// Where a declared parameter stands in its module's tables: all a service needs to find its own row of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(transparent)]
-pub struct Row(pub u32);
+#[repr(C)]
+pub struct ParameterPlace {
+    /// The module: record index + 1.
+    pub owner: u8,
+    /// A `declared::unit_kind`.
+    pub unit_kind: u8,
+    /// The place of its machine or effect in that table of the module.
+    pub unit: u16,
+    /// Its place among the parameters of that unit, in table order.
+    pub in_unit: u16,
+    /// Its place among the module's parameters of `unit_kind`, counted unit by unit in table order.
+    pub in_kind: u16,
+}
 
 /// The firmware's number of a parameter: the `code` of its setter.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

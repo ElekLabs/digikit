@@ -172,7 +172,7 @@ impl Engine {
         let syx = loaded
             .base
             .clone()
-            .unwrap_or_else(|| loaded.current.clone());
+            .unwrap_or_else(|| loaded.current.to_vec());
         plusdrive_format::Dt2Seed::from_syx(&syx)
             .map_err(|e| EngineError::rejected(format!("not a DT2 1.16 firmware: {e}")))?;
         let status = Arc::new(Mutex::new(

@@ -30,7 +30,7 @@ services/machines/src/
   machine_list.rs   the list the user picks from; machine_list/: image_table, selection_view
   module_records/   a module's records arrive and leave: records, check, record_rules, apply, unload, parking
   voices/           what the DSP or the peer CPU plays: voice_rows, voice_ranges, voice_faults, dsp/, peer_voices/
-  controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, parameter_access, row_gate
+  controls/         what the user does with keys and encoders: click_queue, held_keys, key_capture, knob_turns, row_gate
   device/           facts of the device the service is built for: device_profile, service_device, machine_tracks
   native_page/      unchanged (decision 3), with source_pages, source_knob, track_machine and, from step 5, machine_type
   declared/         what a module declared of the machines (was build/)
@@ -65,7 +65,7 @@ The layout first agreed made folders import each other both ways (`tools/nx/laye
 | `guard.rs` (`Guard`) | `voices/voice_faults.rs` (`VoiceFaults`) |
 | `slots.rs` (`Slots`) | `controls/click_queue.rs` (`ClickQueue`) |
 | `steps.rs` (`Steps`) | `controls/knob_turns.rs` (`KnobTurns`) |
-| `paramapi.rs` | `controls/parameter_access.rs` |
+| `paramapi.rs` | `controls/parameter_access.rs`, since replaced by `parameter_store.rs` ([parameter access](parameter-access.md)) |
 | `list.rs` | `machine_list.rs` (`MachineList`) |
 | `info.rs` | `machine_list/image_table.rs` |
 | `validate.rs` | `module_records/record_rules.rs` |
@@ -89,7 +89,7 @@ Names that assembly or tools read (`DKRT_*`), exports and log kinds do not chang
 
 One question has two answers: which machine the page shows. `native_page/machine_type.rs` holds both behind one trait, `MachineTypeFacet` (no default method): `Asked`, where the firmware has a function for the type of the selected sound (Digitakt II, Syntakt), and `Read`, where the service reads the selected sound, the browser's or else the track's, with the copy of the stock type reader (Digitone II). Each takes only the firmware calls its own devices have, passed in, so that host tests run both over made-up pages. `dks/src/native.rs` picks one by the image table word `READER_REAL`, and each call is direct: `call_if_bound` is gone, and a port that lacks an address one of its ways calls stops the build (`[[firmware]] devices`, 3d PR B). `MachineTypeFacet` takes the page and gives a value and holds no state, so that it can move out for the filters (plan 4.6).
 
-**The track limit is per device (#1495).** The Syntakt has 12 tracks, and only the first 8 are digital. `controls/parameter_access.rs`, `controls/row_gate.rs`, `controls/click_queue.rs` and `native_page/track_machine.rs` ask `device/machine_tracks.rs`, which refuses a track that can hold none of our machines. The count (16, 16 and 8) is in the service's own device table (`device/service_device.rs`, generated from the device files), not in `DeviceProfile`. Nothing of ours writes to an analog track (Em's rule).
+**The track limit is per device (#1495).** The Syntakt has 12 tracks, and only the first 8 are digital. `controls/row_gate.rs`, `controls/click_queue.rs` and `native_page/track_machine.rs` ask `device/machine_tracks.rs`, which refuses a track that can hold none of our machines. The count (16, 16 and 8) is in the service's own device table (`device/service_device.rs`, generated from the device files), not in `DeviceProfile`. Nothing of ours writes to an analog track (Em's rule).
 
 ## 4. Pull requests
 

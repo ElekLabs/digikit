@@ -49,19 +49,12 @@ fn a_turn_between_press_and_release_is_a_coarse_step() {
 }
 
 #[test]
-fn unused_and_same_encoder_turns_cancel_click_and_flow_before_consumption() {
+fn unused_and_same_encoder_turns_cancel_a_click_before_consumption() {
     for encoder in [1, 4] {
         // A itself and unused D on a replacement page
         let mut detector = detector();
-        let mut held = Held::new();
-        held.begin(Ctx {
-            view: V,
-            track: 0,
-            owner: 1,
-        });
         detector.key(V, code(0), PRESS);
-        turn_input(&mut detector, &mut held, V, encoder);
-        assert_eq!(held.ctx(), None);
+        turn_input(&mut detector, V, encoder);
         assert_eq!(detector.key(V, code(0), REL), None);
         detector.key(V, code(0), PRESS);
         assert_eq!(detector.key(V, code(0), REL), Some(0));
@@ -176,79 +169,6 @@ fn the_action_is_found_by_parameter_row() {
     assert_eq!(find(&actions, 100, 104), 0, "past the last row");
     assert_eq!(find(&actions, 100, -1), 0);
     assert_eq!(find(&actions, 100, 0), 0);
-}
-
-#[test]
-fn the_click_context_keeps_the_view_the_track_and_the_owner_of_the_clicked_row() {
-    let owners = [0u8, 3, 3, 5];
-    let p = Pending {
-        callback: 0xa0,
-        track: 6,
-        view: 0x2000,
-        code: 101,
-    };
-    assert_eq!(
-        context(&p, &owners, 100),
-        Some(Ctx {
-            view: 0x2000,
-            track: 6,
-            owner: 3
-        })
-    );
-    let p = Pending { code: 103, ..p };
-    assert_eq!(context(&p, &owners, 100).map(|c| c.owner), Some(5));
-}
-
-#[test]
-fn a_click_whose_row_was_unloaded_has_no_context() {
-    let owners = [0u8, 0, 3];
-    let p = Pending {
-        callback: 0xa0,
-        track: 1,
-        view: 0x2000,
-        code: 100,
-    };
-    assert_eq!(context(&p, &owners, 100), None, "free row");
-    assert_eq!(
-        context(&Pending { code: 50, ..p }, &owners, 100),
-        None,
-        "a stock code"
-    );
-    assert_eq!(
-        context(&Pending { code: 200, ..p }, &owners, 100),
-        None,
-        "past the table"
-    );
-}
-
-#[test]
-fn a_click_reads_the_parameter_rows_through_the_core() {
-    let mut core = FakeCore::new();
-    let mut t = std::vec![0; 96];
-    t[dkrt_svc_rows::rows_info::w::P_DYN0] = 200;
-    core.set_rows_info(t);
-    let mut owners = [0u8; limits::PARAM_ROWS];
-    owners[..4].copy_from_slice(&[0, 0, 3, 0]);
-    let p = |code| Pending {
-        callback: 1,
-        track: 5,
-        view: V,
-        code,
-    };
-    // row 2 (code 202) belongs to module record 2 (owner 3)
-    assert_eq!(
-        click_context(&core, &owners, &p(202)),
-        Some(Ctx {
-            view: V,
-            track: 5,
-            owner: 3
-        })
-    );
-    // a free row, a code below the first row and a code past the table have no context
-    assert_eq!(click_context(&core, &owners, &p(201)), None);
-    assert_eq!(click_context(&core, &owners, &p(199)), None);
-    assert_eq!(click_context(&core, &owners, &p(204)), None);
-    assert!(core.calls().is_empty(), "reading rows writes nothing");
 }
 
 /// The key hook asks the page for the clicked encoder's code in a step of its own, outside the owner (`dks_page_key`): the page's code hook enters the owner to look up a native page,
@@ -444,14 +364,18 @@ fn a_click_runs_as_its_module_and_not_once_the_module_is_gone() {
     };
     let (live, stale) = (click(), click());
     // SAFETY: the fake core records the call and runs no code
-    unsafe { live.run(&core) };
+    unsafe { live.run(&core, -3) };
     let calls = core.module_args_calls.borrow().clone();
     assert_eq!(calls.len(), 1);
     let (owner, f, args) = &calls[0];
     assert_eq!((*owner, *f as u32), (OWNER, 0x4000));
-    assert_eq!(args[..], [7, 5], "the argument, then the track");
+    assert_eq!(
+        args[..],
+        [7, 5, 0xffff_fffd],
+        "the argument, the track, then the value"
+    );
     core.unload_module(OWNER);
     // SAFETY: as above
-    unsafe { stale.run(&core) };
+    unsafe { stale.run(&core, -3) };
     assert_eq!(core.module_args_calls.borrow().len(), 1);
 }

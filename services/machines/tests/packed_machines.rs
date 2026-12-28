@@ -15,6 +15,7 @@ use dkrt_sdk::records::{
     KIND_MACHINE, KIND_PAGE, KIND_PARAM_V2, LEN_MACHINE, LEN_PAGE, LEN_PARAM_V2, SERVICE_MACHINE,
     SERVICE_PAGE, SERVICE_PARAM,
 };
+use dkrt_service_suite::a_knob_is_set_by_name;
 use dkrt_svc_machines::published::types_of;
 use dkrt_svc_rows::rows_info::w;
 use dkrt_test_support::contract::{
@@ -242,6 +243,29 @@ fn declared(found: &DeclaredModule, device: &str) -> DeclaredFake {
         found.leaf
     );
     declared
+}
+
+/// The knob of a real module, by the names its author gave: what `dk_param_find`, `set` and `get` do over `Parameters`.
+#[test]
+fn the_level_knob_of_the_packed_sine_machine_is_set_by_name() {
+    for profile in ALL.iter().filter(|p| p.dyn_types > 0 && p.has_dsp) {
+        let device = profile.name.to_be_bytes();
+        let device = core::str::from_utf8(&device[..3]).expect("a device name");
+        let found = modules_declaring("machine")
+            .into_iter()
+            .find(|m| m.leaf == "sine")
+            .expect("test/sine declares a machine");
+        DECLARED.set(declared(&found, device));
+        let _g = locked();
+        let mut f = fixture(profile.id);
+        f.a = module_of(keys_declared, from_file, 1);
+        let l = Lifecycle::<Provided<MachinesRecipe>>::new(&f);
+        assert_eq!(l.load(0, &f.a), dkrt_sdk::OK, "{device}");
+        let mut ids = [0u8; 8];
+        assert_eq!(types_of(&l.core, &reg().types, 1, &mut ids), 1, "{device}");
+        l.core.track_types.borrow_mut().insert(0, ids[0].into());
+        a_knob_is_set_by_name::<MachinesRecipe>(&l, profile.id, "test/sine", "level", 100 << 8);
+    }
 }
 
 #[test]
