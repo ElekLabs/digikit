@@ -266,3 +266,6 @@ pub type DkBindingsResetFn = unsafe extern "C" fn(module: u32, action: u32) -> i
 
 /// `dk_bindings_stores`: Tells which stores can take a change of keys now.
 pub type DkBindingsStoresFn = unsafe extern "C" fn() -> u32;
+
+/// `dk_param_receive`: Sets the value of a parameter as the firmware takes a MIDI CC. In live recording it locks the step; it is not sent back over MIDI. A held key does not refuse it. Use it for a value that arrived from outside.
+pub type DkParamReceiveFn = unsafe extern "C" fn(p: crate::dk_param_id, track: u32, value: i32) -> i32;

@@ -278,6 +278,14 @@ fn a_track_the_syntakt_bars_reaches_no_firmware_function() {
 }
 
 #[test]
+fn a_received_value_lands_with_the_switches_of_a_stock_cc() {
+    on(profiles::DT2, || {
+        assert_eq!(dk_param_receive(knob(), 0, 0x100), OK);
+        assert!(asked().contains(&Asked::Set(100, 0x100, 0, [1, 0, 1])));
+    });
+}
+
+#[test]
 fn find_next_and_info_ask_the_firmware_nothing() {
     on(profiles::ST, || {
         let mut p = TargetId::new(0, 0);

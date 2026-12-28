@@ -11,6 +11,8 @@ pub enum Write {
     Base,
     /// As a turn of the knob: recorded as a step lock in live recording, and sent over MIDI.
     Turn,
+    /// As the firmware takes a CC (finding 238; its `vfunc_27`): recorded as a step lock in live recording, and not sent back over MIDI.
+    Received,
 }
 
 impl Write {
@@ -18,6 +20,7 @@ impl Write {
         match self {
             Write::Base => [0, 0, 1],
             Write::Turn => [1, 1, 1],
+            Write::Received => [1, 0, 1],
         }
     }
 }

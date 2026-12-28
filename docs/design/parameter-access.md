@@ -29,6 +29,7 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 | `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
 | `dk_param_set(p, track, value)` | done, or the reason why not |
 | `dk_param_turn(p, track, value)` | as `set`, but as a turn of the knob: in live recording it locks the step and also changes the track's value, and it is sent over MIDI |
+| `dk_param_receive(p, track, value)` | as the firmware takes a CC: in live recording it locks the step, and nothing is sent back (setter switches 1, 0, 1) |
 
 ## How it fits with `Settings`
 

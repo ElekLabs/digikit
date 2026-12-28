@@ -50,7 +50,7 @@ pub type ParamClickFn = unsafe extern "C" fn(arg: *mut u8, track: u32, value: i3
 pub type UiViewInputFn = unsafe extern "C" fn(arg: *mut u8, event: *const u8) -> i32;
 
 /// The names a module may import, in the order of the runtime's table (`[[import]]`).
-pub const IMPORT_NAMES: [&str; 247] = [
+pub const IMPORT_NAMES: [&str; 248] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -298,10 +298,11 @@ pub const IMPORT_NAMES: [&str; 247] = [
     "dk_focus_list_shown",
     "dk_focus_list_top",
     "dk_shortcuts_check",
+    "dk_param_receive",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
-pub const BUILTIN_NAMES: [&str; 158] = [
+pub const BUILTIN_NAMES: [&str; 159] = [
     "memcpy",
     "memset",
     "memcmp",
@@ -460,6 +461,7 @@ pub const BUILTIN_NAMES: [&str; 158] = [
     "dk_bindings_stores",
     "dk_focus_list_shown",
     "dk_focus_list_top",
+    "dk_param_receive",
 ];
 
 /// The imports a service file provides (`provided = true`): (service, import name), in order.

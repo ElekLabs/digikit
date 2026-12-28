@@ -1073,4 +1073,18 @@ int32_t dk_bindings_reset(uint32_t module, uint32_t action);
  */
 uint32_t dk_bindings_stores(void);
 
+/**
+ * Sets the value of a parameter as the firmware takes a MIDI CC. In live recording it locks the
+ * step; it is not sent back over MIDI. A held key does not refuse it. Use it for a value that
+ * arrived from outside.
+ *
+ * @param p the parameter
+ * @param track the track, from 0. A value of the kit ignores which track it is
+ * @param value the raw value: the knob value times 256
+ * @return 0, or a negative error, as `dk_param_set`. Nothing is written on an error.
+ * @since runtime 0.21.7
+ * @note Context: ui.
+ */
+int32_t dk_param_receive(dk_param_id p, uint32_t track, int32_t value);
+
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

@@ -265,6 +265,7 @@ import_table! {
     ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
     ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
     ("dk_focus_list_top", own super::focus::dk_focus_list_top),
+    ("dk_param_receive", own parameters::dk_param_receive),
 }
 
 const _: () = assert!(
