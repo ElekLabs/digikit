@@ -36,6 +36,18 @@ export const builderMoved = ({ files, before, after, ownBuilder = false, unreada
   return moved && `the builder moved ${moved} (${touched[0]}) with its folder untouched`;
 };
 
+/** The `tasks` that may not be waived because the users of a changed port entry of `devices` could not be read: all but the tasks of another device
+ * of `all` (`...--<device>`). A task that names no device may boot any, so it is one of them. None when `devices` is empty. */
+export const unreadableTasks = ({ tasks, devices, all }) =>
+  devices.length ? tasks.filter((id) => !all.some((d) => !devices.includes(d) && id.endsWith(`--${d}`))) : [];
+
+/** The one line that says so; `count`: how many of those tasks have a moved key. */
+export const unreadableLine = ({ devices, all, count, stop }) =>
+  `test:subset: ${stop.message.split('\n')[0].replace(/^gate: /, '')}\n  ${count} tasks of ${devices.join(' ')} with a moved key rerun for that reason` +
+  (all.every((d) => devices.includes(d))
+    ? '. That is every device: a full rerun of the moved keys, nothing waived; next: node tools/nx/gate.mjs --tier merge'
+    : '');
+
 /**
  * `{ rerun, proven }` over `tasks`. A task reruns when its key could not be computed (`unkeyed`: cold lanes over-prove, never skip) or its cache status is unknown (`unknown`: a lookup that could not tell), or when
  * its key definitely moved (`moved`: a known miss, never an unknown status) and the selection since the gated head (`selectedSince`) holds it. Any other task needs nothing: it either kept its

@@ -41,7 +41,7 @@ import { breakingConformance, narrowToPrimary, primaryDevice } from './primary-d
 import { estimateLines, medians, wallShare } from './estimate.mjs';
 import { readRunsFrom } from './gate-history/database.mjs';
 import { cacheLines, localCacheDir, parseHashes, reruns, statusOf } from './cache-status.mjs';
-import { builderMoved, isBuilderFile, provenLines, splitReprove } from './reprove.mjs';
+import { builderMoved, isBuilderFile, provenLines, splitReprove, unreadableLine, unreadableTasks } from './reprove.mjs';
 import { objectsIndex } from './objects-index.mjs';
 import {
   DEVICES,
@@ -530,7 +530,8 @@ export const selectedPairs = (projects, selection, { base, gate = false }) => {
 
 // The ownership selection against `base` (the body of `--base`/`--gate`): `{ selection, primary }`. `gate`: ignore untracked files (the merge
 // gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
-export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
+// `onUnreadable`: see gate-context.mjs.
+export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false, onUnreadable }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
   const { files: changedAll, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
   if (ignoredUntracked)
@@ -538,7 +539,7 @@ export const baseSelection = (root, projects, { base, names = [], gate = false, 
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,
     );
   const importInputs = testImportInputs(root);
-  const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects });
+  const ctx = gateContext(root, base, { ...(head ? { head } : {}), projects, onUnreadable });
   const reasons = reasonsOf(explainOf(base));
   const selectable = changedAll;
   // The changed files that select nothing and why: `{ file, why }`, printed below and written to selection.json.
@@ -988,7 +989,11 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         return answers.has(h) || remoteDown ? false : undefined;
       });
       if (reproveFrom) {
-        const since = stopOnGateError(() => baseSelection(root, projects, { base: reproveFrom, gate: true }));
+        const unread = [];
+        const onUnreadable = (devices, stop) => unread.push({ devices, stop });
+        const since = stopOnGateError(() =>
+          baseSelection(root, projects, { base: reproveFrom, gate: true, onUnreadable }),
+        );
         const sincePicked = selectedPairs(projects, since.selection, { base: reproveFrom, gate: true });
         const sinceFiles = changedFiles(root, reproveFrom, { untracked: false }).files;
         let maps = { before: {}, after: {} };
@@ -1018,16 +1023,24 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
           ...maps,
         });
         if (builder) console.log(`test:subset: re-proof waives nothing: ${builder}`);
+        const moved = new Set(ids.filter((id) => status[id] === 'rerun'));
+        const devices = [...new Set(unread.flatMap((u) => u.devices))];
+        const forced = unreadableTasks({ tasks: ids, devices, all: DEVICES });
+        const count = forced.filter((id) => moved.has(id)).length;
+        if (unread.length) console.log(unreadableLine({ devices, all: DEVICES, count, stop: unread[0].stop }));
         const split = splitReprove({
           tasks: ids,
-          moved: new Set(ids.filter((id) => status[id] === 'rerun')),
+          moved,
           unknown: new Set(ids.filter((id) => status[id] === 'unknown')),
           selectedSince: new Set(
             builder
               ? ids
-              : withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map(
-                  (p) => `${p.project}:${p.target}`,
-                ),
+              : [
+                  ...forced,
+                  ...withBasicDeviceRuns(sincePicked.pairs, sincePicked.basicDeviceRuns).map(
+                    (p) => `${p.project}:${p.target}`,
+                  ),
+                ],
           ),
           unkeyed: new Set(ids.filter((id) => !hashes[id])),
         });

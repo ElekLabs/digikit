@@ -162,6 +162,8 @@ const isGeneratedPort = (file, globs) =>
 
 /** `io.head` is a commit to read the changed files from instead of the working tree (DIGI_GATE_HEAD). `io` replaces the checkout reads in a test: `read(file)` (the file now, undefined when gone), `show(file)` (the file at `base`, undefined when absent),
  * `usesSourceAt(ref)` (what port-uses-scan.mjs reads at a ref, undefined for the working tree), `projects` (the Nx projects, for ownerOf), `deviceGlobs()`.
+ * With `io.onUnreadable(devices, stop)` (the re-proof) `portUsers` does not throw: it names the devices of each changed entry whose users cannot be
+ * read, and the caller must rerun those devices' tasks (reprove.mjs); `portEntries` names the device of its wide file the same way.
  * `{ portUsers(file), portEntries(file), deviceOf(file) }` for the checkout at `root`. `portUsers` lists the projects that use the
  * entries of a `ports/fw/<point>.toml` file (the use index, port-uses.mjs, never its `users`; empty when the file is gone; throws GateStop when an entry changed and the index cannot be built); with `base` only the
  * entries that differ from the file at `base` count (a new, changed or removed declaration), the users of base and head united; `deviceOf` gives the short name of
@@ -174,6 +176,7 @@ export const gateContext = (root, base, io = {}) => {
     projects = [],
     usesSourceAt = (ref) => usesSource(root, ref),
     deviceGlobs = () => deviceShorts(root).map((short) => ({ short, globs: filesOf(short, root) })),
+    onUnreadable,
   } = io;
   const globs = deviceGlobs();
   const uniq = (v, i, a) => a.indexOf(v) === i;
@@ -235,11 +238,23 @@ export const gateContext = (root, base, io = {}) => {
     }
     return { entries, services };
   };
+  // The devices a declaration or a generated port file serves; all of them when it names none.
+  const allOr = (devices) => (devices?.length ? devices : globs.map((g) => g.short));
+  const usersOf = (entry) => {
+    try {
+      return lookup(entry.name).users;
+    } catch (error) {
+      if (!onUnreadable || !(error instanceof GateStop)) throw error;
+      onUnreadable(allOr(entry.devices), error);
+      return [];
+    }
+  };
+  const deviceOf = (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short;
   return {
     portUsers: (file) => {
       const { entries, services } = changes(file);
       return [
-        ...entries.flatMap((e) => (typeof e?.name === 'string' ? lookup(e.name).users : [])),
+        ...entries.flatMap((e) => (typeof e?.name === 'string' ? usersOf(e) : [])),
         ...services.flatMap((s) => s.users),
       ].filter(uniq);
     },
@@ -271,14 +286,16 @@ export const gateContext = (root, base, io = {}) => {
       if (head === undefined || base === undefined) return { users: [], wide: true };
       try {
         return portEntryUsers({ head, base: show(file), lookup });
-      } catch {
+      } catch (error) {
+        const device = deviceOf(file);
+        if (error instanceof GateStop) onUnreadable?.(allOr(device && [device]), error);
         return { users: [], wide: true };
       }
     },
     // The core objects (`.dko.json` and `.dko.prov.json` paths: the outputs of `build-objects`) that changed against the objects index at `base`,
     // decided by the hash of the sources first, then the bytes; all of them when an answer is missing.
     changedObjects: () => (io.changedObjects ?? changedObjectsAgainst)(root, base, io),
-    deviceOf: (file) => globs.find(({ globs: g }) => g.some((glob) => matchesGlob(file, glob)))?.short,
+    deviceOf,
     // What an edit of a device's own file changes: `{ sets: [names] }` when only `[patch_sets]` lists differ (none for a comment-only edit),
     // `{ wide: true }` for any other table, a parse error or a new file (device-tables.mjs); undefined for a companion or any other file.
     deviceSets: (file) => {

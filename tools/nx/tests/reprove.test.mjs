@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builderMoved, gatedHead, provenLines, splitReprove } from '../reprove.mjs';
+import { builderMoved, gatedHead, provenLines, splitReprove, unreadableLine, unreadableTasks } from '../reprove.mjs';
 import { passedGates } from '../selection-record.mjs';
 
 const set = (...a) => new Set(a);
@@ -26,6 +26,29 @@ describe('splitReprove with an unknown cache status', () => {
     const r = splitReprove({ tasks: ['a', 'b'], moved: set('b'), selectedSince: set(), unknown: set('a') });
     expect(r.rerun).toEqual(['a']);
     expect(r.proven).toEqual(['b']);
+  });
+});
+
+describe('unreadable port users', () => {
+  const all = ['dt2', 'dn2'];
+  const tasks = ['a:test-device--x--dt2', 'a:test-device--x--dn2', 'a:test-conformance'];
+
+  it("keeps the named device's tasks, and those of no device, from being waived", () => {
+    const forced = unreadableTasks({ tasks, devices: ['dt2'], all });
+    expect(forced).toEqual(['a:test-device--x--dt2', 'a:test-conformance']);
+    const r = splitReprove({ tasks, moved: set(...tasks), selectedSince: set(...forced) });
+    expect(r.rerun).toEqual(forced);
+    expect(r.proven).toEqual(['a:test-device--x--dn2']);
+  });
+
+  it('forces nothing when every user was read', () => {
+    expect(unreadableTasks({ tasks, devices: [], all })).toEqual([]);
+  });
+
+  it('says so when it comes to a full rerun', () => {
+    const line = (devices) => unreadableLine({ devices, all, count: 1, stop: new Error('c') });
+    expect(line(all)).toContain('nothing waived');
+    expect(line(['dt2'])).not.toContain('nothing waived');
   });
 });
 

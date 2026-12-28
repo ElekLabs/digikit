@@ -388,6 +388,24 @@ describe('gate context against the base', () => {
       expect(c.portUsers(F)).toEqual([]);
       expect(calls).toEqual([]);
     });
+    it('for a re-proof names the devices of a changed entry whose users cannot be read, and goes on', () => {
+      const at = (devices) => `[[fn]]\nname = "${KEY}"\naddr = 1\n${devices}users = ["core/ui"]\n`;
+      const unread = (devices) => {
+        const got = [];
+        const c = gateContext('/x', 'main', {
+          read: () => at(devices).replace('addr = 1', 'addr = 2'),
+          show: () => at(devices),
+          projects: owners,
+          usesSourceAt: broken([]),
+          deviceGlobs: () => [{ short: 'dt2' }, { short: 'dn2' }].map((d) => ({ ...d, globs: [] })),
+          onUnreadable: (d) => got.push(...d),
+        });
+        expect(c.portUsers(F)).toEqual([]);
+        return [...new Set(got)];
+      };
+      expect(unread('devices = ["dt2"]\n')).toEqual(['dt2']);
+      expect(unread('')).toEqual(['dt2', 'dn2']);
+    });
     it('leaves the generated-port route wide, not failing', () => {
       const c = gateContext('/x', 'main', {
         read: () => '[[fn]]\nname = "a"\naddr = 2\n',
