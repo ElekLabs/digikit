@@ -83,6 +83,7 @@ macro_rules! __dk_case_tests {
             every_pool_is_empty_after_its_modules_leave
             a_hook_that_fires_inside_a_call_never_enters_the_owner
             the_kinds_match_the_manifest
+            every_knob_is_listed_once_and_found_by_its_name
             what_is_set_is_read_back
             the_range_limits_a_set
             a_refused_set_writes_nothing
