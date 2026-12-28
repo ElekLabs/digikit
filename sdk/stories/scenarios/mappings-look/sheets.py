@@ -2,7 +2,7 @@
 
     uv run python sdk/stories/scenarios/mappings-look/sheets.py      (after `node packages/dkstories/cli/stories.mjs update`)
 
-Writes out/mappings-look/{a,b,c}-sheet.png, overview.png and play.html. Only our own drawings.
+Writes out/mappings-look/{a,b,c,d}-sheet.png, overview.png and play.html. Only our own drawings.
 """
 
 import base64
@@ -18,11 +18,12 @@ OUT = ROOT / "out/mappings-look"
 SCALE = 6
 LIT, DARK, PAPER, INK, FAINT = (236, 240, 244), (0, 0, 0), (38, 40, 44), (240, 240, 240), (160, 164, 170)
 NAMES = {
+    "d": "D  THE MIX: calm (D1) and calmer (D2), side by side",
     "a": "A  BROWSER: a grouped list, the selected row opens up",
     "b": "B  KNOB WALL: the knobs themselves, one page per track",
     "c": "C  PATCH BAY: every mapping is a cable from a source to a knob",
 }
-STORY = re.compile(r'\{"(mappings-([abc])\d+-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN\}')
+STORY = re.compile(r'\{"(mappings-([abcd])\d+-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN\}')
 
 
 def stories():
@@ -106,13 +107,13 @@ def overview(all_stories):
 PAGE = """<!doctype html><meta charset="utf-8"><title>Mappings concepts</title>
 <style>body{background:#26282c;color:#eee;font:16px system-ui;margin:24px}img{image-rendering:pixelated;width:768px;border:6px solid #000;display:block}
 button{font:inherit;margin:0 6px 12px 0;padding:6px 14px}button.on{background:#fff}p{color:#aaa;max-width:780px}</style>
-<div id="tabs"></div><img id="screen"><p id="caption"></p><p>Left/Right arrow or click the screen: step through. Space: play. 1, 2, 3: direction.</p>
-<script>const D=__DATA__;let k='a',i=0,t=0;const $=id=>document.getElementById(id);
+<div id="tabs"></div><img id="screen"><p id="caption"></p><p>Left/Right arrow or click the screen: step through. Space: play. 1 to 4: direction.</p>
+<script>const D=__DATA__;let k='d',i=0,t=0;const $=id=>document.getElementById(id);
 function show(){const s=D[k].stories[i];$('screen').src=s[2];$('caption').textContent=(i+1)+'/'+D[k].stories.length+'  '+s[1];
 $('tabs').replaceChildren(...Object.keys(D).map(x=>{const b=document.createElement('button');b.textContent=D[x].name;b.className=x===k?'on':'';b.onclick=()=>{k=x;i=0;show()};return b}))}
 const step=n=>{i=(i+n+D[k].stories.length)%D[k].stories.length;show()};$('screen').onclick=()=>step(1);
 onkeydown=e=>{if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key===' '){e.preventDefault();if(t){clearInterval(t);t=0}else t=setInterval(()=>step(1),1400)}
-else if('123'.includes(e.key)){const x=Object.keys(D)[+e.key-1];if(x){k=x;i=0;show()}}};show();</script>
+else if('1234'.includes(e.key)){const x=Object.keys(D)[+e.key-1];if(x){k=x;i=0;show()}}};show();</script>
 """
 
 
