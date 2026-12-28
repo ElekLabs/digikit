@@ -7,7 +7,8 @@ import { fontMetricsOf, glyphJsonOf, nodeSource } from '../../dkglyph/src/index.
 import { loadDevices } from '../../devices/src/node.ts';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-export const out = path.join(root, 'out/stories');
+/* mappings-look prototype: a filtered preview renders into a folder of its own (out/ is shared by all lanes). */
+export const out = process.env.DK_STORIES_OUT ?? path.join(root, 'out/stories');
 export const golden = path.join(root, 'sdk/stories/golden');
 
 /** The devices of devices/*.toml with a [screen], or those named by `only` (an error text when it names none). */

@@ -20,19 +20,21 @@ function openBrowser(url) {
 }
 
 /** The manifest of the renderer with each story's section and component (components.mjs), and the sections in order (the known ones, then any other a story file names). */
-function catalogue(manifest) {
+function catalogue(manifest, only) {
   const { components } = discoverComponents(root, COMPONENT_TIERS);
   const files = new Map(declaredStories(root).map((s) => [s.name, s.file]));
   const extra = new Set();
   const devices = (manifest.devices ?? []).map((d) => ({
     ...d,
-    stories: d.stories.map((s) => {
-      const c = classify(s.name, files.get(s.name) ?? '', components);
-      if (!SECTIONS.includes(c.section)) extra.add(c.section);
-      return { ...s, ...c };
-    }),
+    stories: d.stories
+      .filter((s) => !only || s.name.startsWith(only))
+      .map((s) => {
+        const c = classify(s.name, files.get(s.name) ?? '', components);
+        if (!SECTIONS.includes(c.section)) extra.add(c.section);
+        return { ...s, ...c };
+      }),
   }));
-  return { ...manifest, devices, sections: [...SECTIONS, ...extra] };
+  return { ...manifest, devices, sections: only ? ['scenarios'] : [...SECTIONS, ...extra] };
 }
 
 const WATCHED = ['sdk/stories', 'sdk/include/dk', 'sdk/design'];
@@ -80,8 +82,8 @@ export async function serve(flags) {
           return send(
             'application/json',
             JSON.stringify({
-              ...catalogue(manifest),
-              glyphs,
+              ...catalogue(manifest, flags.only),
+              glyphs: flags.only ? [] : glyphs,
               running: state.running,
               error: state.error,
             }),
