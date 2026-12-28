@@ -298,7 +298,8 @@ def suggest_group_title(group: Row, cpu: str, rows: Sequence[Row]) -> tuple[str,
     """Summarize the recorded class or role distribution and decoder hints."""
     gid = int(group["id"])
     if gid < 0:
-        return "Ungrouped functions", ""
+        # -2: the SHARC catalog's ungrouped functions that are no candidates
+        return "Ungrouped non-candidates" if gid == -2 else "Ungrouped functions", ""
     classes = parse_counts(group["top_classes"])
     if cpu == "cf":
         if classes:

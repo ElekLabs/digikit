@@ -578,6 +578,14 @@ function boot(claude) {
     assert.equal(vm.runInContext('state.group',context),-1);
     roots.q.value = '';
     roots.q.events.input();
+    // A link to a group without candidates turns the filter off; one to a group with them leaves it on.
+    roots['f-cand'].checked = true;
+    vm.runInContext("location.hash='#g2'; followHash()",context);
+    assert.equal(roots['f-cand'].checked,true);
+    assert.equal(vm.runInContext('state.group',context),2);
+    vm.runInContext("location.hash='#g-1'; followHash()",context);
+    assert.equal(roots['f-cand'].checked,false);
+    assert.equal(vm.runInContext('state.group',context),-1);
   }
   assert(all(article).some(n=>n.href==='#r-0x30'));
   assert(all(roots.detail).some(n=>n.textContent==='Ungrouped functions'));

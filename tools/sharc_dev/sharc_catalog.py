@@ -409,13 +409,15 @@ def function_role(
 
 def dsp_groups(d: DspImg, candidates: Sequence[int]) -> dict[int, int]:
     """Group id per function. Candidates and the rest are clustered apart, so that the groups of the candidates,
-    and the labels written on them, do not depend on the other functions."""
+    and the labels written on them, do not depend on the other functions. A candidate that is alone has group -1,
+    another function that is alone has -2, so that no group holds both kinds."""
     chosen = set(candidates)
     ids: dict[int, int] = {}
-    for part in (sorted(chosen), [f for f in d.starts if f not in chosen]):
+    parts = (sorted(chosen), [f for f in d.starts if f not in chosen])
+    for part, alone in zip(parts, (-1, -2), strict=True):
         first = max(ids.values(), default=-1) + 1
         groups = louvain_groups(part, group_edges(part, d.callee_n))
-        ids.update({a: g + first if g >= 0 else -1 for a, g in groups.items()})
+        ids.update({a: g + first if g >= 0 else alone for a, g in groups.items()})
     return ids
 
 

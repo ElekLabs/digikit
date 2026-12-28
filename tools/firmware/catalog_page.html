@@ -1146,6 +1146,11 @@
     const group = /^#g(-?\d+)$/.exec(location.hash);
     if (group) {
       state.group = Number(group[1]);
+      // sharc:begin
+      // A link to a group that “Candidates only” hides turns that filter off.
+      const members = rowsByGroup.get(state.group);
+      if (members?.every((r) => r.cand === false)) $('f-cand').checked = false;
+      // sharc:end
       render();
     }
   }

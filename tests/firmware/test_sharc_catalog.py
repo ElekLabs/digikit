@@ -105,8 +105,31 @@ def test_other_functions_do_not_move_the_groups_of_the_candidates() -> None:
     assert min(mixed[a] for a in rings[2] + rings[3] if mixed[a] >= 0) > max(
         alone.values()
     )
-    assert mixed[0x300] == -1
+    assert mixed[0x300] == -2
+    d.starts = [*d.starts, 0x400]
+    assert sc.dsp_groups(d, [*candidates, 0x400])[0x400] == -1
+    d.starts = d.starts[:-1]
     assert mixed == sc.dsp_groups(d, candidates)
+
+
+def test_fw_catalog_ungrouped_candidates_exclude_the_others(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(artifacts, "OUTPUT_ROOT", tmp_path)
+    path = artifacts.FirmwareArtifacts("dt2-1.17", "sharc").database
+    path.parent.mkdir(parents=True)
+    rows = rows_of(inventory((0x100,)))
+    with closing(sqlite3.connect(path)) as db, db:
+        shared._write_table(db, "catalog", sc.CATALOG_COLUMNS, rows)
+        groups = shared.catalog_group_rows(rows, "role", "label")
+        shared._write_table(db, "catalog_groups", shared.GROUP_COLUMNS, groups)
+
+    def listed(group: int) -> list[str]:
+        out = fw.cmd_catalog("dt2-1.17", "", None, 30, False, group=group, cpu="sharc")
+        return [line.split()[0] for line in out[1:]]
+
+    assert "000100" not in listed(-1)
+    assert listed(-2) == ["000100"]
 
 
 @pytest.mark.parametrize("stored", [True, False])
