@@ -57,7 +57,7 @@ static void md_cell(const dk_canvas *c, int cx, int half, const char *label, con
 
 typedef struct md_one {
     const char *title, *source, *from, *to, *channel,
-        *project; /* `from` NULL: the target is an action */
+        *project; /* `project`: EVERY or THIS; `from` NULL: the target is an action */
     int value, low, high;
     int turned; /* the cell that an encoder turns, or -1 */
 } md_one;
@@ -74,7 +74,7 @@ static void md_dial_page(const dk_canvas *c, const md_one *p)
     }
     mk_large_center(c, p->from ? 80 : 64, 15, p->source);
     md_cell(c, p->from ? 65 : 39, 12, "CHAN", p->channel, p->turned == 2);
-    md_cell(c, p->from ? 104 : 89, 22, "PROJECT", p->project, p->turned == 3);
+    md_cell(c, p->from ? 104 : 89, 22, p->project, "PROJECT", p->turned == 3);
 }
 
 /* ---- empty ---- */

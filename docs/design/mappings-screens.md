@@ -16,12 +16,12 @@ NO ends learn; its key is lit where the device can do that, else the header show
 
 | Component | Role | A caller gives | Prototype |
 | --- | --- | --- | --- |
-| Open list (`open_list`) | grouped rows; the chosen row opens | groups and rows (name, value or keys, corner text, state line, alert), cursor, note, step, signal; the words of an empty list | [open_list.h](../../sdk/stories/scenarios/mappings-look/open_list.h) |
+| Open list (`open_list`) | grouped rows; the chosen row opens; with its filter panel | groups and rows (name, value or keys, corner text, state line, alert), cursor, note, step, signal; the words of an empty list | [open_list.h](../../sdk/stories/scenarios/mappings-look/open_list.h) |
 | Step header (`step_header`) | a few words and the step squares, on a title row or over a stock page | icon or none, words, step (0 to 3), over a page or not | [step_header.h](../../sdk/stories/scenarios/mappings-look/step_header.h) |
 | Key caps (`key_caps`) | a key chord | held key, pressed key; small or large | [key_caps.h](../../sdk/stories/scenarios/mappings-look/key_caps.h) |
 
 The menu is the side panel component and the scroll bar is the scroll bar component, both as they are. The cursor is the
-list behaviour (`ListCursor`).
+list behaviour (`ListCursor`). A long name scrolls with the scroll text component.
 
 ## Keys, the same on both screens
 
@@ -30,14 +30,27 @@ list behaviour (`ListCursor`).
 | UP, DOWN, level encoder | move |
 | FUNC + UP, FUNC + DOWN | move one screen |
 | YES | MIDI: open the mapping. Shortcut: change the keys |
-| RIGHT | menu |
-| LEFT | close the menu. Free in the list |
+| RIGHT | the panel with the actions |
+| LEFT | the panel that narrows the list |
 | NO | back, close or cancel |
 | FUNC + NO | MIDI: delete (module default: reset). Shortcut: reset |
 
 "List keys" below means these.
 
-The MIDI list has no filter: it shows three kinds of source, and each row names its source.
+Rule for all lists: LEFT opens the panel that narrows the list, RIGHT the panel with the actions. FUNC + UP and
+FUNC + DOWN move a screen, as in every list of the catalogue; there is no jump by group.
+
+## Filter
+
+- One group only (one module, one track): LEFT does nothing.
+- A narrowed list has ONLY before its heading. To show all: LEFT, then ALL.
+- The choice is not kept when the screen closes.
+- The panel is the side panel component with a width of 69 pixels. A panel entry that does not fit is cut.
+
+## Two cases that are not the same
+
+- REPLACES: the control or the keys did something else before; now they do this.
+- KEYS TAKEN: another action keeps the keys; they do nothing for this one (the first owner in load order wins).
 
 ## MIDI mappings
 
@@ -51,11 +64,13 @@ The MIDI list has no filter: it shows three kinds of source, and each row names 
 | [mappings-list-missing](../../sdk/stories/golden/dt2/mappings-list-missing.png) | The module is not loaded. | List keys | MODULE NOT LOADED |
 | [mappings-list-default](../../sdk/stories/golden/dt2/mappings-list-default.png) | A module default that the user did not change. | List keys | MODULE DEFAULT |
 | [mappings-list-project](../../sdk/stories/golden/dt2/mappings-list-project.png) | A mapping of this project only. | List keys | THIS PROJECT |
+| [mappings-list-filter](../../sdk/stories/golden/dt2/mappings-list-filter.png) | The filter: ALL, tracks, FX, modules (for actions). It opens on the group of the cursor. A long name scrolls. | UP, DOWN: move in the panel; the list beside it shows that group. YES, RIGHT: go to the list. NO: close, keep the choice from before. | ALL, group names |
+| [mappings-list-only](../../sdk/stories/golden/dt2/mappings-list-only.png) | Narrowed to one group. | List keys | ONLY <group> |
 | [mappings-list-idle](../../sdk/stories/golden/dt2/mappings-list-idle.png) | After a moment without input. | List keys | LEARN |
 | [mappings-list-empty](../../sdk/stories/golden/dt2/mappings-list-empty.png) | No mappings. | RIGHT: menu. NO: close. | NO MAPPINGS, LEARN |
-| [mappings-one](../../sdk/stories/golden/dt2/mappings-one.png) | Knob with its range, source, settings. | Encoders: A FROM, B TO, C CHAN, D PROJECT. RIGHT: menu. NO: back. | FROM, TO, CHAN, PROJECT, EVERY, MENU |
+| [mappings-one](../../sdk/stories/golden/dt2/mappings-one.png) | Knob with its range, source, settings. | Encoders: A FROM, B TO, C CHAN, D PROJECT. RIGHT: menu. NO: back. | FROM, TO, CHAN, EVERY PROJECT, MENU |
 | [mappings-one-action](../../sdk/stories/golden/dt2/mappings-one-action.png) | The target is an action: no dial. | Encoders: C CHAN, D PROJECT. RIGHT: menu. NO: back. |  |
-| [mappings-one-turn](../../sdk/stories/golden/dt2/mappings-one-turn.png) | An encoder turns: its cell is inverted. | As mappings-one. | THIS |
+| [mappings-one-turn](../../sdk/stories/golden/dt2/mappings-one-turn.png) | An encoder turns: its cell is inverted. | As mappings-one. | THIS PROJECT |
 | [mappings-one-menu](../../sdk/stories/golden/dt2/mappings-one-menu.png) | Menu. | UP, DOWN: move. YES: select. LEFT, NO: close. | LEARN AGAIN, RENAME, DELETE |
 | [mappings-learn-menu](../../sdk/stories/golden/dt2/mappings-learn-menu.png) | RIGHT in the list. | UP, DOWN: move. YES: select. LEFT, NO: close. | LEARN KNOB, LEARN ACTION |
 | [mappings-learn-actions](../../sdk/stories/golden/dt2/mappings-learn-actions.png) | Actions by module. A module with no action is not shown. | UP, DOWN: move. YES: learn. NO: back. | MANTRA PLAYER |
@@ -76,9 +91,12 @@ The MIDI list has no filter: it shows three kinds of source, and each row names 
 | Story | Shows | Keys and encoders | Texts |
 | --- | --- | --- | --- |
 | [shortcuts-list](../../sdk/stories/golden/dt2/shortcuts-list.png) | Actions of the loaded modules, by module, with their keys. | List keys | module and action names |
+| [shortcuts-list-filter](../../sdk/stories/golden/dt2/shortcuts-list-filter.png) | The filter: ALL, then the modules that have actions. | UP, DOWN: move in the panel; the list beside it shows that group. YES, RIGHT: go to the list. NO: close, keep the choice from before. | ALL, module names |
+| [shortcuts-list-only](../../sdk/stories/golden/dt2/shortcuts-list-only.png) | Narrowed to one module. | List keys | ONLY <module> |
+| [shortcuts-list-long](../../sdk/stories/golden/dt2/shortcuts-list-long.png) | A long name scrolls in its row. | List keys |  |
 | [shortcuts-list-changed](../../sdk/stories/golden/dt2/shortcuts-list-changed.png) | Keys that the user set. | List keys | CHANGED |
 | [shortcuts-list-device](../../sdk/stories/golden/dt2/shortcuts-list-device.png) | The device uses these keys too. | List keys | DEVICE USES THESE KEYS |
-| [shortcuts-list-clash](../../sdk/stories/golden/dt2/shortcuts-list-clash.png) | Two actions with the same keys. `!` in a closed row. | List keys | KEYS CLASH (or NO ROOM) |
+| [shortcuts-list-taken](../../sdk/stories/golden/dt2/shortcuts-list-taken.png) | Another action has these keys, so they do nothing for this one. `!` in a closed row. | List keys | KEYS TAKEN (or NO ROOM) |
 | [shortcuts-list-page](../../sdk/stories/golden/dt2/shortcuts-list-page.png) | The action works on one page only. | List keys | ONE PAGE ONLY |
 | [shortcuts-list-none](../../sdk/stories/golden/dt2/shortcuts-list-none.png) | This device cannot have keys for the action. YES does nothing. | List keys | NOT ON THIS DEVICE |
 | [shortcuts-menu](../../sdk/stories/golden/dt2/shortcuts-menu.png) | Menu. RESET only for changed keys. | UP, DOWN: move. YES: select. LEFT, NO: close. | CHANGE KEYS, RESET |
@@ -89,7 +107,7 @@ The MIDI list has no filter: it shows three kinds of source, and each row names 
 | [shortcuts-note-refused](../../sdk/stories/golden/dt2/shortcuts-note-refused.png) | Why a change was not saved. Shown until the next key. | Any key. | see below |
 | [shortcuts-empty](../../sdk/stories/golden/dt2/shortcuts-empty.png) | No loaded module has an action. | NO: close. | NO ACTIONS |
 
-Reasons after `NOT SAVED:`: NO PROJECT, NO ROOM, NOT LOADED, LIST FULL, CARD ERROR, WRONG KEYS, TRY AGAIN.
+Reasons after `NOT SAVED:`: NO PROJECT, NO ROOM, NOT LOADED, CARD ERROR, WRONG KEYS, TRY AGAIN.
 Also: UPDATE DIGIKIT, NOT IN THIS PROJECT, NOTHING CHANGED.
 
 ## Changes to the shortcut manager of today
@@ -103,17 +121,17 @@ Also: UPDATE DIGIKIT, NOT IN THIS PROJECT, NOTHING CHANGED.
 
 | Screen | Old | New |
 | --- | --- | --- |
-| MIDI | SAVED IN, DEVICE, PROJECT | PROJECT, EVERY, THIS |
 | MIDI | SAVED IN PROJECT | THIS PROJECT |
 | MIDI | NO: END | NO: CANCEL |
 | Shortcut | PRESS THE NEW KEYS  NO CANCELS | PRESS THE NEW KEYS / NO: CANCEL |
 | Shortcut | USED BY <name> / USE ANYWAY? | REPLACES <name> / YES: USE |
 | Shortcut | SAVE THE PROJECT TO KEEP IT | SAVE THE PROJECT |
 | Shortcut | NOT SAVED: MODULE GONE | NOT SAVED: NOT LOADED |
-| Shortcut | NOT SAVED: SHORTCUTS FULL | NOT SAVED: LIST FULL |
+| Shortcut | NOT SAVED: SHORTCUTS FULL | LIST FULL |
 | Shortcut | NOT SAVED: UPDATE DIGIKIT | UPDATE DIGIKIT |
 | Shortcut | SAVED, NOT IN THIS PROJECT | NOT IN THIS PROJECT |
-| Shortcut | marks * P + and ! | words in the opened row; `!` also in a closed row |
+| Shortcut | marks * P + and ! | words in the opened row (KEYS TAKEN for !); `!` also in a closed row |
+| MIDI | PROJECT / EVERY | EVERY / PROJECT (reads EVERY PROJECT) |
 
 ## Size of the drawing code
 
@@ -121,10 +139,10 @@ m68k, `-Os`. Run `sh sdk/stories/scenarios/mappings-look/measure.sh`.
 
 | Part | Code (bytes) |
 | --- | --- |
-| common entries | 1776 |
-| MIDI mappings, own | 1514 |
+| common entries | 2656 |
+| MIDI mappings, own | 1508 |
 | shortcut manager, own | 546 |
-| all | 3796 |
+| all | 4670 |
 
 If the common entries are in the system package, each module holds its own part only. The numbers do not include
 strings, screen logic, data, or the side panel and scroll bar.
@@ -132,4 +150,4 @@ strings, screen logic, data, or the side panel and scroll bar.
 ## Not designed
 
 - The RENAME screen (the text entry component).
-- A name that does not fit must scroll, as the shortcut manager does today (scroll text component). The prototype cuts it.
+- A key clash with another action at the time of the new keys: today it saves with no question (only device keys ask).

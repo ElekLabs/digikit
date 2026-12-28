@@ -68,7 +68,11 @@ onkeydown=e=>{if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-
 PAIRS = [
     ("mappings-list", "shortcuts-list"),
     ("mappings-list-default", "shortcuts-list-changed"),
-    ("mappings-list-clash", "shortcuts-list-clash"),
+    ("mappings-list-filter", "shortcuts-list-filter"),
+    ("mappings-list-only", "shortcuts-list-only"),
+    ("mappings-list-long", "shortcuts-list-long"),
+    ("mappings-list-clash", "shortcuts-press-replaces"),
+    ("mappings-list-missing", "shortcuts-list-taken"),
     ("mappings-learn-menu", "shortcuts-menu"),
     ("mappings-learn-1", "shortcuts-press"),
     ("mappings-learn-actions", "shortcuts-press-save-for"),

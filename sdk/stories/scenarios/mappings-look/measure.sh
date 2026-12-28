@@ -16,12 +16,12 @@ bytes_of() {
     "$gcc-gcc" $flags -c "$work/u.c" -o "$work/u.o" || exit 1
     "$gcc-size" -A "$work/u.o" | awk '$1 ~ /str/ {s += $2; next} $1 ~ /^\.(text|rodata)/ && $1 !~ /entry/ {n += $2} END {print n + 0}'
 }
-common="open_list_draw open_list_hint step_header_draw key_caps_draw empty_text"
+common="open_list_draw open_list_filter_draw open_list_hint step_header_draw key_caps_draw empty_text"
 base=$(bytes_of $common)
 midi=$(bytes_of $common md_dial_page md_empty)
 keys=$(bytes_of $common keys_page_draw)
 all=$(bytes_of $common md_dial_page md_empty keys_page_draw)
-printf 'common (four entries) %5d\n' "$base"
+printf 'common entries        %5d\n' "$base"
 printf 'MIDI mappings, own    %5d\n' $((midi - base))
 printf 'shortcut manager, own %5d\n' $((keys - base))
 printf 'all                   %5d\n' "$all"

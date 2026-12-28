@@ -16,7 +16,6 @@ static const open_list_row md_t1[] = {
 static const open_list_row md_t2[] = {
     {"PLUCK DECAY", "CC 21", 0, 0, "CHAN 1", "MODULE NOT LOADED", 0},
     {"FILTER PAN", "CC 10", 0, 0, "CHAN 1", "MODULE DEFAULT", 0},
-    {"RANDOMIZE", "NOTE C3", 0, 0, "CHAN 1", 0, 0},
     {"FILTER ENV", "NRPN 1:20", 0, 0, "CHAN 1", 0, 0},
 };
 static const open_list_row md_fx[] = {
@@ -24,12 +23,17 @@ static const open_list_row md_fx[] = {
     {"FEEDBACK", "CC 83", 0, 0, "CHAN 1", "THIS PROJECT", 0},
     {"REVERB MIX", "CC 91", 0, 0, "CHAN 1", 0, 0},
 };
-static const open_list_group md_groups[3] = {
-    {"TRACK 1", md_t1, 4}, {"TRACK 2", md_t2, 4}, {"FX", md_fx, 3}};
+/* actions are grouped under their module */
+static const open_list_row md_mapped_actions[] = {
+    {"RANDOM MANTRA", "NOTE C3", 0, 0, "CHAN 1", 0, 0}};
+static const open_list_group md_groups[4] = {{"TRACK 1", md_t1, 4},
+                                             {"TRACK 2", md_t2, 3},
+                                             {"FX", md_fx, 3},
+                                             {"MANTRA PLAYER", md_mapped_actions, 1}};
 
 static void md_show(const dk_canvas *c, int group, int at)
 {
-    const open_list v = {md_groups, 3, group, at, 0, 0, 0, 0};
+    const open_list v = {md_groups, 4, group, at, 0, 0, 0, 0, 0, 0};
     open_list_draw(c, &v);
 }
 
@@ -39,7 +43,7 @@ static void md_show(const dk_canvas *c, int group, int at)
         call;                                                                                      \
     }
 MD_STORY(md_s_list, md_show(c, 0, 0))
-MD_STORY(md_s_sources, md_show(c, 1, 2))
+MD_STORY(md_s_sources, md_show(c, 3, 0))
 MD_STORY(md_s_long, md_show(c, 0, 2))
 MD_STORY(md_s_clash, md_show(c, 0, 3))
 MD_STORY(md_s_missing, md_show(c, 1, 0))
@@ -49,7 +53,7 @@ MD_STORY(md_s_empty, md_empty(c))
 
 static void md_s_signal(const dk_canvas *c)
 {
-    const open_list v = {md_groups, 3, 0, 0, 0, 0, 0, 1};
+    const open_list v = {md_groups, 4, 0, 0, 0, 0, 0, 1, 0, 0};
     open_list_draw(c, &v);
 }
 
@@ -67,12 +71,27 @@ static const open_list_group md_actions[2] = {{"MANTRA PLAYER", md_mantra, 3},
                                               {"TRACK MANAGER", md_track, 2}};
 static void md_actions_at(const dk_canvas *c, int at)
 {
-    const open_list v = {md_actions, 2, 0, at, 0, 0, 0, 0};
+    const open_list v = {md_actions, 2, 0, at, 0, 0, 0, 0, 0, 0};
     open_list_draw(c, &v);
 }
 MD_STORY(md_s_actions, md_actions_at(c, 0))
 MD_STORY(md_s_actions_next, md_actions_at(c, 2))
 MD_STORY(md_s_no_actions, empty_text(c, "NO ACTIONS"))
+
+/* LEFT: the filter, at one moment of the long name's scroll */
+static void md_s_filter(const dk_canvas *c)
+{
+    static const char *const items[] = {"ALL", "TRACK 1", "TRACK 2", "FX", "MANTRA PLAYER"};
+    dk_scroll_text scroll = dk_scroll_text_make();
+    dk_scroll_text_follow(&scroll, md_t1[2].name);
+    scroll.offset = 4;
+    open_list_filter_draw(c, items, 5, 1, &md_groups[0], 2, &scroll);
+}
+static void md_s_only(const dk_canvas *c)
+{
+    const open_list v = {md_groups, 1, 0, 0, 0, 0, 0, 0, 1, 0};
+    open_list_draw(c, &v);
+}
 
 /* RIGHT in the list: what to learn */
 static void md_s_learn_menu(const dk_canvas *c)
@@ -198,7 +217,8 @@ static const dk_story md_stories[] = {
      "the list: the group, the chosen mapping opened, what comes next", DK_STORY_SCREEN},
     {"mappings-list-signal", md_s_signal, 0,
      "a message just came in for the chosen mapping: the small square", DK_STORY_SCREEN},
-    {"mappings-list-sources", md_s_sources, 0, "note, NRPN and CC sources", DK_STORY_SCREEN},
+    {"mappings-list-sources", md_s_sources, 0,
+     "a note source; an action is listed under its module", DK_STORY_SCREEN},
     {"mappings-list-long", md_s_long, 0, "a name of 15 letters with NRPN 127:127 on channel 16",
      DK_STORY_SCREEN},
     {"mappings-list-clash", md_s_clash, 0, "the control did something else before",
@@ -208,6 +228,9 @@ static const dk_story md_stories[] = {
      DK_STORY_SCREEN},
     {"mappings-list-project", md_s_project, 0, "a mapping of the project", DK_STORY_SCREEN},
     {"mappings-list-idle", md_s_idle, 0, "after a moment without input", DK_STORY_SCREEN},
+    {"mappings-list-filter", md_s_filter, 0, "LEFT: the filter; a long name scrolls",
+     DK_STORY_SCREEN},
+    {"mappings-list-only", md_s_only, 0, "narrowed to one group", DK_STORY_SCREEN},
     {"mappings-list-empty", md_s_empty, 0, "no mappings", DK_STORY_SCREEN},
     {"mappings-one", md_s_one, 0, "one mapping (YES): encoders A to D; RIGHT opens the menu",
      DK_STORY_SCREEN},
