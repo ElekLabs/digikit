@@ -138,7 +138,9 @@ impl<H: Host> ProjectService<H> {
 
     /// The user removed the module of the file `path` (`SettingsOverlay::module_removed`): the current project lists it no more.
     pub fn module_removed(&mut self, path: &[u8]) {
-        self.current.forget_module(path);
+        let restore = &mut self.restore;
+        self.current
+            .forget_module(path, &mut |at| restore.entry_left(at));
     }
 
     /// `dk_settings_remove`.

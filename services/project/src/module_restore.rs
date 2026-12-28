@@ -9,7 +9,7 @@
 //!   the live job shares the staging buffer. A load that ended well is added to the saved selection, as the menu saves the selection of a module it loads; a path or a selection that
 //!   cannot take it is the warning `NotKept`, and the module stays loaded. UI task only.
 //!
-//! An entry that left the list since the pass started (the user removed the module) is not loaded.
+//! An entry that left the list since the pass started (the user removed the module) is not loaded; the pass keeps its place in the shorter list (`entry_left`).
 //!
 //! When a live job that the restore did not queue has ended and changed what is loaded or what there is room for (`job_ended`), the list is gone through once more, quietly: what
 //! the project remembers comes back when there is room.
@@ -98,6 +98,16 @@ impl ModuleRestore {
         self.at < self.total || self.again
     }
 
+    /// The entry at place `at` left the list: the entries after it are one place down.
+    pub fn entry_left(&mut self, at: usize) {
+        if at < self.at as usize {
+            self.at -= 1;
+        }
+        if at < self.total as usize {
+            self.total -= 1;
+        }
+    }
+
     /// The live job `serial` ended and changed what is loaded or what there is room for. A job of another than the restore starts one more pass over the list, after the one
     /// that runs; the restore's own loads do not, so two entries that never fit are tried once.
     pub fn job_ended(&mut self, serial: u32) {
@@ -140,7 +150,15 @@ impl ModuleRestore {
             return;
         }
         match self.step {
-            Step::Running => self.poll_job(env),
+            Step::Running => {
+                let at = self.at;
+                let listed = bound.lists(&self.entry);
+                self.poll_job(env);
+                // the entry left while its job ran: the next one is in its place already
+                if !listed {
+                    self.at = at;
+                }
+            }
             Step::Queue => self.queue_entry(env),
             _ => self.begin_entry(env),
         }

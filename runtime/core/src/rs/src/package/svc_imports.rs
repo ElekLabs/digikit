@@ -193,7 +193,6 @@ pub mod shims {
         REAL_CORE.module_changes_pending() as u32
     }
     #[cfg_attr(test, no_mangle)]
-    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_live(op: u32, path: *const u8) -> i32 {
         REAL_CORE.live(op, path)
     }

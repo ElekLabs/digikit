@@ -18,22 +18,26 @@ impl CurrentProject {
         });
     }
 
-    /// The user removed the module of the file `path` (only its name counts): its entry goes, in RAM; a stock save writes the list.
-    pub fn forget_module(&mut self, path: &[u8]) {
+    /// The user removed the module of the file `path` (only its name counts): its entry goes, in RAM; a stock save writes the list. `left` is told the place of each entry
+    /// that went, counted in the list without the ones that went before it.
+    pub fn forget_module(&mut self, path: &[u8], left: &mut dyn FnMut(usize)) {
         if !self.is_bound() {
             return;
         }
         let name = path.rsplit(|&byte| byte == b'/').next().unwrap_or(path);
         let mut kept = ModuleSet::new();
         let mut gone = false;
+        let mut at = 0;
         for (id, hash) in crate::dkp::modules(&self.live.0) {
             let Some(id) = ModuleId::new(id) else {
                 continue;
             };
             if id.file().as_bytes() == name {
                 gone = true;
+                left(at);
             } else {
                 kept.push(id, hash);
+                at += 1;
             }
         }
         if gone {

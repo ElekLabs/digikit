@@ -4,6 +4,8 @@ use crate::module_list::written_modules;
 use crate::remembered::*;
 use crate::*;
 use dkrt_sdk::proto::E_FULL;
+use dkrt_sdk::{E_RELOAD_PLAYING, OK};
+use dkrt_svc_project::PLAY_WAIT_MS;
 
 const SONG: &[u8] = b"SONG";
 
@@ -87,4 +89,34 @@ fn the_same_slot_loaded_again_without_a_save_brings_an_unloaded_module_back() {
     r.live(SONG, 0x99);
     r.load(7);
     assert_eq!(loaded(&r), ["a/x"]);
+}
+
+/// The list shifts under a restore that is part way through it: no entry is skipped.
+#[test]
+fn an_untick_of_an_earlier_entry_while_the_restore_waits_skips_no_entry() {
+    let mut r = project_of(&["a/x", "b/y", "c/z"]);
+    r.f().live_answers.extend([OK, E_RELOAD_PLAYING]);
+    r.hook_slot(7);
+    for _ in 0..10 {
+        r.pass();
+    }
+    assert_eq!(loaded(&r), ["a/x"]);
+    untick(&mut r, "a/x");
+    r.f().now += PLAY_WAIT_MS + 1;
+    r.settle();
+    assert_eq!(loaded(&r), ["a/x", "b/y", "c/z"]);
+}
+
+#[test]
+fn an_untick_of_the_entry_whose_load_runs_skips_no_entry() {
+    let mut r = project_of(&["a/x", "b/y"]);
+    r.f().hold_jobs = true;
+    r.hook_slot(7);
+    for _ in 0..10 {
+        r.pass();
+    }
+    untick(&mut r, "a/x");
+    r.f().hold_jobs = false;
+    r.settle();
+    assert_eq!(loaded(&r), ["a/x", "b/y"]);
 }
