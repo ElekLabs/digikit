@@ -1,6 +1,7 @@
 //! Interpreter store log (diagnostic): one row per instruction and stored
 //! word. `SHARC_STORELOG=all|pc|lo-hi[,...]` (hex software PCs, ranges
-//! inclusive), `SHARC_STORELOG_OUT=path.csv`, optional
+//! inclusive), `SHARC_STORELOG_OUT=path.csv` (the second engine of a process
+//! writes `path-1.csv`, and so on), optional
 //! `SHARC_STORELOG_ADDR=addr|lo-hi[,...]` (hex byte addresses; `0x2464d8` also
 //! matches its alias `0x282464d8`), `SHARC_STORELOG_ICOUNT=lo:hi` (decimal
 //! engine icount window, inclusive) and `SHARC_STORELOG_LIMIT=n` (max rows,
@@ -10,7 +11,9 @@
 //! instruction stored in that 32-bit word, `width` the bytes stored, `old` and
 //! `new` their little-endian value (`old` is `?` when a byte had no value yet).
 //! A store of the value already there is a row too. A write to an MMR is a row
-//! with `addr` = `MMR`: the undo log does not name it. Trailing `#` lines say
+//! with `addr` = `MMR`: the undo log does not name it. The store forms that
+//! name their address (direct, or a post-modify's index register before the
+//! step) give `MMR@addr`. Trailing `#` lines say
 //! when the limit cut the log and how many instructions of the window the
 //! interpreter did not run.
 //!
@@ -22,7 +25,7 @@
 
 use std::io::Write;
 
-use crate::rt::{Insn, R, St};
+use crate::rt::{Insn, R, St, Sym};
 
 /// The bit of an address that `0x2800_0000`-aliased (canonical) bytes carry.
 const ALIAS: u32 = 0x2800_0000;
@@ -60,6 +63,53 @@ impl Ranges {
     }
 }
 
+/// Which instruction forms name the address they store at.
+struct Forms {
+    /// Type14: the address is in the instruction.
+    direct: [Option<Sym>; 2],
+    /// Always post-modify: the address is the index register.
+    post: [Option<Sym>; 3],
+    /// Post-modify when `u` is set.
+    post_if_u: [Option<Sym>; 6],
+    i: Option<Sym>,
+    g: Option<Sym>,
+    u: Option<Sym>,
+    addr: [Option<Sym>; 2],
+}
+
+impl Forms {
+    fn new(s: &St) -> Forms {
+        let sym = |name| (s.core.sym_of)(name);
+        Forms {
+            direct: ["14a", "14d"].map(sym),
+            post: ["16a", "16b", "6a_mem"].map(sym),
+            post_if_u: ["3a", "3b", "3d", "4a", "4b", "4d"].map(sym),
+            i: sym("i"),
+            g: sym("g"),
+            u: sym("u"),
+            addr: ["addr[31:16]", "addr[15:0]"].map(sym),
+        }
+    }
+
+    /// The address INSN is about to access, where the instruction names it.
+    fn address(&self, s: &St, insn: &Insn) -> Option<u32> {
+        let field = |k: Option<Sym>| k.and_then(|k| insn.fields.lookup(k)).map(|e| e.4 as u32);
+        let form = Some(insn.type_name);
+        if self.direct.contains(&form) {
+            let [hi, lo] = self.addr.map(field);
+            return Some(hi? << 16 | lo?);
+        }
+        let post = self.post.contains(&form)
+            || (self.post_if_u.contains(&form) && field(self.u) == Some(1));
+        if !post {
+            return None;
+        }
+        let index = field(self.i)? + 8 * field(self.g).unwrap_or(0);
+        let v = s.r[16 + index as usize];
+        v.is_c().then_some(v.b)
+    }
+}
+
 pub struct StoreLog {
     out: std::io::BufWriter<std::fs::File>,
     pcs: Ranges,
@@ -72,6 +122,23 @@ pub struct StoreLog {
     last: Option<u64>,
     missed: u64,
     cut: bool,
+    /// Resolved at the first logged step, from the engine's core.
+    forms: Option<Forms>,
+}
+
+/// The output path of the ENGINE-th log of this process: the first keeps PATH,
+/// the next get `-ENGINE` before the extension.
+fn numbered(path: &std::path::Path, engine: usize) -> std::path::PathBuf {
+    if engine == 0 {
+        return path.to_path_buf();
+    }
+    let mut name = path.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!("-{engine}"));
+    if let Some(ext) = path.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    path.with_file_name(name)
 }
 
 impl StoreLog {
@@ -83,8 +150,11 @@ impl StoreLog {
             .to_string_lossy()
             .replace("{pid}", &std::process::id().to_string());
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+        // one file per engine: a reload or a second device in one process
+        static ENGINES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let engine = ENGINES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let made = StoreLog::create(
-            std::path::Path::new(&path),
+            &numbered(std::path::Path::new(&path), engine),
             &spec,
             var("SHARC_STORELOG_ADDR").as_deref(),
             var("SHARC_STORELOG_ICOUNT").as_deref(),
@@ -129,6 +199,7 @@ impl StoreLog {
             last: None,
             missed: 0,
             cut: false,
+            forms: None,
         })
     }
 
@@ -140,12 +211,15 @@ impl StoreLog {
         if icount < lo || icount > hi || !self.pcs.holds(pc) {
             return exec(s, insn);
         }
+        // before the step: a post-modify moves the index register
+        let forms = self.forms.get_or_insert_with(|| Forms::new(s));
+        let named = forms.address(s, &insn);
         s.probe = Some(Vec::new());
         s.probe_bad = false;
         let done = exec(s, insn);
         let bytes = s.probe.take().unwrap_or_default();
         if done.is_ok() {
-            self.rows(s, icount, pc, &bytes);
+            self.rows(s, (icount, pc), &bytes, named);
         }
         done
     }
@@ -163,7 +237,16 @@ impl StoreLog {
 
     /// The rows of one completed instruction: its stored bytes (address, old
     /// byte, old flags) by 32-bit word, then its MMR write.
-    fn rows(&mut self, s: &St, icount: u64, pc: u64, bytes: &[(u32, u8, u8)]) {
+    fn rows(
+        &mut self,
+        s: &St,
+        (icount, pc): (u64, u64),
+        bytes: &[(u32, u8, u8)],
+        named: Option<u32>,
+    ) {
+        if self.cut {
+            return;
+        }
         // (word address, old byte per lane), in the order first stored.
         let mut words: Vec<(u32, Lanes)> = Vec::new();
         for &(a, old, flags) in bytes {
@@ -187,7 +270,8 @@ impl StoreLog {
         if s.probe_bad {
             // No address to filter on: an address filter leaves MMR rows out.
             if self.addrs.0.is_none() {
-                self.row(icount, pc, "MMR,,,");
+                let at = named.map_or(String::new(), |a| format!("@{a:#x}"));
+                self.row(icount, pc, &format!("MMR{at},,,"));
             }
         }
     }

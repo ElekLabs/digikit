@@ -1,7 +1,7 @@
 //! Small made-up programs through `Engine::step`. Encodings are the public
 //! ISA's (tools/sharc_dev/sharc_lowergen_programs.py `enc`).
 
-use super::StoreLog;
+use super::{StoreLog, numbered};
 use crate::Engine;
 use crate::rt::{Int, V};
 use crate::tests_gen::{DATA, engine_cfg};
@@ -102,14 +102,43 @@ fn a_byte_store_has_width_one() {
     assert_eq!(rows, [format!("1,0x0,{a},1,{old:#04x},0xdd")]);
 }
 
-#[test]
-fn an_mmr_write_is_named_mmr() {
-    // `DM(0x31001000) = R4` (Type14a), the address named as an MMR.
-    let mut e = engine(&[0x1104, 0x3100, 0x1000], 0);
-    e.s.named_mmrs = vec![0x3100_1000];
+/// An engine over PARCELS with the word at MMR an MMR.
+fn with_mmr(parcels: &[u16]) -> Engine {
+    let mut e = engine(parcels, 0);
+    e.s.named_mmrs = vec![MMR];
     e.s.set_mmr_windows();
+    e
+}
+
+const MMR: u32 = 0x3100_1000;
+
+#[test]
+fn an_mmr_write_names_a_direct_address() {
+    // `DM(0x31001000) = R4` (Type14a).
+    let mut e = with_mmr(&[0x1104, 0x3100, 0x1000]);
     let rows = log("mmr", &mut e, 1, ALL);
-    assert_eq!(rows, ["1,0x0,MMR,,,"]);
+    assert_eq!(rows, ["1,0x0,MMR@0x31001000,,,"]);
+}
+
+#[test]
+fn an_mmr_write_names_the_index_before_a_post_modify() {
+    // `DM(I2, M3) = 0x11223344` with M3 = 1: I2 has moved after the step.
+    let mut e = with_mmr(&IMM);
+    e.s.r[16 + 2] = V::c(MMR as Int);
+    e.s.r[32 + 3] = V::c(1);
+    let rows = log("mmr-post", &mut e, 1, ALL);
+    assert_ne!(e.s.r[16 + 2].b, MMR);
+    assert_eq!(rows, ["1,0x0,MMR@0x31001000,,,"]);
+}
+
+#[test]
+fn each_engine_of_a_process_has_its_own_file() {
+    let path = std::path::Path::new("logs/storelog.csv");
+    assert_eq!(numbered(path, 0), path);
+    assert_eq!(
+        numbered(path, 2),
+        std::path::Path::new("logs/storelog-2.csv")
+    );
 }
 
 #[test]

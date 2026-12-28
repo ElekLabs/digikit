@@ -65,7 +65,8 @@ SHARC_STORELOG_ICOUNT=758000000:759000000 SHARC_STORELOG_ADDR=0x246400-0x2467ff 
 
 SPEC is `all`, or hex software PCs and inclusive `lo-hi` ranges. `SHARC_STORELOG_ADDR` filters by byte address in the same form (an address also matches its
 `0x28000000` alias), `SHARC_STORELOG_ICOUNT` is the window in DSP instructions and `SHARC_STORELOG_LIMIT` the number of rows (default 1000000). The engine
-reads these variables itself, so set them in the environment of the run. `{pid}` in `_OUT` is the process id.
+reads these variables itself, so set them in the environment of the run. `{pid}` in `_OUT` is the process id, and a second engine in one process (a reload, a second
+device) writes `storelog-1.csv`, and so on.
 
 `logs/storelog.csv` has `order,icount,pc,addr,width,old,new`, in the order stored:
 
@@ -75,12 +76,13 @@ reads these variables itself, so set them in the environment of the run. `{pid}`
 ```
 
 (Made-up values.) A row is the bytes one instruction stored in one 32-bit word: a SIMD pair is two rows, a byte store has width 1, and a store of the value
-already there is a row. `old` is `?` for a byte that had no value. An MMR write has no address, and an address filter leaves those rows out.
+already there is a row. `old` is `?` for a byte that had no value. The engine's record does not name an MMR write: its row has `MMR` for the address, or `MMR@addr` when the instruction names it (a direct address,
+or a post-modify's index register before the step), and no width or values. An address filter leaves MMR rows out.
 
 `--diag storelog` runs the DSP in the interpreter only (it turns the compiled blocks and the fast tier off), and the engine does not skip idle loops while the
 log is on, so a run is many times slower: keep the window short. The last lines report a cut log (`#limit reached`) and instructions of the window that ran
 outside the interpreter (`#not-interpreted N`, their stores are missing). Writes by the FIR and IIR accelerators' DMA are not instructions and are not logged:
-`wwatch` sees them.
+`wwatch` sees them. A DMA's descriptor (destination, count, step) is not logged: an `MMR@addr` row shows only which register was written.
 
 Not a `spikes` name: `SHARC_UNINIT=<hex seed>` makes DSP bytes that no boot block loaded and no store wrote read as a seeded non-zero pattern
 instead of zero (default off, part of the render cache key); `SHARC_UNINIT_LOG=FILE` lists the first reads (finding 49).
