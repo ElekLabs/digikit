@@ -1077,6 +1077,26 @@
    "owner": "rust:packages/emulator",
    "purpose": "Set to 1 to report host time per SHARC tier and per thread in audio.report (dsp_tiers.tier_time); also turns link timing on."
   },
+  "SHARC_STORELOG": {
+   "owner": "rust:packages/emulator",
+   "purpose": "all or a comma list of PCs and lo-hi ranges: logs each word those instructions store to a CSV."
+  },
+  "SHARC_STORELOG_ADDR": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Byte addresses and lo-hi ranges SHARC_STORELOG keeps (default all)."
+  },
+  "SHARC_STORELOG_ICOUNT": {
+   "owner": "rust:packages/emulator",
+   "purpose": "lo:hi instruction-count window in which SHARC_STORELOG records."
+  },
+  "SHARC_STORELOG_LIMIT": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Max rows written by SHARC_STORELOG (default 1000000)."
+  },
+  "SHARC_STORELOG_OUT": {
+   "owner": "rust:packages/emulator",
+   "purpose": "Output path of the SHARC_STORELOG CSV (default storelog.csv in the diagnostics dir; {pid} allowed)."
+  },
   "SHARC_UNINIT": {
    "owner": "rust:packages/emulator",
    "purpose": "Hex seed: reads of never-written DSP bytes return a seeded non-zero pattern instead of zero."

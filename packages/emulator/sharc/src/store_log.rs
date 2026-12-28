@@ -27,6 +27,9 @@ use crate::rt::{Insn, R, St};
 /// The bit of an address that `0x2800_0000`-aliased (canonical) bytes carry.
 const ALIAS: u32 = 0x2800_0000;
 
+/// The old byte and old flags of each byte of a 32-bit word that was stored.
+type Lanes = [Option<(u8, u8)>; 4];
+
 /// Inclusive hex ranges; `None` means everything.
 struct Ranges(Option<Vec<(u64, u64)>>);
 
@@ -162,7 +165,7 @@ impl StoreLog {
     /// byte, old flags) by 32-bit word, then its MMR write.
     fn rows(&mut self, s: &St, icount: u64, pc: u64, bytes: &[(u32, u8, u8)]) {
         // (word address, old byte per lane), in the order first stored.
-        let mut words: Vec<(u32, [Option<(u8, u8)>; 4])> = Vec::new();
+        let mut words: Vec<(u32, Lanes)> = Vec::new();
         for &(a, old, flags) in bytes {
             let (word, lane) = (a & !3, (a & 3) as usize);
             let i = words.iter().position(|w| w.0 == word).unwrap_or_else(|| {
