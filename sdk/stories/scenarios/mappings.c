@@ -228,8 +228,7 @@ static const dk_story md_stories[] = {
      DK_STORY_SCREEN},
     {"mappings-learn-action-3", md_s_action_saved, 0, "saved", DK_STORY_SCREEN},
     {"mappings-learn-end-hint", md_s_learn_end, 0,
-     "only where the NO key cannot light: how to end learn, after a moment without input",
-     DK_STORY_SCREEN},
+     "fallback where the NO key cannot light: how to end learn", DK_STORY_SCREEN},
     {"mappings-learn-full", md_s_full, 0, "no room for another mapping", DK_STORY_SCREEN},
 };
 
