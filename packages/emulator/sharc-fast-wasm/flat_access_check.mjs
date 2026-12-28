@@ -30,6 +30,11 @@ const dec = 0xb0000;
 const decPage = 0xf0000;
 const guestPage = 0x80010000;
 const index = guestPage >>> layout.page_bits;
+// Null direct entries for the blocks of the guest page, so that every access
+// takes the page table. The table address is biased (mod 2^32) to put them here.
+const directSlots = 0xf8000;
+const directBytes = (layout.page_size >>> layout.block_bits) * layout.pointer_bytes;
+const directTable = (directSlots - (guestPage >>> layout.block_bits) * layout.pointer_bytes) >>> 0;
 const c = layout.ctx;
 const sentinel = 0xdeadbeef;
 const results = [];
@@ -40,6 +45,7 @@ assert.equal(watch + 65536, page);
 assert.ok(page + layout.page_dirty_off + layout.page_size / 8 <= audio);
 assert.ok(audio + 4096 <= dec);
 assert.ok(dec + 65536 * layout.pointer_bytes <= decPage);
+assert.ok(decPage + 8192 <= directSlots);
 
 for (const spec of layout.kernels) {
   assert.ok([1, 2, 4].includes(spec.bytes));
@@ -56,6 +62,7 @@ for (const spec of layout.kernels) {
     bytes.fill(0x6d);
     bytes.fill(0, eff, watch + 65536);
     bytes.fill(0, dec, decPage + 8192);
+    bytes.fill(0, directSlots, directSlots + directBytes);
     // Both null-address storage and the real page have valid bitmap bits.
     // Without the null guard the refused access would succeed against low
     // memory, rather than getting rejected by an unrelated later bitmap test.
@@ -91,6 +98,8 @@ for (const spec of layout.kernels) {
     view.setBigUint64(ctx + c.flat_eff, BigInt(eff), true);
     view.setBigUint64(ctx + c.flat_watch, BigInt(watch), true);
     view.setBigUint64(ctx + c.flat_dec, BigInt(dec), true);
+    view.setBigUint64(ctx + layout.direct_load, BigInt(directTable), true);
+    view.setBigUint64(ctx + layout.direct_store, BigInt(directTable), true);
     const expected = bytes.slice();
     const expectedView = new DataView(expected.buffer);
     expectedView.setUint32(ctx + c.done, ok ? 1 : 0, true);

@@ -347,9 +347,10 @@ pub struct Lower {
     #[cfg(test)]
     flat_ptr64: Option<bool>,
     /// Cold blocks of flat memory accesses (`flat_access`), placed after the
-    /// kernel body, and the variable carrying such an access's page.
+    /// kernel body, and the variables carrying such an access's base and offset.
     cold_blocks: Vec<Inst>,
     flat_pv: Option<Var>,
+    flat_ov: Option<Var>,
     pub env: Env,
     pub plan: Plan,
     pub pass: u8,
@@ -525,6 +526,7 @@ impl Lower {
             flat_ptr64: None,
             cold_blocks: Vec::new(),
             flat_pv: None,
+            flat_ov: None,
             env,
             plan,
             pass,
@@ -717,7 +719,7 @@ impl Lower {
     pub fn un(&mut self, u: Un, x: Val) -> Val {
         let ty = match u {
             Un::FNeg | Un::FAbs | Un::BitsToF | Un::IToF => Ty::F32,
-            Un::FToBits | Un::FToI | Un::Not | Un::Clz => Ty::I32,
+            Un::FToBits | Un::FToI | Un::Not | Un::Clz | Un::IsZero64 => Ty::I32,
             Un::Zext => Ty::I64,
         };
         self.emit(ty, Op::Un(u, x))
@@ -2632,7 +2634,8 @@ mod tests {
         assert_eq!(std::mem::offset_of!(Page, data), 0);
         assert_eq!(PAGE_PRESENT_OFF as usize, PAGE_SIZE);
         assert_eq!(PAGE_DIRTY_OFF as usize, PAGE_SIZE + PAGE_SIZE / 8);
-        assert_eq!(std::mem::size_of::<Page>(), PAGE_SIZE + PAGE_SIZE / 4);
+        // 40: the per-block counts and dirty bits at the end, which no kernel reads.
+        assert_eq!(std::mem::size_of::<Page>(), PAGE_SIZE + PAGE_SIZE / 4 + 40);
         let out = std::env::var_os("WASM_FLAT_OUT").map(std::path::PathBuf::from);
         if let Some(out) = &out {
             std::fs::create_dir_all(out).unwrap();
@@ -2670,6 +2673,7 @@ mod tests {
                 concat!(
                     "{{\"layout\":\"simulated_wasm32\",\"pointer_bytes\":4,",
                     "\"page_bits\":{},\"page_size\":{},\"page_present_off\":{},\"page_dirty_off\":{},",
+                    "\"block_bits\":{},\"direct_load\":{},\"direct_store\":{},",
                     "\"ctx\":{{\"size\":{},\"iters\":{},\"done\":{},\"exit_k\":{},",
                     "\"regs_in\":{},\"regs_out\":{},\"flat_eff\":{},\"flat_watch\":{},\"flat_dec\":{}}},",
                     "\"exit_k\":0,\"store_value\":{},\"kernels\":[{}]}}\n"
@@ -2678,6 +2682,9 @@ mod tests {
                 PAGE_SIZE,
                 PAGE_PRESENT_OFF,
                 PAGE_DIRTY_OFF,
+                crate::mem::BLOCK_BITS,
+                CTX_DIRECT_LOAD,
+                CTX_DIRECT_STORE,
                 CTX_SIZE,
                 CTX_ITERS,
                 CTX_DONE,
@@ -2727,6 +2734,68 @@ mod tests {
         compile_flat_kernels(&l.finish().unwrap().kernel)
     }
 
+    /// A load of BYTES bytes into the output register, which keeps its value
+    /// when the condition (the second register input) is zero.
+    fn flat_cond_load_kernels(bytes: u8) -> Vec<Box<dyn CompiledKernel>> {
+        let mut l = Lower::new(env(), Plan::default(), 2);
+        let addr = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN));
+        let c = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_IN + 4));
+        let old = l.emit(Ty::I32, Op::Ctx32(CTX_REGS_OUT));
+        l.cond = Some(c);
+        let (p, o) = l.flat_access(addr, bytes, false).unwrap();
+        let op = if bytes == 4 {
+            Op::Load32 { base: p, off: o }
+        } else {
+            Op::LoadN {
+                base: p,
+                off: o,
+                bytes,
+            }
+        };
+        let loaded = l.emit(Ty::I32, op);
+        let v = l.select(c, loaded, old);
+        l.body.push(Inst::StCtx32 {
+            off: CTX_REGS_OUT,
+            v,
+        });
+        compile_flat_kernels(&l.finish().unwrap().kernel)
+    }
+
+    #[test]
+    fn flat_load_under_a_false_condition_reads_no_null_page() {
+        use crate::mem::Mem;
+        const BASE: u32 = 0x20_0000;
+        for bytes in [1u8, 2, 4] {
+            for k in flat_cond_load_kernels(bytes) {
+                // No page at all.
+                let mut mem = Mem::new();
+                assert_eq!(
+                    flat_test_run_if(&*k, &mut mem, BASE, 0),
+                    (0, 0xdead_beef),
+                    "width {bytes}, no page"
+                );
+                // A page whose block has absent bytes, at present and absent
+                // addresses.
+                for a in BASE..BASE + 4 {
+                    mem.write_byte(a, 0x55);
+                }
+                for addr in [BASE, BASE + 8] {
+                    assert_eq!(
+                        flat_test_run_if(&*k, &mut mem, addr, 0),
+                        (0, 0xdead_beef),
+                        "width {bytes}, address {addr:#x}"
+                    );
+                }
+                let want = u32::MAX >> (32 - 8 * bytes as u32) & 0x5555_5555;
+                assert_eq!(
+                    flat_test_run_if(&*k, &mut mem, BASE, 1),
+                    (0, want),
+                    "width {bytes}, by the rules"
+                );
+            }
+        }
+    }
+
     fn compile_flat_kernels(k: &Kernel) -> Vec<Box<dyn CompiledKernel>> {
         let mut kernels = vec![super::super::interp::InterpBackend.compile(k).unwrap()];
         #[cfg(not(target_family = "wasm"))]
@@ -2765,6 +2834,9 @@ mod tests {
         ctx.set64(CTX_FLAT_EFF, eff as u64);
         ctx.set64(CTX_FLAT_WATCH, watch as u64);
         ctx.set64(CTX_FLAT_DEC, dec as u64);
+        let (load, store) = mem.direct_tables();
+        ctx.set64(CTX_DIRECT_LOAD, load as u64);
+        ctx.set64(CTX_DIRECT_STORE, store as u64);
         ctx.set32(CTX_ITERS, 1);
         ctx.set32(CTX_REGS_IN, addr);
         ctx.set32(CTX_REGS_IN + 4, cond);

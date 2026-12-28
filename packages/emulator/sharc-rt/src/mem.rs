@@ -9,6 +9,21 @@
 //! current bytes, a present bit per byte (loader-backed or written) and a
 //! dirty bit per byte (in the overlay). The loader image is kept apart so
 //! a state import can return memory to it.
+//!
+//! Most loads and stores fall in a 4 KiB block where the page lookup and the
+//! bitmap tests always give the same answer. For such a block [`DirectMap`]
+//! (mem/direct.rs, with the invariant) holds a ready host address; `Mem` keeps
+//! it current at every event that can change the answer. A block qualifies
+//! for stores once every byte of it is dirty. With `mark_whole_blocks` on
+//! (off by default), the write that finds all a block's bytes present marks
+//! the whole block dirty, so that it qualifies at once; the extra bytes equal
+//! what is there. A host turns it on only when "dirty" decides nothing but
+//! what a snapshot holds. A block with an absent byte is never marked so.
+
+mod direct;
+
+pub use direct::{BLOCK_BITS, BLOCK_SIZE};
+use direct::{DirectMap, PAGE_BLOCKS};
 
 pub const PAGE_BITS: u32 = 16;
 pub const PAGE_SIZE: usize = 1 << PAGE_BITS;
@@ -20,6 +35,11 @@ pub struct Page {
     pub data: [u8; PAGE_SIZE],
     pub present: [u64; WORDS],
     pub dirty: [u64; WORDS],
+    // At the end: kernels and `flat_tables` users rely on the offsets above.
+    /// Present bytes per block.
+    present_in_block: [u16; PAGE_BLOCKS],
+    /// Bit per block: every byte dirty.
+    dirty_blocks: u16,
 }
 
 /// Byte offsets of a page's present and dirty bitmaps (`Mem::flat_tables`).
@@ -102,6 +122,10 @@ pub struct Mem {
     /// start value differs between `Mem`s, so a value cached against one
     /// never matches another. The fast tier keeps resolved windows by it.
     pub layout_gen: u64,
+    /// Ready host addresses of the blocks that need no rules (`direct_rule`).
+    direct: DirectMap,
+    /// `mark_whole_blocks`.
+    whole_blocks: bool,
 }
 
 /// Start values of `Mem::layout_gen`, 2^40 apart.
@@ -115,6 +139,8 @@ const WATCH_DECODE: u8 = 2;
 
 /// The short-word alias base in pages (memory.SW_ALIAS_BASE >> 16).
 pub const ALIAS_PAGES: usize = 0x2800_0000 >> PAGE_BITS;
+/// The short-word alias base as a byte address.
+const ALIAS: u32 = (ALIAS_PAGES as u32) << PAGE_BITS;
 
 impl Default for Mem {
     fn default() -> Self {
@@ -162,7 +188,14 @@ impl Mem {
                 }
             },
             layout_gen: NEXT_LAYOUT_GEN.fetch_add(1 << 40, std::sync::atomic::Ordering::Relaxed),
+            direct: DirectMap::new(),
+            whole_blocks: false,
         }
+    }
+
+    /// Whether a store into a fully present block marks the block dirty.
+    pub fn mark_whole_blocks(&mut self, on: bool) {
+        self.whole_blocks = on;
     }
 
     /// Configure a byte-addressed half-open DDR interval. Invalid requests leave
@@ -185,6 +218,7 @@ impl Mem {
                 self.refresh_one(idx as usize);
             }
         }
+        self.refresh_direct_all();
         Ok(())
     }
 
@@ -232,7 +266,6 @@ impl Mem {
         for idx in (lo >> PAGE_BITS)..=((hi - 1) >> PAGE_BITS) {
             self.watch_page(idx as usize, WATCH_CODE);
         }
-        const ALIAS: u32 = (ALIAS_PAGES as u32) << PAGE_BITS;
         self.code_spans.push((lo, hi));
         if lo >= ALIAS {
             self.code_spans.push((lo - ALIAS, hi - ALIAS));
@@ -246,12 +279,16 @@ impl Mem {
             }
         }
         self.code_spans = merged;
+        self.refresh_direct_range(lo, hi);
     }
 
     pub fn unwatch_code(&mut self) {
-        self.code_spans.clear();
+        let spans = std::mem::take(&mut self.code_spans);
         for w in self.watch.iter_mut() {
             *w &= !WATCH_CODE;
+        }
+        for (lo, hi) in spans {
+            self.refresh_direct_range(lo, hi);
         }
     }
 
@@ -279,7 +316,6 @@ impl Mem {
 
     /// Mark the 2-byte unit at byte address A (and its short-word alias form) as decoded code.
     fn mark_dec(&mut self, a: u32) {
-        const ALIAS: u32 = (ALIAS_PAGES as u32) << PAGE_BITS;
         for b in [Some(a), (a >= ALIAS).then(|| a - ALIAS)]
             .into_iter()
             .flatten()
@@ -289,6 +325,7 @@ impl Mem {
             let u = ((b as usize) & (PAGE_SIZE - 1)) >> 1;
             page[u >> 6] |= 1 << (u & 63);
         }
+        self.refresh_direct(a);
     }
 
     /// Does a store of LEN bytes at A overlap a unit `watch_sw` marked?
@@ -349,16 +386,19 @@ impl Mem {
     /// the code watch (`code_spans`), the decode watch only the marked words (`dec_bits`).
     #[inline(never)]
     fn note_watched_n(&mut self, w: u8, a: u32, len: u32) {
-        if w & WATCH_CODE != 0 {
-            let end = a as u64 + len as u64;
-            let i = self.code_spans.partition_point(|s| s.1 <= a);
-            if i < self.code_spans.len() && (self.code_spans[i].0 as u64) < end {
-                self.code_gen += 1;
-            }
+        if w & WATCH_CODE != 0 && self.code_hit(a, len) {
+            self.code_gen += 1;
         }
         if w & WATCH_DECODE != 0 && self.dec_hit(a, len) {
             self.dec_gen += 1;
         }
+    }
+
+    /// Do the LEN bytes at A overlap a watched code span?
+    fn code_hit(&self, a: u32, len: u32) -> bool {
+        let end = a as u64 + len as u64;
+        let i = self.code_spans.partition_point(|s| s.1 <= a);
+        i < self.code_spans.len() && (self.code_spans[i].0 as u64) < end
     }
 
     /// A write window [A, A+LEN) on a watched page: the same rules as a store of that extent.
@@ -395,18 +435,191 @@ impl Mem {
         }
     }
 
-    fn refresh_one(&mut self, idx: usize) {
-        let own = self.page_ptr(idx);
-        self.eff[idx] = if self.mmr[idx]
+    /// An MMR or DDR-monitored page: no fast path there.
+    fn no_fast_path(&self, idx: usize) -> bool {
+        self.mmr[idx]
             || self.ddr_range.is_some_and(|(lo, hi)| {
                 idx >= (lo >> PAGE_BITS) as usize && idx <= ((hi - 1) >> PAGE_BITS) as usize
-            }) {
+            })
+    }
+
+    fn refresh_one(&mut self, idx: usize) {
+        let own = self.page_ptr(idx);
+        self.eff[idx] = if self.no_fast_path(idx) {
             std::ptr::null_mut()
         } else if !own.is_null() || idx >= ALIAS_PAGES {
             own
         } else {
             self.page_ptr(idx + ALIAS_PAGES)
         };
+    }
+
+    /// Does the block at START hold watched code or a decoded unit?
+    fn watched(&self, start: u32) -> bool {
+        let idx = (start >> PAGE_BITS) as usize;
+        if self.watch[idx] & WATCH_CODE != 0 && self.code_hit(start, BLOCK_SIZE as u32) {
+            return true;
+        }
+        self.dec_bits[idx].as_deref().is_some_and(|bits| {
+            // One word of the bitmap covers 64 units of 2 bytes.
+            let first = (start as usize & (PAGE_SIZE - 1)) / 128;
+            bits[first..first + BLOCK_SIZE / 128]
+                .iter()
+                .any(|&w| w != 0)
+        })
+    }
+
+    /// The one place that decides a block's `direct` entries: the host address
+    /// of its first byte for loads and for stores, or null (the invariant is in
+    /// mem/direct.rs).
+    fn direct_rule(&mut self, block_start: u32) -> (*mut u8, *mut u8) {
+        let none = (std::ptr::null_mut(), std::ptr::null_mut());
+        if crate::addressing::nw_band(block_start) {
+            return none;
+        }
+        let block = (block_start as usize & (PAGE_SIZE - 1)) >> BLOCK_BITS;
+        let own = self
+            .page(block_start)
+            .map_or(0, |p| p.present_in_block[block]);
+        // With no byte of its own, a low block is its alias (`home_of`).
+        let home = if own == 0 && block_start < ALIAS {
+            block_start + ALIAS
+        } else {
+            block_start
+        };
+        let (idx, hidx) = (
+            (block_start >> PAGE_BITS) as usize,
+            (home >> PAGE_BITS) as usize,
+        );
+        if self.no_fast_path(idx) || self.no_fast_path(hidx) {
+            return none;
+        }
+        let page = self.page_ptr(hidx);
+        if page.is_null() {
+            return none;
+        }
+        // SAFETY: a page `pages` owns.
+        let p = unsafe { &mut *page };
+        if p.present_in_block[block] as usize != BLOCK_SIZE {
+            return none;
+        }
+        let dirty = p.dirty_blocks >> block & 1 != 0;
+        // SAFETY: block < PAGE_BLOCKS keeps the offset inside the page.
+        let host = unsafe { p.data.as_mut_ptr().add(block * BLOCK_SIZE) };
+        let store = if dirty && !self.watched(block_start) && !self.watched(home) {
+            host
+        } else {
+            std::ptr::null_mut()
+        };
+        (host, store)
+    }
+
+    fn set_direct(&mut self, block_start: u32) {
+        let (load, store) = self.direct_rule(block_start);
+        self.direct.set(block_start, load, store);
+    }
+
+    /// Recompute the block of A, and the low block that may alias onto it.
+    fn refresh_direct(&mut self, a: u32) {
+        let start = a & !(BLOCK_SIZE as u32 - 1);
+        self.set_direct(start);
+        if start >= ALIAS {
+            self.set_direct(start - ALIAS);
+        }
+    }
+
+    /// `refresh_direct` for every block of [LO, HI).
+    fn refresh_direct_range(&mut self, lo: u32, hi: u32) {
+        if hi <= lo {
+            return;
+        }
+        for block in (lo >> BLOCK_BITS)..=((hi - 1) >> BLOCK_BITS) {
+            self.refresh_direct(block << BLOCK_BITS);
+        }
+    }
+
+    fn refresh_direct_page(&mut self, idx: usize) {
+        for block in 0..PAGE_BLOCKS {
+            self.refresh_direct(((idx << PAGE_BITS) + block * BLOCK_SIZE) as u32);
+        }
+    }
+
+    /// Every block of the pages that exist (and the blocks aliased onto them).
+    fn refresh_direct_all(&mut self) {
+        for idx in 0..NPAGES {
+            if self.pages[idx].is_some() {
+                self.refresh_direct_page(idx);
+            }
+        }
+    }
+
+    /// A plain load of WIDTH (1, 2 or 4) bytes at A through `direct`: None when
+    /// its block takes the rules or A is not a multiple of WIDTH.
+    #[inline(always)]
+    pub fn direct_read(&self, a: u32, width: u32) -> Option<u32> {
+        let p = self.direct.load(a);
+        if p.is_null() || a & (width - 1) != 0 {
+            return None;
+        }
+        // SAFETY: a non-null entry points into a page `pages` owns, and an
+        // aligned access stays in its block.
+        unsafe {
+            match width {
+                1 => Some(*p as u32),
+                2 => Some(u16::from_le(p.cast::<u16>().read_unaligned()) as u32),
+                4 => Some(u32::from_le(p.cast::<u32>().read_unaligned())),
+                _ => None,
+            }
+        }
+    }
+
+    /// A plain store through `direct` (see `direct_read`): writes and returns
+    /// the old value, or None (nothing written).
+    #[inline(always)]
+    pub fn direct_write(&mut self, a: u32, width: u32, v: u32) -> Option<u32> {
+        let p = self.direct.store(a);
+        if p.is_null() || a & (width - 1) != 0 {
+            return None;
+        }
+        // SAFETY: as in `direct_read`.
+        unsafe {
+            match width {
+                1 => {
+                    let old = *p as u32;
+                    *p = v as u8;
+                    Some(old)
+                }
+                2 => {
+                    let q = p.cast::<u16>();
+                    let old = u16::from_le(q.read_unaligned()) as u32;
+                    q.write_unaligned((v as u16).to_le());
+                    Some(old)
+                }
+                4 => {
+                    let q = p.cast::<u32>();
+                    let old = u32::from_le(q.read_unaligned());
+                    q.write_unaligned(v.to_le());
+                    Some(old)
+                }
+                _ => None,
+            }
+        }
+    }
+
+    /// The addresses of the `direct` load and store tables, for kernels.
+    pub fn direct_tables(&self) -> (usize, usize) {
+        self.direct.tables()
+    }
+
+    /// The address the rules keep byte A at: its short-word alias when A is
+    /// low and not present, else A.
+    #[inline(always)]
+    pub fn home_of(&self, a: u32) -> u32 {
+        if a < ALIAS && !self.present(a) {
+            a + ALIAS
+        } else {
+            a
+        }
     }
 
     /// The address a fast access at A used (A, or its alias).
@@ -427,6 +640,7 @@ impl Mem {
         for idx in 0..NPAGES {
             self.refresh_one(idx);
         }
+        self.refresh_direct_all();
     }
 
     /// Plain-RAM read of WIDTH (<= 4) bytes at A through `eff`: Some when
@@ -640,6 +854,9 @@ impl Mem {
             let off = (addr as usize) & (PAGE_SIZE - 1);
             let page = self.loader[idx].get_or_insert_with(Page::empty);
             page.data[off] = b;
+            if page.present[off >> 6] & (1 << (off & 63)) == 0 {
+                page.present_in_block[off >> BLOCK_BITS] += 1;
+            }
             page.present[off >> 6] |= 1 << (off & 63);
         }
     }
@@ -650,20 +867,31 @@ impl Mem {
         self.layout_gen += 1;
         self.code_gen += 1;
         self.dec_gen += 1;
+        // Pages that existed before or exist after.
+        let mut changed = Vec::new();
         for idx in 0..NPAGES {
+            let had = self.pages[idx].is_some();
             match &self.loader[idx] {
                 Some(src) => {
                     let dst = self.pages[idx].get_or_insert_with(Page::empty);
                     dst.data.copy_from_slice(&src.data);
                     dst.present.copy_from_slice(&src.present);
                     dst.dirty.fill(0);
+                    dst.present_in_block = src.present_in_block;
+                    dst.dirty_blocks = 0;
                 }
                 None => self.pages[idx] = None,
+            }
+            if had || self.pages[idx].is_some() {
+                changed.push(idx);
             }
         }
         self.touched.clear();
         for idx in 0..NPAGES {
             self.refresh_one(idx);
+        }
+        for idx in changed {
+            self.refresh_direct_page(idx);
         }
     }
 
@@ -835,6 +1063,25 @@ impl Mem {
         p.data[off] = v;
         p.present[w] |= bit;
         p.dirty[w] |= bit;
+        let block = off >> BLOCK_BITS;
+        let mut changed = false;
+        if flags & 1 == 0 {
+            p.present_in_block[block] += 1;
+            changed = matches!(p.present_in_block[block] as usize, 1 | BLOCK_SIZE);
+        }
+        if p.present_in_block[block] as usize == BLOCK_SIZE && p.dirty_blocks >> block & 1 == 0 {
+            let map = &mut p.dirty[block * (BLOCK_SIZE / 64)..][..BLOCK_SIZE / 64];
+            if self.whole_blocks {
+                map.fill(!0);
+            }
+            if map.iter().all(|&x| x == !0) {
+                p.dirty_blocks |= 1 << block;
+                changed = true;
+            }
+        }
+        if changed {
+            self.refresh_direct(a);
+        }
         (old, flags)
     }
 
@@ -927,9 +1174,11 @@ impl Mem {
         self.note_ddr_access(a, 1, DdrAccessKind::StorageWrite);
         self.layout_gen += 1;
         self.note_write_n(a, 1);
+        let mut changed = false;
         if let Some(p) = self.pages[(a >> PAGE_BITS) as usize].as_deref_mut() {
             let off = (a as usize) & (PAGE_SIZE - 1);
             let (w, bit) = (off >> 6, 1u64 << (off & 63));
+            let was_present = p.present[w] & bit != 0;
             p.data[off] = byte;
             if flags & 1 != 0 {
                 p.present[w] |= bit;
@@ -941,6 +1190,25 @@ impl Mem {
             } else {
                 p.dirty[w] &= !bit;
             }
+            let block = off >> BLOCK_BITS;
+            if was_present != (flags & 1 != 0) {
+                if was_present {
+                    p.present_in_block[block] -= 1;
+                } else {
+                    p.present_in_block[block] += 1;
+                }
+                changed = true;
+            }
+            let all = p.dirty[block * (BLOCK_SIZE / 64)..][..BLOCK_SIZE / 64]
+                .iter()
+                .all(|&x| x == !0);
+            if all != (p.dirty_blocks >> block & 1 != 0) {
+                p.dirty_blocks ^= 1 << block;
+                changed = true;
+            }
+        }
+        if changed {
+            self.refresh_direct(a);
         }
     }
 
@@ -975,12 +1243,13 @@ impl Mem {
 
 /// Size, alignment and the offsets of selected fields of `Mem`, for the core library header
 /// (`header::LAYOUT`): the fields are private, so the offsets are taken here.
-pub const LAYOUT: [u64; 5] = [
+pub const LAYOUT: [u64; 6] = [
     std::mem::size_of::<Mem>() as u64,
     std::mem::align_of::<Mem>() as u64,
     std::mem::offset_of!(Mem, pages) as u64,
     std::mem::offset_of!(Mem, eff) as u64,
     std::mem::offset_of!(Mem, ddr_monitor_gen) as u64,
+    std::mem::offset_of!(Mem, direct) as u64,
 ];
 
 #[cfg(test)]

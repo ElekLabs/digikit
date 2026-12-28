@@ -191,6 +191,7 @@ impl Emit<'_> {
                         self.i(I::I32Xor);
                     }
                     Un::Clz => self.i(I::I32Clz),
+                    Un::IsZero64 => self.i(I::I64Eqz),
                 }
             }
             Op::Bin(b, x, y) => {
