@@ -97,18 +97,46 @@ FUNC + DOWN move a screen, as in every list of the catalogue; there is no jump b
 | [shortcuts-list-changed](../../sdk/stories/golden/dt2/shortcuts-list-changed.png) | Keys that the user set. | List keys | CHANGED |
 | [shortcuts-list-device](../../sdk/stories/golden/dt2/shortcuts-list-device.png) | The device uses these keys too. | List keys | DEVICE USES THESE KEYS |
 | [shortcuts-list-taken](../../sdk/stories/golden/dt2/shortcuts-list-taken.png) | Another action has these keys, so they do nothing for this one. `!` in a closed row. | List keys | KEYS TAKEN (or NO ROOM) |
-| [shortcuts-list-page](../../sdk/stories/golden/dt2/shortcuts-list-page.png) | The action works on one page only. | List keys | ONE PAGE ONLY |
+| [shortcuts-list-page](../../sdk/stories/golden/dt2/shortcuts-list-page.png) | The action works on one page only. | List keys | MODULE PAGE ONLY |
 | [shortcuts-list-none](../../sdk/stories/golden/dt2/shortcuts-list-none.png) | This device cannot have keys for the action. YES does nothing. | List keys | NOT ON THIS DEVICE |
 | [shortcuts-menu](../../sdk/stories/golden/dt2/shortcuts-menu.png) | Menu. RESET only for changed keys. | UP, DOWN: move. YES: select. LEFT, NO: close. | CHANGE KEYS, RESET |
 | [shortcuts-press](../../sdk/stories/golden/dt2/shortcuts-press.png) | Wait for the new keys. | Hold a key and press another. NO: cancel. | PRESS THE NEW KEYS, NOW, NO: CANCEL |
 | [shortcuts-press-replaces](../../sdk/stories/golden/dt2/shortcuts-press-replaces.png) | The device uses the new keys. | YES: use. NO: cancel. | REPLACES <name>, YES: USE, NO: CANCEL |
 | [shortcuts-press-save-for](../../sdk/stories/golden/dt2/shortcuts-press-save-for.png) | Where to save, when a project can hold keys. | UP, DOWN: move. YES: save. NO: cancel. | SAVE <keys> FOR, EVERY PROJECT, THIS PROJECT |
-| [shortcuts-note-project](../../sdk/stories/golden/dt2/shortcuts-note-project.png) | The change is in the project. Shown until the next key. | Any key. | SAVE THE PROJECT |
+| [shortcuts-note-project](../../sdk/stories/golden/dt2/shortcuts-note-project.png) | The change is in the project. Shown until the next key. | Any key. | SAVE PROJECT TO KEEP |
 | [shortcuts-note-refused](../../sdk/stories/golden/dt2/shortcuts-note-refused.png) | Why a change was not saved. Shown until the next key. | Any key. | see below |
 | [shortcuts-empty](../../sdk/stories/golden/dt2/shortcuts-empty.png) | No loaded module has an action. | NO: close. | NO ACTIONS |
 
+### Other states
+
+| Story | Shows | Keys and encoders | Texts |
+| --- | --- | --- | --- |
+| [shortcuts-state-page](../../sdk/stories/golden/dt2/shortcuts-state-page.png) | The action works on its module's page only (mark P today). | List keys | MODULE PAGE ONLY |
+| [shortcuts-state-no-group](../../sdk/stories/golden/dt2/shortcuts-state-no-group.png) | A key group that this device does not have. The keys cannot be changed. | List keys | NOT ON THIS DEVICE |
+| [shortcuts-state-group](../../sdk/stories/golden/dt2/shortcuts-state-group.png) | A key group in one cap. | List keys | TRIG 1-16 |
+| [shortcuts-state-no-keys](../../sdk/stories/golden/dt2/shortcuts-state-no-keys.png) | An action with no keys. YES takes new keys. | List keys | NO KEYS |
+| [shortcuts-state-label-src](../../sdk/stories/golden/dt2/shortcuts-state-label-src.png) | Key caps show what the panel prints (dk_key_label). DN2 picture. | List keys | SYN |
+| [shortcuts-state-label-mod](../../sdk/stories/golden/dt2/shortcuts-state-label-mod.png) | The same, Syntakt picture. | List keys | LFO |
+| [shortcuts-state-save-project](../../sdk/stories/golden/dt2/shortcuts-state-save-project.png) | The change is in the project; it stays only if the project is saved. | Any key. | SAVE PROJECT TO KEEP |
+| [shortcuts-state-old-keys](../../sdk/stories/golden/dt2/shortcuts-state-old-keys.png) | Every project has the new keys; this project keeps its own. | Any key. | THIS PROJECT: OLD KEYS |
+| [shortcuts-state-wrong-keys](../../sdk/stories/golden/dt2/shortcuts-state-wrong-keys.png) | One key for a group, a group for one key, or no key. | Any key. | NOT SAVED: WRONG KEYS |
+| [shortcuts-state-no-project](../../sdk/stories/golden/dt2/shortcuts-state-no-project.png) | No project is open. | Any key. | NOT SAVED: NO PROJECT |
+| [shortcuts-state-no-room](../../sdk/stories/golden/dt2/shortcuts-state-no-room.png) | The settings set is full. | Any key. | NOT SAVED: NO ROOM |
+| [shortcuts-state-update](../../sdk/stories/golden/dt2/shortcuts-state-update.png) | The runtime on the device is too old. | Any key. | UPDATE DIGIKIT |
+| [shortcuts-state-replaces-action](../../sdk/stories/golden/dt2/shortcuts-state-replaces-action.png) | Another action has the new keys (see below). | YES: use. NO: cancel. | REPLACES <action>, YES: USE, NO: CANCEL |
+| [shortcuts-state-long-panel](../../sdk/stories/golden/dt2/shortcuts-state-long-panel.png) | A long module name scrolls in the panel and in the heading. | Panel keys. |  |
+
+The other states are on out/mappings-look/shortcut-states.png.
+
+**Needs a change in the service.** For REPLACES with another action: today the first owner in load order keeps
+the keys, and nothing is asked. The screen needs the name of that action (`dk_shortcuts_check` gives its ids) and
+the new choice must win.
+
+A long panel entry: the side panel component cuts its entries. It must scroll the chosen one (the prototype gives it
+the text from the scroll place). A header note has no icon where an icon would touch the opened row.
+
 Reasons after `NOT SAVED:`: NO PROJECT, NO ROOM, NOT LOADED, CARD ERROR, WRONG KEYS, TRY AGAIN.
-Also: UPDATE DIGIKIT, NOT IN THIS PROJECT, NOTHING CHANGED.
+Also: UPDATE DIGIKIT, THIS PROJECT: OLD KEYS, NOTHING CHANGED.
 
 ## Changes to the shortcut manager of today
 
@@ -125,11 +153,11 @@ Also: UPDATE DIGIKIT, NOT IN THIS PROJECT, NOTHING CHANGED.
 | MIDI | NO: END | NO: CANCEL |
 | Shortcut | PRESS THE NEW KEYS  NO CANCELS | PRESS THE NEW KEYS / NO: CANCEL |
 | Shortcut | USED BY <name> / USE ANYWAY? | REPLACES <name> / YES: USE |
-| Shortcut | SAVE THE PROJECT TO KEEP IT | SAVE THE PROJECT |
+| Shortcut | SAVE THE PROJECT TO KEEP IT | SAVE PROJECT TO KEEP |
 | Shortcut | NOT SAVED: MODULE GONE | NOT SAVED: NOT LOADED |
 | Shortcut | NOT SAVED: SHORTCUTS FULL | LIST FULL |
 | Shortcut | NOT SAVED: UPDATE DIGIKIT | UPDATE DIGIKIT |
-| Shortcut | SAVED, NOT IN THIS PROJECT | NOT IN THIS PROJECT |
+| Shortcut | SAVED, NOT IN THIS PROJECT | THIS PROJECT: OLD KEYS |
 | Shortcut | marks * P + and ! | words in the opened row (KEYS TAKEN for !); `!` also in a closed row |
 | MIDI | PROJECT / EVERY | EVERY / PROJECT (reads EVERY PROJECT) |
 
@@ -139,10 +167,10 @@ m68k, `-Os`. Run `sh sdk/stories/scenarios/mappings-look/measure.sh`.
 
 | Part | Code (bytes) |
 | --- | --- |
-| common entries | 2656 |
-| MIDI mappings, own | 1508 |
+| common entries | 2798 |
+| MIDI mappings, own | 1518 |
 | shortcut manager, own | 546 |
-| all | 4670 |
+| all | 4822 |
 
 If the common entries are in the system package, each module holds its own part only. The numbers do not include
 strings, screen logic, data, or the side panel and scroll bar.

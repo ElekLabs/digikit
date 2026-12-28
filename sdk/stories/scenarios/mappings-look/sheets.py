@@ -18,15 +18,19 @@ GOLDEN = ROOT / "sdk/stories/golden/dt2"
 OUT = ROOT / "out/mappings-look"
 SCALE = 6
 LIT, DARK, PAPER, INK, FAINT = (236, 240, 244), (0, 0, 0), (38, 40, 44), (240, 240, 240), (160, 164, 170)
-STORY = re.compile(r'\{"((?:mappings|shortcuts)-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN\}')
+STORY = re.compile(r'\{"((?:mappings|shortcuts)-[a-z0-9-]+)",\s*\w+,\s*0,\s*"([^"]*)",\s*DK_STORY_SCREEN[^}]*\}')
 # the sections of the sheet, by the start of the story name
 SECTIONS = [("List", "mappings-list"), ("One mapping", "mappings-one"), ("Learn", "mappings-learn"), ("Shortcut manager", "shortcuts-")]
 W, H, PAD, COLS = 128 * SCALE, 64 * SCALE, 24, 3
 CELL_H = H + 74
 
 
+# stories that show what one device prints
+DEVICE_OF = {"shortcuts-state-label-src": "dn2", "shortcuts-state-label-mod": "st"}
+
+
 def screen(name):
-    one = Image.open(GOLDEN / f"{name}.png").convert("L")
+    one = Image.open(GOLDEN.parent / DEVICE_OF.get(name, "dt2") / f"{name}.png").convert("L")
     rgb = Image.new("RGB", one.size, DARK)
     rgb.paste(LIT, mask=one.point(lambda v: 255 if v > 127 else 0))
     return rgb.resize((one.width * SCALE, one.height * SCALE), Image.NEAREST)
@@ -96,6 +100,19 @@ def family(stories):
     sheet.save(OUT / "family.png")
 
 
+def states(stories):
+    items = [s for s in stories if s[0].startswith("shortcuts-state-")]
+    sheet = Image.new("RGB", (PAD + COLS * (W + PAD), 70 + (len(items) + COLS - 1) // COLS * CELL_H + PAD), PAPER)
+    draw = ImageDraw.Draw(sheet)
+    draw.text((PAD, 20), "SHORTCUT MANAGER: other states", font=font(32), fill=INK)
+    for n, (name, caption) in enumerate(items):
+        x, y = PAD + (n % COLS) * (W + PAD), 74 + (n // COLS) * CELL_H
+        draw.rectangle([x - 4, y - 4, x + W + 3, y + H + 3], fill=DARK)
+        sheet.paste(screen(name), (x, y))
+        draw.text((x, y + H + 12), caption, font=font(21), fill=FAINT)
+    sheet.save(OUT / "shortcut-states.png")
+
+
 def play_page(stories):
     shots = []
     for name, caption in stories:
@@ -110,6 +127,7 @@ def main():
     stories = [(m[1], m[2]) for f in ("mappings.c", "shortcuts.c") for m in STORY.finditer((ROOT / "sdk/stories/scenarios" / f).read_text())]
     reference(stories)
     family(stories)
+    states(stories)
     play_page(stories)
     print(OUT / "reference.png", len(stories))
 

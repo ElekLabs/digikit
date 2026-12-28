@@ -117,10 +117,17 @@ static void open_list_filter_draw(const dk_canvas *c, const char *const *items, 
                                   const dk_scroll_text *scroll)
 {
     dk_side_panel_style style = dk_side_panel_style_stock();
-    dk_side_panel_view left = {DK_PANEL_SIDE_LEFT, 1, items, count, 0, 0, chosen};
+    const char *shown[8];
+    dk_side_panel_view left = {DK_PANEL_SIDE_LEFT, 1, shown, count, 0, 0, chosen};
+    /* the chosen entry and its heading scroll: the panel cuts, so it gets the text from the scroll's place */
+    for (uint32_t i = 0; i < count && i < 8; i++)
+        shown[i] = items[i] + (i == chosen ? dk_scroll_text_offset(scroll, items[i]) : 0);
     style.left_w = 69;
     dk_side_panel_draw(c, &left, &style);
-    c->text(c, 74, 1, group->title);
+    {
+        dk_sub_canvas title = dk_canvas_sub(c, 74, 1, 54, 7);
+        dk_scroll_text_draw_in(&title.canvas, DK_FONT_SMALL, group->title, scroll);
+    }
     for (int i = 0, y = 12; i < group->count && y <= 55; i++, y += 10) {
         dk_sub_canvas name = dk_canvas_sub(c, 74, y, 54, 7);
         if (i == at)
