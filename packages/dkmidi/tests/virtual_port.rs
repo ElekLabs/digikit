@@ -57,7 +57,7 @@ fn a_virtual_port_is_heard_in_order_and_then_gone() {
     }
     assert_eq!(got, expected);
 
-    drop(out.close());
+    out.close();
     let until = Instant::now() + Duration::from_secs(5);
     while has(&name) {
         assert!(Instant::now() < until, "the closed port is still listed");
