@@ -2,7 +2,6 @@
 
 // The Transfer page rendered over the fake Transfer app (no Tauri): what the page shows and where the output of a job goes.
 import { afterEach, expect, test, vi } from 'vitest';
-import { E_CONTRACT } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { render } from 'solid-js/web';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
@@ -112,42 +111,41 @@ test('an Import that fails reaches the Log as an error', async () => {
   expect(log.some((l) => l.level === 'error' && l.text.includes('no space'))).toBe(true);
 });
 
-/** A device whose card holds one file per module id, each refused at the last boot as built for another runtime. */
+const pathOf = (id: string) => `modules/tool/${id.replace('/', '-')}.dkm`;
+const moduleFile = (id: string) => fakeDkm({ name: id }).slice(0, 0xa0);
+
+/** A device whose card holds one file per module id, each another build than the library's. */
 const oldCard = (ids: string[]) =>
   createFakeSessions(() => {
     const base = emptyDeviceSession();
-    const files = new Map(
-      ids.map((id) => [`modules/tool/${id.replace('/', '-')}.dkm`, fakeDkm({ name: id }).slice(0, 0xa0)]),
-    );
+    const files = new Map(ids.map((id) => [pathOf(id), moduleFile(id)]));
     return {
       ...base,
-      info: async () => ({ ...(await base.info()), caps: (1 << CAP.READ) | (1 << CAP.LOADS) }),
+      info: async () => ({ ...(await base.info()), caps: 1 << CAP.READ, free_bytes: 1 << 20 }),
       list: async () => [...files].map(([path, b]) => ({ path, size: b.length, hash: 'old' })),
       header: async (path: string) => files.get(path)!,
-      loadStates: async () =>
-        [...files.keys()].map((path, index) => ({
-          index,
-          name: path.slice(path.lastIndexOf('/') + 1),
-          state: 'REFUSED',
-          result: E_CONTRACT,
-          detail: [0, 0],
-        })),
     };
   });
 
-test('Replace ticks the out-of-date modules, shows a hidden test module and turns load at boot on, and installs nothing', async () => {
-  const ids = ['a/x', 'test/t'];
-  const scan = async () =>
-    [...ids, 'a/new'].map((id) => ({
-      path: `modules/${id.replace('/', '-')}.dkm`,
-      size: 0,
-      uncompiled: { ...uncompiled, id },
-    }));
-  const { app, root } = await page({ scan }, oldCard(ids));
-  const replace = () =>
-    Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Replace') as HTMLButtonElement;
+const ids = ['a/x', 'test/t'];
+
+/** The page over a card with `ids` out of date and a module `a/new` that is not on it. */
+async function oldCardPage() {
+  const all = [...ids, 'a/new'];
+  const scan = async () => all.map((id) => ({ path: pathOf(id), size: 0xa0 }));
+  const read = async (_device: string, path: string) => moduleFile(all.find((id) => pathOf(id) === path)!);
+  const rendered = await page({ scan, read }, oldCard(ids));
+  const { root } = rendered;
+  const button = (name: RegExp) =>
+    Array.from(root.querySelectorAll('button')).find((b) => name.test(b.textContent)) as HTMLButtonElement;
+  const replace = () => button(/^Replace$/);
   const atBoot = () => root.querySelector('label[title^="After the upload"] input') as HTMLInputElement;
   await vi.waitFor(() => expect(replace()).toBeDefined());
+  return { ...rendered, button, replace, atBoot };
+}
+
+test('Replace ticks the out-of-date modules, shows a hidden test module and turns load at boot on, and installs nothing', async () => {
+  const { app, root, replace, atBoot } = await oldCardPage();
   expect(root.textContent).toContain('2 modules are out of date.');
   app.state.setTicks(new Set(['a/new']));
   expect(atBoot().checked).toBe(false);
@@ -165,4 +163,38 @@ test('Replace ticks the out-of-date modules, shows a hidden test module and turn
   );
   await settle();
   expect(replace().disabled).toBe(true);
+});
+
+test('the load at boot of Replace goes off with its selection and on a change of target', async () => {
+  const { app, replace, atBoot } = await oldCardPage();
+  replace().click();
+  app.state.setTicks(new Set(['a/x', 'a/new']));
+  expect(atBoot().checked).toBe(true);
+  app.state.setTicks(new Set(['a/new']));
+  expect(atBoot().checked).toBe(false);
+  app.state.setTicks(new Set(ids));
+  expect(atBoot().checked).toBe(false);
+
+  replace().click();
+  app.state.forgetDevice();
+  expect(atBoot().checked).toBe(false);
+});
+
+test('the load at boot of Replace goes off when the install fails; the one the user turned on stays', async () => {
+  const { app, button, replace, atBoot } = await oldCardPage();
+  const failing = vi.spyOn(app.backend, 'install').mockRejectedValue(new Error('no'));
+  const install = async () => {
+    button(/^Install \(/).click();
+    await vi.waitFor(() => expect(app.state.busy()).toBe(''));
+    await settle();
+  };
+  replace().click();
+  await install();
+  expect(failing).toHaveBeenCalledTimes(1);
+  expect(atBoot().checked).toBe(false);
+
+  atBoot().click();
+  app.state.setTicks(new Set(['a/x']));
+  await install();
+  expect(atBoot().checked).toBe(true);
 });

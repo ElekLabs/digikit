@@ -402,10 +402,14 @@ export function localTags(r: TransferRow): RowTag[] {
   if (isOutOfDate(r))
     out.push({
       text: 'out of date',
-      title: r.other_runtime ?? 'A different build is on the device; Install replaces it',
+      title: r.library_old
+        ? `The file in the Library is old: Install cannot update it. ${r.other_runtime}`
+        : (r.other_runtime ?? 'A different build is on the device; Install replaces it'),
       tone: 'warn',
     });
   else if (r.on_card === 'yes') out.push({ text: 'on device', tone: 'ok' });
+  else if (r.on_card === 'other version')
+    out.push({ text: 'differs', title: 'A different build is on the device; Install replaces it', tone: 'warn' });
   const sr = r.service_refusal;
   if (sr?.kind === 'runtime-build') out.push({ text: 'needs update', title: serviceRefusalText(sr), tone: 'warn' });
   else if (sr)
@@ -516,12 +520,15 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       tone: 'dim',
     });
   // a file the library lacks sits in the "Not in library" group, whose heading says so: no tag of its own
-  else if (isOutOfDate(r) && !out.some((t) => t.text === 'out of date'))
-    out.push({
-      text: 'out of date',
-      title: r.other_runtime ?? 'Differs from the build in your library',
-      tone: 'warn',
-    });
+  else if (isOutOfDate(r)) {
+    if (!out.some((t) => t.text === 'out of date'))
+      out.push({
+        text: 'out of date',
+        title: r.other_runtime ?? 'Differs from the build in your library',
+        tone: 'warn',
+      });
+  } else if (r.id && r.on_card === 'other version')
+    out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
   if (r.second_copy)
     out.push({
       text: 'second copy',

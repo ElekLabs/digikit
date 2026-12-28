@@ -103,6 +103,7 @@ export function createTransferState({
   /** The store usage read in the Samples mode (the Modules mode has it in its view). */
   const [sampleUsage, setSampleUsage] = createSignal<StoreUsage | undefined>();
   const forgetDevice = () => {
+    dropReplace();
     if (lastView() && !browsing()) setTicks(new Set<string>());
     dropDevice();
     setBrowsing(true);
@@ -112,15 +113,26 @@ export function createTransferState({
     setDelTicks(new Set<string>());
   };
   /** The library modules ticked for install. */
-  const [ticks, setTicks] = createSignal<Set<string>>(new Set());
-  /** Install adds the modules to the boot selection, restarts once and verifies (the "load at boot" switch). */
-  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
-  /** Replace: tick exactly these library rows, show the test modules among them, and load at boot. Nothing is installed. */
-  const tickForReplace = (rows: readonly TransferRow[]): void => {
+  const [ticks, writeTicks] = createSignal<Set<string>>(new Set());
+  /** The rows Replace ticked, while its "load at boot" holds: until the install ends, the target changes or none of them is ticked. */
+  const [replaced, setReplaced] = createSignal<ReadonlySet<string>>(new Set());
+  const replaceAtBoot = (): boolean => replaced().size > 0;
+  const dropReplace = (): void => {
+    setReplaced(new Set<string>());
+  };
+  const setTicks = (next: Set<string> | ((ticks: Set<string>) => Set<string>)): void => {
     batch(() => {
-      setTicks(new Set(rows.map(rowKey)));
+      const now = writeTicks(next);
+      if (![...replaced()].some((k) => now.has(k))) dropReplace();
+    });
+  };
+  /** Replace: tick exactly these library rows, show the test modules among them, and load at boot for this selection. Nothing is installed. */
+  const tickForReplace = (rows: readonly TransferRow[]): void => {
+    const keys = new Set(rows.map(rowKey));
+    batch(() => {
+      writeTicks(keys);
+      setReplaced(keys);
       if (rows.some((r) => r.test)) setShowTests(true);
-      setLoadAtBoot(true);
     });
   };
   /** The store paths ticked in the On device pane (for Delete). */
@@ -260,8 +272,8 @@ export function createTransferState({
     setSampleUsage,
     ticks,
     setTicks,
-    loadAtBoot,
-    setLoadAtBoot,
+    replaceAtBoot,
+    dropReplace,
     tickForReplace,
     delTicks,
     setDelTicks,

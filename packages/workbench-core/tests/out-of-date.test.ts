@@ -7,6 +7,7 @@ import { isOutOfDate, outOfDate } from '../src/modules/stale-modules.ts';
 import { mergeView, uncompiledModule } from '../src/modules/dktransfer.ts';
 import { fakeDkm } from '../src/target-ops/fake-store.ts';
 import { outOfDateText } from '../src/transfer/pane-groups.ts';
+import { localTags } from '../src/transfer/transfer-core.ts';
 
 const DEVICE = 0x001f00;
 const OLD = 0x001e00;
@@ -55,27 +56,64 @@ test('a built library module whose bytes differ from the card file is out of dat
   expect(isOutOfDate(row!)).toBe(true);
 });
 
-test('the verdict of the last boot counts too', () => {
-  const [row] = view([source('a/x')], { [A]: file('a/x') }, [
-    { index: 0, name: 'a-x.dkm', state: 'REFUSED', result: E_CONTRACT, detail: [0, 0] },
-  ]).modules;
-  expect(isOutOfDate(row!)).toBe(true);
+test('a readable header decides: a new file is not out of date for the verdict on the file before it', () => {
+  const states = [
+    { index: 0, name: 'a-x.dkm', state: 'REFUSED' as const, result: E_CONTRACT, detail: [0, 0] as [number, number] },
+  ];
+  const [replaced] = view([source('a/x')], { [A]: file('a/x') }, states).modules;
+  expect(isOutOfDate(replaced!)).toBe(false);
+  const [old] = view([source('a/x')], { [A]: file('a/x', OLD) }, states).modules;
+  expect(isOutOfDate(old!)).toBe(true);
 });
 
-test('a header that is not read, or could not be read, says nothing', () => {
+test('a newer card file is not out of date while it loads, and Replace never downgrades one that does not', () => {
+  const newer = (runtime: number) => {
+    const b = file('a/x', runtime, runtime & 255);
+    headers.add(b, { runtime, version: 0x020000 });
+    return view([source('a/x')], { [A]: b });
+  };
+  expect(outOfDate(newer(DEVICE))).toEqual({ replace: [], kept: 0, notInLibrary: 0 });
+  expect(outOfDate(newer(OLD))).toEqual({ replace: [], kept: 1, notInLibrary: 0 });
+});
+
+test('Replace leaves out a module that the service check refuses', () => {
+  const v = view([source('a/x')], { [A]: file('a/x', OLD) });
+  v.modules[0]!.service_refusal = { module: 'a/x', kind: 'no-port', service: 'fx' };
+  expect(outOfDate(v)).toMatchObject({ replace: [], kept: 1 });
+});
+
+test('a library file that is old itself cannot replace anything, and says so', async () => {
+  const lib = (await libraryModule(headers, file('a/x', OLD, 2)))!;
+  const same = view([lib], { [A]: file('a/x', OLD, 2) });
+  expect(outOfDate(same)).toMatchObject({ replace: [], kept: 1 });
+  expect(localTags(same.modules[0]!)[0]!.title).toContain('The file in the Library is old');
+  // over a current card file it is only a different build
+  const current = view([lib], { [A]: file('a/x') }).modules[0]!;
+  expect(isOutOfDate(current)).toBe(false);
+});
+
+const refusedAtBoot = [
+  { index: 0, name: 'a-x.dkm', state: 'REFUSED', result: E_CONTRACT, detail: [0, 0] },
+] as const satisfies Parameters<typeof mergeView>[6];
+
+test('a header that is not read says nothing by itself; the verdict of the last boot counts then', () => {
   for (const bytes of [undefined, null]) {
     const v = view([source('a/x')], { [A]: bytes });
     expect([...v.modules, ...v.card_only].filter(isOutOfDate)).toEqual([]);
+    expect(view([source('a/x')], { [A]: bytes }, [...refusedAtBoot]).card_only.map(isOutOfDate)).toEqual([true]);
   }
 });
 
-test('a card-only file and a second copy are marked, and Replace selects neither', () => {
+test('a card-only file is marked and counted, a second copy is not, and Replace selects neither', () => {
   const v = view([source('a/x')], {
     [A]: file('a/x'),
     'modules/fx/a-x.dkm': file('a/x', OLD, 1),
     'modules/tool/gone.dkm': file('b/gone', OLD),
   });
-  expect(v.card_only.map(isOutOfDate)).toEqual([true, true]);
+  expect(v.card_only.map((r) => [r.card_path, isOutOfDate(r)])).toEqual([
+    ['modules/fx/a-x.dkm', false],
+    ['modules/tool/gone.dkm', true],
+  ]);
   const old = outOfDate(v);
   expect(old.replace).toEqual([]);
   expect(old.notInLibrary).toBe(1);

@@ -69,20 +69,32 @@ export function staleModules(loadStates: readonly ModuleState[], cardRows: reado
   return { update, noSource };
 }
 
-/** The card file of this row is out of date: this runtime does not load it because it was built for another one, or it differs from the library's build. */
-export const isOutOfDate = (r: Pick<TransferRow, 'on_card' | 'other_runtime'>): boolean =>
-  r.on_card === 'other version' || r.other_runtime !== undefined;
+/**
+ * The card file of this row is out of date: this runtime does not load it because it was built for another one, or it differs from a library build that
+ * could replace it (one that is not older than it, and that the runtime loads).
+ */
+export const isOutOfDate = (
+  r: Pick<TransferRow, 'on_card' | 'other_runtime' | 'card_newer' | 'library_old'>,
+): boolean => r.other_runtime !== undefined || (r.on_card === 'other version' && !r.card_newer && !r.library_old);
 
-/** The out-of-date modules of the list: `replace` the library rows an install can replace, `notInLibrary` the card files with no library module. A second copy is neither. */
+/** Whether an install of the library row would update an out-of-date file: the type is known, the service check passes, and it neither downgrades nor
+ * puts back a build the runtime does not load. */
+const replaceable = (r: TransferRow): boolean =>
+  r.group !== null && !r.service_refusal && !r.card_newer && !r.library_old;
+
+/** The out-of-date modules of the list: `replace` the library rows an install can update, `kept` how many it cannot, `notInLibrary` the card files with no library module. */
 export interface OutOfDate {
   replace: TransferRow[];
+  kept: number;
   notInLibrary: number;
 }
 
 export function outOfDate(view: Pick<TransferView, 'modules' | 'card_only'>): OutOfDate {
+  const old = view.modules.filter(isOutOfDate);
+  const replace = old.filter(replaceable);
   return {
-    // a file of unknown type cannot be installed
-    replace: view.modules.filter((r) => r.group !== null && isOutOfDate(r)),
+    replace,
+    kept: old.length - replace.length,
     notInLibrary: view.card_only.filter((r) => r.not_in_library && isOutOfDate(r)).length,
   };
 }

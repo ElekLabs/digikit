@@ -130,7 +130,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       .flatMap((r) => r.card_path ?? []);
   const old = createMemo(() => {
     const v = lastView();
-    return v ? outOfDate(v) : { replace: [], notInLibrary: 0 };
+    return v ? outOfDate(v) : { replace: [], kept: 0, notInLibrary: 0 };
   });
   const unused = createMemo(() => {
     const v = lastView();

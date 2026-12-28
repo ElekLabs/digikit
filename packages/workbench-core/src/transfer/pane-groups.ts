@@ -101,8 +101,8 @@ export function unusedServicesText(u: UnusedServices): string {
 }
 
 /** The text of the out-of-date line of the device pane, or '' when nothing is out of date. */
-export function outOfDateText({ replace, notInLibrary }: OutOfDate): string {
-  const n = replace.length + notInLibrary;
+export function outOfDateText({ replace, kept, notInLibrary }: OutOfDate): string {
+  const n = replace.length + kept + notInLibrary;
   if (!n) return '';
   const text = `${n} ${n === 1 ? 'module is' : 'modules are'} out of date.`;
   return notInLibrary ? `${text} ${notInLibrary} ${notInLibrary === 1 ? 'is' : 'are'} not in the Library.` : text;

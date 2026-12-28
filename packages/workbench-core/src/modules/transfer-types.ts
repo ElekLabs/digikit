@@ -44,8 +44,12 @@ export interface TransferRow {
   /** The platform modules the module's manifest requires (a source module only): ids the firmware image must carry, shown in the dependency popover. */
   platform_requires?: string[];
   on_card: 'yes' | 'no' | 'other version';
-  /** Why this runtime does not load the card file because it was built for another one (the loader's header rule, or its verdict at the last boot); absent while the header is not read. */
+  /** Why this runtime does not load the card file because it was built for another one: the loader's header rule, or, while the header is unknown, its verdict at the last boot. */
   other_runtime?: string;
+  /** The card file has a higher version than the library's: an install would downgrade it. */
+  card_newer?: boolean;
+  /** This runtime does not load the library's own built file (an old imported `.dkm`): an install cannot update the module. */
+  library_old?: boolean;
   loaded: boolean;
   /** Why the module is not loaded although the last boot selected it (`moduleStateText`): the boot plan's refusal or the load's failure; set only for such a file, and for a loaded one the device holds until a restart. */
   not_loaded?: string;
