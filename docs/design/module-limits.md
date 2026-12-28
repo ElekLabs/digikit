@@ -44,6 +44,8 @@ The plan said "every limit in the ledger". That is too wide. Three questions sor
 - The number is written into `samples.dks`, which is packed per device (a derived number is never read from the image's profile; changed 2026-12-25 after review): the profile is a table inside the flashed image, and an image of before the pool lacks the key, which counts as 0 and would refuse every sample module. An old image cannot be changed, so the file must be right by itself.
 - The services keep their own check: a file packed before this change states no claim.
 
+**A claim made while the device runs** (today `fx`'s send cells) is the module's in the ledger, with which cell it holds: `pool_claim(resource, module, place)` and `pool_release` with the same arguments, the resource from the service's `gen_resources.rs`. It goes back with the module's take-down whatever the service does.
+
 **A claim that no service offers** is refused (2026-12-28; it was skipped before). The module's state reads `REFUSED NO SERVICE`, and the workbench names the resource. Core names are the exception: the record block is such a claim.
 
 | `samples.dks` | Module file | At load |

@@ -111,6 +111,11 @@ impl ResourceLedger {
 
     /// Claims `wants` for `consumer`, all or nothing. A consumer that claims a pool again adds to its claim.
     pub fn claim(&mut self, consumer: OwnerId, wants: &[Want]) -> Result<(), ClaimError> {
+        self.claim_at(consumer, wants, 0)
+    }
+
+    /// [`Self::claim`] into the consumer's rows of `place` (`Claim::place`).
+    fn claim_at(&mut self, consumer: OwnerId, wants: &[Want], place: u8) -> Result<(), ClaimError> {
         self.view(&[], &[], &[(consumer, wants)])
             .check()
             .map_err(ClaimError::Short)?;
@@ -118,11 +123,7 @@ impl ResourceLedger {
         let mut fresh = 0;
         for (k, w) in wants.iter().enumerate() {
             let i = self.find(w.pool).unwrap();
-            let known = self
-                .claims
-                .iter()
-                .flatten()
-                .any(|c| c.consumer() == consumer && c.pool() == i && c.place == 0);
+            let known = self.row_of(consumer, i, place).is_some();
             let earlier = wants[..k].iter().any(|e| e.pool == w.pool);
             if !known && !earlier {
                 fresh += 1;
@@ -133,16 +134,17 @@ impl ResourceLedger {
         }
         for w in wants {
             let i = self.find(w.pool).unwrap();
-            let existing = self
-                .claims
-                .iter_mut()
-                .flatten()
-                .find(|c| c.consumer() == consumer && c.pool() == i && c.place == 0);
-            match existing {
-                Some(c) => c.units = c.units.saturating_add(w.units),
+            match self.row_of(consumer, i, place) {
+                Some(at) => {
+                    if let Some(c) = self.claims[at].as_mut() {
+                        c.units = c.units.saturating_add(w.units);
+                    }
+                }
                 None => {
                     let slot = self.claims.iter().position(|c| c.is_none()).unwrap();
-                    self.claims[slot] = Some(Claim::new(consumer, i, w.units));
+                    let mut row = Claim::new(consumer, i, w.units);
+                    row.place = place;
+                    self.claims[slot] = Some(row);
                 }
             }
         }
@@ -177,27 +179,7 @@ impl ResourceLedger {
         if place != 0 && held.is_some() {
             return Ok(());
         }
-        let want = [Want::new(key, 1)];
-        self.view(&[], &[], &[(consumer, &want)])
-            .check()
-            .map_err(ClaimError::Short)?;
-        match held {
-            Some(at) => {
-                if let Some(c) = self.claims[at].as_mut() {
-                    c.units = c.units.saturating_add(1);
-                }
-            }
-            None => {
-                let slot = self.claims.iter().position(|c| c.is_none());
-                let (Some(slot), Some(i)) = (slot, self.find(key)) else {
-                    return Err(ClaimError::Full);
-                };
-                let mut row = Claim::new(consumer, i, 1);
-                row.place = place;
-                self.claims[slot] = Some(row);
-            }
-        }
-        Ok(())
+        self.claim_at(consumer, &[Want::new(key, 1)], place)
     }
 
     /// Returns the unit [`Self::claim_place`] took. What the consumer does not hold (the pool is not declared, or its claims went back already) is nothing to do.
