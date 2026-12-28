@@ -80,7 +80,19 @@ Run the printed command at a milestone; 10 or more runs print none ([A big devic
 
 ### Which quick tests run here
 
-A quick test task that `nx affected` selects runs in `test:changed` when a changed file lies in its own project, or matches one of the task's own declared inputs that names a concrete folder or file (`tools/nx/local-tests.mjs`). A pattern that starts at the repository root with a wildcard or a brace set (`{modules,runtime,services}/**/src/**`, `**/*.ts`), or takes a whole top-level area (`sdk/**/*`), does not count; `sdk/include/**/*` and `devices/*.toml` do. Inputs reached through `^` or `dependentTasksOutputFiles` do not count. Every affected quick test runs when a dependency changed, when a changed file is in no project and no test names it concretely, or when the query fails; the output says why.
+`tools/nx/local-tests.mjs` chooses per changed file, among the quick test tasks that `nx affected` selects:
+
+| Changed file | Runs here |
+| --- | --- |
+| `*.contract.test.ts` | `workspace:test-host` |
+| any other `*.test.ts` or `*.test.mjs` | the quick tests of its own project |
+| any other file whose project has a quick test | the quick tests of that project, and the contract suites that read it |
+| a file whose project has no quick test | the tasks whose own declared inputs name its folder or file concretely, and the contract suites that read it |
+| `.py` | also `tools:python-tests` (py_select picks the files) |
+| `*.md`, `docs/` | only the tasks that name it concretely |
+| `Cargo.lock`, root `Cargo.toml`, `pnpm-lock.yaml`, root `package.json` | nothing; the pass line names the file |
+
+A contract suite is a project with the tag `contract-suite`; it says so itself (`project.json`). A concrete input is one that does not start at the repository root with a wildcard or a brace set (`{modules,runtime,services}/**/src/**`, `**/*.ts`) and does not take a whole top-level area (`sdk/**/*`); `sdk/include/**/*` and `devices/*.toml` are concrete. For a file in no project (`ports/`) a named area is enough. Inputs reached through `^` or `dependentTasksOutputFiles` do not count. Every affected quick test runs when a source file is read by a quick test and none of the rules picks one (not for files under `tests/`), or when the query fails; the output says why.
 
 The rest is left to CI, which runs `mise run test` for every PR, so a break in a neighbour shows there and not here. The pass line counts them; `mise run test` runs everything CI runs here:
 
@@ -89,7 +101,7 @@ mise run test:changed   # test:changed: 3 test tasks passed, 52 left to CI (mise
 mise run test
 ```
 
-To have a folder's change run a test here, name the folder in that test's `inputs`.
+To have a folder's change run a test here, move the test into the folder's project, or name the folder in the `inputs` of a test whose project has none.
 
 ### A big device run
 

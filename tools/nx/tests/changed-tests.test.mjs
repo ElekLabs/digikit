@@ -132,6 +132,10 @@ describe('test:changed gate report', () => {
     expect(gateReport('gate: by folder: 3 test tasks here, 52 left to CI\n✔ a:b\n', '', 0)).toEqual([
       'test:changed: 3 test tasks passed, 52 left to CI (mise run test runs them here)',
     ]);
+    const lock = 'Cargo.lock changed: its other users left to CI';
+    expect(gateReport(`gate: by folder: 1 test tasks here, 2 left to CI; ${lock}\n`, '', 0)).toEqual([
+      `test:changed: 1 test tasks passed, 2 left to CI (mise run test runs them here); ${lock}`,
+    ]);
     expect(
       gateReport('gate: by folder: 4 test tasks here, 0 left to CI; ran wide: x is in no project\n', '', 0),
     ).toEqual([

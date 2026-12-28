@@ -1,7 +1,7 @@
 {
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "name": "canvas-contract",
-  "tags": ["test-only"],
+  "tags": ["test-only", "contract-suite"],
   "implicitDependencies": ["core/ui", "dkui-host", "dkrt-svc-machines", "dkstories"],
   "targets": {
     "test-host-c": {
