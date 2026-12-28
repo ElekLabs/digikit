@@ -57,7 +57,7 @@ impl Save {
         }
     }
 
-    /// The tracked document at quit: the overlay only, to the working folder.
+    /// The tracked document at quit: the card and its running state, to the working folder.
     pub(super) fn quit(
         root: PathBuf,
         document: Document,
@@ -68,7 +68,7 @@ impl Save {
             target: Target::Working,
             document: serde_json::to_value(document).map_err(problem)?,
             capture: if card.is_some() {
-                Mode::Overlay
+                Mode::Snapshot
             } else {
                 Mode::None
             },
@@ -78,8 +78,8 @@ impl Save {
     }
 }
 
-/// What the quit keeps when the page cannot answer: the tracked document and the working card's overlay, to the working folder (or the
-/// slot). A capture that fails (another firmware, a card that does not answer in time) does not lose the document: it is kept then
+/// What the quit keeps when the page cannot answer: the tracked document, the working card's overlay and the running state, to the
+/// working folder (or the slot). A running state that is not saved in time leaves the card alone (`capture`). A capture that fails (another firmware, a card that does not answer in time) does not lose the document: it is kept then
 /// without the card.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn quit_save(

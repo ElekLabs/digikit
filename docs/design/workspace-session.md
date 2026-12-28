@@ -261,14 +261,20 @@ The card follows the workspace through these stages. Each is a step or an event 
 
 ## Quit
 
-`quit.rs` stays as it is: `Idle`, `Asked {id, acked}`, `Approved`, the 3 s acknowledgement and the fallback. The fallback that writes at exit (`Tracked::checkpoint`) has one 15 s budget (`QUIT_PATIENCE`): the question for the card, the read of the card and the write without it.
+`quit.rs` owns the quit: `Idle`, `Asked {id, acked}`, `Approved` (by the page's decision, or for the fallback: no acknowledgement, a failed decision, an event that did not reach the page) and the 3 s acknowledgement.
 
 - `bindQuit` acknowledges at once, then sets `decide = () => session.submit({kind: 'quit'})`.
-- The window close button (Windows, Linux), the red button and ⌘Q (macOS) all arrive as one event.
+- The window close button (Windows, Linux), the red button, and the Quit item and ⌘Q of the macOS menu all arrive as one event. The Quit item is the host's own (`native_menu`), in place of the standard one: that one sends `terminate:`, and tao has no `applicationShouldTerminate`, so it ends the app without asking (only `RunEvent::Exit`, never `ExitRequested`). It asks `Quit` itself, so it works with no page. The page's menu specs do not touch it.
 - The answer goes back to the host:
   - `true` is `workspace_quit`;
   - the user's Cancel is `workspace_quit_cancel`;
   - a throw is `workspace_quit_fallback`.
+
+**The exit fallback** (`Tracked::checkpoint`) runs at every exit. It writes nothing after the page's own decision: the page has saved (the tracked document may be older than what it wrote), or the user discarded. Otherwise (Quit in the Dock, logout, shutdown, a page that does not answer or fails) it keeps the tracked document, the card's overlay and the running state, in the working folder or the slot.
+
+- It has one 15 s budget (`QUIT_PATIENCE`): the question for the card, the read of the card and the checkpoint end after 10 s, the stop of a late checkpoint is waited for 2 s more, and the rest is left for compressing and writing. A checkpoint that is late or fails leaves the card alone; a card that cannot be read leaves the document alone.
+- A saved workspace whose document and card are as saved writes nothing, so the running state is not kept there: the fallback never writes the saved folder.
+- On logout or shutdown, macOS sends `terminate:` and may kill the process before the 15 s are over. The fallback runs on the main thread inside `applicationWillTerminate`. Every blob and the document are written to a temporary file, synced and renamed, and the document is committed after its blobs, so a kill leaves the previous document and checkpoint complete and usable.
 
 ## Hardware targets
 

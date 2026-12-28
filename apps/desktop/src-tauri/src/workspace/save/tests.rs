@@ -346,25 +346,26 @@ fn work_goes_to_the_working_folder_and_the_saved_folder_does_not_change_until_a_
 }
 
 #[test]
-fn a_quit_asks_only_for_the_overlay() {
+fn a_quit_whose_checkpoint_runs_late_keeps_the_card_alone() {
     let app = App::new();
     let folder = fixture();
     let card = Card::new(&"1".repeat(64), &[1, 2, 3]);
-    app.save(
+    *card.checkpoint.borrow_mut() = Some(Box::new(|_| Err(Declined::TimedOut)));
+    let mount = tempfile::tempdir().unwrap();
+    quit_save(
         &card,
-        folder.path(),
-        Target::Working,
-        &document(),
-        Mode::Overlay,
-        Some(QUIT_PATIENCE),
+        &app.workspaces(),
+        &app.slot(),
+        folder.path().into(),
+        document(),
+        Some(mount.path().join("card.img")),
+        QUIT_PATIENCE,
     )
     .unwrap();
-    assert_eq!(card.asked.get(), 0);
-    let working = Location::working(&app.workspaces(), "fixture").unwrap();
-    let doc = working.read_document().unwrap();
-    assert!(working.has(&Blob::Overlay(
-        doc.emulator().unwrap().checkpoint().unwrap().into()
-    )));
+    assert_eq!(card.asked.get(), 1, "the running state is asked for");
+    let kept = working_of(&app, "fixture");
+    assert!(kept.read_document().unwrap().resume().is_none());
+    assert_eq!(overlay_of(kept.root()), [1, 2, 3]);
 }
 
 fn quit(app: &App, root: &Path, doc: &Document, card: Option<&Card>) -> Result<Written, String> {

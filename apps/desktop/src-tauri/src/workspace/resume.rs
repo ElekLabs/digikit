@@ -39,12 +39,13 @@ pub(super) const SAVE_PATIENCE: Patience = Patience {
     reserve: Duration::from_secs(1),
     grace: Duration::from_secs(5),
 };
-/// The exit fallback, when the page could not answer: everything is done 15 s after it began (the question to the controller for the card,
-/// the read of the card and a second write without it), and a late checkpoint is told to stop without waiting for it.
+/// The exit fallback, when the page did not decide the quit: 15 s from when it began. The waits (the question to the controller for the
+/// card, the read of the card and the checkpoint) end after 10 s, a late checkpoint's stop is waited for 2 s more, and the rest is left
+/// for compressing the running state and writing.
 pub(super) const QUIT_PATIENCE: Patience = Patience {
     total: Duration::from_secs(15),
-    reserve: Duration::from_secs(1),
-    grace: Duration::ZERO,
+    reserve: Duration::from_secs(5),
+    grace: Duration::from_secs(2),
 };
 
 impl Patience {

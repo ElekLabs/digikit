@@ -1,8 +1,11 @@
 //! The quit: the page decides. A request to close the window (the frame's close button on Windows and Linux, the red button on macOS)
-//! or to quit the app (Cmd+Q on macOS, an `ExitRequested` with no code) is held back and sent to the page as an event. The page answers
+//! or to quit the app (the host's own Quit item and Cmd+Q in the macOS menu, `native_menu`; an `ExitRequested` with no code, which the
+//! last window's end raises) is held back and sent to the page as an event. macOS's own `terminate:` (Quit in the Dock, logout,
+//! shutdown) does not ask: it raises only `RunEvent::Exit`, where the exit fallback runs. The page answers
 //! at once that it is handling it (`workspace_quit_ack`); then it may ask the user, save, and finally calls `workspace_quit` to quit or
 //! to stay. A page that does not acknowledge within the deadline is not there: the quit goes on, and the exit fallback
-//! (`Tracked::checkpoint`) keeps the tracked document. The page cannot hold the quit forever: it resets the state when it starts
+//! (`Tracked::checkpoint`) keeps the tracked document. It keeps nothing when the page decided the quit (`page_decided`): the page saved,
+//! or the user discarded. The page cannot hold the quit forever: it resets the state when it starts
 //! (`workspace_quit_listen`, a reload forgets its question), a close or quit while it decides asks it again (it must acknowledge within
 //! the deadline or the fallback runs), `workspace_quit_cancel` is the user's Cancel. A decision or quit that fails takes `workspace_quit_fallback` at once: the exit fallback
 //! keeps the tracked document and the app exits, so a page that always fails cannot trap the user.
@@ -23,8 +26,17 @@ enum Phase {
         id: u64,
         acked: bool,
     },
-    /// The quit may go on (the page said so, or did not answer).
-    Approved,
+    /// The quit may go on.
+    Approved(Approval),
+}
+
+/// Who let the quit go on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Approval {
+    /// The page's decision: it kept what was to be kept.
+    Page,
+    /// The page did not answer or failed: the exit fallback keeps the workspace.
+    Fallback,
 }
 
 /// What a request for a quit does now.
@@ -57,7 +69,7 @@ impl Quit {
             return Request::Allow;
         };
         match state.0 {
-            Phase::Approved => Request::Allow,
+            Phase::Approved(_) => Request::Allow,
             Phase::Asked { acked: false, .. } => Request::Wait,
             // the page decides, or a page that reloaded forgot: ask again (it brings the question forward) and start a new deadline
             Phase::Asked { acked: true, .. } | Phase::Idle => {
@@ -97,7 +109,7 @@ impl Quit {
                 id: asked,
                 acked: false,
             } if asked == id => {
-                state.0 = Phase::Approved;
+                state.0 = Phase::Approved(Approval::Fallback);
                 true
             }
             _ => false,
@@ -106,16 +118,31 @@ impl Quit {
 
     /// The page's decision: quit (true) or stay. Whether to quit now.
     pub(super) fn answer(&self, quit: bool) -> bool {
-        let Ok(mut state) = self.state.lock() else {
-            return quit;
-        };
-        state.0 = if quit { Phase::Approved } else { Phase::Idle };
+        self.settle(if quit {
+            Phase::Approved(Approval::Page)
+        } else {
+            Phase::Idle
+        });
         quit
     }
 
     /// The page's decision failed: the quit goes on at once, to the exit fallback. Whether to exit now.
     pub(super) fn fail(&self) -> bool {
-        self.answer(true)
+        self.settle(Phase::Approved(Approval::Fallback));
+        true
+    }
+
+    fn settle(&self, phase: Phase) {
+        if let Ok(mut state) = self.state.lock() {
+            state.0 = phase;
+        }
+    }
+
+    /// Whether the page decided the quit that goes on: the exit fallback then has nothing to keep.
+    pub(super) fn page_decided(&self) -> bool {
+        self.state
+            .lock()
+            .is_ok_and(|state| state.0 == Phase::Approved(Approval::Page))
     }
 
     /// A close or quit request came in: true when it may go on, false when it is held back for the page.
@@ -130,7 +157,7 @@ impl Quit {
                     let _ = window.set_focus();
                 }
                 if app.emit(EVENT, ()).is_err() {
-                    self.answer(true);
+                    self.fail();
                     return true;
                 }
                 let app = app.clone();
@@ -143,6 +170,14 @@ impl Quit {
                 });
                 false
             }
+        }
+    }
+
+    /// The host's own Quit: exit now, or ask the page first (`allows`).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS menu has the item
+    pub(crate) fn exit_when_allowed(&self, app: &AppHandle) {
+        if self.allows(app) {
+            app.exit(0);
         }
     }
 }
