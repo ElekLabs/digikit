@@ -83,7 +83,7 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
     unknownCalls: of === cutoff ? 3 : 0,
     unknownJumps: 0,
     callsNote: null,
-    pair: of === cutoff ? { release: 'dn2-1.12', entry: cutoff.entry } : null,
+    pair: of === cutoff ? { device: 'dn2', sha256: FAKE_RELEASES[1]!.sha256, entry: cutoff.entry } : null,
     pairNote: null,
     evidence:
       of === cutoff ? [{ kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' }] : [],

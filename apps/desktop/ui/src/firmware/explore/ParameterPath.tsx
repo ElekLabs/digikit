@@ -2,8 +2,9 @@
 // sound. Arrows mean order, and only the first one, to a load, means the frame.
 import { For, Show, type JSX } from 'solid-js';
 import type { FirmwarePath } from '@digi/workbench-core/host/firmware-index.ts';
-import type { ExploreItem } from './model';
-import { FirstSeen, functionTitle } from './names';
+import type { ExploreItem } from './exploration';
+import FirstSeen from './FirstSeen';
+import { functionTitle } from './function-name';
 
 const roles = { reads: 'reads it', derives: 'works it out', signal: 'changes the sound' };
 

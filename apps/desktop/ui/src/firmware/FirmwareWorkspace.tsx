@@ -9,7 +9,7 @@ import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
 import ExploreView from './explore/ExploreView';
 import ReleaseBar from './explore/ReleaseBar';
-import { createExploreModel } from './explore/model';
+import { createExploration } from './explore/exploration';
 
 export type FirmwareTabId = 'flash' | 'catalog' | 'explore';
 
@@ -45,7 +45,7 @@ export default function FirmwareWorkspace(props: {
   const [tab, setTab] = createSignal<FirmwareTabId>('flash');
   const [selection, setSelection] = createSignal<CatalogSelection>();
   const [fromProfile, setFromProfile] = createSignal(false);
-  const explore = createExploreModel({
+  const exploration = createExploration({
     get host() {
       return props.host.symbols?.explore;
     },
@@ -58,29 +58,23 @@ export default function FirmwareWorkspace(props: {
     imageFor: (source) => props.imageFor(source),
   });
 
-  // The latest request or choice of a tab wins over a question about a function that is still out.
-  let latest = 0;
   function showCatalog(request: CatalogSelection) {
     setSelection(request);
     setFromProfile(request.path !== undefined && request.entry !== undefined);
     setTab('catalog');
   }
-  /** A hotspot of a profile: its function page when the database answers, else the catalog. */
+  /** A hotspot of a profile: its function page when the database has it, else the catalog. */
   async function showHotspot(request: CatalogSelection & { entry: number }) {
-    const asked = latest;
-    const found = await props.host.symbols?.explore?.function(request.sha256, 'sharc', request.entry).catch(() => null);
-    if (asked !== latest) return;
-    if (!found) return showCatalog(request);
-    explore.openFromProfile(request.sha256, request.entry);
-    setTab('explore');
+    const outcome = await exploration.openHotspot(request.sha256, request.entry);
+    if (outcome === 'opened') setTab('explore');
+    else if (outcome === 'missing') showCatalog(request);
   }
   createComputed(
     on(
       () => props.request,
       (request) => {
         if (!request) return;
-        latest++;
-        explore.leaveProfile();
+        exploration.leaveProfile();
         if ('tab' in request) {
           setTab(request.tab);
           return;
@@ -115,9 +109,12 @@ export default function FirmwareWorkspace(props: {
       id: 'explore',
       label: 'Explore',
       view: () => (
-        <ExploreView model={explore} back={explore.fromProfile() ? () => props.backToProfile() : undefined} />
+        <ExploreView
+          exploration={exploration}
+          back={exploration.fromProfile() ? () => props.backToProfile() : undefined}
+        />
       ),
-      aside: () => <ReleaseBar model={explore} />,
+      aside: () => <ReleaseBar exploration={exploration} />,
     },
   ];
   const available = () => tabs.filter((item) => !firmwareTabUnavailable(props.host, item.id));
@@ -133,7 +130,7 @@ export default function FirmwareWorkspace(props: {
               options={available()}
               value={open()}
               onChange={(next) => {
-                latest++;
+                exploration.dropHotspot();
                 setTab(next);
               }}
             />

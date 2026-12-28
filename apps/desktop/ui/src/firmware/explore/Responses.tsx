@@ -1,8 +1,8 @@
 // What a function was seen to respond to: the parameters it works state out from, then those that change its signal.
 import { For, Show, type JSX } from 'solid-js';
 import type { FirmwareResponse } from '@digi/workbench-core/host/firmware-index.ts';
-import type { ExploreItem } from './model';
-import { FirstSeen } from './names';
+import type { ExploreItem } from './exploration';
+import FirstSeen from './FirstSeen';
 
 /** The signal parameters shown before the rest is folded away. */
 const SHOWN = 5;

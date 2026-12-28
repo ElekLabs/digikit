@@ -2,9 +2,9 @@
 import { For, Show, createSignal, type JSX } from 'solid-js';
 import type { FirmwareDatabase } from '@digi/workbench-core/host/firmware-index.ts';
 import { copyToClipboard } from '@digi/workbench-core/clipboard.ts';
-import { processorName } from './names';
+import { processorName } from './processor-name';
 
-export default function Databases(props: { all: FirmwareDatabase[]; check(): void }): JSX.Element {
+export default function DatabaseNotices(props: { all: FirmwareDatabase[]; check(): void }): JSX.Element {
   const [copied, setCopied] = createSignal('');
   return (
     <For each={props.all.filter((database) => database.state !== 'ready')}>

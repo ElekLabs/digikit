@@ -7,10 +7,11 @@ import type {
   FirmwareParameterRef,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
-import type { ExploreItem } from './model';
+import type { ExploreItem } from './exploration';
 import ParameterPath from './ParameterPath';
 import Responses from './Responses';
-import { SourceBadge, functionTitle, processorName } from './names';
+import { SourceBadge, functionTitle } from './function-name';
+import { processorName } from './processor-name';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -118,14 +119,14 @@ export default function FunctionPage(props: {
             {count(of().cost!, 'instruction')} per call, in its own code (estimate)
           </Show>
         </dd>
-        <dt>{of().pair ? deviceNameOf(of().pair!.release.split('-')[0]!) : 'Other device'}</dt>
+        <dt>{of().pair ? deviceNameOf(of().pair!.device) : 'Other device'}</dt>
         <dd>
           <Show
             when={of().pair}
             fallback={<span class="explore-muted">{of().pairNote ?? 'no paired function found'}</span>}
           >
             {(pair) => (
-              <Show when={props.openPair} fallback={`0x${pair().entry.toString(16)} in ${pair().release}`}>
+              <Show when={props.openPair} fallback={`0x${pair().entry.toString(16)} on ${deviceNameOf(pair().device)}`}>
                 <button type="button" class="explore-link" onClick={() => props.openPair?.()}>
                   matching function →
                 </button>

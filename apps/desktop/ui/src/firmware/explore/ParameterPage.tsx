@@ -1,7 +1,8 @@
 import { For, Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef, FirmwareParameter } from '@digi/workbench-core/host/firmware-index.ts';
-import type { ExploreItem } from './model';
-import { FirstSeen, SourceBadge, functionTitle } from './names';
+import type { ExploreItem } from './exploration';
+import FirstSeen from './FirstSeen';
+import { SourceBadge, functionTitle } from './function-name';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
   const Functions = (functions: { list: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (

@@ -8,8 +8,8 @@ import type {
   FirmwareParameterRef,
   FirmwareResults,
 } from '@digi/workbench-core/host/firmware-index.ts';
-import type { ExploreItem } from './model';
-import { SourceBadge, functionTitle } from './names';
+import type { ExploreItem } from './exploration';
+import { SourceBadge, functionTitle } from './function-name';
 
 const keyOf = (item: ExploreItem) =>
   item.kind === 'parameter' ? `p:${item.id}` : `f:${item.cpu}:${item.entry.toString(16)}`;

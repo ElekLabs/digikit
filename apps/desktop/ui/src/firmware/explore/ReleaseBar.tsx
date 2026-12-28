@@ -2,21 +2,21 @@
 import { For, Show, type JSX } from 'solid-js';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
-import type { ExploreModel } from './model';
+import type { Exploration } from './exploration';
 
-export default function ReleaseBar(props: { model: ExploreModel }): JSX.Element {
+export default function ReleaseBar(props: { exploration: Exploration }): JSX.Element {
   const date = () => {
-    const built = props.model.databases().find((database) => database.buildDate)?.buildDate;
+    const built = props.exploration.databases().find((database) => database.buildDate)?.buildDate;
     return built
       ? new Date(built).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
       : '';
   };
   return (
     <div class="explore-release">
-      <select aria-label="Firmware" onChange={(event) => props.model.chooseRelease(event.currentTarget.value)}>
-        <For each={settled(props.model.releases)}>
+      <select aria-label="Firmware" onChange={(event) => props.exploration.chooseRelease(event.currentTarget.value)}>
+        <For each={settled(props.exploration.releases)}>
           {(release) => (
-            <option value={release.sha256} selected={release.sha256 === props.model.release()}>
+            <option value={release.sha256} selected={release.sha256 === props.exploration.release()}>
               {deviceNameOf(release.device)} · OS {release.firmware}
             </option>
           )}

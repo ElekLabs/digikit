@@ -1,8 +1,17 @@
-// What is open on the Explore tab. It lives as long as the Firmware page, so another tab or page does not lose it.
+// What is searched and open on the Explore tab, and the answers about it. It lives as long as the Firmware page, so
+// another tab or page does not lose it.
 import { createMemo, createResource, createSignal } from 'solid-js';
-import type { FirmwareCpu, FirmwareDatabase, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
+import type {
+  FirmwareCpu,
+  FirmwareDatabase,
+  FirmwareExploreHost,
+  FirmwareFunction,
+} from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
+import { chosenRelease } from './chosen-release';
+import { LatestAnswer } from './latest-answer';
+import { shownPage, shownResults } from './shown-answer';
 
 export type ExploreItem = { kind: 'function'; cpu: FirmwareCpu; entry: number } | { kind: 'parameter'; id: string };
 
@@ -15,9 +24,9 @@ export interface ExploreDeps {
   imageFor(source: TargetBinding): Promise<string | undefined>;
 }
 
-export type ExploreModel = ReturnType<typeof createExploreModel>;
+export type Exploration = ReturnType<typeof createExploration>;
 
-export function createExploreModel(deps: ExploreDeps) {
+export function createExploration(deps: ExploreDeps) {
   const [visited, setVisited] = createSignal(false);
   const [chosen, setChosen] = createSignal<string>();
   const [text, setText] = createSignal('');
@@ -39,26 +48,17 @@ export function createExploreModel(deps: ExploreDeps) {
   const [image] = createResource(imageRequest, async (request) => ({
     hash: await deps.imageFor(request.source).catch(() => undefined),
   }));
-  /** The chosen release, else the target's once it is identified, else the first. */
-  const release = createMemo(() => {
-    if (chosen()) return chosen();
-    const all = settled(releases) ?? [];
-    const matched = imageRequest() ? settled(image)?.hash?.toLowerCase() : undefined;
-    return (all.find((entry) => entry.sha256 === matched) ?? all[0])?.sha256;
-  });
+  const release = createMemo(() =>
+    chosenRelease(chosen(), settled(releases) ?? [], imageRequest() ? settled(image)?.hash : undefined),
+  );
 
   // The databases' state comes with several answers; the one of the latest question stands.
   const [answered, setAnswered] = createSignal<{ sha256: string; all: FirmwareDatabase[] }>();
-  let asked = 0;
-  let applied = 0;
-  function note(ticket: number, sha256: string, all: FirmwareDatabase[]) {
-    if (ticket < applied) return;
-    applied = ticket;
-    setAnswered({ sha256, all });
-  }
+  const databaseAnswers = new LatestAnswer();
   async function askDatabases(from: FirmwareExploreHost, sha256: string) {
-    const ticket = ++asked;
-    note(ticket, sha256, await from.databases(sha256));
+    const question = databaseAnswers.ask();
+    const all = await from.databases(sha256);
+    if (question.accept()) setAnswered({ sha256, all });
   }
   const databases = (): FirmwareDatabase[] => {
     const last = answered();
@@ -83,20 +83,14 @@ export function createExploreModel(deps: ExploreDeps) {
     return { host, sha256, query, check: checks() };
   });
   const [answer] = createResource(wanted, async (request) => {
-    const ticket = ++asked;
+    const question = databaseAnswers.ask();
     const found = await request.host.search(request.sha256, request.query);
-    note(ticket, request.sha256, found.databases);
+    if (question.accept()) setAnswered({ sha256: request.sha256, all: found.databases });
     return { request, found };
   });
-  /** The latest results of this release; `stale` while they answer an earlier question, so they open nothing. */
-  const results = () => {
-    const last = answer.error ? undefined : settled(answer);
-    const now = wanted();
-    if (!last || !now || last.request.sha256 !== now.sha256) return;
-    return { found: last.found, stale: last.request !== now };
-  };
+  const results = () => shownResults(answer.error ? undefined : settled(answer), wanted());
 
-  const [page] = createResource(
+  const [pageAnswer] = createResource(
     () => {
       const sha256 = release();
       const open = item();
@@ -119,7 +113,37 @@ export function createExploreModel(deps: ExploreDeps) {
   );
 
   /** Why the latest question has no answer. */
-  const failure = (): unknown => releases.error ?? opened.error ?? answer.error ?? page.error;
+  const failure = (): unknown => releases.error ?? opened.error ?? answer.error ?? pageAnswer.error;
+
+  const page = () => shownPage(pageAnswer.error ? undefined : settled(pageAnswer), item(), release());
+
+  const hotspot = new LatestAnswer();
+  /**
+   * Opens a hotspot of a profile; the page offers the way back until another request. `missing` when the database
+   * does not have the function, and `superseded` when something else was asked in the meantime.
+   */
+  async function openHotspot(sha256: string, entry: number): Promise<'opened' | 'missing' | 'superseded'> {
+    const question = hotspot.ask();
+    // a hotspot with a function page is the DSP's
+    const found = await deps.host?.function(sha256, 'sharc', entry).catch(() => null);
+    if (!question.isLatest()) return 'superseded';
+    if (!found) return 'missing';
+    setChosen(sha256);
+    setItem({ kind: 'function', cpu: 'sharc', entry });
+    setFromProfile(true);
+    return 'opened';
+  }
+
+  /** Opens the matching function of the other release; none when that release is not configured. */
+  function pairLink(of: FirmwareFunction): (() => void) | undefined {
+    const pair = of.pair;
+    const other = (settled(releases) ?? []).find((entry) => entry.sha256 === pair?.sha256);
+    if (!pair || !other) return;
+    return () => {
+      setChosen(other.sha256);
+      setItem({ kind: 'function', cpu: of.cpu, entry: pair.entry });
+    };
+  }
 
   return {
     releases,
@@ -151,17 +175,14 @@ export function createExploreModel(deps: ExploreDeps) {
       setItem(undefined);
       setChosen(sha256);
     },
-    /** A function of a release, which may be another one: the pair of the other device. */
-    openIn(sha256: string, next: ExploreItem) {
-      setChosen(sha256);
-      setItem(next);
+    openHotspot,
+    pairLink,
+    /** A hotspot that is still being asked about is no longer wanted. */
+    dropHotspot: () => hotspot.drop(),
+    /** The way back to the profile is gone, and so is a hotspot still being asked about. */
+    leaveProfile() {
+      hotspot.drop();
+      setFromProfile(false);
     },
-    /** A hotspot of a profile; the page offers the way back until another request. */
-    openFromProfile(sha256: string, entry: number) {
-      setChosen(sha256);
-      setItem({ kind: 'function', cpu: 'sharc', entry });
-      setFromProfile(true);
-    },
-    leaveProfile: () => setFromProfile(false),
   };
 }

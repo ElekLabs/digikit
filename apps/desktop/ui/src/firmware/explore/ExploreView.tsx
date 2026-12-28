@@ -1,13 +1,12 @@
 // The Explore tab: one search over both processors, the grouped results and the page of what is open.
 import { For, Match, Show, Switch, onMount, type JSX } from 'solid-js';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
-import { settled } from '@digi/workbench-core/ui/settled.ts';
 import { errorText } from '@digi/error-text';
-import Databases from './Databases';
+import DatabaseNotices from './DatabaseNotices';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
 import ResultList, { resultItems } from './ResultList';
-import type { ExploreModel } from './model';
+import type { Exploration } from './exploration';
 import './explore.css';
 
 const processors: { cpu?: FirmwareCpu; label: string }[] = [
@@ -16,33 +15,23 @@ const processors: { cpu?: FirmwareCpu; label: string }[] = [
   { cpu: 'coldfire', label: 'Main processor' },
 ];
 
-export default function ExploreView(props: { model: ExploreModel; back?(): void }): JSX.Element {
+export default function ExploreView(props: { exploration: Exploration; back?(): void }): JSX.Element {
   let field!: HTMLInputElement;
   let list: HTMLElement | undefined;
-  onMount(() => props.model.visit());
+  onMount(() => props.exploration.visit());
 
-  /** The page of what is open now, not of what was open or of another release. */
-  const page = () => {
-    const found = props.model.page.error ? undefined : settled(props.model.page);
-    return found?.open === props.model.item() && found?.sha256 === props.model.release() ? found : undefined;
-  };
   const failure = (): string => {
-    const error = props.model.failure();
+    const error = props.exploration.failure();
     return error ? errorText(error) : '';
   };
-  const pairRelease = () => {
-    const name = page()?.function?.pair?.release;
-    return settled(props.model.releases)?.find((release) => `${release.device}-${release.firmware}` === name);
-  };
-
   function onKeyDown(event: KeyboardEvent) {
-    const results = props.model.results();
+    const results = props.exploration.results();
     if (!results) return;
     if (event.key === 'ArrowDown') {
       list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
     } else if (event.key === 'Enter') {
       const first = results.stale ? undefined : resultItems(results.found)[0];
-      if (first) props.model.open(first);
+      if (first) props.exploration.open(first);
     } else return;
     event.preventDefault();
   }
@@ -64,8 +53,8 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
             placeholder="A parameter, a name or an address"
             spellcheck={false}
             autocomplete="off"
-            value={props.model.text()}
-            onInput={(event) => props.model.setText(event.currentTarget.value)}
+            value={props.exploration.text()}
+            onInput={(event) => props.exploration.setText(event.currentTarget.value)}
             onKeyDown={onKeyDown}
           />
         </label>
@@ -75,8 +64,8 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
               <button
                 type="button"
                 class="explore-chip"
-                aria-pressed={props.model.cpu() === processor.cpu}
-                onClick={() => props.model.setCpu(processor.cpu)}
+                aria-pressed={props.exploration.cpu() === processor.cpu}
+                onClick={() => props.exploration.setCpu(processor.cpu)}
               >
                 {processor.label}
               </button>
@@ -85,8 +74,8 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
           <button
             type="button"
             class="explore-chip"
-            aria-pressed={props.model.namedOnly()}
-            onClick={() => props.model.setNamedOnly(!props.model.namedOnly())}
+            aria-pressed={props.exploration.namedOnly()}
+            onClick={() => props.exploration.setNamedOnly(!props.exploration.namedOnly())}
           >
             Named only
           </button>
@@ -97,17 +86,17 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
           {failure()}
         </p>
       </Show>
-      <Databases all={props.model.databases()} check={props.model.check} />
+      <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />
       <div class="explore-split">
         <div class="explore-results">
-          <Show when={props.model.results()}>
+          <Show when={props.exploration.results()}>
             {(results) => (
               <ResultList
                 results={results().found}
                 stale={results().stale}
-                cpu={props.model.cpu()}
-                open={props.model.item()}
-                choose={props.model.open}
+                cpu={props.exploration.cpu()}
+                open={props.exploration.item()}
+                choose={props.exploration.open}
                 leave={() => field.focus()}
                 ref={(element) => (list = element)}
               />
@@ -116,29 +105,22 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
         </div>
         <article class="explore-page" aria-label="Details">
           <Switch>
-            <Match when={page()?.function}>
+            <Match when={props.exploration.page()?.function}>
               {(found) => (
                 <FunctionPage
                   of={found()}
-                  open={props.model.open}
-                  openPair={
-                    pairRelease()
-                      ? () =>
-                          props.model.openIn(pairRelease()!.sha256, {
-                            kind: 'function',
-                            cpu: found().cpu,
-                            entry: found().pair!.entry,
-                          })
-                      : undefined
-                  }
+                  open={props.exploration.open}
+                  openPair={props.exploration.pairLink(found())}
                 />
               )}
             </Match>
-            <Match when={page()?.parameter}>{(found) => <ParameterPage of={found()} open={props.model.open} />}</Match>
-            <Match when={page()}>
+            <Match when={props.exploration.page()?.parameter}>
+              {(found) => <ParameterPage of={found()} open={props.exploration.open} />}
+            </Match>
+            <Match when={props.exploration.page()}>
               <p class="explore-note">This database does not have it.</p>
             </Match>
-            <Match when={!props.model.item()}>
+            <Match when={!props.exploration.item()}>
               <p class="explore-note">Search for a parameter, a function name or an address.</p>
             </Match>
           </Switch>

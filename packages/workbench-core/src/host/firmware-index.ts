@@ -112,7 +112,8 @@ export interface FirmwareFunction extends FirmwareFunctionRef {
   unknownCalls: number;
   unknownJumps: number;
   callsNote: string | null;
-  pair: { release: string; entry: number } | null;
+  /** The matching function of the paired release; `sha256` when a port describes that release. */
+  pair: { device: string; sha256: string | null; entry: number } | null;
   pairNote: string | null;
   evidence: { kind: string; text: string; ref: string }[];
 }
