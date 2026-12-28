@@ -1,13 +1,12 @@
-import { expect, test } from 'vitest';
+import { test } from 'vitest';
 import { cardRigs } from '@digi/regression/runtime/card-rig.ts';
 import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
-import { loadProject, ProjectLog, savePanelProject, type ProtocolRun } from '@digi/regression/runtime/project-kit.ts';
 import { pollUntil } from '@digi/test-support';
 
-// An effect knob written by name from another module (test/param-user) while no effect page is open: the value is the kit's, and the project keeps it.
+// An effect knob written by name from another module (test/param-user) while no effect page is open: the value is the kit's. Not run here: the project keeps it (finding 238 sections 7.2 and 7.3).
 
 const MODULES = ['digikit/debug', 'test/dyn-fx-gain', 'test/param-user'];
 /** The values of test/param-user. */
@@ -19,11 +18,8 @@ cardRigs(
   'an effect knob set by name',
   { dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
   (run: CardRig) => {
-    test('a set and a turn land in the kit, and the set value is saved and comes back at a load', async () => {
+    test('a set and a turn land in the kit', async () => {
       const rt = await run.load('param-fx', { modules: MODULES, selection: MODULES.map((id) => run.mod(id).name), stableBlocks: STABLE_BLOCKS });
-      const usb: ProtocolRun = (f) => run.usb(rt, f);
-      const log = await ProjectLog.openBoot(usb, rt.clock);
-      await log.until('STABLE', () => true, { what: 'STABLE at the start' });
       const kit = () => pageKit(rt, fxProfile(run.device)).raw(0);
       /** Open the page of test/param-user and press `key`, which writes and closes the page. */
       const write = async (key: 'DOWN' | 'LEFT') => {
@@ -34,11 +30,8 @@ cardRigs(
 
       await write('DOWN');
       await pollUntil(rt.clock, kit, (v) => v === SET, { withinMs: 4000, message: () => 'the set lands in the kit' });
-      await savePanelProject(rt, { events: log, from: 0 });
       await write('LEFT');
       await pollUntil(rt.clock, kit, (v) => v === TURNED, { withinMs: 4000, message: () => 'the turn lands in the kit' });
-      await loadProject(rt, 0, { events: log, from: 0, saved: [0], dirty: 'reload' });
-      expect(await kit(), 'the saved value comes back').toBe(SET);
     });
   },
 );

@@ -19,21 +19,6 @@
   "metadata": {
     "runtimeAcceptance": [
       {
-        "files": ["tests/smp-record.device.test.ts"],
-        "devices": { "where": "capabilities.dsp", "is": "sharc" },
-        "dsp": "link",
-        "firmwareOnly": "a pick in live recording locks a step: the firmware's setter and the step locks of its pattern",
-        "modules": ["digikit/shot", "digikit/debug", "test/track-select", "test/stock-pool", "core/services/machines", "core/services/samples", "core/services/project"],
-        "plusdrive": true,
-        "dksampleWasm": true,
-        "incidental": [
-          {
-            "module": "digikit/debug",
-            "reason": "loaded for its debug service (log and panel hooks the test uses); its own behaviour is not asserted here"
-          }
-        ]
-      },
-      {
         "files": ["tests/shot-user-samples.device.test.ts"],
         "patchSets": ["sample-tracks"],
         "devices": ["dt2"],

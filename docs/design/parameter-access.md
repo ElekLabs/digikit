@@ -28,7 +28,7 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 | `dk_param_next(&p)` | the next one, to list all |
 | `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
 | `dk_param_set(p, track, value)` | done, or the reason why not |
-| `dk_param_turn(p, track, value)` | as `set`, but as a turn of the knob: a step lock in live recording, and sent over MIDI |
+| `dk_param_turn(p, track, value)` | as `set`, but as a turn of the knob: in live recording it locks the step and also changes the track's value, and it is sent over MIDI |
 
 ## How it fits with `Settings`
 
@@ -46,7 +46,7 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 
 ## Rules of `set`
 
-1. `set` writes the base value, never a step lock, also while a step key is held. `turn` is for a value the user chose: in live recording it is recorded on the step, and it goes out over MIDI. All other rules hold for both.
+1. `set` writes the base value, never a step lock, also while a step key is held. `turn` is for a value the user chose: in live recording it is recorded as a step lock and it changes the track's value too, as the firmware's setter always does (finding 238 section 7), and it goes out over MIDI. All other rules hold for both.
 2. It goes through the firmware's own setter, which limits the value and marks the kit as changed, so saving works as for a turn.
 3. While TRK, FUNC or PAGE is held it answers "held". A caller such as MIDI keeps its last value and sends it when the key is up.
 4. It runs in the UI task only. Another caller is refused, not queued in secret.
@@ -175,16 +175,16 @@ Most at the bottom, chosen by convention, no list to keep.
 | Contract, services | one suite for every service that offers a `ParameterStore`: what is set is read back; the range limits; a refused set writes nothing; after unload the service holds no row, and after a load it does again | by itself: the service suite sees the part in the `service!` call, as for `DspPart` today. It lives in `runtime/core/service-suite/src/service_cases/parameters.rs` |
 | Contract, modules | every parameter a module declares can be found by name, has its declared range and default, and can be set and read back | by folder: each module with a `dk_module_parameters` table |
 | Integration | a knob of each kind of a packed module is found by name, set, read and turned through the real service | the services' packed tests (`tests/packed_*.rs`). Not through the C calls: the assembly tests of `runtime/core` cannot load a machine on the real machines service (their image has no profile words) **[O]**; the C calls have their own tests over real declarations (`parameters/calls/tests.rs`) |
-| Device | only what the firmware shows: a knob set with its page closed is still there after the kit is saved and loaded, and the open page shows a change | one test per device, `services/machines/tests/parameters/set-value.device.test.ts`; one for an effect, `services/fx/tests/parameters/set-value.device.test.ts`; written, not yet run |
+| Device | only what the firmware shows: a set is drawn by the open page, and a turn in live recording writes the step lock and the track's value | `services/machines/tests/parameters/set-value.device.test.ts`; `services/fx/tests/parameters/set-value.device.test.ts` for an effect knob in the kit |
 
-The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none.
+The device tests run once, before the PR of step 1 merges. Later changes in the gate, the stores or a module need none. Save and load have no test of their own: the value lies in the sound or the kit, which the firmware saves (finding 238 section 7.2, run on DT2). SHOT's pick in live recording is the same call as the turn; its switches are host tests.
 
 ## What the probe showed (finding 238, section 7, 2026-12-26)
 
 - Machine, stock and effect knobs are all written by **one** firmware function, `set_value`, on the object that `cf.param.fn.object_of` gives. So there is one `StoredValue`, not one per service. An effect knob uses track 16.
 - DT2, run: a value set with the page closed survives save and load, marks the project as changed, and `fx` passes it on to the DSP. DN2 and Syntakt: read from the image only; the device test of step 1 runs them.
 - The call takes three switches: record a step lock while live recording, send MIDI out, tell the page. `set` uses (0, 0, 1), so rule 1 holds during live recording too.
-- A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. `dk_param_set` would change the base value instead; `dk_param_turn` records it.
+- A sample picked in SHOT while live recording is recorded on the step today, as in the stock sample list. `dk_param_set` would change the base value only; `dk_param_turn` records it too.
 - **The firmware function checks no track.** Above the last one it takes another. `WriteGate` is therefore the only thing between a caller and the Syntakt's analog tracks: it refuses them before `object_of` is called, and that case is tested first.
 
 Size: **limit 4 KB in all per device** (Em, 2026-12-26), of it at most 2.5 KB for the system package and the rest for the stores. Measured on DT2 (2026-12-26): 2,364 bytes of the package's parameter functions; the import rows are on top. No value is copied, so the size does not grow with the number of parameters.

@@ -1022,9 +1022,9 @@ int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
 int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);
 
 /**
- * Sets the value of a parameter as a turn of its knob does. Live recording records it as a step
- * lock, and it is sent over MIDI. Use it for a value the user chose; use `dk_param_set` for the
- * base value only.
+ * Sets the value of a parameter as a turn of its knob does. In live recording it locks the step and
+ * also changes the value of the track, and it is sent over MIDI. Use it for a value the user chose;
+ * use `dk_param_set` for the base value only.
  *
  * @param p the parameter
  * @param track the track, from 0. A value of the kit ignores which track it is
