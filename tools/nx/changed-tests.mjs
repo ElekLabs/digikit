@@ -162,7 +162,11 @@ export const gateReport = (stdout, stderr, status) => {
   const from = lines.findIndex((l) => l.startsWith('✖'));
   const to = lines.findIndex((l, i) => i > from && /^nx: .*failed/.test(l));
   const block = from < 0 ? lines.slice(-40) : lines.slice(from, to < 0 ? undefined : to + 1);
-  return [...block, `test:changed: unit and static tasks FAILED (${ok} passed)`];
+  return [
+    ...block,
+    ...(note ? [`test:changed: ${note}`] : []),
+    `test:changed: unit and static tasks FAILED (${ok} passed)`,
+  ];
 };
 
 // The commit check's output reduced to one line: the subjects commitlint rejected (CI's commits job runs the same check; agent commits

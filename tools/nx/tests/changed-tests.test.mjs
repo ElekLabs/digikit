@@ -142,6 +142,13 @@ describe('test:changed gate report', () => {
     ]);
   });
 
+  it('keeps the by-folder note on a failure', () => {
+    for (const note of ['ran wide: the query failed (x)', '1 test tasks here, 2 left to CI']) {
+      const out = `gate: by folder: ${note}\n✖ c:d\nnx: 0 ok, 1 failed\n`;
+      expect(gateReport(out, '', 1)).toContain(`test:changed: ${note}`);
+    }
+  });
+
   it('keeps the failure block up to the Nx summary and drops the run summary', () => {
     const out = ['✔ a:b', '✖ c:d  at 3 s', '  | Error: boom', 'nx: 1 ok, 1 failed, 3 s', 'gate trace: wall'].join('\n');
     expect(gateReport(out, '', 1)).toEqual([

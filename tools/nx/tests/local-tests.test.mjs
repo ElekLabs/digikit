@@ -1,6 +1,6 @@
 // Which quick tests `test:changed` keeps: the form of a declared input, the own inputs of a task, and the choice per changed file.
 import { describe, expect, it } from 'vitest';
-import { concretePattern, localTests, ownPatterns, untestedNote } from '../local-tests.mjs';
+import { concretePattern, folderFiles, localTests, ownPatterns, untestedNote } from '../local-tests.mjs';
 
 describe('concretePattern', () => {
   it('takes a pattern that names a folder or a file', () => {
@@ -12,6 +12,15 @@ describe('concretePattern', () => {
     const broad = ['{modules,runtime}/**/src/**', 'sdk/**/*', '**/*.ts', 'tsconfig*.json', 'ports/*-*/**/*.toml'];
     for (const p of broad) expect(concretePattern(p), p).toBe(false);
   });
+});
+
+it('counts both ends of a rename, so the old folder is tested too', () => {
+  const git = (root, ...args) => {
+    if (args[0] === 'merge-base') return ['abc'];
+    if (args[0] === 'ls-files') return [];
+    return args.includes('--no-renames') ? ['a/old.rs', 'b/new.rs'] : ['b/new.rs'];
+  };
+  expect(folderFiles('.', 'main', undefined, git)).toEqual(['a/old.rs', 'b/new.rs']);
 });
 
 it('expands the own inputs of a task and leaves those of its dependencies out', () => {
@@ -61,6 +70,13 @@ describe('localTests', () => {
     expect(names(result)).toEqual(['menu', 'suite']);
     // Every affected task is here or counted: a dropped one that is not counted fails this.
     expect(result).toMatchObject({ left: 1, untested: [] });
+  });
+
+  it('picks the Python tests only for files py_select reacts to', () => {
+    const tasks = { 'tools:python-tests': [] };
+    expect(run('tools/nx/a.mjs', tasks)).toEqual({ local: [], left: 1, untested: ['tools/nx/a.mjs'] });
+    expect(names(run('tools/devtools/a.py', tasks))).toEqual(['tools']);
+    expect(names(run('tools/sharc_dev/sharc_core/subset_allowlist.json', tasks))).toEqual(['tools']);
   });
 
   it('leaves a file without its own test to CI and names it, a broad read of a suite too', () => {

@@ -394,9 +394,11 @@ export const deviceRunsOfSets = (deviceRuns, changed, projects) => {
 // HEAD (commits upstream of the merge base, such as a stale local main, do not count), plus the untracked files unless `untracked` is
 // false (the gate and `test:plan`: an untracked build dir or scratch file must not select device tests). `git`: runs git in `root`.
 // With `head` (DIGI_GATE_HEAD: a commit of a plan replay) the diff is `merge-base(base, head)..head` and nothing of the working tree counts.
-export const changedFiles = (root, base, { untracked = true, git = defaultGit, head } = {}) => {
+// `renames: false` lists a moved file under both paths.
+export const changedFiles = (root, base, { untracked = true, git = defaultGit, head, renames = true } = {}) => {
   const [mergeBase] = git(root, 'merge-base', base, head ?? 'HEAD');
-  const tracked = git(root, 'diff', '--name-only', mergeBase ?? base, ...(head ? [head] : []));
+  const list = renames ? ['--name-only'] : ['--name-only', '--no-renames'];
+  const tracked = git(root, 'diff', ...list, mergeBase ?? base, ...(head ? [head] : []));
   if (head) return { files: [...new Set(tracked)], ignoredUntracked: 0 };
   const loose = git(root, 'ls-files', '--others', '--exclude-standard');
   return {

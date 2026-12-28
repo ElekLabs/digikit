@@ -25,6 +25,12 @@ export const ownPatterns = (inputs, named, root) =>
     return [input.replace('{workspaceRoot}/', '').replace('{projectRoot}', root)];
   });
 
+// The files this choice reads: both ends of a rename, since the folder a file left needs its tests too.
+export const folderFiles = (root, base, head, git) => changedFiles(root, base, { head, git, renames: false }).files;
+
+// What py_select reacts to: Python, and the non-Python files of its "sharc-core" suite.
+const PY_SELECT_READS = /\.py$|^tools\/sharc_dev\/sharc_(core|transpile)\//;
+
 // `affected`: task id -> reasons of `nx affected --explain`; `files`: the changed files. `untested`: those with no test of their own.
 export const localTests = ({ affected, files, projects, named }) => {
   const byName = new Map(projects.map((p) => [p.name, p]));
@@ -47,11 +53,11 @@ export const localTests = ({ affected, files, projects, named }) => {
     const doc = !test && (file.endsWith('.md') || file.startsWith('docs/'));
     let picked = [];
     if (file.endsWith('.contract.test.ts')) picked = only('workspace:test-host');
-    else if (!doc) picked = tasks.filter((t) => t.project === owner);
+    else if (!doc) picked = tasks.filter((t) => t.project === owner && t.id !== 'tools:python-tests');
     if (!doc && !test)
       picked.push(...tasks.filter((t) => t.reasons.some((r) => r.file === file && t.suite.has(r.pattern))));
-    // py_select picks the Python tests from the diff itself.
-    if (file.endsWith('.py')) picked.push(...only('tools:python-tests'));
+    // py_select picks the Python test files from the diff itself.
+    if (!doc && PY_SELECT_READS.test(file)) picked.push(...only('tools:python-tests'));
     if (!picked.length && !doc && !test) untested.push(file);
     for (const t of picked) local.add(t.pair);
   }
@@ -79,7 +85,7 @@ export const byFolder = (specs, diff, root = process.cwd()) => {
     const { DIGI_GATE_BASE: base, DIGI_GATE_HEAD: head } = process.env;
     const { local, left, untested } = localTests({
       affected: readExplain(file).affected ?? {},
-      files: changedFiles(root, base, { head }).files,
+      files: folderFiles(root, base, head),
       projects,
       named: JSON.parse(readFileSync(join(root, 'nx.json'), 'utf8')).namedInputs ?? {},
     });
