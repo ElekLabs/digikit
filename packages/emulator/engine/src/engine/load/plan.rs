@@ -114,7 +114,7 @@ impl Engine {
     pub fn kept_runtime_info(&self, bytes: &[u8]) -> Option<Value> {
         self.loaded
             .as_ref()
-            .filter(|l| l.current == bytes)
+            .filter(|l| l.current[..] == *bytes)
             .and_then(|l| l.runtime_info.clone())
     }
 

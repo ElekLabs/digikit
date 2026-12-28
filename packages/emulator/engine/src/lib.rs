@@ -16,6 +16,7 @@ pub mod cards;
 mod dsp_init_store;
 mod engine;
 pub mod firmware;
+mod hashed_image;
 mod load_offers;
 mod overlay;
 mod pair_dir;
@@ -23,10 +24,12 @@ mod pair_key;
 mod resume;
 pub mod runtime_patch;
 pub mod sharc_profile;
+mod stored_files;
 
 pub use card_identity::{card_identity, card_snapshot_key};
 pub use card_image::{card_for, runtime_from};
 pub use engine::*;
+pub use hashed_image::HashedImage;
 pub use load_offers::LoadOffers;
 #[cfg(feature = "sharc")]
 pub use overlay::overlay_digest;
