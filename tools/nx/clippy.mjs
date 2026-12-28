@@ -7,6 +7,8 @@
 // lines can be found. A lower count passes and prints a note: commit it with `--write`.
 //
 //   node tools/nx/clippy.mjs CRATE                           check one crate (what the Nx target runs)
+//   node tools/nx/clippy.mjs --own DIR...                    check standalone crates (their own workspaces): no ratchet, three lint groups
+//   node tools/nx/clippy.mjs --fetch                         `cargo fetch` for every standalone crate (CI, before the offline runs)
 //   node tools/nx/clippy.mjs --limit CRATE                   print the baseline counts of one crate (`{}` when absent): the cache key
 //                                                            of the cached `rust-clippy` targets reads only this entry
 //   node tools/nx/clippy.mjs --write [--allow-increase CRATE]... [CRATE...]
@@ -22,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { LINKS_GEN, clippyCached } from './cargo.mjs';
+import { ownWorkspaces } from './own-clippy.mjs';
 import { fallen, risen, tally } from '../lint/ratchet.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -68,6 +71,63 @@ export const ruleRoots = () =>
   [...readFileSync(join(root, RULE), 'utf8').matchAll(/^ {2}- '([^*']+)\/\*\*\//gm)].map((m) => `${m[1]}/`);
 export const deniesCasts = (dir) => ruleRoots().some((r) => `${dir}/`.startsWith(r));
 
+// The standalone crates (tools/nx/own-clippy.mjs `ownWorkspaces`) fail on these groups only; no other warning is shown, and none is counted.
+const OWN_LINTS = [
+  ['-A', 'warnings'],
+  ['-D', 'clippy::correctness'],
+  ['-D', 'clippy::suspicious'],
+  ['-D', 'unused_must_use'],
+  // the halt loops of the runtime's fault handlers: clippy reports no `loop {}` of the no_std target, only of the host test build
+  ['-A', 'clippy::empty_loop'],
+  // a repeated `no_mangle` on the runtime's export seams has no effect
+  ['-A', 'clippy::duplicated_attributes'],
+].flat();
+
+// Every target under the test profile: a plain library build of a `no_std` staticlib stops on a second panic handler (E0152).
+const runOwn = (dirs) => {
+  for (const dir of dirs) {
+    const done = spawnSync(
+      'node',
+      [
+        'tools/nx/rust-env.mjs',
+        // apart from the builds whose dependency files tools/nx/cargo-depfiles.mjs reads
+        '--variant',
+        'clippy-own',
+        '--',
+        'cargo',
+        'clippy',
+        '--manifest-path',
+        `${dir}/Cargo.toml`,
+        '--no-deps',
+        '--lib',
+        '--tests',
+        '--profile',
+        'test',
+        '--locked',
+        '--offline',
+        '--message-format=short',
+        '--',
+        ...OWN_LINTS,
+      ],
+      { cwd: root, stdio: 'inherit' },
+    );
+    if (done.status !== 0) process.exit(done.status ?? 1);
+  }
+};
+
+/** Downloads the dependencies of every standalone crate, so that `--own` runs offline (CI). */
+const fetchOwn = () => {
+  const listed = spawnSync('git', ['ls-files', '*Cargo.toml'], { cwd: root, encoding: 'utf8' });
+  for (const dir of ownWorkspaces(root, listed.stdout.split('\n').filter(Boolean))) {
+    const done = spawnSync(
+      'node',
+      ['tools/nx/rust-env.mjs', '--', 'cargo', 'fetch', '--locked', '--manifest-path', `${dir}/Cargo.toml`],
+      { cwd: root, stdio: 'inherit' },
+    );
+    if (done.status !== 0) process.exit(done.status ?? 1);
+  }
+};
+
 const runCrate = (name, dir) => {
   const gen = LINKS_GEN.has(name) ? ['--gen'] : [];
   const env = { ...process.env };
@@ -103,6 +163,8 @@ const runCrate = (name, dir) => {
 };
 
 const main = async (argv) => {
+  if (argv[0] === '--own') return runOwn(argv.slice(1));
+  if (argv[0] === '--fetch') return fetchOwn();
   if (argv[0] === '--limit') {
     console.log(JSON.stringify(baseline()[argv[1]] ?? {}));
     return;

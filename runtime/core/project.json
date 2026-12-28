@@ -1,62 +1,69 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "name": "core/runtime",
+  "tags": ["rust-cached"],
   "implicitDependencies": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkrt-svc-project", "dkheader", "module-tables", "dkfw", "core/services/project"],
   "metadata": {
     "runtimeAcceptance": [{ "modules": ["test/svc-test", "test/svc-test-user", "test/project-user", "core/services/project"] }]
   },
   "namedInputs": {
     "rustTestSources": [
-      "{workspaceRoot}/runtime/core/src/rs/**/*",
+      "{workspaceRoot}/runtime/core/**/*",
+      "!{workspaceRoot}/runtime/core/**/*.md",
       "{workspaceRoot}/.cargo/**/*",
       "{workspaceRoot}/rust-toolchain*",
       { "runtime": "node tools/nx/toolchain-pins.mjs rust" },
-      "{workspaceRoot}/tools/nx/rust-env.mjs",
+      "{workspaceRoot}/.config/nextest.toml",
+      "{workspaceRoot}/tools/nx/{rust-env,cargo,cargo-depfiles}.mjs",
+      "{workspaceRoot}/packages/{chain,dkcontrols,dkdecl,dkheader,module-tables,service-declarations}/{Cargo.toml,build.rs,src/**/*}",
+      "{workspaceRoot}/ports/bindings/rs/**/*",
+      "{workspaceRoot}/services/*/{Cargo.toml,build.rs,src/**/*}",
       "{workspaceRoot}/services/*/dks/{Cargo.toml,src/**/*}",
       "{workspaceRoot}/tests/fixtures/services/*/{Cargo.toml,src/**/*,dks/Cargo.toml,dks/src/**/*}",
-      "{workspaceRoot}/packages/service-declarations/{Cargo.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,module.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/{module.toml,src/**/*}",
+      "{workspaceRoot}/tests/fixtures/protocol/*.json",
       "{workspaceRoot}/sdk/decl/**/*.toml",
-      "{workspaceRoot}/sdk/proto/**/*.proto",
-      "{workspaceRoot}/tests/fixtures/modules/{local-ping,local-step,local-payload}/{Cargo.toml,src/**/*}",
-      "{workspaceRoot}/runtime/core/tests/platform/contract.toml",
-      "{workspaceRoot}/runtime/core/tests/storage/contract.toml",
-      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/module.toml",
-      "{workspaceRoot}/tests/fixtures/modules/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}/src/**/*"
+      "{workspaceRoot}/sdk/proto/**/*",
+      "{workspaceRoot}/sdk/include/**/*",
+      "{workspaceRoot}/runtime/apps/ui-components/{focus,src}/**/*",
+      { "env": "UPDATE_GOLDENS" },
+      { "env": "DK_BLESS" },
+      { "env": "CC" },
+      { "env": "CFLAGS" },
+      { "env": "AR" },
+      { "env": "ARFLAGS" },
+      { "env": "HOST_CC" },
+      { "env": "HOST_CFLAGS" },
+      { "env": "HOST_AR" },
+      { "env": "HOST_ARFLAGS" },
+      { "env": "CRATE_CC_NO_DEFAULTS" },
+      { "env": "CC_ENABLE_DEBUG_OUTPUT" },
+      { "env": "CC_FORCE_DISABLE" },
+      { "env": "MACOSX_DEPLOYMENT_TARGET" },
+      { "externalDependencies": ["smol-toml"] }
     ]
   },
   "targets": {
-    "rust-tests-compile": {
+    "rust-tests": {
       "executor": "nx:run-commands",
       "cache": true,
-      "description": "Compiles the unit tests of the runtime without running them: no pack, no firmware, so CI runs it at level test.",
-      "inputs": [
-        "rustTestSources",
-        "{workspaceRoot}/runtime/core/**/*",
-        "!{workspaceRoot}/runtime/core/**/*.md",
-        "^production",
-        "{workspaceRoot}/tools/nx/{cargo-depfiles,cargo}.mjs",
-        { "externalDependencies": ["smol-toml"] }
-      ],
+      "description": "The unit tests of the runtime, each in its own process (cargo nextest): no pack, no firmware, no built object, so level test and CI run them. The *assembly_tests modules are test-assembly.",
+      "inputs": ["rustTestSources"],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked --no-run && node tools/nx/cargo-depfiles.mjs compile",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo nextest run --manifest-path runtime/core/src/rs/Cargo.toml --config-file .config/nextest.toml --lib --offline --locked -E 'not test(assembly_tests)' && node tools/nx/cargo-depfiles.mjs runtime",
         "cwd": "."
       }
     },
-    "rust-tests": {
+    "rust-tests-integration": {
       "executor": "nx:run-commands",
-      "cache": false,
-      "inputs": [
-        "rustTestSources",
-        {
-          "input": "production",
-          "projects": ["dkrt-sdk", "dkrt-abi", "dkrt-fit", "dkrt-link", "dkrt-lifecycle", "dkrt-tables", "dkrt-svc-rt", "dkrt-test-support", "dkrt-service-suite", "dkrt-svc-*", "dkheader", "module-tables", "dkdecl", "dkfw"]
-        },
-        { "dependentTasksOutputFiles": "dist/modules/*/{dyn-dn2,dyn-fx-gain,entry-demo,sine,svc-test,svc-test-user}.*", "transitive": false }, { "externalDependencies": ["smol-toml"] }],
-      "dependsOn": ["test/dyn-dn2:pack", "test/entry-demo:pack", "test/dyn-fx-gain:pack", "test/sine:pack", "test/svc-test:pack", "test/svc-test-user:pack"],
+      "cache": true,
+      "description": "The same tests in one process (cargo test), which finds tests that depend on shared statics or a lock another test poisoned.",
+      "inputs": ["rustTestSources"],
       "outputs": [],
       "options": {
-        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests",
+        "command": "node tools/nx/rust-env.mjs --variant host-dkrt -- cargo test --manifest-path runtime/core/src/rs/Cargo.toml --lib --offline --locked -- --skip assembly_tests && node tools/nx/cargo-depfiles.mjs runtime",
         "cwd": "."
       }
     },

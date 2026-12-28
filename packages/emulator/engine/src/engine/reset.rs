@@ -16,6 +16,8 @@ pub struct SoftReset {
     pub new: Analysis,
     pub base_sha: String,
     pub base_bytes: Option<Vec<u8>>,
+    /// The keys held since power-on in the boot this reset interrupts: they are still down in the next one.
+    pub initial_buttons: InitialButtons,
     /// The report to continue: that of the boot this reset interrupts, else empty.
     pub report: Value,
     /// The flash the guest wrote, to publish when the boot reaches ready.
@@ -131,7 +133,14 @@ impl Engine {
         if let Some(runtime) = runtime_info {
             report["runtime"] = runtime;
         }
+        let initial_buttons = match boot.as_ref().map(|job| &job.kind) {
+            Some(JobKind::Boot {
+                initial_buttons, ..
+            }) => initial_buttons.clone(),
+            _ => Vec::new(),
+        };
         Ok(SoftReset {
+            initial_buttons,
             bytes,
             card,
             new,

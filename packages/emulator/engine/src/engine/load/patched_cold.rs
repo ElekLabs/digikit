@@ -16,6 +16,8 @@ pub struct ColdFireLoad<'a> {
     pub base_sha: String,
     pub base_bytes: Option<Vec<u8>>,
     pub start: Start,
+    /// Panel transitions queued before the first instruction of a cold boot; the cache entry's name holds them.
+    pub initial_buttons: &'a [(u8, bool)],
     /// The store's entry for this MAIN and card; a soft reset's private card and RAM never use it.
     pub cache: Option<&'a dyn BootCache>,
     /// `DIGI_COLD_RELAX_FS` is set.
@@ -46,6 +48,7 @@ impl Engine {
             base_sha,
             base_bytes,
             start,
+            initial_buttons,
             cache,
             relax_env,
             synced,
@@ -157,6 +160,11 @@ impl Engine {
         }
         if boot_job {
             report["start_used"] = "cold".into();
+            for &(code, down) in initial_buttons {
+                runtime
+                    .button(code, down)
+                    .map_err(EngineError::bad_params)?;
+            }
         }
         self.loaded = Some(Loaded {
             base: base_bytes,
@@ -180,6 +188,7 @@ impl Engine {
             let kind = JobKind::Boot {
                 cache: cache.map(|c| c.path().to_path_buf()),
                 limit: BOOT_LIMIT,
+                initial_buttons: initial_buttons.to_vec(),
             };
             return Ok(Some(self.start_job(kind, None, partial, "firmware.load")));
         }

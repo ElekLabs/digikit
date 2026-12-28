@@ -6,6 +6,7 @@
 //! all the same, the device has the new value and this project keeps its own, and the refusal says so (`NotHere`).
 
 use super::binding_list::{BindingList, Pending};
+use super::declared_action::DeclaredAction;
 use super::directory::Directory;
 use super::module_bindings::Action;
 use super::saved_bindings::{Choice, SavedBindings, Unreadable};
@@ -18,6 +19,7 @@ use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_abi::written_stores::WrittenStores;
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::limits;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_VALUE};
@@ -53,7 +55,7 @@ impl ModuleChanges {
     /// The value that decides `action` for sources of `kind`, with its layer: this project's entry, else every project's. `None`: the module's defaults.
     pub(crate) fn deciding(
         &self,
-        action: ItemId,
+        action: DeclaredAction,
         kind: SourceKind,
     ) -> Option<(u8, &SavedBindings)> {
         if self.project.decides(action, kind) {
@@ -66,7 +68,11 @@ impl ModuleChanges {
     }
 
     /// As `deciding`, only when the deciding entry gives sources of the user's: one that says "default" leaves the module's.
-    pub(crate) fn own(&self, action: ItemId, kind: SourceKind) -> Option<(u8, &SavedBindings)> {
+    pub(crate) fn own(
+        &self,
+        action: DeclaredAction,
+        kind: SourceKind,
+    ) -> Option<(u8, &SavedBindings)> {
         self.deciding(action, kind)
             .filter(|(_, saved)| saved.next_source(&mut 1, action, kind).is_some())
     }
@@ -119,16 +125,21 @@ impl UserBindings {
         scope: Scope,
         keys: [u8; 4],
     ) -> Result<WrittenStores, SaveRefusal> {
-        let (owner, name) = from.module_of(target)?;
+        let (owner, name, action) = from.module_of(target)?;
+        // the shape rule of the shortcuts service, here as the last guard
+        let press = u16::from_be_bytes([keys[2], keys[3]]);
+        if binding_keys::is_group(press) != action.group {
+            return Err(SaveRefusal::Shape);
+        }
         self.fits(from, target, 1)?;
         let choice = Choice::Keys(Source::new(SourceKind::KEY, keys));
         let mut saved = SavedBindings::new();
         writable(from.settings, Scope::Project, name, &mut saved)?;
-        let here = saved.decides(target.item, SourceKind::KEY);
+        let here = saved.decides(action, SourceKind::KEY);
         if scope == Scope::Device {
             writable(from.settings, scope, name, &mut saved)?;
         }
-        let wrote = !saved.holds(target.item, choice);
+        let wrote = !saved.holds(action, choice);
         let mut written = WrittenStores::NONE;
         if wrote {
             written = self.give(from, (owner, name), scope, &mut saved, target, choice)?;
@@ -151,14 +162,14 @@ impl UserBindings {
         from: &Sources<'_, P, D>,
         target: TargetId,
     ) -> Result<WrittenStores, SaveRefusal> {
-        let (owner, name) = from.module_of(target)?;
+        let (owner, name, action) = from.module_of(target)?;
         let kind = SourceKind::KEY;
         let mut saved = SavedBindings::new();
         read(from.settings, Scope::Project, name, &mut saved)?;
-        let here = saved.decides(target.item, kind);
+        let here = saved.decides(action, kind);
         let newer_here = newer(&saved);
         read(from.settings, Scope::Device, name, &mut saved)?;
-        let everywhere = saved.decides(target.item, kind);
+        let everywhere = saved.decides(action, kind);
         // an entry this runtime cannot read may be there
         let hidden = everywhere || newer(&saved);
         if !here {
@@ -177,7 +188,7 @@ impl UserBindings {
         let marker = Choice::Default(kind);
         if !hidden {
             self.take(from, name, Scope::Project, &mut saved, target.item)
-        } else if saved.holds(target.item, marker) {
+        } else if saved.holds(action, marker) {
             Ok(WrittenStores::NONE)
         } else {
             self.give(
@@ -285,13 +296,16 @@ impl UserBindings {
 }
 
 impl<P: ProjectLayer, D: DeviceRecord> Sources<'_, P, D> {
-    /// The module that declares `target` and its module id.
-    fn module_of(&self, target: TargetId) -> Result<(ModuleOwner, &'static [u8]), SaveRefusal> {
-        let owner = self
+    /// The module that declares `target`, its module id and what it declares of the action.
+    fn module_of(
+        &self,
+        target: TargetId,
+    ) -> Result<(ModuleOwner, &'static [u8], DeclaredAction), SaveRefusal> {
+        let (owner, action) = self
             .directory
-            .find(target, &mut Action::EMPTY)
+            .declared(target)
             .ok_or(SaveRefusal::ModuleGone)?;
-        Ok((owner, (self.name)(owner)))
+        Ok((owner, (self.name)(owner), action))
     }
 }
 

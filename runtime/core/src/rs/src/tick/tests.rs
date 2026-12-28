@@ -32,3 +32,25 @@ fn every_step_runs_once() {
         );
     }
 }
+
+static mut PASSES_POLLED: u32 = 0;
+
+unsafe extern "C" fn count_poll() {
+    PASSES_POLLED += 1;
+}
+
+/// The poll functions run once, at the end of the pass (`dkrt_tick`): no step runs them as well.
+#[test]
+fn the_mailbox_step_runs_no_poll_function() {
+    let _g = crate::fake_platform::test_arena::TestArena::lock();
+    unsafe {
+        let polls = core::ptr::addr_of_mut!(crate::state::DKRT_POLLS);
+        let saved = *polls;
+        (*polls) = [0; crate::state::POLLS];
+        (*polls)[0] = crate::test_lock::code_word(count_poll as *const ());
+        PASSES_POLLED = 0;
+        super::mailbox();
+        *polls = saved;
+        assert_eq!(PASSES_POLLED, 0);
+    }
+}

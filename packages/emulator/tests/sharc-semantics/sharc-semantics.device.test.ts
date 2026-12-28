@@ -6,6 +6,9 @@ import type { PatchedSession } from '@digi/test-support/device/test-runtime';
 import { runtimeTests } from '@digi/regression/runtime/runtime-tests.ts';
 import { CMD_RESET, CMD_STATUS, installProbe, PROBE, readRing, status } from '@digi/regression/runtime/probe-kit.ts';
 import { expectPollEmulated } from '@digi/regression/runtime/waits.ts';
+import { usesRealDspFor } from '@digi/test-support/device';
+
+usesRealDspFor('the results of SHARC instructions, sent back by a probe');
 
 /** The probe stream (tools/device/dkprobe_seq.py): frames of a header word (0xB0, payload size, frame number), 4 records of 3 words and a checksum. A run is a header record (run counter, item count, table checksum), a record of the start state and one record per item (result, ASTAT, STKY). */
 const FRAME_MAGIC = 0xb0;

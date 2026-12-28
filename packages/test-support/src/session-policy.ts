@@ -31,6 +31,10 @@ export function minFreeGb(env: string | undefined = process.env.DIGI_MIN_FREE_GB
 export const acksCodeChannel = (dsp: DspMode, peerAudio: boolean): boolean =>
   !peerAudio && dsp !== 'cold' && DSP_MODE_FACTS[dsp].acksCodeChannel;
 
+/** Whether `dsp` runs the device's real DSP: the SHARC, or (`cold` on a peer-CPU device) the second CPU's program. */
+export const runsRealDsp = (dsp: DspMode, peerAudio: boolean): boolean =>
+  dsp === 'sharc' || (dsp === 'cold' && peerAudio);
+
 /** What an empty-start baseline shows once loaded: the mode's own status, and audio exactly when the SHARC runs. */
 export const emptyBaselineCoupled = (dsp: DspMode, status: { dsp?: string; audio?: unknown }): boolean =>
   status.dsp === dsp && (status.audio != null) === (dsp === 'sharc');

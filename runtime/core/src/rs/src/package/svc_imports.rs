@@ -201,6 +201,13 @@ pub mod shims {
         REAL_CORE.selection_add(core::slice::from_raw_parts(path, len as usize))
     }
     #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_module_title(owner: u8, out: *mut u8) -> bool {
+        REAL_CORE.module_title(
+            owner,
+            &mut *out.cast::<[u8; dkrt_abi::core_api::MODULE_TITLE_BYTES]>(),
+        )
+    }
+    #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_module_path(owner: u8) -> *const u8 {
         REAL_CORE.module_path(owner)
     }
