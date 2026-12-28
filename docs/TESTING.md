@@ -1316,7 +1316,7 @@ edit of `nx.json` re-keys everything. Do not list it as an input to get that; no
 
 A device-level target (level `e2e` of its name, `tools/nx/test-levels.mjs`) or a `test-dsp*` target holds no file under `apps/` and
 no root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json` or `tsconfig*.json`: `pnpm lint` (target
-`workspace:device-settings`, `node tools/nx/check-device-settings.mjs`, about a minute) reads the inputs that Nx plans and fails on one.
+`workspace:device-settings`, run as `pnpm nx:pilot run workspace:device-settings`, since it reads the graph that the Nx run cached) reads the inputs that Nx plans and fails on one.
 Its `EXCEPTIONS` table, with a reason for each, is the only place for an exception. Targets with `^production` also hash the npm packages of their project and its dependencies through the project
 graph (checked with `show target inputs @digi/web:test-wasm --json` and `@digi/web:check`: `@astrojs/check`, `astro`,
 `@astrojs/solid-js`, `solid-js` are in the `external` list); an app target without `^` lists the app's own packages itself (web
