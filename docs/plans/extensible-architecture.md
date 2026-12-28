@@ -451,6 +451,16 @@ What stays in a service: a facet only it uses (`SourcePagesFacet`), and the inst
 
 Cancel or finish is the service's choice, since a load can be thrown away and a save cannot. A service without such work writes nothing. To add to the standard suite: after `detach` nothing of the service writes for that module any more, and the service stops being busy after a limited number of ticks. That test would have found the fault of 2026-12-27, where `samples` could be freed under a running load.
 
+**One owner for leaving** (proposed 2026-12-28, to Em before any code; [review](../design/unload-review.md)). The order, the graph and the single way back after a failure are sound and stay. The gap: the lifecycle manager believes that stopping a package and freeing its memory cannot wait. They can, so the session, the loader, the live job and `Rt` each remember a part of "still leaving", with nine loops that ask again and five ways to give up. Its model tests never see a wait there. That gave the empty sweep loop (#1594), and a block that is freed before the readers of its table rows are known to be gone.
+
+1. **The manager owns leaving, to the end.** `stop` and `free` may answer "not yet". One state, `leaving`, one owner, one order: unpublish, wait for the readers, stop, free. Free is last, always. The copies of that fact in the session and the loader go.
+2. **One driver.** The manager's `step` ends every wait by itself, in the UI pass, also when no job runs. Job and `Rt` only read what it reports.
+3. **A wait is a condition, not a count.** A refusal is "wait" (playing, a menu open, busy) or final; only a final one ends the attempt. (The reload queue does this with the open-menu fix.)
+4. **Work in progress cannot be forgotten.** A service must say whether it has work that outlives a call: no default. The contract suite then unloads it in the middle of that work: nothing writes afterwards, everything claimed is back, the memory is free within a bounded number of passes.
+5. **What cannot end is shown.** After a bound the package stays, marked, and MODULES says RESTART NEEDED for it; everything else goes on working. Today it retries in silence and blocks every later load.
+
+Proof: the fakes answer "not yet" at every step, 0, 1 or 2 times, with a load, unload or reload in between; the invariants are "gone holds nothing", "free comes last and after the readers", "the step alone ends it". Card files only, no resident code; expected size about neutral, above 1 KB to Em. It goes before anything new on the lifecycle, and before MIDI.
+
 ### 4.7 Device differences
 
 - What a device is, such as its tracks and limits, is data in `devices/*.toml`, read through the generated `DeviceProfile`. An address is data in `ports/`.
