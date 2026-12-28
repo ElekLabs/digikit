@@ -455,6 +455,7 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/core/include/dkrt.h',
   ], // tests compare the headers' numbers
   'dkrt-tables': [],
+  'dkrt-service-suite': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],
@@ -480,9 +481,19 @@ export const HERMETIC = {
     '{workspaceRoot}/sdk/src/**/*',
     '{workspaceRoot}/runtime/core/include/**/*',
     '{workspaceRoot}/runtime/platform/ui/{include,src}/**/*',
-    '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
     '{workspaceRoot}/ports/bindings/include/**/*',
     '{workspaceRoot}/sdk/tests/canvas/*', // canvas_conformance: the case table and the contract text, `include_str!`
+    ...CC_ENV,
+  ],
+  // build.rs compiles the menu's C (tests/c/menu_fake.c includes src/*.c); what dkui-host reads comes with that dependency.
+  'dkmenu-host': [
+    '{workspaceRoot}/runtime/apps/digikit-menu/src/**/*',
+    '{workspaceRoot}/runtime/apps/ui-components/{src,focus}/**/*',
+    '{workspaceRoot}/runtime/core/include/**/*',
+    '{workspaceRoot}/runtime/platform/ui/include/**/*',
+    // the fake's C (tests/c) is a test source, so the dependency's production files do not hold it
+    '{workspaceRoot}/runtime/platform/ui/host/tests/c/**/*',
+    '{workspaceRoot}/sdk/include/**/*',
     ...CC_ENV,
   ],
   'sharc-fast-wasm': [],

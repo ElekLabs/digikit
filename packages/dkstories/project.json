@@ -1,5 +1,6 @@
 {
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "tags": ["contract-suite"],
   "targets": {
     "test-host": {
       "executor": "nx:run-commands",
