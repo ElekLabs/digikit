@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { Sample, prepareUpload } from '@digi/dk-session/dksample';
 import { openSamples } from '@digi/dk-session/samples';
-import { repoRoot } from '@digi/test-support';
+import { type Device, repoRoot } from '@digi/test-support';
 import { stepWithProgress } from '@digi/test-support/device';
 import { startEmulator } from '@digi/test-support/device/start-emulator';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
@@ -12,7 +12,7 @@ import { runtimeRig } from '@digi/regression/device/runtime-rig.ts';
 import { expectNoGuardHits } from '@digi/regression/free-region-guard.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
-import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
+import { deviceProfile, portAnchorAddress } from '@digi/regression/runtime/device-data.ts';
 import { daemonBinary, DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 import { dspWords, runToFrame } from '@digi/regression/runtime/dsp-state.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
@@ -21,6 +21,7 @@ import { stockPages } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { shot } from '@digi/regression/runtime/fx-shot.ts';
 import { drainInputs } from '@digi/regression/runtime/input-drain.ts';
 import { captureNote, pausedTrigger } from '@digi/regression/runtime/note-capture.ts';
+import { armTrace, readTrace } from '@digi/regression/runtime/pc-trace.ts';
 import { REDRAW } from '@digi/regression/runtime/panel-waits.ts';
 import { alignedCompare, readPcm } from '@digi/regression/runtime/pcm-files.ts';
 import { emulatorDk, pollEmulated } from '@digi/regression/runtime/waits.ts';
@@ -29,19 +30,56 @@ import { withWaitApi } from '@digi/regression/wait-api.ts';
 // The image a user flashes (patch set `device`) with no content module on its card plays and draws as the untouched firmware does. Both sides
 // are the same card and the same key script: the stock FX pages, a stock sound of the default project on track 1 (the firmware image alone
 // cannot load a test machine) compared sample for sample from the onset on, and the onsets of notes at a list of moments. The onset of the
-// untouched firmware itself moves by whole DSP blocks with the moment, so one note says nothing about lateness: the medians over the moments
-// are equal, and no note comes later than the latest one of the untouched firmware in this run by more than one block. Nothing below the
-// device can show this: it is a statement about the two firmware images.
+// untouched firmware itself moves by whole DSP blocks with the moment, and its rare late notes move with each build, so only the medians are
+// compared. What can make our notes late is the runtime's work in each UI pass, so that is held to a budget on the image itself. Nothing
+// below the device can show this: it is a statement about the two firmware images and about the firmware's UI loop.
 
 // The DSP's record of project sample slot 1 (DT2 1.17, finding 81): the sample's length in bytes is its third word.
 const SLOT_ONE = 0x257810 + 0x14;
 const TONE_FRAMES = 12_000;
 // The moments of the onset notes: DSP frames a prime apart (longer than the note and its release) and a part of a block in instructions, so
 // that they fall on many phases of what runs periodically. A block of 32 samples is 88 000 instructions of the emulator's clock.
-const BLOCK = 32;
 const BLOCK_INSNS = 88_000;
-const NOTES = 20;
+// Odd, so that the median is one of the onsets. A late note is one in four at most, so the median is the onset of the notes on time.
+const NOTES = 15;
 const momentOf = (first: number, k: number) => ({ frame: first + k * 1613, offset: (k * 13_007) % BLOCK_INSNS });
+
+// An idle UI pass of the runtime with no module loaded: about 15 600 instructions on DN2 and 14 900 on DT2 at the median. A pass that works
+// with nothing waiting (37 000 before #1593) delays the notes.
+const IDLE_PASS_INSNS = 20_000;
+const IDLE_PASSES = 30;
+
+/**
+ * The instructions of each UI pass at rest, counted by the daemon outside the guest: from the runtime's call in the UI loop to the stock queue
+ * pop it ends with, on the same task. Interrupts inside a pass count too; fewer than half of the passes meet one, so the median has none.
+ */
+async function idlePasses(device: Device, runtime: TestRuntime): Promise<number[]> {
+  const { session } = runtime;
+  const anchor = (name: string) => portAnchorAddress(device, session.options.firmware, name);
+  await armTrace(session, {
+    taskPtr: anchor('cf.rtos.value.current_tcb'),
+    keep: 4000,
+    probes: [
+      { pc: anchor('cf.view.site.ui_loop'), label: 'pass' },
+      { pc: anchor('cf.rtos.fn.queue_pop'), label: 'pop' },
+    ],
+  });
+  const passes = async () => {
+    const { hits } = await readTrace(session, { allowTruncated: true });
+    return hits.flatMap((hit, i) => {
+      if (hit.label !== 'pass') return [];
+      const pop = hits.slice(i + 1).find((next) => next.label === 'pop' && next.task === hit.task);
+      return pop ? [pop.icount - hit.icount] : [];
+    });
+  };
+  const counted = await pollEmulated(session, passes, (found) => found.length >= IDLE_PASSES, {
+    emulatedMs: 30_000,
+    message: 'the UI passes are not in the trace',
+    retry: true,
+  });
+  await session.client.pcProbeClear();
+  return counted;
+}
 
 /** A quarter second 330 Hz mono 16-bit tone. */
 function toneWav(): Uint8Array {
@@ -165,11 +203,15 @@ for (const device of DEVICES) {
     });
     const reusable = rig.reusable();
 
-    test('draws the stock FX pages and plays a stock sound, sample for sample and no later, as the untouched firmware does', async () => {
+    test('draws the stock FX pages and plays a stock sound, sample for sample and on time, as the untouched firmware does', async () => {
       const ours = reusable.fixture.runtime;
       const { artifacts } = reusable.parts();
       await drainInputs(ours.session);
       expect((await ours.dk.modules()).map((module) => module.name), 'no content module').toEqual([]);
+      const idle = await idlePasses(device, ours);
+      record(artifacts, 'idle-pass', { instructions: idle });
+      console.info(`${device} idle UI pass, instructions at the median of ${idle.length}:`, median(idle));
+      expect(median(idle), 'instructions of an idle UI pass, at the median').toBeLessThan(IDLE_PASS_INSNS);
       const our = await stockSound(device, ours, artifacts, 'digikit');
 
       const emulator = await startEmulator(device, {
@@ -202,9 +244,6 @@ for (const device of DEVICES) {
         expect(differ, 'samples that differ from the onsets on').toBe(0);
         expect(Math.abs(shift! % 2), 'an odd onset shift swaps left and right').toBe(0);
         expect(median(our.onsets), 'the median onset').toBe(median(stock.onsets));
-        expect(Math.max(...our.onsets), 'no note later than the latest untouched one by more than a block').toBeLessThanOrEqual(
-          Math.max(...stock.onsets) + BLOCK,
-        );
       } finally {
         dk.cancelPending();
         await emulator.close();

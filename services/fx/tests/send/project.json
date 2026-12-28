@@ -123,7 +123,7 @@
         ]
       },
       {
-        "firmwareOnly": "the stock FX pages, the PCM of a stock sound and its note onsets, on the untouched firmware and on the image a user flashes (patch set device) with no content module",
+        "firmwareOnly": "the stock FX pages, the PCM of a stock sound and its note onsets, on the untouched firmware and on the image a user flashes (patch set device) with no content module, and the instructions of its idle UI pass",
         "files": [
           "stock-parity.device.test.ts"
         ],
