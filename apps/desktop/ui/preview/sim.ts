@@ -33,8 +33,8 @@ export interface SimState {
   skip: string;
   /** The link of the samples: none (no pill), bulk, sysex, wrongmode (SysEx, device in USB AUDIO/MIDI), fallback (bulk until the second file, then SysEx), reason (SysEx with the reason of the bulk choice). */
   link: 'none' | 'bulk' | 'sysex' | 'wrongmode' | 'fallback' | 'reason';
-  /** The card in Modules mode: '' (the demo card), orphan (a service file no module needs), incomplete (a module whose service is missing and a file that cannot be read). */
-  card: '' | 'orphan' | 'incomplete';
+  /** The card in Modules mode: '' (the demo card), orphan (a service file no module needs), incomplete (a module whose service is missing and a file that cannot be read), old (its modules are built for an older runtime, which refuses them). */
+  card: '' | 'orphan' | 'incomplete' | 'old';
   /** What a live change (Load, Unload, Reload) ends with: ok, refuse (the runtime refuses it: E_BUSY) or fail (the old module was torn down and the new one did not load). */
   live: 'ok' | 'refuse' | 'fail';
 }
@@ -140,7 +140,11 @@ const dirs = new Map<string, LocalFile[]>([
   [
     '',
     [
-      ...WAVS.map(([n, mb]) => ({ name: `${n}.wav`, size: Math.round(mb * MiB), kind: 'converted' as Kind })),
+      ...WAVS.map(([n, mb]) => ({
+        name: `${n}.wav`,
+        size: Math.round(mb * MiB),
+        kind: 'converted' as Kind,
+      })),
       { name: 'amen_slices.dksmp', size: Math.round(2.0 * MiB), kind: 'native' },
       { name: 'notes.txt', size: 812, kind: 'unchanged' },
     ],
