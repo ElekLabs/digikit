@@ -737,6 +737,8 @@ A `*.device.test.ts` is held tighter: it sits beside the code it proves, and of 
 
 **Folders: by feature, not by level.** `<owner>/tests/<feature>/` is one Nx project per feature; an owner with about five test files or fewer keeps a single `tests/` folder. No level folders (`tests/device/`): the level is in the file suffix. Rust unit tests stay beside their code.
 
+**Host tests of a module.** The DIGIKIT menu's Rust host tests are the crate `runtime/apps/digikit-menu/tests/host` (`dkmenu-host`, tagged `test-only`), over the fake `<dk/platform/ui.h>` of `runtime/platform/ui/host`. A new test crate also needs a `HERMETIC` entry in `tools/nx/cargo.mjs`, or its tests count as integration and run neither in `test:changed` nor in CI.
+
 **File names: the behaviour, seen from outside.** `<behaviour>.<level>.test.ts`, the level one of: none (unit), `contract`, `integration`, `wasm`, `hostc`, `rig`, `device`, `manual.device`, and `page` (a unit test on a DOM; it fits the set as a unit test and is allowed as is). An integration test that needs a built pack (`peer-voice-host.integration.test.ts`) is selected by the `.integration` suffix under `modules/`. A device id is not in the name: a one-device fact says so in its record (`capabilities`, `devices`). No mechanism words (hook, cut), bug, phase or PR names, or vague nouns (`equiv`, `entry`, `misc`).
 
 | Good | Not |
