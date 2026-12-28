@@ -16,6 +16,7 @@ import {
   savePanelProject,
   type ProtocolRun,
 } from '@digi/regression/runtime/project-kit.ts';
+import { idHash } from '@digi/regression/runtime/project-store.ts';
 import { rows } from '@digi/regression/runtime/dsp-state.ts';
 
 // The route of an effect is saved in the project (docs/design/digikit-project.md section 9, "Routes for each project"): two projects with different routes, loaded one after the
@@ -24,6 +25,7 @@ import { rows } from '@digi/regression/runtime/dsp-state.ts';
 
 const DEBUG = 'digikit/debug';
 const FX = 'test/dyn-fx-gain-send';
+const WANTS_SEND = 'test/dyn-fx-gain-sendonly';
 const STABLE_BLOCKS = 300;
 
 cardRigs(
@@ -105,5 +107,44 @@ cardRigs(
       await load(0, 1);
       await expectState(MASTER, 40, 'after the load of project A again');
     });
+
+    test('an effect that a project cannot load for want of the send cell stays in it and comes back when the cell is free', async () => {
+      const rt: TestRuntime = await run.load('fx-routes-return', {
+        modules: [DEBUG, WANTS_SEND, FX],
+        selection: [DEBUG, WANTS_SEND].map((id) => run.mod(id).name),
+        stableBlocks: STABLE_BLOCKS,
+      });
+      const usb: ProtocolRun = (f) => run.usb(rt, f);
+      const log = await ProjectLog.openBoot(usb, rt.clock);
+      await log.until('STABLE', () => true, { what: 'STABLE at the start' });
+      const loaded = async () => (await usb((dk) => dk.modules())).map((m) => m.name);
+      const restored = (what: number) => (e: { args: number[] }) => e.args[1] === what && e.args[4]! >>> 0 === idHash(WANTS_SEND);
+      const live = async (op: 'load' | 'unload', id: string) => {
+        const end = await usb((dk) => (op === 'load' ? dk.loadAndWait(run.mod(id).name) : dk.unloadAndWait(run.mod(id).name)));
+        expect(end.result, `${op} of ${id}`).toBe(0);
+      };
+
+      // project A has the one effect that wants the cell; then the other takes the cell, saved as project B
+      await savePanelProject(rt, { events: log, from: 0 });
+      await live('unload', WANTS_SEND);
+      await live('load', FX);
+      await saveProjectAs(rt, 1, { events: log, from: 0 });
+
+      // the load of A cannot load its effect: the other one stays
+      let since = await log.mark();
+      await loadProject(rt, 0, { events: log, from: 1, saved: [0, 1], dirty: 'discard' });
+      await log.until('PROJECT_MODULE', restored(4), { since, what: 'the effect of A is refused' });
+      // the save keeps it in the list
+      await savePanelProject(rt, { events: log, from: 0 });
+      expect(await loaded()).not.toContain(WANTS_SEND);
+
+      // the user frees the cell: it comes back
+      since = await log.mark();
+      await live('unload', FX);
+      await log.until('PROJECT_MODULE', restored(2), { since, what: 'the effect of A is loaded again' });
+      expect(await loaded()).toContain(WANTS_SEND);
+      expect((await rows(rt.session, run.plan, slots))[0]![18]!).toBe(SEND_ROUTE);
+    });
+
   },
 );
