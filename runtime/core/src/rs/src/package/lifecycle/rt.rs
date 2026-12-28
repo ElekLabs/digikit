@@ -509,8 +509,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 }
                 Err(e) => return code_of(&e),
             }
-        } else if self.session.retained(id) {
-            self.session.retry_free(id);
+        } else {
+            self.session.retry_retained(id);
         }
         if self.session.retained(id) {
             E_BUSY
@@ -540,13 +540,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
                 m.take_down_unneeded(order),
                 Err(LifecycleError::Busy { .. })
             );
-        for rec in PROVIDER_BASE..REC_CEIL {
-            let id = PackageId(rec as u8);
-            if self.session.retained(id) {
-                self.session.retry_free(id);
-                again |= self.session.retained(id);
-            }
-        }
+        again |= self.session.retry_retained_services();
         if again {
             E_BUSY
         } else {
@@ -894,9 +888,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             Some(ProcessorEvent::Retired(_)) if self.reload.is_waiting() => {}
             Some(ProcessorEvent::Retired(rec)) => {
                 let id = PackageId(rec as u8);
-                if self.session.retained(id) {
-                    self.session.retry_free(id);
-                }
+                self.session.retry_retained(id);
                 let quiesced = self.loader().reload_quiesce(rec);
                 // a take-down that waits for a task to park (`Down::Busy`) keeps the job in `Reclaiming`: the event comes again on a later pass
                 if matches!(quiesced, OK | E_NOT_FOUND)

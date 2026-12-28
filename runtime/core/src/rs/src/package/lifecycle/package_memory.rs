@@ -39,7 +39,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageMemory for RtPackageMemo
     fn free(&mut self, package: PackageId) {
         unsafe {
             let (s, _) = self.0.get();
-            // a `stop` that answered busy keeps the record: the live job asks again (`Session::retry_free`)
+            // a `stop` that answered busy keeps the record: the live job asks again (`Session::retry_retained`)
             s.free_after_stop(package);
         }
     }

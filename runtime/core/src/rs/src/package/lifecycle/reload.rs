@@ -101,11 +101,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let n = self.closure(rec, &mut members);
         let mut any = false;
         for &r in &members[..n] {
-            let id = PackageId(r as u8);
-            if self.session.retained(id) {
-                self.session.retry_free(id);
-                any |= self.session.retained(id);
-            }
+            any |= self.session.retry_retained(PackageId(r as u8));
         }
         any
     }
