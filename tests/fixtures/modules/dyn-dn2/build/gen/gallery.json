@@ -7,20 +7,20 @@
           "knobs": [
             null,
             {
-              "param": "dyn_alpha",
+              "param": "alpha",
               "slot": 26
             },
             {
-              "param": "dyn_beta",
+              "param": "beta",
               "slot": 27
             },
             null,
             {
-              "param": "dyn_gamma",
+              "param": "gamma",
               "slot": 29
             },
             {
-              "param": "dyn_delta",
+              "param": "delta",
               "slot": 30
             }
           ],
@@ -43,20 +43,20 @@
               "stock": 202
             },
             {
-              "param": "dyn_alpha",
+              "param": "alpha",
               "slot": 1
             },
             {
-              "param": "dyn_beta",
+              "param": "beta",
               "slot": 2
             },
             null,
             {
-              "param": "dyn_gamma",
+              "param": "gamma",
               "slot": 4
             },
             {
-              "param": "dyn_delta",
+              "param": "delta",
               "slot": 5
             },
             null,
@@ -84,7 +84,7 @@
     "dn2": [
       {
         "default": 8192,
-        "id": "dyn_alpha",
+        "id": "alpha",
         "max": 32512,
         "min": 0,
         "name": "Dyn Alpha",
@@ -94,7 +94,7 @@
       },
       {
         "default": 4096,
-        "id": "dyn_beta",
+        "id": "beta",
         "max": 16128,
         "min": 0,
         "name": "Dyn Beta",
@@ -104,7 +104,7 @@
       },
       {
         "default": 28672,
-        "id": "dyn_gamma",
+        "id": "gamma",
         "max": 32512,
         "min": 256,
         "name": "Dyn Gamma",
@@ -114,7 +114,7 @@
       },
       {
         "default": 16384,
-        "id": "dyn_delta",
+        "id": "delta",
         "max": 32512,
         "min": 0,
         "name": "Dyn Delta",
@@ -126,7 +126,7 @@
     "dt2": [
       {
         "default": 8192,
-        "id": "dyn_alpha",
+        "id": "alpha",
         "max": 32512,
         "min": 0,
         "name": "Dyn Alpha",
@@ -136,7 +136,7 @@
       },
       {
         "default": 4096,
-        "id": "dyn_beta",
+        "id": "beta",
         "max": 16128,
         "min": 0,
         "name": "Dyn Beta",
@@ -146,7 +146,7 @@
       },
       {
         "default": 28672,
-        "id": "dyn_gamma",
+        "id": "gamma",
         "max": 32512,
         "min": 256,
         "name": "Dyn Gamma",
@@ -156,7 +156,7 @@
       },
       {
         "default": 16384,
-        "id": "dyn_delta",
+        "id": "delta",
         "max": 32512,
         "min": 0,
         "name": "Dyn Delta",

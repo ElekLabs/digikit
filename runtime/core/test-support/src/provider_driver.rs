@@ -250,6 +250,9 @@ pub trait Recipe {
     }
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P>;
 
+    /// The work of the service that goes on after a call. No default: a service whose work nobody named would be freed under it.
+    const WORK: crate::contract::Work;
+
     /// Why `import(None)` does not give the state of a fresh copy, when the service decides otherwise (it then starts from what a run-time start cannot know).
     const NONE_STARTS_DIFFERENTLY: Option<&'static str> = None;
 
@@ -270,6 +273,7 @@ pub fn provider_contract<R: Recipe>(f: &Fixture) {
     run::<Provided<R>>(f);
     state_round_trip::<R>(f);
     rows_after_stop::<R>(f);
+    crate::contract::unload_in_the_middle_of_its_work::<R>(f);
     for line in crate::contract::take_not_applicable() {
         std::println!("not applicable: {line}");
     }

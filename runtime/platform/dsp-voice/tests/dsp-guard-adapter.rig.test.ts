@@ -101,7 +101,7 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
   it('a parameter beyond the range is clamped before the module', async () => {
     const c = await Contract.open(device, 'clamp', 'cp');
     try {
-      c.rig.setParam('nan_alpha', 0xffff);
+      c.rig.setParam('alpha', 0xffff);
       const b = await c.note();
       expect(b.faults).toBe(0);
       expect(bits(b.samples)).toEqual(bits(b.samples.map(() => 0x7f00 * 2 ** -12))); // 0xffff reached the module as 0x7f00
@@ -117,10 +117,10 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
     try {
       for (let t = 0; t < 16; t++) {
         c.rig.use(t);
-        c.rig.setParam('nan_alpha', word(t));
+        c.rig.setParam('alpha', word(t));
       }
       c.rig.select(track);
-      c.rig.setParam('nan_alpha', word(track));
+      c.rig.setParam('alpha', word(track));
       const b = await c.note();
       expect(b.faults).toBe(0);
       expect(bits(b.samples)).toEqual(bits(b.samples.map(() => word(track) * 2 ** -12)));
@@ -132,9 +132,9 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
   it('a declared wider range lets it through to the guard', async () => {
     const c = await Contract.open(device, 'clamp', 'cp');
     try {
-      const knob = c.rig.spec.params.find((p) => p.id === 'nan_alpha')!.knob;
+      const knob = c.rig.spec.params.find((p) => p.id === 'alpha')!.knob;
       c.rig.poke(nw(TABLE) + 2 + knob, (0xffff << 16) >>> 0);
-      c.rig.setParam('nan_alpha', 0xffff);
+      c.rig.setParam('alpha', 0xffff);
       const b = await c.note();
       expect(b.faults, '0xffff * 2^-12 = 16.0 is above the bound').toBe(1);
       expect(all(b.samples, 0)).toBe(true);
@@ -148,19 +148,19 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
     try {
       const r = c.rig;
       r.poke(nw(TABLE) + 22, 1); // latch parameter word 0
-      r.setParam('nan_alpha', 0x1000);
+      r.setParam('alpha', 0x1000);
       r.trigger();
       if (device === 'dn2') {
         const edge = await c.block();
         expect(all(edge.samples, 0)).toBe(true);
         // the effective trigger value arrives after the silent edge, as it may for a p-lock: the snapshot is taken at the actual callback
-        r.setParam('nan_alpha', 0xffff);
+        r.setParam('alpha', 0xffff);
       }
       const b = await c.block();
       const expected = (device === 'dn2' ? 0x7f00 : 0x1000) * 2 ** -12;
       expect(b.returned && b.contextBad.length === 0 && b.faults === 0).toBe(true);
       expect(all(b.samples, expected)).toBe(true);
-      r.setParam('nan_alpha', 0x2000);
+      r.setParam('alpha', 0x2000);
       expect(all((await c.block()).samples, expected)).toBe(true);
       expect(all((await c.note()).samples, 2)).toBe(true); // the retrigger takes the new word, 0x2000 * 2^-12
     } finally {
@@ -179,11 +179,11 @@ describe.each(DEVICES)('the contract guard on %s', (device) => {
       ] as const) {
         r.select(slot);
         if (device === 'dn2') r.setOwner(7); // overlap from the same source track, distinct slots
-        r.setParam('nan_alpha', value);
+        r.setParam('alpha', value);
         expect(all((await c.note()).samples, value * 2 ** -12)).toBe(true);
       }
       r.use(3);
-      r.setParam('nan_alpha', 0x3000);
+      r.setParam('alpha', 0x3000);
       expect(all((await c.block()).samples, 1)).toBe(true);
       r.use(5);
       expect(all((await c.block()).samples, 2)).toBe(true);

@@ -2,11 +2,13 @@
 
 import { expect, test, vi } from 'vitest';
 import { render } from 'solid-js/web';
+import { createJobs } from '@digi/workbench-core/jobs/jobs.ts';
 import StatusBar from '../src/shell/StatusBar';
 
 const bar = (over: Record<string, unknown>) => {
   const onShowLog = vi.fn();
   const onShowPerformance = vi.fn();
+  const onOpenFlash = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   render(
@@ -21,6 +23,7 @@ const bar = (over: Record<string, unknown>) => {
         statusMessage=""
         unreadErrors={0}
         onShowLog={onShowLog}
+        onOpenFlash={onOpenFlash}
         onShowPgo={() => {}}
         onShowPerformance={onShowPerformance}
         {...(over as object)}
@@ -28,7 +31,7 @@ const bar = (over: Record<string, unknown>) => {
     ),
     root,
   );
-  return { root, onShowLog, onShowPerformance };
+  return { root, onShowLog, onShowPerformance, onOpenFlash };
 };
 const job = (progress?: number) => ({
   id: 1,
@@ -44,8 +47,23 @@ test('a job shows a meter, its percent and +N only; the label is the tooltip; a 
   expect(el.textContent?.replace(/\s/g, '')).toBe('42%+2');
   expect(el.title).toBe('Importing hello.dkmod');
   expect(el.querySelector('.meter.indeterminate')).toBeNull();
+  expect(el.getAttribute('aria-label')).toBe('Importing hello.dkmod, open the Log');
   el.click();
   expect(onShowLog).toHaveBeenCalledOnce();
+});
+
+test('a flash is shown before jobs that started earlier, and a click leads to the Firmware page', () => {
+  const jobs = createJobs();
+  const forever = () => new Promise<void>(() => {});
+  void jobs.runJob('Importing hello.dkmod', { group: 'library' }, forever);
+  void jobs.runJob('Booting firmware', { group: 'emulator' }, forever);
+  void jobs.runJob('Flashing firmware', { group: 'target', writesFlash: true }, forever);
+  const { root, onOpenFlash, onShowLog } = bar({ currentJob: jobs.currentJob(), jobCount: 3 });
+  const el = root.querySelector('.job') as HTMLButtonElement;
+  expect(el.getAttribute('aria-label')).toBe('Flashing firmware, open the Firmware page');
+  el.click();
+  expect(onOpenFlash).toHaveBeenCalledOnce();
+  expect(onShowLog).not.toHaveBeenCalled();
 });
 
 test('a job without progress shows an indeterminate meter and no text', () => {

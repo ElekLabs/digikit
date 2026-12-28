@@ -7,7 +7,7 @@
           "knobs": [
             null,
             {
-              "param": "sample",
+              "param": "smp",
               "slot": 26
             },
             {
@@ -47,7 +47,7 @@
               "slot": 0
             },
             {
-              "param": "sample",
+              "param": "smp",
               "slot": 1
             },
             {
@@ -88,7 +88,7 @@
     "dn2": [
       {
         "default": 0,
-        "id": "sample",
+        "id": "smp",
         "latched_word": 0,
         "max": 3840,
         "min": 0,
@@ -141,7 +141,7 @@
     "dt2": [
       {
         "default": 0,
-        "id": "sample",
+        "id": "smp",
         "latched_word": 0,
         "max": 3840,
         "min": 0,

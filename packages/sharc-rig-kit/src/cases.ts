@@ -152,7 +152,7 @@ export function machineCases(sp: MachineSpec): Case[] {
 }
 
 /** The parameters the sample cases play with. */
-const SAMPLE_PARAMS = ['sample', 'start', 'end', 'play', 'pitch'];
+const SAMPLE_PARAMS = ['smp', 'start', 'end', 'play', 'pitch'];
 
 // The `sample` group. PLAY words are mode * 256 (the module README): REV 0, REV.L 1, FWD.L 2, FWD 3.
 export const SAMPLE_RATE_HZ = sample.source_rate;
@@ -187,7 +187,7 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
   };
   // sample 0 (the pool index the worker publishes), the rest of the module's parameters at their defaults
   const one = (over: Record<string, number>): Words[] => {
-    const merged = new Map<string, number>([...dflt, ['sample', 0]]);
+    const merged = new Map<string, number>([...dflt, ['smp', 0]]);
     for (const [k, v] of Object.entries(over)) merged.set(k, v);
     return [[...merged]];
   };
@@ -210,7 +210,7 @@ function sampleCases(sp: MachineSpec, dflt: Words): Case[] {
     });
   // the random walk of group 3, over every parameter but the sample index (a walk of it would leave the published pool entry)
   for (const note of modulation.notes)
-    add(`random-walk/note${note}`, note, walk(sp, note, [['sample', 0]], 'sample'), WALK_BLOCKS);
+    add(`random-walk/note${note}`, note, walk(sp, note, [['smp', 0]], 'smp'), WALK_BLOCKS);
   return out;
 }
 

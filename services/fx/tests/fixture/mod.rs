@@ -5,6 +5,7 @@
 //! The own tests of the service (`tests/*.rs`) include this module too, for the same modules and images and for `fixture(device)`, the suite's fixture of one device.
 #![allow(dead_code)]
 use dkrt_abi::binding::TargetId;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     manifest_of, row_kinds, Changed, Declared, FakeCore, Hooks, Modules, Recipe, RowBuilder,
     RowParts, ServiceFixture, ServiceRun, Wiring,
@@ -40,6 +41,9 @@ const HOOKS: [&str; 9] = [
 
 impl ServiceFixture for FxFixture {
     type Service = Fx;
+    const WORK: Work = Work::Nothing(
+        "it starts no load or save: the stock save writes its values through project",
+    );
 
     /// `a_changed` has the keys of `a` and other names, MIX and default, and runs on the master: the page of the effect and the send cell (`a` takes one) differ.
     /// `refused` has a keys table without the effect's row: its `init` names an effect index the table does not have, which the commit refuses.
@@ -172,6 +176,7 @@ pub struct FxRecipe;
 impl Recipe for FxRecipe {
     const VACATES_ON_DETACH: bool = <FxFixture as ServiceFixture>::VACATES_ON_DETACH;
     type P = Fx;
+    const WORK: Work = Work::Nothing("as FxFixture");
     const NAME: &'static str = "fx";
     fn parts(b: RowBuilder<Fx>) -> RowBuilder<Fx> {
         let row = RowParts::of(wiring().row);

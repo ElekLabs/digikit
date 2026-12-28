@@ -281,9 +281,12 @@ pub unsafe fn forget_all() {
     queue().forget_all()
 }
 
-/// Is any module change waiting or running: a reload of this queue, or a live job (with its end of change)?
+/// Is any module change waiting or running: a reload of this queue, a live job (with its end of change), or a take-down that the manager drives by itself
+/// (`Rt::taking_down`: not one that only a held package is left of)? The one place that answers it.
 pub unsafe fn module_changes_pending() -> bool {
-    queue().pending() || crate::package::reload::change_pending()
+    queue().pending()
+        || crate::package::reload::change_pending()
+        || crate::package::lifecycle::get().is_some_and(|rt| rt.taking_down())
 }
 
 /// Once per UI pass.

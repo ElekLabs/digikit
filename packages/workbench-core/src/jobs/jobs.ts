@@ -51,10 +51,10 @@ export interface JobHandle {
 export function createJobs(log: JobLogger = () => {}) {
   const [jobs, setJobs] = createSignal(emptyJobs());
   const busy = (group: JobGroup): boolean => groupBusy(jobs(), group);
-  /** The job shown in the status bar: the first one (an emulator job before a target job). */
+  /** The job shown in the status bar: one that writes a flash, else an emulator job, else the oldest. */
   const currentJob = (): Job | undefined => {
     const list = jobs().list;
-    return list.find((j) => j.group === 'emulator') ?? list[0];
+    return list.find((j) => j.writesFlash) ?? list.find((j) => j.group === 'emulator') ?? list[0];
   };
   /** Run `work` as a job of `group`; throws JobBusyError when the group has a job. The job ends when `work` settles. */
   async function runJob<T>(
@@ -63,6 +63,7 @@ export function createJobs(log: JobLogger = () => {}) {
       group: JobGroup;
       cancel?: () => void;
       owner?: string;
+      writesFlash?: boolean;
       /** How a failure reads in the Log: the reason after `<label>: failed: ` and the detail under it (default: the error's message, its lines as detail). */
       failure?: (e: unknown) => { reason: string; detail?: string; data?: unknown };
       /** An error that is the job's stop (the user's cancel, seen as an error) and not a failure: the end line reads `cancelled`. */
@@ -80,6 +81,7 @@ export function createJobs(log: JobLogger = () => {}) {
         label,
         cancel: opts.cancel && (() => ((cancelled = true), opts.cancel?.())),
         ...(opts.owner && { owner: opts.owner }),
+        ...(opts.writesFlash && { writesFlash: true }),
       },
       began,
     );

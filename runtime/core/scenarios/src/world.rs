@@ -1,3 +1,4 @@
+use dkrt_test_support::contract::Work;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
@@ -25,6 +26,7 @@ pub struct PingRecipe;
 
 impl Recipe for PingRecipe {
     type P = LocalPing;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "local-ping";
     fn parts(b: RowBuilder<LocalPing>) -> RowBuilder<LocalPing> {
         b.tick().query().state()

@@ -57,8 +57,10 @@ export default function StatusBar(props: {
   unreadErrors: number;
   /** The readings are buttons: they open the Performance instrument in the dock, on its Metrics view (the rate, the underruns) or on the utilization. */
   onShowPerformance(view: 'Utilization' | 'Metrics'): void;
-  /** The job and the new errors open the Log in the dock. */
+  /** The job, the new errors and the asset build open the Log in the dock. */
   onShowLog(): void;
+  /** A click on a job that writes a flash opens the Firmware page instead. */
+  onOpenFlash(): void;
   /** The PGO warning opens Settings at the PGO profile. */
   onShowPgo(): void;
 }) {
@@ -193,8 +195,8 @@ export default function StatusBar(props: {
               type="button"
               class="job"
               title={job().label}
-              aria-label={`${job().label}, open the Log`}
-              onClick={props.onShowLog}
+              aria-label={`${job().label}, open ${job().writesFlash ? 'the Firmware page' : 'the Log'}`}
+              onClick={() => (job().writesFlash ? props.onOpenFlash() : props.onShowLog())}
             >
               <Meter value={(job().progress ?? 0) * 100} tone="amber" indeterminate={job().progress === undefined} />
               <Show when={job().progress !== undefined}>

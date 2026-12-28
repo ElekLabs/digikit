@@ -44,6 +44,8 @@ pub(crate) fn code_of(reason: &LifecycleError) -> i32 {
         E_NOT_FOUND
     } else if let LifecycleError::AlreadyLive { .. } = *reason {
         E_LOADED
+    } else if let LifecycleError::RestartNeeded { .. } = *reason {
+        E_RELOAD_RETAINED
     } else {
         // `Busy`, `RestoreFailed`, `RestorePending`, `NothingPending`
         E_BUSY

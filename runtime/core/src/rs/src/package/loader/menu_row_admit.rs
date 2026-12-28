@@ -27,7 +27,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         .map_err(|refusal| refusal.status())
     }
 
-    /// Check the menu row of the file placed in `rec` and hold it until the file goes live (`go_live` publishes it, `fail` and `release_record` withdraw it). `Err`: the
+    /// Check the menu row of the file placed in `rec` and hold it until the file goes live (`go_live` publishes it, `fail` and `stop_record` withdraw it). `Err`: the
     /// file is refused with this status, and the reason is logged.
     pub(super) unsafe fn admit_menu_row(
         &mut self,
@@ -56,7 +56,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
             (len, RowFile::Service)
         };
         let path = records::path(rec);
-        // the image stays in its block until the record is released, after `fail` or `release_record` withdrew the row
+        // the image stays in its block until the record is released, after `fail` or `stop_record` withdrew the row
         let memory = LoadedModule::<Unplaced>::placed(
             core::ptr::NonNull::new_unchecked(place.mem),
             place.base,

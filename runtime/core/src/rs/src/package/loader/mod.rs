@@ -274,7 +274,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
     /// The selection index of each module record (`u8::MAX`: none): the late teardown of a service names the dependents' states by it.
     /// Stored as the index plus 1, so that 0 (none) is the zero fill of the static: a non-zero initial value would put the whole loader in `.data` (read it with `sel_of`).
     sel_of_rec: [u8; REC_CEIL],
-    /// The steps of a teardown that ran for each record (`TORN_*`): a second `release_record` after `E_BUSY` skips them, so `fini` and the role's undo run once.
+    /// How far a teardown of each record got (`TORN_*`): what a reload that gives up may still give back, and that a second stop does nothing.
     torn: [u8; records::REC_MAX],
     /// The operation (a boot or the live job) the lifecycle events belong to (`Rt` enters and leaves it; the installer gate reads it).
     ops: op_clock::OpClock,
@@ -298,8 +298,8 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
 
 /// Bits of `Loader::torn`.
 const TORN_TICK: u8 = 1;
-const TORN_FINI: u8 = 2;
-const TORN_UNDO: u8 = 4;
+/// The stop went past its last busy answer: the old code is gone and `reload_abort` cannot give it back.
+const TORN_STOPPED: u8 = 2;
 /// The entries of the module are closed and the wait of a reload has started (`drain_at`).
 const TORN_DRAIN: u8 = 8;
 
@@ -358,8 +358,8 @@ pub unsafe fn rec_of_path(path: *const u8) -> Option<(usize, usize)> {
 }
 
 /// Does the DSP loader hold a module it could not release? Permanent until the next boot: every load and reload is refused.
-pub unsafe fn dsp_retained() -> bool {
-    dsp::retained()
+pub unsafe fn dsp_retained(rec: usize) -> bool {
+    dsp::keeps(rec)
 }
 
 /// How far the DSP loader has got with its loads: a counter that moves when an image or a row goes out or a load starts.

@@ -23,6 +23,8 @@ struct Script {
     quiesce_busy: u32,
     /// `unload` answers `E_BUSY` this many times, then `OK`.
     unload_busy: u32,
+    /// `unload` answers `Waiting` this many times before anything else.
+    unload_waiting: u32,
     /// Whether the old module can still be given back (`fini` has not run).
     can_abort: bool,
     load: i32,
@@ -75,6 +77,7 @@ impl Script {
             check_detail: 0,
             quiesce_busy: 0,
             unload_busy: 0,
+            unload_waiting: 0,
             can_abort: true,
             load: OK,
             check_busy: 0,
@@ -115,7 +118,7 @@ impl Ops for Script {
     unsafe fn is_service(&mut self, _: *const u8) -> bool {
         self.service
     }
-    unsafe fn dsp_retained(&mut self) -> bool {
+    unsafe fn dsp_retained(&mut self, _rec: usize) -> bool {
         self.retained
     }
     unsafe fn dsp_progress(&mut self) -> u32 {
@@ -192,13 +195,17 @@ impl Ops for Script {
         }
         false
     }
-    unsafe fn unload(&mut self, _: usize) -> i32 {
+    unsafe fn unload(&mut self, _: usize) -> Change {
         self.log.push("unload");
+        if self.unload_waiting > 0 {
+            self.unload_waiting -= 1;
+            return Change::Waiting;
+        }
         if self.unload_busy == 0 {
-            OK
+            Change::Over(OK)
         } else {
             self.unload_busy -= 1;
-            E_BUSY
+            Change::Unchanged(E_BUSY)
         }
     }
     unsafe fn may_sweep(&mut self) -> bool {
@@ -217,7 +224,7 @@ impl Ops for Script {
         self.log.push("retain unload");
         self.retains
     }
-    unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> i32 {
+    unsafe fn reload_service(&mut self, _: usize, _: *const u8) -> Change {
         self.log.push("reload service");
         if self.service_busy > 0 {
             self.service_busy = if self.service_busy == u32::MAX {
@@ -225,9 +232,9 @@ impl Ops for Script {
             } else {
                 self.service_busy - 1
             };
-            return E_BUSY;
+            return Change::Unchanged(E_BUSY);
         }
-        self.service_result
+        Change::Over(self.service_result)
     }
     unsafe fn begin_load(&mut self, _: usize) {
         self.log.push("begin load");
@@ -530,7 +537,10 @@ fn a_removal_is_told_when_the_unload_happened() {
 fn a_live_change_is_a_pending_module_change_until_it_is_over() {
     let mut o = Script::new();
     let pending = || unsafe { crate::package::settings_reload::module_changes_pending() };
+    // the lifecycle is one static too (`o` holds its lock): nothing that an earlier test left on its way out
+    let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
+        crate::package::lifecycle::test_up(0, &[]);
         let job = super::real::job();
         *job = Job::new();
         assert!(!pending());

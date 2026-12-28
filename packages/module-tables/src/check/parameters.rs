@@ -1,4 +1,4 @@
-//! The parameters: ids in their unit, the fields each kind has (a knob of a machine, a knob of an effect, a setting), ranges, pointers and the pairs.
+//! The parameters: ids, one of each in the module, the fields each kind has (a knob of a machine, a knob of an effect, a setting), ranges, pointers and the pairs.
 
 use super::{units, words};
 use crate::{Declaration, Memory, ParameterDef, Problem, Rule, TableKind};
@@ -31,15 +31,13 @@ pub(super) fn check<M: Memory>(declaration: &Declaration<'_, M>) -> Result<(), P
         };
         words::id(p.id()).map_err(refused)?;
         let mut knobs = 1;
+        // a knob is named by its module and its id alone, so the id is one of the whole table; a setting is named the same way
         for earlier in 0..i {
             let other = declaration.parameter(earlier)?;
-            if other.unit() != p.unit() {
-                continue;
-            }
-            knobs += 1;
             if words::same(other.id(), p.id()) {
-                return Err(refused(Rule::DuplicateId));
+                return Err(refused(Rule::ParameterIdTaken(earlier)));
             }
+            knobs += u32::from(other.unit() == p.unit());
         }
         let most = match kind {
             Kind::Machine => limits::PAGE_KNOBS as u32,

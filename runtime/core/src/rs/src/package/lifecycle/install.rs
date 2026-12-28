@@ -29,7 +29,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Installer for RtColdFire<P, M, 
         }
     }
 
-    /// `E_BUSY` while a task below the UI task could be inside a site of the package: the entries stay and the manager retries (`retry_pending`, once per UI pass).
+    /// `E_BUSY` while a task below the UI task could be inside a site of the package: the entries stay and the manager asks again (`step`, once per UI pass).
     fn restore(&mut self, owner: PackageId) -> Result<(), InstallError> {
         unsafe {
             let (_, l) = self.0.get();

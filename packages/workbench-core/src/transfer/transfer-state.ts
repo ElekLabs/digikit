@@ -177,10 +177,11 @@ export function createTransferState({
   /** The running transfer job in the shared store (a write; a read is not a job). */
   const targetJob = () => jobs.jobs().list.find((j) => j.group === 'target');
 
-  /** Report the progress of the running transfer job to the shared store (no-op with none). */
+  /** Report the progress of the running transfer job to the shared store (no-op with none). A target job that writes a flash is not a
+   * transfer: what the Transfer page still holds of an earlier run does not overwrite it. */
   const jobProgress = (fraction?: number, detail?: string): void => {
-    const id = targetJob()?.id;
-    if (id !== undefined) jobs.setJobs((s) => updateJob(s, id, { progress: fraction, detail }));
+    const job = targetJob();
+    if (job && !job.writesFlash) jobs.setJobs((s) => updateJob(s, job.id, { progress: fraction, detail }));
   };
 
   /** The user asked to stop the running job (its Cancel button): a job that loops over files checks this before the next one. */

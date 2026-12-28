@@ -1,7 +1,7 @@
 //! What `shortcuts` gives the shared suite. A module gives the service nothing when it loads: it declares its actions and keys in const tables, which the runtime core reads and
 //! the service asks for when the core's revision moves (`tests/derived_table.rs`). So the example modules call no builder, and the service keeps nothing for a consumer.
 use dkrt_service_suite::{
-    subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture,
+    subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture, Work,
 };
 
 #[path = "../support/mod.rs"]
@@ -32,6 +32,10 @@ fn stray_record(init: &mut Init) {
 impl ServiceFixture for ShortcutsFixture {
     /// The owner over the support's fake routine, so that the row of the table holds a fixed word. That the file's owner holds `dk_shortcuts_key` is `tests/file.rs`.
     type Service = support::Owner;
+
+    const WORK: Work = Work::Nothing(
+        "it starts no load or save: a binding change is stored by the core in the call",
+    );
 
     fn modules() -> Modules {
         Modules {

@@ -26,7 +26,7 @@ mod service_run;
 #[doc(hidden)]
 pub use dkrt_abi::keys::KeysCopy;
 pub use dkrt_test_support::__dk_contract_cases;
-pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows};
+pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows, Work};
 pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
 pub use service_cases::{a_knob_is_set_by_name, case, cases, Case};
