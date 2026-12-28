@@ -88,17 +88,8 @@ turn SMP           -> chooses between the loaded slots (p-lockable), as before
 
 ## Runtime API for parameter-driven flows
 
-- The click callback stays `fn(track)` (DK_PARAM_ACTION).
-- New Api entries. They are for the UI task only and valid only during a click callback:
-  - `int32_t dkrt_param_get(uint32_t track, uint32_t word)` returns the raw value (unit*256).
-  - `int32_t dkrt_param_set(uint32_t track, uint32_t word, int32_t raw)` returns a status.
-- They use the stock path a knob turn uses. Get is the page's value getter (view vtable 0x54). Set uses view vtable 0xc4 for the parameter object, then the stock absolute setter (DT2 0x4003b570, DN2 0x40037326; one cf_func anchor resolves both).
-- The setter clamps to the row range, stores the value in the sound, notifies the project and redraws. Source: static reading, scratchpad set-param-check.md. To be proven in the emulator.
-- Guards:
-  - Only the module's own parameter words.
-  - Track 0..15.
-  - The page view must still be the one clicked.
-  - While TRK, FUNC or PAGE is held, set refuses. A held step key is not refused: the picker is a full-screen view that stops the TRIG press, so the sequencer never sees it.
+- The click callback gets the track of the page and the value the page shows for the clicked knob ([machine page click](machine-page-click.md)).
+- A list it opened sets the value with `dk_param_turn`, by the ids of the module and the parameter; the rules are in [parameter access](parameter-access.md). While TRK, FUNC or PAGE is held it refuses. A held step key is not refused: the picker is a full-screen view that stops the TRIG press, so the sequencer never sees it.
 
 ## Open questions
 

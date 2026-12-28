@@ -5,10 +5,11 @@
 #include <dk/page/gen/page_consts.h>
 
 /* The click action of the third param: nothing to do. */
-static void go_click(void *arg, uint32_t track)
+static void go_click(void *arg, uint32_t track, int32_t value)
 {
     (void)arg;
     (void)track;
+    (void)value;
 }
 
 const dk_module_def dk_module = {0};

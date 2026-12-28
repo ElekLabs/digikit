@@ -85,8 +85,8 @@ impl<C: CoreApi> Ticker<C> for Fx {
                     self.place_pages(core);
                 }
             }
-            // the end of the reload a pick queued
-            route_menu::poll(&mut self.route_change, core, self.ui);
+            // the end of a queued reload, then the next move of a project's install
+            route_menu::poll(&mut self.route_change, core, &self.effects, self.ui);
         }
     }
 }

@@ -192,6 +192,10 @@ pub trait ServiceFixture: 'static {
         None
     }
 
+    /// Put the machine of module `a` on the tracks of the made firmware (`FakeCore::track_types`), for a service whose parameters are there only on some tracks. Called after
+    /// each load of `a` by the parameter cases.
+    fn tracks(_: &FakeCore) {}
+
     // ---- hooks
 
     /// What the fixture says of each `[[hook]]` of `dks/module.toml` that is for the device: `h.fire(name, || ..)` calls its entry once with arguments that make it do its work,

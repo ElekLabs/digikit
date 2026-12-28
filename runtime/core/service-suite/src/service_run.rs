@@ -32,6 +32,8 @@ pub struct ServiceRun {
     pub parameters: Vec<Declared>,
     /// `ServiceFixture::absent_track`.
     pub absent_track: Option<u32>,
+    /// `ServiceFixture::tracks`.
+    pub tracks: fn(&FakeCore),
     /// The parts of the suite that did not apply on this run, each with its reason (see [`ServiceRun::not_applicable`]).
     not_applicable: RefCell<Vec<String>>,
 }
@@ -54,6 +56,7 @@ impl ServiceRun {
             full_answers: &[],
             parameters: Vec::new(),
             absent_track: None,
+            tracks: |_| {},
             not_applicable: RefCell::new(Vec::new()),
         }
     }
@@ -132,6 +135,7 @@ impl ServiceRun {
         run.held = F::pools_held_by_the_service();
         run.parameters = F::parameters();
         run.absent_track = F::absent_track();
+        run.tracks = F::tracks;
         if let Some(why) = nothing {
             run.not_applicable(
                 "a module that differs from A",

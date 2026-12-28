@@ -6,9 +6,10 @@
 //! press); `off` runs when the press key or the hold key is released; every other event passes, so a trig key pressed under [TRK] still selects a track.
 use crate::bindings::{Binding, KeyBindings};
 pub use crate::chords::Verdict;
-use crate::chords::{ChordMatcher, Fire, KeyFlags, Precedence};
+use crate::chords::{ChordMatcher, KeyFlags, Precedence};
 use crate::key_range::KeyRange;
 use crate::page::TopPage;
+use crate::pending_calls::PendingCalls;
 use crate::subscription::{subscribe, KeyRoutine};
 use core::marker::PhantomData;
 use core::mem::MaybeUninit;
@@ -18,9 +19,6 @@ use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::{Provider, Status, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::OK;
-
-/// Calls the hook has decided on and `run_pending` has not made yet.
-pub const PENDING_MAX: usize = 16;
 
 /// The key group of `profile` that has the logical key `key`, as a press range (the first when two overlap).
 fn group_of(profile: &DeviceProfile, key: u32) -> Option<KeyRange> {
@@ -35,10 +33,8 @@ fn group_of(profile: &DeviceProfile, key: u32) -> Option<KeyRange> {
 /// The owner object of the service: no key held, no binding, nothing active, nothing pending. The file's cell holds the one instance (`Provider::start_in`), and everything
 /// that reaches it (the part functions, the key hook, the builder call) runs in the UI task, so the fields need no lock.
 pub struct Shortcuts<R: KeyRoutine> {
-    /// The calls to make, oldest first: `head` is the oldest and `len` the count (a ring).
-    pending: [Option<Fire>; PENDING_MAX],
-    head: usize,
-    len: usize,
+    /// The calls the key events decided on and the UI pass has not made yet.
+    pending: PendingCalls,
     /// The held keys and the active binding.
     chords: ChordMatcher,
     /// The one table derived from the core's binding list, with the revision it was read at.
@@ -50,35 +46,10 @@ pub struct Shortcuts<R: KeyRoutine> {
 impl<R: KeyRoutine> Shortcuts<R> {
     pub const fn new() -> Shortcuts<R> {
         Shortcuts {
-            pending: [None; PENDING_MAX],
-            head: 0,
-            len: 0,
+            pending: PendingCalls::new(),
             chords: ChordMatcher::new(),
             bindings: KeyBindings::new(),
             _routine: PhantomData,
-        }
-    }
-
-    /// Remember a call for `run_pending`. A full queue drops the call (a module that does not get its UI pass for 16 key events has other trouble).
-    fn defer(&mut self, fire: Fire) {
-        if self.len < PENDING_MAX {
-            let at = (self.head + self.len) % PENDING_MAX;
-            self.pending[at] = Some(fire);
-            self.len += 1;
-        }
-    }
-
-    /// Make the calls the key events decided on, in the order of the events (`on`, then `off` of a fast tap). The UI pass calls this (`Ticker::tick`), never the key hook:
-    /// the hook runs inside the firmware's key walker and must not run module code. Each call is taken out of the queue before it runs, and the core runs it as its module
-    /// (`CoreApi::fire`, which does nothing for a target that is gone). A call made for an earlier load of the module's file is dropped.
-    fn run_pending<C: CoreApi>(&mut self, core: &C) {
-        while self.len > 0 {
-            let fire = self.pending[self.head].take();
-            self.head = (self.head + 1) % PENDING_MAX;
-            self.len -= 1;
-            if let Some(f) = fire.filter(|f| core.load_generation(f.owner) == f.generation) {
-                core.fire(f.target, f.index, f.down);
-            }
         }
     }
 
@@ -117,9 +88,9 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
     }
 
-    /// Calls waiting for `run_pending`.
+    /// Calls waiting for the UI pass.
     pub fn pending(&self) -> usize {
-        self.len
+        self.pending.len()
     }
 
     /// The chord matcher: the capture's state is read from it.
@@ -147,7 +118,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     ///
     /// The table is not read here: the key walker runs no project or settings code. A key between a change and the next tick is matched against the table as it was, and nothing
     /// wrong can fire: the call is only queued, and the tick reads the list before it runs the queue, where a call for another load of the module's file is dropped
-    /// (`run_pending`) and the core does nothing for a target that is gone (`CoreApi::fire`). A binding the user just moved fires its old keys once more at most.
+    /// (`PendingCalls::run`) and the core does nothing for a target that is gone (`CoreApi::fire`). A binding the user just moved fires its old keys once more at most.
     pub fn dispatch<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> Verdict {
         let Some(p) = DeviceProfile::by_id(core.device_id()) else {
             return Verdict::Pass;
@@ -163,7 +134,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
     }
 
     /// One key event of the panel: `code` is the device's panel code, `flags` are [`key_flags`]. A code that no logical key of the device has passes.
-    /// It only decides: the `on` and `off` of a binding are queued (`run_pending` makes them in the UI pass), so no module code runs inside the firmware's key walker. `rule` says what may fire at a press
+    /// It only decides: the `on` and `off` of a binding are queued (`PendingCalls::run` makes them in the UI pass), so no module code runs inside the firmware's key walker. `rule` says what may fire at a press
     /// that completes a binding (`ChordMatcher::press`), over the page `ask` found when the chord began.
     pub fn on_key(
         &mut self,
@@ -179,7 +150,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
         if flags & KeyFlags::RELEASE != 0 {
             if let Some(fire) = self.chords.release(key, &self.bindings) {
-                self.defer(fire);
+                self.pending.defer(fire);
             }
             // the verdict of an up is ignored: core/input sends it to the receiver of the press
             return Verdict::Pass;
@@ -202,7 +173,7 @@ impl<R: KeyRoutine> Shortcuts<R> {
         }
         let (verdict, fires) = self.chords.press(key, &self.bindings, page, rule);
         for fire in fires.iter() {
-            self.defer(fire);
+            self.pending.defer(fire);
         }
         verdict
     }
@@ -235,7 +206,7 @@ impl<C: CoreApi, R: KeyRoutine> Ticker<C> for Shortcuts<R> {
         if phase == tick_phase::EARLY {
             self.refresh(core);
             self.end_capture_off_page(core);
-            self.run_pending(core);
+            self.pending.run(core);
         }
     }
 }

@@ -64,7 +64,6 @@ ignores:
   - 'runtime/platform/ui/tests/ui-demo/ui.device.test.ts'
   - 'runtime/platform/ui/tests/ui-views/ui-views.device.test.ts'
   - 'services/fx/tests/pages/signed-knob.device.test.ts'
-  - 'services/fx/tests/send/track-send-pcm.device.test.ts'
   - 'services/machines/tests/device/glyph-peer.device.test.ts'
   - 'services/machines/tests/device/glyph-set.device.test.ts'
   - 'services/machines/tests/ext-facts/site-task-context.device.test.ts'

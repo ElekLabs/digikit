@@ -185,6 +185,9 @@ impl CoreApi for ImportCore {
     unsafe fn reload_when_possible(&self, id: &[u8]) {
         dkc_reload_when_possible(id.as_ptr(), id.len() as u32)
     }
+    unsafe fn module_changes_pending(&self) -> bool {
+        dkc_module_changes_pending() != 0
+    }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         dkc_live(op, path)
     }
@@ -290,6 +293,9 @@ impl CoreApi for ImportCore {
     }
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
         declared(owner, kind::PAGE, index, out)
+    }
+    fn track_type(&self, track: u32) -> i32 {
+        unsafe { dkc_track_type(track) }
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }

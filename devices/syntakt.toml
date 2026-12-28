@@ -562,7 +562,9 @@ backend = "panel-uart"
 # The names that the panel labels the same way as the SDK's logical keys (sdk/sdk.toml `[keys] order`) are listed too, so that a service can bind them (core/services/shortcuts):
 # each id is the table word of the decoder table (0x401d7a48, indexed by the wire position) at the key's position, read from the image **[D]**; the ids do not follow the wire code
 # by a formula: SETTINGS (panel code 25 in syntakt-leds.toml) = 6, TRK 17 = 2, FUNC 18 = 1, PTN 34 = 3, PLAY 37 = 10, STOP 38 = 11, trig keys 1..16 = 24..39 (finding 138 "Safe key").
-# A name the panel has no key for (SRC, MOD, PRESET, PAGE_TRIG, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0.
+# A name that no key here has (PRESET, KEYBOARD, SONG, ENC1..8: see [input.click]) is absent and maps to 0. The page keys are named by what they open, as on the other
+# devices: PAGE_TRIG (printed TRIG), SRC (printed SYN) and MOD (printed LFO, the modulation page). Their ids 19, 20 and 23 are the words of the decoder table at
+# 0x401d7a48 for panel codes 19, 20 and 24 (finding 153) **[D]**.
 [input.keys]
 TRK = 2
 FUNC = 1
@@ -580,8 +582,11 @@ DOWN = 15
 LEFT = 16
 RIGHT = 17
 PAGE = 18
+PAGE_TRIG = 19
+SRC = 20
 FLTR = 21
 AMP = 22
+MOD = 23
 TRIG1 = 24
 TRIG2 = 25
 TRIG3 = 26
@@ -602,9 +607,9 @@ LEVEL_PUSH = 48
 
 # What the panel prints on a key, only where that is not the logical name: `dk_key_label` of <dk/shared/key_labels.h>.
 [input.key_labels]
-# The panel photo of the faceplate, the manual's combinations (syntakt-keys.toml) and the firmware's LED name SYNPAGE. The key has no id in
-# [input.keys] yet, so only a binding that names SRC shows it.
+# The panel photo of the faceplate, the manual's combinations (syntakt-keys.toml) and the firmware's LED names SYNPAGE and LFOPAGE.
 SRC = "SYN"
+MOD = "LFO"
 
 # The FUNC chord whose key release a stock view swallows, so that the button decoder drops it (finding 220, measured on this device): hold `held`, press and release `key`.
 # core/input recovers that release; its device test presses this chord. Names of `[input.keys]`.

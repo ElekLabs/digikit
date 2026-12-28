@@ -29,7 +29,7 @@ pub use dkrt_test_support::__dk_contract_cases;
 pub use dkrt_test_support::contract::{Dsp, Init, Late, Module, ParkedKnobs, Rows};
 pub use dkrt_test_support::{subject, FakeCore, Recipe, RowBuilder};
 pub use part_probe::{Probe, RowParts};
-pub use service_cases::{case, cases, Case};
+pub use service_cases::{a_knob_is_set_by_name, case, cases, Case};
 pub use service_contract::{manifest_of, run_case, Applied};
 pub use service_declared::Declared;
 pub use service_fixture::{

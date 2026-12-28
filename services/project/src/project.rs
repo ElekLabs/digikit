@@ -28,6 +28,7 @@ pub use host::Host;
 
 use crate::current_project::CurrentProject;
 use crate::dkp::Image;
+use crate::live_watch::LiveWatch;
 use crate::module_restore::ModuleRestore;
 use crate::project_browser::ProjectBrowser;
 use crate::project_work::ProjectWork;
@@ -44,6 +45,7 @@ pub struct ProjectService<H: Host> {
     current: CurrentProject,
     work: ProjectWork,
     restore: ModuleRestore,
+    watch: LiveWatch,
     browser: ProjectBrowser,
     part: RecordPart,
     host: H,
@@ -56,6 +58,7 @@ impl<H: Host> ProjectService<H> {
             current: CurrentProject::new(),
             work: ProjectWork::new(),
             restore: ModuleRestore::new(),
+            watch: LiveWatch::new(),
             browser: ProjectBrowser::new(),
             part: RecordPart::new(),
             host,
@@ -131,6 +134,13 @@ impl<H: Host> ProjectService<H> {
     /// `dk_settings_put`: no current project is `E_SET_OFF`; a put of the stored value changes nothing and sets no dirty flag.
     pub fn scope_put(&mut self, id: &[u8], key: &[u8], value: &[u8]) -> i32 {
         self.current.put(self.part.room(), id, key, value)
+    }
+
+    /// The user removed the module of the file `path` (`SettingsOverlay::module_removed`): the current project lists it no more.
+    pub fn module_removed(&mut self, path: &[u8]) {
+        let restore = &mut self.restore;
+        self.current
+            .forget_module(path, &mut |at| restore.entry_left(at));
     }
 
     /// `dk_settings_remove`.

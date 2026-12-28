@@ -5,7 +5,7 @@ use crate::effects::Effects;
 use crate::image;
 use crate::route_change::RouteChange;
 use crate::route_view::RouteView;
-use dkrt_sdk::{E_BUSY, E_RELOAD_PLAYING, LIVE_RELOAD, OK};
+use dkrt_sdk::{E_RELOAD_PLAYING, LIVE_RELOAD, OK};
 use dkrt_test_support::FakeCore;
 use std::string::{String, ToString};
 use std::sync::MutexGuard;
@@ -55,16 +55,16 @@ impl Routing {
 }
 
 /// The service's statics for one test: the table bound, the rows a test gives, and all of it cleared again when the test ends (also when it fails).
-struct Arena {
+pub(crate) struct Arena {
     _lock: MutexGuard<'static, ()>,
-    core: FakeCore,
+    pub(crate) core: FakeCore,
     /// The rows a test gives (the owner of the rows is `Effects`).
-    effects: core::cell::RefCell<Effects>,
+    pub(crate) effects: core::cell::RefCell<Effects>,
 }
 
 impl Arena {
     /// `cells` send cells on the device.
-    fn new(cells: u32) -> Arena {
+    pub(crate) fn new(cells: u32) -> Arena {
         let lock = crate::test_lock::hold();
         let mut core = FakeCore::new();
         core.device = DEVICE;
@@ -93,7 +93,7 @@ impl Arena {
     }
 
     /// Effect row `k` of module `id` (record `k`, so owner `k + 1`) that allows `allow`, saved as `saved` (None: no entry; the default is master).
-    fn effect(&self, k: usize, id: &str, allow: u8, saved: Option<u8>) {
+    pub(crate) fn effect(&self, k: usize, id: &str, allow: u8, saved: Option<u8>) {
         put(
             &mut self.effects.borrow_mut(),
             k,
@@ -373,13 +373,14 @@ fn a_reload_that_failed_for_another_reason_says_restart_and_keeps_the_saved_rout
 }
 
 #[test]
-fn a_busy_loader_refuses_the_pick_and_the_old_route_is_written_back() {
+fn a_busy_loader_refuses_the_pick_and_nothing_is_saved() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
-    a.core.live_result.set(E_BUSY);
+    a.core.live_job.set([1, 0, 1, 0, LIVE_RELOAD]);
     routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, MASTER_ITEM);
     assert_eq!(a.setting("em/gain-send"), Some(std::vec![SAVED_SEND]));
+    assert!(a.core.live_calls.borrow().is_empty());
     assert_eq!(ui.toasts, ["BUSY: TRY AGAIN"]);
     // nothing waits: a later job end says nothing
     job_ends(&a, OK);
@@ -403,6 +404,10 @@ fn the_route_that_is_saved_already_is_shown_and_queues_no_reload() {
     let a = Arena::new(2);
     let (mut routing, mut ui) = (Routing::new(), FakeUi::default());
     chosen(&a, &mut routing, &mut ui);
+    // the effect runs on the route that is saved
+    let mut on_send = effect_of(0, b"em/gain-send", BOTH, MASTER, false);
+    on_send.on_send();
+    put(&mut a.effects.borrow_mut(), 0, on_send);
     routing.pick_route(&a.core, &a.effects.borrow(), &mut ui, SEND_ITEM);
     assert_eq!(ui.toasts, ["GAIN-SEND: SEND"]);
     assert!(a.core.live_calls.borrow().is_empty());

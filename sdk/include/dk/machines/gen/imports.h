@@ -9,37 +9,6 @@
 #include <dk/shared/handles.h>
 
 /**
- * Reads the value of a parameter of your machine on a track. It works only after a click of a knob.
- * See \<dk/platform/param.h\>.
- *
- * @param track the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0
- * to 7: its tracks 8 to 11 are analog
- * @param word the number of the parameter in your module, in the order of declaration, from 0
- * @return the raw value (the unit times 256), from -0x8000 to 0x7fff. DK_PARAM_E_STATE: too late
- * after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it on
- * another track
- * @since machines 0.14.0
- * @note Context: ui.
- */
-int32_t dk_machine_param_get(uint32_t track, uint32_t word);
-
-/**
- * Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works
- * only after a click of a knob, as `dk_machine_param_get`.
- *
- * @param track the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0
- * to 7: its tracks 8 to 11 are analog
- * @param word the number of the parameter in your module, from 0
- * @param raw the new value, the unit times 256; the firmware limits it to the range of the
- * parameter
- * @return 0 on success. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or
- * parameter, or no parameter object for it. DK_PARAM_E_HELD: TRK, FUNC or PAGE is held
- * @since machines 0.14.0
- * @note Context: ui.
- */
-int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
-
-/**
  * Makes an encoder of the page on the screen change its value in smaller steps, for example when
  * your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back.
  * The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn
@@ -50,7 +19,7 @@ int32_t dk_machine_param_set(uint32_t track, uint32_t word, int32_t raw);
  * (256 for whole units)
  * @return 0, or DK_PARAM_E_ARG when `slot` is above 7 or `raw_per_step` is not 1 to 256; the
  * runtime also logs PARAM_REFUSED
- * @since machines 0.14.0
+ * @since machines 0.15.0
  * @note Context: ui.
  */
 int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step);

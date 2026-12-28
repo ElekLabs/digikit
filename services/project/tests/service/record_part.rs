@@ -32,7 +32,7 @@ pub(crate) fn callback() -> ModuleCallback {
 
 /// The part under test: what it writes at a freeze, and what it saw.
 #[derive(Default)]
-struct Part {
+pub(crate) struct Part {
     /// The bytes written at `before_freeze` (version byte first); none writes nothing.
     freeze: Option<Vec<u8>>,
     /// The bytes it read at each `installed`.
@@ -76,7 +76,7 @@ impl Rig {
         self.fire(part);
         self.pass();
     }
-    fn settle_with(&mut self, part: &mut Part) {
+    pub(crate) fn settle_with(&mut self, part: &mut Part) {
         for _ in 0..200 {
             self.tick(part);
             if !self.p.busy() && !self.f().posted {

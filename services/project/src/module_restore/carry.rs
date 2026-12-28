@@ -5,7 +5,7 @@ use crate::carry::{CarryIn, CarryOut};
 impl ModuleRestore {
     /// The most bytes `export` writes.
     pub(crate) const EXPORT_MAX: usize =
-        2 + 2 + 1 + ID_MAX + 1 + 4 + 1 + MODULE_PATH_MAX + 1 + 4 + 4;
+        2 + 2 + 1 + ID_MAX + 1 + 4 + 1 + MODULE_PATH_MAX + 1 + 4 + 4 + 4 + 1 + 1;
 
     pub(crate) fn export(&self, now: u32, out: &mut CarryOut) {
         out.u16(self.total);
@@ -30,6 +30,9 @@ impl ModuleRestore {
         out.u8(self.card_tries);
         out.u32(self.epoch);
         out.u32(self.slot);
+        out.u32(self.own);
+        out.u8(self.again as u8);
+        out.u8(self.quiet as u8);
     }
 
     pub(crate) fn import(&mut self, now: u32, from: &mut CarryIn) -> Option<()> {
@@ -47,6 +50,8 @@ impl ModuleRestore {
         let file = ModulePath::new(from.bytes(len)?)?;
         let card_tries = from.u8()?;
         let (epoch, slot) = (from.u32()?, from.u32()?);
+        let own = from.u32()?;
+        let (again, quiet) = (from.flag()?, from.flag()?);
         if at > total {
             return None;
         }
@@ -64,6 +69,9 @@ impl ModuleRestore {
         self.card_tries = card_tries;
         self.epoch = epoch;
         self.slot = slot;
+        self.own = own;
+        self.again = again;
+        self.quiet = quiet;
         Some(())
     }
 

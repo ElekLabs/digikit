@@ -549,3 +549,74 @@ fn the_mirror_save_of_a_load_asks_nothing() {
     assert_eq!(w.load_it_again(), OLD);
     w.unload(0);
 }
+
+/// Project B lists `b/x`, which wants the one send cell that the loaded effect `a/y` must leave, and is loaded while the sequencer plays: at stop the runtime's move goes first,
+/// and the restore loads `b/x` into the cell it left.
+#[test]
+fn a_restore_waits_for_the_move_of_a_loaded_effect() {
+    use crate::fixture::{dyn_fx_gain_b_send, facts, fx_alt, keys_a, keys_b, module, KIT_CELL};
+    let _g = locked();
+    let mut r = Rig::new();
+    r.rec(SLOT, NAME, STAMP);
+    let mut image = Box::new(dkp::Image::new());
+    dkp::reset(&mut image.0, crate::DEV, SLOT as u8, &crate::n16(NAME), STAMP);
+    dkp::set_modules(&mut image.0, dkp::Room::whole(), &[(b"b/x", 1)]).unwrap();
+    dkp::seal(&mut image.0, 1);
+    let used = dkp::head_of(&image.0).used as usize;
+    r.f().store.insert(path(SLOT, NAME), image.0[..used].to_vec());
+    r.f().card("fx", "b/x");
+    let w = World::start(r);
+    // one send cell
+    // SAFETY: the fake core's image
+    unsafe {
+        assert_eq!(
+            dkrt_svc_fx::image::PageTable.bind_facts(&w.l.core, &facts(KIT_CELL, 1, 13)),
+            0
+        );
+    }
+    w.l.core.load_module(1, b"a/y");
+    w.l.core.load_module(2, b"b/x");
+    let y = module(0, keys_a, fx_alt, 2);
+    let x = module(1, keys_b, dyn_fx_gain_b_send, 3);
+    w.ui_pass();
+    w.effect(0, &y);
+    // the sequencer plays; project B: `y` on the master, `x` on the send bus
+    w.seam.rig.borrow_mut().f().playing = true;
+    *w.l.core.project.borrow_mut() = Some(vec![(b"~fx/route/a/y".to_vec(), vec![0])]);
+    w.seam.rig.borrow_mut().hook_slot(SLOT);
+    w.firmware_decode();
+    for _ in 0..30 {
+        w.ui_pass();
+        if w.l.core.live_job.get()[0] == 1 {
+            w.l.core
+                .live_job
+                .set([2, dkrt_sdk::E_RELOAD_PLAYING as u32, 0, 0, 3]);
+            // the runtime holds the move from here on
+            w.seam.rig.borrow_mut().f().changes_pending = true;
+        }
+    }
+    assert!(
+        !w.l.core.reload_when_possible.borrow().is_empty(),
+        "y's move waits"
+    );
+    // the stop: the restore asks for nothing while the move is held
+    w.seam.rig.borrow_mut().f().playing = false;
+    for _ in 0..50 {
+        w.seam.rig.borrow_mut().f().now += 2000;
+        w.ui_pass();
+    }
+    assert_eq!(w.seam.rig.borrow_mut().f().live_asked, 0);
+    // the runtime's reload of `y`, then `x`'s restore
+    w.l.unload(0);
+    assert_eq!(w.l.load(0, &y), 0);
+    w.seam.rig.borrow_mut().f().hold_jobs = true;
+    w.seam.rig.borrow_mut().f().changes_pending = false;
+    for _ in 0..5 {
+        w.seam.rig.borrow_mut().f().now += 2000;
+        w.ui_pass();
+    }
+    assert_eq!(w.seam.rig.borrow_mut().f().live_asked, 1);
+    assert_eq!(w.l.load(1, &x), 0, "`y` has left the cell");
+    w.l.unload(1);
+    w.l.unload(0);
+}

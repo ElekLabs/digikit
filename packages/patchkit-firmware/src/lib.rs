@@ -13,5 +13,6 @@ pub mod firmware;
 pub mod flash_rpc;
 pub mod port;
 pub mod syx;
+pub mod test_input;
 pub use dkpatchrecord::record;
 pub use error::{Error, Result};

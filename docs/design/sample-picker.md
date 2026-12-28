@@ -14,14 +14,13 @@ Sources: sdk/include/dk/{ui,files,sample_track,sample_picker,chooser,params}.h, 
 
 ## 1. Entry: the click on SMP
 
-SMP is word 0 of SHOT (knob B on both devices). Turning it steps through the pool (0 to 15, p-lockable). Releasing the knob without a turn opens this list over the machine page. The page hook (core/adapters/ui, the `DK_PARAM_ACTION` record) calls the machine's action function in the UI task. Contract (docs/design/machine-page-click.md); SHOT declares and implements:
+SMP is word 0 of SHOT (knob B on both devices). Turning it steps through the pool (0 to 15, p-lockable). Releasing the knob without a turn opens this list over the machine page. SHOT declares `on_click` on the parameter, and the callback gets the track of the page and the value the page shows ([machine page click](machine-page-click.md)):
 
 ```c
-DK_PARAM_ACTION(shot, 0, shot_smp_click)
-void shot_smp_click(uint32_t track);
+void shot_smp_click(void *arg, uint32_t track, int32_t value);
 ```
 
-`track` is the track of the page. The action reads the SMP value with `param_get(track, 0)` (raw, unit * 256: the entry is `raw >> 8`) and opens the list with `dk_sample_picker_open_pool(entry, smp_pick, 0)`: that slot is marked and the cursor starts on it. YES on a file loaded into a slot calls `smp_pick(ctx, slot)` after every list has closed; it writes `param_set(track, 0, slot << 8)`, the stock setter of a knob turn. `param_get` and `param_set` work from the click callback until the page gets its next key or turn (the flow of the click; a held TRIG or FUNC refuses the write). The picker cannot write a parameter itself: the machine does it in `smp_pick`. The module-settings entry of SHOT is gone.
+`value` is raw (the entry is `value >> 8`): the list opens with `dk_sample_picker_open_pool(entry, smp_pick, 0)`, that slot is marked and the cursor starts on it. YES on a file loaded into a slot calls `smp_pick(ctx, slot)` after every list has closed. It finds SMP with `dk_param_find("digikit/shot", "smp", &id)` and sets it with `dk_param_turn(id, track, slot << 8)`, as a turn of the knob does ([parameter access](parameter-access.md)). A refusal shows as a toast on the page. The module-settings entry of SHOT is gone.
 
 ## 2. Screens and keys
 

@@ -15,16 +15,17 @@ fn admitted(track: u32) -> AdmittedTrack {
 }
 
 #[test]
-fn a_write_records_no_step_lock_sends_no_midi_and_tells_the_page() {
+fn a_base_write_records_no_step_lock_and_sends_no_midi_and_a_turn_does_both() {
     let firmware = FakeFirmware::default();
-    StoredValue::at(&firmware, RowCode(7), admitted(2))
-        .unwrap()
-        .write(0x4000);
+    let value = StoredValue::at(&firmware, RowCode(7), admitted(2)).unwrap();
+    value.write(0x4000, Write::Base);
+    value.write(0x4100, Write::Turn);
     assert_eq!(
         firmware.calls(),
         [
             Call::ObjectOf(7, 2),
-            Call::Set(0x1002, 7, 0x4000, 2, [0, 0, 1])
+            Call::Set(0x1002, 7, 0x4000, 2, [0, 0, 1]),
+            Call::Set(0x1002, 7, 0x4100, 2, [1, 1, 1])
         ]
     );
 }
@@ -33,7 +34,7 @@ fn a_write_records_no_step_lock_sends_no_midi_and_tells_the_page() {
 fn a_read_is_the_signed_halfword_of_the_object() {
     let firmware = FakeFirmware::default();
     let value = StoredValue::at(&firmware, RowCode(7), admitted(2)).unwrap();
-    value.write(0xff00);
+    value.write(0xff00, Write::Base);
     assert_eq!(value.read(), -0x100);
 }
 

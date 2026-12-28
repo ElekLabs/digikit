@@ -13,7 +13,7 @@ fn root() -> PathBuf {
 }
 
 fn image() -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware/Syntakt_OS1.42.syx")).ok()
+    patchkit::test_input::stock_image(&root(), "Syntakt_OS1.42.syx")
 }
 
 /// A symbol of the plan by module id and name; the version of the module is not part of the lookup.

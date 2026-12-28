@@ -1022,6 +1022,20 @@ int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
 int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);
 
 /**
+ * Sets the value of a parameter as a turn of its knob does. In live recording it locks the step and
+ * also changes the value of the track, and it is sent over MIDI. Use it for a value the user chose;
+ * use `dk_param_set` for the base value only.
+ *
+ * @param p the parameter
+ * @param track the track, from 0. A value of the kit ignores which track it is
+ * @param value the raw value: the knob value times 256
+ * @return 0, or a negative error, as `dk_param_set`. Nothing is written on an error.
+ * @since runtime 0.21.7
+ * @note Context: ui.
+ */
+int32_t dk_param_turn(dk_param_id p, uint32_t track, int32_t value);
+
+/**
  * Saves new keys for an action. The keys of the user replace the keys of the module. A call with
  * the keys that are saved does nothing.
  *

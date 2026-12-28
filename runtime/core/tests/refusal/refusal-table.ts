@@ -122,7 +122,7 @@ export const ROWS: Record<string, Row> = {
   E_TABLE: { kind: 'open', reason: 'the runtime tables fail their check: needs a corrupted table' },
   E_MISSING: { fail: { file: ASSEMBLY, test: 'a_card_without_the_service_file_refuses_its_user_naming_the_service' }, pass: loads },
   E_SVC_ABI: { fail: { file: ASSEMBLY, test: 'an_lfo_service_file_of_another_abi_is_refused_before_anything_is_written' }, pass: loads },
-  E_RELOAD_PLAYING: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it; `reload.device.test.ts` drives it on both devices (the transport plays)', covered: [{ file: RELOAD_REFUSALS, test: 'playing_paused_mixed_or_unreadable' }] },
+  E_RELOAD_PLAYING: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it; `reload-bookkeeping.device.test.ts` drives it on both devices (the transport plays)', covered: [{ file: RELOAD_REFUSALS, test: 'playing_paused_mixed_or_unreadable' }] },
   E_RELOAD_MENUS: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: RELOAD_REFUSALS, test: 'the_refusals_come_in_the_documented_order' }] },
   E_RELOAD_ROUTED: { kind: 'host', reason: 'a live command (reload, load or unload), not a module file, causes it', covered: [{ file: RELOAD_UNLOAD, test: 'an_unload_that_is_refused_changes_nothing_and_one_of_a_module_that_is_gone_is_not_found' }] },
   E_RELOAD_RETAINED: { kind: 'host', reason: 'only a DSP loader that could not clear rows causes it', covered: [{ file: RELOAD_RELOAD, test: 'a_retained_dsp_refuses_at_the_queue' }] },

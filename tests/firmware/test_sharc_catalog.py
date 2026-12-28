@@ -172,5 +172,69 @@ def test_recursive_cost_exposes_unresolved_callee_edges() -> None:
         db.close()
 
 
+def test_the_targets_of_one_table_call_are_alternatives_in_the_cost() -> None:
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE insn (image, function_sw, aligned, sw, form, fields, width);
+        CREATE TABLE mem_access (image, sw, direction, space);
+        CREATE TABLE edges (image, from_function, from_sw, to_sw, kind, to_function, cond);
+        INSERT INTO insn VALUES ('fixture', 16, 1, 16, 'none', '{}', 6);
+        INSERT INTO insn VALUES ('fixture', 32, 1, 32, 'none', '{}', 6);
+        INSERT INTO insn VALUES ('fixture', 48, 1, 48, 'none', '{}', 6);
+        INSERT INTO insn VALUES ('fixture', 48, 1, 49, 'none', '{}', 6);
+        INSERT INTO edges VALUES ('fixture', 16, 16, 32, 'call', 32, NULL);
+        INSERT INTO edges VALUES ('fixture', 16, 16, 48, 'call', 48, NULL);
+    """)
+    try:
+        cost = fn_cost(db, "fixture", 16)
+        assert str(cost.total) == "3"  # itself and the larger of the two
+        assert cost.choices == {0: (2, False), 1: (2, True)}
+        assert any("one of 2 table targets" in n for n in cost.notes)
+    finally:
+        db.close()
+
+
+def test_a_build_without_the_coldfire_side_reports_one_line(monkeypatch) -> None:
+    def missing(image: str):
+        raise sc.sharc_params.MissingInput("no ColdFire database")
+
+    monkeypatch.setattr(sc.sharc_params, "frame_table", missing)
+    lines: list[str] = []
+    assert sc.frame_table_or_none("dt2-1.17", lines.append) is None
+    assert lines == ["dt2-1.17: no parameter table: no ColdFire database"]
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE frame_params (old)")
+        sc.sharc_params.write(db, "dt2-1.17", None, 0, set())
+        assert db.execute("SELECT name FROM sqlite_master").fetchall() == []
+
+
+def test_a_failed_publish_leaves_the_old_database_and_files(
+    tmp_path, monkeypatch
+) -> None:
+    database = tmp_path / "db.sqlite"
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("CREATE TABLE catalog (old)")
+    monkeypatch.setattr(sc, "database_path", lambda *_: str(database))
+    out = tmp_path / "exports"
+    out.mkdir()
+    old_file = out / "dt2-1.17-dsp-catalog.tsv"
+    old_file.write_text("old")
+
+    def fail(*_args) -> None:
+        raise RuntimeError("late failure")
+
+    monkeypatch.setattr(sc.sharc_jumps, "write", lambda *_: None)
+    monkeypatch.setattr(sc, "write_function_index", fail)
+    d = inventory()
+    analysis = sc.Analysis(0, None, set(), [])
+    with pytest.raises(RuntimeError):
+        sc.publish("dt2-1.17", None, d, {}, rows_of(d), {}, analysis, str(out))
+    with closing(sqlite3.connect(database)) as db:
+        columns = [r[1] for r in db.execute("PRAGMA table_info(catalog)")]
+    assert columns == ["old"]
+    assert [p.name for p in out.iterdir()] == [old_file.name]
+    assert old_file.read_text() == "old"
+
+
 if __name__ == "__main__":
     unittest.main()

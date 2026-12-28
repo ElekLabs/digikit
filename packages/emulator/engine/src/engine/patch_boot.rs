@@ -211,7 +211,7 @@ impl Engine {
                 }
                 info
             }),
-            current: bytes,
+            current: HashedImage::new(bytes),
             card: card.clone(),
             base_analysis: base_analysis.clone(),
             current_analysis: Some(new.clone()),
@@ -527,7 +527,7 @@ impl Engine {
             dsp_init: std::env::var_os("DIGI_DSP_INIT_CACHE")
                 .is_none_or(|v| v != "0")
                 .then(|| {
-                    Arc::new(crate::dsp_init_store::DspInits(self.store.clone()))
+                    Arc::new(crate::stored_files::StoredFiles::new(self.store.clone()))
                         as Arc<dyn sharc_peer::dsp_init::DspInitStore>
                 }),
             relax_fs_check: reset_overlay.is_some() || relax_env,

@@ -32,6 +32,11 @@
 use dkcontrols::{KnobMotion, TurnCurve};
 use dkrt_sdk::limits;
 
+/// What `dk_machine_page_set_turn_scale` answers without a service (`DK_PARAM_E_STATE` of <dk/platform/param.h>).
+pub const E_STATE: i32 = -0x10001;
+/// What it answers for an encoder out of the page or a scale out of range (`DK_PARAM_E_ARG`).
+pub const E_ARG: i32 = -0x10002;
+
 /// The encoders of a page.
 pub const ENCODERS: usize = 8;
 

@@ -21,7 +21,7 @@ fn root() -> PathBuf {
 }
 
 fn image(name: &str) -> Option<Vec<u8>> {
-    std::fs::read(root().join("firmware").join(name)).ok()
+    patchkit::test_input::stock_image(&root(), name)
 }
 
 const DT2_117: &str = "Digitakt_II_OS1.17.syx";

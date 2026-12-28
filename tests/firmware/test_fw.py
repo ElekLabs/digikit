@@ -529,6 +529,8 @@ def test_sharc_batch_routes_semantic_names_and_keeps_the_db_read_only(
     )
     inventory = sharc_catalog.DspImg()
     inventory.fn = {a: (a + 0x10, 1, f"fn_{a:x}", "") for a in (0x10, 0x20, 0x30)}
+    # The committed names are of the real image; this database is made up.
+    monkeypatch.setattr(sharc_catalog.sharc_names, "finding_names", lambda _: {})
     with db:
         db.execute("BEGIN IMMEDIATE")
         sharc_catalog.write_function_index(image, "peer", inventory, {}, db)

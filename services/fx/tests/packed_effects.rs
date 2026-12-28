@@ -4,6 +4,7 @@
 mod fixture;
 use core::cell::RefCell;
 use dkrt_abi::profiles::{DN2, DT2};
+use dkrt_service_suite::a_knob_is_set_by_name;
 use dkrt_test_support::contract::{locked, Dsp, Init, Lifecycle, Module};
 use dkrt_test_support::declared_modules::{modules_declaring, DeclaredModule, PackedTables};
 use dkrt_test_support::{DeclaredFake, Provided};
@@ -55,6 +56,23 @@ fn declared(found: &DeclaredModule, device: &str) -> DeclaredFake {
         found.leaf
     );
     declared
+}
+
+/// The knob of a real module, by the names its author gave: what `dk_param_find`, `set` and `get` do over `Parameters`.
+#[test]
+fn the_gain_knob_of_the_packed_effect_is_set_by_name() {
+    for (device, profile) in [("dt2", DT2), ("dn2", DN2)] {
+        let found = modules_declaring("effect")
+            .into_iter()
+            .find(|m| m.leaf == "dyn-fx-gain")
+            .expect("test/dyn-fx-gain declares an effect");
+        DECLARED.set(declared(&found, device));
+        let _g = locked();
+        let f = fixture(profile.id);
+        let l = Lifecycle::<Provided<FxRecipe>>::new(&f);
+        assert_eq!(l.load(0, &module_of(1)), dkrt_sdk::OK, "{device}");
+        a_knob_is_set_by_name::<FxRecipe>(&l, profile.id, "test/dyn-fx-gain", "gain", 0x1234);
+    }
 }
 
 #[test]
