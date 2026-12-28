@@ -197,8 +197,9 @@ fn a_claiming_module_is_judged_with_the_pool_and_without_it() {
         let image = Image::read(dev, "emulator");
         for (old_service, old_module, verdict) in [
             (false, false, E_PLAN_FIT),
-            (false, true, OK),
-            // a claim that no service declares a pool for is refused (a runtime with this rule refuses files of before the pool by their ABI as well)
+            // a claim that no service declares a pool for is refused, whichever side has the other name (a runtime with this rule refuses service files of before
+            // the pool by their ABI as well)
+            (false, true, E_MISSING),
             (true, false, E_MISSING),
             (true, true, OK),
         ] {
