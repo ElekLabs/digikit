@@ -101,19 +101,21 @@ describe('a change', () => {
   it('saves a key group for this project, says to save the project, and resets', async () => {
     const device = sample();
     const host = open(device);
-    await edit(host, 'Mantra page');
-    pick(host, 'Press', 'TRIG 1-16');
+    await edit(host, 'Solo a track');
+    // the action takes a key group, so the list offers only groups
+    const offered = [...form(host)!.querySelectorAll('select')[1]!.options].map((o) => o.textContent);
+    expect(offered).toEqual(['TRIG 1-16']);
     pick(host, 'Hold', 'PTN');
     await vi.waitFor(() => expect(form(host)?.querySelector('input[type=radio]')).not.toBeNull());
     form(host)!.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]!.click();
     await save(host);
-    await vi.waitFor(() => expect(row(host, 'Mantra page')?.textContent).toContain('Save the project to keep it.'));
+    await vi.waitFor(() => expect(row(host, 'Solo a track')?.textContent).toContain('Save the project to keep it.'));
     expect(form(host)).toBeNull();
-    await vi.waitFor(() => expect(row(host, 'Mantra page')?.querySelector('kbd')?.textContent).toBe('PTN + TRIG 1-16'));
+    await vi.waitFor(() => expect(row(host, 'Solo a track')?.querySelector('kbd')?.textContent).toBe('PTN + TRIG 1-16'));
 
-    button(row(host, 'Mantra page'), 'Reset')!.click();
-    await vi.waitFor(() => expect(row(host, 'Mantra page')?.querySelector('kbd')?.textContent).toBe('FUNC + PLAY'));
-    expect(button(row(host, 'Mantra page'), 'Reset')).toBeUndefined();
+    button(row(host, 'Solo a track'), 'Reset')!.click();
+    await vi.waitFor(() => expect(row(host, 'Solo a track')?.querySelector('kbd')?.textContent).toBe('TRK + TRIG 1-16'));
+    expect(button(row(host, 'Solo a track'), 'Reset')).toBeUndefined();
   });
 
   it('asks for no store when no project can take it, and saves for every project', async () => {
