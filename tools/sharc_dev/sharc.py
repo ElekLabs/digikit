@@ -309,14 +309,9 @@ def load(
     out_path = database_path(name, "sharc", db_dir)
 
     if os.path.exists(blob_path):
-        sharcdb.build_database(
-            blob_path,
-            out_path,
-            name=name,
-            min_depth=min_depth,
-            blocks=blocks,
-            force=force,
-        )
+        out_path = sharcdb.ReleaseDatabase(out_path).analysis(
+            blob_path, name=name, min_depth=min_depth, blocks=blocks, force=force
+        )["path"]
     elif force or sharcdb.read_meta(out_path).get("db_version") != str(
         sharcdb.DB_VERSION
     ):

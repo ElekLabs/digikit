@@ -236,5 +236,49 @@ def test_a_failed_publish_leaves_the_old_database_and_files(
     assert old_file.read_text() == "old"
 
 
+def paired_databases(tmp_path, monkeypatch) -> dict[str, str]:
+    """Two releases whose databases hold each other's catalog, and no blobs to build from."""
+    paths = {}
+    for image, peer in (("dt2-1.17", "dn2-1.12"), ("dn2-1.12", "dt2-1.17")):
+        paths[image] = str(tmp_path / f"{image}.sqlite")
+        with closing(sqlite3.connect(paths[image])) as db, db:
+            db.execute("CREATE TABLE function_index_meta (key TEXT, value TEXT)")
+            db.execute(
+                "INSERT INTO function_index_meta VALUES ('pair_image', ?)", (peer,)
+            )
+    monkeypatch.setattr(sc, "database_path", lambda image, *_: paths[image])
+    monkeypatch.setattr(sc, "blob_path", lambda _: str(tmp_path / "no-blob"))
+    return paths
+
+
+def test_a_catalog_that_fails_on_one_image_replaces_neither(
+    tmp_path, monkeypatch
+) -> None:
+    paths = paired_databases(tmp_path, monkeypatch)
+
+    def fail(databases, *_) -> None:
+        for staged in databases.values():
+            with closing(sqlite3.connect(staged)) as db, db:
+                db.execute("DELETE FROM function_index_meta")
+        raise RuntimeError("second image failed")
+
+    monkeypatch.setattr(sc, "_catalog", fail)
+    with pytest.raises(RuntimeError):
+        sc.catalog("dt2-1.17", "dn2-1.12")
+    assert [sc.paired_image(p) for p in paths.values()] == ["dn2-1.12", "dt2-1.17"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        f"{image}.sqlite" for image in paths
+    )
+
+
+def test_a_paired_catalog_is_not_replaced_by_one_image_alone(
+    tmp_path, monkeypatch
+) -> None:
+    paired_databases(tmp_path, monkeypatch)
+    lines: list[str] = []
+    assert sc.catalog("dt2-1.17", report=lines.append) == 2
+    assert lines == ["dt2-1.17 is paired with dn2-1.12: name it too"]
+
+
 if __name__ == "__main__":
     unittest.main()
