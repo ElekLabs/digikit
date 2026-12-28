@@ -14,7 +14,8 @@ where
     I: PackageInstaller,
     H: PackageCode,
 {
-    /// One UI pass of what waits (the runtime calls it once per pass):
+    /// One UI pass of what waits (the runtime calls it once per pass). `None` when nothing waits: no attach is open and the manager has no take-down of its own to go on with,
+    /// so no report is built. Else:
     ///
     /// - a take-down that the manager started itself (a failed attach) goes on with its busy step;
     /// - each package in `Attaching` is attached again (`PackageCode::attach`, in package order): `Done` makes it `Active` (the report's `brought_up`), `Pending` keeps it
@@ -22,9 +23,13 @@ where
     ///   package and why, its `taken_down` the packages that went).
     ///
     /// A failed attach waits for a take-down that is pending already (one at a time): the package stays in `Attaching` as a failed attach (it is not attached again) and the next pass takes it down.
-    pub fn step(&mut self) -> OperationReport {
+    pub fn step(&mut self) -> Option<OperationReport> {
+        let own_take_down = self.pending_take_down.is_some_and(|w| w.by_manager);
+        if !own_take_down && !self.progress.any_attaching() {
+            return None;
+        }
         let mut report = OperationReport::default();
-        if self.pending_take_down.is_some_and(|w| w.by_manager) {
+        if own_take_down {
             self.go_on_with_take_down(&mut report);
         }
         // an attach that failed while another take-down was pending waits for it: no attach call is made again, only the take-down is
@@ -64,7 +69,7 @@ where
             }
         }
         report.pending = self.progress.pending();
-        report
+        Some(report)
     }
 
     /// Gives up the attach of `p` that is pending (a caller that decided it takes too long, as the live job's timeout): the closure goes down as for a failed attach. `reason` is

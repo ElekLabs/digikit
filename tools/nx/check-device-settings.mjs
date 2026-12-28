@@ -3,18 +3,17 @@
 // file under apps/ or a general settings file of the root: package.json, pnpm-lock.yaml, pnpm-workspace.yaml, nx.json or a tsconfig.
 // Hash the resolved packages as `externalDependencies`, or the part that matters as a `runtime` slice (tools/nx/package-slice.mjs).
 // A tsconfig inside a package or test folder is that code's own. No test runs: the hash plan is read, not computed.
-//
-//   node tools/nx/check-device-settings.mjs
+// Run it through its Nx task (`pnpm nx:pilot run workspace:device-settings`): it reads the graph the Nx run cached (tools/nx/project-graph.mjs).
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readTaskGraph } from './project-graph.mjs';
 import { levelOfTarget } from './test-levels.mjs';
 
 process.env.NX_DAEMON = 'false';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(resolve(root, 'package.json'));
-const { createProjectGraphAsync } = require('nx/src/project-graph/project-graph');
 const { createTaskGraph } = require('nx/src/tasks-runner/create-task-graph');
 const { HashPlanInspector } = require('nx/src/hasher/hash-plan-inspector');
 
@@ -26,7 +25,7 @@ const EXCEPTIONS = {
   'tsconfig.base.json': 'Nx hashes the root tsconfig into every task (TsConfiguration)',
 };
 
-const graph = await createProjectGraphAsync();
+const graph = readTaskGraph(root);
 const targets = Object.entries(graph.nodes).flatMap(([project, node]) =>
   Object.keys(node.data.targets ?? {})
     .filter((target) => {

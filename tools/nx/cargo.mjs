@@ -18,6 +18,7 @@ import { RUST_PIN } from './toolchain-pins.mjs';
 import { workspaceMembers } from './cargo-members.mjs';
 import { serviceCrates } from './service-crates.mjs';
 import { read } from './toml.mjs';
+import { graphNodes, once } from './graph-build.mjs';
 import { modulesDeclaring } from './module-manifests.mjs';
 import { hasRustTests } from './test-source.mjs';
 import { WASM_CORE, WASM_DKPROF_GROUP, WASM_PATCHKIT_GROUP, wasmPackage } from './wasm-crates.mjs';
@@ -166,6 +167,7 @@ const CRATE_TARGETS = {
         '{workspaceRoot}/tools/nx/device-profiles.mjs',
         '{workspaceRoot}/tools/nx/device-tables.mjs',
         '{workspaceRoot}/tools/nx/device-files.mjs',
+        '{workspaceRoot}/tools/nx/graph-build.mjs',
         '{workspaceRoot}/devices/*.toml',
         { externalDependencies: ['smol-toml'] },
       ],
@@ -455,6 +457,7 @@ export const HERMETIC = {
     '{workspaceRoot}/runtime/core/include/dkrt.h',
   ], // tests compare the headers' numbers
   'dkrt-tables': [],
+  'dkrt-service-suite': [],
   'device-profile': ['{workspaceRoot}/devices/*.toml'],
   dkupload: [],
   dksample: [],
@@ -651,7 +654,7 @@ const pathDepNames = (workspaceRoot, crateRoot, seen = new Set(), kinds = KINDS)
 export const standaloneRustTests = (workspaceRoot, root) => {
   const manifest = join(root, 'Cargo.toml');
   if (!existsSync(join(workspaceRoot, manifest)) || !read(workspaceRoot, manifest).workspace) return null;
-  if (!hasRustTests(workspaceRoot, root)) return null;
+  if (!once(`hasRustTests\0${workspaceRoot}\0${root}`, () => hasRustTests(workspaceRoot, root))) return null;
   return {
     executor: 'nx:run-commands',
     cache: true,
@@ -715,211 +718,206 @@ const rustEnvInputs = (rust) => [
   ...ENV_INPUTS.map((env) => ({ env })),
 ];
 
-export const createNodesV2 = [
-  'Cargo.toml',
-  (files, _opts, ctx) =>
-    files.map((f) => {
-      const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
-      const rootOf = new Map(
-        workspaceMembers(ctx.workspaceRoot).map((r) => [
-          read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name,
-          r,
-        ]),
-      );
-      const reads = (name) => declaredReads(ctx.workspaceRoot, rootOf.get(name), name);
-      const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
-      const hermeticInputs = (name) => [
-        'source',
-        '^production',
-        lockSlice(rootOf.get(name)),
-        NO_NPM,
-        ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
-        ...rustEnvInputs(rust),
-      ];
-      const cachedTests = (name, command, extra = [], env) => ({
-        executor: 'nx:run-commands',
-        cache: true,
-        ...(LIB_TEST_OBJECTS[name] && {
-          dependsOn: [{ projects: LIB_TEST_OBJECTS[name], target: 'fetch-objects' }],
-        }),
-        inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
-        outputs: [],
-        options: { command, cwd: '.', ...(env && { env }) },
-      });
-      const rustTests = (name) =>
-        name in HERMETIC
+export const createNodesV2 = graphNodes('Cargo.toml', (files, _opts, ctx) =>
+  files.map((f) => {
+    const inputsOf = (name) => rustInputs(ctx.workspaceRoot, [rootOf.get(name)]);
+    const rootOf = new Map(
+      workspaceMembers(ctx.workspaceRoot).map((r) => [read(ctx.workspaceRoot, join(r, 'Cargo.toml')).package.name, r]),
+    );
+    const reads = (name) => declaredReads(ctx.workspaceRoot, rootOf.get(name), name);
+    const rust = read(ctx.workspaceRoot, 'mise.toml').tools.rust;
+    const hermeticInputs = (name) => [
+      'source',
+      '^production',
+      lockSlice(rootOf.get(name)),
+      NO_NPM,
+      ...(existsSync(join(ctx.workspaceRoot, 'rust-toolchain.toml')) ? ['{workspaceRoot}/rust-toolchain.toml'] : []),
+      ...rustEnvInputs(rust),
+    ];
+    const cachedTests = (name, command, extra = [], env) => ({
+      executor: 'nx:run-commands',
+      cache: true,
+      ...(LIB_TEST_OBJECTS[name] && {
+        dependsOn: [{ projects: LIB_TEST_OBJECTS[name], target: 'fetch-objects' }],
+      }),
+      inputs: [...hermeticInputs(name), { env: 'RUST_TEST_THREADS' }, ...extra],
+      outputs: [],
+      options: { command, cwd: '.', ...(env && { env }) },
+    });
+    const rustTests = (name) =>
+      name in HERMETIC
+        ? cachedTests(
+            name,
+            `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
+              ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
+            } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+            reads(name),
+          )
+        : name in LIB_TESTS
           ? cachedTests(
               name,
-              `node tools/nx/junit-archive.mjs ${name} target -- rustup run ${rust} cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline --target-dir dist/cargo-tests${
-                ARTIFACT_TESTS[name] ? ` -E 'not (${ARTIFACT_TESTS[name]})'` : ''
-              } && node tools/nx/cargo-depfiles.mjs tests ${name}`,
+              `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
               reads(name),
+              LIB_TESTS[name].env,
             )
-          : name in LIB_TESTS
-            ? cachedTests(
-                name,
-                `node tools/nx/junit-archive.mjs ${name}-lib target -- rustup run ${rust} cargo nextest run -p ${name} --lib${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline --target-dir dist/cargo-tests && node tools/nx/cargo-depfiles.mjs tests ${name}`,
-                reads(name),
-                LIB_TESTS[name].env,
-              )
-            : {
-                executor: 'nx:run-commands',
-                cache: false,
-                inputs: [
-                  ...inputsOf(name),
-                  '{workspaceRoot}/tools/nx/rust-env.mjs',
-                  ...(COMPILE_SOURCE[name] ?? []),
-                  ...(FIXTURE_SOURCE[name] ?? []),
-                ],
-                options: {
-                  command: `node tools/nx/rust-env.mjs${LINKS_GEN.has(name) ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
-                  cwd: '.',
-                },
-              };
-      // The rest of a crate with cached library tests: tests/*.rs and the binary's tests (firmware, toolchains, out/ data), uncached.
-      const rustTestsIntegration = (name) => ({
-        executor: 'nx:run-commands',
-        cache: false,
-        inputs: [
-          ...inputsOf(name),
-          '{workspaceRoot}/tools/nx/rust-env.mjs',
-          ...(COMPILE_SOURCE[name] ?? []),
-          ...(FIXTURE_SOURCE[name] ?? []),
-          // The integration tests scan the module library, the devices and the ports at run time: an edit there selects them
-          // (the library tests list the same files).
-          ...LIB_TESTS[name].inputs,
-          '{workspaceRoot}/devices/**/*',
-        ],
-        options: {
-          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*'${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline`,
-          cwd: '.',
-          env: LIB_TESTS[name].env,
-        },
-      });
-      // The artifact tests of a hermetic crate (ARTIFACT_TESTS), uncached.
-      const artifactPacks = (name) => ARTIFACT_PACKS[name]?.(ctx.workspaceRoot);
-      const artifactTests = (name) => ({
-        executor: 'nx:run-commands',
-        cache: false,
-        ...(artifactPacks(name) && { dependsOn: [{ projects: artifactPacks(name).projects, target: 'pack' }] }),
-        inputs: [
-          ...inputsOf(name),
-          '{workspaceRoot}/tools/nx/rust-env.mjs',
-          ...HERMETIC[name],
-          ...(artifactPacks(name) ? [{ dependentTasksOutputFiles: artifactPacks(name).files, transitive: false }] : []),
-        ],
-        options: {
-          command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
-          cwd: '.',
-        },
-      });
-      // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
-      // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
-      // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too.
-      // Cached for the HERMETIC crates: cargo-depfiles.mjs proves their reads. The others read firmware, the generated core or out/ data at
-      // run time. The crates that link the generated core and the desktop carry the tag `rust-local`: CI has neither (gate.mjs).
-      const rustClippy = (name) => ({
-        executor: 'nx:run-commands',
-        cache: clippyCached(name),
-        parallelism: true,
-        inputs: clippyCached(name)
-          ? [
-              ...hermeticInputs(name),
-              ...reads(name),
-              '{workspaceRoot}/tools/nx/clippy.mjs',
-              '{workspaceRoot}/tools/nx/rust-env.mjs',
-              // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
-              '{workspaceRoot}/Cargo.toml',
-              { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
-            ]
-          : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
-        outputs: [],
-        options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
-      });
-      // `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact). The groups are the ones tools/nx/wasm.mjs builds
-      // for the browser (tools/nx/wasm-crates.mjs), each in ONE cargo call as there, so the crates they share resolve one feature set
-      // and compile once. `dkcontrols` has a check of its own: a `const` assert of its focus.rs compares `FOCUS_WORDS` with the size of `Focus` on a 32-bit target,
-      // which a 64-bit host build cannot see. The target dir is the one of that build
-      // (rust-env.mjs without --gen), so a build and a check share the compiled dependencies. Nothing here links the generated core:
-      // digi-wasm-core is checked without the features `sharc` and `fast-wasm` of its coupled build (they link the generated SHARC core,
-      // which CI lacks), so the code behind them stays unchecked here.
-      const checkWasm = (names, features = []) => {
-        const crates = names.map(wasmPackage);
-        const flags = crates.map((c) => `-p ${c}`).join(' ');
-        return {
-          executor: 'nx:run-commands',
-          cache: true,
-          parallelism: true,
-          description: `cargo check of ${crates.join(', ')} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
-          inputs: [
-            ...crates.flatMap(inputsOf),
+          : {
+              executor: 'nx:run-commands',
+              cache: false,
+              inputs: [
+                ...inputsOf(name),
+                '{workspaceRoot}/tools/nx/rust-env.mjs',
+                ...(COMPILE_SOURCE[name] ?? []),
+                ...(FIXTURE_SOURCE[name] ?? []),
+              ],
+              options: {
+                command: `node tools/nx/rust-env.mjs${LINKS_GEN.has(name) ? ' --gen' : ''} -- cargo nextest run -p ${name}${withFeatures(name)} --release --locked --offline`,
+                cwd: '.',
+              },
+            };
+    // The rest of a crate with cached library tests: tests/*.rs and the binary's tests (firmware, toolchains, out/ data), uncached.
+    const rustTestsIntegration = (name) => ({
+      executor: 'nx:run-commands',
+      cache: false,
+      inputs: [
+        ...inputsOf(name),
+        '{workspaceRoot}/tools/nx/rust-env.mjs',
+        ...(COMPILE_SOURCE[name] ?? []),
+        ...(FIXTURE_SOURCE[name] ?? []),
+        // The integration tests scan the module library, the devices and the ports at run time: an edit there selects them
+        // (the library tests list the same files).
+        ...LIB_TESTS[name].inputs,
+        '{workspaceRoot}/devices/**/*',
+      ],
+      options: {
+        command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --bins --test '*'${LIB_TESTS[name].features ? ` --features ${LIB_TESTS[name].features}` : ''} --release --locked --offline`,
+        cwd: '.',
+        env: LIB_TESTS[name].env,
+      },
+    });
+    // The artifact tests of a hermetic crate (ARTIFACT_TESTS), uncached.
+    const artifactPacks = (name) => ARTIFACT_PACKS[name]?.(ctx.workspaceRoot);
+    const artifactTests = (name) => ({
+      executor: 'nx:run-commands',
+      cache: false,
+      ...(artifactPacks(name) && { dependsOn: [{ projects: artifactPacks(name).projects, target: 'pack' }] }),
+      inputs: [
+        ...inputsOf(name),
+        '{workspaceRoot}/tools/nx/rust-env.mjs',
+        ...HERMETIC[name],
+        ...(artifactPacks(name) ? [{ dependentTasksOutputFiles: artifactPacks(name).files, transitive: false }] : []),
+      ],
+      options: {
+        command: `node tools/nx/rust-env.mjs -- cargo nextest run -p ${name} --release --locked --offline -E '${ARTIFACT_TESTS[name]}'`,
+        cwd: '.',
+      },
+    });
+    // `rust-clippy`: the clippy ratchet on one crate (tools/nx/clippy.mjs; counts against tools/nx/clippy-baseline.json), over every target of
+    // the crate: library, binaries, tests, examples and benches. It is so also the compile proof of every crate a change reaches through the
+    // Nx graph: an edit of `periph` selects it for `digi-coupled`, `digi-control` and `digiemu-desktop` too.
+    // Cached for the HERMETIC crates: cargo-depfiles.mjs proves their reads. The others read firmware, the generated core or out/ data at
+    // run time. The crates that link the generated core and the desktop carry the tag `rust-local`: CI has neither (gate.mjs).
+    const rustClippy = (name) => ({
+      executor: 'nx:run-commands',
+      cache: clippyCached(name),
+      parallelism: true,
+      inputs: clippyCached(name)
+        ? [
+            ...hermeticInputs(name),
+            ...reads(name),
+            '{workspaceRoot}/tools/nx/clippy.mjs',
             '{workspaceRoot}/tools/nx/rust-env.mjs',
-            '{workspaceRoot}/tools/nx/wasm-crates.mjs',
-            ...crates.flatMap((c) => COMPILE_SOURCE[c] ?? []),
-            lockSlice(...crates.map((c) => rootOf.get(c))),
-            ...rustEnvInputs(rust),
-            { externalDependencies: ['smol-toml'] },
-          ],
-          outputs: [],
-          options: {
-            command: `node tools/nx/rust-env.mjs -- cargo check ${flags} --lib${features.length ? ` --features ${features.join(',')}` : ''} --target wasm32-unknown-unknown --locked --offline`,
-            cwd: '.',
-          },
-        };
+            // the lint levels and limits every crate opts in to: [workspace.lints] of the root manifest
+            '{workspaceRoot}/Cargo.toml',
+            { runtime: `node tools/nx/clippy.mjs --limit ${name}` },
+          ]
+        : [...inputsOf(name), '{workspaceRoot}/tools/nx/rust-env.mjs', ...rustEnvInputs(rust)],
+      outputs: [],
+      options: { command: `node tools/nx/clippy.mjs ${name}`, cwd: '.' },
+    });
+    // `check-wasm`: the crates still compile for wasm32 (a `cargo check`, no artifact). The groups are the ones tools/nx/wasm.mjs builds
+    // for the browser (tools/nx/wasm-crates.mjs), each in ONE cargo call as there, so the crates they share resolve one feature set
+    // and compile once. `dkcontrols` has a check of its own: a `const` assert of its focus.rs compares `FOCUS_WORDS` with the size of `Focus` on a 32-bit target,
+    // which a 64-bit host build cannot see. The target dir is the one of that build
+    // (rust-env.mjs without --gen), so a build and a check share the compiled dependencies. Nothing here links the generated core:
+    // digi-wasm-core is checked without the features `sharc` and `fast-wasm` of its coupled build (they link the generated SHARC core,
+    // which CI lacks), so the code behind them stays unchecked here.
+    const checkWasm = (names, features = []) => {
+      const crates = names.map(wasmPackage);
+      const flags = crates.map((c) => `-p ${c}`).join(' ');
+      return {
+        executor: 'nx:run-commands',
+        cache: true,
+        parallelism: true,
+        description: `cargo check of ${crates.join(', ')} for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.`,
+        inputs: [
+          ...crates.flatMap(inputsOf),
+          '{workspaceRoot}/tools/nx/rust-env.mjs',
+          '{workspaceRoot}/tools/nx/wasm-crates.mjs',
+          ...crates.flatMap((c) => COMPILE_SOURCE[c] ?? []),
+          lockSlice(...crates.map((c) => rootOf.get(c))),
+          ...rustEnvInputs(rust),
+          { externalDependencies: ['smol-toml'] },
+        ],
+        outputs: [],
+        options: {
+          command: `node tools/nx/rust-env.mjs -- cargo check ${flags} --lib${features.length ? ` --features ${features.join(',')}` : ''} --target wasm32-unknown-unknown --locked --offline`,
+          cwd: '.',
+        },
       };
-      // The project that owns each group's wasm build target (`patchkit` and `dkprof` have `wasm`; the core is its own crate).
-      const WASM_CHECKS = {
-        [WASM_PATCHKIT_GROUP[0]]: WASM_PATCHKIT_GROUP,
-        [WASM_DKPROF_GROUP[0]]: WASM_DKPROF_GROUP,
-        [WASM_CORE]: [WASM_CORE],
-        dkcontrols: ['dkcontrols'],
-      };
-      const projects = {};
-      for (const root of workspaceMembers(ctx.workspaceRoot)) {
-        const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
-        projects[root] = {
-          name,
-          root,
-          ...buildSourcesInput,
-          tags: [
-            'rust',
-            ...(LINKS_GEN.has(name) || EMBEDS_UI.has(name) ? ['rust-local'] : []),
-            ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : []),
-          ],
-          targets: {
-            'rust-clippy': rustClippy(name),
-            ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
-            ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
-            ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
-            ...(CLI[name] && {
-              cli: cliTarget({
-                ...CLI[name],
-                inputs: [
-                  ...builtInputs(ctx.workspaceRoot, root, CLI[name].inputs),
-                  // A cached CLI hashes the files outside its crates that the build embeds and the toolchain it runs with.
-                  ...(CLI[name].cache
-                    ? [
-                        ...(COMPILE_SOURCE[name] ?? []),
-                        lockSlice(root),
-                        '{workspaceRoot}/.cargo/**/*',
-                        '{workspaceRoot}/rust-toolchain*',
-                        ...rustEnvInputs(read(ctx.workspaceRoot, 'mise.toml').tools.rust),
-                        { env: 'CARGO_BUILD_RUSTFLAGS' },
-                        { env: 'CARGO_HOME' },
-                      ]
-                    : []),
-                ],
-              }),
+    };
+    // The project that owns each group's wasm build target (`patchkit` and `dkprof` have `wasm`; the core is its own crate).
+    const WASM_CHECKS = {
+      [WASM_PATCHKIT_GROUP[0]]: WASM_PATCHKIT_GROUP,
+      [WASM_DKPROF_GROUP[0]]: WASM_DKPROF_GROUP,
+      [WASM_CORE]: [WASM_CORE],
+      dkcontrols: ['dkcontrols'],
+    };
+    const projects = {};
+    for (const root of workspaceMembers(ctx.workspaceRoot)) {
+      const { name } = read(ctx.workspaceRoot, join(root, 'Cargo.toml')).package;
+      projects[root] = {
+        name,
+        root,
+        ...buildSourcesInput,
+        tags: [
+          'rust',
+          ...(LINKS_GEN.has(name) || EMBEDS_UI.has(name) ? ['rust-local'] : []),
+          ...(name in HERMETIC || name in LIB_TESTS ? ['rust-cached'] : []),
+        ],
+        targets: {
+          'rust-clippy': rustClippy(name),
+          ...(!NO_TESTS.has(name) && { 'rust-tests': rustTests(name) }),
+          ...(LIB_TESTS[name]?.integration && { 'rust-tests-integration': rustTestsIntegration(name) }),
+          ...(name in ARTIFACT_TESTS && { 'rust-tests-integration': artifactTests(name) }),
+          ...(CLI[name] && {
+            cli: cliTarget({
+              ...CLI[name],
+              inputs: [
+                ...builtInputs(ctx.workspaceRoot, root, CLI[name].inputs),
+                // A cached CLI hashes the files outside its crates that the build embeds and the toolchain it runs with.
+                ...(CLI[name].cache
+                  ? [
+                      ...(COMPILE_SOURCE[name] ?? []),
+                      lockSlice(root),
+                      '{workspaceRoot}/.cargo/**/*',
+                      '{workspaceRoot}/rust-toolchain*',
+                      ...rustEnvInputs(read(ctx.workspaceRoot, 'mise.toml').tools.rust),
+                      { env: 'CARGO_BUILD_RUSTFLAGS' },
+                      { env: 'CARGO_HOME' },
+                    ]
+                  : []),
+              ],
             }),
-            ...(name in WASM_CHECKS && { 'check-wasm': checkWasm(WASM_CHECKS[name]) }),
-            ...CRATE_TARGETS[name],
-            ...GATE[name],
-          },
-        };
-      }
-      return [f, { projects }];
-    }),
-];
+          }),
+          ...(name in WASM_CHECKS && { 'check-wasm': checkWasm(WASM_CHECKS[name]) }),
+          ...CRATE_TARGETS[name],
+          ...GATE[name],
+        },
+      };
+    }
+    return [f, { projects }];
+  }),
+);
 
 export const createDependencies = (_opts, ctx) => {
   const mods = Object.values(ctx.projects).filter((p) => p.tags?.includes('rust'));
