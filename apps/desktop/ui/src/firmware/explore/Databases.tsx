@@ -14,27 +14,29 @@ export default function Databases(props: { all: FirmwareDatabase[]; check(): voi
             <strong>{processorName[database.cpu]} database.</strong> {database.message}
           </p>
           <p class="explore-muted">{database.path}</p>
-          <Show when={database.command}>
-            {(command) => (
-              <div class="explore-command">
-                <code>{command()}</code>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void copyToClipboard(command()).then(
-                      () => setCopied(command()),
-                      () => {},
-                    )
-                  }
-                >
-                  {copied() === command() ? 'Copied' : 'Copy'}
-                </button>
-                <button type="button" onClick={props.check}>
-                  Check Again
-                </button>
-              </div>
-            )}
-          </Show>
+          <div class="explore-command">
+            <Show when={database.command}>
+              {(command) => (
+                <>
+                  <code>{command()}</code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyToClipboard(command()).then(
+                        () => setCopied(command()),
+                        () => {},
+                      )
+                    }
+                  >
+                    {copied() === command() ? 'Copied' : 'Copy'}
+                  </button>
+                </>
+              )}
+            </Show>
+            <button type="button" onClick={() => props.check()}>
+              Check Again
+            </button>
+          </div>
           <Show when={database.command}>
             <p class="explore-muted">Run it in the repository's folder.</p>
           </Show>

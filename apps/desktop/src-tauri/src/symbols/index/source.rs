@@ -41,7 +41,14 @@ pub(super) struct Source {
 }
 
 impl Source {
-    pub(super) fn open(port: &PortFingerprint, cpu: Processor, path: PathBuf) -> Self {
+    pub(super) fn open(
+        port: &PortFingerprint,
+        cpu: Processor,
+        chosen: Option<PathBuf>,
+        default: PathBuf,
+    ) -> Self {
+        let other = chosen.as_ref().is_some_and(|path| *path != default);
+        let path = chosen.unwrap_or_else(|| default.clone());
         let mut database = Database {
             cpu,
             path: path.display().to_string(),
@@ -62,7 +69,15 @@ impl Source {
             Err((state, message)) => {
                 database.command = command(port, cpu, state, &database.path);
                 database.state = state;
-                database.message = Some(message);
+                database.message = Some(match state {
+                    // the command builds the default file, not the one that was checked
+                    State::Missing | State::WrongRelease if other => format!(
+                        "{message} Firmware settings chose this file. The command builds {} \
+                         instead: then choose Use Default there.",
+                        default.display()
+                    ),
+                    _ => message,
+                });
                 Self {
                     database,
                     db: None,
@@ -127,6 +142,8 @@ fn check(
     }
     let unreadable = |e: rusqlite::Error| (State::Unreadable, format!("Cannot read it: {e}"));
     let db = open_read_only(path).map_err(unreadable)?;
+    // One snapshot for the check and every query of the answer; it ends when the connection closes.
+    db.execute_batch("BEGIN").map_err(unreadable)?;
     let has = |name: &str| -> rusqlite::Result<bool> {
         db.query_row(
             "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = ?1)",

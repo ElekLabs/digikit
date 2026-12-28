@@ -1,6 +1,6 @@
 // What is open on the Explore tab. It lives as long as the Firmware page, so another tab or page does not lose it.
 import { createMemo, createResource, createSignal } from 'solid-js';
-import type { FirmwareCpu, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
+import type { FirmwareCpu, FirmwareDatabase, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 
@@ -47,24 +47,55 @@ export function createExploreModel(deps: ExploreDeps) {
     return (all.find((entry) => entry.sha256 === matched) ?? all[0])?.sha256;
   });
 
-  const [databases] = createResource(
+  // The databases' state comes with several answers; the one of the latest question stands.
+  const [answered, setAnswered] = createSignal<{ sha256: string; all: FirmwareDatabase[] }>();
+  let asked = 0;
+  let applied = 0;
+  function note(ticket: number, sha256: string, all: FirmwareDatabase[]) {
+    if (ticket < applied) return;
+    applied = ticket;
+    setAnswered({ sha256, all });
+  }
+  async function askDatabases(from: FirmwareExploreHost, sha256: string) {
+    const ticket = ++asked;
+    note(ticket, sha256, await from.databases(sha256));
+  }
+  const databases = (): FirmwareDatabase[] => {
+    const last = answered();
+    return last && last.sha256 === release() ? last.all : [];
+  };
+
+  const [opened] = createResource(
     () => {
       const sha256 = release();
       const host = deps.host;
       return !!host && !!sha256 && { host, sha256, check: checks() };
     },
-    (request) => request.host.databases(request.sha256),
+    async (request) => askDatabases(request.host, request.sha256),
   );
-  const [results] = createResource(
-    () => {
-      const sha256 = release();
-      const host = deps.host;
-      if (!host || !sha256 || !text().trim()) return false;
-      const query = { text: text(), cpu: cpu(), namedOnly: namedOnly(), limit: LIMIT };
-      return { host, sha256, query, check: checks() };
-    },
-    (request) => request.host.search(request.sha256, request.query),
-  );
+
+  /** What the field and the filters ask for now. */
+  const wanted = createMemo(() => {
+    const sha256 = release();
+    const host = deps.host;
+    if (!host || !sha256 || !text().trim()) return;
+    const query = { text: text(), cpu: cpu(), namedOnly: namedOnly(), limit: LIMIT };
+    return { host, sha256, query, check: checks() };
+  });
+  const [answer] = createResource(wanted, async (request) => {
+    const ticket = ++asked;
+    const found = await request.host.search(request.sha256, request.query);
+    note(ticket, request.sha256, found.databases);
+    return { request, found };
+  });
+  /** The latest results of this release; `stale` while they answer an earlier question, so they open nothing. */
+  const results = () => {
+    const last = answer.error ? undefined : settled(answer);
+    const now = wanted();
+    if (!last || !now || last.request.sha256 !== now.sha256) return;
+    return { found: last.found, stale: last.request !== now };
+  };
+
   const [page] = createResource(
     () => {
       const sha256 = release();
@@ -73,13 +104,22 @@ export function createExploreModel(deps: ExploreDeps) {
       return !!host && !!sha256 && !!open && { host, sha256, open, check: checks() };
     },
     async ({ host: from, sha256, open }) => {
-      if (open.kind === 'parameter') {
-        const parameter = await from.parameter(sha256, open.id);
-        return { open, parameter, function: null };
+      try {
+        if (open.kind === 'parameter') {
+          const parameter = await from.parameter(sha256, open.id);
+          return { sha256, open, parameter, function: null };
+        }
+        return { sha256, open, parameter: null, function: await from.function(sha256, open.cpu, open.entry) };
+      } catch (error) {
+        // a database that is gone or changed says so in its banner
+        await askDatabases(from, sha256).catch(() => {});
+        throw error;
       }
-      return { open, parameter: null, function: await from.function(sha256, open.cpu, open.entry) };
     },
   );
+
+  /** Why the latest question has no answer. */
+  const failure = (): unknown => releases.error ?? opened.error ?? answer.error ?? page.error;
 
   return {
     releases,
@@ -87,6 +127,7 @@ export function createExploreModel(deps: ExploreDeps) {
     databases,
     results,
     page,
+    failure,
     text,
     cpu,
     namedOnly,

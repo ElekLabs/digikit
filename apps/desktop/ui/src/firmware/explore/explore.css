@@ -83,6 +83,9 @@
   overflow: auto;
   border-right: 1px solid var(--line);
 }
+.explore-list.stale {
+  opacity: 0.5;
+}
 .explore-group {
   padding: 14px 16px 6px;
   color: var(--ink-3);

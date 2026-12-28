@@ -21,16 +21,13 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
   let list: HTMLElement | undefined;
   onMount(() => props.model.visit());
 
-  const results = () =>
-    props.model.text().trim() && !props.model.results.error ? settled(props.model.results) : undefined;
-  /** The page of what is open now, not of what was open before. */
+  /** The page of what is open now, not of what was open or of another release. */
   const page = () => {
     const found = props.model.page.error ? undefined : settled(props.model.page);
-    return found?.open === props.model.item() ? found : undefined;
+    return found?.open === props.model.item() && found?.sha256 === props.model.release() ? found : undefined;
   };
   const failure = (): string => {
-    const model = props.model;
-    const error: unknown = model.releases.error ?? model.databases.error ?? model.results.error ?? model.page.error;
+    const error = props.model.failure();
     return error ? errorText(error) : '';
   };
   const pairRelease = () => {
@@ -39,12 +36,12 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
   };
 
   function onKeyDown(event: KeyboardEvent) {
-    const found = results();
-    if (!found) return;
+    const results = props.model.results();
+    if (!results) return;
     if (event.key === 'ArrowDown') {
       list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
     } else if (event.key === 'Enter') {
-      const first = resultItems(found)[0];
+      const first = results.stale ? undefined : resultItems(results.found)[0];
       if (first) props.model.open(first);
     } else return;
     event.preventDefault();
@@ -100,13 +97,15 @@ export default function ExploreView(props: { model: ExploreModel; back?(): void 
           {failure()}
         </p>
       </Show>
-      <Databases all={settled(props.model.databases) ?? []} check={props.model.check} />
+      <Databases all={props.model.databases()} check={props.model.check} />
       <div class="explore-split">
         <div class="explore-results">
-          <Show when={results()}>
-            {(found) => (
+          <Show when={props.model.results()}>
+            {(results) => (
               <ResultList
-                results={found()}
+                results={results().found}
+                stale={results().stale}
+                cpu={props.model.cpu()}
                 open={props.model.item()}
                 choose={props.model.open}
                 leave={() => field.focus()}

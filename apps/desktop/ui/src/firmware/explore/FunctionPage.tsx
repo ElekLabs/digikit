@@ -56,6 +56,9 @@ export default function FunctionPage(props: {
   const callersExtra = () =>
     of().callersOutside ? [`${count(of().callersOutside, 'place')} outside known functions`] : [];
   const calleesExtra = () => [
+    ...of().outside.map(
+      (to) => `${to.jump ? 'jump' : 'call'} to 0x${to.address.toString(16)}, outside known functions`,
+    ),
     ...(of().unknownCalls ? [`${count(of().unknownCalls, 'call')} with unknown target`] : []),
     ...(of().unknownJumps ? [`${count(of().unknownJumps, 'jump')} with unknown target`] : []),
   ];
@@ -161,7 +164,7 @@ export default function FunctionPage(props: {
             {(pair) => (
               <Show when={props.openPair} fallback={`0x${pair().entry.toString(16)} in ${pair().release}`}>
                 <button type="button" class="explore-link" onClick={() => props.openPair?.()}>
-                  same function →
+                  matching function →
                 </button>
               </Show>
             )}

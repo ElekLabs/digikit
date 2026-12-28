@@ -2,6 +2,7 @@
 // the first returns to the search field.
 import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import type {
+  FirmwareCpu,
   FirmwareHit,
   FirmwareHits,
   FirmwareParameterRef,
@@ -28,6 +29,7 @@ export function resultItems(results: FirmwareResults): ExploreItem[] {
 function Option(props: {
   selected: boolean;
   tabbable: boolean;
+  disabled: boolean;
   onFocus(): void;
   onClick(): void;
   aside: string;
@@ -39,6 +41,7 @@ function Option(props: {
       role="option"
       class="explore-option"
       aria-selected={props.selected}
+      aria-disabled={props.disabled}
       tabindex={props.tabbable ? 0 : -1}
       onFocus={() => props.onFocus()}
       onClick={() => props.onClick()}
@@ -51,6 +54,10 @@ function Option(props: {
 
 export default function ResultList(props: {
   results: FirmwareResults;
+  /** The results answer an earlier question: shown dimmed, and they open nothing. */
+  stale: boolean;
+  /** The processor asked for, if only one. */
+  cpu?: FirmwareCpu;
   open?: ExploreItem;
   choose(item: ExploreItem): void;
   leave(): void;
@@ -70,8 +77,20 @@ export default function ResultList(props: {
       return keyOf(item) === tabKey();
     },
     onFocus: () => setFocused(keyOf(item)),
-    onClick: () => props.choose(item),
+    get disabled() {
+      return props.stale;
+    },
+    onClick: () => {
+      if (!props.stale) props.choose(item);
+    },
   });
+  /** Nothing is only found where a database could be asked. */
+  const nothing = () => {
+    const asked = props.results.databases.filter((database) => !props.cpu || database.cpu === props.cpu);
+    const ready = asked.filter((database) => database.state === 'ready').length;
+    if (!ready) return '';
+    return ready === asked.length ? 'Nothing found.' : 'Nothing found in the databases that are ready.';
+  };
 
   function onKeyDown(event: KeyboardEvent) {
     const options = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]'));
@@ -118,6 +137,7 @@ export default function ResultList(props: {
         props.ref(element);
       }}
       class="explore-list"
+      classList={{ stale: props.stale }}
       role="listbox"
       tabindex={-1}
       aria-label="Results"
@@ -139,8 +159,8 @@ export default function ResultList(props: {
       </Show>
       <Functions label="DSP" hits={props.results.dsp} />
       <Functions label="Main processor" hits={props.results.main} />
-      <Show when={!keys().length}>
-        <p class="explore-note">Nothing found.</p>
+      <Show when={!keys().length && nothing()}>
+        <p class="explore-note">{nothing()}</p>
       </Show>
     </div>
   );

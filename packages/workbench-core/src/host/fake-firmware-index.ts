@@ -14,23 +14,23 @@ export const FAKE_RELEASES = [
 ];
 
 const ref = (entry: number, name: string | null, nameSource: string | null): FirmwareFunctionRef => ({
-  cpu: entry >= 0x40000000 ? 'coldfire' : 'sharc',
+  cpu: entry >= 0x900000 ? 'coldfire' : 'sharc',
   entry,
   name,
   nameSource,
 });
 
-const block = ref(0x1c1000, 'Voice block', 'declared');
-const cutoff = ref(0x1c24e9, 'Convert filter cutoff', 'finding');
-const knob = ref(0x1c2a00, 'Convert knob value', 'note');
-const filter = ref(0x1cdbb2, 'Filter', 'declared');
-const smoothing = ref(0x1cd906, '~Filter smoothing', 'note');
-const envelope = ref(0x1cd68f, 'envelope', 'rule');
-const frame = ref(0x40012000, 'Build the audio frame', 'declared');
-const filterPage = ref(0x40034000, 'Filter page', 'symbol');
+const block = ref(0x100100, 'Demo block', 'declared');
+const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
+const knob = ref(0x100300, 'Demo knob value', 'note');
+const filter = ref(0x100400, 'Demo filter', 'declared');
+const smoothing = ref(0x100500, '~Demo smoothing', 'note');
+const envelope = ref(0x100600, 'envelope', 'rule');
+const frame = ref(0x900100, 'Demo sender', 'declared');
+const filterPage = ref(0x900200, 'Demo page', 'symbol');
 const functions = [block, cutoff, knob, filter, smoothing, envelope, frame, filterPage];
 
-const frequency = { id: 'Filter/Frequency@36', page: 'Filter', name: 'Frequency', scope: 'track' };
+const frequency = { id: 'Demo/Amount@1', page: 'Demo', name: 'Amount', scope: 'track' };
 
 function page(of: FirmwareFunctionRef): FirmwareFunction {
   const sharc = of.cpu === 'sharc';
@@ -49,18 +49,19 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
     callers: { functions: of === cutoff ? [{ ...block, sites: 1 }] : [], more: 0 },
     callersOutside: 0,
     callees: { functions: of === cutoff ? [{ ...knob, sites: 2 }] : [], more: 0 },
+    outside: of === cutoff ? [{ address: 0x100f00, jump: false }] : [],
     unknownCalls: of === cutoff ? 3 : 0,
     unknownJumps: 0,
     callsNote: null,
     pair: of === cutoff ? { release: 'dn2-1.12', entry: cutoff.entry } : null,
     pairNote: null,
-    evidence: of === cutoff ? [{ kind: 'note', text: 'Changed first when cutoff was turned.', ref: 'a trial' }] : [],
+    evidence: of === cutoff ? [{ kind: 'note', text: 'Changed first when the knob was turned.', ref: 'a trial' }] : [],
   };
 }
 
 const parameter: FirmwareParameter = {
   ...frequency,
-  short: 'FREQ',
+  short: 'AMT',
   alias: 'cutoff',
   readers: [cutoff],
   readersNote: null,
@@ -98,13 +99,13 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
         const found: FirmwareHit[] = functions
           .filter((item) => asked && item.cpu === cpu)
           .filter((item) => !query.namedOnly || (item.name && item.nameSource !== 'rule'))
-          // every made-up function has to do with the filter
-          .filter((item) => matches(`${item.name ?? ''} 0x${item.entry.toString(16)} filter cutoff`))
+          // every made-up function has to do with the cutoff
+          .filter((item) => matches(`${item.name ?? ''} 0x${item.entry.toString(16)} demo cutoff`))
           .map((item) => ({ ...item, string: null }));
         return { hits: found.slice(0, query.limit), more: found.length > query.limit };
       };
       return {
-        parameters: matches('Filter Frequency cutoff') ? [frequency] : [],
+        parameters: matches('Demo Amount cutoff') ? [frequency] : [],
         dsp: hits('sharc'),
         main: hits('coldfire'),
         databases: databases(sha256),

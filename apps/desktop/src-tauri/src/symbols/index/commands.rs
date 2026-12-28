@@ -19,13 +19,7 @@ impl IndexSource {
     fn open(self, symbols: &Path) -> Result<FirmwareIndex, String> {
         let port =
             unique_port(|port| port.stock == self.sha256)?.ok_or("Unknown firmware release")?;
-        let dir = symbols.join(port.id);
-        Ok(FirmwareIndex::open(
-            port,
-            self.sharc
-                .unwrap_or_else(|| dir.join("dsp/firmware.sqlite")),
-            self.cf.unwrap_or_else(|| dir.join("main/firmware.sqlite")),
-        ))
+        Ok(FirmwareIndex::open(port, symbols, self.sharc, self.cf))
     }
 }
 

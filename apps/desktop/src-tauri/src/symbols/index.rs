@@ -7,7 +7,7 @@ mod parameter;
 mod search;
 mod source;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -55,10 +55,20 @@ pub(crate) struct FirmwareIndex {
 }
 
 impl FirmwareIndex {
-    pub(crate) fn open(port: &PortFingerprint, sharc: PathBuf, coldfire: PathBuf) -> Self {
+    /// The release's files under `symbols`, or the ones the user chose instead.
+    pub(crate) fn open(
+        port: &PortFingerprint,
+        symbols: &Path,
+        sharc: Option<PathBuf>,
+        coldfire: Option<PathBuf>,
+    ) -> Self {
+        let dir = symbols.join(port.id);
+        let source = |cpu, chosen: Option<PathBuf>, file: &str| {
+            Source::open(port, cpu, chosen, dir.join(file))
+        };
         Self {
-            sharc: Source::open(port, Processor::Sharc, sharc),
-            coldfire: Source::open(port, Processor::Coldfire, coldfire),
+            sharc: source(Processor::Sharc, sharc, "dsp/firmware.sqlite"),
+            coldfire: source(Processor::Coldfire, coldfire, "main/firmware.sqlite"),
         }
     }
 

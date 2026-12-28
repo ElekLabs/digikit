@@ -36,6 +36,13 @@ pub(crate) struct Links {
     pub(crate) more: usize,
 }
 
+/// A call or jump to an address that lies in no known function.
+#[derive(Debug, Serialize)]
+pub(crate) struct Outside {
+    pub(crate) address: i64,
+    pub(crate) jump: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Pair {
     pub(crate) release: String,
@@ -78,6 +85,7 @@ pub(crate) struct Function {
     /// Places that call it and lie in no known function.
     pub(crate) callers_outside: i64,
     pub(crate) callees: Links,
+    pub(crate) outside: Vec<Outside>,
     pub(crate) unknown_calls: i64,
     pub(crate) unknown_jumps: i64,
     pub(crate) calls_note: Option<String>,
@@ -126,6 +134,7 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
                     callers: Links::default(),
                     callers_outside: 0,
                     callees: Links::default(),
+                    outside: Vec::new(),
                     unknown_calls: 0,
                     unknown_jumps: 0,
                     calls_note: None,
@@ -169,16 +178,17 @@ fn page(source: &Source, db: &Connection, entry: i64) -> rusqlite::Result<Option
          WHERE from_entry = ?1 AND to_entry IS NOT NULL GROUP BY to_entry ORDER BY min(site)",
         entry,
     )?;
+    page.outside = outside(db, entry)?;
     page.unknown_calls = count(
         db,
         "SELECT count(DISTINCT site) FROM x_edge \
-         WHERE from_entry = ?1 AND to_entry IS NULL AND kind IN ('call', 'indirect_call')",
+         WHERE from_entry = ?1 AND to_entry IS NULL AND to_addr IS NULL AND kind IN ('call', 'indirect_call')",
         entry,
     )?;
     page.unknown_jumps = count(
         db,
         "SELECT count(DISTINCT site) FROM x_edge \
-         WHERE from_entry = ?1 AND to_entry IS NULL AND kind IN ('jump', 'indirect_jump')",
+         WHERE from_entry = ?1 AND to_entry IS NULL AND to_addr IS NULL AND kind IN ('jump', 'indirect_jump')",
         entry,
     )?;
     page.calls_note = source
@@ -234,6 +244,20 @@ fn links(source: &Source, db: &Connection, sql: &str, entry: i64) -> rusqlite::R
         })
         .collect::<rusqlite::Result<_>>()?;
     Ok(Links { functions, more })
+}
+
+fn outside(db: &Connection, entry: i64) -> rusqlite::Result<Vec<Outside>> {
+    let mut stmt = db.prepare(
+        "SELECT DISTINCT to_addr, kind IN ('jump', 'indirect_jump') FROM x_edge \
+         WHERE from_entry = ?1 AND to_entry IS NULL AND to_addr IS NOT NULL ORDER BY to_addr",
+    )?;
+    let rows = stmt.query_map([entry], |row| {
+        Ok(Outside {
+            address: row.get(0)?,
+            jump: row.get(1)?,
+        })
+    })?;
+    rows.collect()
 }
 
 /// Up the callers, nearest first, to a function that reads a parameter.

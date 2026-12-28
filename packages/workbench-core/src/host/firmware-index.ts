@@ -79,6 +79,8 @@ export interface FirmwareFunction extends FirmwareFunctionRef {
   callers: FirmwareLinks;
   callersOutside: number;
   callees: FirmwareLinks;
+  /** Calls and jumps to addresses that lie in no known function. */
+  outside: { address: number; jump: boolean }[];
   unknownCalls: number;
   unknownJumps: number;
   callsNote: string | null;

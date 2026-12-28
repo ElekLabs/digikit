@@ -44,7 +44,12 @@ impl Release {
     }
 
     fn index(&self) -> FirmwareIndex {
-        FirmwareIndex::open(self.port, self.dsp.clone(), self.main.clone())
+        FirmwareIndex::open(
+            self.port,
+            self._dir.path(),
+            Some(self.dsp.clone()),
+            Some(self.main.clone()),
+        )
     }
 
     fn change(&self, sql: &str) {
@@ -137,7 +142,9 @@ fn describes_a_function_and_counts_what_is_unknown() {
     assert_eq!(page.callers_outside, 1);
     assert_eq!(page.callees.functions.len(), 1);
     assert_eq!(page.callees.functions[0].sites, 2);
-    assert_eq!((page.unknown_calls, page.unknown_jumps), (2, 0));
+    assert_eq!((page.unknown_calls, page.unknown_jumps), (1, 0));
+    let outside: Vec<_> = page.outside.iter().map(|o| (o.address, o.jump)).collect();
+    assert_eq!(outside, [(0x9999, false)]);
     assert_eq!(page.pair.unwrap().release, "dn2-1.12");
     assert_eq!(page.evidence.len(), 1);
     assert!(
@@ -188,6 +195,20 @@ fn a_parameter_names_its_readers_and_a_missing_part_says_why() {
 }
 
 #[test]
+fn an_answer_reads_one_snapshot_of_the_database() {
+    let release = Release::new();
+    let builder = Connection::open(&release.dsp).unwrap();
+    builder.execute_batch("PRAGMA journal_mode = WAL;").unwrap();
+    let index = release.index();
+    builder
+        .execute_batch("DELETE FROM xr_function WHERE entry = 4352")
+        .unwrap();
+    let found = |index: &FirmwareIndex| index.function(Processor::Sharc, 0x1100).unwrap();
+    assert!(found(&index).is_some());
+    assert!(found(&release.index()).is_none());
+}
+
+#[test]
 fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
     let release = Release::new();
     let state = || {
@@ -225,6 +246,9 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
         command.unwrap(),
         "uv run python -m tools.coldfire.fw build --device dt2 --firmware 1.17 --core dsp"
     );
+
+    let message = release.index().databases().swap_remove(0).message.unwrap();
+    assert!(message.contains("Firmware settings chose this file"));
 
     release.change("DROP VIEW x_meta; CREATE TABLE functions (entry)");
     assert_eq!(state().0, State::NoViews);

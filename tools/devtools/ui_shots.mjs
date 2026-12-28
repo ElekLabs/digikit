@@ -270,14 +270,14 @@ const explore = async (p, text) => {
 const SCENES = [
   ...analyzerScenes,
   { name: 'firmware-explore-empty', q: 'page=firmware', size: WIDE, steps: (p) => explore(p) },
-  { name: 'firmware-explore-results', q: 'page=firmware', size: WIDE, steps: (p) => explore(p, 'filter') },
+  { name: 'firmware-explore-results', q: 'page=firmware', size: WIDE, steps: (p) => explore(p, 'demo') },
   {
     name: 'firmware-explore-function',
     q: 'page=firmware',
     size: WIDE,
     steps: async (p) => {
       await explore(p, 'cutoff');
-      await p.click(/^Convert filter cutoff/, '[role=option]');
+      await p.click(/^Demo cutoff/, '[role=option]');
       await p.until("document.querySelector('.explore-facts')", 'No function page');
     },
   },
@@ -285,7 +285,7 @@ const SCENES = [
     name: 'firmware-explore-missing',
     q: 'page=firmware&noMainDb',
     size: WIDE,
-    steps: (p) => explore(p, 'filter'),
+    steps: (p) => explore(p, 'demo'),
   },
   {
     name: 'performance-emulator',

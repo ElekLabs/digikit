@@ -5,6 +5,7 @@ import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
+import type { FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
 
@@ -18,10 +19,10 @@ afterEach(() => {
 
 const sha256 = FAKE_RELEASES[0].sha256;
 
-function mount(options: { noMain?: boolean } = {}) {
+function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExploreHost> = {}) {
   const host = {
     symbols: {
-      explore: createFakeExplore(options),
+      explore: { ...createFakeExplore(options), ...change },
       profiles: async () => [],
       catalogFrame: () => new Promise<string>(() => {}),
     },
@@ -92,13 +93,13 @@ test('results are grouped, and the keyboard moves through them and opens one', a
 
   field.focus();
   page.key(field, 'ArrowDown');
-  expect(page.focused().textContent).toContain('Filter · Frequency');
+  expect(page.focused().textContent).toContain('Demo · Amount');
   page.key(page.focused(), 'ArrowDown');
   page.key(page.focused(), 'ArrowDown');
-  expect(page.focused().textContent).toContain('Convert filter cutoff');
+  expect(page.focused().textContent).toContain('Demo cutoff');
   page.key(page.focused(), 'Enter');
-  await page.find('heading', 'Convert filter cutoff');
-  expect(page.get('option', 'Convert filter cutoff').getAttribute('aria-selected')).toBe('true');
+  await page.find('heading', 'Demo cutoff');
+  expect(page.get('option', 'Demo cutoff').getAttribute('aria-selected')).toBe('true');
   // only one option is in the tab order
   expect(page.all('option').filter((option) => option.getAttribute('tabindex') === '0')).toHaveLength(1);
   page.key(page.focused(), 'Escape');
@@ -108,27 +109,28 @@ test('results are grouped, and the keyboard moves through them and opens one', a
 test('a function page links onward and counts what is unknown', async () => {
   const page = mount();
   await page.search('cutoff');
-  (await page.find('option', 'Convert filter cutoff')).click();
-  await page.find('heading', 'Convert filter cutoff');
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
   expect(page.details()).toContain('3 calls with unknown target');
+  expect(page.details()).toContain('call to 0x100f00, outside known functions');
   expect(page.details()).toContain('64 instructions per call, in its own code (estimate)');
 
-  page.get('button', 'Voice block').click();
-  await page.find('heading', 'Voice block');
+  page.get('button', 'Demo block').click();
+  await page.find('heading', 'Demo block');
   expect(page.details()).toContain('none found');
 
-  (await page.find('option', 'Convert filter cutoff')).click();
-  await page.find('heading', 'Convert filter cutoff');
-  page.get('button', 'same function').click();
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
+  page.get('button', 'matching function').click();
   await vi.waitFor(() =>
     expect((page.get('combobox', 'Firmware') as HTMLSelectElement).value).toBe(FAKE_RELEASES[1].sha256),
   );
-  await page.find('heading', 'Convert filter cutoff');
+  await page.find('heading', 'Demo cutoff');
 });
 
 test('a missing database is named with its command, and the other one still answers', async () => {
   const page = mount({ noMain: true });
-  await page.search('filter');
+  await page.search('demo');
   const notice = await page.find('region', 'Main processor database');
   expect(notice.textContent).toContain('fw build --device dt2 --firmware 1.17 --core main');
   await page.find('group', 'DSP');
@@ -137,12 +139,67 @@ test('a missing database is named with its command, and the other one still answ
 
 test('a hotspot opens the function page with the way back, else the catalog', async () => {
   const page = mount();
-  page.setRequest({ sha256, entry: 0x1c24e9, path: '/review.html' });
-  await page.find('heading', 'Convert filter cutoff');
+  page.setRequest({ sha256, entry: 0x100200, path: '/review.html' });
+  await page.find('heading', 'Demo cutoff');
   page.get('button', 'Back to Profile').click();
   expect(page.backToProfile).toHaveBeenCalledOnce();
 
   // the database has no function there
   page.setRequest({ sha256, entry: 4096, path: '/review.html' });
   await vi.waitFor(() => expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true'));
+});
+
+test('results of an earlier query or release open nothing', async () => {
+  const fake = createFakeExplore();
+  let held = false;
+  const page = mount(
+    {},
+    { search: (release, query) => (held ? new Promise<never>(() => {}) : fake.search(release, query)) },
+  );
+  const field = await page.search('cutoff');
+  await page.find('option', 'Demo cutoff');
+
+  held = true;
+  field.value = 'cutoff block';
+  field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  const old = page.get('option', 'Demo cutoff');
+  expect(old.getAttribute('aria-disabled')).toBe('true');
+  old.click();
+  page.key(field, 'Enter');
+  expect(page.details()).toContain('Search for');
+
+  const release = page.get('combobox', 'Firmware') as HTMLSelectElement;
+  release.value = FAKE_RELEASES[1].sha256;
+  release.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(page.all('option', 'Demo cutoff')).toHaveLength(0));
+});
+
+test('a database that stops being readable while open shows its banner, not an empty result', async () => {
+  const fake = createFakeExplore();
+  let broken = false;
+  const page = mount(
+    {},
+    {
+      search: async (release, query) => {
+        const found = await fake.search(release, query);
+        if (!broken) return found;
+        const databases = found.databases.map((database) =>
+          database.cpu === 'sharc'
+            ? { ...database, state: 'unreadable' as const, message: 'Cannot read it.', command: null }
+            : database,
+        );
+        return { ...found, dsp: { hits: [], more: false }, main: { hits: [], more: false }, databases };
+      },
+    },
+  );
+  const field = await page.search('cutoff');
+  await page.find('option', 'Demo cutoff');
+  expect(page.all('region', 'DSP database')).toHaveLength(0);
+
+  broken = true;
+  field.value = 'cutoff ';
+  field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  const banner = await page.find('region', 'DSP database');
+  expect(banner.textContent).toContain('Check Again');
+  expect(page.get('listbox', 'Results').textContent).not.toContain('Nothing found.');
 });

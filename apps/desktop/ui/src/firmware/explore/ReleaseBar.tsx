@@ -6,7 +6,7 @@ import type { ExploreModel } from './model';
 
 export default function ReleaseBar(props: { model: ExploreModel }): JSX.Element {
   const date = () => {
-    const built = settled(props.model.databases)?.find((database) => database.buildDate)?.buildDate;
+    const built = props.model.databases().find((database) => database.buildDate)?.buildDate;
     return built
       ? new Date(built).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
       : '';
