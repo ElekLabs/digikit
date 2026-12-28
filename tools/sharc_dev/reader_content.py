@@ -12,7 +12,7 @@ from typing import Any
 
 from tools.firmware import reader_views
 from tools.firmware.query_db import _has
-from tools.sharc_dev import sharc_params
+from tools.sharc_dev import sharc_observed, sharc_params
 from tools.sharc_dev.sharc_cost import fn_cost
 
 L1_ALIAS = 0x28000000
@@ -196,26 +196,56 @@ def _parameters(
         )
     content.rows["x_parameter"].extend(parameters.values())
     reads = {
-        (entry, key)
+        (entry, key, "direct load of its frame word")
         for entry, offset in db.execute(
             'SELECT function_sw, "offset" FROM param_reads WHERE image=?', (image,)
         )
         for key in at_offset.get(offset, ())
     }
-    for entry, key in sorted(reads):
+    for response in _responses(db):
+        for offset, keys in at_offset.items():
+            reads.update(
+                (response.function, key, response.how)
+                for key in keys
+                if _is_word(parameters[key], offset, response)
+            )
+    for entry, key, how in sorted(reads):
         content.rows["x_reads"].append(
-            {
-                "entry": entry,
-                "parameter_id": key,
-                "how": "direct load of its frame word",
-            }
+            {"entry": entry, "parameter_id": key, "how": how}
         )
+
+
+def _responses(db: sqlite3.Connection) -> list[sharc_observed.Response]:
+    if not _has(db, "observed"):
+        return []
+    return sharc_observed.responses(sharc_observed.load(db))
+
+
+def _is_word(
+    parameter: dict[str, Any], offset: int, response: sharc_observed.Response
+) -> bool:
+    """The observed word: by name, and by its frame offset when the case says one."""
+    named = (parameter["page"], parameter["name"]) in sharc_observed.names_of(
+        response.parameter
+    )
+    offsets = {sharc_observed.case_offset(c) for c in response.cases}
+    return named and (offset in offsets or offsets == {None})
 
 
 def _evidence(
     db: sqlite3.Connection, image: str, content: reader_views.Content
 ) -> None:
     out = content.rows["x_evidence"]
+    if _has(db, "observed"):
+        rows = sharc_observed.load(db)
+        facts: list[tuple[int | None, str, str]] = [
+            (r.function, r.text(), r.ref()) for r in sharc_observed.responses(rows)
+        ]
+        facts += [(None, text, ref) for text, ref in sharc_observed.no_effects(rows)]
+        out.extend(
+            {"entry": entry, "kind": "observed", "text": text, "ref": ref}
+            for entry, text, ref in facts
+        )
     if not _has(db, "function_anchors"):
         content.missing["x_evidence"] = NO_CATALOG
         return

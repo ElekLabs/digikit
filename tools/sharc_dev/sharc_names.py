@@ -5,7 +5,9 @@ Sources, best first (`SOURCES` is the one place that orders them):
     port     a declared `dsp.*.fn.*` anchor of ports/ at the function's entry
     finding  read by hand and written down: tools/sharc_dev/names/<image>.toml, with the finding
     note     an authoring note of this image (function_notes, <image>.notes.sqlite)
-    carried  an authoring note of an older image whose function has the same relocation hash, one to one
+    observed the parameters it was seen to derive state from in the emulator (sharc_observed.py)
+    carried  an authoring note of an older image whose function has the same relocation hash, one to one; or
+             the observed name of the function of the paired device that matches strictly
     rule     the decoder's label (tools/sharc_dev/sharcinv.py)
 
 The catalog keeps the winner in its `known_*` columns and in the table `function_names`, which Workbench and the
@@ -24,7 +26,7 @@ from typing import Any, NamedTuple
 from tools.firmware.artifacts import database_path
 from tools.firmware.query_db import SHARC_DIR, _has, open_ro
 
-SOURCES = ("port", "finding", "note", "carried", "rule")
+SOURCES = ("port", "finding", "note", "observed", "carried", "rule")
 NAMES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names")
 # The image whose notes are carried to an image, by relocation hash.
 NOTES_FROM = {"dt2-1.17": "dt2-1.16", "dn2-1.12": "dt2-1.16"}
@@ -110,6 +112,23 @@ def carried_names(
                 row[2] or "",
             )
     return out
+
+
+def carried_pairs(
+    pair: Mapping[int, tuple[int, str]], peer_names: Mapping[int, Name], peer: str
+) -> dict[int, Name]:
+    """Names of `peer` moved to the functions that match strictly (equal and unique relocation hash)."""
+    return {
+        entry: Name(
+            peer_names[other].name,
+            "carried",
+            "%s 0x%06x, %s" % (peer, other, peer_names[other].source),
+            peer_names[other].mark,
+            "",
+        )
+        for entry, (other, method) in pair.items()
+        if method == "strict" and other in peer_names
+    }
 
 
 def rule_names(labels: Mapping[int, str]) -> dict[int, Name]:

@@ -20,7 +20,9 @@ A part that a database does not have is an empty view and a `missing:<view or co
 Addresses are the processor's own: byte addresses on ColdFire, short words on SHARC. `size` is bytes.
 `cost` is a static estimate of the instructions that one call executes in the function's own code, NULL
 when a loop count is not a constant. Values of `x_edge.kind`: call, jump, indirect_call, indirect_jump;
-of `name_source`: declared, finding, note, carried, symbol, rule; of `scope`: track, master.
+of `name_source`: declared, finding, note, observed, carried, symbol, rule; of `scope`: track, master.
+An observation (kind `observed`, `how` = derives or signal) says that a function's stores differ when the
+parameter changes, not that it loads the parameter. Its evidence row has `entry` NULL when no function differed.
 
 A reader first reads `views_version` from x_meta. A database without x_meta, or with another number, was
 built by another version of the code: the reader shows the command that adds the views again
@@ -112,6 +114,7 @@ SOURCES = (
     "matches",
     "mem_access",
     "meta",
+    "observed",
     "param_reads",
     "params",
     "ported",
