@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-// The Firmware page over a fake host and a fake emulator flash: a flash goes on whatever page is open, and a request from elsewhere in
-// the app opens the catalog.
+// The Firmware page over a fake host and a fake flash (the emulator's, or a MIDI device's): a flash goes on whatever page is open, and a
+// request from elsewhere in the app opens the catalog.
+import { fileHashHex, fmtVersion, type DkModule, type DkTransport } from '@digi/dk-session';
+import { CAP } from '@digi/dk-session/gen_proto';
 import { Show, createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -9,8 +11,11 @@ import { memoryBlobStore } from '@digi/workbench-core/blob-store.ts';
 import { createEdition } from '@digi/workbench-core/edition/edition.ts';
 import { createFirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import type { FlashState } from '@digi/workbench-core/firmware/firmware-core.ts';
-import type { PreparedFlash } from '@digi/workbench-core/patch/patchkit-core.ts';
-import type { EmulatorFlash } from '@digi/workbench-core/firmware/env.ts';
+import { createDeviceChannelFactory } from '@digi/workbench-core/module-ui/device-channel-factory.ts';
+import type { PreparedFlash, RpcAction, RpcMachine } from '@digi/workbench-core/patch/patchkit-core.ts';
+import { SYSTEM_PACKAGE_PATH } from '@digi/workbench-core/runtime/system-package.ts';
+import { createFakeSessions, emptyDeviceSession } from '@digi/workbench-core/transfer/fake-app.ts';
+import type { EmulatorFlash, FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { startProgress } from '@digi/workbench-core/transfer/transfer-core.ts';
@@ -42,7 +47,15 @@ const stock: PreparedFlash = {
 };
 const sha256 = 'b'.repeat(64);
 
-function mount(catalog = true) {
+interface MidiDevice {
+  env: Partial<FirmwareEnv>;
+  session: Record<string, unknown>;
+  transport: DkTransport;
+  ports(): Promise<string[]>;
+}
+
+/** `midi`: the target is that device over MIDI, not the emulator. */
+function mount(catalog = true, midi?: MidiDevice) {
   let report!: (state: FlashState) => void;
   let fail!: (error: Error) => void;
   let signal!: AbortSignal;
@@ -78,11 +91,20 @@ function mount(catalog = true) {
     host,
     createEdition('developer', supportsDevice),
     memoryKeyValue(),
-    undefined,
+    midi && createFakeSessions(() => midi.session),
     modules,
   );
-  const firmware = createFirmwareApp({ ...apps.firmware.env, emulatorFlash, defaultModules: undefined }, apps.app);
-  apps.app.target.startOn({ kind: 'emulator' });
+  if (midi) Object.assign(apps.app.env.targets, { ports: midi.ports, open: async () => midi.transport });
+  const firmware = createFirmwareApp(
+    {
+      ...apps.firmware.env,
+      emulatorFlash: midi ? undefined : emulatorFlash,
+      defaultModules: undefined,
+      ...midi?.env,
+    },
+    apps.app,
+  );
+  apps.app.target.startOn(midi ? { kind: 'midi', port: 'DN2' } : { kind: 'emulator' });
   const [request, setRequest] = createSignal<FirmwareRequest>();
   // the shell's pages, as far as the Firmware page goes: it is shown, or the Transfer page (or another) is
   const [open, setOpen] = createSignal<'firmware' | 'transfer' | 'other'>('firmware');
@@ -181,9 +203,13 @@ test('a flash goes on while other pages are open, and the page shows the same ru
   expect(page.all('progressbar')).toHaveLength(0);
   // an emulator flash reports on its emulator job, which the status bar shows; its target job (the one a hardware flash reports on)
   // gets nothing from the Transfer page
-  expect(page.apps.app.jobs.currentJob()).toMatchObject({ group: 'emulator', owner: 'firmware', progress: 0.25 });
+  expect(page.apps.app.jobs.currentJob()).toMatchObject({
+    group: 'emulator',
+    writesFlash: true,
+    progress: 0.25,
+  });
   const target = page.apps.app.jobs.jobs().list.find((job) => job.group === 'target');
-  expect(target?.owner).toBe('firmware');
+  expect(target?.writesFlash).toBe(true);
   expect(target?.progress).toBeUndefined();
   page.send(600);
   page.open('firmware');
@@ -255,3 +281,107 @@ test('a host without the catalog offers no tabs', () => {
   page.setRequest({ sha256 });
   expect(page.root.querySelector('[aria-label="Firmware"]')).not.toBeNull();
 });
+
+/** A device that takes one Write and one End, restarts (its port goes once) and answers as the new runtime. */
+function midiDevice() {
+  const runtime = 0x001f00;
+  const imageId = '0123456789abcdef';
+  const bytes = Uint8Array.of(1, 2, 3);
+  const hash = fileHashHex(bytes);
+  let answerWrite!: () => void;
+  const written = new Promise<void>((resolve) => (answerWrite = resolve));
+  let writes = 0;
+  const steps: RpcAction[] = [
+    { kind: 'send', bytes, timeoutMs: 60_000 },
+    { kind: 'ask' },
+    { kind: 'send', bytes, timeoutMs: 1000 },
+    { kind: 'reboot' },
+  ];
+  const machine: RpcMachine = {
+    next: () => steps.shift()!,
+    reply: () => true,
+    timeout: () => {},
+    confirm: () => {},
+    cancel: () => true,
+    taken: () => 0,
+    free: () => {},
+  };
+  let restarted = false;
+  const install = vi.fn(async () => ['test/module active']);
+  const removed = vi.fn(async () => {});
+  const device: MidiDevice = {
+    env: {
+      rpc: async () => machine,
+      systemPackage: async () => ({ runtime, bytes, plan: async () => [] }),
+      defaultModules: { entries: () => [{ id: 'test/module', summary: 'Module' }], install },
+    },
+    session: {
+      ...emptyDeviceSession(),
+      reserveTransport: async () => () => {},
+      clock: { now: async () => 0 },
+      probe: <T,>(read: () => Promise<T>) => read(),
+      rpc: async () => new TextEncoder().encode('1.12\0'),
+      info: async () => ({ port: 'dn2', image_id: imageId, runtime, caps: 1 << CAP.MODULES }),
+      list: async () => [{ path: SYSTEM_PACKAGE_PATH, size: bytes.length, hash }],
+      verify: async () => hash,
+      delete: removed,
+    },
+    transport: {
+      send: () => {},
+      recv: async () => {
+        if (writes++ === 0) await written;
+        return bytes;
+      },
+    },
+    ports: async () => {
+      // the first read after the End does not list the port: the device restarts
+      if (steps.length || restarted) return ['DN2'];
+      restarted = true;
+      return [];
+    },
+  };
+  const prepared: PreparedFlash = {
+    ...stock,
+    restore: false,
+    imageId,
+    runtime: fmtVersion(runtime),
+    ends: [stock.image.length],
+  };
+  return { device, prepared, answerWrite: () => answerWrite(), install, removed };
+}
+
+test('a flash of a MIDI device finishes and installs its modules while Transfer is open; module pages write after it', async () => {
+  const midi = midiDevice();
+  const page = mount(true, midi.device);
+  const channel = createDeviceChannelFactory(page.apps.app)({
+    target: 'midi:DN2',
+    module: { name: 'test/module', index: 0 } as DkModule,
+    current: () => true,
+  });
+  page.firmware.state.setPrepared({
+    kind: 'ready',
+    name: 'patched.syx',
+    size: 1000,
+    p: midi.prepared,
+  });
+  const flashing = page.firmware.state.startFlash();
+  await vi.waitFor(() => expect(page.apps.app.jobs.currentJob()?.writesFlash).toBe(true));
+  page.open('transfer');
+
+  const refused = 'Wait for Flashing firmware to finish.';
+  await expect(channel.removeFile('a.bin')).rejects.toThrow(refused);
+  await expect(channel.sendFile(1, 'a.bin', Uint8Array.of(1))).rejects.toThrow(refused);
+  expect(await channel.putSetting('gain', Uint8Array.of(1), 1)).toEqual({
+    ok: false,
+    error: { code: 'busy', message: refused },
+  });
+  expect(midi.removed).not.toHaveBeenCalled();
+
+  midi.answerWrite();
+  await flashing;
+  expect(page.firmware.state.run()).toMatchObject({ phase: 'done' });
+  expect(midi.install).toHaveBeenCalledWith('device', 'dn2', ['test/module'], expect.any(Function), expect.any(Object));
+  expect(page.apps.app.jobs.currentJob()).toBeUndefined();
+  await channel.removeFile('a.bin');
+  expect(midi.removed).toHaveBeenCalledOnce();
+}, 20_000);

@@ -33,9 +33,6 @@ import { errorText } from '@digi/error-text';
 
 const MAX_BYTES = 16 * 1024 * 1024;
 
-/** The owner of a flash's jobs: the app knows them by it and leads to the Firmware page from them. */
-export const FIRMWARE_JOB = 'firmware';
-
 /** A flash that stopped or failed: the job around it ends with `message`, and the page shows `state`. */
 class FlashEnded extends Error {
   readonly state: Extract<FlashState, { phase: 'failed' | 'stopped' }>;
@@ -230,8 +227,9 @@ export function createFirmwareState({
     const rpc = !!emulator || flashRoute === 'rpc';
     const destination = t.kind === 'midi' ? t.port : 'Emulator';
     let final: FlashState = IDLE;
-    // The window closes (on the site also: another page opens) while the image is sent: the device gets End with commit 0 and keeps its
-    // flash. Nothing else of the app stops a flash but its Cancel button.
+    // On `pagehide` while the image is sent (on the site: the browser leaves the page) the flash is cancelled, and the device gets End with
+    // commit 0 and keeps its flash. Besides its Cancel button, an emulator flash is also cancelled when the workspace lets the emulator go
+    // (Change Firmware, Locate Firmware, New from Firmware: session/holds.ts `stopHolds`).
     const closing = () => {
       const r = run();
       if (r.phase === 'sending' && !r.flashing) cancelFlash();
@@ -401,15 +399,11 @@ export function createFirmwareState({
       };
       const label = emulator && p.restore ? 'Restoring stock firmware' : 'Flashing firmware';
       const lockedTarget = (emulatorJob?: JobHandle) =>
-        transfer.jobs.runJob(label, { group: 'target', owner: FIRMWARE_JOB, cancel: cancelFlash }, (job) =>
+        transfer.jobs.runJob(label, { group: 'target', writesFlash: true, cancel: cancelFlash }, (job) =>
           untrack(() => work(emulatorJob ?? job, emulatorJob && job)),
         );
       final = emulator
-        ? await transfer.jobs.runJob(
-            label,
-            { group: 'emulator', owner: FIRMWARE_JOB, cancel: cancelFlash },
-            lockedTarget,
-          )
+        ? await transfer.jobs.runJob(label, { group: 'emulator', writesFlash: true, cancel: cancelFlash }, lockedTarget)
         : await lockedTarget();
     } catch (e) {
       if (e instanceof FlashEnded) final = e.state;

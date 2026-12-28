@@ -113,7 +113,6 @@ import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { audioProcessorLabel, dspLine } from './dsp/dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
-import { FIRMWARE_JOB } from '@digi/workbench-core/firmware/firmware-state.ts';
 import RunControls from './emulator/RunControls';
 import { createPrefs } from './prefs';
 import KeyHints from './commands/KeyHints';
@@ -227,7 +226,6 @@ export default function WorkbenchShell(
     setFirmwareRequest(request);
     setPage('firmware');
   }
-  const flashJob = () => currentJob()?.owner === FIRMWARE_JOB;
   const filePages = moduleFilePages(app);
   const runtimePage = runtimeModulePages(
     app,
@@ -1261,8 +1259,7 @@ export default function WorkbenchShell(
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}
-        jobOpens={flashJob() ? 'the Firmware page' : 'the Log'}
-        onOpenJob={() => (flashJob() ? openFirmware({ tab: 'flash' }) : showInDock('Log'))}
+        onOpenFlash={() => openFirmware({ tab: 'flash' })}
         onShowPgo={() => showSettings('settings-performance')}
       />
       <KeyHints held={keyHints.held} platform={platform} />
