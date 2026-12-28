@@ -145,10 +145,13 @@
   color: var(--teal);
   background: color-mix(in srgb, var(--teal) 14%, transparent);
 }
-.explore-badge[data-source='finding'],
 .explore-badge[data-source='observed'] {
   color: var(--ok);
   background: var(--ok-soft);
+}
+.explore-badge[data-source='finding'] {
+  color: var(--file-data);
+  background: color-mix(in srgb, var(--file-data) 14%, transparent);
 }
 .explore-badge[data-source='agent'],
 .explore-badge[data-source='note'] {
@@ -245,6 +248,18 @@
 }
 .explore-link:hover {
   text-decoration: underline;
+}
+.explore-ms {
+  color: var(--ink-3);
+  font: var(--t-xs) var(--font-mono);
+}
+.explore-subhead {
+  margin: 8px 0 2px;
+  color: var(--ink-3);
+}
+.explore-more summary {
+  color: var(--ink-3);
+  cursor: pointer;
 }
 .explore-muted,
 .explore-note {

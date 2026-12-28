@@ -5,6 +5,7 @@ import type {
   FirmwareFunction,
   FirmwareFunctionRef,
   FirmwareHit,
+  FirmwareHow,
   FirmwareParameter,
 } from './firmware-index.ts';
 
@@ -22,7 +23,7 @@ const ref = (entry: number, name: string | null, nameSource: string | null): Fir
 
 const block = ref(0x100100, 'Demo block', 'declared');
 const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
-const knob = ref(0x100300, 'Demo knob value', 'note');
+const knob = ref(0x100300, 'Demo knob value', 'observed');
 const filter = ref(0x100400, 'Demo filter', 'declared');
 const smoothing = ref(0x100500, '~Demo smoothing', 'note');
 const envelope = ref(0x100600, 'envelope', 'rule');
@@ -30,11 +31,36 @@ const frame = ref(0x900100, 'Demo sender', 'declared');
 const filterPage = ref(0x900200, 'Demo page', 'symbol');
 const functions = [block, cutoff, knob, filter, smoothing, envelope, frame, filterPage];
 
-const frequency = { id: 'Demo/Amount@1', page: 'Demo', name: 'Amount', scope: 'track' };
+const demo = (name: string) => ({ id: `Demo/${name}@1`, page: 'Demo', name, scope: 'track' });
+const amount = demo('Amount');
+const parameters = [amount, ...['Depth', 'Rate', 'Shape', 'Tone', 'Level', 'Mix'].map(demo)];
+
+/** What the made-up runs saw: function, parameter, how, when. */
+const observed: [FirmwareFunctionRef, typeof amount, FirmwareHow, number | null][] = [
+  [cutoff, amount, 'derives', 1.5],
+  [knob, amount, 'derives', 2.4],
+  [filter, amount, 'derives', 5],
+  [smoothing, amount, 'signal', 8],
+  ...parameters.slice(1).map((other): (typeof observed)[number] => [cutoff, other, 'signal', null]),
+];
+
+const responders = (id: string, how: FirmwareHow) =>
+  observed
+    .filter(([, parameter, as]) => parameter.id === id && as === how)
+    .map(([of, , , firstMs]) => ({ ...of, firstMs }));
 
 function page(of: FirmwareFunctionRef): FirmwareFunction {
   const sharc = of.cpu === 'sharc';
-  const reads = of === cutoff ? [{ ...frequency, how: 'direct load of its frame word' }] : [];
+  const reads = of === cutoff ? [{ ...amount, how: 'direct load of its frame word' }] : [];
+  const responds = observed
+    .filter(([item]) => item === of)
+    .map(([, parameter, how, firstMs]) => ({ ...parameter, how, firstMs }));
+  const steps = [
+    { ...cutoff, role: 'reads' as const, firstMs: null },
+    { ...knob, role: 'derives' as const, firstMs: 2.4 },
+    { ...filter, role: 'derives' as const, firstMs: 5 },
+    ...(of === smoothing ? [{ ...smoothing, role: 'signal' as const, firstMs: 8 }] : []),
+  ];
   return {
     ...of,
     nameMark: null,
@@ -43,9 +69,13 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
     insns: 64,
     cost: sharc ? 64 : null,
     costNote: sharc ? null : 'no static estimate for ColdFire code',
-    path: of === cutoff ? { parameter: frequency, others: 0, functions: [cutoff] } : null,
+    path: steps.some((step) => step.entry === of.entry)
+      ? { parameter: amount, steps, more: 0, sound: true, tests: 1 }
+      : null,
     reads,
     readsNote: sharc ? null : 'no ColdFire analysis records who reads a parameter',
+    responds,
+    respondsNote: null,
     callers: { functions: of === cutoff ? [{ ...block, sites: 1 }] : [], more: 0 },
     callersOutside: 0,
     callees: { functions: of === cutoff ? [{ ...knob, sites: 2 }] : [], more: 0 },
@@ -55,17 +85,24 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
     callsNote: null,
     pair: of === cutoff ? { release: 'dn2-1.12', entry: cutoff.entry } : null,
     pairNote: null,
-    evidence: of === cutoff ? [{ kind: 'note', text: 'Changed first when the knob was turned.', ref: 'a trial' }] : [],
+    evidence:
+      of === cutoff ? [{ kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' }] : [],
   };
 }
 
-const parameter: FirmwareParameter = {
-  ...frequency,
-  short: 'AMT',
-  alias: 'cutoff',
-  readers: [cutoff],
-  readersNote: null,
-};
+function parameterPage(id: string): FirmwareParameter | null {
+  const found = parameters.find((item) => item.id === id);
+  if (!found) return null;
+  return {
+    ...found,
+    short: found === amount ? 'AMT' : null,
+    alias: found === amount ? 'cutoff' : null,
+    readers: found === amount ? [cutoff] : [],
+    readersNote: null,
+    derives: responders(id, 'derives'),
+    signal: responders(id, 'signal'),
+  };
+}
 
 export interface FakeExploreOptions {
   /** The main processor's database is not there. */
@@ -105,7 +142,7 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
         return { hits: found.slice(0, query.limit), more: found.length > query.limit };
       };
       return {
-        parameters: matches('Demo Amount cutoff') ? [frequency] : [],
+        parameters: matches('Demo Amount cutoff') ? [amount] : [],
         dsp: hits('sharc'),
         main: hits('coldfire'),
         databases: databases(sha256),
@@ -116,7 +153,7 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
       return found ? page(found) : null;
     },
     async parameter(_sha256, id) {
-      return id === parameter.id ? parameter : null;
+      return parameterPage(id);
     },
   };
 }

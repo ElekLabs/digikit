@@ -8,6 +8,8 @@ import type {
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { ExploreItem } from './model';
+import ParameterPath from './ParameterPath';
+import Responses from './Responses';
 import { SourceBadge, functionTitle, processorName } from './names';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -78,50 +80,7 @@ export default function FunctionPage(props: {
           <p class="explore-text">{of().text}</p>
         </Show>
       </header>
-      <Show when={of().path}>
-        {(path) => (
-          <ol class="explore-path" aria-label="Path from the parameter">
-            <li>
-              <button
-                type="button"
-                class="explore-step"
-                onClick={() => props.open({ kind: 'parameter', id: path().parameter.id })}
-              >
-                <span>{path().parameter.page} page</span>
-                <small>main processor</small>
-              </button>
-              <span class="explore-arrow">→ frame →</span>
-            </li>
-            <For each={path().functions}>
-              {(step, index) => (
-                <li>
-                  <Show
-                    when={step.entry !== of().entry}
-                    fallback={
-                      <span class="explore-step here" aria-current="step">
-                        <span>{functionTitle(step)}</span>
-                        <small>this function</small>
-                      </span>
-                    }
-                  >
-                    <button
-                      type="button"
-                      class="explore-step"
-                      onClick={() => props.open({ kind: 'function', cpu: step.cpu, entry: step.entry })}
-                    >
-                      <span>{functionTitle(step)}</span>
-                      <small>{step.entry.toString(16)}</small>
-                    </button>
-                  </Show>
-                  <Show when={index() < path().functions.length - 1}>
-                    <span class="explore-arrow">→</span>
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ol>
-        )}
-      </Show>
+      <Show when={of().path}>{(path) => <ParameterPath path={path()} here={of().entry} open={props.open} />}</Show>
       <dl class="explore-facts">
         <dt>Reads</dt>
         <dd>
@@ -137,6 +96,10 @@ export default function FunctionPage(props: {
               <li class="explore-muted">{of().readsNote ?? 'no parameter found'}</li>
             </Show>
           </ul>
+        </dd>
+        <dt>Responds to</dt>
+        <dd>
+          <Responses responses={of().responds} note={of().respondsNote} open={props.open} />
         </dd>
         <dt>Called by</dt>
         <dd>

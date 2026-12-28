@@ -64,6 +64,32 @@ export interface FirmwareLinks {
   more: number;
 }
 
+/** Observed, not a load: `derives` wrote only values that then hold still, `signal` values that keep changing. */
+export type FirmwareHow = 'derives' | 'signal';
+
+export interface FirmwareResponse extends FirmwareParameterRef {
+  how: FirmwareHow;
+  /** When it first differed; null when not measured. */
+  firstMs: number | null;
+}
+
+export interface FirmwareResponder extends FirmwareFunctionRef {
+  firstMs: number | null;
+}
+
+/** How a parameter reaches the sound, as far as facts go. */
+export interface FirmwarePath {
+  parameter: FirmwareParameterRef;
+  /** The function that loads it, then those seen to work state out from it, in order of time. */
+  steps: (FirmwareResponder & { role: 'reads' | FirmwareHow })[];
+  /** Functions that derive state from it and are not drawn. */
+  more: number;
+  /** A function was seen to change the signal with it. */
+  sound: boolean;
+  /** The number of cases that the observed parts rest on; 0 when nothing here was observed. */
+  tests: number;
+}
+
 export interface FirmwareFunction extends FirmwareFunctionRef {
   nameMark: string | null;
   role: string | null;
@@ -72,10 +98,12 @@ export interface FirmwareFunction extends FirmwareFunctionRef {
   /** The instructions of one call in its own code, as estimated without running it. */
   cost: number | null;
   costNote: string | null;
-  /** The nearest function that reads a parameter, and the calls from it down to this one. */
-  path: { parameter: FirmwareParameterRef; others: number; functions: FirmwareFunctionRef[] } | null;
+  path: FirmwarePath | null;
   reads: (FirmwareParameterRef & { how: string })[];
   readsNote: string | null;
+  /** What it was seen to respond to: the parameters it works state out from first. */
+  responds: FirmwareResponse[];
+  respondsNote: string | null;
   callers: FirmwareLinks;
   callersOutside: number;
   callees: FirmwareLinks;
@@ -94,6 +122,10 @@ export interface FirmwareParameter extends FirmwareParameterRef {
   alias: string | null;
   readers: FirmwareFunctionRef[];
   readersNote: string | null;
+  /** Seen to work state out from it, the earliest first. */
+  derives: FirmwareResponder[];
+  /** Seen to change the signal with it. */
+  signal: FirmwareResponder[];
 }
 
 /** The questions about one release; `Release` says which databases. */

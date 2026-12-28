@@ -1,9 +1,30 @@
 import { For, Show, type JSX } from 'solid-js';
-import type { FirmwareParameter } from '@digi/workbench-core/host/firmware-index.ts';
+import type { FirmwareFunctionRef, FirmwareParameter } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './model';
-import { SourceBadge, functionTitle } from './names';
+import { FirstSeen, SourceBadge, functionTitle } from './names';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
+  const Functions = (functions: { list: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (
+    <ul class="explore-values">
+      <For each={functions.list}>
+        {(found) => (
+          <li>
+            <button
+              type="button"
+              class="explore-link"
+              onClick={() => props.open({ kind: 'function', cpu: found.cpu, entry: found.entry })}
+            >
+              {functionTitle(found)}
+            </button>{' '}
+            <SourceBadge of={found} /> <FirstSeen ms={found.firstMs ?? null} />
+          </li>
+        )}
+      </For>
+      <Show when={!functions.list.length}>
+        <li class="explore-muted">{functions.none}</li>
+      </Show>
+    </ul>
+  );
   return (
     <>
       <header>
@@ -17,25 +38,22 @@ export default function ParameterPage(props: { of: FirmwareParameter; open(item:
       <dl class="explore-facts">
         <dt>Read by</dt>
         <dd>
-          <ul class="explore-values">
-            <For each={props.of.readers}>
-              {(reader) => (
-                <li>
-                  <button
-                    type="button"
-                    class="explore-link"
-                    onClick={() => props.open({ kind: 'function', cpu: reader.cpu, entry: reader.entry })}
-                  >
-                    {functionTitle(reader)}
-                  </button>{' '}
-                  <SourceBadge of={reader} />
-                </li>
-              )}
-            </For>
-            <Show when={!props.of.readers.length}>
-              <li class="explore-muted">{props.of.readersNote ?? 'no function found'}</li>
-            </Show>
-          </ul>
+          <Functions list={props.of.readers} none={props.of.readersNote ?? 'no function found'} />
+        </dd>
+        <dt>Works it out</dt>
+        <dd>
+          <Functions list={props.of.derives} none="nothing observed" />
+        </dd>
+        <dt>Changes the sound</dt>
+        <dd>
+          <Show when={props.of.signal.length} fallback={<span class="explore-muted">nothing observed</span>}>
+            <details class="explore-more">
+              <summary>
+                {props.of.signal.length} {props.of.signal.length === 1 ? 'function' : 'functions'}
+              </summary>
+              <Functions list={props.of.signal} none="" />
+            </details>
+          </Show>
         </dd>
       </dl>
     </>

@@ -57,6 +57,7 @@ function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExplo
     searchbox: 'input[type="search"]',
     region: 'section[aria-label]',
     article: 'article',
+    list: 'ol[aria-label]',
   };
   /** By role and accessible name (its start, so that a badge may follow). */
   const all = (role: string, name?: string) =>
@@ -147,6 +148,24 @@ test('a hotspot opens the function page with the way back, else the catalog', as
   // the database has no function there
   page.setRequest({ sha256, entry: 4096, path: '/review.html' });
   await vi.waitFor(() => expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true'));
+});
+
+test('observed responses stand beside loads, and draw the path to the sound', async () => {
+  const page = mount();
+  await page.search('cutoff');
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
+  const path = page.get('list', 'Path from the parameter').textContent;
+  expect(path).toMatch(/Demo page.*frame.*this function.*Demo knob value.*2\.4 ms.*Demo filter.*the sound/);
+  expect(page.details()).toContain('seen in one test');
+  // five of the signal parameters show, the rest is folded away
+  expect(page.details()).toContain('changes the signal of');
+  expect(page.details()).toContain('1 more');
+
+  // it both reads it and was seen to respond to it
+  page.all('button', 'Demo · Amount')[0].click();
+  await page.find('heading', 'Demo · Amount');
+  expect(page.details()).toMatch(/Read by.*Demo cutoff.*Works it out.*1\.5 ms.*Demo filter.*Changes the sound/);
 });
 
 test('results of an earlier query or release open nothing', async () => {

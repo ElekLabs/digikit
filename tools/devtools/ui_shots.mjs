@@ -282,6 +282,16 @@ const SCENES = [
     },
   },
   {
+    name: 'firmware-explore-parameter',
+    q: 'page=firmware',
+    size: WIDE,
+    steps: async (p) => {
+      await explore(p, 'cutoff');
+      await p.click(/^Demo · Amount/, '[role=option]');
+      await p.until("document.querySelector('.explore-facts .explore-more')", 'No parameter page');
+    },
+  },
+  {
     name: 'firmware-explore-missing',
     q: 'page=firmware&noMainDb',
     size: WIDE,

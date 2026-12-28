@@ -10,6 +10,15 @@ export function functionTitle(of: FirmwareFunctionRef): string {
   return name ?? `FUN_${of.entry.toString(16)}`;
 }
 
+/** When a change was first seen. */
+export function FirstSeen(props: { ms: number | null }): JSX.Element {
+  return (
+    <Show when={props.ms !== null}>
+      <span class="explore-ms">{props.ms} ms</span>
+    </Show>
+  );
+}
+
 export function SourceBadge(props: { of: FirmwareFunctionRef }): JSX.Element {
   return (
     <Show when={props.of.nameSource}>
