@@ -11,6 +11,7 @@ import {
   type WorkspaceHost,
 } from '@digi/workbench-core/host/workspace.ts';
 import type { EmuLaunch } from '@digi/workbench-core/host/host.ts';
+import { createCloseGuard } from '@digi/workbench-core/jobs/close-guard.ts';
 import type { JobLogger, JobsApp, JobHandle } from '@digi/workbench-core/jobs/jobs.ts';
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import type { LoadResult, LoadSpec } from '../emulator/firmware';
@@ -108,9 +109,12 @@ export interface SessionDeps {
   /** The time of a device event (the planner reads no clock). */
   now?(): Date;
   /** The questions, asked in the app's own UI (no browser dialog). An abort of `signal` answers Cancel. */
-  confirm(message: string, action: string, signal?: AbortSignal): Promise<boolean>;
+  confirm(message: string, action: string, signal?: AbortSignal, stay?: string): Promise<boolean>;
   /** The question of leaving a workspace with changes: Save, Don't Save or Cancel. An abort of `signal` answers Cancel. */
-  decide(prompt: { message: string; save: string; discard: string }, signal?: AbortSignal): Promise<LeaveChoice>;
+  decide(
+    prompt: { message: string; save: string; discard: string; stay?: string },
+    signal?: AbortSignal,
+  ): Promise<LeaveChoice>;
   /** The question of a write that takes too long: leave without it, keep waiting, or Cancel. */
   slow(prompt: { message: string; leave: string; wait: string }): Promise<SlowChoice>;
   pickFirmware(start: string | null): Promise<string | null>;
@@ -152,6 +156,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
   const [state, setState] = createSignal<'running' | 'quitting' | 'hostKeeps'>('running');
   const workingCopy = createWorkingCopy({ host, document });
   const jobs = createSessionJobs(deps.jobs);
+  const closeGuard = createCloseGuard(deps.jobs);
   /** What the open workspace's document declares: the emulator and the device are its targets, and a write asks the one it has. */
   const device = createDeviceTarget({
     document,
@@ -224,6 +229,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
       recoveryOffered: () => deps.notices.has(NOTICE.recovery),
       copied: workingCopy.copied,
       holds,
+      closeWarning: closeGuard.warning,
       target: deps.target.current,
       firmware: {
         source: reported.source,
@@ -246,6 +252,7 @@ export function createWorkspaceSession(deps: SessionDeps) {
     workingCopy,
     view,
     logJob: deps.logJob,
+    stopWork: closeGuard.stopWork,
     prepareCard: deps.prepareCard,
     announce: deps.announce,
     enterQuitting: (hostKeeps) => setState(hostKeeps ? 'hostKeeps' : 'quitting'),

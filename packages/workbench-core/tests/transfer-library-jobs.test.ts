@@ -93,3 +93,18 @@ test('a library job asked for during another waits in sight and then runs', asyn
   assert.equal(ran, true);
   assert.deepEqual(app.state.waiting(), []);
 });
+
+test('Transfer reports progress on its own job only, not on another job of the target', async () => {
+  const app = offline();
+  const detail = () => app.jobs.jobs().list[0]?.detail;
+  let end = () => {};
+  const flash = app.jobs.runJob('Flashing', { group: 'target' }, () => new Promise<void>((done) => (end = done)));
+  app.state.jobProgress(0.5, 'left over');
+  assert.equal(detail(), undefined);
+  end();
+  await flash;
+  void runTransfer(app, 'Uploading', () => new Promise<void>((done) => (end = done)));
+  app.state.jobProgress(0.5, 'sending');
+  assert.equal(detail(), 'sending');
+  end();
+});

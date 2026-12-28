@@ -12,13 +12,16 @@ from typing import Any
 
 from tools.firmware import reader_views
 from tools.firmware.query_db import _has
-from tools.sharc_dev import sharc_params
+from tools.sharc_dev import (
+    sharc_names,
+    sharc_observations,
+    sharc_params,
+    sharc_working_names,
+)
 from tools.sharc_dev.sharc_cost import fn_cost
 
 L1_ALIAS = 0x28000000
 NO_CATALOG = "no catalog yet: run fw build"
-# The catalog's names of the sources (tools/sharc_dev/sharc_names.py) that readers know by another word.
-_SOURCES = {"port": "declared"}
 
 
 def publish(db: sqlite3.Connection) -> None:
@@ -58,8 +61,8 @@ def _functions(
         catalog = {
             row[0]: row[1:]
             for row in db.execute(
-                "SELECT addr, known_name, name_source, name_mark, role, name_text, "
-                "pair_addr FROM catalog"
+                "SELECT addr, known_name, name_source, role, name_text, pair_addr "
+                "FROM catalog"
             )
         }
         row = db.execute(
@@ -67,23 +70,32 @@ def _functions(
         ).fetchone()
         peer = row[0] if row and row[0] else None
     else:
-        for column in ("name", "role", "text", "pair_entry"):
+        for column in ("name", "label", "role", "text", "pair_entry"):
             content.missing["x_function." + column] = NO_CATALOG
     if catalog and peer is None:
         content.missing["x_function.pair_entry"] = "no paired catalog: fw build --other"
+    origins = _origins(db, image)
     for entry, insns in db.execute(
         "SELECT entry_sw, n_insns FROM functions WHERE image=? ORDER BY entry_sw",
         (image,),
     ).fetchall():
-        name, source, mark, role, text, pair = catalog.get(entry, (None,) * 6)
+        name, source, role, text, pair = catalog.get(entry, (None,) * 5)
+        label = None
+        if source == "rule":
+            name, label, source = None, name, None
+        source = source and sharc_names.view_source(source)
+        origin = origins.get(entry, (None, None))
         cost = fn_cost(db, image, entry, follow_calls=False).self_cost
         content.rows["x_function"].append(
             {
                 "entry": entry,
                 "size": sizes.get(entry),
                 "name": name,
-                "name_source": _SOURCES.get(source, source),
-                "name_mark": mark,
+                "label": label,
+                "name_source": source,
+                "mark": reader_views.mark_of(source) if source else None,
+                "carried_from_release": origin[0],
+                "carried_from_entry": origin[1],
                 "role": role,
                 "text": text or None,
                 "insns": insns,
@@ -92,6 +104,38 @@ def _functions(
                 "pair_entry": pair if peer else None,
             }
         )
+    _say_missing_origins(image, peer, content)
+
+
+def _say_missing_origins(
+    image: str, peer: str | None, content: reader_views.Content
+) -> None:
+    """A catalog from before `name_origins` has carried names that do not say where from."""
+    if all(
+        row["carried_from_release"]
+        for row in content.rows["x_function"]
+        if row["name_source"] == "carried"
+    ):
+        return
+    why = "an older catalog: uv run python -m tools.coldfire.fw build -i %s%s" % (
+        image,
+        " --other %s" % peer if peer else "",
+    )
+    for column in ("carried_from_release", "carried_from_entry"):
+        content.missing["x_function." + column] = why
+
+
+def _origins(db: sqlite3.Connection, image: str) -> dict[int, tuple[str, int]]:
+    if not _has(db, "name_origins"):
+        return {}
+    return {
+        entry: (release, at)
+        for entry, release, at in db.execute(
+            "SELECT function_sw, carried_from_release, carried_from_entry "
+            "FROM name_origins WHERE image=?",
+            (image,),
+        )
+    }
 
 
 def _edges(db: sqlite3.Connection, image: str, content: reader_views.Content) -> None:
@@ -171,7 +215,8 @@ def _parameters(
             if _has(db, "catalog")
             else NO_CATALOG
         )
-        content.missing["x_parameter"] = content.missing["x_reads"] = why
+        for view in ("x_parameter", "x_reads", "x_responds"):
+            content.missing[view] = why
         return
     aliases = sharc_params.read_aliases()
     parameters: dict[str, dict[str, Any]] = {}
@@ -210,12 +255,64 @@ def _parameters(
                 "how": "direct load of its frame word",
             }
         )
+    _responds(db, parameters, at_offset, content)
+
+
+def _responds(
+    db: sqlite3.Connection,
+    parameters: dict[str, dict[str, Any]],
+    at_offset: dict[int, list[str]],
+    content: reader_views.Content,
+) -> None:
+    """The combined answer per function and parameter, on a row per case."""
+    if not _has(db, "observed"):
+        return
+    rows = sharc_observations.load(db)
+
+    def keys(row: sharc_observations.Observation) -> list[str]:
+        """The observed word by its names, and by its frame offset when the case says one."""
+        names = sharc_observations.names_of(row.parameter)
+        offset = sharc_observations.case_offset(row.case)
+        known = list(parameters) if offset is None else at_offset.get(offset, [])
+        return [
+            k for k in known if (parameters[k]["page"], parameters[k]["name"]) in names
+        ]
+
+    for response in sharc_observations.responses(rows, keys):
+        content.rows["x_responds"].extend(
+            {
+                "entry": response.function,
+                "parameter_id": response.parameter,
+                "case_id": case,
+                "how": response.how,
+                "first_ms": response.first_ms,
+            }
+            for case in response.cases
+        )
 
 
 def _evidence(
     db: sqlite3.Connection, image: str, content: reader_views.Content
 ) -> None:
     out = content.rows["x_evidence"]
+    facts: list[tuple[int | None, str, str, str]] = []
+    if _has(db, "observed"):
+        rows = sharc_observations.load(db)
+        facts += [
+            (r.function, "observed", *sharc_observations.describe(r))
+            for r in sharc_observations.responses(rows)
+        ]
+        facts += [
+            (None, "observed", *fact) for fact in sharc_observations.no_effects(rows)
+        ]
+    facts += [
+        (entry, "name", *fact)
+        for entry, fact in sharc_working_names.beside_the_name(db).items()
+    ]
+    out.extend(
+        {"entry": entry, "kind": kind, "text": text, "ref": ref}
+        for entry, kind, text, ref in facts
+    )
     if not _has(db, "function_anchors"):
         content.missing["x_evidence"] = NO_CATALOG
         return
@@ -223,11 +320,12 @@ def _evidence(
         "SELECT addr, known_name, name_source, name_ref FROM catalog "
         "WHERE known_name IS NOT NULL ORDER BY addr"
     ):
-        source = _SOURCES.get(source, source)
+        kind = "label" if source == "rule" else "name"
+        source = sharc_names.view_source(source)
         out.append(
             {
                 "entry": entry,
-                "kind": "name",
+                "kind": kind,
                 "text": name,
                 "ref": "%s: %s"
                 % (source, "finding " + ref if source == "finding" else ref),
