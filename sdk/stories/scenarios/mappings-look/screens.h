@@ -1,5 +1,5 @@
 /* PROTOTYPE (lane/mappings-look, never merged): the drawing of the mappings screens, as the reference for the build. What a module would draw itself; the
-   opened row, the side panel and the scroll bar are catalogue components. Integers only, so the sizes compiled for the device mean something. */
+   side panel and the scroll bar are catalogue components. Integers only, so the sizes compiled for the device mean something. */
 #ifndef DK_MAPPINGS_LOOK_SCREENS_H
 #define DK_MAPPINGS_LOOK_SCREENS_H
 #include <dk/ui/ui.h>
@@ -41,10 +41,11 @@ static void mk_arrow(const dk_canvas *c, int x, int y)
 static void mk_round_invert(const dk_canvas *c, int x0, int y0, int x1, int y1)
 {
     c->invert_rect(c, x0, y0, x1, y1);
-    c->invert_rect(c, x0, y0, x0, y0);
-    c->invert_rect(c, x1, y0, x1, y0);
-    c->invert_rect(c, x0, y1, x0, y1);
-    c->invert_rect(c, x1, y1, x1, y1);
+    /* the four corners go back */
+    for (int i = 0; i < 4; i++) {
+        int x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0;
+        c->invert_rect(c, x, y, x, y);
+    }
 }
 
 /* a key cap, 9 rows from y: an outline with a thicker lower edge; returns its width */
@@ -116,56 +117,48 @@ typedef struct md_group {
     int count;
 } md_group;
 
-static int md_source_width(const dk_canvas *c, const md_map *m)
-{
-    return m->source ? mk_w(c, m->source) : mk_w(c, m->hold) + mk_w(c, m->press) + 6 + 6 + 7;
-}
-
-/* the source with its text at row y; key chords are key caps */
-static void md_source(const dk_canvas *c, int x, int y, const md_map *m)
+/* the source with its text at row y; key chords are key caps. An action with no mapping yet has none. Returns the width; `draw` 0 only measures. */
+static int md_source(const dk_canvas *c, int x, int y, const md_map *m, int draw)
 {
     if (m->source) {
-        c->text(c, x, y, m->source);
-    } else {
-        x += mk_cap(c, x, y - 1, m->hold);
-        c->text(c, x + 1, y, "+");
-        mk_cap(c, x + 7, y - 1, m->press);
+        if (draw)
+            c->text(c, x, y, m->source);
+        return mk_w(c, m->source);
     }
+    if (!m->hold)
+        return 0;
+    if (draw) {
+        int at = x + mk_cap(c, x, y - 1, m->hold);
+        c->text(c, at + 1, y, "+");
+        mk_cap(c, at + 7, y - 1, m->press);
+    }
+    return mk_w(c, m->hold) + mk_w(c, m->press) + 6 + 6 + 7;
 }
 
-/* the opened row: the catalogue's selection block (source and channel on top, the name large) and, for a state, one line under the name */
-static int md_block(const dk_canvas *c, const md_map *m)
+/* the opened row: source and channel on top, the name large and, for a state, one line under it. `signal`: a message just came in for it. */
+static int md_block(const dk_canvas *c, const md_map *m, int signal)
 {
-    dk_selection_block_style style = dk_selection_block_style_stock();
-    int height = m->state ? 33 : 24;
-    dk_sub_canvas box = dk_canvas_sub(c, 1, 8, 121, height);
-    style.text_x = 3;
-    style.top_y = 2;
-    style.name_y = 6;
-    dk_selection_block_draw(&box.canvas, m->source, m->channel, m->name, 0, &style);
-    if (!m->source || m->state) {
-        /* what the block does not take is drawn lit on dark, then turned back */
-        c->invert_rect(c, 1, 8, 121, 8 + height - 1);
-        if (!m->source)
-            md_source(c, 4, 10, m);
-        if (m->state)
-            c->text(c, 4, 32, m->state);
-        c->invert_rect(c, 1, 8, 121, 8 + height - 1);
-    }
-    c->invert_rect(c, 1, 8, 1, 8);
-    c->invert_rect(c, 121, 8, 121, 8);
-    c->invert_rect(c, 1, 8 + height - 1, 1, 8 + height - 1);
-    c->invert_rect(c, 121, 8 + height - 1, 121, 8 + height - 1);
-    return 8 + height;
+    int bottom = m->state ? 40 : 31, width;
+    width = md_source(c, 4, 10, m, 1);
+    if (signal)
+        c->fill_rect(c, 4 + width + 4, 11, 4 + width + 6, 13, 1);
+    if (m->channel)
+        c->text(c, 119 - mk_w(c, m->channel), 10, m->channel);
+    c->text_in(c, 4, 14, DK_FONT_LARGE, m->name);
+    if (m->state)
+        c->text(c, 4, 32, m->state);
+    mk_round_invert(c, 1, 8, 121, bottom);
+    return bottom + 1;
 }
 
 /* the group of the chosen mapping, the opened row, what comes next */
-static void md_list(const dk_canvas *c, const md_group *group, int groups, int g, int at)
+static void md_list(const dk_canvas *c, const md_group *group, int groups, int g, int at,
+                    int signal)
 {
     uint32_t total = 0, offset = (uint32_t)at;
     int y;
     c->text(c, 2, 1, group[g].title);
-    y = md_block(c, &group[g].map[at]) + 3;
+    y = md_block(c, &group[g].map[at], signal) + 3;
     for (int gi = g, i = at + 1; y <= 55; i++) {
         if (i >= group[gi].count) {
             if (++gi >= groups)
@@ -180,9 +173,12 @@ static void md_list(const dk_canvas *c, const md_group *group, int groups, int g
         }
         const md_map *next = &group[gi].map[i];
         c->text(c, 4, y, next->name);
-        /* a source that does not fit beside the name is left to the opened row */
-        if (mk_w(c, next->name) + 6 + md_source_width(c, next) <= 116)
-            md_source(c, 121 - md_source_width(c, next), y, next);
+        {
+            /* a source that does not fit beside the name is left to the opened row */
+            int width = md_source(c, 0, 0, next, 0);
+            if (mk_w(c, next->name) + 6 + width <= 116)
+                md_source(c, 121 - width, y, next, 1);
+        }
         y += 10;
     }
     for (int i = 0; i < groups; i++) {
@@ -274,6 +270,12 @@ static void md_empty(const dk_canvas *c)
     mk_large_center(c, 64, 30, "NO MAPPINGS");
     mk_arrow(c, 47, 54);
     c->text(c, 55, 54, "LEARN");
+}
+
+/* no loaded module has an action */
+static void md_no_actions(const dk_canvas *c)
+{
+    mk_large_center(c, 64, 22, "NO ACTIONS");
 }
 
 #endif

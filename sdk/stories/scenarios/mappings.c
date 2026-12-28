@@ -29,7 +29,7 @@ static const md_group md_groups[3] = {
 
 static void md_show(const dk_canvas *c, int group, int at)
 {
-    md_list(c, md_groups, 3, group, at);
+    md_list(c, md_groups, 3, group, at, 0);
 }
 
 #define MD_STORY(fn, call)                                                                         \
@@ -45,6 +45,32 @@ MD_STORY(md_s_missing, md_show(c, 1, 0))
 MD_STORY(md_s_default, md_show(c, 1, 2))
 MD_STORY(md_s_project, md_show(c, 2, 0))
 MD_STORY(md_s_empty, md_empty(c))
+MD_STORY(md_s_signal, md_list(c, md_groups, 3, 0, 0, 1))
+
+/* ---- the actions a user can learn, grouped by module; SHOT has none, so it is not listed ---- */
+static const md_map md_mantra[] = {
+    {"NEXT MANTRA", 0, "TRK", "PAGE", 0, 0},
+    {"PREV MANTRA", 0, 0, 0, 0, 0},
+    {"RANDOM MANTRA", "NOTE C3", 0, 0, "CHAN 1", 0},
+};
+static const md_map md_tracks[] = {
+    {"NEXT TRACK", 0, "FUNC", "UP", 0, 0},
+    {"PREV TRACK", 0, "FUNC", "DN", 0, 0},
+};
+static const md_group md_actions[2] = {{"MANTRA PLAYER", md_mantra, 3},
+                                       {"TRACK MANAGER", md_tracks, 2}};
+MD_STORY(md_s_actions, md_list(c, md_actions, 2, 0, 0, 0))
+MD_STORY(md_s_actions_next, md_list(c, md_actions, 2, 0, 1, 0))
+MD_STORY(md_s_no_actions, md_no_actions(c))
+
+/* RIGHT in the list: what to learn */
+static void md_s_learn_menu(const dk_canvas *c)
+{
+    static const char *const items[] = {"LEARN KNOB", "LEARN ACTION"};
+    dk_side_panel_view right = {DK_PANEL_SIDE_RIGHT, 1, items, 2, 0, 0, 0};
+    md_show(c, 0, 0);
+    dk_side_panel_draw(c, &right, 0);
+}
 
 static void md_s_idle(const dk_canvas *c)
 {
@@ -158,10 +184,13 @@ MD_STORY(md_s_action_1, md_learn_on(c, -1, 0, "NEXT MANTRA", 2))
 MD_STORY(md_s_action_2, md_learn_on(c, -1, mk_cc, "MOVE A CONTROL", 2))
 MD_STORY(md_s_action_saved, md_learn_on(c, -1, mk_tick, "CC 80 SAVED", 3))
 MD_STORY(md_s_full, md_learn_on(c, -1, mk_warn, "LIST FULL", 0))
+MD_STORY(md_s_learn_end, md_learn_on(c, -1, 0, "NO: END", 1))
 
 static const dk_story md_stories[] = {
     {"mappings-list", md_s_list, 0,
      "the list: the group, the chosen mapping opened, what comes next", DK_STORY_SCREEN},
+    {"mappings-list-signal", md_s_signal, 0,
+     "a message just came in for the chosen mapping: the small square", DK_STORY_SCREEN},
     {"mappings-list-sources", md_s_sources, 0, "keys, note, NRPN and CC sources", DK_STORY_SCREEN},
     {"mappings-list-long", md_s_long, 0, "a name of 15 letters with NRPN 127:127 on channel 16",
      DK_STORY_SCREEN},
@@ -179,17 +208,28 @@ static const dk_story md_stories[] = {
     {"mappings-one-turn", md_s_turn, 0, "encoder A turns FROM; saved in the project",
      DK_STORY_SCREEN},
     {"mappings-one-menu", md_s_menu, 0, "RIGHT: the menu", DK_STORY_SCREEN},
+    {"mappings-learn-menu", md_s_learn_menu, 0, "RIGHT in the list: what to learn",
+     DK_STORY_SCREEN},
+    {"mappings-learn-actions", md_s_actions, 0, "LEARN ACTION: the actions, by module",
+     DK_STORY_SCREEN},
+    {"mappings-learn-actions-next", md_s_actions_next, 0, "DOWN: an action with no mapping yet",
+     DK_STORY_SCREEN},
+    {"mappings-learn-actions-empty", md_s_no_actions, 0, "no loaded module has an action",
+     DK_STORY_SCREEN},
     {"mappings-learn-1", md_s_learn_1, 0,
      "learn, step 1: the words take the header of the stock page", DK_STORY_SCREEN},
     {"mappings-learn-2-page", md_s_learn_page, 0,
      "page or track changed: the page name shows for a second", DK_STORY_SCREEN},
     {"mappings-learn-3", md_s_learn_2, 0, "step 2: the knob is taken", DK_STORY_SCREEN},
     {"mappings-learn-4-saved", md_s_learn_saved, 0, "saved", DK_STORY_SCREEN},
-    {"mappings-learn-action-1", md_s_action_1, 0, "an action from the list: its name for a second",
+    {"mappings-learn-action-1", md_s_action_1, 0, "YES on an action: its name for a second",
      DK_STORY_SCREEN},
     {"mappings-learn-action-2", md_s_action_2, 0, "then the step: no knob to turn",
      DK_STORY_SCREEN},
     {"mappings-learn-action-3", md_s_action_saved, 0, "saved", DK_STORY_SCREEN},
+    {"mappings-learn-end-hint", md_s_learn_end, 0,
+     "only where the NO key cannot light: how to end learn, after a moment without input",
+     DK_STORY_SCREEN},
     {"mappings-learn-full", md_s_full, 0, "no room for another mapping", DK_STORY_SCREEN},
 };
 
