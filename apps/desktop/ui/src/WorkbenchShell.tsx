@@ -101,8 +101,7 @@ import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
-import FirmwareCatalog, { type CatalogSelection } from './firmware/FirmwareCatalog';
-import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
+import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
 import { stageFiles } from './profile/stage-files';
@@ -114,7 +113,6 @@ import type { WorkerFactory } from '@digi/workbench-core/workers.ts';
 import { useFirmwareApp, useTransferApp } from '@digi/workbench-core/transfer/app-context.ts';
 import { audioProcessorLabel, dspLine } from './dsp/dsp-core';
 import { running as flashRunning } from '@digi/workbench-core/firmware/firmware-core.ts';
-import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import RunControls from './emulator/RunControls';
 import { createPrefs } from './prefs';
 import KeyHints from './commands/KeyHints';
@@ -223,13 +221,9 @@ export default function WorkbenchShell(
   const [dockDrag, setDockDrag] = createSignal(false);
   const [page, setPage] = createSignal<Page>(props.initialPage ?? 'run');
   const [moduleId, setModuleId] = createSignal('');
-  const [firmwareTab, setFirmwareTab] = createSignal<'flash' | 'catalog'>('flash');
-  const [catalogSelection, setCatalogSelection] = createSignal<CatalogSelection>();
-  const [fromProfile, setFromProfile] = createSignal(false);
-  function openCatalog(selection: CatalogSelection) {
-    setCatalogSelection(selection);
-    setFromProfile(selection.path !== undefined && selection.entry !== undefined);
-    setFirmwareTab('catalog');
+  const [firmwareRequest, setFirmwareRequest] = createSignal<FirmwareRequest>();
+  function openFirmware(request: FirmwareRequest) {
+    setFirmwareRequest(request);
     setPage('firmware');
   }
   const filePages = moduleFilePages(app);
@@ -1117,10 +1111,7 @@ export default function WorkbenchShell(
                 <Show when={page() === 'transfer'}>
                   <TransferPage
                     onEmulator={() => setPage('run')}
-                    onFlash={() => {
-                      setFirmwareTab('flash');
-                      setPage('firmware');
-                    }}
+                    onFlash={() => openFirmware({ tab: 'flash' })}
                     pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
                   />
                 </Show>
@@ -1143,40 +1134,16 @@ export default function WorkbenchShell(
                     />
                   )}
                 </Show>
-                <Show when={page() === 'firmware'}>
-                  <div class="firmware-workspace">
-                    <Show when={props.host.symbols?.catalogFrame}>
-                      <div class="firmware-tabs">
-                        <Segmented
-                          label="Firmware view"
-                          options={
-                            [
-                              { id: 'flash', label: 'Flash' },
-                              { id: 'catalog', label: 'Catalog' },
-                            ] as const
-                          }
-                          value={firmwareTab()}
-                          onChange={setFirmwareTab}
-                        />
-                      </div>
-                    </Show>
-                    <Show
-                      when={firmwareTab() === 'catalog' && props.host.symbols?.catalogFrame}
-                      fallback={<FirmwarePage />}
-                    >
-                      <FirmwareCatalog
-                        symbols={props.host.symbols!}
-                        selection={catalogSelection()}
-                        source={symbolSource()}
-                        imageRevision={isEmulator() ? info() : connectionState()}
-                        imageFor={(source) => selectedSymbolImage(props.host, source)}
-                        select={setCatalogSelection}
-                        settings={() => setPage('settings')}
-                        back={fromProfile() ? () => setPage('run') : undefined}
-                      />
-                    </Show>
-                  </div>
-                </Show>
+                <FirmwareWorkspace
+                  shown={page() === 'firmware'}
+                  host={props.host}
+                  request={firmwareRequest()}
+                  source={symbolSource()}
+                  imageRevision={isEmulator() ? info() : connectionState()}
+                  imageFor={(source) => selectedSymbolImage(props.host, source)}
+                  settings={() => setPage('settings')}
+                  backToProfile={() => setPage('run')}
+                />
                 <SettingsPage
                   shown={page() === 'settings'}
                   host={props.host}
@@ -1192,7 +1159,9 @@ export default function WorkbenchShell(
                     imageRevision: isEmulator() ? info() : connectionState(),
                     imageFor: (binding) => selectedSymbolImage(props.host, binding),
                     targetName: targetLabel(target()),
-                    openCatalog: props.host.symbols?.catalogFrame ? (sha256) => openCatalog({ sha256 }) : undefined,
+                    openCatalog: firmwareTabUnavailable(props.host, 'catalog')
+                      ? undefined
+                      : (sha256) => openFirmware({ sha256 }),
                   }}
                 />
               </Suspense>
@@ -1213,9 +1182,9 @@ export default function WorkbenchShell(
                   profileGeneration={isEmulator() ? emulatorGeneration() : 1}
                   onSpanRecording={setSpanRecording}
                   openCatalog={
-                    props.host.symbols?.catalogFrame
-                      ? (path, sha256, entry) => openCatalog({ path, sha256, entry })
-                      : undefined
+                    firmwareTabUnavailable(props.host, 'catalog')
+                      ? undefined
+                      : (path, sha256, entry) => openFirmware({ path, sha256, entry })
                   }
                   active={!isEmulator() || emulatorLoaded()}
                   starting={emulatorStarting()}
@@ -1290,6 +1259,7 @@ export default function WorkbenchShell(
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}
+        onOpenFlash={() => openFirmware({ tab: 'flash' })}
         onShowPgo={() => showSettings('settings-performance')}
       />
       <KeyHints held={keyHints.held} platform={platform} />

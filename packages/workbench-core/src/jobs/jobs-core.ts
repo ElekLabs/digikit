@@ -27,6 +27,8 @@ export interface Job {
   cancel?: () => void;
   /** Started by the controller, not by this page (a device RESTART's cold boot). */
   external?: boolean;
+  /** The job writes a device's flash: it ranks above every other job where one is shown, and its page is the Firmware page. */
+  writesFlash?: boolean;
   /** The owner that opened the job, when it is one that must tell its own jobs from the others' (the workspace session's). */
   owner?: string;
 }
