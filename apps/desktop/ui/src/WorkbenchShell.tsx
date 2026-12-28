@@ -101,6 +101,8 @@ import DspPage from './dsp/DspPage';
 import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
+import MidiPanel from './midi/MidiPanel';
+import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
 import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
@@ -581,13 +583,33 @@ export default function WorkbenchShell(
     layout,
     id: () => workspaceDocument.current()?.id,
   });
+  // the controller sends to the emulated device only, and lives here so that a chosen input stays forwarded while another view shows
+  const midi = createMidiInstrument({
+    host: untrack(() => props.host),
+    storage: app.storage,
+    workspaceId: () => workspaceDocument.current()?.id,
+    off: () =>
+      midiOffReason({
+        emulator: isEmulator(),
+        switching: !!app.target.switching(),
+        booting: !!booting(),
+        loaded: emulatorLoaded(),
+        paused: paused(),
+      }),
+  });
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
   const workspace =
     workspaceHost &&
     workspaces &&
     createWorkspaceSession({
-      layout: workspaceLayout,
+      // Save As: the copy keeps the dock and the MIDI Controller's settings
+      layout: {
+        adopt(from, to) {
+          workspaceLayout.adopt(from, to);
+          midi.settings.adopt(from, to);
+        },
+      },
       document: workspaceDocument,
       host: workspaceHost,
       pickFirmware: (start) => props.host.emu.pickSyx(start),
@@ -1201,6 +1223,9 @@ export default function WorkbenchShell(
           onDragging={setDockDrag}
           render={(instrument) => (
             <Switch>
+              <Match when={instrument === 'MIDI'}>
+                <MidiPanel panel={midi} />
+              </Match>
               <Match when={instrument === 'Log'}>
                 <div class="log-drawer log-body" data-testid="log-drawer">
                   <LogPanel

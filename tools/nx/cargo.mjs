@@ -526,6 +526,7 @@ export const ARTIFACT_TESTS = {
   // `real_host`: dist/modules/st/sine.dkm (test/sine:pack) and a host build of the peer-audio MAIN sources; `packed_machines`: the packed file of every module with a machine table
   'dkrt-svc-machines': 'test(/::real_host::/) | binary(packed_machines)',
   'dkrt-svc-fx': 'binary(packed_effects)', // the packed file of every module with an effect table
+  dkmidi: 'binary(virtual_port)', // the system's MIDI: a real virtual port (ignored, with its reason, where there is none)
 };
 
 // The packed modules an artifact test reads (the producing projects and their files): the test depends on the packs and holds the files as inputs, so
