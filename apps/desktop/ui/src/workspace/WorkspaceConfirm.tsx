@@ -10,12 +10,20 @@ export default function WorkspaceConfirm(props: { confirm: ReturnType<typeof cre
           <div class="workspace-actions">
             <For each={q().choices}>
               {(choice) => (
-                <button class={choice.danger ? 'danger' : undefined} onClick={() => q().answer(choice.value)}>
+                <button type="button" class="btn sm" onClick={() => q().answer(choice.value)}>
                   {choice.label}
                 </button>
               )}
             </For>
-            <button onClick={() => q().answer()}>Cancel</button>
+            {/* the answer that stays: the primary one, on the right */}
+            <button
+              type="button"
+              class="btn sm primary"
+              ref={(button) => q().stay && queueMicrotask(() => button.focus())}
+              onClick={() => q().answer()}
+            >
+              {q().stay ?? 'Cancel'}
+            </button>
           </div>
         </div>
       )}
