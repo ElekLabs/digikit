@@ -33,8 +33,11 @@
   "tools/devtools/tests/wb_store.test.mjs: packages/dk-session/src/index.ts",
   "tools/nx/tests/arch-ratchet.test.mjs: tools/lint/arch-rules.mjs",
   "tools/nx/tests/ast-grep-findings.test.mjs: tools/lint/test-contract.mjs",
+  "tools/nx/tests/compiler-store.test.mjs: tools/patchkit/compiler-release.mjs",
+  "tools/nx/tests/compiler-store.test.mjs: tools/patchkit/compiler-store.mjs",
   "tools/nx/tests/cpu-share.test.mjs: tools/devtools/emu-slot.mjs",
   "tools/nx/tests/emu-slot.test.mjs: tools/devtools/emu-slot-loader.mjs",
   "tools/nx/tests/emu-slot.test.mjs: tools/devtools/emu-slot.mjs",
-  "tools/nx/tests/rerun.test.mjs: apps/web/project.json"
+  "tools/nx/tests/rerun.test.mjs: apps/web/project.json",
+  "tools/nx/tests/wb-assets.test.mjs: tools/patchkit/process-claim.mjs"
 ]
