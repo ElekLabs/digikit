@@ -648,7 +648,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             self.report_failed(r.package, code);
         }
         for &p in report.restart_needed().as_slice() {
-            self.report_failed(p, E_RELOAD_RETAINED);
+            // a module that is up shows it too, not only one whose load was not over
+            if let Some(idx) = self.boot_index(p) {
+                crate::package::resident::boot::report_taken_down(idx, E_RELOAD_RETAINED);
+            } else {
+                self.report_failed(p, E_RELOAD_RETAINED);
+            }
         }
         if self.reload.is_waiting() && leaving.is_some() {
             self.reload_fault = self
@@ -657,13 +662,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         }
         if let Some(w) = self.dsp_down {
             let id = PackageId(w.rec as u8);
-            let gone = report.taken_down().as_slice().contains(&id);
-            if gone || report.restart_needed().as_slice().contains(&id) || past_restore(m, id) {
+            if past_restore(m, id) {
                 self.dsp_down = None;
-                if gone {
-                    self.settle_down_once(id, &report, &mut settled);
+                self.end_down(w, false);
+            } else if m.restore_pending().is_none() {
+                // the take-down it waited for is over, or left this record out: ask for it
+                self.settle_down_once(id, &report, &mut settled);
+                if let Down::Done(reclaimed) = self.take_down_dsp(w.rec) {
+                    self.dsp_down = None;
+                    let kept = report.restart_needed().as_slice().contains(&id);
+                    self.end_down(w, reclaimed && !kept);
                 }
-                self.end_down(w, gone && !report.restart_needed().as_slice().contains(&id));
             }
         }
     }

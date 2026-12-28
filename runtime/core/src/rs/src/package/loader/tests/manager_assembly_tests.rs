@@ -762,10 +762,10 @@ fn a_busy_restore_in_the_take_down_of_a_failed_dsp_part_keeps_it_pending_and_a_l
     }
 }
 
-/// A restore that stays busy past the guard ends the DSP part's wait (the state stays retained) while the manager keeps the take-down pending. When a later quiet retry completes it, the
-/// modules that went down with the package are still marked taken down (`E_MISSING`), once.
+/// A restore that stays busy past the pass limit holds the package for a restart: the DSP part's wait ends (the state stays retained), the modules that went before
+/// it are marked taken down (`E_MISSING`) and nothing waits any more. The manager still asks: the entries go back when the tasks park after all.
 #[test]
-fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_with_it() {
+fn a_restore_that_stays_busy_holds_the_service_for_a_restart_and_is_still_asked() {
     use crate::package::dsp;
     let _g = clean();
     for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
@@ -787,33 +787,31 @@ fn a_take_down_that_completes_after_the_guard_still_marks_the_modules_that_went_
             for _ in 0..dsp::GUARD_TICKS + 2 {
                 rt.dsp_step(crate::package::handlers::tests::two());
             }
-            assert!(dsp::retained(), "{}: the guard gave up the wait", dev.name);
-            assert!(
-                rt.manager().unwrap().restore_pending().is_some(),
-                "{}: the manager still holds the take-down",
-                dev.name
-            );
-            assert_ne!(
-                crate::boot::rows().results[0],
-                dkrt_sdk::E_MISSING,
-                "{}",
-                dev.name
-            );
-            // the tasks park at last: the quiet retry completes the take-down
-            l.busy_restores = 0;
-            rt.dsp_step(crate::package::handlers::tests::two());
-            assert!(
-                rt.manager().unwrap().restore_pending().is_none(),
-                "{}",
-                dev.name
-            );
-            assert!(!rt.manager().unwrap().live().contains(user), "{}", dev.name);
+            assert!(dsp::retained(), "{}: the wait is given up", dev.name);
+            let m = rt.manager().unwrap();
+            assert!(m.restart_needed(service), "{}", dev.name);
+            assert!(m.restore_pending().is_none(), "{}: nothing waits", dev.name);
+            assert!(!m.live().contains(user), "{}", dev.name);
             assert_eq!(
                 crate::boot::rows().results[0],
                 dkrt_sdk::E_MISSING,
                 "{}: the module that went with the service is marked",
                 dev.name
             );
+            // the tasks park at last: the restore goes through, the rows drain over a few passes
+            l.busy_restores = 0;
+            for _ in 0..16 {
+                rt.dsp_step(crate::package::handlers::tests::two());
+            }
+            // its entries are back; the DSP state stays retained, so its stop cannot end and it keeps needing the restart
+            let m = rt.manager().unwrap();
+            assert_eq!(
+                m.state_of(service),
+                Some(dkrt_lifecycle::State::Stopping),
+                "{}",
+                dev.name
+            );
+            assert!(m.restart_needed(service), "{}", dev.name);
         }
         clean_state();
     }
@@ -1224,7 +1222,8 @@ fn a_service_reload_is_refused_while_a_member_of_the_closure_holds_a_processor()
     }
 }
 
-/// A consumer that goes down with its service (the take-down of the service's failed DSP part) keeps its processor job until the provider acknowledges the retirement.
+/// A consumer that goes down with its service (the take-down of the service's failed DSP part) is not gone until the provider acknowledges the retirement of its
+/// processor job, and the service stays up until then.
 #[test]
 fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowledged() {
     let _g = clean();
@@ -1243,13 +1242,17 @@ fn a_consumer_taken_down_with_its_service_keeps_its_processor_job_until_acknowle
                 "{}",
                 dev.name
             );
-            assert!(rt.manager().unwrap().live().is_empty(), "{}", dev.name);
-            // the test job has no provider to acknowledge the retirement, so it stays held
+            let m = rt.manager().unwrap();
             assert!(
-                l.processor_held(0),
-                "{}: the job stays until the provider acknowledges",
+                m.live().contains(id(0)) && m.live().contains(id(PROVIDER_BASE)),
+                "{}: the consumer is still leaving and its provider is up",
                 dev.name
             );
+            assert!(l.processor_held(0), "{}", dev.name);
+            // the provider acknowledges (the test job has none to do it)
+            l.processor_reclaimed(0);
+            rt.dsp_step(crate::package::handlers::tests::two());
+            assert!(rt.manager().unwrap().live().is_empty(), "{}", dev.name);
         }
         clean_state();
     }

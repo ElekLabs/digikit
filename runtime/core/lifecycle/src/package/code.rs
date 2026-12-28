@@ -70,6 +70,7 @@ pub trait PackageCode {
     /// End the package's code (its `fini` and what it registered). Called once its entries are restored and its rows are idle ([`quiet`](PackageCode::quiet)):
     /// a reader of an old row may still be in the code until then. `Step::Pending` means work of its own has not ended; the manager calls again on later passes.
     /// After `Done` it is not called again.
+    #[must_use]
     fn stop(&mut self, package: PackageId) -> dkrt_abi::provider::Step;
 
     /// Before `stop`: whether the rows `package` wrote are idle (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait` keeps it

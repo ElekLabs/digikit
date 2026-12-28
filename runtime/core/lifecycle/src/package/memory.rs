@@ -8,6 +8,7 @@ pub trait PackageMemory {
 
     /// Release what `place` gave, the last step of a package that leaves. `Step::Pending` means something of it still runs and nothing was released: the manager
     /// calls again on later passes. Called until it answers `Done`, once for each package that was placed and not retained.
+    #[must_use]
     fn free(&mut self, package: PackageId) -> Step;
 
     /// Keep what `place` gave until restart, and count it as used: rows that did not become idle may still be read through it. Called instead of `free` for a package whose rows are stuck.
