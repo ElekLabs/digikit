@@ -1568,6 +1568,7 @@ dependencies = [
  "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
+ "dkrt-service-suite",
  "dkrt-svc-rt",
  "dkrt-test-support",
 ]

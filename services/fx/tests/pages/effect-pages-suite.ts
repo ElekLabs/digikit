@@ -125,8 +125,18 @@ for (const device of devices ?? DEVICES) {
         if (sine) await selectSine(stock, profile);
         const indices = profile.fx.value_indices;
         const stockKit = pageKit(stock, profile);
-        // the stock pixels and PCM of the image without the page hook are fx-track-route's (its base capture); the stock set is the
-        // reference for the pages after the effect is removed
+        // the stock set is the reference for the pages after the effect is removed (that a card with no content module draws the untouched
+        // firmware's pages is send/stock-parity.device.test.ts); FX1 of this card is the reference for the master effect
+        const fx1 = async (runtime: TestRuntime, tag: string) => {
+          const before = await runtime.session.frameHash();
+          await runtime.ui.tap('FX', {
+            until: { state: () => runtime.session.frameHash(), done: (now) => now !== before, what: 'the FX page is drawn' },
+          });
+          const hash = await shot(runtime.session, artifacts, tag);
+          await mainPage(runtime);
+          return hash;
+        };
+        const stockFx1 = audio ? '' : await fx1(stock, 'stock-fx1');
         const stockHashes = audio ? [] : await stockPages(stock, artifacts, 'stock');
         await mainPage(stock);
         const control = audio ? await note(stock, 'stock-control') : { file: '' };
@@ -161,6 +171,7 @@ for (const device of devices ?? DEVICES) {
         await inspect(effect, 'effect-boot', true);
         if (sine) await selectSine(effect, profile);
         if (!audio) {
+          const masterFx1 = await fx1(effect, 'effect-fx1');
           await openMasterPages(effect);
           const hashes: string[] = [];
           for (let page = 0; page < 6; page++) {
@@ -170,7 +181,10 @@ for (const device of devices ?? DEVICES) {
           expect(new Set(hashes).size, 'six distinct master FX pages').toBe(6);
           const listed = await viewPages(effect);
           record(artifacts, 'effect-page-lists', listed);
-          expect(listed.send.length, 'a master effect is not under FUNC + FX').toBe(3);
+          expect(
+            { sendPages: listed.send.length, fx1: masterFx1 },
+            'a master effect is not under FUNC + FX and leaves the FX1 page',
+          ).toEqual({ sendPages: 3, fx1: stockFx1 });
           expect(listed.master.slice(5)).toEqual([profile.fx.page_first]);
           const row = sym('fxp_rows');
           // the page row's codes and the knobs' parameter records are host-tested (services/fx/tests/contract.rs `a_loaded_effect_page_row_holds_its_codes_...`); the device shows the strings in firmware format

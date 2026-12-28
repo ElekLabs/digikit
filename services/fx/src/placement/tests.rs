@@ -1,7 +1,8 @@
 use super::*;
 use crate::effects::fixture::{effect, ROUTE_MASTER, ROUTE_SEND};
+use std::vec::Vec;
 
-/// The saved route is used when the effect allows it; a route it does not allow, a value that is no route and no entry give the default.
+/// The saved route is used when the effect allows it; a route it does not allow, a value that is no route and no entry give the default. The open project's value goes before the device's.
 #[test]
 fn the_saved_route_falls_back_to_the_default() {
     use dkrt_test_support::FakeCore;
@@ -24,6 +25,15 @@ fn the_saved_route_falls_back_to_the_default() {
             Route::Master,
             "the effect no longer allows send"
         );
+        *core.project.borrow_mut() = Some(Vec::new());
+        assert_eq!(
+            saved_route(&core, &both),
+            Route::Send,
+            "a project without a value: the device's"
+        );
+        *core.project.borrow_mut() = Some(std::vec![(b"~fx/route/mod0".to_vec(), std::vec![0])]);
+        assert_eq!(saved_route(&core, &both), Route::Master);
+        *core.project.borrow_mut() = None;
         core.settings.borrow_mut()[0].1 = std::vec![7];
         assert_eq!(saved_route(&core, &both), Route::Master, "7 is no route");
     }

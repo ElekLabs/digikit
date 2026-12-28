@@ -6,6 +6,7 @@ use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_scope::Scope;
+use dkrt_sdk::proto::E_SET_NO_PROJECT;
 
 /// The device: master always; the send bus when the image has a send page, whatever its cells (`Some(cells)`: with 0 cells the bus is full, not absent); the pool is the effect rows.
 pub(crate) fn reach(cells: Option<u32>) -> Reach {
@@ -31,18 +32,28 @@ pub(crate) fn pick(
     Planner::route(&reach(cells), &wish, &Used::counted(0, [0, sends as u8, 0]))
 }
 
-/// The route in the device's settings, `fx/route/<id>`, or none when it holds no route.
+/// The route in the settings, `fx/route/<id>`: the open project's, else the device's; none when neither holds a route.
 pub(crate) unsafe fn setting<C: CoreApi>(core: &C, id: &ModuleId) -> Option<Route> {
     let mut key = [0u8; crate::image::send_layout::KEY_MAX];
     let kn = id.key(b"route/", &mut key);
     let mut v = [0u8; 4];
-    if core
-        .settings_get_from(Scope::Device, &Owner::FX, &key[..kn], &mut v)
-        .holds(1)
-    {
+    if core.settings_get(&Owner::FX, &key[..kn], &mut v).holds(1) {
         Route::from_wire(v[0])
     } else {
         None
+    }
+}
+
+/// Save `route` for the effect of module `id` in the open project; with no project to hold it (never saved, or no project service) on the device. Was it saved? UI task.
+pub(crate) unsafe fn save<C: CoreApi>(core: &C, id: &ModuleId, route: Route) -> bool {
+    let mut key = [0u8; crate::image::send_layout::KEY_MAX];
+    let kn = id.key(b"route/", &mut key);
+    let put = |scope| core.settings_put(scope, &Owner::FX, &key[..kn], &[route.wire()]);
+    let project = put(Scope::Project);
+    if project.status() == E_SET_NO_PROJECT {
+        put(Scope::Device).is_ok()
+    } else {
+        project.is_ok()
     }
 }
 

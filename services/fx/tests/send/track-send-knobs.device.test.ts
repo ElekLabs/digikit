@@ -9,10 +9,9 @@ import { overlayWrites } from '@digi/regression/runtime/write-safety.ts';
 import { sendKey, trackRouteSuite } from './track-send-support.ts';
 
 // Track FX send page (setup: track-send-support.ts), send knob legs on the link responder: a send knob changes only its Sound word and the track DSP amounts in the registry row, and writes
-// no setting; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible with the squared gain, and that the page shows a
-// send knob against the stock image, is the sharc leg in track-send-pcm.device.test.ts. What the host proves is listed there too.
+// no setting; the page reads back the amount per track. Every assertion reads what the ColdFire wrote. That the send is audible is the sharc leg in send-pcm.device.test.ts.
 
-trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'], base: false, dsp: 'link' }, (t) => {
+trackRouteSuite('route-knobs', { machines: [], initial: 'send', presets: ['send'], dsp: 'link' }, (t) => {
   const { device, context, chain, amounts, capacity, settings, pageTwo, booter } = t;
   const boot = booter('send');
   test('send knobs affect only their Sound word and the track DSP amounts', async () => {

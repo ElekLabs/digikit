@@ -1,17 +1,32 @@
-use super::fixture::{stores, EFFECT, KNOBS};
+use super::fixture::{stores, Made};
 use super::*;
+use dkrt_abi::declared::unit_kind;
+
+const MACHINES: Made = Made {
+    owner: 1,
+    unit_kind: unit_kind::MACHINE,
+    first: 100,
+};
+const EFFECTS: Made = Made {
+    owner: 1,
+    unit_kind: unit_kind::EFFECT,
+    first: 200,
+};
 
 #[test]
-fn each_is_every_service_with_the_part() {
-    assert_eq!(stores(&[]).each().count(), 0);
-    assert_eq!(stores(&[KNOBS, EFFECT]).each().count(), 2);
-}
-
-#[test]
-fn the_owner_of_a_parameter_is_the_service_that_finds_it() {
-    let stores = stores(&[KNOBS, EFFECT]);
-    let (store, row) = stores.owner_of(TargetId::new(9, 9)).ok().unwrap();
-    assert_eq!(store.row_code(row, Track(16)), Ok(RowCode(200)));
-    let missing = stores.owner_of(TargetId::new(9, 8)).map(|_| ());
+fn the_row_comes_from_the_service_that_holds_it() {
+    let stores = stores(&[MACHINES, EFFECTS]);
+    let mut at = ParameterPlace {
+        owner: 1,
+        unit_kind: unit_kind::EFFECT as u8,
+        unit: 0,
+        in_unit: 1,
+        in_kind: 1,
+    };
+    let mut range = ParameterRange::default();
+    let got = stores.row_code(&at, Some(Track(16)), &mut range);
+    assert_eq!(got, Ok(RowCode(201)));
+    at.owner = 2;
+    let missing = stores.row_code(&at, None, &mut range);
     assert_eq!(missing, Err(E_NOT_FOUND));
 }

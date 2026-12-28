@@ -32,7 +32,6 @@
       "consumers": [
         "services/fx/tests/lifecycle/case.ts",
         "services/fx/tests/pages/effect-pages-suite.ts",
-        "services/fx/tests/send/track-send-support.ts",
         "services/lfo/tests/shapes/lfo-rig.ts",
         "services/machines/tests/lifecycle/case.ts",
         "services/machines/tests/rows/machines-kit.ts",
@@ -50,7 +49,6 @@
       "consumers": [
         "services/fx/tests/lifecycle/case.ts",
         "services/fx/tests/pages/effect-pages-suite.ts",
-        "services/fx/tests/send/track-send-support.ts",
         "tests/conformance/load.ts",
         "tests/regression/runtime/fx-kit-ui.ts"
       ]

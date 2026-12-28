@@ -158,11 +158,14 @@ unsafe extern "C" fn p_remove(id: *const u8, il: u32, key: *const u8, kl: u32) -
     ENTRIES.lock().unwrap().remove(&full(id, il, key, kl));
     REMOVE_ANSWER.lock().unwrap().unwrap_or(0)
 }
+unsafe extern "C" fn p_module_removed(_: *const u8, _: u32) {}
+
 static SCOPE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get: p_get,
     put: p_put,
     remove: p_remove,
+    module_removed: p_module_removed,
 };
 
 /// An empty settings record in RAM and a loaded module `test/m` at record 0 (handle 1); an overlay is set when `service`.

@@ -80,6 +80,9 @@ impl Env for TestHost {
     fn find_module_file(&mut self, _: &[u8]) -> Result<ModulePath, i32> {
         Err(dkrt_sdk::E_NOT_FOUND)
     }
+    fn module_changes_pending(&self) -> bool {
+        false
+    }
     fn live_load(&mut self, _: &ModulePath) -> i32 {
         dkrt_sdk::E_BUSY
     }
@@ -88,6 +91,9 @@ impl Env for TestHost {
             phase: LIVE_PHASE.with(|s| s.get()),
             result: 0,
             op: 0,
+            serial: 0,
+            done_result: 0,
+            torn: false,
         }
     }
     fn selection_add(&mut self, _: &ModulePath) -> i32 {
@@ -124,11 +130,13 @@ unsafe extern "C" fn put(_: *const u8, _: u32, _: *const u8, _: u32, _: *const u
 unsafe extern "C" fn remove(_: *const u8, _: u32, _: *const u8, _: u32) -> i32 {
     dkrt_sdk::proto::E_SET_OFF
 }
+unsafe extern "C" fn module_removed(_: *const u8, _: u32) {}
 pub static TABLE: SettingsOverlay = SettingsOverlay {
     version: SETTINGS_OVERLAY_VERSION,
     get,
     put,
     remove,
+    module_removed,
 };
 
 // SAFETY: a zero-sized type.

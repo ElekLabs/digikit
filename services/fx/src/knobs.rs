@@ -15,7 +15,9 @@ pub use knob_glyphs::glyph_entry;
 
 use crate::image::*;
 use crate::project_part::{has_word, Kept, RowValues};
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::dsp::MAX_FX;
+use dkrt_abi::mem::iw;
 use dkrt_svc_rows::RowTable;
 
 /// The owner of the knobs. All-zero bytes are its start state (no row leased, no value in force, nothing parked, the table closed): `Fx` makes it in place. The verbs are `lease` (write
@@ -57,6 +59,14 @@ impl Knobs {
         self.kept = Kept::new(RowValues::new());
     }
 
+    /// The parameter code of word `j` of effect row `k`: a row's words follow one another from the block's first code.
+    ///
+    /// # Safety
+    /// The table of `core` is bound.
+    pub(crate) unsafe fn row_code<C: CoreApi>(core: &C, k: usize, j: usize) -> u32 {
+        iw(info(core), w::P_FIRST) + (k * WORDS + j) as u32
+    }
+
     /// Words of effect row `k` that exist: its knobs and MIX.
     #[inline(never)]
     fn has_word(&self, k: usize, j: usize) -> bool {
@@ -71,6 +81,11 @@ impl Knobs {
         c.knobs_seeds = self.seeds;
         c.row0_values = self.cur[0];
         c.row0_taken = self.dsp[0];
+    }
+
+    /// Is word `j` of effect row `k` a knob of the loaded effect (not MIX, and not a word without one)?
+    pub(crate) fn is_knob(&self, k: usize, j: usize) -> bool {
+        j < usize::from(self.nknob[k])
     }
 
     /// The float range of knob `j` of effect row `k`: its minimum and its span (f32 bits).

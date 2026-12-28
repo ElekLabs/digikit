@@ -61,12 +61,14 @@ pub enum ListPoll {
 
 mod live_job;
 mod loaded_module;
+mod module_event;
 mod module_id;
 mod module_path;
 mod module_warning;
 
 pub use live_job::*;
 pub use loaded_module::*;
+pub use module_event::*;
 pub use module_id::*;
 pub use module_path::*;
 pub use module_warning::*;
@@ -108,10 +110,18 @@ pub trait Env {
     fn record_get(&mut self, owner: Owner, key: &[u8], out: &mut [u8]) -> i32;
     /// The content module loaded in the runtime's module record `record` (0 to `MODULES_MAX - 1`), `None` for a record with no module.
     fn loaded_module(&self, record: usize) -> Option<LoadedModule>;
+    /// The loaded content module with the id `id`. The ids only: no store read.
+    fn find_loaded(&self, id: &ModuleId) -> Option<LoadedModule> {
+        (0..dkrt_sdk::REC_CEIL)
+            .filter_map(|record| self.loaded_module(record))
+            .find(|module| module.id == *id)
+    }
     /// The store hash of the file at `path` (the four bytes of the table's hash slot, big-endian), 0 when the store has none.
     fn store_hash(&self, path: &[u8]) -> u32;
     /// The store path of the module file `file` (`<author>-<name>.dkm`, under `modules/` at any depth): `E_NOT_FOUND` for none, `E_BUSY` when the store cannot be listed now.
     fn find_module_file(&mut self, file: &[u8]) -> Result<ModulePath, i32>;
+    /// Is any module change of the runtime waiting or running (`CoreApi::module_changes_pending`)?
+    fn module_changes_pending(&self) -> bool;
     /// Queue the live load of the module file at `path`, as DIGIKIT > MODULES does (`dkrt_live` with `LIVE_LOAD`): its status.
     fn live_load(&mut self, path: &ModulePath) -> i32;
     /// The state of the runtime's live job.

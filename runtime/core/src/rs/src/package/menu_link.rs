@@ -149,5 +149,6 @@ dkrt_menu_list::export_c_api!(
     set_chords: menu_set_chords,
     selection: crate::package::menu::selection,
     run: crate::package::menu::apply_run,
-    menu_rows: menu_rows
+    menu_rows: menu_rows,
+    unticked: crate::package::settings_overlay::module_removed
 );

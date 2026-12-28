@@ -6,17 +6,16 @@ use super::{
     PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE,
     PART_TICK,
 };
-use crate::binding::TargetId;
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
-use crate::parameter::{ParameterInfo, Row, RowCode, Track};
+use crate::parameter::{ParameterPlace, ParameterRange, RowCode, Track};
 use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
 use core::mem::{align_of, size_of};
 use core::ops::Range;
 use dkrt_sdk::fault::DIAG_WORDS;
-use dkrt_sdk::{E_FORMAT, E_MISSING, E_NOT_FOUND, E_NO_DSP, E_SVC_ABI, OK};
+use dkrt_sdk::{E_FORMAT, E_MISSING, E_NO_DSP, E_SVC_ABI, OK};
 
 /// A service row the core read from a file, resolved against the part versions it knows, with the instance its functions work on: what the core keeps for one loaded
 /// provider and calls through. A part the service did not adopt answers with its default (accept, nothing). The pointers stay valid from link until the package is freed: the owner of the handle drops it first.
@@ -539,50 +538,7 @@ impl ProviderHandle {
     pub fn has_parameters(&self) -> bool {
         !self.parameters.is_null()
     }
-    /// `ParameterStore::find`: `None` when the service has no such parameter, or no part.
-    ///
-    /// # Safety
-    /// The handle's tables and instance are those of a loaded service.
-    pub unsafe fn parameter_find(&self, id: TargetId) -> Result<Option<Row>, Status> {
-        let Some(t) = self.parameters.as_ref() else {
-            return Ok(None);
-        };
-        let mut row = 0;
-        match (t.find)(self.instance, id.module.0, id.item.0, &mut row) {
-            OK => Ok(Some(Row(row))),
-            E_NOT_FOUND => Ok(None),
-            status => Err(status),
-        }
-    }
-    /// `ParameterStore::id_at`: `None` past the last, or without the part.
-    ///
-    /// # Safety
-    /// The handle's tables and instance are those of a loaded service.
-    #[inline]
-    pub unsafe fn parameter_id_at(&self, index: u32) -> Result<Option<TargetId>, Status> {
-        let Some(t) = self.parameters.as_ref() else {
-            return Ok(None);
-        };
-        let mut id = TargetId::new(0, 0);
-        match (t.id_at)(self.instance, index, &mut id) {
-            OK => Ok(Some(id)),
-            E_NOT_FOUND => Ok(None),
-            status => Err(status),
-        }
-    }
-    /// `ParameterStore::info`, written straight to `out`, which a refusal leaves as it was.
-    ///
-    /// # Safety
-    /// The handle's tables and instance are those of a loaded service.
-    #[inline]
-    pub unsafe fn parameter_info(&self, row: Row, out: &mut ParameterInfo) -> Result<(), Status> {
-        let t = self.parameters.as_ref().ok_or(E_MISSING)?;
-        match (t.info)(self.instance, row.0, out) {
-            OK => Ok(()),
-            status => Err(status),
-        }
-    }
-    /// `ParameterStore::row_code`.
+    /// `ParameterStore::row_code`; `E_MISSING` without the part.
     ///
     /// # Safety
     /// The handle's tables and instance are those of a loaded service. `core` is the core its functions take.
@@ -590,12 +546,14 @@ impl ProviderHandle {
     pub unsafe fn parameter_row_code(
         &self,
         core: *const c_void,
-        row: Row,
-        track: Track,
+        at: &ParameterPlace,
+        track: Option<Track>,
+        range: &mut ParameterRange,
     ) -> Result<RowCode, Status> {
         let t = self.parameters.as_ref().ok_or(E_MISSING)?;
+        let track = track.map_or(u32::MAX, |t| t.0);
         let mut code = 0;
-        match (t.row_code)(self.instance, core, row.0, track.0, &mut code) {
+        match (t.row_code)(self.instance, core, at, track, range, &mut code) {
             OK => Ok(RowCode(code)),
             status => Err(status),
         }

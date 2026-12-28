@@ -15,7 +15,7 @@ import { closeToMain, guestPanelCursor } from '@digi/regression/runtime/menu-cur
 import { lockCheck } from '@digi/regression/runtime/project-kit.ts';
 import { SEEDED, sendKey, trackRouteSuite } from './track-send-support.ts';
 
-// Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in track-send-pcm.device.test.ts.
+// Track FX send page (setup: track-send-support.ts), kit and lock legs: kit loading keeps the amounts and the project save controls stay ordered. What the host proves is listed in send-pcm.device.test.ts.
 
 /** The class (vtable + 8) of the Save Kit list, which the device files do not name. */
 const SAVE_KIT_LIST = { dn2: 0x401e67c4, dt2: 0x401fdbc8 } as const;
@@ -32,7 +32,7 @@ async function saveKitToSlotOne(runtime: TestRuntime) {
   await runtime.ui.wait({ stack: (now) => now.every((v) => v.vptr !== saved), what: 'the SAVED popup is closed' });
 }
 
-trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 'seeded'], base: false, dsp: 'link', savesProject: true }, (t) => {
+trackRouteSuite('route-kit', { machines: [], initial: 'send', presets: ['send', 'seeded'], dsp: 'link', savesProject: true }, (t) => {
   const { device, context, locks, sym, chain, amounts, settings, pageTwo } = t;
   const boot = t.booter('send');
   test('each pattern keeps its own amounts and a loaded kit file gets the start amounts', async () => {

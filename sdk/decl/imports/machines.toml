@@ -1,33 +1,9 @@
 [[import]]
-name = "dk_machine_param_get"
-service = "machines"
-provided = true
-wrapper = "fw"
-since = "0.14.0"
-context = "ui"
-sig = "i32 (u32 track, u32 word)"
-doc = "Reads the value of a parameter of your machine on a track. It works only after a click of a knob. See <dk/platform/param.h>."
-params = { track = "the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0 to 7: its tracks 8 to 11 are analog", word = "the number of the parameter in your module, in the order of declaration, from 0" }
-returns = "the raw value (the unit times 256), from -0x8000 to 0x7fff. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it on another track"
-
-[[import]]
-name = "dk_machine_param_set"
-service = "machines"
-provided = true
-wrapper = "fw"
-since = "0.14.0"
-context = "ui"
-sig = "i32 (u32 track, u32 word, i32 raw)"
-doc = "Sets the value of a parameter of your machine on a track, as a turn of its knob does. It works only after a click of a knob, as `dk_machine_param_get`."
-params = { track = "the track, from 0. The Digitakt II and Digitone II have 0 to 15. The Syntakt has 0 to 7: its tracks 8 to 11 are analog", word = "the number of the parameter in your module, from 0", raw = "the new value, the unit times 256; the firmware limits it to the range of the parameter" }
-returns = "0 on success. DK_PARAM_E_STATE: too late after the click. DK_PARAM_E_ARG: wrong track or parameter, or no parameter object for it. DK_PARAM_E_HELD: TRK, FUNC or PAGE is held"
-
-[[import]]
 name = "dk_machine_page_set_turn_scale"
 service = "machines"
 provided = true
 wrapper = "fw"
-since = "0.14.0"
+since = "0.15.0"
 context = "ui"
 sig = "i32 (u32 slot, u32 raw_per_step)"
 doc = "Makes an encoder of the page on the screen change its value in smaller steps, for example when your page is zoomed in. Call it in your `draw` function, each time: the next draw sets it back. The feel of the knob stays the same, only the size of a step changes. It does not apply to a turn that sets a p-lock."

@@ -11038,17 +11038,17 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x40031d84"
+            "addr": "0x40031d1a"
           }
         ],
         "dn2-1.12": [
           {
-            "addr": "0x40031d84"
+            "addr": "0x40031d1a"
           }
         ],
         "dt2-1.17": [
           {
-            "addr": "0x40036caa"
+            "addr": "0x40036c40"
           }
         ]
       },
@@ -11057,7 +11057,7 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The copied path's exit of the assignment of a kit to the live kit `lea (0x10,SP),SP; moveq 1,D0` (6 bytes); the hook counts the assignments.",
+      "doc": "The assignment of a kit to the live kit, after its copy `movea.l (A2),A0; clr.l -(SP); move.l A2,-(SP)` (6 bytes); the hook marks the kit the copy wrote.",
       "file": "devices/fw/page.toml",
       "kind": "hook",
       "mark": "D",
@@ -11071,9 +11071,11 @@
           "a1",
           "ccr"
         ],
-        "in": []
+        "in": [
+          "a2"
+        ]
       },
-      "site": "cf.page.site.kit_assign.exit",
+      "site": "cf.page.site.kit_assign.copied",
       "subsystem": "page",
       "users": [
         "core/services/fx"
@@ -11813,19 +11815,19 @@
       "at": {
         "dn2-1.11": [
           {
-            "addr": "0x40031d84",
+            "addr": "0x40031d1a",
             "len": 6
           }
         ],
         "dn2-1.12": [
           {
-            "addr": "0x40031d84",
+            "addr": "0x40031d1a",
             "len": 6
           }
         ],
         "dt2-1.17": [
           {
-            "addr": "0x40036caa",
+            "addr": "0x40036c40",
             "len": 6
           }
         ]
@@ -11835,21 +11837,21 @@
         "dt2",
         "dn2"
       ],
-      "doc": "The copied path's exit of the stock assignment of a kit object to the live kit (`lea (0x10,SP),SP; moveq 1,D0`, 6 bytes; DT2 0x40036caa, DN2 0x40031d84, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. At this point the three arguments and the last call's argument are still on the stack: `0(SP)` is the live kit object the copy wrote (the destination). The fx service marks that kit, which then gets the device-wide send amounts.",
+      "doc": "The stock assignment of a kit object to the live kit, right after its copy returns (`movea.l (A2),A0; clr.l -(SP); move.l A2,-(SP)`, 6 bytes; DT2 0x40036c40, DN2 0x40031d1a, finding 244). Called by the Kit Load jobs of the +Drive and by the SysEx kit load, not by a read of a kit file. The copy's arguments are still on the stack and the copy writes none of them: `0(SP)` is its destination, the live kit object it wrote. The fx service marks that kit, which then gets the device-wide send amounts.",
       "file": "devices/fw/page.toml",
       "kind": "site",
       "mark": "D",
-      "name": "cf.page.site.kit_assign.exit",
+      "name": "cf.page.site.kit_assign.copied",
       "rule": {
         "dn2": {
           "kind": "cf_func",
           "len": 6,
-          "offset": 174
+          "offset": 68
         },
         "dt2": {
           "kind": "cf_func",
           "len": 6,
-          "offset": 174
+          "offset": 68
         }
       },
       "subsystem": "page",

@@ -158,6 +158,9 @@ impl Rig {
         self.p.pass();
         self.pump();
         self.f().runtime_step();
+        for file in std::mem::take(&mut self.f().told) {
+            self.p.module_removed(&file);
+        }
     }
     pub(crate) fn pump(&mut self) {
         if self.f().posted {

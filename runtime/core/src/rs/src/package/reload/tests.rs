@@ -59,6 +59,8 @@ struct Script {
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
+    /// The paths `removed` was told, in order.
+    told: Vec<Vec<u8>>,
 }
 
 impl Script {
@@ -97,11 +99,15 @@ impl Script {
             sweeps: 0,
             sweep_busy: 0,
             plays_at_end: false,
+            told: Vec::new(),
         }
     }
 }
 
 impl Ops for Script {
+    unsafe fn removed(&mut self, path: &[u8]) {
+        self.told.push(path.to_vec());
+    }
     unsafe fn find(&mut self, _: *const u8) -> Option<(usize, usize)> {
         self.log.push("find");
         self.found
@@ -499,4 +505,49 @@ fn nothing_is_swept_once_the_transport_plays() {
     o.sweep_busy = u32::MAX;
     unsafe { finish_job(&mut job, &mut o, LIVE_UNLOAD) };
     assert_eq!((job.result, o.sweeps), (OK, 0));
+}
+
+#[test]
+fn a_removal_is_told_when_the_unload_happened() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        let path = b"mods/a.dkm\0".as_ptr();
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), OK);
+        assert!(o.told.is_empty(), "nothing has happened yet");
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        // an unload that is refused later removes nothing
+        o.refusal = Some(E_RELOAD_PLAYING);
+        finish_job(&mut job, &mut o, LIVE_UNLOAD);
+    }
+    assert_eq!(o.told, [b"mods/a.dkm".to_vec()]);
+}
+
+/// A service waits while the runtime changes modules: a live job that runs, and the gap after a job of several.
+#[test]
+fn a_live_change_is_a_pending_module_change_until_it_is_over() {
+    let mut o = Script::new();
+    let pending = || unsafe { crate::package::settings_reload::module_changes_pending() };
+    unsafe {
+        let job = super::real::job();
+        *job = Job::new();
+        assert!(!pending());
+        assert_eq!(
+            job.queue(&mut o, LIVE_UNLOAD | LIVE_MORE, b"mods/a.dkm\0".as_ptr()),
+            OK
+        );
+        assert!(pending(), "a job runs");
+        while job.phase == 1 {
+            job.poll(&mut o);
+        }
+        assert!(pending(), "more jobs follow");
+        // the next one never comes: the passes of the runtime's poll end the wait
+        for _ in 0..Job::wait_passes() {
+            super::real::poll();
+        }
+        assert!(!pending());
+        *job = Job::new();
+    }
 }

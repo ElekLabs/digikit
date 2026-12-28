@@ -1,7 +1,7 @@
 //! Send effects: the route of a run-time effect and its send amounts, one for each track (docs/findings/64-fx-send-page.md; the DSP side is finding 62).
 //!
-//! A digikit effect runs on the master chain or on a send bus. The route is a setting (`fx/route/<module id>`, one byte, 0 master, 1 send; step 2's store) and is read when the
-//! effect is registered, at the boot. The effect's record says which routes are allowed and which is the default (`route`, `routes` of the DK_FX record; flags word of the
+//! A digikit effect runs on the master chain or on a send bus. The route is a setting (`route/<module id>` of the FX owner, one byte, 0 master, 1 send; the open project's, else the device's `fx/route/<module id>`)
+//! and is read when the effect is registered. The effect's record says which routes are allowed and which is the default (`route`, `routes` of the DK_FX record; flags word of the
 //! record): the default is used when the setting is not there or names a route the effect does not allow. DIGIKIT > FX ROUTING (the fx service) writes the setting through
 //! `dkrt_settings_put`, and lists the effects with `dkrt_fx`; the device limits the send effects (`[limits] send_slots`, word 39 of the bound table: the cells of the send page); an effect whose saved route is the
 //! send bus, with no cell left to give it, is refused at its load (`E_PLAN_FIT`, in the load's `MOD_LOAD` event, with a `MOD_LOG` entry "fx: no send slot"), so it never runs on another route than the one chosen. A send effect has a cell on the send page (the second page of the track FX key): one knob row (`params.fs<c>`) whose value is the halfword

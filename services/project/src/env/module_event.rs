@@ -1,4 +1,4 @@
-//! The `what` word of `PROJECT_MODULE`.
+//! The `what` word of `PROJECT_MODULE`: what happened to a module of a project.
 
 /// The `what` word of `PROJECT_MODULE`.
 pub struct Event;

@@ -40,8 +40,8 @@ with the local control ID, signed detents and the native coarse flag, and the pa
 Content owns local state and its per-track policy. The adapter invalidates the
 view after a LOCAL event. LOCAL and unbound turns return consumed; PARAM turns
 continue through the existing native handler exactly once, preserving native
-acceleration, coarse edits and p-lock handling. This API does not call the
-click-scoped `param_set` API for turns.
+acceleration, coarse edits and p-lock handling. This API does not call
+`dk_param_set` or `dk_param_turn` for turns.
 
 The descriptor is SDK record kind 11, version 1. The packed register section uses
 kind 6, length 0x90: version, owner key, draw/event image offsets, title[24], then

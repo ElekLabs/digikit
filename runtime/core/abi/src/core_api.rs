@@ -128,6 +128,12 @@ pub trait CoreApi: crate::mem::FwMem {
     /// Reload the loaded module `id` when possible, whether or not it opened its settings: the runtime waits for the transport to stop and retries as it does for `settings_changed`
     /// (`settings_reload`). Nothing for a module that is not loaded. UI task only.
     unsafe fn reload_when_possible(&self, id: &[u8]);
+    /// Is any module change waiting or running: a reload that `settings_changed` or `reload_when_possible` asked for and that has not happened, or a live job? A service that
+    /// would load a module waits while it is, so that the changes of the modules that are loaded go first. UI task only.
+    ///
+    /// # Safety
+    /// UI task only.
+    unsafe fn module_changes_pending(&self) -> bool;
     /// Queue a live job (`LIVE_LOAD`, `LIVE_UNLOAD` or `LIVE_RELOAD` of the file at `path`, NUL terminated): `dkrt_live`, with its refusals. UI task only.
     unsafe fn live(&self, op: u32, path: *const u8) -> i32;
     /// The live job's state (`dkrt_live_state`). UI task only.
@@ -269,6 +275,10 @@ pub trait CoreApi: crate::mem::FwMem {
     fn declared_parameter(&self, owner: u8, index: u32, out: &mut DeclaredParameter) -> i32;
     /// `declared_machine` for the table of custom pages.
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32;
+
+    // ---- the sound -------------------------------------------------------------------------------------------------------
+    /// The machine type of `track` of the active kit, from the firmware's own accessors (read only); -1 for none: no project, or no such track.
+    fn track_type(&self, track: u32) -> i32;
 
     // ---- the DSP link ----------------------------------------------------------------------------------------------------
     /// Set the live value of `slot`. The core sends it (the newest value only) and sends it again when a write failed.

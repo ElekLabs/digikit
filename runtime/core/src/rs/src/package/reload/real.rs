@@ -75,10 +75,17 @@ pub unsafe extern "C" fn dkrt_live_state(out: *mut DkrtLive) {
     };
 }
 
+/// Is a live change under way (`Job::change_pending`)?
+pub unsafe fn change_pending() -> bool {
+    job().change_pending()
+}
+
 /// One step of the job, once per UI pass (`dkrt_tick`).
 pub unsafe fn poll() {
     if job().pending() {
         job().poll(&mut RealOps);
+    } else {
+        job().idle_pass();
     }
 }
 
@@ -146,6 +153,9 @@ impl Ops for RealOps {
                 },
             }
         }
+    }
+    unsafe fn removed(&mut self, path: &[u8]) {
+        crate::package::settings_overlay::module_removed(path);
     }
     unsafe fn refusal_detail(&mut self) -> u32 {
         crate::package::loader::take_refusal().word()
