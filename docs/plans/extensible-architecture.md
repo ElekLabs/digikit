@@ -1103,6 +1103,14 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 These can run at any time unless noted. No device runs except where noted.
 
 - **S1, device files and package edges:** one TypeScript reader, one Rust reader, and layout helpers for tests. Extend the device-name lint to `sharc-rig-kit`. `test-support` stops importing other packages' source files. Stop if merging the Rust readers forces emulator rebuilds.
+- **S5, split the shared crates by who uses them** (agreed with Em in the design-system session, 2026-12-28; each merge gets Em's own OK). `dkrt-sdk` (103 files, 46 dependents) and `dkrt-abi` (152 files, 38) make a change to one topic test everybody: 51 and 45 of the quick tasks of #1560. Counted over 80 merges: 16 touch the SDK crate; 13 of them the call tables or the version, 10 the constants (4 of these status codes), 3 the module file part, 2 the store and settings formats, 1 samples. So the quiet parts leave first, and their users are free of the busy ones. One PR per step, after `parameter-stores` and `resources-once`:
+  1. The status codes in a small crate at the bottom (generated, append-only), since the store uses them.
+  2. The store, settings and selection formats with their tests. The emulator uses nothing else and is free in at least 10 of the 16.
+  3. What a module file may say (declaration, shortcuts, binding keys, key pairs and ranges, menu row, sample pool, limits, system package), beside `packages/module-tables`, which reads it. It is what the packer needs.
+  4. Constants by topic, and the call tables with the version. Measured before it starts.
+  5. Samples. 6. `dkrt-abi`, only where a service or tool uses one part.
+
+  Pure moves on the moved-lines proof. After each step six merged PRs are replayed with `--explain`; a step that saves nothing is not merged. Never one crate per file: a crate costs build time too. Shared behaviour stays proven once, in the contract suites.
 - **S2, large files:** split `sdkgen.rs`, `devgen.rs` and `dkupload-core.ts` by concept. Pure moves. Agree the first with the SDK surface plan.
   - **Proposed (2026-12-24), not decided: `patchkit` rebuilds less.** Of about 129 h of compile time in one day, about 75 h were `patchkit_*` crates; many rebuilds follow an edit of `sdk/decl`, whose text and generated Rust are compiled in [measured there, not checked here]. Fix 1: native tools read `sdk/decl` at run time, only the wasm build embeds it. Fix 2: `patchkit` stops depending on `dkrt-sdk` and `dkrt-abi`; shared formats move to small crates used by both sides. The layouts of module tables stay compile-time constants, in the table crate of the [parameter table](../design/parameter-table.md). Order: S2, fix 1, then fix 2 after the parameter table's PR 2.
 - **S3, prototype services:** the rules in 4.15, a template and a short guide, tried by taking one small prototype through all four steps. When a contributor needs it.
