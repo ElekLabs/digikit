@@ -42,8 +42,9 @@ where
             package: p,
             task: None,
         };
-        if at < State::RestorePending {
-            self.unpublish(p, reached)?;
+        if at < State::RestorePending && !self.unpublish(p, reached) {
+            self.progress.set(p, State::Detaching);
+            return Err(busy);
         }
         if at <= State::RestorePending {
             if reached >= State::Installed {
@@ -94,20 +95,20 @@ where
     }
 
     /// Detach from the services, wait for the own work of a service, then nothing of `p` is public. A pending detach or work that goes on keeps it in `Detaching`,
-    /// public and ticking.
-    fn unpublish(&mut self, p: PackageId, reached: State) -> Result<(), LifecycleError> {
+    /// public and ticking (`false`).
+    fn unpublish(&mut self, p: PackageId, reached: State) -> bool {
         if self.progress.attached(p) {
             let services = self.attach_order(p);
             if self.host.detach(p, services.as_slice()) == Step::Pending {
                 // a service is not done giving back (a payload retire)
-                return Err(self.stay_detaching(p));
+                return false;
             }
         }
         self.progress.set_attached(p, false);
         // a module's `can_stop` asks what the services do for every module, so only a service is asked here; before `Activated` no tick runs
         let service = self.graph.node(p).is_some_and(|n| n.provides().is_some());
         if service && reached >= State::Activated && self.host.can_stop(p).is_err() {
-            return Err(self.stay_detaching(p));
+            return false;
         }
         if reached >= State::Started {
             // the rows the package leases and, for a service, holds: new readers see the vacant values before anything else is undone
@@ -116,15 +117,7 @@ where
         if reached >= State::Activated {
             self.host.deactivate(p);
         }
-        Ok(())
-    }
-
-    fn stay_detaching(&mut self, p: PackageId) -> LifecycleError {
-        self.progress.set(p, State::Detaching);
-        LifecycleError::Busy {
-            package: p,
-            task: None,
-        }
+        true
     }
 
     fn restore(&mut self, p: PackageId) -> Result<(), LifecycleError> {

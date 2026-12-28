@@ -191,10 +191,13 @@ impl Progress {
 
     /// Whether a package is in `Attaching`.
     pub(super) fn any_attaching(&self) -> bool {
-        self.slots
-            .iter()
-            .flatten()
-            .any(|s| s.state == State::Attaching)
+        // a plain loop: `flatten().any()` is larger code than this
+        for s in &self.slots {
+            if matches!(s, Some(s) if s.state == State::Attaching) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Records that the attach of `p` failed for `reason`: `attaching` leaves it out from now on.
