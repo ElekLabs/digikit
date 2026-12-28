@@ -93,11 +93,14 @@ _Static_assert(sizeof(dk_shortcut_capture) == 32, "dk_shortcut_capture layout");
 _Static_assert(offsetof(dk_shortcut_capture, hold) == 8, "dk_shortcut_capture.hold");
 _Static_assert(offsetof(dk_shortcut_capture, stock_name) == 16, "dk_shortcut_capture.stock_name");
 
+/** A bit of dk_shortcut_check.flags: the hold key is also a press key. */
+#define DK_SHORTCUT_CHECK_SAME_KEY 8u
+
 /** What keys are for an action, from `dk_shortcuts_check`. */
 typedef struct dk_shortcut_check {
     uint32_t size; /**< `sizeof(dk_shortcut_check)`. Set it before the call */
     uint8_t
-        flags; /**< DK_SHORTCUT_CAPTURE_INACTIVE, DK_SHORTCUT_CAPTURE_CLASH and DK_SHORTCUT_CAPTURE_STOCK bits */
+        flags; /**< DK_SHORTCUT_CAPTURE_INACTIVE, DK_SHORTCUT_CAPTURE_CLASH, DK_SHORTCUT_CAPTURE_STOCK and DK_SHORTCUT_CHECK_SAME_KEY bits */
     uint8_t
         press_count; /**< the number of keys that `press` stands for: 1, or more for a key group */
     uint16_t press;  /**< the first of these keys, a `DK_KEY_*` value */

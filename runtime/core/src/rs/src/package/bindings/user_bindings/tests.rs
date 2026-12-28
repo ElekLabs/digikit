@@ -297,3 +297,16 @@ fn a_change_that_would_cost_another_binding_its_place_is_refused_whatever_the_ac
         Ok(on_device())
     );
 }
+
+/// The last guard of the shape rule: an action whose default keys are one key takes no key group.
+#[test]
+fn an_action_of_one_key_takes_no_key_group() {
+    let f = FakeSettings::new();
+    let user = UserBindings::new();
+    let settings = f.settings();
+    let group = [0, 16, 1, 1];
+    // SAFETY: fake ports.
+    let got = unsafe { user.rebind(&f.sources(&settings), open(), Scope::Device, group) };
+    assert_eq!(got, Err(SaveRefusal::Shape));
+    assert_eq!(user.revision(), 0);
+}

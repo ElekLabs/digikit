@@ -804,6 +804,7 @@ Where this differs from 9.2 and from extensible architecture 4.4 before 2026-12-
 
 - The five handlers are in C (`shortcut_queries.c`), registered in `init`. They hold no state; a recording is left as it is.
 - `dk_shortcuts_check` (service 0.13.3) gives what recording finds out about keys, by the same rule as a capture result. A module and action of 0 ask about the keys alone: `Keys` finds with it which keys and groups the device has, and `stock_name` of a listed action comes from it, so no struct changed.
-- A single key can be held or pressed (recording takes any key); a group can only be pressed. A pair that is none (the hold key as the press key) is `Try again`, as `dk_bindings_rebind` refuses it on the device page.
-- **[O]** Recording gives a group only to an action whose default is a group; `Save` takes a group or one key for any action, as `dk_bindings_rebind` does.
+- A single key can be held or pressed (recording takes any key); a group can only be pressed. The hold key as a press key is `Hold and press must be different keys` (`Check` answers it).
+- One shape rule: an action takes a key group or one key, as its default keys do. Recording, `Check` and `Save` follow it (`KeyVerdict`), `dk_bindings_rebind` refuses the other shape, and the page offers only the fitting keys.
 - A device test is not needed: recording, saving and the restart are proven on the device.
+- **[O]** No test runs the handlers against the real service and binding list: the runtime may not name the module, and its binding list is private to its crate.

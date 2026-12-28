@@ -1,11 +1,14 @@
 //! [`KeyVerdict`]: what the service says about a pair of keys for one action: the flags, the binding that has the keys, what the firmware does on them and the form that saves them.
 //! The one rule for the keys of a capture (`capture_into`) and for keys that are asked about (`check_into`); it reads the bindings as they are now and changes nothing.
 use crate::bindings::{Clash, KeyBindings};
+use crate::core_lists::{key_bindings, key_source};
 use crate::key_pair::KeyPair;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::stock_combo;
+use dkrt_sdk::binding_keys;
 
 /// A key of the pair is not on this device (`DK_SHORTCUT_CAPTURE_INACTIVE`).
 pub const CAPTURE_INACTIVE: u8 = 1;
@@ -14,11 +17,14 @@ pub const CAPTURE_CLASH: u8 = 2;
 /// The firmware of the device uses the keys; `stock_name` says for what.
 pub const CAPTURE_STOCK: u8 = 4;
 
+/// The hold key is a press key too (`DK_SHORTCUT_CHECK_SAME_KEY`). A capture never takes such keys.
+pub const CHECK_SAME_KEY: u8 = 8;
+
 /// The bytes of a stock name with its NUL.
 pub(super) const STOCK_NAME_BYTES: usize = 16;
 
 pub(super) struct KeyVerdict {
-    /// `CAPTURE_*` bits.
+    /// `CAPTURE_*` and `CHECK_*` bits.
     pub(super) flags: u8,
     /// The binding that has the keys.
     pub(super) clash: Option<Clash>,
@@ -29,6 +35,12 @@ pub(super) struct KeyVerdict {
 }
 
 impl KeyVerdict {
+    /// Whether `target` takes a key group and not one key: a binding it has is one. The one shape rule, for the keys a capture takes and the keys that are asked about.
+    pub(super) fn takes_group<C: CoreApi>(core: &C, target: TargetId) -> bool {
+        key_bindings(core, 0)
+            .any(|row| row.target == target && binding_keys::is_group(key_source(row.source).1))
+    }
+
     /// The verdict on `keys` as the keys of the action `target` (its module record + 1 and its id hash; 0 and 0 for no action) in the scope `scope`.
     pub(super) fn of<C: CoreApi>(
         core: &C,
@@ -45,6 +57,9 @@ impl KeyVerdict {
             stock_name: [0; STOCK_NAME_BYTES],
             source: source_of(profile.as_ref(), keys),
         };
+        if keys.press().contains(u32::from(keys.hold())).is_some() {
+            verdict.flags |= CHECK_SAME_KEY;
+        }
         if check.inactive {
             verdict.flags |= CAPTURE_INACTIVE;
         }

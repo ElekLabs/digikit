@@ -156,6 +156,12 @@ impl Directory {
         held.action(target.item, out).then_some(owner)
     }
 
+    /// Whether the live action `target` takes a key group.
+    pub(super) fn takes_group(&self, target: TargetId) -> bool {
+        self.live()
+            .any(|(_, h)| h.module() == target.module && h.takes_group(target.item))
+    }
+
     /// Copy out what `CoreApi::action` tells of `target`. `E_NOT_FOUND` for a module that is not live or an action it does not declare.
     pub(crate) fn action(&self, target: TargetId, out: &mut ActionInfo) -> i32 {
         let mut a = Action::EMPTY;

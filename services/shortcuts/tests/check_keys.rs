@@ -8,7 +8,7 @@ use dkrt_sdk::keys::{NO, TRIG1, TRK, YES};
 use dkrt_sdk::{E_CONTEXT, E_CONTRACT, E_NOT_FOUND, E_RANGE};
 use dkrt_svc_shortcuts::chords::KeyFlags;
 use dkrt_svc_shortcuts::module_calls::{
-    CheckResult, CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK,
+    CheckResult, CAPTURE_CLASH, CAPTURE_INACTIVE, CAPTURE_STOCK, CHECK_SAME_KEY,
 };
 use dkrt_svc_shortcuts::page::TopPage;
 use dkrt_test_support::{start_boxed, FakeCore, OwnerBox, ServiceCall};
@@ -17,14 +17,18 @@ use support::{
     Owner,
 };
 
-/// Module 3 has `kept` on TRK+YES; module 5 has `mine`, with no keys.
+/// Module 3 has `kept` on TRK+YES; module 5 has `mine`, with no keys, and `bank`, on TRK and the trig keys.
 fn started() -> (FakeCore, OwnerBox<Owner>) {
     let mut core = core_with_table();
     core.device = dkrt_abi::profiles::ALL[0].id;
     let mut s = start_boxed::<Owner>(&core).unwrap();
     let mut m = Modules::default();
     m.load(&core, 3, &[act("kept", TRK, YES)]);
-    m.load(&core, 5, &[unbound("mine")]);
+    m.load(
+        &core,
+        5,
+        &[unbound("mine"), act("bank", TRK, KEY_GROUP_BASE + 2)],
+    );
     s.refresh(&core);
     FakeRoutine::answer(None);
     (core, s)
@@ -109,14 +113,14 @@ fn a_stock_combination_is_named_and_a_group_gives_its_keys_or_is_inactive() {
     .unwrap();
     assert_eq!(stock.flags & CAPTURE_STOCK, CAPTURE_STOCK);
     assert!(stock.stock_name[0] != 0 && stock.stock_name[15] == 0);
-    let group = check(&s, &core, target(5, "mine"), TRK, KEY_GROUP_BASE + 2).unwrap();
+    let group = check(&s, &core, target(5, "bank"), TRK, KEY_GROUP_BASE + 2).unwrap();
     assert_eq!((u32::from(group.press), group.press_count), (TRIG1, 16));
     assert_eq!(
         group.source,
         [0, TRK as u8, 1, 1],
         "the first group with these keys"
     );
-    let lacking = check(&s, &core, target(5, "mine"), TRK, KEY_GROUP_BASE + 6).unwrap();
+    let lacking = check(&s, &core, target(5, "bank"), TRK, KEY_GROUP_BASE + 6).unwrap();
     assert_eq!(lacking.flags & CAPTURE_INACTIVE, CAPTURE_INACTIVE);
 }
 
@@ -155,14 +159,8 @@ fn what_it_cannot_answer_is_refused_and_leaves_the_struct() {
         check(&s, &core, target(5, "gone"), TRK, YES),
         Err(E_NOT_FOUND)
     );
-    // no hold, the hold key as the press key, no key, a group that has the hold key, a number past 16 bits
-    for (hold, press) in [
-        (0, YES),
-        (TRK, TRK),
-        (TRK, 0),
-        (TRIG1, KEY_GROUP_BASE + 2),
-        (TRK, 0x1_000a),
-    ] {
+    // no hold, no key, a number past 16 bits
+    for (hold, press) in [(0, YES), (TRK, 0), (TRK, 0x1_000a)] {
         assert_eq!(
             check(&s, &core, mine, hold, press),
             Err(E_CONTRACT),
@@ -171,4 +169,43 @@ fn what_it_cannot_answer_is_refused_and_leaves_the_struct() {
     }
     core.other_task.set(true);
     assert_eq!(check(&s, &core, mine, TRK, YES), Err(E_CONTEXT));
+}
+
+#[test]
+fn an_action_takes_a_key_group_or_one_key_as_its_own_keys_are() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, mut s) = started();
+    let group = KEY_GROUP_BASE + 2;
+    assert_eq!(
+        check(&s, &core, target(5, "mine"), TRK, group),
+        Err(E_CONTRACT)
+    );
+    assert_eq!(
+        check(&s, &core, target(5, "bank"), TRK, YES),
+        Err(E_CONTRACT)
+    );
+    // a capture follows the same rule: one key for `mine`, the group for `bank`
+    let p = &dkrt_abi::profiles::ALL[0];
+    FakeRoutine::answer(Some(TopPage::new(owner(5), name_hash("page"), 0, 0, false)));
+    for (action, count) in [("mine", 1), ("bank", 16)] {
+        capture(&mut s, &core, 5, action).unwrap();
+        session::key(&mut s, p, &core, TRK, 0);
+        session::key(&mut s, p, &core, TRIG1, 0);
+        assert_eq!(taken(&s, &core).press_count, count, "{action}");
+        s.cancel_by_module(&core);
+        session::key(&mut s, p, &core, TRIG1, KeyFlags::RELEASE);
+        session::key(&mut s, p, &core, TRK, KeyFlags::RELEASE);
+    }
+}
+
+#[test]
+fn a_hold_key_that_is_a_press_key_is_said_not_refused() {
+    let _g = dkrt_test_support::contract::locked();
+    let (core, s) = started();
+    let one = check(&s, &core, target(5, "mine"), TRK, TRK).unwrap();
+    assert_eq!(one.flags & CHECK_SAME_KEY, CHECK_SAME_KEY);
+    let within = check(&s, &core, target(5, "bank"), TRIG1, KEY_GROUP_BASE + 2).unwrap();
+    assert_eq!(within.flags & CHECK_SAME_KEY, CHECK_SAME_KEY);
+    let apart = check(&s, &core, target(5, "mine"), TRK, YES).unwrap();
+    assert_eq!(apart.flags & CHECK_SAME_KEY, 0);
 }

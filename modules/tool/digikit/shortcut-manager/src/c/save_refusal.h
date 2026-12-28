@@ -14,7 +14,8 @@ enum {
     SAVE_REFUSAL_CARD_ERROR = 6,
     SAVE_REFUSAL_TRY_AGAIN = 7,
     SAVE_REFUSAL_NOT_IN_THIS_PROJECT =
-        8 /* every project has the new keys, this one keeps its own */
+        8,                     /* every project has the new keys, this one keeps its own */
+    SAVE_REFUSAL_SAME_KEY = 10 /* not of a status: dk_shortcuts_check says it */
 };
 
 /* The reason of a negative status; SAVE_REFUSAL_TRY_AGAIN for one with no reason of its own. */

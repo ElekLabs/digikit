@@ -18,6 +18,7 @@ use dkrt_abi::settings_owner::Owner;
 use dkrt_abi::settings_refusal::Refusal;
 use dkrt_abi::settings_scope::Scope;
 use dkrt_abi::written_stores::WrittenStores;
+use dkrt_sdk::binding_keys;
 use dkrt_sdk::limits;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::proto::{E_SET_FULL, E_SET_NOKEY, E_SET_VALUE};
@@ -120,6 +121,11 @@ impl UserBindings {
         keys: [u8; 4],
     ) -> Result<WrittenStores, SaveRefusal> {
         let (owner, name) = from.module_of(target)?;
+        // the shape rule of the shortcuts service, here as the last guard
+        let press = u16::from_be_bytes([keys[2], keys[3]]);
+        if binding_keys::is_group(press) != from.directory.takes_group(target) {
+            return Err(SaveRefusal::Shape);
+        }
         self.fits(from, target, 1)?;
         let choice = Choice::Keys(Source::new(SourceKind::KEY, keys));
         let mut saved = SavedBindings::new();

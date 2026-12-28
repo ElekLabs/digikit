@@ -100,7 +100,8 @@ export default function EditForm(props: EditFormProps) {
     >
       <div class="sm-key-lists">
         {list('Hold', hold, setHold, (key) => key.hold)}
-        {list('Press', press, setPress, (key) => key.press)}
+        {/* an action takes a key group or one key, as its keys are */}
+        {list('Press', press, setPress, (key) => key.press && key.count > 1 === props.action.pressCount > 1)}
       </div>
       <Show when={answer()}>
         {(said) => (

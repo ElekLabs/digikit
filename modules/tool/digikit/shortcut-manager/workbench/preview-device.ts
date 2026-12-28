@@ -57,7 +57,8 @@ export class SampleDevice {
     check: ({ module, action, hold, press }) => {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
-      const keys = this.#pair(hold, press);
+      if (hold === press) return { refusal: Refusal.SAME_KEY };
+      const keys = this.#pair(entry, hold, press);
       if (!keys) return { refusal: Refusal.TRY_AGAIN };
       const other = this.#entries.find((e) => e !== entry && overlap(this.#effective(e), keys));
       return {
@@ -72,7 +73,8 @@ export class SampleDevice {
     save: ({ module, action, hold, press, scope }) => {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
-      const keys = this.#pair(hold, press);
+      if (hold === press) return { refusal: Refusal.SAME_KEY };
+      const keys = this.#pair(entry, hold, press);
       if (!keys) return { refusal: Refusal.TRY_AGAIN };
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
       if (scope === Scope.THIS_PROJECT && !this.project) return { refusal: Refusal.NO_PROJECT };
@@ -107,10 +109,11 @@ export class SampleDevice {
     return entry.project ?? entry.every ?? entry.keys;
   }
 
-  #pair(hold: number, press: number): Keys | undefined {
+  #pair(entry: Entry, hold: number, press: number): Keys | undefined {
     const pressed = this.#instrument.keys.find((k) => k.code === press && k.press);
     const held = this.#instrument.keys.find((k) => k.code === hold && k.hold);
-    return pressed && held ? { hold, first: pressed.first, count: pressed.count } : undefined;
+    const fits = pressed && pressed.count > 1 === this.#effective(entry).count > 1;
+    return fits && held ? { hold, first: pressed.first, count: pressed.count } : undefined;
   }
 
   #stockName(keys: Keys): string {

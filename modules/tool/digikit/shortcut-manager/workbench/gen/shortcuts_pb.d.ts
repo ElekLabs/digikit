@@ -486,6 +486,13 @@ export enum Refusal {
    * @generated from enum value: REFUSAL_USED_BY_OTHER_KEYS = 9;
    */
   USED_BY_OTHER_KEYS = 9,
+
+  /**
+   * The hold key is also a press key.
+   *
+   * @generated from enum value: REFUSAL_SAME_KEY = 10;
+   */
+  SAME_KEY = 10,
 }
 
 /**

@@ -8,7 +8,8 @@ use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::provider::Status;
-use dkrt_sdk::{binding_keys, E_CONTRACT, E_NOT_FOUND};
+use dkrt_sdk::binding_keys::{self, KeyFault};
+use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND};
 
 /// `dk_shortcut_check`: the C struct of `<dk/platform/shortcuts.h>`, which checks the same layout.
 #[repr(C)]
@@ -52,16 +53,18 @@ impl<R: KeyRoutine> Shortcuts<R> {
         // the rule of `dk_bindings_rebind`: a hold key and a press key or key group
         let number = |v: u32| u16::try_from(v).map_err(|_| E_CONTRACT);
         let (hold, press) = (number(hold)?, number(press)?);
-        if hold == 0 || binding_keys::check(hold, press).is_err() {
+        // a hold key that is the press key is no error: the verdict says it
+        let fault = binding_keys::check(hold, press).err();
+        if hold == 0 || fault.is_some_and(|f| f != KeyFault::Same) {
+            return Err(E_CONTRACT);
+        }
+        // the shape of the action's keys: a group or one key
+        if owner != 0 && binding_keys::is_group(press) != KeyVerdict::takes_group(core, target) {
             return Err(E_CONTRACT);
         }
         let profile = DeviceProfile::by_id(core.device_id());
         let keys = self.bindings().declared(profile.as_ref(), hold, press);
         let verdict = KeyVerdict::of(core, self.bindings(), keys, (owner, target.item.0), scope);
-        // a group that has the hold key is no pair; a group that the device lacks is only inactive
-        if verdict.flags & super::CAPTURE_INACTIVE == 0 && !keys.is_valid() {
-            return Err(E_CONTRACT);
-        }
         let holder = verdict.clash.and_then(|clash| {
             actions(core, 0)
                 .find(|a| a.owner.id() == clash.owner && a.target.item.0 == clash.action)

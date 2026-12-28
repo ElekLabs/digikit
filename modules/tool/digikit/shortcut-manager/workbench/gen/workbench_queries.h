@@ -18,6 +18,7 @@
 #define SHORTCUTS_Refusal_REFUSAL_TRY_AGAIN 7
 #define SHORTCUTS_Refusal_REFUSAL_NOT_IN_THIS_PROJECT 8
 #define SHORTCUTS_Refusal_REFUSAL_USED_BY_OTHER_KEYS 9
+#define SHORTCUTS_Refusal_REFUSAL_SAME_KEY 10
 
 /* ListRequest */
 #define shortcuts_ListRequest_MAX_SIZE 6u

@@ -22,7 +22,8 @@ _Static_assert(SAVE_REFUSAL_NONE == SHORTCUTS_Refusal_REFUSAL_NONE &&
                    SAVE_REFUSAL_CARD_ERROR == SHORTCUTS_Refusal_REFUSAL_CARD_ERROR &&
                    SAVE_REFUSAL_TRY_AGAIN == SHORTCUTS_Refusal_REFUSAL_TRY_AGAIN &&
                    SAVE_REFUSAL_NOT_IN_THIS_PROJECT ==
-                       SHORTCUTS_Refusal_REFUSAL_NOT_IN_THIS_PROJECT,
+                       SHORTCUTS_Refusal_REFUSAL_NOT_IN_THIS_PROJECT &&
+                   SAVE_REFUSAL_SAME_KEY == SHORTCUTS_Refusal_REFUSAL_SAME_KEY,
                "save_refusal follows the enum Refusal");
 
 static int32_t check(uint32_t module, uint32_t action, uint32_t hold, uint32_t press,
@@ -151,7 +152,9 @@ int32_t shortcuts_check(dk_module_ctx *ctx, const shortcuts_CheckRequest *reques
         name_holder(c.clash_module, c.clash_action, reply);
     reply->project = (stores & DK_BINDINGS_PROJECT) != 0;
     /* no store on the device: the settings are off, and nothing can be kept */
-    reply->refusal = stores & DK_BINDINGS_DEVICE ? SAVE_REFUSAL_NONE : SAVE_REFUSAL_CARD_ERROR;
+    reply->refusal = c.flags & DK_SHORTCUT_CHECK_SAME_KEY ? SAVE_REFUSAL_SAME_KEY
+                     : stores & DK_BINDINGS_DEVICE        ? SAVE_REFUSAL_NONE
+                                                          : SAVE_REFUSAL_CARD_ERROR;
     return 0;
 }
 
@@ -179,6 +182,10 @@ int32_t shortcuts_save(dk_module_ctx *ctx, const shortcuts_SaveRequest *request,
     const int32_t r = check(request->module, request->action, request->hold, request->press, &c);
     if (r != 0)
         return refused(r, &reply->refusal) ? 0 : r;
+    if (c.flags & DK_SHORTCUT_CHECK_SAME_KEY) {
+        reply->refusal = SAVE_REFUSAL_SAME_KEY;
+        return 0;
+    }
     written(dk_bindings_rebind(request->module, request->action, scope, c.source), reply);
     return 0;
 }

@@ -49,6 +49,8 @@ enum Refusal {
   REFUSAL_NOT_IN_THIS_PROJECT = 8;
   // The device cannot tell if it uses these keys, and does not take them.
   REFUSAL_USED_BY_OTHER_KEYS = 9;
+  // The hold key is also a press key.
+  REFUSAL_SAME_KEY = 10;
 }
 
 message ListRequest {

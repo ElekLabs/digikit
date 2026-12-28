@@ -39,13 +39,15 @@ const refusals: Record<Refusal, string> = {
   [Refusal.TRY_AGAIN]: 'Try again',
   [Refusal.NOT_IN_THIS_PROJECT]: 'Saved, not in this project',
   [Refusal.USED_BY_OTHER_KEYS]: 'Used by other keys',
+  [Refusal.SAME_KEY]: 'Hold and press must be different keys',
 };
 
 /** The words of a change that the device did not make. A change that only missed the current project was saved. */
 export function refusalText(refusal: Refusal): string {
   // a newer device can send a value that this page does not know
   const words = (refusals as Partial<typeof refusals>)[refusal] ?? 'Try again';
-  if (refusal === Refusal.NONE || refusal === Refusal.NOT_IN_THIS_PROJECT) return words;
+  // these two are a sentence of their own
+  if (refusal === Refusal.NONE || refusal === Refusal.NOT_IN_THIS_PROJECT || refusal === Refusal.SAME_KEY) return words;
   return `Not saved: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 }
 
