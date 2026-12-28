@@ -4,9 +4,8 @@ import { type CardRig } from '@digi/regression/runtime/card-rig-api.ts';
 import { CARD_SYMBOLS } from '@digi/regression/runtime/card-symbols.ts';
 import { fxProfile } from '@digi/regression/runtime/device-data.ts';
 import { pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
-import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { loadProject, ProjectLog, savePanelProject, type ProtocolRun } from '@digi/regression/runtime/project-kit.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { pollUntil } from '@digi/test-support';
 
 // An effect knob written by name from another module (test/param-user) while no effect page is open: the value is the kit's, and the project keeps it.
 
@@ -18,7 +17,7 @@ const STABLE_BLOCKS = 300;
 
 cardRigs(
   'an effect knob set by name',
-  { dsp: 'link', roots: rootsOf('rt-dynfx'), symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
+  { dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
   (run: CardRig) => {
     test('a set and a turn land in the kit, and the set value is saved and comes back at a load', async () => {
       const rt = await run.load('param-fx', { modules: MODULES, selection: MODULES.map((id) => run.mod(id).name), stableBlocks: STABLE_BLOCKS });
@@ -34,10 +33,10 @@ cardRigs(
       };
 
       await write('DOWN');
-      await pollEmulated(rt.session, kit, (v) => v === SET, { emulatedMs: 4000, message: 'the set lands in the kit' });
+      await pollUntil(rt.clock, kit, (v) => v === SET, { withinMs: 4000, message: () => 'the set lands in the kit' });
       await savePanelProject(rt, { events: log, from: 0 });
       await write('LEFT');
-      await pollEmulated(rt.session, kit, (v) => v === TURNED, { emulatedMs: 4000, message: 'the turn lands in the kit' });
+      await pollUntil(rt.clock, kit, (v) => v === TURNED, { withinMs: 4000, message: () => 'the turn lands in the kit' });
       await loadProject(rt, 0, { events: log, from: 0, saved: [0], dirty: 'reload' });
       expect(await kit(), 'the saved value comes back').toBe(SET);
     });

@@ -1,9 +1,9 @@
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 import { panelKeys } from './panel-keys.ts';
 
-/** Live recording on: REC held, PLAY. */
+/** Live recording on: RECORD held, PLAY. */
 export const startRecording = async (rt: TestRuntime) => {
-  const rec = rt.session.key('REC');
+  const rec = rt.session.key('RECORD');
   await rt.session.client.inputButton(rec, true);
   await panelKeys(rt).tap('PLAY');
   await rt.session.client.inputButton(rec, false);

@@ -7,10 +7,9 @@ import { deviceProfile } from '@digi/regression/runtime/device-data.ts';
 import { selectDynamicMachine } from '@digi/regression/runtime/flows/dynamic-machine.ts';
 import { panelKeys } from '@digi/regression/runtime/flows/panel-keys.ts';
 import { lockedSteps, startRecording } from '@digi/regression/runtime/flows/step-locks.ts';
-import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { storedKnobWord } from '@digi/regression/runtime/machine-list.ts';
 import { loadProject, ProjectLog, savePanelProject, type ProtocolRun } from '@digi/regression/runtime/project-kit.ts';
-import { pollEmulated } from '@digi/regression/runtime/waits.ts';
+import { pollUntil } from '@digi/test-support';
 import type { TestRuntime } from '@digi/test-support/device/test-runtime';
 
 // A knob written by name from another module (test/param-user, dk_param_set and dk_param_turn).
@@ -25,10 +24,15 @@ const STABLE_BLOCKS = 300;
 
 cardRigs(
   'a parameter set by name',
-  { dsp: 'link', roots: rootsOf('rt-dynfx'), symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
+  { dsp: 'link', symbols: CARD_SYMBOLS, initial: () => ({}), project: true, uploads: true, relaxFs: true, stallMs: 2000 },
   (run: CardRig) => {
     const device = run.device as 'dt2' | 'dn2';
-    const spec = (modules: string[]) => ({ modules, selection: modules.map((id) => run.mod(id).name), stableBlocks: STABLE_BLOCKS });
+    // the project service, whose events end the save and the load: no module here needs it
+    const spec = (modules: string[]) => ({
+      modules: [...modules, 'core/services/project'],
+      selection: modules.map((id) => run.mod(id).name),
+      stableBlocks: STABLE_BLOCKS,
+    });
     /** The first knob of the machine on track 1, as the sound stores it. */
     const word = (rt: TestRuntime) => storedKnobWord(rt, device, 1, deviceProfile(device).adapter!.machine!.param_slots![0]!);
 
@@ -49,14 +53,14 @@ cardRigs(
       const before = await rt.session.client.framebufferGet({ hash: true });
 
       await write(rt, 'YES');
-      await pollEmulated(rt.session, () => word(rt), (w) => w === SET, { emulatedMs: 4000, message: 'the set lands in the sound' });
+      await pollUntil(rt.clock, () => word(rt), (w) => w === SET, { withinMs: 4000, message: () => 'the set lands in the sound' });
       const drawn = await rt.session.client.framebufferGet({ hash: true, data: true });
       record(artifacts, 'after-set', drawn);
       expect(drawn.sha256, 'the machine page draws the set value').not.toBe(before.sha256);
 
       await savePanelProject(rt, { events: log, from: 0 });
       await write(rt, 'UP');
-      await pollEmulated(rt.session, () => word(rt), (w) => w === TURNED, { emulatedMs: 4000, message: 'the turn lands in the sound' });
+      await pollUntil(rt.clock, () => word(rt), (w) => w === TURNED, { withinMs: 4000, message: () => 'the turn lands in the sound' });
       await loadProject(rt, 0, { events: log, from: 0, saved: [0], dirty: 'reload' });
       expect(await word(rt), 'the saved value comes back').toBe(SET);
     });
