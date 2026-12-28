@@ -2,7 +2,7 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "name": "core/services/machines-parameters-tests",
   "tags": ["test-only"],
-  "implicitDependencies": ["core/services/machines", "core/services/project", "core/services/shortcuts", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-project", "dkrt-parameters"],
+  "implicitDependencies": ["core/services/machines", "core/services/project", "core/runtime-package", "dkrt-svc-machines", "dkrt-svc-project", "dkrt-parameters"],
   "metadata": {
     "runtimeAcceptance": [
       {
@@ -13,6 +13,7 @@
         "modules": ["test/sine", "test/param-user", "core/services/machines", "core/services/project", "core/services/shortcuts", "digikit/debug"],
         "plusdrive": true,
         "incidental": [
+          { "module": "core/services/shortcuts", "reason": "the fixture opens its page with a key binding; the shortcuts service is not exercised beyond that" },
           { "module": "digikit/debug", "reason": "loaded for its debug service (the log and panel hooks of the project flows)" }
         ]
       }
