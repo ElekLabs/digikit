@@ -61,7 +61,7 @@ describe('machineCases', () => {
 
   it('has the sample group only for a machine with the sample-pool fixture and the parameters it plays with', () => {
     expect(cases.some((c) => c.group === 'sample')).toBe(false);
-    const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+    const ids = ['smp', 'start', 'end', 'play', 'pitch'];
     const player = {
       ...spec(
         'dt2',
@@ -75,12 +75,12 @@ describe('machineCases', () => {
     expect(sample.every((c) => c.setup === 'sample-pool' && c.sample !== undefined)).toBe(true);
     // the sample index stays 0 in the walk, so the published pool entry stays selected
     const walk = sample.find((c) => c.name === 'random-walk/note24')!;
-    expect(walk.words.every((row) => row[0]![0] === 'sample' && row[0]![1] === 0 && row.length === 5)).toBe(true);
+    expect(walk.words.every((row) => row[0]![0] === 'smp' && row[0]![1] === 0 && row.length === 5)).toBe(true);
     expect(machineCases({ ...player, fixtures: [] }).some((c) => c.group === 'sample')).toBe(false);
   });
 
   it('fails when a module declares the sample-pool fixture and lacks what the sample cases need', () => {
-    const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+    const ids = ['smp', 'start', 'end', 'play', 'pitch'];
     const player = {
       ...spec(
         'dt2',
@@ -95,7 +95,7 @@ describe('machineCases', () => {
 });
 
 describe('the groups the suite asserts', () => {
-  const ids = ['sample', 'start', 'end', 'play', 'pitch'];
+  const ids = ['smp', 'start', 'end', 'play', 'pitch'];
   const plain = spec('dt2', [param('a', 1, 0, 100, 50)]);
   const player = {
     ...spec(
