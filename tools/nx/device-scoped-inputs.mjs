@@ -4,24 +4,23 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { profileFilesOf, sampleCardShorts } from './device-files.mjs';
+import { graphNodes } from './graph-build.mjs';
 
-export const createNodesV2 = [
-  'tools/gate/*/project.json',
-  (files, _opts, ctx) =>
-    files
-      .filter((f) => readFileSync(join(ctx.workspaceRoot, f), 'utf8').includes('"sampleCardProfiles"'))
-      .map((f) => [
-        f,
-        {
-          projects: {
-            [dirname(f)]: {
-              namedInputs: {
-                sampleCardProfiles: profileFilesOf(sampleCardShorts(ctx.workspaceRoot), ctx.workspaceRoot).map(
-                  (glob) => `{workspaceRoot}/${glob}`,
-                ),
-              },
+export const createNodesV2 = graphNodes('tools/gate/*/project.json', (files, _opts, ctx) =>
+  files
+    .filter((f) => readFileSync(join(ctx.workspaceRoot, f), 'utf8').includes('"sampleCardProfiles"'))
+    .map((f) => [
+      f,
+      {
+        projects: {
+          [dirname(f)]: {
+            namedInputs: {
+              sampleCardProfiles: profileFilesOf(sampleCardShorts(ctx.workspaceRoot), ctx.workspaceRoot).map(
+                (glob) => `{workspaceRoot}/${glob}`,
+              ),
             },
           },
         },
-      ]),
-];
+      },
+    ]),
+);

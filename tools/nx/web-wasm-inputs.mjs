@@ -8,6 +8,7 @@ import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';
 import { packSourceInputs } from './pack-inputs.mjs';
 import { testImportInputs } from './ts-imports.mjs';
+import { graphNodes } from './graph-build.mjs';
 
 const TESTS = 'apps/web/tests/*.wasm.test.ts';
 
@@ -65,20 +66,18 @@ export const coreObjectSources = (workspaceRoot) => {
   });
 };
 
-export const createNodesV2 = [
-  'apps/web/project.json',
-  (files, _opts, ctx) =>
-    files.map((f) => [
-      f,
-      {
-        projects: {
-          [dirname(f)]: {
-            namedInputs: {
-              webWasmImports: webWasmImports(ctx.workspaceRoot),
-              coreObjectSources: coreObjectSources(ctx.workspaceRoot),
-            },
+export const createNodesV2 = graphNodes('apps/web/project.json', (files, _opts, ctx) =>
+  files.map((f) => [
+    f,
+    {
+      projects: {
+        [dirname(f)]: {
+          namedInputs: {
+            webWasmImports: webWasmImports(ctx.workspaceRoot),
+            coreObjectSources: coreObjectSources(ctx.workspaceRoot),
           },
         },
       },
-    ]),
-];
+    },
+  ]),
+);
