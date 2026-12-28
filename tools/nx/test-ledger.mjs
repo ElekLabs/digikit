@@ -170,7 +170,9 @@ const listVitest = async (config, project, scratch) => {
 // ---- cargo ------------------------------------------------------------------------------------------------------------
 
 // The `list` form of the command of a rust-tests target, or undefined when it cannot be listed here.
-const listCommand = (command) => {
+const listCommand = (full) => {
+  // the listing is the cargo call alone: the checks after it print behind the listing and read a run that did not happen
+  const command = full.split(' && ')[0];
   if (command.includes('--gen'))
     return { reason: 'links sharc-gen: listing needs the generated SHARC core (rust-env --gen), not built here' };
   if (command.includes('cargo nextest run'))
@@ -182,7 +184,8 @@ const listCommand = (command) => {
     };
   if (command.includes('cargo test')) {
     // core/runtime: the units, the contract suite and the service contract suite are run by commands that filter one list.
-    const base = command.split(' && ')[0].replace(/ -- .*$/, '');
+    // only the arguments of the test binary go: rust-env.mjs has a `--` of its own in front of cargo
+    const base = command.replace(/(cargo test .*?) -- .*$/, '$1');
     return { shell: `${base} -- --list`, kind: 'libtest' };
   }
   return { reason: `command is not cargo nextest or cargo test: ${command.slice(0, 80)}` };
@@ -193,7 +196,9 @@ const parseNextest = (text) => {
   const suites = JSON.parse(text.slice(start))['rust-suites'] ?? {};
   const cases = [];
   for (const suite of Object.values(suites))
-    for (const name of Object.keys(suite.testcases ?? {})) cases.push({ file: suite['binary-id'], name });
+    for (const [name, test] of Object.entries(suite.testcases ?? {}))
+      // the listing names every case and marks the ones the command's filter leaves out
+      if (test['filter-match']?.status !== 'mismatch') cases.push({ file: suite['binary-id'], name });
   return cases;
 };
 
