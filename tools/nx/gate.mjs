@@ -14,6 +14,7 @@ import { passedGates, runMeta, wholeRecord, writeOutcome, writeSelection } from 
 import { gatedHead } from './reprove.mjs';
 import { diffArgs } from './lock-touched.mjs';
 import { parseShard } from './shard.mjs';
+import { PASSED_TASK_LINE } from './failures.mjs';
 import { renderCommand, shardCommand } from './gate-command.mjs';
 import { planShard, readDurations } from './shard-plan.mjs';
 
@@ -210,10 +211,12 @@ export function installShutdown({ proc = process, exit = (code) => process.exit(
 // gets the `[tag] ` prefix, so two commands that run at once stay readable; without one it inherits the terminal.
 // `onLine` sees each output line. The command runs in its own process group: when `signal` aborts, the group gets SIGTERM (Nx and the
 // emulators shut down through their own handlers); a signal to the gate is passed on by installShutdown.
-export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
+export function spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks } = {}) {
+  const prefix = tag ? `[${tag}] ` : '';
+  const shown = (l) => !(hideTicks && PASSED_TASK_LINE.test(l));
   return new Promise((done, fail) => {
     const child = spawn(file, fileArgs, {
-      stdio: tag ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      stdio: tag || hideTicks ? ['inherit', 'pipe', 'pipe'] : 'inherit',
       env,
       detached: true,
     });
@@ -235,7 +238,7 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
       if (signal.aborted) stopGroup();
       else signal.addEventListener('abort', stopGroup, { once: true });
     }
-    if (tag) {
+    if (tag || hideTicks) {
       for (const [stream, out] of [
         [child.stdout, process.stdout],
         [child.stderr, process.stderr],
@@ -246,12 +249,13 @@ export function spawnTagged(file, fileArgs, env, tag, { signal, onLine } = {}) {
           const lines = (rest + chunk).split('\n');
           rest = lines.pop();
           if (onLine) for (const l of lines) onLine(l);
-          if (lines.length) out.write(lines.map((l) => `[${tag}] ${l}\n`).join(''));
+          const kept = lines.filter(shown);
+          if (kept.length) out.write(kept.map((l) => `${prefix}${l}\n`).join(''));
         });
         stream.on('end', () => {
           if (rest) {
             onLine?.(rest);
-            out.write(`[${tag}] ${rest}\n`);
+            if (shown(rest)) out.write(`${prefix}${rest}\n`);
           }
         });
       }
@@ -452,7 +456,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     specs.splice(0, specs.length, ...(explain ? [] : sharded));
   }
   const commands = specs.map(renderCommand);
-  console.log(`gate: ${commands[0]?.[0] ?? 'nothing'} ${tier ? 'over the tier targets' : 'with the given arguments'}`);
   // The repo-wide checks (test-names, env-registry, fixed-waits ...) hang off `workspace:lint`, and `workspace` owns only the files
   // no project owns: a change inside projects never makes it affected. Every tier that lints runs it, so the gate covers CI's `mise run test`.
   // `nx run` has no --explain: the plan prints the line `gate: nx run workspace:lint` and test-plans.mjs reads it.
@@ -520,7 +523,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     // A tier run keeps its trace in out/runs/gate/<stamp>/: Nx's task profile and the emulator slot waits.
     // NX_PROFILE is joined to the cwd by Nx, so it is passed relative.
     let traceDir;
-    const env = { ...process.env };
+    const env = { ...process.env, DIGI_NX_TICKS: '1' };
     if (tier && !explain) {
       traceDir = resolve(
         'out/runs/gate',
@@ -553,7 +556,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     }
     const tally = isArea && !host ? deviceTally : hostTally;
     const onLine = (line) => tallyLine(tally, line);
-    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine });
+    const hideTicks = !process.env.CI && !process.env.DIGI_NX_TICKS;
+    const status = await spawnTagged(file, fileArgs, env, tag, { signal, onLine, hideTicks });
     let auditFailed = false;
     if (recording && !signal?.aborted) {
       const mode = readAuditMode(process.env);

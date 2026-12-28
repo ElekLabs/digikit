@@ -1,6 +1,6 @@
 // A host failure leaves the device part running to its end; fake chains see that decision.
 import { describe, expect, it } from 'vitest';
-import { NxCompactor } from '../failures.mjs';
+import { NxCompactor, PASSED_TASK_LINE } from '../failures.mjs';
 import {
   overlapOutcome,
   overlapPlan,
@@ -138,12 +138,16 @@ describe('runOverlapped when a chain throws', () => {
 describe('tallyLine on the compactor output', () => {
   it('counts what the compactor prints for passed and failed tasks', () => {
     const printed = [];
-    const compactor = new NxCompactor({ print: (l) => printed.push(l) });
-    compactor.push('✔  nx run a:ok  [local cache]\n✖  nx run proj:target\n');
+    const compactor = new NxCompactor({ print: (l) => printed.push(l), ticks: true });
+    compactor.push('✔  nx run a:ok  [local cache]\n✔  nx run a:plain\n✖  nx run proj:target\n');
     compactor.end(1);
+    const passed = printed.filter((l) => l.startsWith('✔'));
+    expect(passed).toEqual([expect.stringMatching(PASSED_TASK_LINE), expect.stringMatching(PASSED_TASK_LINE)]);
+    expect(passed[0]).toContain('[local cache]');
+    expect(passed[1]).not.toContain('[');
     const tally = newTally();
     for (const l of printed) tallyLine(tally, `[host] ${l}`);
-    expect(tally).toEqual({ ok: 1, failed: ['proj:target'] });
+    expect(tally).toEqual({ ok: 2, failed: ['proj:target'] });
   });
 });
 
