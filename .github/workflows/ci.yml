@@ -369,7 +369,7 @@ jobs:
           restore-keys: |
             nx-${{ runner.os }}-shard${{ matrix.shard }}-
             nx-${{ runner.os }}-
-      # the runtime's crate is its own workspace (own Cargo.lock); `rust-tests-compile` builds it offline
+      # the runtime's crate is its own workspace (own Cargo.lock); `core/runtime:rust-tests` builds it offline
       - name: Fetch Rust crates
         run: |
           cargo fetch --locked

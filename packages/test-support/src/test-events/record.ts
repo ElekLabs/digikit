@@ -23,6 +23,8 @@ export interface TestEventRecord {
   device?: string;
   /** The DSP mode the file's session declared. */
   dspMode?: string;
+  /** Whether that mode runs the device's real DSP. */
+  realDsp?: boolean;
   dsp: DspUsage;
 }
 
@@ -82,7 +84,7 @@ export function buildRecord(ctx: RunContext, facts: TestFacts): TestEventRecord 
     durationMs: Math.round(facts.durationMs),
     state: facts.state,
     ...(error ? { error } : {}),
-    ...(declared ? { device: declared.device, dspMode: declared.dsp } : {}),
+    ...(declared ? { device: declared.device, dspMode: declared.dsp, realDsp: declared.realDsp } : {}),
     dsp: { used: usage?.used ?? false, calls: usage?.calls ?? [] },
   };
 }

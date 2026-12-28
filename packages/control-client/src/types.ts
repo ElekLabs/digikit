@@ -60,7 +60,7 @@ export interface FirmwareLoadParams {
   patch_set?: string;
   /** With `replace`: a DSP session (true, default) or ColdFire only with the mailbox responder for a peer CPU (false). Kept for the loads after it. */
   dsp?: boolean;
-  /** At most 32 transitions; requires a patched coupled boot. The buttons are part of the ready-pair key: a cached pair of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
+  /** At most 32 transitions; requires a patched cold boot, with or without the DSP. The buttons are part of the key of the cached ready state: one of the same buttons restores (start auto), another press never hits. Empty preserves the existing key. */
   initial_buttons?: readonly InitialButton[];
   /** A snapshot pair kept outside the controller's store (a desktop workspace's own folder): plain files, offered to this load (docs/design/emulator-control.md). */
   resume_pair?: ResumePair;

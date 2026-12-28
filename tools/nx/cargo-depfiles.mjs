@@ -3,7 +3,7 @@
 //
 //   node tools/nx/cargo-depfiles.mjs tests|clippy CRATE...   the named crates (what the targets run)
 //   node tools/nx/cargo-depfiles.mjs                         every cached crate and the daemon build
-//   node tools/nx/cargo-depfiles.mjs compile                 the runtime's compile check (core/runtime:rust-tests-compile)
+//   node tools/nx/cargo-depfiles.mjs runtime                 the runtime's unit tests (core/runtime:rust-tests, -integration)
 //
 // Not seen: what a build script or a test reads at run time (`std::fs`) without a `rerun-if-changed` line. HERMETIC crates must have none.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -165,47 +165,55 @@ const checkDaemon = (bad) => {
   return count;
 };
 
-// `core/runtime:rust-tests-compile` is keyed on the runtime/core folder, the crates its crate takes by path and the files that the
-// named input `rustTestSources` lists. A file the compiler read from anywhere else could be deleted under a cached pass, so it fails.
-const checkRuntimeCompile = () => {
+// `core/runtime:rust-tests` has its own workspace and its inputs are the globs of the named input `rustTestSources`. A file that the
+// compiler read or a build script watches outside them could change under a cached pass, so it fails.
+const checkRuntimeTests = () => {
   const project = 'runtime/core';
   const crate = `${project}/src/rs`;
-  const crates = new Set([crate]);
-  for (const c of crates) for (const d of pathDeps(root, c)) crates.add(d);
-  const listed = JSON.parse(readFileSync(join(root, project, 'project.json'), 'utf8'))
-    .namedInputs.rustTestSources.filter((e) => typeof e === 'string' && e.startsWith(WS))
-    .map((e) => e.slice(WS.length));
+  const globs = JSON.parse(readFileSync(join(root, project, 'project.json'), 'utf8'))
+    .namedInputs.rustTestSources.filter((e) => typeof e === 'string')
+    .map((e) => e.replace(WS, ''));
+  const excluded = globs.filter((e) => e.startsWith('!')).map((e) => e.slice(1));
+  const included = globs.filter((e) => !e.startsWith('!'));
   const target = targetDir('', 'host-dkrt');
-  const depsDir = join(target, 'debug/deps');
+  const profileDir = join(target, 'debug');
+  const depsDir = join(profileDir, 'deps');
   const files = (existsSync(depsDir) ? readdirSync(depsDir) : [])
     .filter((f) => f.endsWith('.d'))
     .flatMap((f) => parseDepFile(readFileSync(join(depsDir, f), 'utf8')).files)
-    .map((f) => resolve(root, crate, f))
-    // a dep-info of an earlier build may name a file that is gone
-    .filter((f) => existsSync(f))
-    .map(rel);
-  if (!files.some((f) => under(f, crate))) return [`no dep-info of ${crate} in ${relative(root, depsDir)}`];
+    .map((f) => resolve(root, crate, f));
+  // what the build scripts of the path crates ask cargo to watch (the C of dkrt-focus, the declarations of dkdecl)
+  const crates = new Set([crate]);
+  for (const c of crates) for (const d of pathDeps(root, c)) crates.add(d);
+  for (const c of crates) {
+    const output =
+      existsSync(join(root, c, 'build.rs')) && buildOutput(profileDir, read(root, join(c, 'Cargo.toml')).package.name);
+    if (output) files.push(...parseBuildOutput(readFileSync(output, 'utf8')).files.map((f) => resolve(root, c, f)));
+  }
+  // a dep-info of an earlier build may name a file that is gone; a watched directory is covered by the globs below it
+  const readFiles = files.filter((f) => existsSync(f) && statSync(f).isFile()).map(rel);
+  if (!readFiles.some((f) => under(f, crate))) return [`no dep-info of ${crate} in ${relative(root, depsDir)}`];
   const covered = (path) =>
     [
       path.startsWith('..'),
       under(path, 'dist'),
       under(path, rel(target)),
-      under(path, project),
-      [...crates].some((c) => under(path, c)),
-      listed.some((e) => matchesGlob(path, e)),
+      included.some((e) => matchesGlob(path, e)) && !excluded.some((e) => matchesGlob(path, e)),
     ].some(Boolean);
-  return [...new Set(files.filter((f) => !covered(f)))].map((f) => `rust-tests-compile: reads ${f}, not an input`);
+  return [...new Set(readFiles.filter((f) => !covered(f)))].map(
+    (f) => `core/runtime:rust-tests: reads ${f}, not an input`,
+  );
 };
 
 const main = (argv) => {
   const [kind, ...names] = argv;
-  if (kind === 'compile') {
-    const unlisted = checkRuntimeCompile();
+  if (kind === 'runtime') {
+    const unlisted = checkRuntimeTests();
     if (unlisted.length) {
       console.error(unlisted.join('\n'));
       process.exit(1);
     }
-    console.log('cargo-depfiles: the compile check read only its inputs');
+    console.log('cargo-depfiles: the runtime tests read only their inputs');
     return;
   }
   if (kind && !CACHED[kind]) {

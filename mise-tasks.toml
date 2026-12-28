@@ -267,6 +267,7 @@ run = "node tools/nx/layercheck.mjs"
 description = "Check the module layering (docs/ARCHITECTURE.md): roles match folders, apps and content modules include only the SDK, no firmware anchors outside adapters, apps have no [[op]]/[[claim]]; no builds"
 
 [test]
+quiet = true
 run = "node tools/nx/gate.mjs --level test"
 description = "Level test: affected lint, format, types, Python checks, host tests, Python tests and cached Rust unit tests against DIGI_GATE_BASE (default origin/main); no builds, devices or emulator (docs/TESTING.md Levels)"
 
@@ -275,6 +276,7 @@ run = "node tools/nx/changed-tests.mjs"
 description = "While iterating: the affected unit, host, lint, type and format tasks (level test), then the device runs the merge gate would pick for this change (primary device plus rotation), preflighted and printed as one primary-device command, not run; the merge gate's extra device runs and basic device check print as one information line. DIGI_GATE_BASE sets the base (default origin/main); docs/TESTING.md test:changed"
 
 ["test:integration"]
+quiet = true
 run = "node tools/nx/gate.mjs --level integration"
 description = "Level integration: affected assembly, wasm, SHARC-rig DSP and Rust integration tests (real built artifacts, no firmware boot)"
 
@@ -283,6 +285,7 @@ run = "node tools/nx/gate.mjs --level e2e"
 description = "Level e2e: the device tests of the changed areas plus the basic device check and the other affected firmware-in-the-emulator targets; -- --all runs every e2e target (docs/TESTING.md Levels)"
 
 ["test:all"]
+quiet = true
 run = "node tools/nx/gate.mjs --level all"
 description = "Merge gate against DIGI_GATE_BASE (default origin/main): every affected target, then the device tests of the changed areas plus the basic device check (-- --all-affected: every affected device test); the Nx launcher sets a CPU budget from the machine, DIGI_BUDGET overrides it"
 

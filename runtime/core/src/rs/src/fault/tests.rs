@@ -12,6 +12,23 @@ fn routed(vec: u32, pc: u32) -> ! {
     panic!("routed to the panic entry {vec} {pc:#x}")
 }
 
+/// Where in `stack` the exception frame goes, with the four register words below it. The fault path takes the address after the frame as the interrupted stack pointer, cut
+/// to 32 bits, and reads from there when that is in DDR. On a 64-bit host the cut address is not the pointer, so the frame goes where the cut address is outside DDR (and
+/// not at the top of the 32 bits, where the range check wraps). `stack` is longer than DDR, so there is such a place; the record's stack words are then 0.
+fn frame_index(stack: &[u32]) -> usize {
+    let ddr = PLATFORM.profile();
+    // the stack pointer of a frame at index 4
+    let a7 = stack.as_ptr().wrapping_add(6) as u32;
+    let skip = if ddr.ddr_contains(a7) {
+        ddr.ddr_base + ddr.ddr_bytes - a7
+    } else if a7 > u32::MAX - 256 {
+        a7.wrapping_neg()
+    } else {
+        0
+    };
+    4 + skip as usize / 4
+}
+
 /// What `exc` does with the exception: the panic entry is taken (the unwind carries the vector and the PC) or the CPU fault path runs. `exc` gets a complete saved frame: the
 /// four words below the exception frame (d0, d1, a0, a1) and the saved registers, as the platform hook builds them, so the fault path reads valid memory and stops at the
 /// first thing it needs from a device (the unwind of the fake platform), not in a segfault.
@@ -21,12 +38,15 @@ fn run_exc(vec: u32, pc: u32) -> Result<(), String> {
 
 /// `run_exc` with the interrupt level of the faulting code in the frame's status register.
 fn run_exc_at_level(vec: u32, pc: u32, level: u32) -> Result<(), String> {
-    let mut stack = [0u32; 6];
-    stack[4..].copy_from_slice(&frame(vec, pc));
-    stack[4] |= level << 8;
+    let ddr = PLATFORM.profile();
+    // zeroed pages, of which the frame touches one
+    let mut stack = std::vec![0u32; (ddr.ddr_bytes as usize + 512) / 4];
+    let at = frame_index(&stack);
+    stack[at..at + 2].copy_from_slice(&frame(vec, pc));
+    stack[at] |= level << 8;
     let saved = [0u32; 11];
     let r = catch_unwind(AssertUnwindSafe(|| unsafe {
-        exc(stack.as_ptr().add(4), saved.as_ptr(), routed)
+        exc(stack.as_ptr().add(at), saved.as_ptr(), routed)
     }));
     match r {
         Ok(()) => unreachable!("exc never returns"),
@@ -187,16 +207,22 @@ fn a_fault_in_an_interrupt_or_with_no_call_in_progress_names_no_module() {
 }
 
 #[test]
-fn the_next_boot_reports_that_the_named_module_was_running() {
-    let _arena = TestArena::lock();
+fn the_next_boot_reports_and_saves_that_the_named_module_was_running() {
+    // the boot saves the fault in the settings record, so the test has a card of its own; its lock is the one of the arena too
+    let _card = crate::store_tests::Fixture::new();
+    let _arena = crate::fake_platform::test_arena::ArenaMap::install();
     in_call_of_module_2(crate::dlog::PHASE_CALLBACK, || {
         assert_eq!(run_exc(2, 0x40), Err("soft reset".into()));
     });
     unsafe {
         write_volatile(addr_of_mut!(IN_EXC), 0);
-        // the settings as before the boot has read the card: `at_boot` then keeps the fault in RAM and writes no sector (this test has no card)
         *addr_of_mut!(crate::settings::DKRT_SET) = crate::settings::State::INITIAL;
         assert!(at_boot(), "the record is found");
+        assert_eq!(
+            read_volatile(addr_of!(DKRT_CRASH.saved)),
+            1,
+            "the settings hold the fault"
+        );
     }
     let (oldest, newest) = crate::dlog::range();
     let site = (oldest..=newest).rev().find_map(|seq| {
