@@ -601,8 +601,8 @@ const PATCHKIT_LIB_TESTS = (crate) => ({
   integration: crate === 'patchkit' || crate === 'patchkit-tools',
   inputs: [
     ...compileSourceOf(crate),
-    // the contract of every module's Workbench queries reads each schema (build/wire/library, tests/workbench_queries.rs)
-    ...(crate === 'patchkit-build' || crate === 'patchkit' ? ['{workspaceRoot}/modules/**/workbench/*.proto'] : []),
+    // the contract of every module's Workbench queries reads each schema (tests/workbench_queries.rs)
+    ...(crate === 'patchkit' ? ['{workspaceRoot}/modules/**/workbench/*.proto'] : []),
     '{workspaceRoot}/{modules,runtime,services}/**/module.toml',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/build/**/*',
     '{workspaceRoot}/{modules,runtime,services,ports/bindings}/**/src/**/*',

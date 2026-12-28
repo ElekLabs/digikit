@@ -1,6 +1,7 @@
-//! The contract of the generated calls of every module's Workbench queries, compiled for the host: the table holds the methods 1 to the number of methods, a request that does
-//! not decode is refused with `DK_E_FORMAT` and reaches no handler (so it changes nothing), and an empty one reaches its handler. The modules are found by their folder.
-//! The size limits are checked in patchkit-build (build/wire/library); an unknown method and a request too long for the command are the runtime's (package/module_ui).
+//! The contract of every module's Workbench queries: the generator takes its schema, which holds the request, reply and struct sizes within the limits (`budget`), and the
+//! generated calls, compiled for the host, do the same for each: the table holds the methods 1 to the number of methods, a request that does not decode is refused with
+//! `DK_E_FORMAT` and reaches no handler (so it changes nothing), and an empty one reaches its handler. The modules are found by their folder, so a new one is taken without
+//! a change here. An unknown method and a request too long for the command are the runtime's (package/module_ui).
 
 use patchkit::build::wire::Queries;
 use std::fmt::Write as _;
@@ -69,7 +70,8 @@ fn every_module_with_queries_refuses_a_request_it_cannot_read() {
     let fixtures = folders(&root().join("tests/fixtures/modules"));
     let mut found = 0;
     for module in shipped.chain(fixtures) {
-        let Some(queries) = Queries::read(&root(), &module).unwrap() else {
+        let read = Queries::read(&root(), &module);
+        let Some(queries) = read.unwrap_or_else(|e| panic!("{e}")) else {
             continue;
         };
         found += 1;
