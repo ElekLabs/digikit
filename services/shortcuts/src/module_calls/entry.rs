@@ -58,10 +58,9 @@ impl Entry {
         }
         if row.action.group {
             marks |= MARK_GROUP;
-            // a group the device has stands for several keys
-            if keys.press().count() <= 1 {
-                marks |= MARK_NO_GROUP;
-            }
+        }
+        if row.action.no_group {
+            marks |= MARK_NO_GROUP;
         }
         if bound && stock_combo::stock_action(core.device_id(), &keys).is_some() {
             marks |= MARK_STOCK;

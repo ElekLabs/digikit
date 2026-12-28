@@ -107,19 +107,20 @@ impl ModuleBindings {
     pub(crate) fn declared(&self, item: ItemId) -> DeclaredAction {
         DeclaredAction {
             item,
-            group: self.takes_group(item),
+            group: self.groups(item).next().is_some(),
         }
     }
 
-    /// Whether the action `item` takes a key group: a default key binding of it has one.
-    fn takes_group(&self, item: ItemId) -> bool {
+    /// The key groups of the default key bindings of the action `item`. One makes it an action that takes a group.
+    pub(crate) fn groups(&self, item: ItemId) -> impl Iterator<Item = u16> + '_ {
         (0..self.bindings.count())
             .filter_map(|i| self.binding(i))
-            .filter(|b| b.target() == item && b.source().kind() == SourceKind::KEY)
-            .any(|b| {
+            .filter(move |b| b.target() == item && b.source().kind() == SourceKind::KEY)
+            .map(|b| {
                 let code = b.source().code();
-                binding_keys::is_group(u16::from_be_bytes([code[2], code[3]]))
+                u16::from_be_bytes([code[2], code[3]])
             })
+            .filter(|&press| binding_keys::is_group(press))
     }
 
     /// The place of the first action with the id `item`.

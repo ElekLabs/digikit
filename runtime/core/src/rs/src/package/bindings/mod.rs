@@ -251,7 +251,8 @@ pub(crate) fn project_changed() {
 
 /// `CoreApi::actions`.
 pub(crate) fn actions(from: u32, out: &mut [ActionRow]) -> Result<usize, Status> {
-    read(|directory| directory.actions(from as usize, out))
+    let device = dkrt_abi::platform::DeviceProfile::by_id(REAL_CORE.device_id());
+    read(|directory| directory.actions(device.as_ref(), from as usize, out))
 }
 
 /// `CoreApi::action`.

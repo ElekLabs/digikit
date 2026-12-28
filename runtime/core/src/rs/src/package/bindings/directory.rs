@@ -19,6 +19,7 @@ use core::cell::RefCell;
 use dkrt_abi::binding::{ActionInfo, ActionRow, TargetId};
 use dkrt_abi::core_api::{CoreApi, ModuleFn};
 use dkrt_abi::module_callback::ModuleCallback;
+use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::PROVIDER_BASE;
 use dkrt_sdk::module_owner::ModuleOwner;
 use dkrt_sdk::{limits, E_FORMAT, E_NOT_FOUND, OK};
@@ -119,9 +120,14 @@ impl Directory {
         })
     }
 
-    /// Copy the actions of the live modules into `out`, starting at the `from`th, in load order and table order: how many were copied (fewer than `out.len()` at the end). The work:
+    /// Copy the actions of the live modules into `out`, starting at the `from`th, in load order and table order, each with what the device `device` has of its key groups: how many were copied (fewer than `out.len()` at the end). The work:
     /// each action up to the last one copied is read, at most one per module record times `MODULE_ACTIONS`.
-    pub(crate) fn actions(&self, from: usize, out: &mut [ActionRow]) -> usize {
+    pub(crate) fn actions(
+        &self,
+        device: Option<&DeviceProfile>,
+        from: usize,
+        out: &mut [ActionRow],
+    ) -> usize {
         let (mut skip, mut copied) = (from, 0);
         let mut a = Action::EMPTY;
         for (owner, held) in self.live() {
@@ -136,13 +142,16 @@ impl Directory {
                     skip -= 1;
                     continue;
                 }
+                let group = held.declared(a.item).group;
+                let has = |code: u16| device.and_then(|d| d.key_group(u32::from(code))).is_some();
                 *row = ActionRow {
                     target: TargetId {
                         module: held.module(),
                         item: a.item,
                     },
                     owner,
-                    group: held.declared(a.item).group,
+                    group,
+                    no_group: group && !held.groups(a.item).any(has),
                     scope: a.scope,
                     label: a.label,
                 };

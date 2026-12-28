@@ -78,13 +78,14 @@ impl BindingRow {
 }
 
 /// One action as `CoreApi::actions` lists it: the target that names it, the loaded module that declares it, whether its keys are a key group (as the module's default binding says;
-/// every key of the user's for it has the same shape), the page it is for (0: global) and its label, NUL padded.
+/// every key of the user's for it has the same shape), whether it takes a group and the device has none of the groups the module declares for it, the page it is for (0: global) and its label, NUL padded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(C)]
 pub struct ActionRow {
     pub target: TargetId,
     pub owner: ModuleOwner,
     pub group: bool,
+    pub no_group: bool,
     pub scope: u32,
     pub label: [u8; ACTION_LABEL_BYTES],
 }
@@ -95,6 +96,7 @@ impl ActionRow {
         target: TargetId::new(0, 0),
         owner: BindingRow::EMPTY.owner,
         group: false,
+        no_group: false,
         scope: 0,
         label: [0; ACTION_LABEL_BYTES],
     };

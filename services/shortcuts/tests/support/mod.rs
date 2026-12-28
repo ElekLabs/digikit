@@ -3,6 +3,7 @@
 use core::cell::Cell;
 use dkrt_abi::binding::{ActionRow, BindingRow, SourceKind, TargetId};
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::platform::DeviceProfile;
 use dkrt_abi::profiles::KEY_GROUP_BASE;
 use dkrt_abi::provider::{name_hash, Status};
 use dkrt_sdk::module_owner::ModuleOwner;
@@ -156,6 +157,7 @@ impl Modules {
                     target: target(id, &a.name),
                     owner: owner(id),
                     group: a.keys.iter().any(|&(_, press)| press > KEY_GROUP_BASE),
+                    no_group: no_group(core, &a.keys),
                     scope: a.scope.map_or(0, name_hash),
                     label,
                 });
@@ -176,6 +178,14 @@ impl Modules {
         core.set_actions(&actions);
         core.set_bindings(self.revision, &bindings, None);
     }
+}
+
+/// Whether `keys` have key groups and the device of `core` has none of them.
+fn no_group(core: &FakeCore, keys: &[(u32, u32)]) -> bool {
+    let device = DeviceProfile::by_id(core.device);
+    let mut groups = keys.iter().map(|k| k.1).filter(|&p| p > KEY_GROUP_BASE);
+    groups.clone().next().is_some()
+        && !groups.any(|p| device.and_then(|d| d.key_group(p)).is_some())
 }
 
 /// A core of a device, and a key event over it.
