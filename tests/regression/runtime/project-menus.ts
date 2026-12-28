@@ -18,16 +18,15 @@ export interface ProjectFlow {
 }
 
 /**
- * The stock save and load dialogs stay up after the service's event (it is logged at the end of the firmware's work, before the dialog closes), and a dialog may close through an
- * intermediate view (progress, then done). The dialog is closed once the view that was on top before the key that opened it (`open`, a view object) is the top view again; an
- * intermediate view above it does not end the wait.
+ * The main screen with nothing above it: the help bubble is the top view then (`closeToMain`; MainScreenView is the bottom view). A popup, such as the one a pattern change
+ * shows, lies above it until it closes by itself, and a dialog until it is done.
  */
-const dialogCloses = (rt: Rt, open: number, what: string): Promise<void> =>
+const mainScreenOnTop = (rt: Rt, what: string): Promise<void> =>
   rt.ui.wait({
-    state: async () => (await rt.ui.stack())[0]?.view,
-    done: (top?: number) => top === open,
+    state: async () => (await rt.ui.stack())[0]?.vptr,
+    done: (top?: number) => top === viewClassOf(rt.session.options.device, 'help_bubble'),
     withinMs: 10_000,
-    what: `the ${what} dialog closes (the view that opened it is on top again)`,
+    what,
   });
 
 /** The end of a rename, paste or clear: no event exists and the dialog's view is not known to leave the stack, so the firmware gets emulated time (measured at about 2 s). */
@@ -177,7 +176,7 @@ async function currentSlot(rt: Rt): Promise<number> {
 
 async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<RuntimeEvent | undefined> {
   const since = await events?.mark();
-  const main = (await rt.ui.stack())[0]!.view; // the view the dialog returns to
+  await mainScreenOnTop(rt, 'the main screen is on top before the save dialog opens');
   // The current project's slot decides the dialog: a project with a slot gets the confirmation (YES saves into its slot), a project without one gets the slot list (YES opens the
   // name editor, YES saves). The firmware's slot byte says which, so the key waits for that view and no other.
   const confirm = (await currentSlot(rt)) >= 0;
@@ -189,7 +188,7 @@ async function saveProject(rt: Rt, { events, from = 0 }: ProjectFlow): Promise<R
     return undefined;
   }
   const saved = await tapForEvent(rt, 'YES', events, 'PROJECT_SAVED', from, since!);
-  await dialogCloses(rt, main, 'save');
+  await mainScreenOnTop(rt, 'the save dialog closes');
   return saved;
 }
 
