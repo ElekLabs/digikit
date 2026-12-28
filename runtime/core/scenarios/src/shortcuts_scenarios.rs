@@ -1,5 +1,6 @@
 //! The shortcuts service on the shared platform table `key_subscribers` (docs/plans/extensibility.md, section 7): its one row from start to stop, started as the runtime starts
 //! it (the handle only inside `start_in`) over the fake table, beside the row another service holds. What it lists and captures is the crate's own tests.
+use dkrt_test_support::contract::Work;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
@@ -29,6 +30,7 @@ struct ShortcutsRecipe;
 
 impl Recipe for ShortcutsRecipe {
     type P = Shortcuts<Routine>;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "shortcuts";
     fn parts(b: RowBuilder<Self::P>) -> RowBuilder<Self::P> {
         b.tick()

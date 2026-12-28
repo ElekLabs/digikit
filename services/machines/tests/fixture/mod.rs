@@ -6,6 +6,7 @@
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::profiles::{ALL, DT2};
 use dkrt_sdk::limits;
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     manifest_of, row_kinds, AbsentRows, Changed, FakeCore, Hooks, Modules, OwnerGuard, Recipe,
     RowBuilder, RowParts, ServiceFixture, ServiceRun, Wiring,
@@ -63,6 +64,8 @@ pub const DYN_TYPE_FIRST: u32 = DT2.dyn_type_first;
 
 impl ServiceFixture for MachinesFixture {
     type Service = Machines;
+    const WORK: Work =
+        Work::Nothing("it starts no load or save: every write ends with its call or its pass");
 
     /// `a_changed` has the key of `a` (`sine`), the same rows and other names, default and range; `b` is another module with a second parameter; `refused` has a keys table without
     /// the machine's row, which the commit refuses.
@@ -175,6 +178,7 @@ pub struct MachinesRecipe;
 impl Recipe for MachinesRecipe {
     const VACATES_ON_DETACH: bool = <MachinesFixture as ServiceFixture>::VACATES_ON_DETACH;
     type P = Machines;
+    const WORK: Work = Work::Nothing("as MachinesFixture");
     const NAME: &'static str = "machines";
     fn parts(b: RowBuilder<Machines>) -> RowBuilder<Machines> {
         let row = RowParts::of(wiring().row);

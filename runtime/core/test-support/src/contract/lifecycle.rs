@@ -133,6 +133,16 @@ impl<'f, S: Subject> Lifecycle<'f, S> {
         unsafe { self.driver.settle(&self.core, &sel) };
     }
 
+    /// One UI pass: each phase of the service's tick, then what it sent on the link goes out.
+    pub fn pass(&self) {
+        use dkrt_abi::service::tick_phase;
+        for phase in [tick_phase::EARLY, tick_phase::LATE, tick_phase::LAST] {
+            unsafe { self.driver.tick(&self.core, phase) };
+        }
+        // SAFETY: the fake's link over its own memory
+        unsafe { self.core.link.borrow_mut().pump() };
+    }
+
     /// The service's own view of its state, for the checks that compare it.
     pub fn snapshot(&self) -> Snapshot {
         let core = &self.core;

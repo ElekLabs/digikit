@@ -2,6 +2,7 @@
 //! and two consumers. A consumer claims units of the pool and the service applies its records; a second consumer over the limit is refused naming the pool's shortage and holds
 //! nothing; when the first goes down the service gives its items back, the claim is released and the second now fits. The kind pair carries the generic flag; the row's apply gives
 //! the service the record's length without it.
+use dkrt_test_support::contract::Work;
 use dkrt_abi::package::PackageId;
 use dkrt_abi::provider::name_hash;
 use dkrt_abi::service::ApplyCtx;
@@ -22,6 +23,7 @@ struct CountRecipe;
 
 impl Recipe for CountRecipe {
     type P = LocalCount;
+    const WORK: Work = Work::Nothing("a test service: no load or save");
     const NAME: &'static str = "local-count";
     fn parts(b: RowBuilder<LocalCount>) -> RowBuilder<LocalCount> {
         b.records(&KINDS_LOCAL_COUNT)

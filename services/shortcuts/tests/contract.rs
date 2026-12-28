@@ -2,6 +2,7 @@
 //! lists when their revision moves, `tests/derived_table.rs`) and owns no record kind, so it keeps nothing for a consumer.
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::profiles::ALL;
+use dkrt_test_support::contract::Work;
 
 use dkrt_test_support::contract::{Dsp, Fixture, Init, Module, Rows};
 use dkrt_test_support::{provider_contract, subject, FakeCore, Recipe, RowBuilder};
@@ -26,6 +27,9 @@ struct ShortcutsRecipe;
 
 impl Recipe for ShortcutsRecipe {
     type P = Shortcuts;
+    const WORK: Work = Work::Nothing(
+        "it starts no load or save: a binding change is stored by the core in the call",
+    );
     const NAME: &'static str = "shortcuts";
     fn parts(b: RowBuilder<Shortcuts>) -> RowBuilder<Shortcuts> {
         use dkrt_abi::provider::{

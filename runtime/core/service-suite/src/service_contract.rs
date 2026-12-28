@@ -76,6 +76,7 @@ macro_rules! __dk_case_tests {
         $($cb)::+! { $($pre)* ;
             state_round_trip
             rows_after_stop
+            unload_in_the_middle_of_its_work
             loading_what_is_loaded_changes_nothing
             removing_twice_changes_nothing
             stopping_twice_changes_nothing
@@ -155,6 +156,7 @@ macro_rules! service_contract {
             impl $crate::Recipe for Recipe {
                 type P = <$m::$fx as $crate::ServiceFixture>::Service;
                 const NAME: &'static str = "";
+                const WORK: $crate::Work = <$m::$fx as $crate::ServiceFixture>::WORK;
                 const NONE_STARTS_DIFFERENTLY: Option<&'static str> =
                     <$m::$fx as $crate::ServiceFixture>::NONE_STARTS_DIFFERENTLY;
                 const VACATES_ON_DETACH: bool =

@@ -47,6 +47,7 @@ mod leaves_nothing;
 mod lifecycle;
 mod module;
 mod not_applicable;
+mod outliving;
 mod parked;
 mod refusals;
 mod reload;
@@ -58,6 +59,7 @@ mod suite;
 use fixture::excuses_equal_loads;
 pub use kinds::{check_writes_nothing, declares_its_kinds, validates_its_fixtures_records};
 pub use leaves_nothing::{another_module_is_untouched, expect_small, leaves_no_residue};
+pub use outliving::{unload_in_the_middle_of_its_work, Work};
 pub use parked::{
     a_live_unload_and_load_keeps_the_numbers,
     a_reload_takes_over_the_parked_row_and_a_failed_one_leaves_the_gap_row,

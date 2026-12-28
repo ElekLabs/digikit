@@ -6,10 +6,11 @@
 //!
 //! The live job (a project change reloads the modules whose settings changed) is a rule of the service's `install` (tests/service/) and of the runtime's `settings_reload`;
 //! the suite has no hot-reload fixture.
+use dkrt_service_suite::Work;
 use dkrt_service_suite::{
     subject, Changed, FakeCore, Hooks, Init, Module, Modules, ServiceFixture,
 };
-use dkrt_svc_project::{dkp, ProjectService};
+use dkrt_svc_project::{dkp, Pending, ProjectService};
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();
@@ -58,8 +59,24 @@ fn stray_record(i: &mut Init) {
     i.record(0x7fff, &[0; 8]);
 }
 
+/// A clear and a load recorded together: one pass starts the clear and leaves the load waiting.
+fn start_work(_: &FakeCore) -> Result<(), &'static str> {
+    let mut clear = [0u8; 16];
+    clear[1] = 1;
+    let asked = Pending {
+        slot_val: 3,
+        slot_flag: 1,
+        clear,
+        ..Pending::new()
+    };
+    host::HOOKS.with(|h| h.put_back(&TestHost, &asked));
+    subject::<Owner, _>(|p| p.pass());
+    Ok(())
+}
+
 impl ServiceFixture for ProjectFixture {
     type Service = Owner;
+    const WORK: Work = Work::Outlives(start_work);
 
     fn modules() -> Modules {
         Modules {

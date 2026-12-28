@@ -6,7 +6,7 @@
 use crate::service_declared::Declared;
 use crate::service_hooks::Hooks;
 use dkrt_abi::provider::{Provider, ProviderRow};
-use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows};
+use dkrt_test_support::contract::{Late, Module, ParkedKnobs, Rows, Work};
 use dkrt_test_support::FakeCore;
 use std::vec::Vec;
 
@@ -77,6 +77,9 @@ pub trait ServiceFixture: 'static {
 
     /// The four modules.
     fn modules() -> Modules;
+
+    /// The work of the service that goes on after a call. No default.
+    const WORK: Work;
 
     /// What the service holds, as words, for "the same as before": its tables of owners and ids as its own query functions give them. It may read the service object with
     /// `dkrt_test_support::subject`.
