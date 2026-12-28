@@ -50,7 +50,7 @@ def rate(note: int, pitch: int, unit: float = PITCH_UNIT) -> float:
 
 def params(sample: int = 0, pitch: int = NEUTRAL) -> str:
     return (
-        f"{{ sample = {sample}, start = 0, end = 32512, play = 768, pitch = {pitch} }}"
+        f"{{ smp = {sample}, start = 0, end = 32512, play = 768, pitch = {pitch} }}"
     )
 
 
