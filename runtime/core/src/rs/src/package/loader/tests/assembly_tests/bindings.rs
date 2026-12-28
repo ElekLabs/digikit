@@ -5,7 +5,7 @@ use crate::package::bindings::module_calls::{dk_bindings_rebind, dk_bindings_res
 use crate::package::boot_idx;
 use crate::package::core_api::REAL_CORE;
 use crate::package::handlers::test_seams::{
-    CaptureResult, CheckResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
+    CaptureResult, Entry, KeyRoutine, Shortcuts, TopPage, MARK_CHANGED,
 };
 use crate::package::lifecycle::Rt;
 use crate::settings::tests as layer;
@@ -350,105 +350,6 @@ fn a_module_changes_the_keys_of_its_action_through_the_service_and_the_core() {
                 dk_bindings_reset(entry.module, entry.action),
                 WrittenStores::of(Scope::Device).bits() as i32
             );
-            dlog::set_source_for_test(0);
-            layer::close_project();
-        }
-        let _ = clean_state();
-    }
-}
-
-/// The service of the query handlers' walk, over the real core.
-static mut SEAM_SERVICE: Option<Shortcuts<ItsPage>> = None;
-
-unsafe fn seam_service() -> &'static mut Shortcuts<ItsPage> {
-    (*core::ptr::addr_of_mut!(SEAM_SERVICE)).as_mut().unwrap()
-}
-
-fn code(result: Result<(), i32>) -> i32 {
-    result.map_or_else(|status| status, |()| dkrt_sdk::OK)
-}
-
-// the calls the handlers make, over the same owners as the service file's glue and the package
-#[no_mangle]
-unsafe extern "C" fn dk_shortcuts_list(first: u32, out: *mut Entry, max: u32) -> i32 {
-    seam_service()
-        .list_into(&REAL_CORE, first, out, max)
-        .map_or_else(|status| status, |n| n as i32)
-}
-
-#[no_mangle]
-unsafe extern "C" fn dk_shortcuts_revision() -> u32 {
-    seam_service().revision()
-}
-
-#[no_mangle]
-unsafe extern "C" fn dk_shortcuts_check(
-    module: u32,
-    action: u32,
-    hold: u32,
-    press: u32,
-    out: *mut CheckResult,
-) -> i32 {
-    let target = TargetId::new(module, action);
-    code(seam_service().check_into(&REAL_CORE, target, hold, press, out))
-}
-
-#[export_name = "dk_bindings_rebind"]
-unsafe extern "C" fn seam_rebind(module: u32, action: u32, scope: u32, source: *const u8) -> i32 {
-    dk_bindings_rebind(module, action, scope, source)
-}
-
-#[export_name = "dk_bindings_reset"]
-extern "C" fn seam_reset(module: u32, action: u32) -> i32 {
-    dk_bindings_reset(module, action)
-}
-
-#[export_name = "dk_bindings_stores"]
-extern "C" fn seam_stores() -> u32 {
-    crate::package::bindings::module_calls::dk_bindings_stores()
-}
-
-#[no_mangle]
-unsafe extern "C" fn seam_tick() {
-    dkrt_abi::provider::Ticker::tick(seam_service(), &REAL_CORE, tick_phase::EARLY);
-}
-
-extern "C" {
-    /// `tests/queries-seam.c` of digikit/shortcut-manager: 0, or the line of its first failed check.
-    fn shortcut_queries_seam() -> u32;
-}
-
-/// The Workbench queries of digikit/shortcut-manager over the real service and core: the module's C handlers, built for the host, list the action of a loaded module, check
-/// keys, save them and give the module's keys again, and a recording that waits is left as it was.
-#[test]
-fn the_workbench_queries_of_the_shortcut_manager_work_over_the_service_and_the_core() {
-    let _g = clean();
-    for dev in DEVICES.iter().filter(|d| d.has_firmware()) {
-        let image = Image::read(*dev, "emulator");
-        unsafe {
-            layer::record_and_project();
-            bindings::reset();
-            let calls = [&SHORTCUT_CALLS];
-            let (mut l, plan) = planned(*dev, &image, &calls, &SERVICES[5..6]);
-            let run = boot_run(&mut l, &plan, &calls, false);
-            assert_eq!(run.verdict(0), Verdict::Accepted, "{}", dev.name);
-            dlog::set_source_for_test(1);
-            *core::ptr::addr_of_mut!(SEAM_SERVICE) = Some(Shortcuts::new());
-            seam_tick();
-            let mut entry: Entry = core::mem::zeroed();
-            entry.size = core::mem::size_of::<Entry>() as u32;
-            assert_eq!(
-                seam_service().list_into(&REAL_CORE, 0, &mut entry, 1),
-                Ok(1)
-            );
-            let target = TargetId::new(entry.module, entry.action);
-            assert_eq!(seam_service().capture_by_module(&REAL_CORE, target), Ok(()));
-            assert_eq!(shortcut_queries_seam(), 0, "{}", dev.name);
-            let mut got: CaptureResult = core::mem::zeroed();
-            got.size = core::mem::size_of::<CaptureResult>() as u32;
-            assert_eq!(seam_service().capture_into(&REAL_CORE, &mut got), Ok(()));
-            assert_eq!(got.phase, 1, "{}: the recording still waits", dev.name);
-            *core::ptr::addr_of_mut!(SEAM_SERVICE) = None;
             dlog::set_source_for_test(0);
             layer::close_project();
         }

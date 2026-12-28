@@ -80,7 +80,6 @@
       "cache": true,
       "description": "Host assembly tests: the seams between the real packed outputs (fixtures, service files, bound files, the runtime object, the info table of the image) through the package graph and admission, the role checks and the installs of the boot over FakePlatform. Every test-device target depends on it.",
       "inputs": [
-        "{workspaceRoot}/modules/tool/digikit/shortcut-manager/{src/c,tests,workbench/gen}/*.{c,h}",
         "{workspaceRoot}/runtime/core/src/rs/**/*",
         {
           "input": "production",

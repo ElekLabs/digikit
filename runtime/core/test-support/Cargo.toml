@@ -21,8 +21,6 @@ module-tables = { path = "../../../packages/module-tables", features = ["entries
 # The C driver of the canvas contract (sdk/tests/canvas/sub_driver.c: the calls of every case, with the boxes of `dk_canvas_sub`), built for the conformance test of a provider
 # written in Rust (`canvas_driver`). Off by default: the other tests need no C compiler.
 canvas-driver = ["dep:cc"]
-# The Workbench query handlers of digikit/shortcut-manager with their driver, for the assembly test of the runtime (`build.rs`).
-shortcut-queries = ["dep:cc"]
 
 [build-dependencies]
 cc = { version = "1", optional = true }
