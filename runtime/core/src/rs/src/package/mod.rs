@@ -58,6 +58,7 @@ pub(crate) mod records;
 pub mod refusal_detail;
 pub mod registry;
 pub mod reload;
+pub(crate) mod removed_modules;
 pub(crate) mod resident;
 pub mod scan;
 pub(crate) mod settings;

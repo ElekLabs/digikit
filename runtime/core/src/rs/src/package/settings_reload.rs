@@ -7,7 +7,8 @@
 //!
 //! The rules of a reload that does not go through. A module that waits holds no other back: the next pass takes the first one that does not wait.
 //!
-//! - the transport plays (`E_RELOAD_PLAYING`) or a SETTINGS page of the module is open (`E_RELOAD_MENUS`): load on stop, or on leaving the page. The reload waits and is tried
+//! - a SETTINGS page of the module is open: no job is queued, and the reload is queued when the page is left.
+//! - the transport plays (`E_RELOAD_PLAYING`), or a page opened while the job ran (`E_RELOAD_MENUS`): load on stop, or on leaving the page. The reload waits and is tried
 //!   again; it counts for no try.
 //! - another refusal or a failure (an open upload, safe mode: nothing a retry changes soon): three tries, with a wait between, then the module is dropped.
 //! - a change that arrives while the module's job runs is not lost: each change bumps the module's generation and a job that ends well clears the wait only when
@@ -63,6 +64,8 @@ pub trait System {
     fn named(&self, rec: usize, id: &[u8]) -> bool;
     /// Is a module loaded in record `rec`?
     fn loaded(&self, rec: usize) -> bool;
+    /// Is a SETTINGS page of the module in record `rec` open (`dkrt_menu_built`)? A reload is refused while it is.
+    fn held(&self, rec: usize) -> bool;
 }
 
 pub struct ReloadQueue {
@@ -167,7 +170,10 @@ impl ReloadQueue {
         if job.phase == 1 {
             return;
         }
-        let Some(rec) = self.mods.iter().position(|m| m.pending && m.wait == 0) else {
+        // a module whose page is open gets no job (it would be refused): it is asked again each pass, and holds no other back
+        let Some(rec) = (0..self.mods.len())
+            .find(|&rec| self.mods[rec].pending && self.mods[rec].wait == 0 && !sys.held(rec))
+        else {
             return;
         };
         if !sys.loaded(rec) {
@@ -245,6 +251,9 @@ impl System for Real {
     fn loaded(&self, rec: usize) -> bool {
         unsafe { crate::package::records::module(rec).used != 0 }
     }
+    fn held(&self, rec: usize) -> bool {
+        unsafe { crate::package::records::menus_held(rec) }
+    }
 }
 
 /// `dkc_settings_changed`.
@@ -274,7 +283,7 @@ pub unsafe fn forget_all() {
 
 /// Is any module change waiting or running: a reload of this queue, or a live job (with its end of change)?
 pub unsafe fn module_changes_pending() -> bool {
-    queue().pending() || crate::package::reload::busy()
+    queue().pending() || crate::package::reload::change_pending()
 }
 
 /// Once per UI pass.

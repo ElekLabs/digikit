@@ -6,7 +6,7 @@ use crate::{
     ApplyRun, ApplyStep, Busy, Jobs, Leave, Mismatch, Pending, Plan, SavedList, Scan, Selection,
     Toggle, PATH_LEN,
 };
-use dkrt_sdk::SEL_PATH;
+use dkrt_sdk::{OK, SEL_PATH};
 
 #[cfg(test)]
 mod tests;
@@ -168,12 +168,24 @@ pub unsafe fn load(s: *mut Selection, scan: *const CScan) {
     (*s).load(&&*scan)
 }
 
-/// `dkm_selection_save`: `OK` or the first error.
+/// `dkm_selection_save`: `OK` or the first error. After a write, `edited` hears each row the user changed: its store path and whether it is ticked now.
 ///
 /// # Safety
 /// As [`load`].
-pub unsafe fn save(s: *const Selection, scan: *const CScan, list: *const CSavedList) -> i32 {
-    (*s).save(&&*scan, &mut &*list)
+pub unsafe fn save(
+    s: *const Selection,
+    scan: *const CScan,
+    list: *const CSavedList,
+    edited: unsafe fn(&[u8], bool),
+) -> i32 {
+    let scan = &*scan;
+    let status = (*s).save(&scan, &mut &*list);
+    if status == OK {
+        for (i, ticked) in (*s).edits() {
+            edited(scan.path(i), ticked);
+        }
+    }
+    status
 }
 
 /// `dkm_selection_toggle`: a `DKM_TOGGLE_*`; a refusal changed nothing.

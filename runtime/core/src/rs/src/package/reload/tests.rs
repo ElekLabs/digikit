@@ -59,6 +59,8 @@ struct Script {
     /// The operation numbers handed out, and the one the job runs as now.
     ops_made: u32,
     op_now: u32,
+    /// The jobs `queued_for` was told of.
+    queued_jobs: Vec<(u32, Vec<u8>)>,
 }
 
 impl Script {
@@ -97,11 +99,15 @@ impl Script {
             sweeps: 0,
             sweep_busy: 0,
             plays_at_end: false,
+            queued_jobs: Vec::new(),
         }
     }
 }
 
 impl Ops for Script {
+    unsafe fn queued_for(&mut self, op: u32, path: &[u8]) {
+        self.queued_jobs.push((op, path.to_vec()));
+    }
     unsafe fn find(&mut self, _: *const u8) -> Option<(usize, usize)> {
         self.log.push("find");
         self.found
@@ -499,4 +505,48 @@ fn nothing_is_swept_once_the_transport_plays() {
     o.sweep_busy = u32::MAX;
     unsafe { finish_job(&mut job, &mut o, LIVE_UNLOAD) };
     assert_eq!((job.result, o.sweeps), (OK, 0));
+}
+
+#[test]
+fn only_a_queued_job_is_told_with_its_operation_and_path() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        o.found = None;
+        let path = b"mods/a.dkm\0".as_ptr();
+        assert_eq!(job.queue(&mut o, LIVE_UNLOAD, path), E_NOT_FOUND);
+    }
+    assert_eq!(o.queued_jobs, [(LIVE_UNLOAD, b"mods/a.dkm".to_vec())]);
+}
+
+#[test]
+fn a_change_of_several_jobs_is_pending_in_the_gap_between_them() {
+    let mut o = Script::new();
+    let mut job = Job::new();
+    unsafe {
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert!(!job.pending() && job.change_pending());
+        for _ in 0..Job::wait_passes() {
+            job.idle_pass();
+        }
+        assert!(!job.change_pending(), "a change that was given up ends");
+        finish_job(&mut job, &mut o, LIVE_UNLOAD | LIVE_MORE);
+        assert!(job.change_pending());
+        finish_job(&mut job, &mut o, LIVE_UNLOAD);
+        assert!(!job.change_pending());
+    }
+}
+
+/// A service waits for both halves: the reload queue and the live job.
+#[test]
+fn a_running_live_job_is_a_pending_module_change() {
+    let _lock = crate::test_lock::lock_shared_with_package();
+    unsafe {
+        *super::real::job() = Job::in_state(step::CHECK, 1, OK, false, LIVE_LOAD as u8);
+        let pending = crate::package::settings_reload::module_changes_pending();
+        *super::real::job() = Job::new();
+        assert!(pending);
+        assert!(!crate::package::settings_reload::module_changes_pending());
+    }
 }

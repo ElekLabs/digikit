@@ -180,6 +180,9 @@ impl CoreApi for ImportCore {
     unsafe fn module_changes_pending(&self) -> bool {
         dkc_module_changes_pending() != 0
     }
+    unsafe fn module_removed(&self, project: u32, path: &[u8]) -> bool {
+        dkc_module_removed(project, path.as_ptr(), path.len() as u32) != 0
+    }
     unsafe fn live(&self, op: u32, path: *const u8) -> i32 {
         dkc_live(op, path)
     }

@@ -372,7 +372,7 @@ pub unsafe fn bar(b: *const Browser, out: *mut u8, cap: u32) -> u32 {
 /// Defines the `dkm_*` symbols that `dkm_browser.h` declares, over the allocator `alloc` / `free` (`unsafe fn(u32) -> *mut u8`, `unsafe fn(*mut u8)`). The one crate that links the browser into C invokes it once.
 #[macro_export]
 macro_rules! export_c_api {
-    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path, selection: $selection:path, run: $run:path, menu_rows: $menu_rows:path) => {
+    (alloc: $alloc:path, free: $free:path, set_chords: $set_chords:path, selection: $selection:path, run: $run:path, menu_rows: $menu_rows:path, edited: $edited:path) => {
         /// The one pending selection and the one apply run of the menu.
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_get() -> *mut $crate::Selection {
@@ -402,7 +402,7 @@ macro_rules! export_c_api {
             scan: *const $crate::capi::apply::CScan,
             list: *const $crate::capi::apply::CSavedList,
         ) -> i32 {
-            $crate::capi::apply::save(s, scan, list)
+            $crate::capi::apply::save(s, scan, list, $edited)
         }
         #[no_mangle]
         pub unsafe extern "C" fn dkm_selection_unread(s: *mut $crate::Selection) {

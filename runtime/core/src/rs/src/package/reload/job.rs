@@ -72,6 +72,9 @@ pub trait Ops {
     fn blocks(&mut self) -> Option<u32>;
     /// Number a new operation for the lifecycle events (`Rt::next_op`): the job takes one when it is queued and keeps it to its end.
     unsafe fn next_op(&mut self) -> u32;
+    /// A job `op` (`LIVE_LOAD`, `LIVE_UNLOAD` or `LIVE_RELOAD`) for the file `path` was queued: only the user (the menu, a host) queues a load or an unload, but for a
+    /// service that loads a project's modules back.
+    unsafe fn queued_for(&mut self, _op: u32, _path: &[u8]) {}
     /// The job runs as operation `op` (`Rt::enter_op`): called at each pass until the job ends.
     unsafe fn enter_op(&mut self, op: u32);
     /// The job ended (`Rt::leave_op`).
@@ -132,6 +135,8 @@ pub struct Job {
     sweeping: bool,
     /// The last job of the change ended OK and carried `LIVE_MORE`, so no sweep has run for it.
     open: bool,
+    /// UI passes since that job ended with no next one: a caller that gives its change up does not keep it open.
+    gap: u32,
     /// Why the job was refused (`RefusalDetail::word`), 0 for a job that was not; the events of the refusal carry it.
     detail: u32,
     /// Which step the log has a begin of ([`JobTrace`]).
@@ -196,6 +201,7 @@ impl Job {
             more: false,
             sweeping: false,
             open: false,
+            gap: 0,
             detail: 0,
             trace: JobTrace::new(),
         }
@@ -219,6 +225,18 @@ impl Job {
     /// Whether `poll` has a step to run: a queued job, or the sweep owed after a refused `queue`.
     pub fn pending(&self) -> bool {
         self.phase == 1 || self.sweeping
+    }
+
+    /// Whether a change is under way: a job or its sweep, or the gap between a `LIVE_MORE` job that ended and the next one (at most `WAIT_PASSES` of `idle_pass`).
+    pub fn change_pending(&self) -> bool {
+        self.pending() || (self.open && self.gap < WAIT_PASSES)
+    }
+
+    /// One UI pass with nothing to run.
+    pub fn idle_pass(&mut self) {
+        if self.open {
+            self.gap = self.gap.saturating_add(1);
+        }
     }
 
     unsafe fn accept<O: Ops>(&mut self, o: &mut O, op: u32, path: *const u8) -> i32 {
@@ -271,6 +289,7 @@ impl Job {
         self.sweeping = false;
         self.detail = 0;
         self.trace.queued(o.next_op());
+        o.queued_for(op, &self.path[..n]);
         OK
     }
 
@@ -318,6 +337,7 @@ impl Job {
         // a job that did not end well ends the change, whether or not more were to follow
         if is_reload(self.op) || (self.more && ok) {
             self.open |= self.more && ok;
+            self.gap = 0;
             return self.done();
         }
         self.change_over(o);

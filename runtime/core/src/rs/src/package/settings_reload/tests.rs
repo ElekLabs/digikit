@@ -8,6 +8,8 @@ struct Fake {
     result: i32,
     queue_answer: i32,
     queued: Vec<usize>,
+    /// The record whose SETTINGS page is open.
+    held: Option<usize>,
 }
 impl Fake {
     fn new() -> Fake {
@@ -17,6 +19,7 @@ impl Fake {
             result: OK,
             queue_answer: OK,
             queued: Vec::new(),
+            held: None,
         }
     }
     fn with(mut self, rec: usize, id: &'static [u8]) -> Fake {
@@ -46,6 +49,9 @@ impl System for Fake {
     }
     fn loaded(&self, rec: usize) -> bool {
         self.names[rec].is_some()
+    }
+    fn held(&self, rec: usize) -> bool {
+        self.held == Some(rec)
     }
 }
 
@@ -126,6 +132,9 @@ fn the_unload_of_the_reload_job_itself_keeps_its_wait() {
             id == b"test/a"
         }
         fn loaded(&self, _: usize) -> bool {
+            false
+        }
+        fn held(&self, _: usize) -> bool {
             false
         }
     }
@@ -372,4 +381,21 @@ fn a_module_that_waits_holds_no_other_back() {
         q.poll(&mut f);
     }
     assert_eq!(f.queued, [0, 1], "the second goes while the first waits");
+}
+
+#[test]
+fn a_module_whose_page_is_open_gets_no_job_until_the_page_is_left() {
+    let mut f = Fake::new().with(0, b"test/a");
+    let mut q = ReloadQueue::new();
+    q.reload_when_possible(&f, b"test/a");
+    f.held = Some(0);
+    unsafe {
+        for _ in 0..300 {
+            q.poll(&mut f);
+        }
+        assert!(f.queued.is_empty() && q.pending());
+        f.held = None;
+        q.poll(&mut f);
+    }
+    assert_eq!(f.queued, [0]);
 }
