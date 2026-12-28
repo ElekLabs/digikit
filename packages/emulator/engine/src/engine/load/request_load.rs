@@ -39,7 +39,7 @@ impl Engine {
             card: loaded.card.clone().filter(|c| Some(c) != own.as_ref()),
             ..LoadRequest::default()
         };
-        let current = loaded.current.clone();
+        let current = loaded.current.to_vec();
         self.firmware_load(host, request, current)
     }
 

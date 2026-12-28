@@ -110,7 +110,7 @@ impl Engine {
         let same_image = flashed_image.is_none();
         let runtime_info = same_image.then(|| loaded.runtime_info.clone()).flatten();
         let (bytes, card, base_sha, base_bytes) = (
-            flashed_image.unwrap_or_else(|| loaded.current.clone()),
+            flashed_image.unwrap_or_else(|| loaded.current.to_vec()),
             loaded.card.clone(),
             loaded.base_sha.clone(),
             loaded.base.clone(),
