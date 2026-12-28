@@ -247,7 +247,7 @@ fn an_attach_that_fails_while_another_take_down_is_pending_is_not_attached_again
     pm.load(id(3)).unwrap();
     pm.load(id(2)).unwrap();
     // package 2's take-down waits at its detach
-    probe.pending_detach(id(2), 1);
+    probe.pending_detach(id(2), 2);
     pm.unload(id(2)).ok();
     probe.clear();
     probe.fail(Attach(id(3)), E_INIT);
@@ -266,7 +266,6 @@ fn an_attach_that_fails_while_another_take_down_is_pending_is_not_attached_again
     };
     assert_eq!(attaches(&probe), 1);
     // the other take-down ends; package 3 is taken down without a second attach call
-    pm.retry_pending().unwrap();
     let r = pm.step().expect("something waits");
     assert_eq!(attaches(&probe), 1, "{:?}", probe.calls());
     assert_eq!(r.refused().len(), 1);
@@ -281,5 +280,13 @@ fn a_pass_with_nothing_attaching_builds_no_report() {
     pm.load(id(2)).unwrap();
     probe.clear();
     assert!(pm.step().is_none(), "what was loaded is up already");
+    assert!(probe.calls().is_empty());
+    // a package that leaves is stepped until it is out, and then a pass does nothing again
+    probe.pending_stop(id(2), 2);
+    assert!(pm.unload(id(2)).is_err());
+    assert!(pm.step().is_some(), "it leaves");
+    assert!(pm.step().is_some());
+    probe.clear();
+    assert!(pm.step().is_none(), "nothing leaves any more");
     assert!(probe.calls().is_empty());
 }

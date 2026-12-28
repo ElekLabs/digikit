@@ -50,7 +50,7 @@ fn rows_that_are_not_idle_keep_the_take_down_pending_in_retiring() {
     );
     let r = pm.retry_pending().unwrap();
     assert_eq!(taken(&r), ids(&[2, 1]));
-    assert!(r.retained().is_empty());
+    assert!(r.restart_needed().is_empty());
     assert!(pm.live().is_empty());
 }
 
@@ -104,7 +104,7 @@ fn rows_that_never_become_idle_retain_the_memory_and_free_the_manager() {
     probe.stick(id(2));
     let r = pm.unload(id(2)).unwrap();
     assert_eq!(taken(&r), ids(&[2, 1]));
-    assert_eq!(r.retained().as_slice(), ids(&[2]));
+    assert_eq!(r.restart_needed().as_slice(), ids(&[2]));
     let calls = probe.calls();
     assert_eq!(count(&calls, Retain(id(2))), 1);
     assert_eq!(count(&calls, Free(id(2))), 0);
@@ -130,6 +130,6 @@ fn a_started_package_is_retiring_until_its_rows_are_idle() {
     pm.load(id(2)).unwrap();
     probe.wait_quiet(id(2), 1);
     let _ = pm.unload(id(2));
-    assert!(State::Retiring > State::RestorePending);
+    assert!(State::Draining > State::RestorePending);
     assert_eq!(pm.retry_pending().map(|r| taken(&r)), Ok(ids(&[2, 1])));
 }

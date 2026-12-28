@@ -1,0 +1,123 @@
+//! The one way out of a package: unpublish (vacate its rows, deactivate), release its claims, restore its entries, wait for the readers of its rows, stop, free. The
+//! readers come before the stop, since one that holds an old row may still be inside the package's code, and the free is last. Each step that answers "not yet" leaves
+//! the package in its state; the next call goes on there.
+use super::{LifecycleError, PackageManager};
+use crate::install::InstallError;
+use crate::package::{Linker, Manifest, PackageCode, PackageInstaller, PackageMemory};
+use crate::state::State;
+use crate::PackageId;
+use dkrt_abi::provider::Step;
+use dkrt_tables::Quiet;
+
+/// What became of a package's memory when it left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Freed,
+    /// Its rows never became idle: the block stays claimed until restart.
+    Retained,
+}
+
+impl<M, P, L, I, H> PackageManager<M, P, L, I, H>
+where
+    M: Manifest,
+    P: PackageMemory,
+    L: Linker,
+    I: PackageInstaller,
+    H: PackageCode,
+{
+    /// Takes package `p` as far out as it goes. `Busy` or `RestoreFailed`: it stays in the state of the step that did not finish.
+    pub(super) fn leave(&mut self, p: PackageId, reload: bool) -> Result<Outcome, LifecycleError> {
+        let (Some(at), Some(reached)) = (self.progress.state(p), self.progress.reached(p)) else {
+            self.live.remove(p);
+            return Ok(Outcome::Freed);
+        };
+        let busy = LifecycleError::Busy {
+            package: p,
+            task: None,
+        };
+        if at < State::RestorePending {
+            self.unpublish(p, reached)?;
+        }
+        if at <= State::RestorePending {
+            if reached >= State::Installed {
+                self.restore(p)?;
+            }
+            if reload && reached >= State::Started {
+                // final: the entries are back and nothing enters the service any more
+                self.host.export_state(p);
+            }
+        }
+        if reached >= State::Started {
+            if at < State::Stopping {
+                self.progress.set(p, State::Draining);
+                match self.host.quiet(p) {
+                    Quiet::Yes => {}
+                    Quiet::Wait => return Err(busy),
+                    Quiet::Stuck => self.progress.set_stuck(p),
+                }
+            }
+            if at < State::Freeing {
+                self.progress.set(p, State::Stopping);
+                if self.host.stop(p) == Step::Pending {
+                    return Err(busy);
+                }
+            }
+        }
+        if at < State::Freeing {
+            if reached >= State::Linked {
+                self.linker.unbind(p);
+            }
+            self.progress.set(p, State::Freeing);
+        }
+        let outcome = if self.progress.stuck(p) {
+            self.placer.retain(p);
+            Outcome::Retained
+        } else if self.placer.free(p) == Step::Pending {
+            return Err(busy);
+        } else {
+            Outcome::Freed
+        };
+        self.live.remove(p);
+        self.progress.remove(p);
+        Ok(outcome)
+    }
+
+    /// Detach from the services, then nothing of `p` is public and its claims are back. A pending detach keeps it in `Detaching`, attached and live.
+    fn unpublish(&mut self, p: PackageId, reached: State) -> Result<(), LifecycleError> {
+        if self.progress.attached(p) {
+            let services = self.attach_order(p);
+            if self.host.detach(p, services.as_slice()) == Step::Pending {
+                // a service is not done giving back (a payload retire)
+                self.progress.set(p, State::Detaching);
+                return Err(LifecycleError::Busy {
+                    package: p,
+                    task: None,
+                });
+            }
+        }
+        self.progress.set_attached(p, false);
+        if reached >= State::Started {
+            // the rows the package leases and, for a service, holds: new readers see the vacant values before anything else is undone
+            self.host.vacate(p);
+        }
+        if reached >= State::Activated {
+            self.host.deactivate(p);
+        }
+        if reached >= State::Started {
+            self.release_resources(p);
+        }
+        Ok(())
+    }
+
+    fn restore(&mut self, p: PackageId) -> Result<(), LifecycleError> {
+        let Err(error) = self.installer.restore(p) else {
+            return Ok(());
+        };
+        self.progress.set(p, State::RestorePending);
+        Err(if let InstallError::Busy { task } = error {
+            LifecycleError::Busy { package: p, task }
+        } else {
+            LifecycleError::RestoreFailed { package: p, error }
+        })
+    }
+}

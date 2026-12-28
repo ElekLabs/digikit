@@ -95,17 +95,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         out
     }
 
-    /// Does the session still hold the memory of a member of the closure of record `rec`?
-    unsafe fn closure_retained(&mut self, rec: usize) -> bool {
-        let mut members = [0usize; REC_MAX];
-        let n = self.closure(rec, &mut members);
-        let mut any = false;
-        for &r in &members[..n] {
-            any |= self.session.retry_retained(PackageId(r as u8));
-        }
-        any
-    }
-
     /// Does a member of the closure of record `rec` still attach (a service answered `Pending` to a payload)? The reload is not over then: the job asks again, and `dsp_step`
     /// steps the manager (`PackageManager::step`).
     unsafe fn closure_attaching(&self, rec: usize) -> bool {
@@ -120,7 +109,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
     }
 
     /// A reload of service record `rec` cannot go on: every member gets its tick back (`Loader::reload_abort`). False when the reload went on (a member is down, or a restore of the
-    /// closure waits: it is left to `dsp_step`).
+    /// closure waits: it is left to the manager's `step`).
     pub unsafe fn closure_abort(&mut self, rec: usize) -> bool {
         if self.reload.is_torn() || self.reload.is_waiting() {
             let l = self.loader();
@@ -144,6 +133,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
 
     /// A new reload starts: what an earlier one left is forgotten.
     pub fn reload_reset(&mut self) {
+        self.reload_fault = None;
         let l = unsafe { self.loader() };
         unsafe { self.reload.reset(&mut self.session.carried, l) };
     }
@@ -157,13 +147,14 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return E_NOT_FOUND;
         };
         if self.reload.is_waiting() {
+            // the manager's `step` drives the take-down and the bring-up again (`Rt::step_packages`)
             if m.restore_pending().is_some() {
-                let out = m.retry_pending();
-                return self.reload_end(out, rec, &[]);
+                return E_BUSY;
             }
-            // the manager is done: the old copies' memory may still be held (a file or I/O step in flight), or a member still attaches its payloads
-            let held = self.closure_retained(rec);
-            if held || self.closure_attaching(rec) {
+            if let Some(refused) = self.reload_fault.take() {
+                return self.reload_end(Err(refused), rec, &[]);
+            }
+            if self.closure_attaching(rec) {
                 return E_BUSY;
             }
             if !m.live().contains(id) {
@@ -224,10 +215,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             .iter()
             .any(|&r| !m.live().contains(PackageId(r as u8)))
             || m.restore_pending().is_some();
-        let held = out.is_ok() && !down && self.closure_retained(rec);
-        if held || (out.is_ok() && !down && self.closure_attaching(rec)) {
-            // up again, but an old copy's memory is not back yet, or a member still attaches its payloads: the job asks again
-            self.reload.wait_retained(&mut self.session.carried, l);
+        if out.is_ok() && !down && self.closure_attaching(rec) {
+            // up again, but a member still attaches its payloads: the job asks again
+            self.reload.wait_attaching(&mut self.session.carried, l);
             return E_BUSY;
         }
         if down || out.is_ok() {

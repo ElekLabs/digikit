@@ -9,9 +9,15 @@ use crate::{PackageId, MAX_PACKAGES};
 struct Slot {
     package: PackageId,
     state: State,
+    /// How far the package came up: what its way out has to undo.
+    reached: State,
     /// Whether `attach` answered `Ok` for the package (and `detach` has not run since).
     attached: bool,
-    /// The passes an `Attaching` package has waited for its attach to end.
+    /// Its rows never became idle: its memory is retained, not freed.
+    stuck: bool,
+    /// Its way out did not end within the pass limit: it needs a restart, and nothing waits for it.
+    held: bool,
+    /// The passes it has waited in this state.
     waited: u32,
     /// Why the attach failed (the package stays in `Attaching` until its take-down runs; no attach call is made for it any more).
     failed: Option<LifecycleError>,
@@ -54,13 +60,19 @@ impl Progress {
                     s.waited = 0;
                 }
                 s.state = state;
+                if state <= State::Active {
+                    s.reached = state;
+                }
             }
             None => {
                 if let Some(free) = self.slots.iter().position(|s| s.is_none()) {
                     self.slots[free] = Some(Slot {
                         package: p,
                         state,
+                        reached: state,
                         attached: false,
+                        stuck: false,
+                        held: false,
                         waited: 0,
                         failed: None,
                     });
@@ -81,12 +93,76 @@ impl Progress {
         }
     }
 
-    /// The lowest-id package whose take-down waits: a detach that answered pending, a restore that answered busy, or rows that are not idle yet.
+    fn get(&self, p: PackageId) -> Option<Slot> {
+        self.find(p).and_then(|i| self.slots[i])
+    }
+
+    fn slot_mut(&mut self, p: PackageId) -> Option<&mut Slot> {
+        match self.find(p) {
+            Some(i) => self.slots[i].as_mut(),
+            None => None,
+        }
+    }
+
+    pub(super) fn reached(&self, p: PackageId) -> Option<State> {
+        self.get(p).map(|s| s.reached)
+    }
+
+    pub(super) fn stuck(&self, p: PackageId) -> bool {
+        self.get(p).is_some_and(|s| s.stuck)
+    }
+
+    pub(super) fn set_stuck(&mut self, p: PackageId) {
+        if let Some(s) = self.slot_mut(p) {
+            s.stuck = true;
+        }
+    }
+
+    pub(super) fn held(&self, p: PackageId) -> bool {
+        self.get(p).is_some_and(|s| s.held)
+    }
+
+    pub(super) fn set_held(&mut self, p: PackageId) {
+        if let Some(s) = self.slot_mut(p) {
+            s.held = true;
+        }
+    }
+
+    pub(super) fn any_held(&self) -> bool {
+        self.slots.iter().flatten().any(|s| s.held)
+    }
+
+    /// The held packages, ascending by id.
+    pub(super) fn all_held(&self) -> Steps {
+        let mut out = Steps::new();
+        for s in self.slots.iter().flatten().filter(|s| s.held) {
+            out.push(s.package);
+        }
+        sort(&mut out);
+        out
+    }
+
+    /// The packages that leave and are not held, ascending by id: one for each step that answered "not yet".
+    pub(super) fn leaving(&self) -> Steps {
+        let mut out = Steps::new();
+        for s in self
+            .slots
+            .iter()
+            .flatten()
+            .filter(|s| s.state >= State::Detaching && !s.held)
+        {
+            out.push(s.package);
+        }
+        sort(&mut out);
+        out
+    }
+
+    /// The lowest-id package that leaves and waits for a step (a held one does not count: nothing waits for it).
     pub(super) fn pending(&self) -> Option<PackageId> {
         self.slots
             .iter()
             .flatten()
-            .filter(|s| s.state >= State::Detaching)
+            .filter(|s| s.state >= State::Detaching && !s.held)
             .map(|s| s.package)
             .min()
     }

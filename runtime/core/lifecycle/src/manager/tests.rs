@@ -10,6 +10,7 @@ use std::vec::Vec;
 mod attach;
 mod bring_up;
 mod free_when_idle;
+mod leaving;
 mod reload;
 mod resources;
 mod take_down;

@@ -41,11 +41,15 @@ struct Inner {
     attach_pending: Vec<(PackageId, usize)>,
     detach_pending: Vec<(PackageId, usize)>,
     quiet_waits: Vec<(PackageId, usize)>,
+    stop_pending: Vec<(PackageId, usize)>,
+    free_pending: Vec<(PackageId, usize)>,
     stuck: Vec<PackageId>,
     vacated: Vec<PackageId>,
     /// For each vacate, the packages and how many calls were logged before it.
     vacate_marks: Vec<(PackageId, usize)>,
     quiet_asks: Vec<PackageId>,
+    /// For each `quiet` that answered other than `Wait`, the package and how many calls were logged before it.
+    idle_marks: Vec<(PackageId, usize)>,
     stays: Vec<PackageId>,
     walks: Vec<(PackageId, Vec<PackageId>)>,
     admits: Vec<PackageId>,
@@ -68,6 +72,7 @@ impl Probe {
         i.vacated.clear();
         i.vacate_marks.clear();
         i.quiet_asks.clear();
+        i.idle_marks.clear();
     }
 
     /// The packages `Manifest::admit` was asked about, in order. They are not in [`Probe::calls`]: the manifest is not a seam of the steps of a package.
@@ -120,6 +125,24 @@ impl Probe {
         self.0.borrow_mut().quiet_waits.push((package, times));
     }
 
+    /// The next `times` `stop` calls for `package` answer `Pending` (the call is recorded each time).
+    pub fn pending_stop(&self, package: PackageId, times: usize) {
+        self.0.borrow_mut().stop_pending.push((package, times));
+    }
+
+    /// The next `times` `free` calls for `package` answer `Pending` (the call is recorded each time).
+    pub fn pending_free(&self, package: PackageId, times: usize) {
+        self.0.borrow_mut().free_pending.push((package, times));
+    }
+
+    pub(super) fn take_pending_stop(&self, package: PackageId) -> bool {
+        Self::count_down(&mut self.0.borrow_mut().stop_pending, package)
+    }
+
+    pub(super) fn take_pending_free(&self, package: PackageId) -> bool {
+        Self::count_down(&mut self.0.borrow_mut().free_pending, package)
+    }
+
     /// `quiet` answers `Stuck` for `package` from now on (after its waits).
     pub fn stick(&self, package: PackageId) {
         self.0.borrow_mut().stuck.push(package);
@@ -157,12 +180,24 @@ impl Probe {
         let mut i = self.0.borrow_mut();
         i.quiet_asks.push(package);
         if Self::count_down(&mut i.quiet_waits, package) {
-            Quiet::Wait
-        } else if i.stuck.contains(&package) {
+            return Quiet::Wait;
+        }
+        let at = i.calls.len();
+        i.idle_marks.push((package, at));
+        if i.stuck.contains(&package) {
             Quiet::Stuck
         } else {
             Quiet::Yes
         }
+    }
+
+    /// Were the rows of `package` idle (`quiet` answered other than `Wait`) before the first `call` in the log?
+    pub fn idle_before(&self, package: PackageId, call: SeamCall) -> bool {
+        let i = self.0.borrow();
+        let Some(at) = i.calls.iter().position(|c| *c == call) else {
+            return false;
+        };
+        i.idle_marks.iter().any(|&(p, n)| p == package && n <= at)
     }
 
     /// The services of the last `attach` or `detach` of `consumer`, in the order the call gave them.

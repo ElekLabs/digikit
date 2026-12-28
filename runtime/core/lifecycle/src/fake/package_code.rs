@@ -114,8 +114,13 @@ impl PackageCode for FakePackageCode {
         self.probe.take_quiet(package)
     }
 
-    fn stop(&mut self, package: PackageId) {
+    fn stop(&mut self, package: PackageId) -> Step {
         let _ = self.probe.record(SeamCall::Stop(package));
+        if self.probe.take_pending_stop(package) {
+            Step::Pending
+        } else {
+            Step::Done
+        }
     }
 
     fn start_dsp(&mut self, package: PackageId) -> bool {

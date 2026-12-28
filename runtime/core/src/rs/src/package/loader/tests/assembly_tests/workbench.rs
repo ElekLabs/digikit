@@ -176,11 +176,12 @@ fn loaded_settings_fixture_publishes_its_packed_workbench_descriptor() {
             assert_eq!(slice::from_raw_parts(body, SCHEMA.len()), SCHEMA);
 
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
                 dev.name
             );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
             assert_ne!(
                 loader.changes, loaded,
                 "{}: an unload moves the number",
@@ -289,11 +290,12 @@ fn the_packed_typed_settings_accept_a_valid_write_refuse_an_invalid_one_and_flag
                 dev.name
             );
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
                 dev.name
             );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
         }
     }
 }
@@ -360,11 +362,12 @@ fn the_packed_settings_fixture_registers_its_query_table_in_init() {
                 dev.name
             );
             assert_eq!(
-                loader.release_record(0),
+                loader.package_stop(dkrt_abi::package::PackageId(0)),
                 OK,
                 "{}: unload settings-a",
                 dev.name
             );
+            assert!(loader.package_free(dkrt_abi::package::PackageId(0)));
         }
     }
 }

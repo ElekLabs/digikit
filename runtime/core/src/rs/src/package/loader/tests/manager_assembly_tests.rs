@@ -188,7 +188,7 @@ fn the_manager_brings_up_the_packed_local_ping_fixtures_and_takes_them_down_with
                 "{}",
                 dev.name
             );
-            assert!(!s.retained(user) && !s.retained(user_b) && !s.retained(service));
+            assert!(report.restart_needed().is_empty(), "{}", dev.name);
             assert_eq!(
                 [
                     crate::package::records::module(0).used,
@@ -683,7 +683,6 @@ fn a_failed_dsp_part_takes_down_the_closure_of_its_package_and_marks_the_modules
                 "{}: every block is back but the records that keep the rows",
                 dev.name
             );
-            assert!(!rt.session().retained(id(0)) && !rt.session().retained(service));
         }
         clean_state();
     }

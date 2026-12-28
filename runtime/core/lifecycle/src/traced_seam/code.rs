@@ -79,8 +79,8 @@ impl<S: PackageCode, T: Trace> PackageCode for TracedSeam<S, T> {
         self.inner.quiet(package)
     }
 
-    fn stop(&mut self, package: PackageId) {
-        self.run(Step::Stop, package, |s| s.stop(package), |_| 0)
+    fn stop(&mut self, package: PackageId) -> Pace {
+        self.run(Step::Stop, package, |s| s.stop(package), |step| step.code())
     }
 
     fn services_up(&mut self, graph: &PackageGraph, live: &LiveSet) {

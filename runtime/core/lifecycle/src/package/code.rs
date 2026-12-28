@@ -67,12 +67,14 @@ pub trait PackageCode {
     /// restored; repeating it is harmless. The default does nothing (no platform tables).
     fn vacate(&mut self, _package: PackageId) {}
 
-    /// Last call before the entries are restored and the package is freed.
-    fn stop(&mut self, package: PackageId);
+    /// End the package's code (its `fini` and what it registered). Called once its entries are restored and its rows are idle ([`quiet`](PackageCode::quiet)):
+    /// a reader of an old row may still be in the code until then. `Step::Pending` means work of its own has not ended; the manager calls again on later passes.
+    /// After `Done` it is not called again.
+    fn stop(&mut self, package: PackageId) -> dkrt_abi::provider::Step;
 
-    /// After `stop`: whether the rows `package` wrote are idle, so its memory may be freed (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait`
-    /// keeps the take-down pending (it asks again on a retry, after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)). On `Stuck`
-    /// the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
+    /// Before `stop`: whether the rows `package` wrote are idle (`PlatformTables::quiet`). A module wrote none: its answer is `Yes`. For a service `Wait` keeps it
+    /// leaving (it is asked again after the next sweep); `Stuck` retains the memory ([`PackageMemory::retain`](crate::PackageMemory::retain)) after the stop. On
+    /// `Stuck` the host forgets the package in the tables (`PlatformTables::abandon`). The default is `Yes`.
     fn quiet(&mut self, _package: PackageId) -> Quiet {
         Quiet::Yes
     }

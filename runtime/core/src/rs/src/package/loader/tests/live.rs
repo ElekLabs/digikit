@@ -154,7 +154,7 @@ fn a_second_unload_after_busy_runs_fini_and_the_undo_once_and_an_aborted_reload_
         // a teardown that was interrupted after `fini` ran does not run it again, and cannot give the tick back
         let mut l = live_a();
         let mut rt = adopt(&mut l, &[0]);
-        l.torn[0] = TORN_TICK | TORN_FINI;
+        l.torn[0] = TORN_TICK | TORN_STOPPED;
         assert!(!l.reload_abort(0));
         assert_eq!(rt.unload(0), OK);
         assert!(

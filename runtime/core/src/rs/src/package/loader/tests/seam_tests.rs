@@ -5,7 +5,7 @@ use super::*;
 use crate::package::fixture_provider::Fixture;
 use crate::package::lifecycle::{RtManifest, Session};
 use dkheader::{name_hash, name_hash_bytes, Need, Pair, Table};
-use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records};
+use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Step};
 use dkrt_abi::service::ServiceTable;
 use dkrt_lifecycle::{
     Cpu, Entry, Linker, Manifest, PackageCode, PackageManager, PackageMemory, SiteRef,
@@ -89,11 +89,10 @@ fn a_package_that_cannot_be_placed_takes_nothing_and_a_placed_one_is_freed() {
         let (mut placer, ..) = s.seams();
         placer.place(id(0)).unwrap();
         assert_eq!(l.m.live.len(), 1);
-        placer.free(id(0));
+        assert_eq!(placer.free(id(0)), Step::Done);
         assert_eq!((l.m.live.len(), records::module(0).used), (0, 0));
         // a second free changes nothing
-        placer.free(id(0));
-        assert!(!s.retained(id(0)));
+        assert_eq!(placer.free(id(0)), Step::Done);
     }
 }
 
@@ -182,9 +181,8 @@ fn a_module_starts_with_init_and_stops_with_fini_and_a_failed_start_is_freed() {
         host.deactivate(id(0));
         host.stop(id(0));
         assert!(l.m.log.contains(&Ev::Fini(0, base + 4)));
-        placer.free(id(0));
+        assert_eq!(placer.free(id(0)), Step::Done);
         assert_eq!((l.m.live.len(), records::module(0).used), (0, 0));
-        assert!(!s.retained(id(0)));
         // an `init` that fails undoes itself; the placed record is the placer's to free
         let mut l = loader_of(Init::Fails(E_INIT), module_file());
         let mut s = shared(&mut l);
@@ -996,16 +994,6 @@ fn vacate_and_quiet_drive_the_platform_tables_and_retain_keeps_the_block_placed(
         }
         assert_eq!(host.quiet(service), Quiet::Yes);
 
-        // retain: the block stays placed and counted as used, and the session says why
-        let base = placer.place(id(0)).unwrap();
-        assert!(!s.kept(id(0)));
-        placer.retain(id(0));
-        assert!(s.kept(id(0)));
-        assert_eq!(
-            (records::module(0).used, records::module(0).base),
-            (1, base)
-        );
-        placer.free(id(0));
         tables::testing_stop();
     });
 }

@@ -1,0 +1,194 @@
+//! The way out of a package when each step answers "not yet": `step` alone ends it, the free is last and after the readers, and every other package goes on. A step
+//! that does not end holds the package for a restart and blocks nothing else.
+use super::*;
+use crate::fake::ATTACH_LIMIT;
+use crate::State;
+use SeamCall::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wait {
+    Detach,
+    Restore,
+    Quiet,
+    Stop,
+    Free,
+}
+
+const WAITS: [Wait; 5] = [
+    Wait::Detach,
+    Wait::Restore,
+    Wait::Quiet,
+    Wait::Stop,
+    Wait::Free,
+];
+
+fn script(probe: &Probe, wait: Wait, p: PackageId, times: usize) {
+    match wait {
+        Wait::Detach => probe.pending_detach(p, times),
+        Wait::Restore => probe.busy_restore(p, times),
+        Wait::Quiet => probe.wait_quiet(p, times),
+        Wait::Stop => probe.pending_stop(p, times),
+        Wait::Free => probe.pending_free(p, times),
+    }
+}
+
+/// `ref` and its consumers 2 (which leaves) and 3 (which stays); 4 is not loaded yet.
+fn bench() -> (FakeManager, Probe) {
+    let (mut pm, probe) = world(&[reference(), user(2), user(3), user(4)]);
+    pm.load(id(2)).unwrap();
+    pm.load(id(3)).unwrap();
+    probe.clear();
+    (pm, probe)
+}
+
+fn for_package(calls: &[SeamCall], p: u8) -> Vec<SeamCall> {
+    let p = id(p);
+    calls
+        .iter()
+        .copied()
+        .filter(|c| [Detach(p), Restore(p), Stop(p), Unbind(p), Free(p)].contains(c))
+        .collect()
+}
+
+/// A package that is gone holds nothing and was freed last, after its rows were idle and after its stop.
+fn assert_gone(pm: &FakeManager, probe: &Probe, p: u8) {
+    assert!(pm.state_of(id(p)).is_none());
+    assert!(!pm.live().contains(id(p)));
+    assert!(!pm.restart_needed(id(p)));
+    let calls = probe.calls();
+    let mine = for_package(&calls, p);
+    assert_eq!(mine.last(), Some(&Free(id(p))), "{mine:?}");
+    assert!(before(&calls, Restore(id(p)), Stop(id(p))), "{calls:?}");
+    assert!(probe.idle_before(id(p), Stop(id(p))), "{calls:?}");
+    assert!(probe.vacated_before(id(p), Restore(id(p))));
+}
+
+#[test]
+fn step_alone_ends_a_way_out_whatever_step_waits_and_for_how_long() {
+    for wait in WAITS {
+        for times in 0..3 {
+            let (mut pm, probe) = bench();
+            script(&probe, wait, id(2), times);
+            let asked = pm.unload(id(2));
+            assert_eq!(asked.is_ok(), times == 0, "{wait:?} {times}");
+            if times > 0 {
+                // while it leaves, another operation is refused and changes nothing
+                let calls = probe.calls();
+                for refused in [pm.load(id(4)), pm.unload(id(3)), pm.reload(id(3))] {
+                    assert_eq!(
+                        err(refused),
+                        LifecycleError::RestorePending { package: id(2) },
+                        "{wait:?} {times}"
+                    );
+                }
+                assert_eq!(probe.calls(), calls, "{wait:?} {times}");
+                for _ in 1..times {
+                    let r = pm.step().expect("it leaves");
+                    assert_eq!(r.pending(), Some(id(2)), "{wait:?} {times}");
+                }
+                let r = pm.step().expect("it leaves");
+                assert_eq!(taken(&r), ids(&[2]), "{wait:?} {times}");
+                assert_eq!(r.pending(), None);
+            }
+            assert!(pm.step().is_none(), "{wait:?} {times}");
+            assert_gone(&pm, &probe, 2);
+            // every other package goes on
+            assert_eq!(pm.state_of(id(3)), Some(State::Active));
+            pm.load(id(4)).unwrap();
+            pm.reload(id(3)).unwrap();
+            pm.unload(id(4)).unwrap();
+            assert_eq!(live(&pm, &[1, 2, 3, 4]), [1, 3], "{wait:?} {times}");
+        }
+    }
+}
+
+#[test]
+fn a_reload_is_finished_by_step_and_brings_the_package_back() {
+    for wait in WAITS {
+        for times in 1..3 {
+            let (mut pm, probe) = bench();
+            script(&probe, wait, id(2), times);
+            assert!(pm.reload(id(2)).is_err(), "{wait:?}");
+            for _ in 0..times {
+                pm.step().expect("it leaves");
+            }
+            assert_eq!(pm.state_of(id(2)), Some(State::Active), "{wait:?} {times}");
+            assert!(pm.step().is_none());
+        }
+    }
+}
+
+#[test]
+fn a_step_that_does_not_end_holds_the_package_and_nothing_else_waits_for_it() {
+    for wait in WAITS {
+        let (mut pm, probe) = bench();
+        script(&probe, wait, id(2), ATTACH_LIMIT as usize + 3);
+        assert!(pm.unload(id(2)).is_err());
+        for pass in 0..ATTACH_LIMIT {
+            let r = pm.step().expect("it leaves");
+            assert!(r.restart_needed().is_empty(), "{wait:?} {pass}");
+        }
+        let r = pm.step().expect("it leaves");
+        assert_eq!(r.restart_needed().as_slice(), ids(&[2]), "{wait:?}");
+        assert_eq!(r.pending(), None);
+        assert!(pm.restart_needed(id(2)));
+        // it keeps what it has and what it needs
+        assert!(pm.live().contains(id(2)));
+        assert!(!probe.calls().contains(&Unbind(id(2))) || wait == Wait::Free);
+        assert_eq!(
+            err(pm.unload(id(2))),
+            LifecycleError::RestartNeeded { package: id(2) }
+        );
+        // everything else loads, reloads and unloads
+        pm.load(id(4)).unwrap();
+        pm.reload(id(3)).unwrap();
+        pm.unload(id(3)).unwrap();
+        pm.unload(id(4)).unwrap();
+        assert_eq!(live(&pm, &[1, 2, 3, 4]), [1, 2], "{wait:?}");
+        // one that does end after all is gone
+        let r = (0..3)
+            .find_map(|_| pm.step().filter(|r| !r.taken_down().is_empty()))
+            .expect("the last wait ends");
+        assert_eq!(taken(&r), ids(&[2]), "{wait:?}");
+        assert!(!pm.restart_needed(id(2)));
+        assert!(pm.step().is_none(), "{wait:?}");
+    }
+}
+
+#[test]
+fn a_service_that_a_held_package_needs_stays_and_the_rest_of_the_take_down_goes_on() {
+    let (mut pm, probe) = world(&[
+        reference(),
+        Pkg::service(2, "other", V1),
+        Pkg::module(3).needs("ref", V1),
+        Pkg::module(4).needs("other", V1).needs("ref", V1),
+    ]);
+    pm.load(id(3)).unwrap();
+    pm.load(id(4)).unwrap();
+    probe.pending_stop(id(3), 1000);
+    // the closure of `ref`: both modules, then the services
+    assert!(pm.unload(id(1)).is_err());
+    for _ in 0..=ATTACH_LIMIT {
+        pm.step();
+    }
+    assert!(pm.restart_needed(id(3)));
+    assert_eq!(live(&pm, &[1, 2, 3, 4]), [1, 3]);
+    assert_eq!(
+        err(pm.unload(id(1))),
+        LifecycleError::RestartNeeded { package: id(3) }
+    );
+}
+
+#[test]
+fn a_boot_goes_on_past_a_package_whose_memory_is_not_free_yet() {
+    let (mut pm, probe) = world(&[reference(), user(2), user(3)]);
+    probe.fail(Activate(id(2)), dkrt_sdk::E_INIT);
+    probe.pending_free(id(2), 2);
+    let r = pm.boot(&ids(&[2, 3])).unwrap();
+    assert_eq!(pm.state_of(id(3)), Some(State::Active));
+    assert_eq!(r.pending(), Some(id(2)));
+    pm.step().expect("it leaves");
+    pm.step().expect("it leaves");
+    assert!(pm.step().is_none());
+    assert_eq!(live(&pm, &[1, 2, 3]), [1, 3]);
+}
