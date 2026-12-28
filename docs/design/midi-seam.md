@@ -2,7 +2,7 @@
 
 Status: proposed, no code. Made from static evidence only; nothing was run. The order and what is agreed are in [the plan](../plans/extensible-architecture.md), "Before MIDI: what the parameter review asks for".
 
-Open in this design: where stock knobs live. The text below puts them in `machines` and `fx`; the alternative is a small service of their own (`stock-knobs`), which loads only when a module needs it, so that MIDI does not bring `machines` along. The facts that decide it are being looked up.
+Corrected by the facts at the end of this page: stock knobs get a small service of their own, `stock-knobs`, not a place in `machines` and `fx`. It works from the card without a flash, MIDI then does not bring `machines` along (about 120 KB in memory on DT2 and DN2, 189 KB on the Syntakt), and one owner holds all stock knobs. It needs version 2 of the store part (list, label and range of knobs that a store itself owns). Names come from a list per device in our device data, checked against the image at build, because neither short names nor NRPN numbers are unique. The Syntakt's FX track and its analog tracks stay out.
 
 **Seam between knobs and MIDI: one design.** Read at origin/main baa6ae213b through `git show` (the main tree is behind it). Paths are under /Users/em/src/digi/digitakt2. Nothing was run. V = code read here; D = DT2 1.17 image read once, static; I = inferred.
 
@@ -94,3 +94,39 @@ struct ParameterRow { code:RowCode, range:ParameterRange, partner:RowCode, gap:i
    "Remove SHOT: its mappings do nothing. Put it back: they work."
 7. The cap. Recommend: 64 per device, about 0.9 KB of the 8 KiB record.
    "The 65th learn says NOT SAVED: FULL."
+
+## Facts looked up afterwards (static, 2026-12-29)
+
+Static reading only; nothing in the repo changed. **[2]** = two ways (decompile plus disassembly or image bytes), **[1]** = read once, **[N]** = not found.
+
+**1. Receive path.** DN2 and Syntakt have DT2's shape. DT2 claims hold: (1,0,1) call at 0x4003cf1e; slot 14 returns 1 for Sound and Fx (bytes at 0x401a442c/30, so no longer inferred) **[2]**. Slot 13 also writes the live parameter block at once (0x4002d7a4, 0x80003342).
+
+| | DN2 | Syntakt |
+|---|---|---|
+| base / Sound / Fx `vfunc_27` | 40038a8a / 40038bc6 / 40038c6a | 40013ccc / 40013dfa / 40013e92 |
+| setter | 40037326 | 40012b6e |
+| Sound / Fx slot 13 | 40038e88 / 40038f78 | 40014086 / 40014176 |
+| lock / block write / cache put | 4003f1ae / 4002585a / 400f5264 | 40019150 / 400a30ca / 400c03f4 |
+
+Mark **[2]** for the DN2 and Syntakt base, **[1]** for the rest.
+
+**2. Cache.** A 15 Hz callback of Brain's timer empties it, in the UI/main task **[1]**. Drain (callback): DT2 0x400f3976 (0x4003128a), DN2 0x400f5352 (0x4002cc7a), Syntakt 0x400c04e2 (0x40009bd8) **[2]**. It swaps buffers, then calls `ParameterSet` slot 15 per track, which writes Sound+0x14 (FX: its own block) and posts `Multiple*ParamsChangedInfo` to the same notify slot the setter uses. So (1,0,1) reaches the same value and lock **[1]**; screen and dirty state very likely, not proven. Differences: stock's value lands up to 67 ms later; the DT2 Fx setter alone has a side effect for code 148, Dual Mono (0x4003c110).
+
+**3. Setter arguments.** 5 = record lock (calls the lock function); 6 = send MIDI (slot 25, then the NRPN or CC sender); 7 = announce change (0: writes the block directly; 1: posts `*ParamChangedInfo`, whose observer 0x40042fe2 writes it). DT2 **[2]**, others **[1]**. `ports/fw/param.toml` `sig` names them wrongly.
+
+**4. Syntakt tracks.** Tracks 9–12 (index 8..11): no branch in receive, setter, slot 13 or block write **[1]**. FX (index 12): own CC array 0x43be16e0, own owner test (0x40013e92), block offset 0x6c4, lock only when track is 12. No other task and no analog write on receipt; interrupt 0x400a38ce later reads block 0x800021b0 for the analog frame (finding 143). Notify observers not checked.
+
+**5. Any service.** `ParameterStore` names no service. A service reaches `object_of`, `set_value` and the descriptor table (label +0x28/+0x30, range +8/+0xc; `lfo` already reads it) through `dk_fw_` imports resolved by the card's port file, not through core imports **[1]**. No flash. Missing: listing, labels and info for store-owned knobs, since `dk_param_find/next/info` read module declarations only. `machines.dks` image+bss: 122,532 B (DT2, DN2), 188,712 B (Syntakt), before records; from `dist/` of 27 Dec **[1]**.
+
+**6. Names.** No name table found **[N]**. The image rows give owner, long and short name, CC (+0x18) and NRPN (+0x1c) **[2]**; `parameter-table.md` covers module tables only. Rows, sound/FX (30 LFO rows are in both on DT2 and DN2, 20 on Syntakt):
+
+| | rows | without CC/NRPN | short names used more than once |
+|---|---|---|---|
+| DT2 | 134/85 | 5/9 | 31/16 |
+| DN2 | 180/85 | 13/7 | 30/16 |
+| Syntakt | 365/72 | 13/8 | 50/21 |
+
+Within one owner: DT2 MULT, REV, DEL, SCS; DN2 also ATK, DEC, END, LEV, MOD, RATIO; Syntakt DEL, MODE, TYPE, MULT, REV, IN. Owner+NRPN is not unique either (DT2 203/204) **[1]**.
+
+**Wrong or must change:** stock knobs need not sit in `machines`/`fx` or need a flash: a `stock-knobs` service works from the card, given store part v2 for listing and labels.
+**Also:** "about 146 rows" does not match (DT2 has 189 distinct sound+FX rows, 134 without machine rows), and ids cannot rest on short name or NRPN alone.
