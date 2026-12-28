@@ -131,10 +131,11 @@ fn a_table_limit_is_the_capacity_of_the_bound_table_of_that_name() {
     let bound = |name: u32| (name == name_hash("machine_param_rows")).then_some(32);
     let s = PoolSheet::read(&views, DEVICE, ARENA, HEADROOM, &bound);
     assert_eq!(s.resources(id(8))[0].limit(), 32);
-    // a table of another name is not this pool's
+    assert!(!s.is_unknown(id(8)));
+    // a table of another name is not this pool's: the image does not know the limit
     let other = |name: u32| (name == name_hash("fx_param_rows")).then_some(32);
     let s = PoolSheet::read(&views, DEVICE, ARENA, HEADROOM, &other);
-    assert_eq!(s.resources(id(8))[0].limit(), 0);
+    assert!(s.is_unknown(id(8)));
 }
 
 #[test]
@@ -417,3 +418,45 @@ fn a_pool_that_draws_from_another_and_the_aggregate_are_read_from_the_item() {
 }
 
 const POOL_OWNER_CORE: u32 = CORE;
+
+/// A number the image does not know is told from a 0 it states: only the first refuses the service.
+#[test]
+fn a_limit_the_image_does_not_know_is_not_a_zero() {
+    // the Digitakt II has no page rows: its profile says `page_rows = 0` and its image has no such table
+    let dt2 = 1;
+    let zero_key = name_hash("page_rows");
+    let of = |src: u8, key: u32| {
+        let mut p = pool("a", key);
+        p.limit_src = src;
+        let svc = bytes(&Table {
+            provides: &service("machines"),
+            resources: &[p],
+            ..Table::default()
+        });
+        let views = [(id(8), svc.as_slice())];
+        let s = PoolSheet::read(&views, dt2, ARENA, HEADROOM, &NoTables);
+        (s.resources(id(8))[0].limit(), s.is_unknown(id(8)))
+    };
+    // a real 0: written, the profile's, and a table of no rows that the profile says is 0
+    assert_eq!(of(limit_src::NUMBER, 0), (0, false));
+    assert_eq!(of(limit_src::PROFILE, zero_key), (0, false));
+    assert_eq!(of(limit_src::TABLE, zero_key), (0, false));
+    // no such key, no such table
+    let unknown = name_hash("no_such_number");
+    assert_eq!(of(limit_src::PROFILE, unknown), (0, true));
+    assert_eq!(of(limit_src::TABLE, unknown), (0, true));
+    // a table the profile says has rows, which the image does not bind
+    assert_eq!(of(limit_src::TABLE, name_hash("dsp_voices")), (0, true));
+    // a scale is read the same way
+    let mut p = pool("a", 1);
+    p.aggregate = aggregate::MAX;
+    p.scale_src = scale_src::PROFILE;
+    p.scale = unknown;
+    let svc = bytes(&Table {
+        provides: &service("machines"),
+        resources: &[p],
+        ..Table::default()
+    });
+    let views = [(id(8), svc.as_slice())];
+    assert!(PoolSheet::read(&views, dt2, ARENA, HEADROOM, &NoTables).is_unknown(id(8)));
+}
