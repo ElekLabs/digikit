@@ -21,6 +21,7 @@ import { isTestFileName, testSourceGlobs } from './test-source.mjs';
 import { DRIVER_ROOTS, driverSubjectsOf } from './driver-subjects.mjs';
 import { SHARED_SDK_INPUTS } from './module-build.mjs';
 import { BUILD_SOURCES, notBuildFiles } from './not-build-inputs.mjs';
+import { once } from './graph-build.mjs';
 
 // The port files the card cache hashes (`acceptancePortFiles`, the one list, per device), as workspace inputs; `devices/*.toml` is in every key
 // already. The marker holds the workspace base; `forDevice` expands it: a device run takes its own device's acceptance port, the no-op parent every device's.
@@ -29,7 +30,9 @@ const CARD_PORTS = Symbol('card-ports');
 export const otherPortGlobs = (device, workspaceRoot) =>
   otherShorts(device, workspaceRoot).map((short) => `ports/${portFolder(short, '*')}/**/*`);
 const cardIdentityPorts = (base = process.cwd(), device) =>
-  acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile);
+  once(`cardIdentityPorts\0${base}\0${device}`, () =>
+    acceptancePortFiles(loadDevices(join(base, 'devices')), base, device).map(workspaceFile),
+  );
 
 export const PACK_NEEDS = '{workspaceRoot}/tests/regression/runtime/pack-needs.ts';
 // The module that puts the system package on every card the harness builds (system-package.ts): a narrow key holds the package when its closure imports it.
