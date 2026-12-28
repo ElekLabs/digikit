@@ -19,17 +19,62 @@
     },
     "test-host-integration": {
       "executor": "nx:run-commands",
-      "cache": false,
+      "cache": true,
       "description": "Level integration: a module of every kind from sdk/templates, made by the generator in a copy of the repository, is generated and built (content modules with the commands of module:new); the service also packs for the three devices, passes service-check and its suite. Needs the ColdFire and SHARC toolchains (out/tools).",
       "inputs": [
         "hostTests",
         "{workspaceRoot}/vitest.host/module-generator-integration.json",
         "{workspaceRoot}/sdk/templates/**/*",
-        "{workspaceRoot}/runtime/core/{abi,sdk,svc-rt,service-suite,test-support}/{src/**/*,Cargo.toml,build.rs}",
-        "{workspaceRoot}/packages/{dkheader,patchkit,patchkit-build,patchkit-contract,patchkit-gen,patchkit-module,patchkit-tools}/{src/**/*,Cargo.toml,build.rs}",
-        "{workspaceRoot}/tools/patchkit/toolchain/**/*",
-        "{workspaceRoot}/tools/patchkit/patchkit.py",
-        "{workspaceRoot}/tools/nx/module-build.mjs"
+        "moduleBuildSources",
+        "m68kToolchain",
+        "{workspaceRoot}/{packages,apps}/**/{Cargo.toml,build.rs}",
+        "{workspaceRoot}/packages/**/*.{rs,s}",
+        "{workspaceRoot}/packages/patchkit/src/fwref.html",
+        "{workspaceRoot}/packages/dk-session/src/{gen_*.ts,gen_proto/**/*}",
+        "{workspaceRoot}/packages/workbench-core/src/gen_resources.ts",
+        "{workspaceRoot}/tools/__init__.py",
+        "{workspaceRoot}/tools/{devtools,emulator,firmware,patchkit}/*.{py,sh}",
+        "{workspaceRoot}/tools/device/{dklog_kinds.py,dkproto/**/*.py}",
+        "{workspaceRoot}/tools/lint/service-*-baseline.json",
+        "{workspaceRoot}/tools/nx/{modules,cargo,module-build}.mjs",
+        "{workspaceRoot}/config/rust-host.json",
+        "{workspaceRoot}/.config/nextest.toml",
+        "{workspaceRoot}/.cargo/**/*",
+        "{workspaceRoot}/rust-toolchain*",
+        "{workspaceRoot}/{mise.toml,pyproject.toml,uv.lock,.python-version}",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --whole"
+        },
+        {
+          "runtime": "node tools/nx/rust-env.mjs -- rustc -vV"
+        },
+        {
+          "runtime": "node tools/nx/cargo-profile-env.mjs"
+        },
+        {
+          "env": "RUSTFLAGS"
+        },
+        {
+          "env": "CARGO_ENCODED_RUSTFLAGS"
+        },
+        {
+          "env": "CARGO_BUILD_TARGET"
+        },
+        {
+          "env": "RUSTC_WRAPPER"
+        },
+        {
+          "env": "RUSTC_WORKSPACE_WRAPPER"
+        },
+        {
+          "env": "UV_PROJECT_ENVIRONMENT"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit/patchkit"
+        },
+        {
+          "dependentTasksOutputFiles": "dist/patchkit-tools/patchkit-tools"
+        }
       ],
       "outputs": [],
       "options": {
