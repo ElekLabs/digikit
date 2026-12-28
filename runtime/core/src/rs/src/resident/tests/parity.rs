@@ -133,6 +133,7 @@ fn the_platform_group_gives_what_the_platform_gives() {
 /// The arena: the figures (out parameter), the size and base, and a block taken through the table and given back directly.
 #[test]
 fn the_arena_group_gives_what_the_arena_gives() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
     let _arena = crate::fake_platform::test_arena::ScriptedArena::up();
     unsafe {
         assert_eq!(facade::arena::stats(), crate::arena::stats());
