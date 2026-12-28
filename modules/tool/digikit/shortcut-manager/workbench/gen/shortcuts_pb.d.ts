@@ -65,9 +65,11 @@ export declare type Action = Message<"shortcuts.Action"> & {
   label: string;
 
   /**
-   * @generated from field: string module_id = 7;
+   * The name of the module, or its id when its file has none.
+   *
+   * @generated from field: string module_name = 7;
    */
-  moduleId: string;
+  moduleName: string;
 
   /**
    * What the device also does with these keys. Empty when it does nothing.
@@ -110,6 +112,20 @@ export declare type Action = Message<"shortcuts.Action"> & {
    * @generated from field: bool changed = 13;
    */
   changed: boolean;
+
+  /**
+   * The action takes a key group, not one key.
+   *
+   * @generated from field: bool group = 14;
+   */
+  group: boolean;
+
+  /**
+   * This device does not have the key group of the action, so keys cannot be set.
+   *
+   * @generated from field: bool no_group = 15;
+   */
+  noGroup: boolean;
 };
 
 /**
@@ -265,7 +281,7 @@ export declare const CheckRequestSchema: GenMessage<CheckRequest>;
  */
 export declare type CheckReply = Message<"shortcuts.CheckReply"> & {
   /**
-   * A different action has these keys. clash_label and clash_module_id name it.
+   * A different action has these keys. clash_label and clash_module_name name it.
    *
    * @generated from field: bool clash = 1;
    */
@@ -277,9 +293,9 @@ export declare type CheckReply = Message<"shortcuts.CheckReply"> & {
   clashLabel: string;
 
   /**
-   * @generated from field: string clash_module_id = 3;
+   * @generated from field: string clash_module_name = 3;
    */
-  clashModuleId: string;
+  clashModuleName: string;
 
   /**
    * What the device does with these keys. Empty when it does nothing.
@@ -481,11 +497,11 @@ export enum Refusal {
   NOT_IN_THIS_PROJECT = 8,
 
   /**
-   * The device cannot tell if it uses these keys, and does not take them.
+   * These keys are not keys of this action: one key for a key group, a key group for one key, or no key.
    *
-   * @generated from enum value: REFUSAL_USED_BY_OTHER_KEYS = 9;
+   * @generated from enum value: REFUSAL_WRONG_KEYS = 9;
    */
-  USED_BY_OTHER_KEYS = 9,
+  WRONG_KEYS = 9,
 
   /**
    * The hold key is also a press key.

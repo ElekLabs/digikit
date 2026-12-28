@@ -70,13 +70,13 @@ async function save(host: HTMLElement) {
 describe('the list', () => {
   it('joins the pages of the device and groups the actions by module', async () => {
     const actions = Array.from({ length: 9 }, (_, i) => ({
-      moduleId: i < 5 ? 'a/first-module' : 'a/second',
+      moduleName: i < 5 ? 'First Module' : 'a/second',
       label: `Action ${i}`,
       keys: { hold: key('FUNC'), first: key(`TRIG${i + 1}`), count: 1 },
     }));
     const host = open(new SampleDevice(instruments.dn2, actions));
     await vi.waitFor(() => expect(host.querySelectorAll('.sm-action')).toHaveLength(9));
-    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['First module', 'Second']);
+    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['First Module', 'a/second']);
     expect(row(host, 'Action 8')?.querySelector('kbd')?.textContent).toBe('FUNC + TRIG 9');
   });
 
@@ -118,6 +118,21 @@ describe('a change', () => {
     expect(button(row(host, 'Solo a track'), 'Reset')).toBeUndefined();
   });
 
+  it('offers no change for an action whose key group the instrument lacks', async () => {
+    const device = sample();
+    const host = open(device, {
+      handlers: {
+        list: async (request) => {
+          const reply = await device.handlers.list(request);
+          return { ...reply, actions: reply.actions?.map((a) => (a.group ? { ...a, noGroup: true } : a)) };
+        },
+      },
+    });
+    await vi.waitFor(() => expect(row(host, 'Solo a track')?.textContent).toContain('does not have the keys'));
+    expect(button(row(host, 'Solo a track'), 'Edit')).toBeUndefined();
+    expect(button(row(host, 'Mantra page'), 'Edit')).toBeDefined();
+  });
+
   it('asks for no store when no project can take it, and saves for every project', async () => {
     const device = sample();
     device.project = false;
@@ -155,7 +170,7 @@ describe('the device', () => {
     const device = sample();
     const host = open(device);
     await edit(host, 'Mantra page');
-    device.unload('sample/mantra');
+    device.unload('Mantra');
     await vi.waitFor(() => expect(host.textContent).toContain('Mantra page is not loaded now.'), { timeout: 3000 });
     expect(form(host)).toBeNull();
     expect(row(host, 'Mantra page')).toBeUndefined();

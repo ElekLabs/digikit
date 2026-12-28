@@ -1,5 +1,6 @@
 // A sample instrument that answers the shortcut queries as a device does: a save changes the list, a check names what the keys are
-// used for, and the choices of a project stay apart from those of every project. Its rules are a stand-in for the runtime's.
+// used for, and the choices of a project stay apart from those of every project. It has no rules of its own about keys: it takes
+// what the page offers, and only the device judges keys.
 import type { ServiceHandlers } from '@digi/module-ui';
 import { Refusal, Scope, type Shortcuts } from './gen/shortcuts_pb.js';
 import type { Keys, SampleAction, SampleInstrument } from './preview-data';
@@ -28,14 +29,14 @@ export class SampleDevice {
 
   constructor(instrument: SampleInstrument, actions: readonly SampleAction[] = instrument.actions) {
     this.#instrument = instrument;
-    const modules = [...new Set(actions.map((a) => a.moduleId))];
-    this.#entries = actions.map((a, i) => ({ ...a, module: modules.indexOf(a.moduleId) + 1, action: 100 + i }));
+    const modules = [...new Set(actions.map((a) => a.moduleName))];
+    this.#entries = actions.map((a, i) => ({ ...a, module: modules.indexOf(a.moduleName) + 1, action: 100 + i }));
   }
 
   /** The module is not loaded any more. */
-  unload(moduleId: string): void {
+  unload(moduleName: string): void {
     for (let i = this.#entries.length - 1; i >= 0; i--)
-      if (this.#entries[i]!.moduleId === moduleId) this.#entries.splice(i, 1);
+      if (this.#entries[i]!.moduleName === moduleName) this.#entries.splice(i, 1);
     this.#revision++;
   }
 
@@ -57,14 +58,12 @@ export class SampleDevice {
     check: ({ module, action, hold, press }) => {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
-      if (hold === press) return { refusal: Refusal.SAME_KEY };
-      const keys = this.#pair(entry, hold, press);
-      if (!keys) return { refusal: Refusal.TRY_AGAIN };
+      const keys = this.#pair(hold, press);
       const other = this.#entries.find((e) => e !== entry && overlap(this.#effective(e), keys));
       return {
         clash: !!other,
         clashLabel: other?.label ?? '',
-        clashModuleId: other?.moduleId ?? '',
+        clashModuleName: other?.moduleName ?? '',
         stockName: this.#stockName(keys),
         project: this.project,
         refusal: Refusal.NONE,
@@ -73,11 +72,8 @@ export class SampleDevice {
     save: ({ module, action, hold, press, scope }) => {
       const entry = this.#find(module, action);
       if (!entry) return { refusal: Refusal.MODULE_GONE };
-      if (hold === press) return { refusal: Refusal.SAME_KEY };
-      const keys = this.#pair(entry, hold, press);
-      if (!keys) return { refusal: Refusal.TRY_AGAIN };
+      const keys = this.#pair(hold, press);
       if (this.refuse !== Refusal.NONE) return { refusal: this.refuse };
-      if (scope === Scope.THIS_PROJECT && !this.project) return { refusal: Refusal.NO_PROJECT };
       const changed = !same(this.#effective(entry), keys);
       let saveProject = scope === Scope.THIS_PROJECT;
       if (scope === Scope.THIS_PROJECT) entry.project = keys;
@@ -109,11 +105,9 @@ export class SampleDevice {
     return entry.project ?? entry.every ?? entry.keys;
   }
 
-  #pair(entry: Entry, hold: number, press: number): Keys | undefined {
-    const pressed = this.#instrument.keys.find((k) => k.code === press && k.press);
-    const held = this.#instrument.keys.find((k) => k.code === hold && k.hold);
-    const fits = pressed && pressed.count > 1 === this.#effective(entry).count > 1;
-    return fits && held ? { hold, first: pressed.first, count: pressed.count } : undefined;
+  #pair(hold: number, press: number): Keys {
+    const { first, count } = this.#instrument.keys.find((k) => k.code === press)!;
+    return { hold, first, count };
   }
 
   #stockName(keys: Keys): string {
@@ -132,9 +126,10 @@ export class SampleDevice {
       press: keys.first,
       pressCount: keys.count,
       label: entry.label,
-      moduleId: entry.moduleId,
+      moduleName: entry.moduleName,
       stockName: this.#stockName(keys),
       clash: earlier.some((other) => overlap(this.#effective(other), keys)),
+      group: entry.keys.count > 1,
       pageOnly: entry.pageOnly ?? false,
       changed: !!(entry.project ?? entry.every),
     };

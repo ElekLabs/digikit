@@ -44,9 +44,11 @@ export default function ActionRow(props: ActionRowProps) {
             <StatusChip tone="neutral">changed</StatusChip>
           </Show>
           <span class="sm-buttons">
-            <Button disabled={props.editing || props.lost} onClick={() => props.onEdit()}>
-              Edit
-            </Button>
+            <Show when={!props.action.noGroup}>
+              <Button disabled={props.editing || props.lost} onClick={() => props.onEdit()}>
+                Edit
+              </Button>
+            </Show>
             <Show when={props.action.changed}>
               <Button disabled={props.editing || props.busy || props.lost} onClick={() => props.onReset()}>
                 Reset

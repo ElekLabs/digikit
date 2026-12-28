@@ -14,7 +14,8 @@ uint32_t save_refusal(int32_t status)
                    {DK_E_RUNTIME, SAVE_REFUSAL_UPDATE_DIGIKIT},
                    {DK_E_TABLE_FULL, SAVE_REFUSAL_SHORTCUTS_FULL},
                    {DK_E_SET_OFF, SAVE_REFUSAL_CARD_ERROR},
-                   {DK_E_SET_PARTIAL, SAVE_REFUSAL_NOT_IN_THIS_PROJECT}};
+                   {DK_E_SET_PARTIAL, SAVE_REFUSAL_NOT_IN_THIS_PROJECT},
+                   {DK_E_CONTRACT, SAVE_REFUSAL_WRONG_KEYS}};
     for (uint32_t i = 0; i < sizeof reasons / sizeof reasons[0]; i++)
         if (reasons[i].status == status)
             return reasons[i].refusal;

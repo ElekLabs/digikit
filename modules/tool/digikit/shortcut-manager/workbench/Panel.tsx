@@ -5,7 +5,7 @@ import ActionRow from './ActionRow';
 import { actionId, moduleGroups } from './actions';
 import { Shortcuts, type Action, type Key } from './gen/shortcuts_pb.js';
 import { readActions, readKeys } from './read-pages';
-import { moduleName, queryErrorText } from './shortcut-text';
+import { queryErrorText } from './shortcut-text';
 import { writeResult, type WriteResult } from './write-result';
 import './shortcuts.css';
 
@@ -94,10 +94,10 @@ export default function Panel(props: ModulePageProps) {
       >
         <Show when={groups().size} fallback={<p class="sm-empty">No loaded module has shortcuts.</p>}>
           <For each={[...groups().keys()]}>
-            {(moduleId) => (
-              <SettingsGroup title={moduleName(moduleId)}>
-                <SettingsList aria-label={moduleName(moduleId)}>
-                  <For each={groups().get(moduleId)}>
+            {(module) => (
+              <SettingsGroup title={groups().get(module)?.name ?? ''}>
+                <SettingsList aria-label={groups().get(module)?.name ?? ''}>
+                  <For each={groups().get(module)?.ids}>
                     {(id) => (
                       // the row stays while its action does: an open form keeps what the user chose
                       <Show when={byId().get(id)}>

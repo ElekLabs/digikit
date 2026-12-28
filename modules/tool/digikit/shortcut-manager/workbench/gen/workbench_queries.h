@@ -17,7 +17,7 @@
 #define SHORTCUTS_Refusal_REFUSAL_CARD_ERROR 6
 #define SHORTCUTS_Refusal_REFUSAL_TRY_AGAIN 7
 #define SHORTCUTS_Refusal_REFUSAL_NOT_IN_THIS_PROJECT 8
-#define SHORTCUTS_Refusal_REFUSAL_USED_BY_OTHER_KEYS 9
+#define SHORTCUTS_Refusal_REFUSAL_WRONG_KEYS 9
 #define SHORTCUTS_Refusal_REFUSAL_SAME_KEY 10
 
 /* ListRequest */
@@ -27,7 +27,7 @@ typedef struct {
 } shortcuts_ListRequest;
 
 /* Action */
-#define shortcuts_Action_MAX_SIZE 115u
+#define shortcuts_Action_MAX_SIZE 119u
 typedef struct {
     uint32_t module;
     uint32_t action;
@@ -36,8 +36,8 @@ typedef struct {
     uint32_t press_count;
     char label[24];
     uint32_t label_len;
-    char module_id[32];
-    uint32_t module_id_len;
+    char module_name[32];
+    uint32_t module_name_len;
     char stock_name[16];
     uint32_t stock_name_len;
     uint8_t clash;
@@ -45,10 +45,12 @@ typedef struct {
     uint8_t no_room;
     uint8_t page_only;
     uint8_t changed;
+    uint8_t group;
+    uint8_t no_group;
 } shortcuts_Action;
 
 /* ListReply */
-#define shortcuts_ListReply_MAX_SIZE 831u
+#define shortcuts_ListReply_MAX_SIZE 859u
 typedef struct {
     uint32_t revision;
     shortcuts_Action actions[7];
@@ -97,8 +99,8 @@ typedef struct {
     uint8_t clash;
     char clash_label[24];
     uint32_t clash_label_len;
-    char clash_module_id[32];
-    uint32_t clash_module_id_len;
+    char clash_module_name[32];
+    uint32_t clash_module_name_len;
     char stock_name[16];
     uint32_t stock_name_len;
     uint8_t inactive;

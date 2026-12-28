@@ -18,7 +18,7 @@ export interface Keys {
 }
 
 export interface SampleAction {
-  moduleId: string;
+  moduleName: string;
   label: string;
   /** The keys of the module. */
   keys: Keys;
@@ -38,6 +38,12 @@ const NAMES = [
   .join(' ')
   .split(' ');
 
+/** The names the device gives where they are not those above (key_text of the module). */
+const LABELS: Record<string, string> = {
+  PAGE_TRIG: 'TRIG',
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`TRIG${i + 1}`, `TRIG ${i + 1}`])),
+};
+
 /** The DK_KEY_* number of a key name. */
 export const key = (name: string): number => NAMES.indexOf(name) + 1;
 
@@ -56,11 +62,11 @@ const one = (keys: string): Keys => {
 };
 const trigs = (hold: string): Keys => ({ hold: key(hold), first: TRIGS.first, count: TRIGS.count });
 
-function keysOf(absent: string[], rename: Record<string, string> = {}): SampleKey[] {
+function keysOf(absent: string[]): SampleKey[] {
   const holds = ['FUNC', 'TRK', 'PTN'];
   const singles = NAMES.filter((name) => !absent.includes(name)).map((name) => ({
     code: key(name),
-    name: rename[name] ?? name.replace('TRIG', 'TRIG ').replace('_', ' ').trim(),
+    name: LABELS[name] ?? name,
     hold: holds.includes(name),
     press: !holds.includes(name),
     first: key(name),
@@ -70,12 +76,12 @@ function keysOf(absent: string[], rename: Record<string, string> = {}): SampleKe
 }
 
 const actions: SampleAction[] = [
-  { moduleId: 'sample/mantra', label: 'Mantra page', keys: one('FUNC+PLAY') },
-  { moduleId: 'sample/mantra', label: 'Freeze the pass', keys: one('FUNC+YES'), pageOnly: true },
-  { moduleId: 'sample/track-manager', label: 'Track manager', keys: one('TRK+PAGE') },
-  { moduleId: 'sample/track-manager', label: 'Track name hint', keys: one('TRK+YES') },
-  { moduleId: 'sample/track-solo', label: 'Solo a track', keys: trigs('TRK') },
-  { moduleId: 'sample/clasher', label: 'Randomize steps', keys: one('TRK+YES') },
+  { moduleName: 'Mantra', label: 'Mantra page', keys: one('FUNC+PLAY') },
+  { moduleName: 'Mantra', label: 'Freeze the pass', keys: one('FUNC+YES'), pageOnly: true },
+  { moduleName: 'Track Manager', label: 'Track manager', keys: one('TRK+PAGE') },
+  { moduleName: 'Track Manager', label: 'Track name hint', keys: one('TRK+YES') },
+  { moduleName: 'Track Solo', label: 'Solo a track', keys: trigs('TRK') },
+  { moduleName: 'Clasher', label: 'Randomize steps', keys: one('TRK+YES') },
 ];
 
 const stock: SampleInstrument['stock'] = [
@@ -87,10 +93,10 @@ const stock: SampleInstrument['stock'] = [
 
 export const instruments = {
   dt2: { keys: keysOf([]), stock, actions },
-  dn2: { keys: keysOf([], { SRC: 'SYN' }), stock, actions },
+  dn2: { keys: keysOf([]), stock, actions },
   st: {
     keys: keysOf(['PAGE_TRIG', 'SRC', 'MOD', 'PRESET', 'KEYBOARD', 'SONG']),
     stock,
-    actions: actions.filter((action) => action.moduleId !== 'sample/track-solo'),
+    actions: actions.filter((action) => action.moduleName !== 'Track Solo'),
   },
 } satisfies Record<string, SampleInstrument>;

@@ -249,11 +249,11 @@ static void open_module(shortcut_page *p, uint32_t row)
     p->level = SHORTCUT_ACTIONS;
 }
 
-/* YES on an action: the service takes the next keys. Nothing when no change can be kept. */
+/* YES on an action: the service takes the next keys. Nothing when no change can be kept, or the device cannot have keys for the action. */
 static void record(shortcut_page *p, uint32_t row)
 {
     const dk_shortcut_entry *e = action_at(p, row);
-    if (!e || !can_change(p))
+    if (!e || !can_change(p) || (e->marks & DK_SHORTCUT_NO_GROUP))
         return;
     p->record_module = e->module;
     p->record_action = e->action;
@@ -320,7 +320,7 @@ void shortcut_page_title(const shortcut_page *p, char *out)
     line_text_add(&t, "SHORTCUTS");
     if (p->level == SHORTCUT_ACTIONS && open_span(p, &first)) {
         line_text_add(&t, " > ");
-        line_text_add(&t, p->list.entry[first].module_id);
+        line_text_add(&t, p->list.entry[first].module_name);
     }
 }
 
@@ -335,6 +335,7 @@ static const char *reason(uint32_t refusal)
         [SAVE_REFUSAL_SHORTCUTS_FULL] = "SHORTCUTS FULL",
         [SAVE_REFUSAL_CARD_ERROR] = "CARD ERROR",
         [SAVE_REFUSAL_TRY_AGAIN] = "TRY AGAIN",
+        [SAVE_REFUSAL_WRONG_KEYS] = "WRONG KEYS",
     };
     return words[refusal];
 }

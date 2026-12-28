@@ -47,8 +47,8 @@ enum Refusal {
   REFUSAL_TRY_AGAIN = 7;
   // All projects have the new keys, but this project keeps its own.
   REFUSAL_NOT_IN_THIS_PROJECT = 8;
-  // The device cannot tell if it uses these keys, and does not take them.
-  REFUSAL_USED_BY_OTHER_KEYS = 9;
+  // These keys are not keys of this action: one key for a key group, a key group for one key, or no key.
+  REFUSAL_WRONG_KEYS = 9;
   // The hold key is also a press key.
   REFUSAL_SAME_KEY = 10;
 }
@@ -66,7 +66,8 @@ message Action {
   // The number of keys from `press` that operate the action: more than 1 for a key group.
   uint32 press_count = 5;
   string label = 6 [(dk.max_len) = 23];
-  string module_id = 7 [(dk.max_len) = 31];
+  // The name of the module, or its id when its file has none.
+  string module_name = 7 [(dk.max_len) = 31];
   // What the device also does with these keys. Empty when it does nothing.
   string stock_name = 8 [(dk.max_len) = 15];
   // A different action has these keys, thus they do not operate this one.
@@ -79,6 +80,10 @@ message Action {
   bool page_only = 12;
   // The user chose these keys.
   bool changed = 13;
+  // The action takes a key group, not one key.
+  bool group = 14;
+  // This device does not have the key group of the action, so keys cannot be set.
+  bool no_group = 15;
 }
 
 message ListReply {
@@ -117,10 +122,10 @@ message CheckRequest {
 }
 
 message CheckReply {
-  // A different action has these keys. clash_label and clash_module_id name it.
+  // A different action has these keys. clash_label and clash_module_name name it.
   bool clash = 1;
   string clash_label = 2 [(dk.max_len) = 23];
-  string clash_module_id = 3 [(dk.max_len) = 31];
+  string clash_module_name = 3 [(dk.max_len) = 31];
   // What the device does with these keys. Empty when it does nothing.
   string stock_name = 4 [(dk.max_len) = 15];
   // This device does not have one of the keys.

@@ -10,8 +10,9 @@
 #include "shortcut_query.h"
 #include "workbench_queries.h"
 
-#define PAGE 7       /* the `max_count` of ListReply.actions */
-#define KEYS_PAGE 16 /* the `max_count` of KeysReply.keys */
+/* a page is what the reply's array holds */
+#define PAGE (sizeof((shortcuts_ListReply *)0)->actions / sizeof(shortcuts_Action))
+#define KEYS_PAGE (sizeof((shortcuts_KeysReply *)0)->keys / sizeof(shortcuts_Key))
 
 _Static_assert(SAVE_REFUSAL_NONE == SHORTCUTS_Refusal_REFUSAL_NONE &&
                    SAVE_REFUSAL_NO_PROJECT == SHORTCUTS_Refusal_REFUSAL_NO_PROJECT &&
@@ -23,6 +24,7 @@ _Static_assert(SAVE_REFUSAL_NONE == SHORTCUTS_Refusal_REFUSAL_NONE &&
                    SAVE_REFUSAL_TRY_AGAIN == SHORTCUTS_Refusal_REFUSAL_TRY_AGAIN &&
                    SAVE_REFUSAL_NOT_IN_THIS_PROJECT ==
                        SHORTCUTS_Refusal_REFUSAL_NOT_IN_THIS_PROJECT &&
+                   SAVE_REFUSAL_WRONG_KEYS == SHORTCUTS_Refusal_REFUSAL_WRONG_KEYS &&
                    SAVE_REFUSAL_SAME_KEY == SHORTCUTS_Refusal_REFUSAL_SAME_KEY,
                "save_refusal follows the enum Refusal");
 
@@ -58,7 +60,7 @@ int32_t shortcuts_list(dk_module_ctx *ctx, const shortcuts_ListRequest *request,
     const int32_t n = dk_shortcuts_list(request->first, entries, PAGE + 1);
     if (n < 0)
         return n;
-    const uint32_t count = n > PAGE ? PAGE : (uint32_t)n;
+    const uint32_t count = n > (int32_t)PAGE ? PAGE : (uint32_t)n;
     for (uint32_t i = 0; i < count; i++) {
         const dk_shortcut_entry *e = &entries[i];
         shortcuts_Action *a = &reply->actions[i];
@@ -68,17 +70,19 @@ int32_t shortcuts_list(dk_module_ctx *ctx, const shortcuts_ListRequest *request,
         a->press = e->press;
         a->press_count = e->press_count;
         a->label_len = shortcut_query_text(a->label, sizeof a->label, e->label, sizeof e->label);
-        a->module_id_len = shortcut_query_text(a->module_id, sizeof a->module_id, e->module_id,
-                                               sizeof e->module_id);
+        a->module_name_len = shortcut_query_text(a->module_name, sizeof a->module_name,
+                                                 e->module_name, sizeof e->module_name);
         a->stock_name_len = stock_name(e, a->stock_name, sizeof a->stock_name);
         a->clash = (e->marks & DK_SHORTCUT_CLASH) != 0;
         a->inactive = (e->marks & DK_SHORTCUT_INACTIVE) != 0;
         a->no_room = (e->marks & DK_SHORTCUT_NO_ROOM) != 0;
         a->page_only = (e->marks & DK_SHORTCUT_PAGE_ONLY) != 0;
         a->changed = (e->marks & DK_SHORTCUT_CHANGED) != 0;
+        a->group = (e->marks & DK_SHORTCUT_GROUP) != 0;
+        a->no_group = (e->marks & DK_SHORTCUT_NO_GROUP) != 0;
     }
     reply->actions_count = count;
-    reply->next = n > PAGE ? request->first + PAGE : 0;
+    reply->next = n > (int32_t)PAGE ? request->first + PAGE : 0;
     reply->revision = dk_shortcuts_revision();
     return 0;
 }
@@ -119,9 +123,9 @@ static void name_holder(uint32_t module, uint32_t action, shortcuts_CheckReply *
                 continue;
             reply->clash_label_len = shortcut_query_text(
                 reply->clash_label, sizeof reply->clash_label, e->label, sizeof e->label);
-            reply->clash_module_id_len =
-                shortcut_query_text(reply->clash_module_id, sizeof reply->clash_module_id,
-                                    e->module_id, sizeof e->module_id);
+            reply->clash_module_name_len =
+                shortcut_query_text(reply->clash_module_name, sizeof reply->clash_module_name,
+                                    e->module_name, sizeof e->module_name);
             return;
         }
 }

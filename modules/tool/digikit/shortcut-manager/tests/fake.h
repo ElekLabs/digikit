@@ -36,7 +36,7 @@ void fake_sample(void);
 void fake_empty(void);
 void fake_add(const char *module, const char *label, uint32_t hold, uint32_t press, uint32_t count,
               int page_only);
-/* What a device test's card shows: the fixture test/shortcut-demo with its three actions and default keys, on a device that does `stock` with its keys. */
+/* What a device test's card shows: the fixture test/shortcut-demo (by its name) with its three actions and default keys, on a device that does `stock` with its keys. */
 void fake_fixture(int (*stock)(uint32_t, uint32_t, uint32_t, char *, uint32_t));
 /* The user completes a chord: it is taken only while the service records. */
 void fake_chord(uint32_t hold, uint32_t press);

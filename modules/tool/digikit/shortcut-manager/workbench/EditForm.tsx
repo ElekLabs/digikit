@@ -3,7 +3,7 @@ import { useQuery } from '@digi/module-ui';
 import { Button, ErrorLine, Select } from '@digi/module-ui/ui';
 import { keyOf } from './actions';
 import { Refusal, Scope, type Action, type Key } from './gen/shortcuts_pb.js';
-import { moduleName, queryErrorText, refusalText } from './shortcut-text';
+import { queryErrorText, refusalText } from './shortcut-text';
 import type { ShortcutsService } from './shortcuts-service';
 import { writeResult, type WriteResult } from './write-result';
 
@@ -100,15 +100,15 @@ export default function EditForm(props: EditFormProps) {
     >
       <div class="sm-key-lists">
         {list('Hold', hold, setHold, (key) => key.hold)}
-        {/* an action takes a key group or one key, as its keys are */}
-        {list('Press', press, setPress, (key) => key.press && key.count > 1 === props.action.pressCount > 1)}
+        {/* the device says whether the action takes a key group or one key */}
+        {list('Press', press, setPress, (key) => key.press && key.count > 1 === props.action.group)}
       </div>
       <Show when={answer()}>
         {(said) => (
           <>
             <Show when={said().clash}>
               <p class="sm-warning" role="status">
-                Keys already mapped to {moduleName(said().clashModuleId)}
+                Keys already mapped to {said().clashModuleName}
               </p>
             </Show>
             <Show when={said().stockName}>

@@ -1,13 +1,7 @@
-// The page's words: names of modules and keys, notes on an action, and why something was not done.
+// The page's words: names of keys, notes on an action, and why something was not done.
 import type { QueryError } from '@digi/module-ui';
 import { keyOf } from './actions';
 import { Refusal, type Action, type Key } from './gen/shortcuts_pb.js';
-
-/** `<author>/track-manager` reads as `Track manager`. */
-export function moduleName(id: string): string {
-  const name = id.slice(id.indexOf('/') + 1).replaceAll(/[-_]/g, ' ');
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
 
 /** The keys as the user presses them, such as `FUNC + PLAY`. */
 export function keysText(keys: readonly Key[], action: Pick<Action, 'hold' | 'press' | 'pressCount'>): string {
@@ -22,7 +16,8 @@ export function actionNotes(action: Action): string[] {
   const notes: string[] = [];
   if (action.clash) notes.push('Keys already mapped to another action');
   if (action.noRoom) notes.push('There is no room for these keys, so they do nothing.');
-  if (action.inactive) notes.push('This instrument does not have one of these keys.');
+  if (action.noGroup) notes.push('This instrument does not have the keys that this action takes.');
+  else if (action.inactive) notes.push('This instrument does not have one of these keys.');
   if (action.stockName) notes.push(`Also used by: ${action.stockName}`);
   if (action.pageOnly) notes.push('Only works on its own page');
   return notes;
@@ -38,7 +33,7 @@ const refusals: Record<Refusal, string> = {
   [Refusal.CARD_ERROR]: 'Card error',
   [Refusal.TRY_AGAIN]: 'Try again',
   [Refusal.NOT_IN_THIS_PROJECT]: 'Saved, not in this project',
-  [Refusal.USED_BY_OTHER_KEYS]: 'Used by other keys',
+  [Refusal.WRONG_KEYS]: "These keys don't fit this action",
   [Refusal.SAME_KEY]: 'Hold and press must be different keys',
 };
 
@@ -46,8 +41,9 @@ const refusals: Record<Refusal, string> = {
 export function refusalText(refusal: Refusal): string {
   // a newer device can send a value that this page does not know
   const words = (refusals as Partial<typeof refusals>)[refusal] ?? 'Try again';
-  // these two are a sentence of their own
-  if (refusal === Refusal.NONE || refusal === Refusal.NOT_IN_THIS_PROJECT || refusal === Refusal.SAME_KEY) return words;
+  // these are a sentence of their own
+  const own = [Refusal.NONE, Refusal.NOT_IN_THIS_PROJECT, Refusal.WRONG_KEYS, Refusal.SAME_KEY];
+  if (own.includes(refusal)) return words;
   return `Not saved: ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
 }
 

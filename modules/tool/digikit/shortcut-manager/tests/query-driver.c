@@ -69,7 +69,7 @@ static void reasons_of_a_refusal(void)
 {
     assert(save_refusal(DK_E_NOT_FOUND) == SAVE_REFUSAL_MODULE_GONE);
     assert(save_refusal(DK_E_SET_PARTIAL) == SAVE_REFUSAL_NOT_IN_THIS_PROJECT);
-    assert(save_refusal(DK_E_CONTRACT) == SAVE_REFUSAL_TRY_AGAIN);
+    assert(save_refusal(DK_E_CONTRACT) == SAVE_REFUSAL_WRONG_KEYS);
     assert(save_refusal(DK_E_BUSY) == SAVE_REFUSAL_TRY_AGAIN);
 }
 
