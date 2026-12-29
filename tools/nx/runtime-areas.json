@@ -15,7 +15,7 @@
   ],
   "hostProven": [
     "{runtime/core,runtime/platform}/**/*.md",
-    "{runtime/core,runtime/platform}/**/project.json",
+    "runtime/core/**/project.json",
     "runtime/core/owners.toml",
     "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/parameters/**",
