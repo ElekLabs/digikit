@@ -57,8 +57,12 @@ pub(crate) async fn firmware_index_function(
     source: IndexSource,
     cpu: Processor,
     entry: i64,
+    via: Option<String>,
 ) -> Result<Option<Function>, String> {
-    ask(dirs, source, move |index| index.function(cpu, entry)).await
+    ask(dirs, source, move |index| {
+        index.function(cpu, entry, via.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]

@@ -97,13 +97,17 @@ fn groups_the_results_and_puts_exact_and_prefix_hits_first() {
 fn names_a_function_from_its_fields() {
     let release = Release::new();
     let found = |entry| {
-        let page = release.index().function(Processor::Sharc, entry).unwrap();
+        let page = release
+            .index()
+            .function(Processor::Sharc, entry, None)
+            .unwrap();
         page.unwrap().function
     };
     let carried = found(0x1500);
+    let from = carried.carried_from.unwrap();
     assert_eq!(
-        (carried.mark.as_deref(), carried.carried_from.as_deref()),
-        (Some("guess"), Some("dt2"))
+        (carried.mark.as_deref(), &*from.device, &*from.firmware),
+        (Some("guess"), "dt2", "1.16")
     );
     let labelled = found(0x1300);
     assert_eq!(
@@ -156,7 +160,7 @@ fn describes_a_function_and_counts_what_is_unknown() {
     let release = Release::new();
     let page = release
         .index()
-        .function(Processor::Sharc, 0x1100)
+        .function(Processor::Sharc, 0x1100, None)
         .unwrap()
         .unwrap();
     assert_eq!(page.reads[0].parameter.name, "Frequency");
@@ -177,39 +181,58 @@ fn describes_a_function_and_counts_what_is_unknown() {
     assert!(
         release
             .index()
-            .function(Processor::Sharc, 0x1101)
+            .function(Processor::Sharc, 0x1101, None)
             .unwrap()
             .is_none()
     );
 }
 
 #[test]
-fn draws_the_path_from_the_reader_through_the_derivers_to_the_sound() {
+fn draws_the_path_of_the_parameter_on_its_page_and_on_a_function_page() {
     let release = Release::new();
-    let path = |entry| {
-        let page = release.index().function(Processor::Sharc, entry).unwrap();
-        page.unwrap().path.map(|path| {
-            let steps: Vec<_> = path.steps.iter().map(|s| s.function.entry).collect();
-            (path.parameter.name, steps, path.sound, path.tests)
-        })
+    let id = release.search("Frequency").parameters[0].id.clone();
+    let steps = |path: parameter_path::ParameterPath| {
+        let entries: Vec<_> = path.steps.iter().map(|s| s.function.entry).collect();
+        (path.parameter.name, entries, path.sound, path.tests)
     };
-    let frequency = |steps: &[i64]| Some(("Frequency".into(), steps.to_vec(), true, 2));
-    assert_eq!(path(0x1100), frequency(&[0x1100, 0x1300, 0x1200]));
-    // a function that only changes the signal stands before the sound
-    assert_eq!(path(0x1500), frequency(&[0x1100, 0x1300, 0x1200, 0x1500]));
-    // nothing observed: the load alone
+    let index = release.index();
+    let own = index.parameter(&id).unwrap().unwrap().path.map(steps);
     assert_eq!(
-        path(0x1000),
-        Some(("Decay Time".into(), vec![0x1000], false, 0))
+        own,
+        Some(("Frequency".into(), vec![0x1100, 0x1300, 0x1200], true, 2))
     );
-    assert_eq!(path(0x1400), None);
+    // a function with two parameters draws the one the person came from, and none without it
+    let page = |via| {
+        let found = index.function(Processor::Sharc, 0x1200, via).unwrap();
+        found.unwrap().path.map(steps)
+    };
+    assert_eq!(page(Some(id.as_str())), own);
+    assert_eq!(page(None), None);
+}
+
+#[test]
+fn says_that_no_run_is_recorded_where_the_database_holds_none() {
+    let release = Release::new();
+    release.change(
+        "DELETE FROM xr_responds; \
+         INSERT INTO xr_meta VALUES ('missing:x_responds', 'none found in this database')",
+    );
+    let index = release.index();
+    let id = release.search("Q").parameters[0].id.clone();
+    let none = Some("No emulator run recorded for this device.".to_string());
+    assert_eq!(index.parameter(&id).unwrap().unwrap().responds_note, none);
+    let function = index.function(Processor::Sharc, 0x1400, None).unwrap();
+    assert_eq!(function.unwrap().responds_note, none);
 }
 
 #[test]
 fn keeps_observed_responses_apart_from_loads() {
     let release = Release::new();
     let index = release.index();
-    let page = index.function(Processor::Sharc, 0x1200).unwrap().unwrap();
+    let page = index
+        .function(Processor::Sharc, 0x1200, None)
+        .unwrap()
+        .unwrap();
     assert!(page.reads.is_empty());
     // derived state first; of the two cases the earlier time
     let responds: Vec<_> = page
@@ -241,7 +264,7 @@ fn a_parameter_names_its_readers_and_a_missing_part_says_why() {
     assert_eq!(parameter.readers[0].entry, 0x1100);
     assert!(index.parameter("none").unwrap().is_none());
     let main = index
-        .function(Processor::Coldfire, 0x40001000)
+        .function(Processor::Coldfire, 0x40001000, None)
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -260,7 +283,7 @@ fn an_answer_reads_one_snapshot_of_the_database() {
     builder
         .execute_batch("DELETE FROM xr_function WHERE entry = 4352")
         .unwrap();
-    let found = |index: &FirmwareIndex| index.function(Processor::Sharc, 0x1100).unwrap();
+    let found = |index: &FirmwareIndex| index.function(Processor::Sharc, 0x1100, None).unwrap();
     assert!(found(&index).is_some());
     assert!(found(&release.index()).is_none());
 }
@@ -275,7 +298,7 @@ fn a_parameter_says_that_nothing_could_be_looked_at_without_the_dsp_database() {
     };
     assert_eq!(notes(), (None, None));
     std::fs::remove_file(&release.dsp).unwrap();
-    let missing = Some("no DSP database".to_string());
+    let missing = Some("No DSP database. Nothing was looked at.".to_string());
     assert_eq!(notes(), (missing.clone(), missing));
 }
 
@@ -326,7 +349,12 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
 
     std::fs::remove_file(&release.dsp).unwrap();
     assert_eq!(state().0, DatabaseState::Missing);
-    assert!(release.index().function(Processor::Sharc, 0x1100).is_err());
+    assert!(
+        release
+            .index()
+            .function(Processor::Sharc, 0x1100, None)
+            .is_err()
+    );
     // the other processor still answers
     assert_eq!(entries(&release.search("filter").main), [0x40002000]);
     assert!(!release.dsp.exists());

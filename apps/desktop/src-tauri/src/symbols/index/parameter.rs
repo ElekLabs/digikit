@@ -3,6 +3,8 @@ use serde::Serialize;
 
 use super::{
     FirmwareIndex, FunctionRef, ParameterRef,
+    parameter_path::{Facts, ParameterPath},
+    release_database::ReleaseDatabase,
     response::{How, Responder, responders},
     sql_error,
 };
@@ -22,6 +24,7 @@ pub(crate) struct Parameter {
     pub(crate) signal: Vec<Responder>,
     /// Why nothing could be looked at, when both lists are empty for that reason.
     pub(crate) responds_note: Option<String>,
+    pub(crate) path: Option<ParameterPath>,
 }
 
 impl FirmwareIndex {
@@ -42,6 +45,7 @@ impl FirmwareIndex {
                 derives: Vec::new(),
                 signal: Vec::new(),
                 responds_note: None,
+                path: None,
             });
             for entry in readers(db, id).map_err(sql_error)? {
                 page.readers
@@ -54,20 +58,24 @@ impl FirmwareIndex {
         }
         if let Some(page) = found.as_mut() {
             if page.readers.is_empty() {
-                page.readers_note = self.why_dsp_has_no("x_reads");
+                page.readers_note = self.why_dsp(ReleaseDatabase::why_no_reads);
             }
             if page.derives.is_empty() && page.signal.is_empty() {
-                page.responds_note = self.why_dsp_has_no("x_responds");
+                page.responds_note = self.why_dsp(ReleaseDatabase::why_no_responses);
+            }
+            if let Some(db) = self.sharc.ready() {
+                let facts = Facts::of(&self.sharc, db, id).map_err(sql_error)?;
+                page.path = ParameterPath::through(None, page.parameter.clone(), facts);
             }
         }
         Ok(found)
     }
 
-    /// Why the DSP database gave no rows of `view`; none when it looked and found none.
-    fn why_dsp_has_no(&self, view: &str) -> Option<String> {
+    /// Why the DSP database gave no rows; none when it looked and found none.
+    fn why_dsp(&self, why: fn(&ReleaseDatabase) -> Option<String>) -> Option<String> {
         match self.sharc.ready() {
-            Some(_) => self.sharc.missing(view),
-            None => Some("no DSP database".into()),
+            Some(_) => why(&self.sharc),
+            None => Some("No DSP database. Nothing was looked at.".into()),
         }
     }
 }

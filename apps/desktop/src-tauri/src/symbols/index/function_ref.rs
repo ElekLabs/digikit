@@ -1,7 +1,7 @@
 use rusqlite::Row;
 use serde::Serialize;
 
-use super::{Processor, release::device_of};
+use super::{Processor, release::Release};
 
 /// A function as a list or a link names it.
 #[derive(Clone, Debug, Serialize)]
@@ -15,8 +15,8 @@ pub(crate) struct FunctionRef {
     pub(crate) name_source: Option<String>,
     /// `sure` or `guess`.
     pub(crate) mark: Option<String>,
-    /// The device of the image that the name was taken from.
-    pub(crate) carried_from: Option<String>,
+    /// The release of the image that the name was taken from.
+    pub(crate) carried_from: Option<Release>,
 }
 
 impl FunctionRef {
@@ -33,7 +33,7 @@ impl FunctionRef {
             label: row.get(2)?,
             name_source: row.get(3)?,
             mark: row.get(4)?,
-            carried_from: release.as_deref().map(device_of),
+            carried_from: release.as_deref().map(Release::of),
         })
     }
 

@@ -4,10 +4,9 @@ use serde::Serialize;
 use super::{
     FirmwareIndex, FunctionRef, ParameterRef, Processor,
     pair::Pair,
-    parameter::readers,
     parameter_path::{Facts, ParameterPath},
     release_database::ReleaseDatabase,
-    response::{How, Response, responders, responses},
+    response::{Response, responses},
     sql_error,
 };
 
@@ -82,11 +81,16 @@ pub(crate) struct Function {
 }
 
 impl FirmwareIndex {
-    /// None when the database has no function at `entry`.
-    pub(crate) fn function(&self, cpu: Processor, entry: i64) -> Result<Option<Function>, String> {
+    /// None when the database has no function at `entry`. `via` is the parameter the person came from.
+    pub(crate) fn function(
+        &self,
+        cpu: Processor,
+        entry: i64,
+        via: Option<&str>,
+    ) -> Result<Option<Function>, String> {
         let database = self.database(cpu);
         let db = database.db()?;
-        page(database, db, entry).map_err(sql_error)
+        page(database, db, entry, via).map_err(sql_error)
     }
 }
 
@@ -94,6 +98,7 @@ fn page(
     database: &ReleaseDatabase,
     db: &Connection,
     entry: i64,
+    via: Option<&str>,
 ) -> rusqlite::Result<Option<Function>> {
     let sql = format!(
         "SELECT {}, f.role, f.text, f.insns, f.cost, f.pair_release, f.pair_entry \
@@ -144,11 +149,11 @@ fn page(
     }
     page.reads = reads(db, entry)?;
     if page.reads.is_empty() {
-        page.reads_note = database.missing("x_reads");
+        page.reads_note = database.why_no_reads();
     }
     page.responds = responses(db, entry)?;
     if page.responds.is_empty() {
-        page.responds_note = database.missing("x_responds");
+        page.responds_note = database.why_no_responses();
     }
     page.callers = links(
         database,
@@ -196,28 +201,16 @@ fn page(
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    // the path of the first parameter it reads, else of the first it responds to
-    let parameter = page
+    let related = page
         .reads
-        .first()
+        .iter()
         .map(|read| &read.parameter)
-        .or_else(|| page.responds.first().map(|response| &response.parameter));
-    if let Some(parameter) = parameter.cloned() {
-        let facts = facts(database, db, &parameter.id)?;
-        page.path = Some(ParameterPath::through(entry, parameter, facts));
+        .chain(page.responds.iter().map(|response| &response.parameter));
+    if let Some(parameter) = ParameterPath::choose(via, related).cloned() {
+        let facts = Facts::of(database, db, &parameter.id)?;
+        page.path = ParameterPath::through(Some(entry), parameter, facts);
     }
     Ok(Some(page))
-}
-
-fn facts(database: &ReleaseDatabase, db: &Connection, id: &str) -> rusqlite::Result<Facts> {
-    Ok(Facts {
-        readers: readers(db, id)?
-            .into_iter()
-            .map(|entry| database.function_ref(entry))
-            .collect::<rusqlite::Result<_>>()?,
-        derivers: responders(database, db, id, How::Derives)?,
-        signal: responders(database, db, id, How::Signal)?,
-    })
 }
 
 fn count(db: &Connection, sql: &str, entry: i64) -> rusqlite::Result<i64> {

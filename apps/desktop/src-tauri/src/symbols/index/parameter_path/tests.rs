@@ -97,14 +97,15 @@ fn draws_what_the_facts_say() {
             scope: "track".into(),
         };
         let path = ParameterPath::through(
-            1,
+            Some(1),
             parameter,
             Facts {
                 readers: case.readers.iter().map(|&entry| function(entry)).collect(),
                 derivers: observed(case.derivers),
                 signal: observed(case.signal),
             },
-        );
+        )
+        .expect(case.name);
         let steps: Vec<_> = path
             .steps
             .iter()
@@ -123,4 +124,59 @@ fn draws_what_the_facts_say() {
             case.name
         );
     }
+}
+
+fn parameter(id: &str) -> ParameterRef {
+    ParameterRef {
+        id: id.into(),
+        page: "Page".into(),
+        name: id.into(),
+        scope: "track".into(),
+    }
+}
+
+#[test]
+fn draws_the_parameter_the_person_came_from_or_the_only_one() {
+    for (name, via, related, expected) in [
+        (
+            "came from one of several",
+            Some("b"),
+            &["a", "b"][..],
+            Some("b"),
+        ),
+        ("came from none of several", None, &["a", "b"][..], None),
+        (
+            "came from another function's",
+            Some("c"),
+            &["a", "b"][..],
+            None,
+        ),
+        (
+            "only one, loaded and responded to",
+            None,
+            &["a", "a"][..],
+            Some("a"),
+        ),
+        (
+            "only one, another came along",
+            Some("c"),
+            &["a"][..],
+            Some("a"),
+        ),
+        ("none", Some("a"), &[][..], None),
+    ] {
+        let related: Vec<_> = related.iter().map(|id| parameter(id)).collect();
+        let chosen = ParameterPath::choose(via, &related).map(|p| p.id.as_str());
+        assert_eq!(chosen, expected, "{name}");
+    }
+}
+
+#[test]
+fn a_parameter_without_facts_has_no_path() {
+    let facts = Facts {
+        readers: Vec::new(),
+        derivers: Vec::new(),
+        signal: Vec::new(),
+    };
+    assert!(ParameterPath::through(None, parameter("a"), facts).is_none());
 }

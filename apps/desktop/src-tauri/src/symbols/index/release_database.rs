@@ -110,6 +110,27 @@ impl ReleaseDatabase {
         self.meta.get(&format!("missing:{part}")).cloned()
     }
 
+    /// Why this database can have no load of a parameter; none when it looked.
+    pub(super) fn why_no_reads(&self) -> Option<String> {
+        match self.cpu() {
+            Processor::Coldfire => {
+                Some("The analysis of the main processor does not record loads.".into())
+            }
+            Processor::Sharc => self.missing("x_parameter"),
+        }
+    }
+
+    /// Why this database can have no observed response; none when runs are recorded.
+    pub(super) fn why_no_responses(&self) -> Option<String> {
+        match self.cpu() {
+            Processor::Coldfire => Some("Emulator runs record DSP functions only.".into()),
+            Processor::Sharc => self.missing("x_parameter").or_else(|| {
+                self.missing("x_responds")
+                    .map(|_| "No emulator run recorded for this device.".into())
+            }),
+        }
+    }
+
     pub(super) fn function_ref(&self, entry: i64) -> rusqlite::Result<FunctionRef> {
         let cpu = self.cpu();
         let found = match self.ready() {
