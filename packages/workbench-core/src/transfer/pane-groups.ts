@@ -2,6 +2,7 @@
 // LFO shapes, Tools); the device adds "Not in library" for a module only the card has. A service file is never a row: it shows in the
 // dependency popover of the modules that need it, and a service no module on the card needs is counted in the pane header (`unusedServices`).
 import type { Group } from '../modules/module-path.ts';
+import type { OutOfDate } from '../modules/stale-modules.ts';
 import type { TransferRow, TransferView } from '../modules/dktransfer.ts';
 
 export const GROUPS: Group[] = ['Machines', 'Effects', 'LFO shapes', 'Tools'];
@@ -97,4 +98,12 @@ export function unusedServicesText(u: UnusedServices): string {
   return u.verified
     ? `${files} no module needs`
     : `${files} no module is known to need (some card files could not be read)`;
+}
+
+/** The text of the out-of-date line of the device pane, or '' when nothing is out of date. */
+export function outOfDateText({ replace, kept, notInLibrary }: OutOfDate): string {
+  const n = replace.length + kept + notInLibrary;
+  if (!n) return '';
+  const text = `${n} ${n === 1 ? 'module is' : 'modules are'} out of date.`;
+  return notInLibrary ? `${text} ${notInLibrary} ${notInLibrary === 1 ? 'is' : 'are'} not in the Library.` : text;
 }

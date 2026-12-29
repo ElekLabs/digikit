@@ -52,6 +52,7 @@ import type { ConnectionApp } from './connection-state.ts';
 import type { WasmSource } from '../wasm-source.ts';
 import { compileTicked } from './compile-ticked.ts';
 import type { LibraryFile, TransferEnv } from './env.ts';
+import { createInstalledSinceBoot } from '../modules/installed-since-boot.ts';
 import { addToBootSelection, type BootSelectionResult } from './boot-selection.ts';
 import { staleOnCard } from './stale-update.ts';
 
@@ -281,7 +282,8 @@ export function createTransferBackend({
     return { s, info };
   }
 
-  const deviceReader = createDeviceReader();
+  const installed = createInstalledSinceBoot();
+  const deviceReader = createDeviceReader(installed.paths);
   /** An operation that writes the card: header reads pause for it, and a read in progress lists the device again after it. */
   const writing =
     <A extends unknown[], R>(operation: (...args: A) => Promise<R>) =>
@@ -324,7 +326,8 @@ export function createTransferBackend({
       });
     },
     /** The device is not as it was read (its module set changed, or it booted again): a read in progress lists it again. */
-    deviceChanged(): void {
+    deviceChanged(booted = false): void {
+      if (booted) installed.clear();
       deviceReader.changed();
     },
     /** End the header reads of a device read that only the page follows, so that a queued action does not wait for them. */
@@ -333,6 +336,7 @@ export function createTransferBackend({
     },
     /** The device is gone: a read in progress is not resumed. */
     dropRead(): void {
+      installed.clear();
       deviceReader.drop();
     },
     /** The library alone, for a device id: nothing is read from a device. */
@@ -390,6 +394,9 @@ export function createTransferBackend({
         if (now.info.port !== info.port) throw new Error('The connected device changed.');
         const out = await asked(() => install(now.s, reader, ids, library, onEvent, deps));
         const { uploaded, onCard, refused = [], conflicts = [] } = out;
+        // the card holds the build of each of these (sent now, or the same file there already)
+        const done = new Set([...uploaded, ...onCard]);
+        for (const m of library) if (done.has(m.id) && m.path) installed.add(m.path);
         return { uploaded, onCard, refused, failed, conflicts };
       });
     },
@@ -509,6 +516,7 @@ export function createTransferBackend({
       const selected = target();
       await asked(async () => checkRuntime(selected));
       const s = await asked(running);
+      if (op !== 'unload') installed.forget(paths);
       return asked(async () => {
         // a Load first puts the services the module needs on the card when it lacks them (the library's); the runtime then refuses for its own reasons
         if (op === 'load') {
@@ -521,12 +529,14 @@ export function createTransferBackend({
     /** RESTART the emulated device, wait for the boot and report what loaded. */
     restart: writing(async (onEvent: (e: TransferEvent) => void): Promise<void> => {
       const s = await asked(running);
+      installed.clear();
       await asked(() => restartDevice(s, onEvent));
     }),
     /** Add the card paths to the device's boot selection (the old entries stay), restart, wait for the boot and report what loaded (`addToBootSelection`). */
     addToBootSelection: writing(
       async (paths: string[], onEvent: (e: TransferEvent) => void): Promise<BootSelectionResult> => {
         const s = await asked(running);
+        installed.clear();
         return asked(() => addToBootSelection(s, paths, { emit: onEvent }));
       },
     ),
@@ -543,6 +553,7 @@ export function createTransferBackend({
             continue;
           }
           await s.put(path, f.data);
+          installed.add(path);
           lines.push(`Added ${path}`);
         }
         return lines;

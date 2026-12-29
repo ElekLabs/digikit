@@ -165,6 +165,10 @@ export const IDLE: FlashState = { phase: 'idle' };
 /** A run is in progress (Cancel is shown; nothing else may start). */
 export const running = (s: FlashState): boolean => s.phase === 'sending' || s.phase === 'rebooting';
 
+/** The image can still be taken back: nothing is committed (the RPC route commits after the device's check, the menu route with its last message). */
+export const canTakeBack = (s: FlashState): boolean =>
+  s.phase === 'idle' || (s.phase === 'sending' && !s.flashing && (s.unit === 'bytes' || s.sent < s.total));
+
 const THIN = ' ';
 /** 9812 as "9 812" (a thin space). */
 export const groups = (n: number): string =>

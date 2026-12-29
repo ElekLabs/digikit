@@ -45,7 +45,7 @@
 }
 
 .workspace-draft {
-  width: min(26rem, 80vw);
+  width: min(28rem, 80vw);
   padding: 1rem;
   background: var(--panel-2);
   color: var(--ink);
@@ -145,7 +145,7 @@
   top: 3.2rem;
   inset-inline-start: 50%;
   transform: translateX(-50%);
-  width: min(26rem, 80vw);
+  width: min(28rem, 80vw);
   padding: 0.8rem 1rem;
   background: var(--panel);
   color: var(--ink);

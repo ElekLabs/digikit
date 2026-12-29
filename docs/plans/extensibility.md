@@ -617,7 +617,7 @@ Contract first, on fixtures. Phase 1 extends `local-ping` and `local-ping-user` 
 | `PlatformTable`, `PlatformTables` | states, verbs, shared and exclusive, `remove_owner`, grace, stuck, bad descriptor; fill and vacate byte-equal to today's writers | the image's `tables` entry binds on each device's address map; one row filled and vacated through `MaskedRows` | per table: the firmware acts on a filled row and on a vacated row |
 | `ResourceLedger`, planner | `lower`, `retire`, `Short`, platform need, site, slot and table pools, kinds | `local-ping` with a pool of 2 and a greedy consumer; a module refused for a missing capability | usb-fast refused on an image without core/usb-bulk |
 | Lifecycle | L1, K1, step order | a reload of a packed consumer with a held row; a reload of a service with a held row | consumer reload and service reload once per device |
-| Each service | the suite over `FakeRows` | boot-effects snapshot, every changed line explained | the firmware facts it already owns |
+| Each service | the suite over `FakeRows` | boot-effects tests, every changed check explained | the firmware facts it already owns |
 | Header v4, catalogue | parse and write vectors | `@digi/web:test-wasm` for `pk_fit` | none |
 
 Device batch (end of Phase 3): the e2e set, then per table:
@@ -663,7 +663,7 @@ Device batch (end of Phase 3): the e2e set, then per table:
 **Phase 2: services onto the contract. One PR, no reflash.**
 - Lane A: shortcuts, lfo, samples, project onto the suite. The old fit's admission side (`take_fit`, `needs_of_uses`, `Reason::Fit`, the `caps` parameters) is deleted here, after lane B's services are on the ledger; `fit::Needs` stays for the menu and the hosts until Phase 3.
 - Lane B: machines rows and fx parameter rows through table verbs, with sticky numbers and MISSING placeholders. The list getter hook (one device run per device for the picker). The DT2 `srcpage` merge.
-- Exit proof: each service passes the suite over `FakeRows`; boot-effects snapshot explained; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
+- Exit proof: each service passes the suite over `FakeRows`; boot-effects tests pass; the gate's selected device tests; machine entry and site counts match section 5 in the built files.
 
 **Phase 3: no central edit, Workbench, CAPACITY v2, folder proof, device batch. One PR.**
 - Generated `[[service]]`, kinds and patchkit rules.

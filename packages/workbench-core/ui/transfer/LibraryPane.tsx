@@ -47,6 +47,8 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     browsing,
     lastView,
     libraryError,
+    dropReplace,
+    replaceAtBoot,
     setBrowseDevice,
     setLog,
     setProgress,
@@ -79,55 +81,64 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
     return detail === app.state.progress()?.message ? undefined : detail;
   };
   let input: HTMLInputElement | undefined;
-  const [loadAtBoot, setLoadAtBoot] = createSignal(false);
+  // the switch the user turned on lasts as long as the pane; the one Replace turned on belongs to its selection (TransferState)
+  const [userAtBoot, setUserAtBoot] = createSignal(false);
+  const loadAtBoot = () => userAtBoot() || replaceAtBoot();
   const install = () => {
     const atBoot = loadAtBoot();
     return run('Installing', async () => {
-      const v = lastView();
-      if (!v || coreOnly()) return;
-      const refusal = spaceError(installBytes(v, ticks()), v.usage?.free ?? v.free_bytes);
-      if (refusal) throw new Error(refusal);
-      const modules = installModules(v, ticks());
-      const services = installServices(v, ticks());
-      setProgress(
-        startProgress(
-          modules,
-          false,
-          Object.fromEntries(v.modules.filter((r) => r.id).map((r) => [r.id as string, r.file_size])),
-          services,
-        ),
-      );
-      let done = DONE_ON_CARD;
-      await job(
-        async () => {
-          const res = await transferBackend.install(
-            modules,
-            onEvent,
-            (text) => {
-              app.jobs.noteTo('target', text);
-              app.state.jobProgress(undefined, text);
-            },
-            app.state.stopSignal(),
-          );
-          const out = installOutcome(res, DONE_ON_CARD);
-          if ('nothing' in out) throw new NothingInstalledError(out.nothing);
-          done = out.message;
-          if (atBoot) {
-            const left = new Set(notInstalled(res));
-            const paths = v.modules
-              .filter((r) => r.id && modules.includes(r.id) && !left.has(r.id))
-              .map((r) => r.target_path!);
-            if (paths.length) {
-              const sel = await transferBackend.addToBootSelection(paths, onEvent);
-              done = `${out.message} ${bootSelectionText(sel)}`;
-              if (sel.failed.length) throw new Error(done);
-            }
-          }
-        },
-        () => done,
-      );
-      setTicks(new Set<string>());
+      try {
+        await installTicked(atBoot);
+      } finally {
+        dropReplace();
+      }
     });
+  };
+  const installTicked = async (atBoot: boolean) => {
+    const v = lastView();
+    if (!v || coreOnly()) return;
+    const refusal = spaceError(installBytes(v, ticks()), v.usage?.free ?? v.free_bytes);
+    if (refusal) throw new Error(refusal);
+    const modules = installModules(v, ticks());
+    const services = installServices(v, ticks());
+    setProgress(
+      startProgress(
+        modules,
+        false,
+        Object.fromEntries(v.modules.filter((r) => r.id).map((r) => [r.id as string, r.file_size])),
+        services,
+      ),
+    );
+    let done = DONE_ON_CARD;
+    await job(
+      async () => {
+        const res = await transferBackend.install(
+          modules,
+          onEvent,
+          (text) => {
+            app.jobs.noteTo('target', text);
+            app.state.jobProgress(undefined, text);
+          },
+          app.state.stopSignal(),
+        );
+        const out = installOutcome(res, DONE_ON_CARD);
+        if ('nothing' in out) throw new NothingInstalledError(out.nothing);
+        done = out.message;
+        if (atBoot) {
+          const left = new Set(notInstalled(res));
+          const paths = v.modules
+            .filter((r) => r.id && modules.includes(r.id) && !left.has(r.id))
+            .map((r) => r.target_path!);
+          if (paths.length) {
+            const sel = await transferBackend.addToBootSelection(paths, onEvent);
+            done = `${out.message} ${bootSelectionText(sel)}`;
+            if (sel.failed.length) throw new Error(done);
+          }
+        }
+      },
+      () => done,
+    );
+    setTicks(new Set<string>());
   };
   // the site keeps added files in the list (to install from there); the desktop puts them on the card at once
   const addToList = () => env.library.addFiles?.bind(env.library);
@@ -286,7 +297,10 @@ export default function LibraryPane(props: ModulePaneProps): JSX.Element {
               // oxlint-disable-next-line jsx-a11y/role-has-required-aria-props -- a native checkbox with role=switch carries its state in `checked`
               role="switch"
               checked={loadAtBoot()}
-              onChange={(e) => setLoadAtBoot(e.currentTarget.checked)}
+              onChange={(e) => {
+                setUserAtBoot(e.currentTarget.checked);
+                dropReplace();
+              }}
             />{' '}
             load at boot
           </label>
