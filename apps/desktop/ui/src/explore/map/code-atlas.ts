@@ -1,13 +1,11 @@
 // The code of a release as the map asks about it: the maps of its processors, indexed.
 import type { FirmwareCodeMap, FirmwareCpu, FirmwareParameterRef } from '@digi/workbench-core/host/firmware-index.ts';
+import { functionKey } from '@digi/workbench-core/function-id.ts';
 import { functionTitle } from '../function-name';
 
-export type FunctionKey = `${FirmwareCpu}:${number}`;
-
-export const functionKey = (cpu: FirmwareCpu, entry: number): FunctionKey => `${cpu}:${entry}`;
-
 export interface AtlasFunction {
-  key: FunctionKey;
+  /** `functionKey` of its identity. */
+  key: string;
   cpu: FirmwareCpu;
   entry: number;
   /** In bytes. */
@@ -32,23 +30,24 @@ export interface AtlasProcessor {
 }
 
 export interface CodeAtlas {
+  release: string;
   /** The DSP first. */
   processors: AtlasProcessor[];
   /** The parameters that a recorded run saw some function respond to. */
   measured: FirmwareParameterRef[];
-  find(key: FunctionKey): AtlasFunction | undefined;
+  find(key: string): AtlasFunction | undefined;
   block(cpu: FirmwareCpu, index: number): AtlasBlock | undefined;
-  callers(key: FunctionKey): AtlasFunction[];
-  callees(key: FunctionKey): AtlasFunction[];
+  callers(key: string): AtlasFunction[];
+  callees(key: string): AtlasFunction[];
 }
 
 const ORDER: Record<FirmwareCpu, number> = { sharc: 0, coldfire: 1 };
 
-export function codeAtlas(maps: readonly FirmwareCodeMap[]): CodeAtlas {
-  const functions = new Map<FunctionKey, AtlasFunction>();
-  const callers = new Map<FunctionKey, AtlasFunction[]>();
-  const callees = new Map<FunctionKey, AtlasFunction[]>();
-  const add = (to: Map<FunctionKey, AtlasFunction[]>, key: FunctionKey, item: AtlasFunction) => {
+export function codeAtlas(release: string, maps: readonly FirmwareCodeMap[]): CodeAtlas {
+  const functions = new Map<string, AtlasFunction>();
+  const callers = new Map<string, AtlasFunction[]>();
+  const callees = new Map<string, AtlasFunction[]>();
+  const add = (to: Map<string, AtlasFunction[]>, key: string, item: AtlasFunction) => {
     const list = to.get(key);
     if (list) list.push(item);
     else to.set(key, [item]);
@@ -57,7 +56,7 @@ export function codeAtlas(maps: readonly FirmwareCodeMap[]): CodeAtlas {
     .toSorted((a, b) => ORDER[a.cpu] - ORDER[b.cpu])
     .map((map): AtlasProcessor => {
       const items: AtlasFunction[] = map.functions.map((found) => ({
-        key: functionKey(map.cpu, found.entry),
+        key: functionKey({ release, cpu: map.cpu, entry: found.entry }),
         cpu: map.cpu,
         entry: found.entry,
         size: found.size,
@@ -79,6 +78,7 @@ export function codeAtlas(maps: readonly FirmwareCodeMap[]): CodeAtlas {
     });
   const measured = new Map(maps.flatMap((map) => map.measured).map((parameter) => [parameter.id, parameter]));
   return {
+    release,
     processors,
     measured: [...measured.values()],
     find: (key) => functions.get(key),

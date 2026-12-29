@@ -3,7 +3,7 @@
 import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
+import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
 import ExploreView from '../../src/explore/ExploreView';
 import { createExploration, type Exploration } from '../../src/explore/exploration';
 import type { MapViewEvents } from '../../src/explore/map/map-view';
@@ -78,7 +78,7 @@ test('click into a block and a function, its page beside the map with lines, and
 
   map.events().picked({ kind: 'function', of: map.tile('Demo cutoff').of });
   await vi.waitFor(() => expect(map.page()).toContain('Demo cutoff'));
-  expect(map.scene().selected).toMatchObject({ key: 'sharc:1049088' });
+  expect(map.scene().selected).toMatchObject({ key: `${FAKE_RELEASES[0].sha256} sharc 1049088` });
   expect(map.scene().links.map((link) => link.kind)).toEqual(['caller', 'caller', 'callee']);
 
   map.key('Escape');

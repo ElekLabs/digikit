@@ -1,5 +1,6 @@
 // A made-up code map small enough to reason about: two DSP blocks and one of the main processor.
 import type { FirmwareCodeMap, FirmwareCpu, FirmwareMapFunction } from '@digi/workbench-core/host/firmware-index.ts';
+import { functionKey } from '@digi/workbench-core/function-id.ts';
 import { codeAtlas } from '../../src/explore/map/code-atlas';
 
 const found = (entry: number, size: number, name: string | null = null): FirmwareMapFunction => ({
@@ -36,4 +37,7 @@ export const main: FirmwareCodeMap = {
 };
 
 // the main processor first: the atlas puts the DSP first itself
-export const atlas = () => codeAtlas([main, dsp]);
+export const atlas = () => codeAtlas('demo', [main, dsp]);
+
+/** The key of a function of the fixture's release. */
+export const key = (cpu: FirmwareCpu, entry: number) => functionKey({ release: 'demo', cpu, entry });

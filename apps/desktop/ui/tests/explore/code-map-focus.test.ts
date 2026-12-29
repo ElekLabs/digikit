@@ -8,10 +8,10 @@ import {
   type MapFocus,
   type MapTarget,
 } from '../../src/explore/map/map-focus';
-import { atlas, names } from './code-map-fixture';
+import { atlas, key, names } from './code-map-fixture';
 
 const known = atlas();
-const filter = known.find('sharc:16')!;
+const filter = known.find(key('sharc', 16))!;
 const processor: MapFocus = { level: 'processor', cpu: 'sharc' };
 const block: MapFocus = { level: 'block', cpu: 'sharc', block: 0 };
 const open: MapFocus = { level: 'function', cpu: 'sharc', block: 0, entry: 0x10 };

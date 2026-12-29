@@ -1,6 +1,6 @@
 // Everything the map's view draws, as one value.
 import type { FirmwareCpu, FirmwareMatches } from '@digi/workbench-core/host/firmware-index.ts';
-import type { AtlasFunction, CodeAtlas, FunctionKey } from './code-atlas';
+import type { AtlasFunction, CodeAtlas } from './code-atlas';
 import type { Highlight } from './highlight';
 import type { Picture, Rect } from './layout-tiles';
 
@@ -31,7 +31,7 @@ export interface Link {
 }
 
 /** The calls to and from the selected function, between the tiles that are in the picture. */
-export function linksOf(atlas: CodeAtlas, picture: Picture, selected: FunctionKey): Link[] {
+export function linksOf(atlas: CodeAtlas, picture: Picture, selected: string): Link[] {
   const tiles = new Map(picture.tiles.map((tile) => [tile.key, tile]));
   const own = tiles.get(selected);
   if (!own) return [];

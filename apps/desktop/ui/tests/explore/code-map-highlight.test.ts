@@ -29,22 +29,25 @@ const parameter = (derives: FirmwareResponder[], signal: FirmwareResponder[]): F
 });
 
 test('functions light in the order of their first response, the unmeasured last', () => {
-  const made = runHighlight(parameter([responder(1, 2), responder(2, null)], [responder(3, 0.353), responder(1, 9)]));
+  const made = runHighlight(
+    parameter([responder(1, 2), responder(2, null)], [responder(3, 0.353), responder(1, 9)]),
+    'demo',
+  );
 
   expect([...made.lights].map(([key, light]) => [key, light.kind, light.order])).toEqual([
-    ['sharc:3', 'signal', 0],
+    ['demo sharc 3', 'signal', 0],
     // seen both ways: working it out says more
-    ['sharc:1', 'state', 1],
-    ['sharc:2', 'state', 2],
+    ['demo sharc 1', 'state', 1],
+    ['demo sharc 2', 'state', 2],
   ]);
-  expect(made.lights.get('sharc:3')!.note).toBe('its sound changes, first after 0.353 ms');
+  expect(made.lights.get('demo sharc 3')!.note).toBe('its sound changes, first after 0.353 ms');
   expect(made.summary).toBe(
     'Demo · Amount: 2 functions work it out, 1 changes the sound. Seen in recorded emulator runs that changed this parameter.',
   );
 });
 
 test('a parameter that nothing was seen to respond to says so', () => {
-  const made = runHighlight(parameter([], []));
+  const made = runHighlight(parameter([], []), 'demo');
   expect(made.lights.size).toBe(0);
   expect(made.summary).toBe('Demo · Amount: no recorded run shows a response.');
 });

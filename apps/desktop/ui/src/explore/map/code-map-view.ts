@@ -11,7 +11,7 @@ import {
   type Application,
 } from 'pixi.js';
 import { openPixiSurface } from '../../graphics/pixi-surface';
-import { revealAt } from './highlight';
+import { revealAt, type Light } from './highlight';
 import { GLIDE_MS, between, eased, startsOf } from './glide';
 import { HOME, panBy, projection, toPicture, zoomAt, type Camera, type Projection } from './map-camera';
 import { labelsFor } from './map-labels';
@@ -31,6 +31,7 @@ const TOKENS = {
   faint: '--ink-3',
   state: '--ok',
   signal: '--file-data',
+  ran: '--amber',
   caller: '--ink',
   callee: '--teal',
   cursor: '--action',
@@ -123,9 +124,10 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
     const gliding = motion && time - glideAt < GLIDE_MS;
     const part = gliding ? eased((time - glideAt) / GLIDE_MS) : 1;
     const lights = scene.highlight?.lights;
-    const lit = lights?.size ?? 0;
+    // only lights with a place in an order come on one after another
+    const inOrder = [...(lights?.values() ?? [])].filter((light) => light.order !== undefined).length;
     const since = motion ? time - revealFrom : Infinity;
-    const revealing = motion && lit > 0 && since < revealAt(lit, lit) + FADE_MS + PULSE_MS;
+    const revealing = inOrder > 0 && since < revealAt(inOrder, inOrder) + FADE_MS + PULSE_MS;
 
     // a zoom moves the tiles that are there; they are made again only when the gaps would show
     if (tilesStale || gliding || revealing || !near(map.sx, built.sx) || !near(map.sy, built.sy)) {
@@ -154,8 +156,8 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
   }
 
   /** How far the light of a function is on, from 0 to 1. */
-  function revealed(order: number, lights: number, since: number): number {
-    return Math.min(1, Math.max(0, (since - revealAt(order, lights)) / FADE_MS));
+  function revealed({ order }: Light, lights: number, since: number): number {
+    return order === undefined ? 1 : Math.min(1, Math.max(0, (since - revealAt(order, lights)) / FADE_MS));
   }
 
   function drawTiles(picture: Picture, map: Projection, palette: Palette, part: number, since: number): void {
@@ -177,10 +179,10 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       particle.scaleX = Math.max(rect.w - Math.min(gapX, rect.w / 4), 0);
       particle.scaleY = Math.max(rect.h - Math.min(gapY, rect.h / 4), 0);
       const light = lights?.get(tile.key);
-      const on = light ? revealed(light.order, lights!.size, since) : 0;
+      const on = light ? revealed(light, lights!.size, since) : 0;
       const dim = scene!.dim(tile.of);
       particle.tint = on > 0 ? palette[light!.kind] : tile.of.named ? palette.named : palette.plain;
-      particle.alpha = (dim ? DIM : 1) * (on > 0 ? 0.35 + 0.65 * on * light!.strength : 1);
+      particle.alpha = (dim ? DIM : 1) * (on > 0 ? 0.35 + 0.65 * on * (light!.strength ?? 1) : 1);
     }
     tiles.update();
   }
@@ -203,17 +205,17 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       for (const tile of picture.tiles) {
         const light = lights.get(tile.key);
         if (!light || scene!.dim(tile.of)) continue;
-        const on = revealed(light.order, lights.size, since);
+        const on = revealed(light, lights.size, since);
         const rect = onSurface(tile, map);
         if (!on || rect.w < 5 || rect.h < 5) continue;
         if (light.kind === 'state') {
           // a ring inside: works it out
           marks.rect(rect.x + 2, rect.y + 2, rect.w - 4, rect.h - 4).stroke({ color: palette.ink, width: 2 });
-        } else {
+        } else if (light.kind === 'signal') {
           hatch(marks, rect);
           marks.stroke({ color: palette.ground, width: 1, alpha: 0.5 });
         }
-        const age = since - revealAt(light.order, lights.size) - FADE_MS;
+        const age = light.order === undefined ? -1 : since - revealAt(light.order, lights.size) - FADE_MS;
         if (age >= 0 && age < PULSE_MS) {
           const grow = 2 + (age / PULSE_MS) * 8;
           marks
@@ -265,7 +267,7 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       }
       const tile = label.tile === undefined ? undefined : picture.tiles[label.tile];
       const light = tile && lights?.get(tile.key);
-      const on = light ? revealed(light.order, lights!.size, since) > 0.5 : false;
+      const on = light ? revealed(light, lights!.size, since) > 0.5 : false;
       text.text = label.text;
       text.position.set(label.x, label.y);
       text.tint = on

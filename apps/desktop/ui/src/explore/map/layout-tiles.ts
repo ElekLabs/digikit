@@ -1,5 +1,5 @@
 // Where everything of the map is, for one focus and one size. The same input gives the same picture.
-import type { AtlasBlock, AtlasFunction, AtlasProcessor, CodeAtlas, FunctionKey } from './code-atlas';
+import type { AtlasBlock, AtlasFunction, AtlasProcessor, CodeAtlas } from './code-atlas';
 import { scopeOf, type MapFocus, type MapTarget } from './map-focus';
 import { squarify, type Rect } from './squarify';
 
@@ -20,7 +20,7 @@ export interface Frame extends Rect {
 }
 
 export interface Tile extends Rect {
-  key: FunctionKey;
+  key: string;
   of: AtlasFunction;
 }
 

@@ -13,10 +13,10 @@ import {
   type JSX,
 } from 'solid-js';
 import { errorText } from '@digi/error-text';
+import { functionKey } from '@digi/workbench-core/function-id.ts';
 import DetailPage from '../DetailPage';
 import type { Exploration } from '../exploration';
 import { processorName } from '../processor-name';
-import { functionKey } from './code-atlas';
 import { createCodeMapView } from './code-map-view';
 import { layoutTiles, type Picture, type Size } from './layout-tiles';
 import { cursorItems, isDirection, neighbour } from './map-cursor';
@@ -58,7 +58,10 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
   const at = () => Math.min(cursor(), Math.max(0, items().length - 1));
   const selected = createMemo(() => {
     const item = props.exploration.item();
-    return item?.kind === 'function' ? functionKey(item.cpu, item.entry) : undefined;
+    const release = map.atlas()?.release;
+    return item?.kind === 'function' && release
+      ? functionKey({ release, cpu: item.cpu, entry: item.entry })
+      : undefined;
   });
   const dim = createMemo(() =>
     dimmedBy({ cpu: props.exploration.cpu(), namedOnly: props.exploration.namedOnly(), matches: map.matches() }),
@@ -205,8 +208,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         <Show when={map.highlight()}>
           {(highlight) => (
             <ul class="code-map-legend" aria-label="Legend">
-              <li class="state">{highlight().labels.state}</li>
-              <li class="signal">{highlight().labels.signal}</li>
+              <For each={Object.entries(highlight().labels)}>{([kind, label]) => <li class={kind}>{label}</li>}</For>
               <li class="none">no response seen</li>
             </ul>
           )}

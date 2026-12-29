@@ -6,7 +6,7 @@ import { cursorItems, neighbour, type Direction } from '../../src/explore/map/ma
 import { WHOLE_MAP } from '../../src/explore/map/map-focus';
 import { fitted, labelsFor, shortTitle } from '../../src/explore/map/map-labels';
 import { dimmedBy, linksOf, type MapFilters } from '../../src/explore/map/map-scene';
-import { atlas, names } from './code-map-fixture';
+import { atlas, key, names } from './code-map-fixture';
 
 const known = atlas();
 const size = { width: 800, height: 500 };
@@ -14,12 +14,12 @@ const whole = layoutTiles(known, WHOLE_MAP, size, names);
 
 test.each<[string, MapFilters, string[]]>([
   ['nothing', { namedOnly: false }, []],
-  ['one processor', { namedOnly: false, cpu: 'sharc' }, ['coldfire:256', 'coldfire:512']],
-  ['named only', { namedOnly: true }, ['sharc:32', 'sharc:64', 'coldfire:512']],
+  ['one processor', { namedOnly: false, cpu: 'sharc' }, [key('coldfire', 256), key('coldfire', 512)]],
+  ['named only', { namedOnly: true }, [key('sharc', 32), key('sharc', 64), key('coldfire', 512)]],
   [
     'what a text found',
     { namedOnly: false, matches: { sharc: [16], coldfire: [] } },
-    ['sharc:32', 'sharc:48', 'sharc:64', 'coldfire:256', 'coldfire:512'],
+    [key('sharc', 32), key('sharc', 48), key('sharc', 64), key('coldfire', 256), key('coldfire', 512)],
   ],
 ])('asking for %s dims the rest', (_name, filters, dimmed) => {
   const dim = dimmedBy(filters);
@@ -30,8 +30,8 @@ test.each<[string, MapFilters, string[]]>([
 test('the lines go to callers and callees that are in the picture', () => {
   const block = layoutTiles(known, { level: 'block', cpu: 'sharc', block: 0 }, size, names);
   // the callee at 0x40 is in the other block
-  expect(linksOf(known, block, 'sharc:16').map((link) => link.kind)).toEqual(['caller', 'callee']);
-  expect(linksOf(known, whole, 'sharc:16')).toHaveLength(3);
+  expect(linksOf(known, block, key('sharc', 16)).map((link) => link.kind)).toEqual(['caller', 'callee']);
+  expect(linksOf(known, whole, key('sharc', 16))).toHaveLength(3);
 });
 
 test('zooming keeps the point under the pointer and never leaves a part empty', () => {

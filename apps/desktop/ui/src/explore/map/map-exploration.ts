@@ -3,8 +3,9 @@
 import { createComputed, createEffect, createMemo, createResource, createSignal, on, untrack } from 'solid-js';
 import type { FirmwareCpu, FirmwareDatabase, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
+import { functionKey } from '@digi/workbench-core/function-id.ts';
 import type { ExploreItem } from '../exploration';
-import { codeAtlas, functionKey } from './code-atlas';
+import { codeAtlas } from './code-atlas';
 import { runHighlight } from './highlight';
 import { WHOLE_MAP, focusOnFunction, goInto, goOut, withinAtlas, type MapFocus, type MapTarget } from './map-focus';
 
@@ -49,6 +50,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
   const [maps] = createResource(asked, async (request) => ({
     sha256: request.sha256,
     atlas: codeAtlas(
+      request.sha256,
       await Promise.all(
         (request.cpus.split(' ') as FirmwareCpu[]).map((cpu) => request.host.codeMap(request.sha256, cpu)),
       ),
@@ -68,7 +70,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
     },
     async (request) => {
       const parameter = await request.host.parameter(request.sha256, request.id);
-      return { ...request, highlight: parameter ? runHighlight(parameter) : undefined };
+      return { ...request, highlight: parameter ? runHighlight(parameter, request.sha256) : undefined };
     },
   );
   const highlight = createMemo(() => {
@@ -111,7 +113,7 @@ export function createMapExploration(deps: MapExplorationDeps) {
         setFocus(withinAtlas(at, known));
         return;
       }
-      const selected = item && known.find(functionKey(item.cpu, item.entry));
+      const selected = item && known.find(functionKey({ release: known.release, cpu: item.cpu, entry: item.entry }));
       if (selected) setFocus(focusOnFunction(selected));
       else setFocus(withinAtlas(at.level === 'function' ? goOut(at) : at, known));
     }),

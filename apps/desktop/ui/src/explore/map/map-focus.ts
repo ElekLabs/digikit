@@ -1,6 +1,7 @@
 // How far into the map the person is: the whole release, one processor, one block, one function. Going in and out
 // are the only changes.
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
+import { functionKey } from '@digi/workbench-core/function-id.ts';
 import type { AtlasFunction, CodeAtlas } from './code-atlas';
 
 export type MapFocus =
@@ -53,7 +54,7 @@ export function withinAtlas(focus: MapFocus, atlas: CodeAtlas): MapFocus {
   if (!atlas.processors.some((processor) => processor.cpu === focus.cpu)) return WHOLE_MAP;
   if (focus.level === 'processor') return focus;
   if (focus.level === 'block') return atlas.block(focus.cpu, focus.block) ? focus : goOut(focus);
-  const found = atlas.find(`${focus.cpu}:${focus.entry}`);
+  const found = atlas.find(functionKey({ release: atlas.release, cpu: focus.cpu, entry: focus.entry }));
   return found ? focusOnFunction(found) : withinAtlas(goOut(focus), atlas);
 }
 
@@ -71,7 +72,7 @@ export function crumbs(focus: MapFocus, atlas: CodeAtlas, names: Record<Firmware
   const block = atlas.block(focus.cpu, focus.block);
   way.push({ label: block?.name ?? 'block', focus: { level: 'block', cpu: focus.cpu, block: focus.block } });
   if (focus.level === 'block') return way;
-  const found = atlas.find(`${focus.cpu}:${focus.entry}`);
+  const found = atlas.find(functionKey({ release: atlas.release, cpu: focus.cpu, entry: focus.entry }));
   way.push({ label: found?.title ?? focus.entry.toString(16), focus });
   return way;
 }
