@@ -21,6 +21,8 @@ export interface Knob {
   pitch?: boolean;
   /** Read when a note starts, or silent at its start, where the voice ends: the note is struck every 0.25 s. */
   struck?: boolean;
+  /** Why moving the knob makes new sound by design: its rows do not count towards a limit. */
+  addsSound?: string;
 }
 
 interface Sends {
@@ -49,11 +51,16 @@ function shared(cc: Partial<Record<string, number>>, sends: Sends): Knob[] {
     knob('amp volume', AMP, 'H', { struck: true }),
     knob('amp pan', AMP, 'G'),
     knob('overdrive', FX, 'B'),
-    knob('bit reduction', FX, 'A'),
+    knob('bit reduction', FX, 'A', {
+      addsSound: 'the knob crushes the wave: the effect itself reads as a fault',
+    }),
     knob('delay send', FX, 'E'),
     knob('reverb send', FX, 'F'),
     knob('chorus send', FX, 'G'),
-    knob('delay feedback', sendPage(1), 'D', { before: [[sends.delay, 100]] }),
+    knob('delay feedback', sendPage(1), 'D', {
+      before: [[sends.delay, 100]],
+      addsSound: 'the echoes build up to full level: there is no steady sound at rest',
+    }),
     knob('reverb decay', sendPage(2), 'B', { before: [[sends.reverb, 100]] }),
     knob('chorus depth', sendPage(3), 'A', { before: [[sends.chorus, 100]] }),
     knob('compressor dry/wet', [{ key: 'MOD', held: 'FUNC' }], 'H', { lower: 'A' }),
