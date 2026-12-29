@@ -1,13 +1,11 @@
 // What the Calibration section of the Profile pane does (CalibrationSection.tsx): play a calibration profile on the pane's target through the shared
 // runner (workbench-core/profile/calibration-run.ts, the code `wb profile calibrate run` plays) and fit a device run against an emulator run with
-// dkprof.wasm (`calibrateFit`). No module state: the session, the controller's rpc, the Transfer app pieces and the dkprof loader are arguments, so a
+// dkprof.wasm (`calibrateFit`). No module state: the session, the Transfer app pieces and the dkprof loader are arguments, so a
 // test gives fakes. The preview replaces this module (preview/calibration-backend.mock.ts).
-import type { DkSession, MidiSink } from '@digi/dk-session';
-import { emuMidiSink } from '@digi/dk-session';
+import type { DkSession } from '@digi/dk-session';
 import { registry } from '@digi/workbench-core/data/device-profiles.ts';
 import { profileTracks } from '@digi/workbench-core/calibration/runner.ts';
 import type { DkProf } from '@digi/dk-session/dkprof';
-import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { LibraryModule } from '@digi/workbench-core/modules/dktransfer.ts';
 import type { CalProfile } from '@digi/workbench-core/calibration/calprofile.ts';
 import {
@@ -27,10 +25,8 @@ import {
 
 export interface CalibrationDeps {
   session: () => Promise<DkSession>;
-  /** The target is the emulator: the controller's rpc (MIDI input and its drain), the emulated session clock. */
-  rpc?: Host['rpc'];
-  /** The host's MIDI port, the sink of a device target. */
-  midi?: MidiSink;
+  /** The target is the emulator: the emulated session clock. */
+  emulator: boolean;
   /** The built modules of a device id (`TransferApp.loadLibrary`). */
   loadLibrary: (device: string) => Promise<LibraryModule[]>;
   /**
@@ -77,16 +73,12 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
     },
     async run(opts) {
       const session = await deps.session();
-      const emulator = !!deps.rpc;
+      const emulator = deps.emulator;
       const install = deps.install;
-      const sink = deps.rpc ? emuMidiSink((m, p) => deps.rpc!.call(m, p)) : deps.midi;
-      if (!sink) throw new Error('no MIDI port to play the notes on');
       return runCalibrationOnTarget(
         {
           session,
           emulator,
-          sink,
-          ...(deps.rpc ? { call: <T>(m: string, p?: Record<string, unknown>) => deps.rpc!.call<T>(m, p) } : {}),
           files: files(),
           ...(install
             ? {

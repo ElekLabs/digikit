@@ -17,6 +17,12 @@ import {
 import { errorText } from '@digi/error-text';
 
 export class JobBusyError extends Error {}
+/** How a job of `runJob` ended; `done` is false for one that failed or was cancelled. */
+export interface JobEnd {
+  group: JobGroup;
+  writesFlash: boolean;
+  done: boolean;
+}
 /** One line a job writes to the app's Log: its start (`<label>…`), a note as it runs, its end (`<label>: done in 0.1 s`, `: failed: <reason>`, `: cancelled`). */
 export interface JobLogLine {
   group: JobGroup;
@@ -51,7 +57,7 @@ export interface JobHandle {
 }
 
 /** `log`: where the jobs write their start, notes and end (the app's Log); none in a test that does not look. Every job's lifecycle lines are written here and nowhere else. */
-export function createJobs(log: JobLogger = () => {}) {
+export function createJobs(log: JobLogger = () => {}, ended: (end: JobEnd) => void = () => {}) {
   const [jobs, setJobs] = createSignal(emptyJobs());
   const busy = (group: JobGroup): boolean => groupBusy(jobs(), group);
   /** The job shown in the status bar: one that writes a flash, else an emulator job, else the oldest. */
@@ -105,6 +111,7 @@ export function createJobs(log: JobLogger = () => {}) {
         ...(extra?.data !== undefined && { data: extra.data }),
       });
     line('info', `${label}…`);
+    let done = false;
     // a phase that repeats the label is not a second start line
     let last: string | undefined = `${label}…`;
     try {
@@ -120,6 +127,7 @@ export function createJobs(log: JobLogger = () => {}) {
         warnOnClose: (closeWarning) => setJobs((s) => updateJob(s, id, { closeWarning })),
         discard: () => void (discarded = true),
       });
+      done = !cancelled;
       if (!discarded)
         line(
           'info',
@@ -142,6 +150,8 @@ export function createJobs(log: JobLogger = () => {}) {
       markReported(e);
       throw e;
     } finally {
+      // before the job leaves the list: nobody sees it gone with its end not yet taken in
+      ended({ group, writesFlash: !!opts.writesFlash, done });
       setJobs((s) => removeJob(s, id));
     }
   }
