@@ -114,3 +114,9 @@ No test of generated-file freshness or constants against themselves; those stay 
 4. The machines service owns `[machine]`, `dk_machine_desc`, `dk_voice_in` and the machine DSP contract; the fx service owns `[fx]` and `dk_fx_desc`; the contract words stay 1.
 5. Runtime-served imports (`ui`, `usb_bulk`, `input`, `dsp_link`, `sdhc_large` and the runtime's own) stay on the runtime version for now.
 6. The switch is the next runtime MINOR; the builder rename `dk_machine_param_set_glyph` -> `dk_machine_param_set_row` follows as machines 0.9.0.
+
+## 10. `next`, and what is open for service versions
+
+Built (agreed 2026-12-29, two hand-edited places for a new call): a call that the runtime serves may say `since = "next"`. It reads as `[runtime] version`; `nx release version` of the group `runtime` writes the new number in its place. So a PR that adds such a call does not edit `version.toml`, and the number moves once for a release or a flash, by a tool. A runtime without the call refuses the module with `E_IMPORT` and the name, also when its version number is the same.
+
+**[O]** Services. A new call in a service file still edits `[module].version` (the `service-versions` check asks for a PATCH), writes `since` and refreshes `surface.toml`, so two PRs that add a call to one service collide there. The same rule would work: allow `since = "next"` on a `provided` import, read it as the service's version, let the check accept such an addition without a bump, and have `nx release version` of the service write the number and `surface.toml`. It is not built because a user can see the difference: a card with an older service file of the same version passes the version check of a new module and then fails with `E_IMPORT` and the name, where today the message names the version. A Workbench install is not affected, because it compares file hashes. Em decides.

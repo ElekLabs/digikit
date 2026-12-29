@@ -1,4 +1,8 @@
-# Every `[[import]]` name of imports/*.toml once, in the order of the runtime's own tables (`BUILTIN_NAMES`, the optional-import tables), generated from this list and rebuilt with the runtime. A module names its imports in its header and the loader binds them by name, so the order is not part of the module ABI. Append at the end to add one.
+# The recorded part of the order of the import tables (`BUILTIN_NAMES`, the optional-import tables). Do not add a call here: an import that is not
+# listed follows the list, by name, so two branches that each add a call do not meet in this file. A module binds an import by name, so that
+# place is free. The exception is an optional import (`requires`), which the resident core gives to the system package by position: a new one
+# needs a new RESIDENT_MAJOR, and you add its name here by hand. Never reorder or remove a name without one (the `import-order` check,
+# tools/nx/import-order.mjs).
 order = [
     "memcpy",
     "memset",

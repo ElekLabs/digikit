@@ -4,7 +4,7 @@
 //! A name is either the package's own function (`own`) or a row of the resident table (`row`: the resident core serves it, `dkrt_abi::resident::ImportRows`).
 
 use crate::package::resident::imports as resident_rows;
-use crate::package::{collect, entry, parameters, playhead, viewport};
+use crate::package::{collect, entry, playhead, viewport};
 use core::mem::offset_of;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::mem::cstr_eq;
@@ -87,7 +87,7 @@ const fn names_match(ours: &[&[u8]], sdk: &[&str]) -> bool {
 
 /// One entry of the table: `own` with the package's function, `row` with the field of `ImportRows` that holds the resident function.
 macro_rules! import_entry {
-    ($name:literal, own $f:expr) => {
+    ($name:literal, own $f:path) => {
         Import::own($name.as_bytes(), $f as *const ())
     };
     ($name:literal, row $field:ident) => {
@@ -106,167 +106,8 @@ macro_rules! import_table {
     };
 }
 
-import_table! {
-    ("memcpy", row memcpy),
-    ("memset", row memset),
-    ("memcmp", row memcmp),
-    ("__muldi3", row muldi3),
-    ("__udivdi3", row udivdi3),
-    ("__umoddi3", row umoddi3),
-    ("dk_alloc", row dk_alloc),
-    ("dk_free", row dk_free),
-    ("dk_log", row dk_log),
-    ("dk_log_event", row dk_log_event),
-    ("dk_sink_set", row dk_sink_set),
-    ("dk_span_sink_set", row dk_span_sink_set),
-    ("dk_time_blocks", row dk_time_blocks),
-    ("dk_fw_alloc", row dk_fw_alloc),
-    ("dk_fw_free", row dk_fw_free),
-    ("dk_fw_block_read", row dk_fw_block_read),
-    ("dk_files_read", own entry::dk_files_read),
-    ("dk_host_register", own imp_host_register),
-    ("dk_module_ctx_device", own entry::dk_module_ctx_device),
-    ("dk_module_ctx_runtime_version", own entry::dk_module_ctx_runtime_version),
-    ("dk_workbench_register", own super::module_ui::dk_workbench_register),
-    ("dk_workbench_register_queries", own super::module_ui::dk_workbench_register_queries),
-    ("dk_settings_open", own entry::dk_settings_open),
-    ("dk_settings_get", own entry::dk_settings_get),
-    ("dk_settings_put", own entry::dk_settings_put),
-    ("dk_settings_remove", own entry::dk_settings_remove),
-    ("dk_files_open", own entry::dk_files_open),
-    ("dk_files_list", own entry::dk_files_list),
-    ("dk_files_poll", own entry::dk_files_poll),
-    ("dk_files_cancel", own entry::dk_files_cancel),
-    ("dk_files_create", own entry::dk_files_create),
-    ("dk_files_write", own entry::dk_files_write),
-    ("dk_files_close", own entry::dk_files_close),
-    ("dk_files_abort", own entry::dk_files_abort),
-    ("dk_files_delete", own entry::dk_files_delete),
-    ("dk_files_commit", own entry::dk_files_commit),
-    ("dk_files_pending", own entry::dk_files_pending),
-    ("dk_io_post", row dk_io_post),
-    ("dk_io_cancel", row dk_io_cancel),
-    ("dk_io_wake", row dk_io_wake),
-    ("dk_helper_run", row dk_helper_run),
-    ("dk_helper_wait", row dk_helper_wait),
-    ("dk_job_post", row dk_job_post),
-    ("dk_job_cancel", row dk_job_cancel),
-    ("dk_hash32_init", row dk_hash32_init),
-    ("dk_hash32_update", row dk_hash32_update),
-    ("dk_hash32_finish", row dk_hash32_finish),
-    ("dk_intro_take", row dk_intro_take),
-    ("dk_record_add", own collect::dk_record_add),
-    ("dk_service_declare_kind", own collect::dk_service_declare_kind),
-    ("dk_service_declare_slot", own collect::dk_service_declare_slot),
-    ("dk_service_declare_hook", own collect::dk_service_declare_hook),
-    ("dk_service_declare_export", own collect::dk_service_declare_export),
-    ("dk_service_declare_resource", own collect::dk_service_declare_resource),
-    ("dk_debug_peek", row dk_debug_peek),
-    ("dk_debug_span_clock", row dk_debug_span_clock),
-    ("dk_debug_poll", row dk_debug_poll),
-    ("dk_dsp_stats_ctl", own crate::package::dsp_stats::dk_dsp_stats_ctl),
-    ("dk_dsp_stats_read", own crate::package::dsp_stats::dk_dsp_stats_read),
-    ("dk_debug_track_type", row dk_debug_track_type),
-    ("dk_debug_selected_params", row dk_debug_selected_params),
-    ("dk_debug_top_view", row dk_debug_top_view),
-    ("dk_debug_read_parameter", row dk_debug_read_parameter),
-    ("dk_debug_heap", row dk_debug_heap),
-    ("dk_debug_setup", row dk_debug_setup),
-    ("dk_device_track_count", row dk_device_track_count),
-    ("dk_selected_track", row dk_selected_track),
-    ("dk_debug_log_sink_set", row dk_debug_log_sink_set),
-    ("dk_debug_speed_flags", row dk_debug_speed_flags),
-    ("dk_param_text", own super::ui_components::dk_param_text),
-    ("dk_param_cell_draw_picture", own super::ui_components::dk_param_cell_draw_picture),
-    ("dk_param_cell_draw", own super::ui_components::dk_param_cell_draw),
-    ("dk_param_row_draw", own super::ui_components::dk_param_row_draw),
-    ("dk_param_page_draw", own super::ui_components::dk_param_page_draw),
-    ("dk_focus_init_sized", own super::focus::dk_focus_init_sized),
-    ("dk_focus_add_cells", own super::focus::dk_focus_add_cells),
-    ("dk_focus_route", own super::focus::dk_focus_route),
-    ("dk_focus_peeked_cell", own super::focus::dk_focus_peeked_cell),
-    ("dk_focus_cells_page", own super::focus::dk_focus_cells_page),
-    ("dk_browser_list_draw", own super::ui_components::dk_browser_list_draw),
-    ("dk_browser_list_advance", own super::ui_components::dk_browser_list_advance),
-    ("dk_focus_add_list", own super::focus::dk_focus_add_list),
-    ("dk_focus_list_selected", own super::focus::dk_focus_list_selected),
-    ("dk_focus_list_select", own super::focus::dk_focus_list_select),
-    ("dk_focus_list_draw", own super::ui_components::dk_focus_list_draw),
-    ("dk_scrollbar_draw", own super::ui_components::dk_scrollbar_draw),
-    ("dk_title_bar_draw", own super::ui_components::dk_title_bar_draw),
-    ("dk_column_row_draw", own super::ui_components::dk_column_row_draw),
-    ("dk_column_row_advance", own super::ui_components::dk_column_row_advance),
-    ("dk_side_panel_draw", own super::ui_components::dk_side_panel_draw),
-    ("dk_search_bar_draw", own super::ui_components::dk_search_bar_draw),
-    ("dk_search_bar_draw_scrolling", own super::ui_components::dk_search_bar_draw_scrolling),
-    ("dk_search_bar_advance", own super::ui_components::dk_search_bar_advance),
-    ("dk_canvas_sub_into", own super::ui_components::dk_canvas_sub_into),
-    ("dk_canvas_sub_counted_into", own super::ui_components::dk_canvas_sub_counted_into),
-    ("dk_sample_viewport_init", own viewport::dk_sample_viewport_init),
-    ("dk_sample_viewport_enter", own viewport::dk_sample_viewport_enter),
-    ("dk_sample_viewport_sync", own viewport::dk_sample_viewport_sync),
-    ("dk_sample_viewport_zoom", own viewport::dk_sample_viewport_zoom),
-    ("dk_frame_window_frame_of_word", own viewport::dk_frame_window_frame_of_word),
-    ("dk_playhead_position", own playhead::dk_playhead_position),
-    ("dk_playhead_select", own playhead::dk_playhead_select),
-    ("dk_page_dots_draw", own super::ui_components::dk_page_dots_draw),
-    ("dk_text_len", own super::ui_components::dk_text_len),
-    ("dk_text_copy", own super::ui_components::dk_text_copy),
-    ("dk_text_equal", own super::ui_components::dk_text_equal),
-    ("dk_text_append", own super::ui_components::dk_text_append),
-    ("dk_text_cat", own super::ui_components::dk_text_cat),
-    ("dk_text_utoa", own super::ui_components::dk_text_utoa),
-    ("dk_text_itoa", own super::ui_components::dk_text_itoa),
-    ("dk_text_trunc", own super::ui_components::dk_text_trunc),
-    ("dk_text_size", own super::ui_components::dk_text_size),
-    ("dk_text_secs", own super::ui_components::dk_text_secs),
-    ("dk_path_join", own super::ui_components::dk_path_join),
-    ("dk_path_parent", own super::ui_components::dk_path_parent),
-    ("dk_path_leaf", own super::ui_components::dk_path_leaf),
-    ("dk_sample_view_play_glyph", own super::ui_components::dk_sample_view_play_glyph),
-    ("dk_frame_window_column", own super::ui_components::dk_frame_window_column),
-    ("dk_frame_window_frame", own super::ui_components::dk_frame_window_frame),
-    ("dk_playhead_draw", own super::ui_components::dk_playhead_draw),
-    ("dk_range_markers_draw", own super::ui_components::dk_range_markers_draw),
-    ("dk_peaks_draw", own super::ui_components::dk_peaks_draw),
-    ("dk_waveform_draw", own super::ui_components::dk_waveform_draw),
-    ("dk_chooser_view_attach_sized", own super::ui_components::dk_chooser_view_attach_sized),
-    ("dk_chooser_view_set_level", own super::ui_components::dk_chooser_view_set_level),
-    ("dk_chooser_view_show", own super::ui_components::dk_chooser_view_show),
-    ("dk_chooser_view_set_folder", own super::ui_components::dk_chooser_view_set_folder),
-    ("dk_chooser_view_select", own super::ui_components::dk_chooser_view_select),
-    ("dk_chooser_view_selected", own super::ui_components::dk_chooser_view_selected),
-    ("dk_chooser_view_set_panel", own super::ui_components::dk_chooser_view_set_panel),
-    ("dk_chooser_view_set_info", own super::ui_components::dk_chooser_view_set_info),
-    ("dk_chooser_view_draw", own super::ui_components::dk_chooser_view_draw),
-    ("dk_chooser_view_input", own super::ui_components::dk_chooser_view_input),
-    ("dk_chooser_row_insert", own super::ui_components::dk_chooser_row_insert),
-    ("dk_path_split", own super::ui_components::dk_path_split),
-    ("dk_chooser_row_find", own super::ui_components::dk_chooser_row_find),
-    ("dk_chooser_dir_gone", own super::ui_components::dk_chooser_dir_gone),
-    ("dk_sample_slot_selectable", own super::ui_components::dk_sample_slot_selectable),
-    ("dk_sample_slot_replaceable", own super::ui_components::dk_sample_slot_replaceable),
-    ("dk_sample_slot_err_info", own super::ui_components::dk_sample_slot_err_info),
-    ("dk_sample_slot_fail_text", own super::ui_components::dk_sample_slot_fail_text),
-    ("dk_sample_slot_cell", own super::ui_components::dk_sample_slot_cell),
-    ("dk_sample_slot_info_count", own super::ui_components::dk_sample_slot_info_count),
-    ("dk_sample_slot_info_line", own super::ui_components::dk_sample_slot_info_line),
-    ("dk_sample_file_info_count", own super::ui_components::dk_sample_file_info_count),
-    ("dk_sample_file_info_line", own super::ui_components::dk_sample_file_info_line),
-    ("dk_focus_cells_pages", own super::focus::dk_focus_cells_pages),
-    ("dk_param_find", own parameters::dk_param_find),
-    ("dk_param_next", own parameters::dk_param_next),
-    ("dk_param_info", own parameters::dk_param_info),
-    ("dk_param_get", own parameters::dk_param_get),
-    ("dk_param_set", own parameters::dk_param_set),
-    ("dk_param_turn", own parameters::dk_param_turn),
-    ("dk_bindings_rebind", own super::bindings::module_calls::dk_bindings_rebind),
-    ("dk_bindings_reset", own super::bindings::module_calls::dk_bindings_reset),
-    ("dk_bindings_stores", own super::bindings::module_calls::dk_bindings_stores),
-    ("dk_focus_list_shown", own super::focus::dk_focus_list_shown),
-    ("dk_focus_list_top", own super::focus::dk_focus_list_top),
-    ("dk_param_receive", own parameters::dk_param_receive),
-}
+// The rows, one per `[[import]]` of sdk/decl that the runtime serves (`at` names where its function is), written by `patchkit gen`.
+include!("gen_import_table.rs");
 
 const _: () = assert!(
     names_match(&NAMES, &dkrt_sdk::api::BUILTIN_NAMES),
@@ -276,7 +117,7 @@ const _: () = assert!(
 const _: dkrt_sdk::api::DkDspStatsCtlFn = crate::package::dsp_stats::dk_dsp_stats_ctl;
 const _: dkrt_sdk::api::DkDspStatsReadFn = crate::package::dsp_stats::dk_dsp_stats_read;
 const _: dkrt_sdk::api::DkFilesReadFn = entry::dk_files_read;
-const _: dkrt_sdk::api::DkHostRegisterFn = imp_host_register;
+const _: dkrt_sdk::api::DkHostRegisterFn = dk_host_register;
 const _: dkrt_sdk::api::DkModuleCtxDeviceFn = entry::dk_module_ctx_device;
 const _: dkrt_sdk::api::DkModuleCtxRuntimeVersionFn = entry::dk_module_ctx_runtime_version;
 const _: dkrt_sdk::api::DkSettingsOpenFn = entry::dk_settings_open;
@@ -398,7 +239,7 @@ unsafe fn cstr_eq_str(a: *const u8, b: &str) -> bool {
 
 // ---- the imports that are plain functions ----------------------------------------------------------------------------------
 
-unsafe extern "C" fn imp_host_register(
+unsafe extern "C" fn dk_host_register(
     first: u32,
     count: u32,
     handler: Option<dkrt_sdk::HostCmdFn>,
