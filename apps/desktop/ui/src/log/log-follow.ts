@@ -26,7 +26,13 @@ export interface FollowEnv {
   follow(): boolean;
   /** A firmware flash is running: the Firmware page has the MIDI port. */
   flashing(): boolean;
-  emulator: { running(): boolean; session(): Promise<FollowSession>; makeNames?(): LogNames };
+  emulator: {
+    running(): boolean;
+    session(): Promise<FollowSession>;
+    makeNames?(): LogNames;
+    /** Changes when the emulator is started again. */
+    start?(): number;
+  };
   device: {
     port(): string | undefined;
     session(): Promise<FollowSession>;
@@ -106,6 +112,7 @@ export function createLogFollow(env: FollowEnv): LogFollow {
           session: source.session,
           present: 'present' in source ? source.present : undefined,
           names: source.makeNames?.(),
+          start: 'start' in source ? source.start : undefined,
           now,
           out: {
             push: env.push,

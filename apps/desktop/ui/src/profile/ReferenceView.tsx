@@ -6,12 +6,12 @@ import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
 export function ReferenceView(props: {
   name?: string;
   evidence?: SavedEvidence;
-  openReview?(path: string, sha256: string, entry: number): Promise<void>;
+  openReview?(path: string, sha256: string, entry: number, from?: HTMLElement): Promise<void>;
 }): JSX.Element {
   return (
     <>
       <Show when={props.evidence} keyed>
-        {({ pcs, sharc, error }) => (
+        {({ pcs, sharc, error, release }) => (
           <Show
             when={pcs.cf.length || pcs.sharc.length}
             fallback={<p class="empty">{props.name} has no sampled program counters.</p>}
@@ -66,10 +66,22 @@ export function ReferenceView(props: {
                 )}
               </Show>
               <Show when={pcs.cf.length}>
-                <HotspotTable title={`${processorLabels.main} PCs`} rows={pcs.cf} openReview={props.openReview} />
+                <HotspotTable
+                  title={`${processorLabels.main} PCs`}
+                  cpu="cf"
+                  release={release}
+                  rows={pcs.cf}
+                  openReview={props.openReview}
+                />
               </Show>
               <Show when={pcs.sharc.length}>
-                <HotspotTable title={`${processorLabels.dsp} PCs`} rows={pcs.sharc} openReview={props.openReview} />
+                <HotspotTable
+                  title={`${processorLabels.dsp} PCs`}
+                  cpu="sharc"
+                  release={release}
+                  rows={pcs.sharc}
+                  openReview={props.openReview}
+                />
                 <Show
                   when={
                     props.openReview &&

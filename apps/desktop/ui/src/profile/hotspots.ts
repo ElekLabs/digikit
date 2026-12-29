@@ -1,4 +1,5 @@
-import type { DkProf } from '@digi/dk-session/dkprof';
+import type { Cpu, DkProf } from '@digi/dk-session/dkprof';
+import type { CodeAddress } from '@digi/dk-session/code-address';
 import { stageView, type StageInput, type StageReport } from '@digi/workbench-core/profile/stage-table.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import {
@@ -36,6 +37,8 @@ interface SharcCosts {
 
 export interface SavedEvidence {
   pcs: SavedProfile['pcs'];
+  /** The stock hash of the firmware the capture was made in. */
+  release?: string;
   /** Why the names or the report could not be had; the raw PCs are still shown. */
   error?: string;
   sharc?: SharcCosts & { unit: string };
@@ -51,7 +54,7 @@ export async function resolveSavedHotspots(
   extras: { stages?: StageInput; calibration?: unknown } = {},
 ): Promise<SavedEvidence> {
   const { sha256, pcs, target, moduleHashes, rig } = profile;
-  const result: SavedEvidence = { pcs };
+  const result: SavedEvidence = { pcs, release: sha256 };
   if ((!sha256 && !rig) || !prof || !(pcs.cf.length || pcs.sharc.length)) return result;
   try {
     const [maps, modules] = await Promise.all([
@@ -97,9 +100,10 @@ export async function resolveSavedHotspots(
 /** The stage section of a SHARC report: the rows (a part per row, then unassigned and the total) or the reason there are none. */
 export const stageSection = (costs: SharcCosts) => stageView(costs);
 
-export function hotspotLabel({ addr, name }: Hotspot): string {
-  const hex = `0x${addr.toString(16)}`;
-  return name ? `${hex} ${name}` : hex;
+/** The address of a sampled row, for a link to its function. */
+export function hotspotAddress(row: Hotspot, cpu: Cpu, release?: string): CodeAddress {
+  const module = row.owner && row.owner !== 'firmware' && row.owner !== 'runtime' ? row.owner : undefined;
+  return { cpu, addr: row.addr, release, name: row.name, module };
 }
 
 export const fmtPct = (share: number) => `${(share * 100).toFixed(share > 0 && share < 0.001 ? 2 : 1)}%`;

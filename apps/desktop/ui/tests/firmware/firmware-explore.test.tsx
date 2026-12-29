@@ -28,7 +28,7 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
     },
   } as unknown as Host;
   const [request, setRequest] = createSignal<FirmwareRequest>();
-  const backToProfile = vi.fn();
+  const back = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
@@ -41,7 +41,11 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
         },
         imageFor: () => Promise.resolve(undefined),
         settings: () => {},
-        backToProfile,
+        get returnTo() {
+          const asked = request();
+          return asked && asked.tab !== 'flash' ? 'Profile' : undefined;
+        },
+        back,
       }),
     root,
   );
@@ -85,7 +89,7 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
     element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   const focused = () => document.activeElement!;
   const details = () => get('article', 'Details').textContent;
-  return { all, get, find, explore, search, key, focused, details, setRequest, backToProfile };
+  return { all, get, find, explore, search, key, focused, details, setRequest, back };
 }
 
 test('without a search the whole list is there, and nothing is open', async () => {
@@ -215,16 +219,12 @@ test('a missing database is named with its command, and the other one still answ
   expect(page.all('group', 'Main processor')).toHaveLength(0);
 });
 
-test('a hotspot opens the function page with the way back, else the catalog', async () => {
+test('a request for a function opens its page with the way back', async () => {
   const page = mount();
-  page.setRequest({ sha256, entry: 0x100200, path: '/review.html' });
+  page.setRequest({ tab: 'explore', sha256, cpu: 'sharc', entry: 0x100200 });
   await page.find('heading', 'Demo cutoff');
   page.get('button', 'Back to Profile').click();
-  expect(page.backToProfile).toHaveBeenCalledOnce();
-
-  // the database has no function there
-  page.setRequest({ sha256, entry: 4096, path: '/review.html' });
-  await vi.waitFor(() => expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true'));
+  expect(page.back).toHaveBeenCalledOnce();
 });
 
 test('observed responses stand beside loads, and draw the path to the sound', async () => {

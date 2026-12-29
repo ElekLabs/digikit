@@ -901,6 +901,7 @@ fn main() {
             symbols::index::commands::firmware_index_databases,
             symbols::index::commands::firmware_index_list,
             symbols::index::commands::firmware_index_function,
+            symbols::index::commands::firmware_index_locate,
             symbols::index::commands::firmware_index_parameter,
             log_save::log_save,
             files_save::files_save_with_dialog,

@@ -9,6 +9,7 @@ import { saveLog as saveLogEntries } from './log-save';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { cardLogView } from './log-cardlog-core';
 import { levelOrigin, levelsOff } from './log-level-core';
+import LogAddresses from './LogAddresses';
 import LogLevelMenu from './LogLevelMenu';
 import type { LogFollow } from './log-follow';
 import type { OriginStatus } from './log-follow-core';
@@ -303,6 +304,7 @@ export default function LogPanel(props: LogPanelProps) {
       </Show>
       <ol
         class="log-list"
+        data-place="Log"
         ref={logList}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -346,6 +348,9 @@ export default function LogPanel(props: LogPanelProps) {
                   </button>
                 </Show>
               </div>
+              <Show when={entry.addresses}>
+                {(addresses) => <LogAddresses addresses={addresses()} all={expanded().has(entry.id)} />}
+              </Show>
               <Show when={entry.detail && expanded().has(entry.id)}>
                 <pre class="detail">{entry.detail}</pre>
               </Show>
