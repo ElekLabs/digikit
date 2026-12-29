@@ -35,7 +35,7 @@ function run(sources: readonly string[], generated: Readonly<Record<string, stri
 }
 
 test('the rows of the page: modules, key texts and marks', () => {
-  run(['rows-driver.c', '../src/c/key_text.c', '../src/c/shortcut_list.c']);
+  run(['rows-driver.c', '../src/c/key_text.c', '../../../../../runtime/apps/ui-components/src/key_names.c', '../src/c/shortcut_list.c']);
 });
 
 const page = [
@@ -44,7 +44,7 @@ const page = [
   '../src/c/page_lists.c',
   '../src/c/shortcut_page.c',
   '../src/c/shortcut_list.c',
-  '../src/c/key_text.c',
+  '../src/c/key_text.c', '../../../../../runtime/apps/ui-components/src/key_names.c',
   '../src/c/save_refusal.c',
 ];
 
@@ -61,7 +61,7 @@ test('the Workbench queries: text fields, the keys of a device and the reasons o
 });
 
 test('the Workbench queries: the handlers over a fake service', () => {
-  run(['queries-driver.c', 'fake_service.c', '../src/c/shortcut_queries.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c', '../src/c/key_text.c']);
+  run(['queries-driver.c', 'fake_service.c', '../src/c/shortcut_queries.c', '../src/c/shortcut_query.c', '../src/c/save_refusal.c', '../src/c/key_text.c', '../../../../../runtime/apps/ui-components/src/key_names.c']);
 });
 
 test('the module registers its queries after its Workbench registration, then its page names the keys of its device', () => {

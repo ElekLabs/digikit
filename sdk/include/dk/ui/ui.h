@@ -50,6 +50,7 @@
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/column_row.h>
 #include <dk/ui/components/detail_list.h>
+#include <dk/ui/components/detail_row.h>
 #include <dk/ui/components/empty_page.h>
 #include <dk/ui/components/hint_strip.h>
 #include <dk/ui/components/key_caps.h>

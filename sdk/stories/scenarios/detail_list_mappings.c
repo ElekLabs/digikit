@@ -8,7 +8,7 @@
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
-/* mappings of CC, NRPN and notes: {name, value, chord, left, right, state, alert, header} */
+/* mappings of CC, NRPN and notes: {name, value, keys, left, right, state, alert, header} */
 static const dk_detail_list_item map_mapped[] = {
     {"CUTOFF", "CC 74", {0, 0, 0}, 0, "CHAN 1", 0, 0, 0},
     {"DECAY", "CC 75", {0, 0, 0}, 0, "CHAN 1", 0, 0, 0},
@@ -36,6 +36,17 @@ static const dk_detail_list_item map_actions[] = {
     {"PREV TRACK", "CC 103", {0, 0, 0}, 0, "CHAN 1", 0, 0, 0},
 };
 
+/* The owner of the rows says how many items it has and where the opened one is: headings are no items. */
+static void map_count_items(dk_detail_list_view *v)
+{
+    for (uint32_t i = 0; i < v->count; i++) {
+        if (v->items[i].header)
+            continue;
+        v->item_position += i < v->cursor;
+        v->item_count++;
+    }
+}
+
 static dk_detail_list_view map_list_view(const dk_detail_list_item *items, uint32_t count,
                                          uint32_t cursor, const char *group)
 {
@@ -45,6 +56,7 @@ static dk_detail_list_view map_list_view(const dk_detail_list_item *items, uint3
     v.cursor = cursor;
     v.group = group;
     v.device = dk_story_device();
+    map_count_items(&v);
     return v;
 }
 

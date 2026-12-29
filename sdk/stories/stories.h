@@ -28,6 +28,7 @@ void dk_story_waveform_peaks(dk_sample_peak out[DK_STORY_WAVE_BINS], int loud);
 
 const dk_story *dk_stories_components_check_list_contract(unsigned *count);
 const dk_story *dk_stories_components_detail_list_contract(unsigned *count);
+const dk_story *dk_stories_components_detail_row_contract(unsigned *count);
 const dk_story *dk_stories_components_empty_page_contract(unsigned *count);
 const dk_story *dk_stories_components_key_caps_contract(unsigned *count);
 const dk_story *dk_stories_components_hint_strip_contract(unsigned *count);

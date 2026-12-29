@@ -24,6 +24,7 @@
 #ifndef DK_PLATFORM_SHORTCUTS_H
 #define DK_PLATFORM_SHORTCUTS_H
 
+#include <dk/core/key_names.h>
 #include <dk/core/status.h>
 #include <dk/shared/imports.h>
 #include <dk/shared/limits.h>
@@ -63,6 +64,16 @@ typedef struct dk_shortcut_entry {
     char module_name
         [DK_SHORTCUT_MODULE_BYTES]; /**< the name of the module, or its `<author>/<name>` id when its file has none, ended by NUL */
 } dk_shortcut_entry;
+
+/**
+ * Returns the keys of an entry as a key combination, for example for key caps.
+ * @param entry an entry of the list of shortcuts; not NULL
+ * @return the combination
+ */
+static inline dk_key_combo dk_key_combo_of_shortcut(const dk_shortcut_entry *entry)
+{
+    return (dk_key_combo){entry->hold, entry->press, entry->press_count};
+}
 _Static_assert(sizeof(dk_shortcut_entry) == 76, "dk_shortcut_entry layout");
 _Static_assert(offsetof(dk_shortcut_entry, label) == 20, "dk_shortcut_entry.label");
 _Static_assert(offsetof(dk_shortcut_entry, module_name) == 44, "dk_shortcut_entry.module_name");

@@ -30,6 +30,7 @@ sources = [
   "../../../../sdk/stories/components/check_list.contract.c",
   "../../../../sdk/stories/components/column_row.contract.c",
   "../../../../sdk/stories/components/detail_list.contract.c",
+  "../../../../sdk/stories/components/detail_row.contract.c",
   "../../../../sdk/stories/components/empty_page.contract.c",
   "../../../../sdk/stories/components/key_caps.contract.c",
   "../../../../sdk/stories/components/hint_strip.contract.c",

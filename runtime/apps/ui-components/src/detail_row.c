@@ -1,5 +1,5 @@
-/* core/ui-components: the opened row of a detail list (<dk/ui/components/selection_block.h>). Compiled into whoever uses it (sdk/src/ui) and by the host stories. */
-#include <dk/ui/components/selection_block.h>
+/* core/ui-components: the opened row of a detail list (<dk/ui/components/detail_row.h>). Compiled into whoever uses it (sdk/src/ui) and by the host stories. */
+#include <dk/ui/components/detail_row.h>
 
 static dk_sub_canvas name_box(const dk_canvas *c)
 {
@@ -7,18 +7,18 @@ static dk_sub_canvas name_box(const dk_canvas *c)
                          (int32_t)c->width - 2 * DK_DETAIL_BLOCK_TEXT_X, DK_DETAIL_BLOCK_NAME_H);
 }
 
-/* The top line: the left text or the caps of the chord, the signal square after it, and the right text at the right margin. */
-static void top_line(const dk_canvas *c, const dk_selection_block_detail *d)
+/* The top line: the left text or the caps of the keys, the signal square after it, and the right text at the right margin. */
+static void top_line(const dk_canvas *c, const dk_detail_row *d)
 {
     int32_t width = 0;
     if (d->left) {
         c->text(c, DK_DETAIL_BLOCK_TEXT_X, DK_DETAIL_BLOCK_TOP_Y, d->left);
         width = c->text_width(c, d->left);
-    } else if (d->chord.count) {
+    } else if (d->keys.press_count) {
         dk_sub_canvas caps = dk_canvas_sub(
             c, DK_DETAIL_BLOCK_TEXT_X, DK_DETAIL_BLOCK_TOP_Y - DK_KEY_CAPS_SMALL_TEXT_Y,
             (int32_t)c->width - DK_DETAIL_BLOCK_TEXT_X, DK_KEY_CAPS_SMALL_H);
-        width = dk_key_caps_draw(&caps.canvas, &d->chord, d->device, DK_KEY_CAPS_SMALL);
+        width = dk_key_caps_draw(&caps.canvas, &d->keys, d->device, DK_KEY_CAPS_SMALL);
     }
     if (d->signal) {
         const int32_t x = DK_DETAIL_BLOCK_TEXT_X + width + DK_DETAIL_SIGNAL_GAP;
@@ -30,8 +30,8 @@ static void top_line(const dk_canvas *c, const dk_selection_block_detail *d)
                 DK_DETAIL_BLOCK_TOP_Y, d->right);
 }
 
-void dk_selection_block_detail_draw(const dk_canvas *c, const dk_selection_block_detail *detail,
-                                    const char *name, const dk_scroll_text *scroll)
+void dk_detail_row_draw(const dk_canvas *c, const dk_detail_row *row, const char *name,
+                        const dk_scroll_text *scroll)
 {
     dk_sub_canvas box;
     int32_t right, bottom;
@@ -41,12 +41,12 @@ void dk_selection_block_detail_draw(const dk_canvas *c, const dk_selection_block
     right = (int32_t)c->width - 1;
     bottom = (int32_t)c->height - 1;
     c->fill_rect(c, 0, 0, right, bottom, 0);
-    if (detail)
-        top_line(c, detail);
+    if (row)
+        top_line(c, row);
     box = name_box(c);
     dk_scroll_text_draw_in(&box.canvas, DK_FONT_LARGE, name, scroll);
-    if (detail && detail->state)
-        c->text(c, DK_DETAIL_BLOCK_TEXT_X, DK_DETAIL_BLOCK_STATE_Y, detail->state);
+    if (row && row->state)
+        c->text(c, DK_DETAIL_BLOCK_TEXT_X, DK_DETAIL_BLOCK_STATE_Y, row->state);
     c->invert_rect(c, 0, 0, right, bottom);
     /* round corners: the four corner pixels go back */
     c->invert_rect(c, 0, 0, 0, 0);
@@ -55,7 +55,7 @@ void dk_selection_block_detail_draw(const dk_canvas *c, const dk_selection_block
     c->invert_rect(c, right, bottom, right, bottom);
 }
 
-void dk_selection_block_detail_advance(const dk_canvas *c, const char *name, dk_scroll_text *state)
+void dk_detail_row_advance(const dk_canvas *c, const char *name, dk_scroll_text *state)
 {
     dk_sub_canvas box;
     if (!c || !state)

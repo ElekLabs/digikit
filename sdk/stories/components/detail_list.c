@@ -43,7 +43,22 @@ static void detail_list_wide(const dk_canvas *c)
     dk_detail_list_draw(c, &v);
 }
 
+/* a cursor past the end of a list that ends with a heading: the last item opens, not the heading */
+static void detail_list_past_end(const dk_canvas *c)
+{
+    static const dk_detail_list_item ending[] = {
+        {.name = "CUTOFF", .value = "CC 74"},
+        {.name = "DECAY", .value = "CC 75"},
+        {.name = "TRACK 2", .header = 1},
+    };
+    dk_detail_list_view v = view_of(ending, 3);
+    v.cursor = 99;
+    dk_detail_list_draw(c, &v);
+}
+
 static const dk_story detail_list_stories[] = {
+    {"detail-list-past-end", detail_list_past_end, 0,
+     "a cursor past a last heading opens the last item", DK_STORY_SCREEN},
     {"detail-list-showcase", detail_list_showcase, 0,
      "a heading, the opened row and the rows below it", DK_STORY_SCREEN},
     {"detail-list-none", detail_list_none, 0, "no rows: the heading only", DK_STORY_SCREEN},

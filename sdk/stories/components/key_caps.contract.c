@@ -6,8 +6,8 @@
 /* small caps and large caps; these names are the same on each device */
 static void key_caps_contract(const dk_canvas *c)
 {
-    const dk_key_chord small = dk_key_chord_make(DK_KEY_TRK, DK_KEY_TRIG1, 16);
-    const dk_key_chord large = dk_key_chord_make(DK_KEY_FUNC, DK_KEY_YES, 1);
+    const dk_key_combo small = (dk_key_combo){DK_KEY_TRK, DK_KEY_TRIG1, 16};
+    const dk_key_combo large = (dk_key_combo){DK_KEY_FUNC, DK_KEY_YES, 1};
     dk_sub_canvas top = dk_canvas_sub(c, 0, 0, (int32_t)c->width, DK_KEY_CAPS_SMALL_H);
     dk_sub_canvas lower = dk_canvas_sub(c, 0, 20, (int32_t)c->width, DK_KEY_CAPS_LARGE_H);
     dk_key_caps_draw(&top.canvas, &small, 0, DK_KEY_CAPS_SMALL);

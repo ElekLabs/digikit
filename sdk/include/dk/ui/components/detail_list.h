@@ -20,18 +20,17 @@
 #include <dk/platform/sub_canvas.h>
 #include <dk/ui/components/browser_list.h>
 #include <dk/ui/components/page_dots.h>
-#include <dk/ui/components/selection_block.h>
+#include <dk/ui/components/detail_row.h>
 #include <dk/ui/components/title_bar.h>
 #include <dk/ui/metrics/detail_list.h>
 
 /** One item of a detail list. All members zero is an item without texts. The list does not keep the texts. */
 typedef struct dk_detail_list_item {
     const char *name;  /**< the name */
-    const char *value; /**< the text at the right of a one-line row; NULL to show `chord` there */
-    dk_key_chord
-        chord; /**< the keys at the right of a one-line row, when `value` is NULL; a count of 0 for none */
-    const char *
-        left; /**< the top left text of the opened row; NULL shows `value`, or the keys of `chord` */
+    const char *value; /**< the text at the right of a one-line row; NULL to show `keys` there */
+    dk_key_combo
+        keys; /**< the keys at the right of a one-line row, when `value` is NULL; a press count of 0 for none */
+    const char *left;  /**< the top left text of the opened row; NULL shows `value`, or `keys` */
     const char *right; /**< the top right text of the opened row; NULL for none */
     const char *state; /**< the state line of the opened row; NULL for none */
     int32_t alert;     /**< not 0: a "!" shows before the value in a one-line row */
@@ -44,13 +43,17 @@ typedef struct dk_detail_list_view {
     const dk_detail_list_item *items; /**< an array of `count` items; not used when `item` is set */
     uint32_t count;                   /**< the number of rows, headings included */
     uint32_t
-        cursor; /**< the row that is opened, from 0; a value past the last row shows the last row */
-    void *arg;  /**< given to `item` */
+        cursor; /**< the row that is opened, from 0. A value past the last row, or the row of a heading, opens the last item before it */
+    uint32_t
+        item_count; /**< the number of items, headings not counted, for the scroll bar. 0: the list uses `count` and `cursor`, which is right for a list without headings */
+    uint32_t
+        item_position; /**< the position of the opened item among the items, from 0, for the scroll bar; used when `item_count` is not 0 */
+    void *arg;         /**< given to `item` */
     void (*item)(
         void *arg, uint32_t index,
         dk_detail_list_item *
             out); /**< your function that builds row `index` into `out`, which is zero at the start, or NULL to use `items`.
-                                                   The list asks for each row on each draw, to count the headings. The texts must stay valid until the next call of the function */
+                                                   The list asks only for the rows that it shows. The texts must stay valid until the next call of the function */
     const char *group;    /**< the heading: the group of the item at the cursor, or a note */
     int32_t narrowed;     /**< not 0: the list holds only the group `group`; the heading says so */
     const dk_glyph *icon; /**< a glyph before the heading; NULL for none */

@@ -9,7 +9,7 @@
 #define KEYS(hold, sc_press) {DK_KEY_##hold, DK_KEY_##sc_press, 1}
 #define NO_KEYS {0, 0, 0}
 
-/* {name, value, chord, left, right, state, alert, header}; the first action of a pair keeps keys that two ask for: they do nothing for the second */
+/* {name, value, keys, left, right, state, alert, header}; the first action of a pair keeps keys that two ask for: they do nothing for the second */
 static const dk_detail_list_item sc_all[] = {
     {"NEXT TRACK", 0, KEYS(FUNC, UP), 0, 0, 0, 0, 0},
     {"PREV TRACK", 0, KEYS(FUNC, DOWN), 0, 0, "CHANGED", 0, 0},
@@ -24,6 +24,17 @@ static const dk_detail_list_item sc_all[] = {
     {"SLICE PREVIEW ON TRIG", 0, KEYS(TRK, YES), 0, 0, 0, 0, 0},
 };
 
+/* The owner of the rows says how many items it has and where the opened one is: headings are no items. */
+static void sc_count_items(dk_detail_list_view *v)
+{
+    for (uint32_t i = 0; i < v->count; i++) {
+        if (v->items[i].header)
+            continue;
+        v->item_position += i < v->cursor;
+        v->item_count++;
+    }
+}
+
 static dk_detail_list_view sc_list_view(const dk_detail_list_item *items, uint32_t count,
                                         uint32_t cursor, const char *group)
 {
@@ -33,6 +44,7 @@ static dk_detail_list_view sc_list_view(const dk_detail_list_item *items, uint32
     v.cursor = cursor;
     v.group = group;
     v.device = dk_story_device();
+    sc_count_items(&v);
     return v;
 }
 
@@ -147,7 +159,7 @@ static void sc_key_hint(const dk_canvas *c, int32_t x, const char *text)
 
 /* The page of the new keys of one action: the heading with the step squares, the action, the keys, and what YES and NO do. `yes` 0: no new keys yet. */
 static void sc_keys_page(const dk_canvas *c, const char *words, const dk_glyph *icon,
-                         const char *action, dk_key_chord chord, const char *yes)
+                         const char *action, dk_key_combo keys, const char *yes)
 {
     const uint32_t device = dk_story_device();
     const int32_t width = (int32_t)c->width;
@@ -156,36 +168,36 @@ static void sc_keys_page(const dk_canvas *c, const char *words, const dk_glyph *
     c->text_in(c, width / 2 - c->text_width_in(c, DK_FONT_LARGE, action) / 2, 6, DK_FONT_LARGE,
                action);
     if (yes) {
-        const int32_t w = dk_key_caps_width(c, &chord, device, DK_KEY_CAPS_LARGE);
+        const int32_t w = dk_key_caps_width(c, &keys, device, DK_KEY_CAPS_LARGE);
         dk_sub_canvas caps = dk_canvas_sub(c, width / 2 - w / 2, 24, w, DK_KEY_CAPS_LARGE_H);
-        dk_key_caps_draw(&caps.canvas, &chord, device, DK_KEY_CAPS_LARGE);
+        dk_key_caps_draw(&caps.canvas, &keys, device, DK_KEY_CAPS_LARGE);
         sc_key_hint(c, 4, yes);
         sc_key_hint(c, 124 - c->text_width(c, "NO: CANCEL"), "NO: CANCEL");
     } else {
         const int32_t w =
-            c->text_width(c, "NOW") + 5 + dk_key_caps_width(c, &chord, device, DK_KEY_CAPS_SMALL);
+            c->text_width(c, "NOW") + 5 + dk_key_caps_width(c, &keys, device, DK_KEY_CAPS_SMALL);
         const int32_t x = width / 2 - w / 2;
         dk_sub_canvas caps;
         c->text(c, x, 32, "NOW");
         caps = dk_canvas_sub(c, x + c->text_width(c, "NOW") + 5, 31, width, DK_KEY_CAPS_SMALL_H);
-        dk_key_caps_draw(&caps.canvas, &chord, device, DK_KEY_CAPS_SMALL);
+        dk_key_caps_draw(&caps.canvas, &keys, device, DK_KEY_CAPS_SMALL);
         sc_key_hint(c, width / 2 - c->text_width(c, "NO: CANCEL") / 2, "NO: CANCEL");
     }
 }
 static void sc_press(const dk_canvas *c)
 {
     sc_keys_page(c, "PRESS THE NEW KEYS", 0, "NEXT TRACK",
-                 dk_key_chord_make(DK_KEY_FUNC, DK_KEY_UP, 1), 0);
+                 (dk_key_combo){DK_KEY_FUNC, DK_KEY_UP, 1}, 0);
 }
 static void sc_replaces(const dk_canvas *c)
 {
     sc_keys_page(c, "REPLACES PATTERN SAVE", &screen_icon_warn, "NEXT TRACK",
-                 dk_key_chord_make(DK_KEY_FUNC, DK_KEY_YES, 1), "YES: USE");
+                 (dk_key_combo){DK_KEY_FUNC, DK_KEY_YES, 1}, "YES: USE");
 }
 static void sc_state_replaces(const dk_canvas *c)
 {
     sc_keys_page(c, "REPLACES PREV MANTRA", 0, "NEXT MANTRA",
-                 dk_key_chord_make(DK_KEY_FUNC, DK_KEY_PAGE, 1), "YES: USE");
+                 (dk_key_combo){DK_KEY_FUNC, DK_KEY_PAGE, 1}, "YES: USE");
 }
 static void sc_save_for(const dk_canvas *c)
 {

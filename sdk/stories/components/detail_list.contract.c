@@ -7,9 +7,9 @@
 static void detail_list_contract(const dk_canvas *c)
 {
     static const dk_detail_list_item items[] = {
-        {.name = "NEXT TRACK", .chord = {DK_KEY_FUNC, DK_KEY_UP, 1}},
+        {.name = "NEXT TRACK", .keys = {DK_KEY_FUNC, DK_KEY_UP, 1}},
         {.name = "OTHER", .header = 1},
-        {.name = "MUTE", .chord = {DK_KEY_TRK, DK_KEY_NO, 1}},
+        {.name = "MUTE", .keys = {DK_KEY_TRK, DK_KEY_NO, 1}},
         {.name = "SOLO"},
         {.name = "COPY"},
         {.name = "PASTE"},
@@ -18,6 +18,7 @@ static void detail_list_contract(const dk_canvas *c)
     dk_detail_list_view v = {0};
     v.items = items;
     v.count = sizeof items / sizeof items[0];
+    v.item_count = v.count - 1; /* one row is a heading */
     v.group = "TRACK";
     v.steps = (dk_paging){1, 3};
     dk_detail_list_draw(c, &v);

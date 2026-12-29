@@ -20,25 +20,25 @@ static int32_t large_width(const dk_canvas *c, const char *name)
 }
 
 /* The names of the two caps; the first is NULL when no key is held. 0 when there is nothing to show. */
-static int names_of(const dk_key_chord *chord, uint32_t device, const char *name[2],
+static int names_of(const dk_key_combo *keys, uint32_t device, const char *name[2],
                     char press[DK_KEY_NAMES_PRESS_BYTES])
 {
-    if (!chord || !chord->count)
+    if (!keys || !keys->press_count)
         return 0;
-    dk_key_names_press(press, device, chord->press, chord->count);
-    name[0] = chord->hold ? dk_key_name(device, chord->hold) : 0;
+    dk_key_names_press(press, device, keys->press, keys->press_count);
+    name[0] = keys->hold ? dk_key_name(device, keys->hold) : 0;
     name[1] = press;
     return 1;
 }
 
-int32_t dk_key_caps_width(const dk_canvas *c, const dk_key_chord *chord, uint32_t device,
+int32_t dk_key_caps_width(const dk_canvas *c, const dk_key_combo *keys, uint32_t device,
                           dk_key_caps_size size)
 {
     const char *name[2];
     char press[DK_KEY_NAMES_PRESS_BYTES];
     const int large = size == DK_KEY_CAPS_LARGE;
     int32_t width = 0;
-    if (!c || (large ? !c->text_width_in : !c->text_width) || !names_of(chord, device, name, press))
+    if (!c || (large ? !c->text_width_in : !c->text_width) || !names_of(keys, device, name, press))
         return 0;
     for (int i = 0; i < 2; i++)
         if (name[i])
@@ -49,16 +49,16 @@ int32_t dk_key_caps_width(const dk_canvas *c, const dk_key_chord *chord, uint32_
     return width;
 }
 
-int32_t dk_key_caps_draw(const dk_canvas *c, const dk_key_chord *chord, uint32_t device,
+int32_t dk_key_caps_draw(const dk_canvas *c, const dk_key_combo *keys, uint32_t device,
                          dk_key_caps_size size)
 {
     const char *name[2];
     char press[DK_KEY_NAMES_PRESS_BYTES];
     const int large = size == DK_KEY_CAPS_LARGE;
-    const int32_t width = dk_key_caps_width(c, chord, device, size);
+    const int32_t width = dk_key_caps_width(c, keys, device, size);
     int32_t x = 0;
     if (!width || !c->fill_rect || !c->text || (large && (!c->frame_rect || !c->text_in)) ||
-        !names_of(chord, device, name, press))
+        !names_of(keys, device, name, press))
         return 0;
     for (int i = 0; i < 2; i++) {
         if (!name[i])

@@ -48,6 +48,9 @@ static void keys_frame(const dk_canvas *c, uint32_t presses, int32_t ms)
     for (uint32_t i = 0; i <= presses; i++) {
         view.cursor = dk_focus_list_selected(focus, list, &rows);
         view.group = view.cursor > 4 ? "TRACK 2" : "TRACK 1";
+        /* the owner of the rows: eight items, and one heading before the rows of the second group */
+        view.item_count = view.count - 1;
+        view.item_position = view.cursor - (view.cursor > 4);
         dk_focus_list_shown(focus, list, dk_detail_list_draw(c, &view));
         if (i < presses) {
             dk_input_event key = {.kind = DK_INPUT_KEY, .control = keys_presses[i].key};

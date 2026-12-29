@@ -3,44 +3,43 @@
 #include <dk/ui/ui.h>
 #include "../stories.h"
 
-static void caps_at(const dk_canvas *c, dk_key_chord chord, uint32_t device, dk_key_caps_size size)
+static void caps_at(const dk_canvas *c, dk_key_combo keys, uint32_t device, dk_key_caps_size size)
 {
     const int32_t h = size == DK_KEY_CAPS_LARGE ? DK_KEY_CAPS_LARGE_H : DK_KEY_CAPS_SMALL_H;
-    dk_sub_canvas box = dk_layout_place(c, dk_key_caps_width(c, &chord, device, size), h,
+    dk_sub_canvas box = dk_layout_place(c, dk_key_caps_width(c, &keys, device, size), h,
                                         DK_ALIGN_CENTER, DK_ALIGN_MIDDLE);
-    dk_key_caps_draw(&box.canvas, &chord, device, size);
+    dk_key_caps_draw(&box.canvas, &keys, device, size);
 }
 
 /* small caps of two keys, in the centre */
 static void key_caps_showcase(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(DK_KEY_FUNC, DK_KEY_UP, 1), dk_story_device(), DK_KEY_CAPS_SMALL);
+    caps_at(c, (dk_key_combo){DK_KEY_FUNC, DK_KEY_UP, 1}, dk_story_device(), DK_KEY_CAPS_SMALL);
 }
 /* large caps of two keys */
 static void key_caps_large(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(DK_KEY_FUNC, DK_KEY_YES, 1), dk_story_device(), DK_KEY_CAPS_LARGE);
+    caps_at(c, (dk_key_combo){DK_KEY_FUNC, DK_KEY_YES, 1}, dk_story_device(), DK_KEY_CAPS_LARGE);
 }
 /* a range of keys in one cap */
 static void key_caps_range(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(DK_KEY_TRK, DK_KEY_TRIG1, 16), dk_story_device(),
-            DK_KEY_CAPS_SMALL);
+    caps_at(c, (dk_key_combo){DK_KEY_TRK, DK_KEY_TRIG1, 16}, dk_story_device(), DK_KEY_CAPS_SMALL);
 }
 /* one key without a held key */
 static void key_caps_one(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(0, DK_KEY_YES, 1), dk_story_device(), DK_KEY_CAPS_SMALL);
+    caps_at(c, (dk_key_combo){0, DK_KEY_YES, 1}, dk_story_device(), DK_KEY_CAPS_SMALL);
 }
 /* the name that the panel of the device prints */
 static void key_caps_printed(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(DK_KEY_TRK, DK_KEY_SRC, 1), dk_story_device(), DK_KEY_CAPS_SMALL);
+    caps_at(c, (dk_key_combo){DK_KEY_TRK, DK_KEY_SRC, 1}, dk_story_device(), DK_KEY_CAPS_SMALL);
 }
 /* no keys: nothing */
 static void key_caps_none(const dk_canvas *c)
 {
-    caps_at(c, dk_key_chord_make(0, 0, 0), dk_story_device(), DK_KEY_CAPS_SMALL);
+    caps_at(c, (dk_key_combo){0, 0, 0}, dk_story_device(), DK_KEY_CAPS_SMALL);
 }
 
 static const dk_story key_caps_stories[] = {
