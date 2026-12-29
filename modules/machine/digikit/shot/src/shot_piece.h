@@ -8,16 +8,18 @@
 #include <stdint.h>
 #include "shot_params.h"
 
-/* `start` and `end` are frames, at most `frames`; on return they are the first frame and the end frame (exclusive) of the piece. */
-static inline __attribute__((always_inline)) void shot_piece(uint32_t *start, uint32_t *end,
-                                                             uint32_t frames)
+/* `start` and `end` are frames, at most `frames`; on return they are the first frame and the end frame (exclusive) of the piece. Returns 1 when the
+   END was that close to START or behind it: the voices then let a cursor behind the piece play on into it (src/voice/shot_voice.h). */
+static inline __attribute__((always_inline)) int shot_piece(uint32_t *start, uint32_t *end,
+                                                            uint32_t frames)
 {
     uint32_t a = *start, b = *end;
     if (b > a + 1)
-        return;
-    /* the frames of SHOT_MIN_GAP_RAW of the 0x7f00 words of the sample, rounded, with one division: smaller code */
+        return 0;
+    /* the frames of SHOT_MIN_GAP_RAW of the 0x7f00 words of the sample; a tie rounds to even, as the SHARC voice's FIX does */
     const uint32_t per_frame = 0x7f00u / SHOT_MIN_GAP_RAW;
-    uint32_t least = (frames + per_frame / 2) / per_frame;
+    uint32_t least = frames / per_frame, rest = frames % per_frame;
+    least += rest > per_frame / 2 || (rest == per_frame / 2 && (least & 1));
     least = least < 2 ? 2 : least;
     least = least > frames ? frames : least;
     if (*end < a) {
@@ -30,5 +32,6 @@ static inline __attribute__((always_inline)) void shot_piece(uint32_t *start, ui
     }
     *start = a;
     *end = b;
+    return 1;
 }
 #endif

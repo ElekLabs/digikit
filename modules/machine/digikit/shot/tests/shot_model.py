@@ -110,12 +110,26 @@ class Shot:
         return self.step(blocks)
 
 
-def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
+def model(
+    plane,
+    start,
+    end,
+    rate,
+    reverse,
+    blocks,
+    schedule=None,
+    loop=False,
+    crossed=False,
+    moved=None,
+):
     """The reader's output for one plane: split cursor, linear interpolation in float32, a zero tail after the end.
     Every block is multiplied by the stock gain G; the block in which the cursor passes the end by the running float32 gain G - k * G / 31.
-    `schedule` maps a block index to the (reverse, start, end) or (reverse, start, end, loop) in frames that hold from that block on; the
+    `crossed` (or the fifth word of a schedule entry): the piece comes from an END at or before START (`region`). A cursor behind it then plays on
+    into it, unless it loops and the block can reach the far end.
+    `schedule` maps a block index to the (reverse, start, end), with loop and crossed after it, in frames that hold from that block on; the
     cursor continues. The range is [0, end) forward and [start, end) in reverse and when looping. A cursor outside it renders the block over
     the whole sample and ends the voice; when looping it moves into the region (START forward, END - 1 in reverse) instead.
+    `moved` (a list) collects the frames of output at which a looping cursor was moved: by the region length, or into the region at a block's start.
     A looping cursor wraps by the region length (once; still outside: the voice ends); a forward cursor at END - 1 interpolates toward START."""
     out = np.zeros(32 * blocks, dtype=np.float32)
     mag = abs(rate)
@@ -126,12 +140,22 @@ def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
         if schedule and blk in schedule:
             reverse, start, end, *rest = schedule[blk]
             loop = bool(rest and rest[0])
+            crossed = bool(rest[1:] and rest[1])
         if done:
             continue
         step = -mag if reverse else mag
         lo, hi = (start, end) if reverse or loop else (0, end)
+        if crossed:
+            travel = (mag >> 11) + 1
+            index = pos // 65536
+            if not reverse and loop and index < lo and index + travel < hi:
+                lo = index
+            elif reverse and index >= hi and (not loop or index - travel >= lo):
+                hi = index + 1
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
+            if moved is not None:
+                moved.append(blk * 32)
             pos = (hi - 1 if reverse else lo) * 65536 + pos % 65536
             forced = False
         elif forced:
@@ -151,6 +175,8 @@ def model(plane, start, end, rate, reverse, blocks, schedule=None, loop=False):
             pos += step
             if not lo * 65536 <= pos < hi * 65536:
                 if loop and hi - lo >= 2 and not forced:
+                    if moved is not None:
+                        moved.append(n + 1)
                     pos += (
                         -(hi - lo) * 65536 if pos >= hi * 65536 else (hi - lo) * 65536
                     )

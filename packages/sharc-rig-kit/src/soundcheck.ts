@@ -707,6 +707,21 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       }
       return null;
     }
+    case 'jumps': {
+      // steps between two samples above `above` (a moved cursor on a ramp sample): at most `max`, at most `per_second` at 48 kHz, and never three in a row exactly one
+      // block of 32 apart, which is a cursor moved in every block
+      const y = x();
+      const steps = y.flatMap((v, i) => (i > 0 && Math.abs(v - y[i - 1]!) > num(c, 'above') ? [i] : []));
+      // one move of the cursor: the steps a few samples apart are its seam, interpolated over more than one sample
+      const at = steps.filter((v, i) => i === 0 || v - steps[i - 1]! > 8);
+      const blockRate = at.filter((v, i) => i > 1 && v - at[i - 1]! === 32 && at[i - 1]! - at[i - 2]! === 32).length;
+      const perSecond = Math.round((at.length * 48000) / y.length);
+      observed({ jumps: at.length, blockRate, perSecond });
+      expected({ max: num(c, 'max'), blockRate: 0, per_second: num(c, 'per_second') });
+      if (blockRate) return `${blockRate} jumps come one block apart, in a row`;
+      if (at.length > num(c, 'max')) return `${at.length} jumps, at most ${num(c, 'max')} wraps`;
+      return perSecond <= num(c, 'per_second') ? null : `${perSecond} jumps a second, at most ${num(c, 'per_second')}`;
+    }
     case 'voice-active': {
       const a = t.active[num(c, 'block')];
       const active = a !== undefined && (a & 0xff) !== 0;

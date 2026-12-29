@@ -206,6 +206,7 @@ _shot_render:
     IF NE JUMP _shot_render_ranged;
     R0 = DM(SHOT_ST_FRAMES, I3);          // frames
     SHOT_START_END_FRAMES(_shot_render_frames); // R2 = start frame, R3 = end frame
+    R5 = 1;                               // only reached with a crossed piece (R5 is 0 here: the voice is not done)
 _shot_render_frames:
     R9 = 0;                               // the force flag (R9 held the START word above)
     R1 = DM(SHOT_ST_MODE, I3);            // the play mode
@@ -215,6 +216,35 @@ _shot_render_frames:
     R4 = DM(SHOT_ST_INDEX, I3);           // the cursor index
     R10 = 1;
     R11 = 2;
+    // A crossed piece (R5 = 1, src/voice/shot_voice.h): a cursor behind it plays on into it: the kernel's range is widened to the cursor for
+    // this block. R12 = the frames the block can move, rounded up. A loop whose far end it can reach keeps the range (the cursor wraps).
+    R5 = PASS R5;
+    IF EQ JUMP _shot_render_bounded;
+    R12 = DM(SHOT_ST_RATE, I3);
+    R12 = ABS R12;
+    R12 = LSHIFT R12 BY -11;
+    R12 = R12 + 1;
+    COMP(R1, R10);
+    IF LE JUMP _shot_render_above;        // reverse (modes 0 and 1)
+    COMP(R1, R11);
+    IF NE JUMP _shot_render_bounded;      // FWD starts at frame 0 already
+    COMP(R4, R2);
+    IF GE JUMP _shot_render_bounded;
+    R12 = R4 + R12;
+    COMP(R12, R3);
+    IF LT R2 = PASS R4;
+    JUMP _shot_render_bounded;
+_shot_render_above:
+    COMP(R4, R3);
+    IF LT JUMP _shot_render_bounded;
+    COMP(R1, R10);
+    IF LT JUMP _shot_render_raise;        // REV: no wrap to reach
+    R12 = R4 - R12;
+    COMP(R12, R2);
+    IF LT JUMP _shot_render_bounded;
+_shot_render_raise:
+    R3 = R4 + 1;
+_shot_render_bounded:
     COMP(R1, R10);
     IF EQ JUMP _shot_render_looped;
     COMP(R1, R11);
