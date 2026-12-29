@@ -300,7 +300,7 @@ pub struct Loader<P: PackagePlatform, M: Images, R: Registry> {
 const TORN_TICK: u8 = 1;
 /// The stop went past its last busy answer: the old code is gone and `reload_abort` cannot give it back.
 const TORN_STOPPED: u8 = 2;
-/// Something that cannot be undone has begun (a DSP clear, a processor retirement, the drop of the jobs): `reload_abort` gives nothing back.
+/// Something that cannot be undone has begun (a processor retirement, the drop of the jobs): `reload_abort` gives nothing back.
 const TORN_LEAVING: u8 = 4;
 /// The entries of the module are closed and the wait of a reload has started (`drain_at`).
 const TORN_DRAIN: u8 = 8;

@@ -457,14 +457,12 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return Change::Waiting;
         }
         // the manager's own refusal comes before a DSP row is cleared
-        if m.restore_pending().is_some() {
-            return Change::Unchanged(E_BUSY);
-        }
-        if !self
-            .session
-            .loader
-            .as_mut()
-            .is_some_and(|l| l.package_dsp_ready(id))
+        if m.restore_pending().is_some()
+            || !self
+                .session
+                .loader
+                .as_mut()
+                .is_some_and(|l| l.package_dsp_ready(id))
         {
             return Change::Unchanged(E_BUSY);
         }

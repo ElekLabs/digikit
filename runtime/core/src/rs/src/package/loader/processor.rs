@@ -236,9 +236,6 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     pub(super) unsafe fn drain_processor(&mut self, rec: usize) -> bool {
-        if self.processor_held(rec) {
-            self.torn[rec] |= TORN_LEAVING;
-        }
         if let Some(job) = self.job_mut(rec) {
             if matches!(job.state, State::Retiring) {
                 return false;
