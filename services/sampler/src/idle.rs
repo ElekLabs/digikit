@@ -7,6 +7,7 @@ const COUNT_UP: u16 = 0x52b9;
 const BACK_TO_COUNT: u16 = 0x60f8;
 
 /// `code` reads the word at an address near `pc`.
+#[inline(always)]
 pub fn is_idle_loop(pc: u32, code: impl Fn(u32) -> u16) -> bool {
     match code(pc) {
         BRANCH_TO_SELF => true,

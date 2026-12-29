@@ -5,8 +5,8 @@ use crate::pit::Regs;
 pub trait Chip: Regs {
     /// The address of the vector table.
     fn vector_table(&self) -> u32;
-    /// The address of the interrupt handler.
-    fn handler(&self) -> u32;
+    /// The address of the interrupt handler; none: this build has no handler, and no run can start.
+    fn handler(&self) -> Option<u32>;
     /// Memory for a capture; null when there is none.
     fn alloc(&self, bytes: u32) -> *mut u8;
     fn free(&self, block: *mut u8);

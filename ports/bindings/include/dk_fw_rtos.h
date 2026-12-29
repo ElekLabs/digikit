@@ -35,8 +35,6 @@ extern const uint8_t dk_fw_rtos_intro_entry __asm__("cf.rtos.value.intro_entry")
 extern const uint8_t dk_fw_rtos_reset_clear_helper __asm__("cf.rtos.value.reset.clear_helper");
 /* Address of the reset code's .data copy helper, the first call of cf.rtos.fn.reset.init_calls; the expansion loader calls it after it copies its segments. */
 extern const uint8_t dk_fw_rtos_reset_copy_helper __asm__("cf.rtos.value.reset.copy_helper");
-/* The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019c0, finding 07). The vector word of vector n is at this address + 4n. */
-extern const uint8_t dk_fw_rtos_vector_table __asm__("cf.rtos.value.vector_table");
 /* Entry of the main-OS task, before the task builds its singletons; the hook point for boot-time module loading. */
 typedef void dk_fw_rtos_main_os_task_hook(void);
 

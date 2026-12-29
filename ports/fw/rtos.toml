@@ -301,8 +301,10 @@ doc = "EDMA_INTR, INTC1 ICR40 set to level 7 at 0x400d346e on DT2 1.17 (0x400d56
 [[value]]
 name = "cf.rtos.value.vector_table"
 cpu = "cf"
-rule = { kind = "cf_words", as = "code", words = [0x4e75203c, "*", 0x4e7b0801], offset = 0x4, len = 4 }
+rule = { kind = "cf_literal", hash = "74a48de895dc22865b12a5ae19b037da", offset = 0x2, len = 4 }
 devices = ["dt2", "dn2"]
+port_file = true
+codegen = false
 mark = "D"
 users = ["core/services/sampler"]
-doc = "The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019c0, finding 07). The vector word of vector n is at this address + 4n."
+doc = "The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019b0, finding 07). The vector word of vector n is at this address + 4n."

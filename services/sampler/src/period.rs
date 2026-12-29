@@ -31,12 +31,14 @@ impl Period {
     }
 
     /// The modulus for the random word `random`.
+    #[inline(always)]
     pub fn modulus(self, random: u32) -> u16 {
         self.base + (random as u16 & self.mask)
     }
 }
 
 /// The next word of a 32-bit xorshift generator. A zero state is replaced.
+#[inline(always)]
 pub fn next_random(state: u32) -> u32 {
     let mut x = if state == 0 { 0x2545_f491 } else { state };
     x ^= x << 13;

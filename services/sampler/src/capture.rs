@@ -60,6 +60,7 @@ impl Capture {
     }
 
     /// The modulus for the next period.
+    #[inline(always)]
     pub fn modulus(&self) -> u16 {
         let random = next_random(self.random.load(Relaxed));
         self.random.store(random, Relaxed);
@@ -71,6 +72,7 @@ impl Capture {
     }
 
     /// One sample of the interrupt: the interrupted address and status register. `code` reads the word at an address of [`RAM`].
+    #[inline(always)]
     pub fn take(&self, pc: u32, sr: u16, code: impl Fn(u32) -> u16) -> Next {
         let lease = self.lease.load(Relaxed);
         if lease == 0 {
@@ -93,6 +95,7 @@ impl Capture {
         }
     }
 
+    #[inline(always)]
     fn active_bank(&self) -> &Bank {
         &self.banks[(self.active.load(Relaxed) & 1) as usize]
     }

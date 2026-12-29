@@ -47,12 +47,14 @@ pub struct Bank {
 }
 
 /// A load and a store: the ColdFire has no atomic add, and a counter has one writer.
+#[inline(always)]
 fn bump(word: &AtomicU32) {
     word.store(word.load(Relaxed).wrapping_add(1), Relaxed);
 }
 
 impl Bank {
     /// Count one sample; `in_handler`: it interrupted an interrupt handler.
+    #[inline(always)]
     pub fn record(&self, sample: Sample, in_handler: bool) {
         bump(&self.taken);
         if in_handler {
@@ -65,6 +67,7 @@ impl Bank {
         }
     }
 
+    #[inline(always)]
     fn count(&self, addr: u32) {
         let mut at = ((addr ^ (addr >> 11)) >> 1) as usize;
         for _ in 0..PROBES {

@@ -2,7 +2,7 @@
 use core::ptr::NonNull;
 
 use dkrt_abi::core_api::CoreApi;
-use dkrt_sdk::{E_BUSY, E_CONTRACT, E_NOMEM, E_RANGE};
+use dkrt_sdk::{E_BUSY, E_CONTRACT, E_NOMEM, E_NOT_FOUND, E_RANGE};
 
 use crate::capture::Capture;
 use crate::chip::Chip;
@@ -71,6 +71,7 @@ impl<H: Chip> Sampler<H> {
                 return Ok(());
             }
         }
+        let handler = self.chip.handler().ok_or(E_NOT_FOUND)?;
         let block = self.chip.alloc(size_of::<Capture>() as u32);
         let capture = NonNull::new(block.cast::<Capture>()).ok_or(E_NOMEM)?;
         // SAFETY: the block is large enough and aligned for a capture, and zero or any bytes are a value of its atomics
@@ -79,7 +80,7 @@ impl<H: Chip> Sampler<H> {
         self.chip.publish(capture.as_ptr());
         let chip = &self.chip;
         let pit = masked(core, || {
-            Pit1::claim(chip, chip.vector_table(), chip.handler(), shared.modulus())
+            Pit1::claim(chip, chip.vector_table(), handler, shared.modulus())
         });
         let Some(pit) = pit else {
             self.chip.publish(core::ptr::null());

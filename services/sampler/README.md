@@ -3,6 +3,9 @@
 A sampling profiler of the main ColdFire on the Digitakt II and Digitone II: which code runs, and where the time goes, seen from
 a timer interrupt. It is off until a computer asks for it.
 
+No run can start yet: the interrupt handler ends with `rte`, which `patchkit` refuses in card code, so a start is refused
+(`E_NOT_FOUND`). The shim is tested in `tests/shim` until a service can declare its handler.
+
 ## Owns
 
 PIT1, its vector word and interrupt level while a run is on, and the table of that run. The owner `Sampler` (`src/sampler.rs`)
@@ -52,11 +55,23 @@ src/idle.rs               whether an address is in an idle loop
 src/pit.rs                claim and release of PIT1, in order
 src/chip.rs               what the owner needs of the device
 src/wire.rs               the operations and their bytes
-dks/src/handler.s         the interrupt's shim
-dks/src/hooks.rs          the C function it calls
+tests/shim/handler.s      the interrupt's shim, not yet in the file (see below)
+dks/src/hooks.rs          the C function the shim calls
 dks/src/device.rs         volatile access, the handler's address, memory
 ```
 
+## Cost
+
+One sample in a task is 104 instructions and 60 bytes of the interrupted stack, the exception frame included (the shim is 11 of
+the instructions): 0.08 % of 132 million instructions a second at 1000 samples a second, in instructions, not cycles.
+
 ## Check
 
-`mise run module:check -- service/sampler`.
+`mise run module:check -- service/sampler` for the crate. The interrupt handler over the compiled table, on the ColdFire decoder
+(it needs the ColdFire toolchain):
+
+```sh
+node tools/nx/rust-env.mjs -- cargo test -p patchkit --test sampler_handler -- --nocapture
+```
+
+It prints `sample: N instructions, M bytes of stack` and passes.

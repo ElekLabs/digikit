@@ -111,11 +111,13 @@ impl Pit1 {
     }
 
     /// The interrupt's acknowledge and next period in one write.
+    #[inline(always)]
     pub fn next<R: Regs>(regs: &R, modulus: u16) {
         regs.write16(PMR, modulus);
     }
 
     /// The interrupt's own stop.
+    #[inline(always)]
     pub fn stop<R: Regs>(regs: &R) {
         regs.write16(PCSR, 0);
     }

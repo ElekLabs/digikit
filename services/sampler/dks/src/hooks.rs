@@ -1,4 +1,5 @@
-//! The interrupt: its shim (`handler.s`) and the C function it calls. The only state is the pointer to the capture of the run.
+//! What the interrupt's shim calls. The only state is the pointer to the capture of the run. The shim is not part of the file yet
+//! (see `device.rs`); its source and test are in `tests/shim`.
 use core::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 
 use dkrt_svc_sampler::pit::{Pit1, Regs};
@@ -6,9 +7,7 @@ use dkrt_svc_sampler::{Capture, Next};
 
 use crate::device::Volatile;
 
-#[cfg(target_arch = "m68k")]
-core::arch::global_asm!(include_str!("handler.s"));
-
+#[cfg_attr(target_arch = "m68k", export_name = "dk_sampler_capture")]
 pub static CAPTURE: AtomicPtr<Capture> = AtomicPtr::new(core::ptr::null_mut());
 
 /// One sample, at interrupt level 6.

@@ -18,6 +18,7 @@ struct FakeChip {
     blocks: RefCell<Vec<*mut u8>>,
     published: Cell<*const Capture>,
     full: Cell<bool>,
+    no_handler: Cell<bool>,
 }
 
 fn layout() -> std::alloc::Layout {
@@ -49,8 +50,8 @@ impl Chip for FakeChip {
     fn vector_table(&self) -> u32 {
         TABLE
     }
-    fn handler(&self) -> u32 {
-        HANDLER
+    fn handler(&self) -> Option<u32> {
+        (!self.no_handler.get()).then_some(HANDLER)
     }
     fn alloc(&self, bytes: u32) -> *mut u8 {
         assert_eq!(bytes as usize, layout().size());
@@ -150,6 +151,9 @@ fn a_refused_start_leaves_nothing() {
     let core = FakeCore::new();
     let mut s = sampler();
     assert_eq!(s.start(&core, 99), Err(E_RANGE));
+    s.chip.no_handler.set(true);
+    assert_eq!(s.start(&core, 1000), Err(E_NOT_FOUND));
+    s.chip.no_handler.set(false);
     s.chip.full.set(true);
     assert_eq!(s.start(&core, 1000), Err(E_NOMEM));
     assert_eq!(s.chip.regs.writes(), []);

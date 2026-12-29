@@ -35,7 +35,6 @@ mod sys {
     extern "C" {
         /// The firmware's vector table, by the port file: the value is the address of the symbol.
         pub static sampler_vectors: u8;
-        pub fn dk_sampler_interrupt();
         pub fn dk_fw_alloc(size: u32) -> *mut u8;
         pub fn dk_fw_free(block: *mut u8);
     }
@@ -46,7 +45,6 @@ mod sys {
 mod sys {
     #[allow(non_upper_case_globals)]
     pub static sampler_vectors: u8 = 0;
-    pub unsafe fn dk_sampler_interrupt() {}
     pub unsafe fn dk_fw_alloc(_size: u32) -> *mut u8 {
         core::ptr::null_mut()
     }
@@ -57,8 +55,10 @@ impl Chip for Volatile {
     fn vector_table(&self) -> u32 {
         DevAddr::of_static(core::ptr::addr_of!(sys::sampler_vectors)).get()
     }
-    fn handler(&self) -> u32 {
-        DevAddr::of_code(sys::dk_sampler_interrupt as *const ()).get()
+    /// None until patchkit lets a service file declare its interrupt handler: the handler ends with `rte`, which it refuses in
+    /// card code (packages/patchkit-build, `PRIVILEGED_OK`).
+    fn handler(&self) -> Option<u32> {
+        None
     }
     fn alloc(&self, bytes: u32) -> *mut u8 {
         // SAFETY: an import of the runtime
