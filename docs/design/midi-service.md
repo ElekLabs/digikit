@@ -19,9 +19,11 @@ The probe (finding 246, lane midi-probe) compared four ways to set a stock knob 
 2. **Calls in flight are counted.** The function may wait for a lock, so our code can be on the stack. The count goes up before the call and down after it; the service answers "not yet" to `can_stop` while it is not 0, and the take-down frees the memory last (#1614). The probe forced a reload in that moment: it waited; without the count the memory was freed under the call.
 3. **Learn** sees the turned knob in slot 22 of the page views, which gets the turn before the value changes; the hook takes the turn, so nothing has to be put back. A tap of NO comes through the key subscription.
 4. **Syntakt:** tracks 9 to 12 and the FX track are refused by number before any call.
-5. **Still to prove in step 1:** D on DN2 and the Syntakt, in live recording and with FUNC held; module knobs by D.
+5. **The code of a module knob** comes from a small question to the core, which passes it to the store that owns the knob (`machines` or `fx`): at most 200 bytes always loaded, inside the 1 KB for all of MIDI. It is asked again when modules come or go, and the slot of a module that leaves is dead before its rows are gone.
+6. **Not mapped:** knobs of the TRIG page and of MIDI tracks, for which the function of stock does nothing. They are refused when a mapping is saved.
+7. **Still to prove in step 1:** D on DN2 and the Syntakt, in live recording and with FUNC held; module knobs by D.
 
-**Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget stays: 0 bytes always loaded, 4 KB code, 1 KB table.
+**Steps, each a PR:** (1) the service: table, saved form, CC to stock and module knobs, count, reload; (2) learn, the light of NO, and MIDI MAPPINGS with its list, so that a user can try it; (3) actions and notes; (4) NRPN sources; (5) this project only; (6) the page of one mapping with range and menu. The budget: at most 200 bytes more always loaded, 4 KB code, 1 KB table.
 
 ## 0. The idea: right for CC targets, with limits
 - **How:** the leaf is word 11 of the status table. It rewrites the three message bytes and `jmp`s the stock handler (DT2 0x4011f5c4, DN2 0x40120f38, ST 0x40104258; 246:11-13 F). Stock then does channel to track, look-up, clamp, live-record lock and cache on all three devices (239:51-52, midi-seam.md:102-113 F).
