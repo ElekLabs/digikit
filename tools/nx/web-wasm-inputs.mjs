@@ -15,7 +15,7 @@ const TESTS = 'apps/web/tests/*.wasm.test.ts';
 /** `{workspaceRoot}/…` inputs: the closure of the wasm tests and the package.json of every package it touches. */
 export const webWasmImports = (workspaceRoot) => {
   const tests = globSync(TESTS, { cwd: workspaceRoot }).toSorted();
-  const files = testImportInputs(workspaceRoot, { whole: true })(tests);
+  const files = testImportInputs(workspaceRoot)(tests);
   const manifests = new Set();
   for (const f of files) {
     const rel = f.replace('{workspaceRoot}/', '');

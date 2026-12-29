@@ -1,0 +1,78 @@
+// Which device tests the changed files select, by folder (docs/TESTING.md "Device test selection by ownership"). Pure: the callers give
+// the graph nodes, the changed files and the data. Nothing predicts bytes: a run whose image, daemon and packs did not move replays.
+import { dirname, matchesGlob } from 'node:path';
+import { leavesOf, ownerOf } from './device-owners.mjs';
+import { isNotBuildFile } from './not-build-inputs.mjs';
+import { deviceOfLeaf } from './primary-device.mjs';
+import { classify, recordsOf } from './runtime-areas.mjs';
+import { isTestCode } from './test-source.mjs';
+
+const ownerOfTest = (path) => /^(.*)\/tests\//.exec(path)?.[1];
+const isProduct = (file, root) =>
+  !isNotBuildFile(file) && !file.endsWith('/project.json') && !isTestCode(file.slice(root.length + 1));
+
+const deviceTests = (projects) =>
+  projects.flatMap(({ name, root, targets, metadata }) =>
+    (metadata?.runtimeAcceptance ?? []).flatMap((rec) =>
+      (rec.files ?? []).map((file) => ({
+        project: name,
+        file,
+        path: `${root}/${file}`,
+        dsp: rec.dsp ?? 'zero',
+        everyDevice: rec.everyDevice === true,
+        targets: leavesOf(file, targets),
+        full: leavesOf(file, targets, 'test-device-full'), // a full-tier-only file has no merge leaves
+      })),
+    ),
+  );
+
+/** `{ tests: [{ project, file, dsp, targets, why }], basic: [why], conformance: [{ id, why }] }`, each why `{ rule, file }`. */
+export const selectDeviceTests = ({ projects, changed, areas, shared, primary, allDevices = false }) => {
+  const tests = deviceTests(projects);
+  const owners = [...new Set(tests.map((t) => ownerOfTest(t.path)).filter(Boolean))];
+  owners.sort((a, b) => b.length - a.length); // the deepest owner first
+  const picks = new Map(); // test -> { targets, why }
+  const basic = [];
+  const conformance = new Map();
+  const onPrimary = (target) => deviceOfLeaf(target) === primary;
+  const pick = (rule, file, match) => {
+    for (const test of tests.filter(match)) {
+      const all = rule === 'test' && !test.targets.length ? test.full : test.targets;
+      const narrow = rule !== 'test' && !allDevices && !test.everyDevice && all.some(onPrimary);
+      const got = picks.get(test) ?? { targets: new Set(), why: [] };
+      for (const target of narrow ? all.filter(onPrimary) : all) got.targets.add(target);
+      got.why.push({ rule, file });
+      if (got.targets.size) picks.set(test, got);
+    }
+  };
+  for (const file of changed) {
+    if (file.startsWith('docs/') || file.endsWith('.md')) continue;
+    if (file.endsWith('.device.test.ts')) {
+      pick('test', file, (t) => t.path === file);
+      continue;
+    }
+    const area = classify(file, areas);
+    if (area?.kind === 'host-proven') continue;
+    if (!isTestCode(file) && shared.some((glob) => matchesGlob(file, glob))) basic.push({ rule: 'basic-check', file });
+    const module = ownerOf(file, projects);
+    if (module?.targets.includes('test-conformance') && isProduct(file, module.root)) {
+      const id = `${module.name}:test-conformance`;
+      conformance.set(id, [...(conformance.get(id) ?? []), { rule: 'conformance', file }]);
+    }
+    const owner = owners.find((o) => file.startsWith(`${o}/`));
+    if ((owner ? file.slice(owner.length + 1) : file).startsWith('tests/')) {
+      // a file directly in a `tests` folder picks none
+      if (!/(^|\/)tests$/.test(dirname(file))) pick('folder', file, (t) => dirname(t.path) === dirname(file));
+    } else if (area) {
+      // runtime/core: by area, not by owner
+      const entries = (area.areas ?? []).flatMap((name) => areas.areas[name].tests);
+      const named = new Set(entries.flatMap((e) => recordsOf(e, projects)).map((r) => `${r.project}:${r.file}`));
+      pick('area', file, (t) => named.has(`${t.project}:${t.file}`));
+    } else if (owner && isProduct(file, owner)) pick('owner', file, (t) => ownerOfTest(t.path) === owner);
+  }
+  return {
+    tests: [...picks].map(([test, { targets, why }]) => ({ ...test, targets: [...targets], why })),
+    basic,
+    conformance: [...conformance].map(([id, why]) => ({ id, why })),
+  };
+};

@@ -1,13 +1,14 @@
 // `mise run test:fanout -- [--map DIR] [--top N] [--json]`: for each source file changed in the last 90 days, how many device runs a change to it
-// selects (Nx and the device cache keys; the coverage map's executed lines), weighted by commits touching it. Runs nothing, edits nothing.
+// reaches through Nx and the device cache keys (the gate selects by folder, not by this; the coverage map's executed lines), weighted by commits touching it. Runs nothing, edits nothing.
 // Method: one `nx affected --explain` against the empty tree (every file changed) gives the reasons of every task; the gate's own cut
 // (explain.mjs `reachedTasks`) is walked once per distinct set of tasks that name a file, so the cost is the graph, not the file count.
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reasonsOf } from './explain.mjs';
-import { explainOf, loadProjects } from './test-subset.mjs';
+import { readExplain, reasonsOf } from './explain.mjs';
+import { loadProjects } from './test-subset.mjs';
 import {
   byArea,
   CLASSES,
@@ -26,6 +27,28 @@ import { mapDir, readMap } from './tia/map-files.ts';
 const here = resolve(fileURLToPath(import.meta.url), '../../..');
 const git = (...args) => execFileSync('git', args, { cwd: here, encoding: 'utf8', maxBuffer: 1 << 28 });
 
+const explainAll = (base) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fanout-'));
+  const file = join(dir, 'affected.json');
+  try {
+    execFileSync(
+      'node',
+      [
+        'tools/nx/nx.mjs',
+        'affected',
+        `--base=${base}`,
+        '-t',
+        'test-device,test-conformance,smoke,pins,device',
+        `--explain=${file}`,
+      ],
+      { cwd: here, stdio: 'ignore' },
+    );
+    return readExplain(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
 const main = () => {
   const args = process.argv.slice(2);
   const opt = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -38,7 +61,7 @@ const main = () => {
   const tracked = new Set(git('ls-files').split('\n').filter(Boolean));
   const files = [...churn90.keys()].filter((f) => tracked.has(f));
   const emptyTree = git('hash-object', '-t', 'tree', '/dev/null').trim();
-  const reasons = reasonsOf(explainOf(emptyTree));
+  const reasons = reasonsOf(explainAll(emptyTree));
   const nxRuns = [...reasons.keys()].filter((id) => DEVICE_RUN.test(id)).length;
   const nx = nxFanOut(reasons, loadProjects(here), files);
   const { byFile, runs } = executedFanOut(entries);
