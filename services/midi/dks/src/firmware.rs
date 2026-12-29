@@ -1,16 +1,18 @@
 //! [`Fw`]: the firmware as the file calls it, and the two statics that the MIDI task and the UI task share. The externs are aliases of `[object.externs]` of
 //! `module.toml`; the loader resolves them from the port file.
+use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::mappings::Mappings;
 use dkrt_svc_midi::stock_call::{Firmware, Set, StockCall};
 use dkrt_svc_midi::{Host, StockRow};
-use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rows::rows_info;
+use dkrt_svc_rows::rows_info::w;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::provider::Status;
 use dkrt_svc_rt::ImportCore;
 
 pub static MAPPINGS: Mappings = Mappings::new();
 pub static CALLS: StockCall = StockCall::new();
+pub static WORD: ControlWord = ControlWord::new();
 
 #[derive(Default)]
 pub struct Fw;

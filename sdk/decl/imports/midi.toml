@@ -45,3 +45,49 @@ context = "ui"
 sig = "u32 ()"
 doc = "Gives a number that changes when the list of mappings can be different."
 returns = "the number; 0 before the first read, from a task that is not the UI task and while the service is busy"
+
+[[import]]
+name = "dk_midi_learn_start"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 ()"
+doc = "Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control. While LEARN is on, this call changes nothing."
+returns = "0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call again. DK_E_RUNTIME: the card has mappings of a newer digikit."
+
+[[import]]
+name = "dk_midi_learn_stop"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 ()"
+doc = "Stops LEARN. While LEARN is off, this call changes nothing."
+returns = "0, or a negative error: DK_E_CONTEXT or DK_E_BUSY, as `dk_midi_learn_start`."
+
+[[import]]
+name = "dk_midi_learn_state"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 (void *out)"
+doc = "Gives the state of LEARN and the result of the last press or control."
+params = { out = "receives a `dk_midi_learn` (<dk/platform/midi.h>)" }
+returns = "0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`."
+
+[[import]]
+name = "dk_midi_names"
+service = "midi"
+provided = true
+wrapper = "exports"
+since = "0.1.0"
+context = "ui"
+sig = "i32 (const void *mapping, void *out)"
+doc = "Gives the names of the knob of a mapping. For a knob of the firmware these are the names that the firmware shows. For a knob of a module these are the name of the module and the label of the knob."
+params = { mapping = "a `dk_midi_mapping` (<dk/platform/midi.h>)", out = "receives a `dk_midi_knob_names`" }
+returns = "0, or a negative error. DK_E_NOT_FOUND: the module of the knob is not loaded. DK_E_UNMAPPABLE: there is no such knob of the firmware. DK_E_CONTRACT: the kind of the target is wrong. DK_E_RANGE: a pointer is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`."

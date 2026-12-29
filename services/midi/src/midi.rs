@@ -1,6 +1,8 @@
 //! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
 //! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
+use crate::learn::Learn;
 use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
+use crate::panel::Panel;
 use crate::stock_call::{limits, Firmware, StockCall};
 use crate::stock_knob::{self, StockRow};
 use dkrt_abi::core_api::CoreApi;
@@ -10,9 +12,12 @@ use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
 pub(crate) mod calls;
+mod knob;
+pub(crate) mod learn;
+pub(crate) mod names;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
-pub trait Host: Firmware + Default {
+pub trait Host: Firmware + Panel + Default {
     fn mappings(&self) -> &'static Mappings;
     fn calls(&self) -> &'static StockCall;
     /// The stock parameter row of `code`, `None` for no stock row, or an image without the parameter table.
@@ -33,6 +38,7 @@ pub struct Midi<H: Host> {
     serial: u32,
     machines: [u8; TRACKS],
     pub(crate) stale: bool,
+    pub(crate) learn: Learn,
 }
 
 /// `Midi::stored` before the store has answered.
@@ -47,6 +53,7 @@ impl<H: Host> Midi<H> {
             serial: 0,
             machines: [0; TRACKS],
             stale: true,
+            learn: Learn::new(),
         }
     }
 
@@ -148,9 +155,10 @@ impl<H: Host> Midi<H> {
 }
 
 impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
-    fn start_in(_core: &C, slot: &mut core::mem::MaybeUninit<Midi<H>>) -> Result<(), Status> {
-        slot.write(Midi::new(H::default()));
-        Ok(())
+    /// The row of the key routine is the one thing taken: without it the service does not start.
+    fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Midi<H>>) -> Result<(), Status> {
+        let midi = slot.write(Midi::new(H::default()));
+        subscribe(core, midi.host.key_routine())
     }
 
     /// Not while the MIDI task is in the firmware on our stack.
@@ -180,9 +188,27 @@ impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
 impl<C: CoreApi, H: Host> Ticker<C> for Midi<H> {
     fn tick(&mut self, core: &C, phase: u32) {
         if phase == tick_phase::EARLY {
+            self.learn_tick(core);
             self.refresh(core);
         }
     }
+}
+
+/// Takes one row of the platform table `key_subscribers` of `core/input` for the key routine at `routine`; the table clears it when the service stops.
+fn subscribe<C: CoreApi>(core: &C, routine: u32) -> Result<(), Status> {
+    let table = core.table(dkheader::name_hash("key_subscribers"));
+    if table < 0 {
+        return Err(table);
+    }
+    let row = core.table_hold_free(
+        table as u32,
+        dkheader::name_hash("midi"),
+        &routine.to_be_bytes(),
+    );
+    if row < 0 {
+        return Err(row);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

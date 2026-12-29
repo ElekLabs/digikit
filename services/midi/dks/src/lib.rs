@@ -4,10 +4,12 @@
 #![cfg_attr(target_arch = "m68k", no_std)]
 #![cfg_attr(target_arch = "m68k", feature(asm_experimental_arch))]
 
+pub mod device;
 pub mod exports;
 pub mod firmware;
 mod gen_exports;
 pub mod hooks;
+mod panel;
 
 pub use firmware::{Fw, Owner};
 

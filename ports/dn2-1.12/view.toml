@@ -104,6 +104,16 @@ mark = "D"
 rule = "fw/view:cf_vtable_word"
 
 [[anchor]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x402008e8
+len = 4
+sha256 = "ade2ef080568bd8afd8f1ee5daecbca9356768096fdc2ce6c2a052e1f07f34f1"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
 name = "cf.view.site.master_page_view.vptr"
 cpu = "cf"
 kind = "data"

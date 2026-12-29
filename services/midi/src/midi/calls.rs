@@ -35,7 +35,7 @@ pub fn on_ui_task<C: CoreApi>(core: &C) -> Result<(), Status> {
 
 impl<H: Host> Midi<H> {
     /// What every call checks first: the UI task, mappings loaded and ours, and a device with known tracks.
-    fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static TrackLimits, Status> {
+    pub(crate) fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static TrackLimits, Status> {
         on_ui_task(core)?;
         self.load(core)?;
         limits(core.device_id()).ok_or(E_RANGE)
@@ -93,17 +93,31 @@ impl<H: Host> Midi<H> {
     ) -> Result<u32, Status> {
         let (limits, mappings) = (self.open(core)?, self.host.mappings());
         let mut m = *mapping;
+        let at = match slot {
+            ANY_SLOT => SLOTS,
+            slot if (slot as usize) < SLOTS => slot as usize,
+            _ => return Err(E_RANGE),
+        };
+        self.bind(core, &mut m, limits)?;
+        // SAFETY: the UI task, after `load`
+        let slot = unsafe { mappings.save(core, at, &m, limits) }?;
+        self.changed();
+        Ok(slot as u32)
+    }
+
+    /// The one rule of what can be mapped, for a save and for a LEARN press. It completes `m` (the check of a stock knob, no code for a module's).
+    pub(crate) fn bind<C: CoreApi>(
+        &self,
+        core: &C,
+        m: &mut Mapping,
+        limits: &TrackLimits,
+    ) -> Result<(), Status> {
         if m.source_kind() != CC || !matches!(m.target_kind(), STOCK | MODULE) {
             return Err(E_CONTRACT);
         }
         if m.target_kind() == MODULE {
             m.code = 0;
         }
-        let at = match slot {
-            ANY_SLOT => SLOTS,
-            slot if (slot as usize) < SLOTS => slot as usize,
-            _ => return Err(E_RANGE),
-        };
         // by number, before any call into the firmware
         if !m.valid(limits) {
             return Err(E_RANGE);
@@ -141,10 +155,7 @@ impl<H: Host> Midi<H> {
             // a module knob that is not there is saved: its module may be away, or the track has another machine
             return Err(code);
         }
-        // SAFETY: the UI task, after `load`
-        let slot = unsafe { mappings.save(core, at, &m, limits) }?;
-        self.changed();
-        Ok(slot as u32)
+        Ok(())
     }
 
     /// Delete the mapping in `slot`; an empty slot stays as it is.

@@ -1,6 +1,6 @@
 use super::*;
 
-const ROW: StockRow = [2, 25, 0, 0, 0, 0, 0x0010_ffff, 0x80];
+const ROW: StockRow = [2, 25, 0, 0, 0, 0, 0x0010_ffff, 0x80, 0, 0, 0, 0, 0];
 
 #[test]
 fn another_row_at_the_code_changes_the_check() {

@@ -84,6 +84,26 @@ mark = "D"
 rule = "fw/view:cf_func"
 
 [[anchor]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x402374f0
+len = 4
+sha256 = "e3dbba7ad90a90928da32535b15e3b883353ec92b347ebf406441c1659e09920"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
+name = "cf.view.site.parameter_page_view.vptr"
+cpu = "cf"
+kind = "data"
+addr = 0x401c9034
+len = 4
+sha256 = "4aebe37d829b0e90c41e45ee279526cdf0654bdddff166bbfe0e0a51a02b990c"
+mark = "D"
+rule = "fw/view:cf_vtable_word"
+
+[[anchor]]
 name = "cf.view.site.ui_loop"
 cpu = "cf"
 kind = "code"

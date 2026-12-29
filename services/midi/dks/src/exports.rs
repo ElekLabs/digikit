@@ -1,7 +1,7 @@
 //! The exports of the file (`dk_midi_*`): the owner and the pointers, nothing else. Without the owner (a call of the service is running) a call is refused with `E_BUSY`.
 use crate::DK_SVC_OWNER;
 use dkrt_sdk::{E_BUSY, E_RANGE};
-use dkrt_svc_midi::{on_ui_task, Mapping, Row};
+use dkrt_svc_midi::{on_ui_task, LearnState, Mapping, Names, Row};
 use dkrt_svc_rt::ImportCore;
 
 /// `dk_midi_list`.
@@ -55,4 +55,68 @@ pub extern "C" fn dk_midi_revision() -> u32 {
         return 0;
     }
     DK_SVC_OWNER.with(|s| s.revision()).unwrap_or(0)
+}
+
+/// `dk_midi_learn_start`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_midi_learn_start() -> i32 {
+    DK_SVC_OWNER
+        .with(|s| s.learn_start(&ImportCore))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
+}
+
+/// `dk_midi_learn_stop`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub extern "C" fn dk_midi_learn_stop() -> i32 {
+    DK_SVC_OWNER
+        .with(|s| s.learn_stop(&ImportCore))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
+}
+
+/// `dk_midi_learn_state`.
+///
+/// # Safety
+/// `out` is NULL or a `dk_midi_learn`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_learn_state(out: *mut u8) -> i32 {
+    if out.is_null() {
+        return E_RANGE;
+    }
+    match DK_SVC_OWNER
+        .with(|s| s.learn_state(&ImportCore))
+        .unwrap_or(Err(E_BUSY))
+    {
+        Ok(state) => {
+            // SAFETY: the caller's struct
+            unsafe { out.cast::<LearnState>().write(state) };
+            0
+        }
+        Err(status) => status,
+    }
+}
+
+/// `dk_midi_names`.
+///
+/// # Safety
+/// `mapping` is NULL or a `dk_midi_mapping`; `out` is NULL or a `dk_midi_names`.
+#[cfg_attr(target_arch = "m68k", no_mangle)]
+pub unsafe extern "C" fn dk_midi_names(mapping: *const u8, out: *mut u8) -> i32 {
+    // SAFETY: the caller's structs
+    let (Some(mapping), Some(out)) = (unsafe {
+        (
+            mapping.cast::<Mapping>().as_ref(),
+            out.cast::<Names>().as_mut(),
+        )
+    }) else {
+        return E_RANGE;
+    };
+    if let Err(status) = on_ui_task(&ImportCore) {
+        return status;
+    }
+    DK_SVC_OWNER
+        .with(|s| s.names(&ImportCore, mapping, out))
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
 }

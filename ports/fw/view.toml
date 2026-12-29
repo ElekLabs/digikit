@@ -221,11 +221,10 @@ doc = "The `MainScreenView *` variable in RAM (0 until the main screen is built)
 name = "cf.view.site.parameter_page_view.vptr"
 cpu = "cf"
 rule = { kind = "cf_vtable_word", class = "ParameterPageView", slot = 0 }
-devices = ["dt2", "dn2"]
 mark = "D"
-users = ["core/services/fx"]
+users = ["core/services/fx", "core/services/midi"]
 codegen = false
-doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view."
+doc = "Slot 0 of the `ParameterPageView` vtable: the vptr of the track FX key's page view. The typeinfo before it is the base class of every parameter page (LEARN of the midi service knows a page by it; finding 250)."
 
 [[site]]
 name = "cf.view.site.fx_page_view.vptr"
@@ -294,3 +293,12 @@ rule.st = { kind = "cf_func", hash = "ccc08b3eb9b20a68ff51331a197b691d", offset 
 mark = "D"
 users = ["core/services/midi"]
 doc = "Show `value` on the panel LED `id` - 1 for `ticks` of about 8 ms, then the firmware's own state shows again (DT2 0x40133e58, DN2 0x40132240, ST 0x40113c58; finding 250). Called from the UI task. On ST it sends to the panel MCU's UART only; nothing of the analog side or the FPGA."
+
+[[site]]
+name = "cf.view.site.help_bubble_view.vptr"
+cpu = "cf"
+rule = { kind = "cf_vtable_word", class = "HelpBubbleView", slot = 0 }
+mark = "D"
+users = ["core/services/midi"]
+codegen = false
+doc = "Slot 0 of the `HelpBubbleView` vtable. The view is the top of the view stack while no menu, popup, list, prompt or module view is over the screen (finding 250)."

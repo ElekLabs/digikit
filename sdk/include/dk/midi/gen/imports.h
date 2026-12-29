@@ -20,6 +20,38 @@
 int32_t dk_midi_delete(uint32_t slot);
 
 /**
+ * Starts LEARN. The user presses a data knob, then moves a control of a MIDI controller, and the
+ * mapping is saved. A tap of NO stops LEARN, and so do 30 seconds without a press or a control.
+ * While LEARN is on, this call changes nothing.
+ *
+ * @return 0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so
+ * call again. DK_E_RUNTIME: the card has mappings of a newer digikit.
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_learn_start(void);
+
+/**
+ * Gives the state of LEARN and the result of the last press or control.
+ *
+ * @param out receives a `dk_midi_learn` (\<dk/platform/midi.h\>)
+ * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as
+ * `dk_midi_learn_start`.
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_learn_state(void *out);
+
+/**
+ * Stops LEARN. While LEARN is off, this call changes nothing.
+ *
+ * @return 0, or a negative error: DK_E_CONTEXT or DK_E_BUSY, as `dk_midi_learn_start`.
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_learn_stop(void);
+
+/**
  * Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row
  * plus 1. A module that calls it needs the `midi` service.
  *
@@ -33,6 +65,21 @@ int32_t dk_midi_delete(uint32_t slot);
  * @note Context: ui.
  */
 int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
+
+/**
+ * Gives the names of the knob of a mapping. For a knob of the firmware these are the names that the
+ * firmware shows. For a knob of a module these are the name of the module and the label of the
+ * knob.
+ *
+ * @param mapping a `dk_midi_mapping` (\<dk/platform/midi.h\>)
+ * @param out receives a `dk_midi_knob_names`
+ * @return 0, or a negative error. DK_E_NOT_FOUND: the module of the knob is not loaded.
+ * DK_E_UNMAPPABLE: there is no such knob of the firmware. DK_E_CONTRACT: the kind of the target is
+ * wrong. DK_E_RANGE: a pointer is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`.
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_names(const void *mapping, void *out);
 
 /**
  * Gives a number that changes when the list of mappings can be different.

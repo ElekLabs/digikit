@@ -4,19 +4,39 @@
 //! (`exports = gen_exports::exports()`). A function that is not a thin wrapper is written by hand in the module `wrapper` of its `[[import]]`.
 use dkrt_sdk::api;
 const _: api::DkMidiDeleteFn = crate::exports::dk_midi_delete;
+const _: api::DkMidiLearnStartFn = crate::exports::dk_midi_learn_start;
+const _: api::DkMidiLearnStateFn = crate::exports::dk_midi_learn_state;
+const _: api::DkMidiLearnStopFn = crate::exports::dk_midi_learn_stop;
 const _: api::DkMidiListFn = crate::exports::dk_midi_list;
+const _: api::DkMidiNamesFn = crate::exports::dk_midi_names;
 const _: api::DkMidiRevisionFn = crate::exports::dk_midi_revision;
 const _: api::DkMidiSaveFn = crate::exports::dk_midi_save;
 /// The entries `service!` declares, by name hash, in the order of `sdk/sdk.toml`.
-pub fn exports() -> [(u32, *const u8); 4] {
+pub fn exports() -> [(u32, *const u8); 8] {
     [
         (
             const { dkrt_svc_rt::name_hash("dk_midi_delete") },
             crate::exports::dk_midi_delete as *const u8,
         ),
         (
+            const { dkrt_svc_rt::name_hash("dk_midi_learn_start") },
+            crate::exports::dk_midi_learn_start as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_midi_learn_state") },
+            crate::exports::dk_midi_learn_state as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_midi_learn_stop") },
+            crate::exports::dk_midi_learn_stop as *const u8,
+        ),
+        (
             const { dkrt_svc_rt::name_hash("dk_midi_list") },
             crate::exports::dk_midi_list as *const u8,
+        ),
+        (
+            const { dkrt_svc_rt::name_hash("dk_midi_names") },
+            crate::exports::dk_midi_names as *const u8,
         ),
         (
             const { dkrt_svc_rt::name_hash("dk_midi_revision") },

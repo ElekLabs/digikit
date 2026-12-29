@@ -1512,11 +1512,13 @@ dependencies = [
 name = "dkrt-svc-midi"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
  "dkrt-service-suite",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
+ "dkrt-tables",
  "dkrt-test-support",
 ]
 

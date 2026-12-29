@@ -95,5 +95,28 @@ pub fn top_view(brain: u32, words: &impl Words) -> Result<Option<TopView>, Unrea
     Ok(Some(TopView { view, class }))
 }
 
+/// The most views [`views`] gives: more than a stack of the firmware holds, so that a damaged list ends.
+const MOST_VIEWS: usize = 32;
+
+/// The views of the stack of the Brain `brain` from the top down. It ends at the bottom of the stack, at a word that cannot be read and at a view without a vtable.
+pub fn views<'a>(brain: u32, words: &'a impl Words) -> impl Iterator<Item = TopView> + 'a {
+    let sentinel = brain
+        .wrapping_add(offset_of!(ViewStackBrain, controller) as u32)
+        .wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
+    let below = move |node: u32| {
+        let next = words.word(node.wrapping_add(offset_of!(ViewStackNode, prev) as u32))?;
+        (next != sentinel).then_some(next)
+    };
+    let mut node = if brain == 0 { None } else { below(sentinel) };
+    core::iter::from_fn(move || {
+        let at = node?;
+        let view = words.word(at.wrapping_add(offset_of!(ViewStackNode, view) as u32))?;
+        let class = words.word(view.wrapping_add(offset_of!(View, vptr) as u32))?;
+        node = below(at);
+        (class != 0).then_some(TopView { view, class })
+    })
+    .take(MOST_VIEWS)
+}
+
 #[cfg(test)]
 mod tests;

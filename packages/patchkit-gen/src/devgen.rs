@@ -2787,7 +2787,9 @@ pub fn key_labels_h(facts: &Facts) -> String {
             devices.join(" || ")
         );
     }
-    s.push_str("    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n");
+    s.push_str(
+        "    (void)device;\n    (void)key;\n    return 0;\n}\n\n#endif /* DK_GEN_KEY_LABELS_H */\n",
+    );
     s
 }
 
@@ -3215,7 +3217,7 @@ fn rust_service_device(module: &str, facts: &Facts, devs: &[&String]) -> String 
 }
 
 /// The midi service's own device table: for each device the key id of encoder A's push (`[input.click]`), the key id of NO and the LED id of NO (`[input.leds]`;
-/// 0: none). A device without the two keys has no entry.
+/// 0: none) and the cached DDR window that the view stack is read in. A device without the two keys has no entry.
 fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
     let mut body = String::new();
     let mut n = 0;
@@ -3227,8 +3229,12 @@ fn rust_midi_panel(module: &str, facts: &Facts, devs: &[&String]) -> String {
         }
         let _ = writeln!(
             body,
-            "    DevicePanel {{\n        device: {},\n        first_push: {},\n        no_key: {no},\n        no_led: {},\n    }},",
-            e.digikit.id, e.click_first, e.no_led
+            "    DevicePanel {{\n        device: {},\n        first_push: {},\n        no_key: {no},\n        no_led: {},\n        ddr_base: {},\n        ddr_bytes: {},\n    }},",
+            e.digikit.id,
+            e.click_first,
+            e.no_led,
+            hex(e.board.ddr_cached_base as i64),
+            hex(e.board.ddr_bytes as i64)
         );
         n += 1;
     }
