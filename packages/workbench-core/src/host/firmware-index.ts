@@ -1,0 +1,151 @@
+// What the Firmware page's Explore tab asks of the firmware databases, as the desktop's FirmwareIndex answers
+// (apps/desktop/src-tauri/src/symbols/index.rs). Everything comes from local files; the site has none of it.
+
+export type FirmwareCpu = 'sharc' | 'coldfire';
+
+export type FirmwareDatabaseState =
+  'ready' | 'missing' | 'unreadable' | 'no_views' | 'other_version' | 'stale' | 'wrong_release';
+
+export interface FirmwareDatabase {
+  cpu: FirmwareCpu;
+  path: string;
+  state: FirmwareDatabaseState;
+  /** Why it is not ready. */
+  message: string | null;
+  /** The command, run from the repository root, that makes it ready. */
+  command: string | null;
+  buildDate: string | null;
+}
+
+export interface FirmwareFunctionRef {
+  cpu: FirmwareCpu;
+  entry: number;
+  name: string | null;
+  /** What the code looks like; only where there is no name. */
+  label: string | null;
+  nameSource: string | null;
+  mark: 'sure' | 'guess' | null;
+  /** The release of the image that the name was taken from. */
+  carriedFrom: { device: string; firmware: string } | null;
+}
+
+export interface FirmwareParameterRef {
+  id: string;
+  page: string;
+  name: string;
+  /** `track` or `master`. */
+  scope: string;
+}
+
+export interface FirmwareQuery {
+  text: string;
+  /** Both processors when there is none. */
+  cpu?: FirmwareCpu;
+  namedOnly: boolean;
+  /** The most results of each group. */
+  limit: number;
+}
+
+export interface FirmwareHit extends FirmwareFunctionRef {
+  /** The string of the function that was found, when it was not the function itself. */
+  string: string | null;
+}
+
+export interface FirmwareHits {
+  hits: FirmwareHit[];
+  more: boolean;
+}
+
+export interface FirmwareResults {
+  parameters: FirmwareParameterRef[];
+  dsp: FirmwareHits;
+  main: FirmwareHits;
+  databases: FirmwareDatabase[];
+}
+
+export interface FirmwareLinks {
+  functions: (FirmwareFunctionRef & { sites: number })[];
+  /** The functions the list leaves out. */
+  more: number;
+}
+
+/** Observed, not a load: `derives` wrote only values that then hold still, `signal` values that keep changing. */
+export type FirmwareHow = 'derives' | 'signal';
+
+export interface FirmwareResponse extends FirmwareParameterRef {
+  how: FirmwareHow;
+  /** When it first differed; null when not measured. */
+  firstMs: number | null;
+}
+
+export interface FirmwareResponder extends FirmwareFunctionRef {
+  firstMs: number | null;
+}
+
+/** How a parameter reaches the sound, as far as facts go. */
+export interface FirmwarePath {
+  parameter: FirmwareParameterRef;
+  /** The function that loads it, then those seen to work state out from it, in order of time. */
+  steps: (FirmwareResponder & { role: 'reads' | FirmwareHow })[];
+  /** Functions that derive state from it and are not drawn. */
+  more: number;
+  /** A function was seen to change the signal with it. */
+  sound: boolean;
+  /** The number of cases that the observed parts rest on; 0 when nothing here was observed. */
+  tests: number;
+}
+
+export interface FirmwareFunction extends FirmwareFunctionRef {
+  role: string | null;
+  text: string | null;
+  insns: number | null;
+  /** The instructions of one call in its own code, as estimated without running it. */
+  cost: number | null;
+  costNote: string | null;
+  path: FirmwarePath | null;
+  reads: (FirmwareParameterRef & { how: string })[];
+  readsNote: string | null;
+  /** What it was seen to respond to: the parameters it works state out from first. */
+  responds: FirmwareResponse[];
+  respondsNote: string | null;
+  callers: FirmwareLinks;
+  callersOutside: number;
+  callees: FirmwareLinks;
+  /** Calls and jumps to addresses that lie in no known function. */
+  outside: { address: number; jump: boolean }[];
+  unknownCalls: number;
+  unknownJumps: number;
+  callsNote: string | null;
+  /** The matching function of the paired release; `sha256` when a port describes that release. */
+  pair: { device: string; sha256: string | null; entry: number } | null;
+  pairNote: string | null;
+  evidence: { kind: string; text: string; ref: string }[];
+}
+
+export interface FirmwareParameter extends FirmwareParameterRef {
+  short: string | null;
+  alias: string | null;
+  readers: FirmwareFunctionRef[];
+  readersNote: string | null;
+  /** Seen to work state out from it, the earliest first. */
+  derives: FirmwareResponder[];
+  /** Seen to change the signal with it. */
+  signal: FirmwareResponder[];
+  /** Why nothing could be looked at, when both lists are empty for that reason. */
+  respondsNote: string | null;
+  path: FirmwarePath | null;
+}
+
+/** The questions about one release; `Release` says which databases. */
+export interface FirmwareIndexCalls<Release> {
+  databases(release: Release): Promise<FirmwareDatabase[]>;
+  search(release: Release, query: FirmwareQuery): Promise<FirmwareResults>;
+  /** Null when the database has no function at `entry`. `via` is the parameter the person came from. */
+  function(release: Release, cpu: FirmwareCpu, entry: number, via?: string): Promise<FirmwareFunction | null>;
+  parameter(release: Release, id: string): Promise<FirmwareParameter | null>;
+}
+
+/** By the release's stock hash: the host picks the files. */
+export interface FirmwareExploreHost extends FirmwareIndexCalls<string> {
+  releases(): Promise<{ device: string; firmware: string; sha256: string }[]>;
+}

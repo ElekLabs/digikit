@@ -9,6 +9,7 @@ import type {
   SymbolSource,
   SymbolsHost,
 } from '@digi/workbench-core/host/host.ts';
+import type { FirmwareExploreHost, FirmwareIndexCalls } from '@digi/workbench-core/host/firmware-index.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import type { AddrMapJson, Cpu } from '@digi/dk-session/dkprof';
 import { errorText } from '@digi/error-text';
@@ -19,6 +20,14 @@ interface SymbolFiles {
   releases?(): Promise<SymbolRelease[]>;
   catalogFrame?: SymbolsHost['catalogFrame'];
   openReview?: SymbolsHost['openReview'];
+  index?: FirmwareIndexCalls<IndexSource>;
+}
+
+/** A release and the database files the user chose instead of the default ones. */
+export interface IndexSource {
+  sha256: string;
+  cf?: string;
+  sharc?: string;
 }
 
 type Selection = Pick<SymbolSource, 'kind' | 'path'>;
@@ -214,7 +223,28 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
     revision++;
   }
 
+  /** The databases of a release as the profile has them: the user's files where chosen. */
+  function indexSource(sha256: string): Promise<IndexSource> {
+    return run(async () => {
+      await ready();
+      const paths = overrides[sha256];
+      return { sha256, cf: paths?.cf ?? undefined, sharc: paths?.sharc ?? undefined };
+    });
+  }
+
+  function explore(index: FirmwareIndexCalls<IndexSource>): FirmwareExploreHost {
+    return {
+      releases: async () =>
+        ((await files.releases?.()) ?? []).map(({ device, firmware, sha256 }) => ({ device, firmware, sha256 })),
+      databases: async (sha256) => index.databases(await indexSource(sha256)),
+      search: async (sha256, query) => index.search(await indexSource(sha256), query),
+      function: async (sha256, cpu, entry, via) => index.function(await indexSource(sha256), cpu, entry, via),
+      parameter: async (sha256, id) => index.parameter(await indexSource(sha256), id),
+    };
+  }
+
   return {
+    explore: files.index && explore(files.index),
     list: () =>
       run(async () => {
         await ready();

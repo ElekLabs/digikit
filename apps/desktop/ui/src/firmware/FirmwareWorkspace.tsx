@@ -1,20 +1,25 @@
 // The Firmware page: its tabs and what is open in each. The shell says when the page is shown and passes one request (open the flash
-// page, or a function in the catalog); a new tab is one more entry in the list below.
+// page, or a function, which opens in Explore when its database has views and else in the catalog); a new tab
+// is one more entry in the list below.
 import { For, Show, createComputed, createSignal, on, type JSX } from 'solid-js';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import FirmwareCatalog, { type CatalogSelection } from './FirmwareCatalog';
+import ExploreView from './explore/ExploreView';
+import ReleaseBar from './explore/ReleaseBar';
+import { createExploration } from './explore/exploration';
 
-export type FirmwareTabId = 'flash' | 'catalog';
+export type FirmwareTabId = 'flash' | 'catalog' | 'explore';
 
-/** What the shell asks of the page: the flash page, or a function in the catalog. Each new object is a new request. */
+/** What the shell asks of the page: the flash page, or a release or a function of it. Each new object is a new request. */
 export type FirmwareRequest = { tab: 'flash' } | CatalogSelection;
 
 /** Why `tab` cannot be opened on this host, or undefined when it can. */
 export function firmwareTabUnavailable(host: Host, tab: FirmwareTabId): string | undefined {
   if (tab === 'catalog' && !host.symbols?.catalogFrame) return 'The catalog needs the desktop app.';
+  if (tab === 'explore' && !host.symbols?.explore) return 'Explore needs the desktop app.';
   return undefined;
 }
 
@@ -22,6 +27,8 @@ interface FirmwareTab {
   id: FirmwareTabId;
   label: string;
   view(): JSX.Element;
+  /** What the tab puts at the end of the row of tabs. */
+  aside?(): JSX.Element;
 }
 
 export default function FirmwareWorkspace(props: {
@@ -38,18 +45,44 @@ export default function FirmwareWorkspace(props: {
   const [tab, setTab] = createSignal<FirmwareTabId>('flash');
   const [selection, setSelection] = createSignal<CatalogSelection>();
   const [fromProfile, setFromProfile] = createSignal(false);
+  const exploration = createExploration({
+    get host() {
+      return props.host.symbols?.explore;
+    },
+    get source() {
+      return props.source;
+    },
+    get imageRevision() {
+      return props.imageRevision;
+    },
+    imageFor: (source) => props.imageFor(source),
+  });
+
+  function showCatalog(request: CatalogSelection) {
+    setSelection(request);
+    setFromProfile(request.path !== undefined && request.entry !== undefined);
+    setTab('catalog');
+  }
+  /** A hotspot of a profile: its function page when the database has it, else the catalog. */
+  async function showHotspot(request: CatalogSelection & { entry: number }) {
+    const outcome = await exploration.openHotspot(request.sha256, request.entry);
+    if (outcome === 'opened') setTab('explore');
+    else if (outcome === 'missing') showCatalog(request);
+  }
   createComputed(
     on(
       () => props.request,
       (request) => {
         if (!request) return;
+        exploration.leaveProfile();
         if ('tab' in request) {
           setTab(request.tab);
           return;
         }
-        setSelection(request);
-        setFromProfile(request.path !== undefined && request.entry !== undefined);
-        setTab('catalog');
+        const { entry, path } = request;
+        if (props.host.symbols?.explore && entry !== undefined && path !== undefined) {
+          void showHotspot({ ...request, entry });
+        } else showCatalog(request);
       },
     ),
   );
@@ -72,6 +105,17 @@ export default function FirmwareWorkspace(props: {
         />
       ),
     },
+    {
+      id: 'explore',
+      label: 'Explore',
+      view: () => (
+        <ExploreView
+          exploration={exploration}
+          back={exploration.fromProfile() ? () => props.backToProfile() : undefined}
+        />
+      ),
+      aside: () => <ReleaseBar exploration={exploration} />,
+    },
   ];
   const available = () => tabs.filter((item) => !firmwareTabUnavailable(props.host, item.id));
   const open = () => (available().some((item) => item.id === tab()) ? tab() : 'flash');
@@ -81,7 +125,16 @@ export default function FirmwareWorkspace(props: {
       <div class="firmware-workspace">
         <Show when={available().length > 1}>
           <div class="firmware-tabs">
-            <Segmented label="Firmware view" options={available()} value={open()} onChange={setTab} />
+            <Segmented
+              label="Firmware view"
+              options={available()}
+              value={open()}
+              onChange={(next) => {
+                exploration.dropHotspot();
+                setTab(next);
+              }}
+            />
+            {tabs.find((item) => item.id === open())?.aside?.()}
           </div>
         </Show>
         <For each={tabs}>{(item) => <Show when={open() === item.id}>{item.view()}</Show>}</For>

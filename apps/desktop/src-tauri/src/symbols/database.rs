@@ -6,14 +6,18 @@ use rusqlite::{Connection, OpenFlags, Row};
 
 use super::{SymbolMap, make_map, unique_port, verify_hash};
 
-pub(super) fn read(path: &Path, cpu: Cpu) -> Result<Vec<SymbolMap>, String> {
-    let mut db = Connection::open_with_flags(
+/// A firmware database opened so that nothing can write it, and whose schema cannot run code.
+pub(super) fn open_read_only(path: &Path) -> rusqlite::Result<Connection> {
+    let db = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sql_error)?;
-    db.execute_batch("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;")
-        .map_err(sql_error)?;
+    )?;
+    db.execute_batch("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;")?;
+    Ok(db)
+}
+
+pub(super) fn read(path: &Path, cpu: Cpu) -> Result<Vec<SymbolMap>, String> {
+    let mut db = open_read_only(path).map_err(sql_error)?;
     // Read the identity and rows from the same snapshot if a builder is updating the database.
     let tx = db.transaction().map_err(sql_error)?;
     let maps = read_maps(&tx, cpu)?;

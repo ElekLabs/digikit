@@ -16,6 +16,7 @@
       "{workspaceRoot}/{modules,runtime,services}/**/*",
       "{workspaceRoot}/sdk/**/*",
       "{workspaceRoot}/{devices,ports}/**/*",
+      "{workspaceRoot}/apps/desktop/src-tauri/src/symbols/index/fixtures/schema.sql",
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
       { "runtime": "node tools/nx/cargo-lock-slice.mjs --project tools" }

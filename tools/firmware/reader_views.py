@@ -38,7 +38,8 @@ Version 2 adds x_responds, the name source `observed` and the evidence kind `obs
 replaces `name_mark`, `label` takes the decoder's guesses out of `name` (the name source `rule` is gone) and
 `carried_from_*` is new. A fact to come, such as "checked by a person", is a new column.
 
-`uv run python -m tools.firmware.reader_views` prints the schema of the views as SQL, for a reader's test data.
+`uv run python -m tools.firmware.reader_views` prints the schema of the views as SQL, for a reader's test data;
+with `--check FILE` it fails when a committed copy differs (a check of python-checks).
 
 A reader first reads `views_version` from x_meta. A database without x_meta, or with another number, was
 built by another version of the code: the reader shows the command that adds the views again
@@ -52,9 +53,11 @@ the values of `kind`, `how`, `mark`, `name_source` or `scope` needs a new VERSIO
 from __future__ import annotations
 
 import sqlite3
+import sys
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 VERSION = 2
@@ -358,5 +361,19 @@ def _search_rows(content: Content) -> list[tuple[Any, ...]]:
     return out
 
 
+def main(argv: list[str]) -> int:
+    """Print the schema, or with `--check FILE` fail when the committed copy is not what the code writes."""
+    if argv[:1] != ["--check"]:
+        print(schema_sql(), end="")
+        return 0
+    if Path(argv[1]).read_text() == schema_sql():
+        return 0
+    print(
+        "%s is stale: uv run python -m tools.firmware.reader_views > %s"
+        % (argv[1], argv[1])
+    )
+    return 1
+
+
 if __name__ == "__main__":
-    print(schema_sql(), end="")
+    sys.exit(main(sys.argv[1:]))
