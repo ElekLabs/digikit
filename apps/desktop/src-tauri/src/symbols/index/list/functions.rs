@@ -94,6 +94,21 @@ impl<'a> Functions<'a> {
         .map(|count| count as usize)
     }
 
+    /// The entries of all the rows that are left.
+    pub(super) fn entries(&self) -> rusqlite::Result<Vec<i64>> {
+        let Some(db) = self.db() else {
+            return Ok(Vec::new());
+        };
+        let sql = format!(
+            "{}SELECT f.entry {} ORDER BY f.entry",
+            self.with,
+            self.from("")
+        );
+        let mut stmt = db.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(&self.values), |row| row.get(0))?;
+        rows.collect()
+    }
+
     pub(super) fn rows(&self, part: Part) -> rusqlite::Result<Vec<Row>> {
         if !self.join.is_empty() {
             let order = format!("hit.best, f.name IS NULL, {BY_NAME}");

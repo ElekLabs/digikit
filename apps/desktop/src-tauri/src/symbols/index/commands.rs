@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::{
-    Address, DatabaseStatus, FirmwareIndex, Function, Location, Page, Parameter, Processor, Query,
+    Address, CodeMap, DatabaseStatus, FirmwareIndex, Function, Location, Matches, Page, Parameter,
+    Processor, Query,
 };
 use crate::{state_dirs::StateDirs, symbols::unique_port};
 
@@ -83,4 +84,22 @@ pub(crate) async fn firmware_index_parameter(
     id: String,
 ) -> Result<Option<Parameter>, String> {
     ask(dirs, source, move |index| index.parameter(&id)).await
+}
+
+#[tauri::command]
+pub(crate) async fn firmware_index_code_map(
+    dirs: tauri::State<'_, StateDirs>,
+    source: IndexSource,
+    cpu: Processor,
+) -> Result<CodeMap, String> {
+    ask(dirs, source, move |index| index.code_map(cpu)).await
+}
+
+#[tauri::command]
+pub(crate) async fn firmware_index_matches(
+    dirs: tauri::State<'_, StateDirs>,
+    source: IndexSource,
+    text: String,
+) -> Result<Matches, String> {
+    ask(dirs, source, move |index| index.matches(&text)).await
 }
