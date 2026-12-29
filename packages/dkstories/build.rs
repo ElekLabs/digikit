@@ -39,6 +39,18 @@ const NO_STORY: &[(&str, &str)] = &[
     ("sub_canvas", "the boxes every story draws in"),
     ("text", "text helpers, draws nothing"),
     (
+        "page_dots_steps",
+        "drawn by sdk/stories/components/page_dots.c",
+    ),
+    (
+        "selection_block_detail",
+        "drawn by sdk/stories/components/selection_block.c",
+    ),
+    (
+        "title_bar_plain",
+        "drawn by sdk/stories/components/title_bar.c",
+    ),
+    (
         "chooser_view",
         "drawn by the chooser stories (sdk/stories/scenarios/chooser.c)",
     ),
