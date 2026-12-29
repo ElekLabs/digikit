@@ -1,5 +1,8 @@
 // A made-up firmware index for tests and the preview: invented names and addresses, no firmware data.
 import type {
+  FirmwareBlock,
+  FirmwareCodeMap,
+  FirmwareCpu,
   FirmwareDatabase,
   FirmwareExploreHost,
   FirmwareFunction,
@@ -146,6 +149,45 @@ export interface FakeExploreOptions {
   filler?: number;
 }
 
+/** A made-up map: the functions with a page of their own, then the filler in runs by address. */
+function codeMap(all: FirmwareFunctionRef[], cpu: FirmwareCpu): FirmwareCodeMap {
+  const own = all.filter((item) => item.cpu === cpu).toSorted((a, b) => a.entry - b.entry);
+  const index = (of: FirmwareFunctionRef) => own.indexOf(of);
+  const described = own.flatMap((item, i) => (functions.includes(item) ? [i] : []));
+  const rest = own.flatMap((item, i) => (functions.includes(item) ? [] : [i]));
+  const blocks: FirmwareBlock[] = [
+    { name: cpu === 'sharc' ? 'around ~Demo cutoff' : 'DemoPage', functions: described },
+  ];
+  // uneven, as real blocks are
+  for (let at = 0, size = 90; at < rest.length; at += size, size = 24 + ((size * 7) % 61)) {
+    const run = rest.slice(at, at + size);
+    blocks.push({ name: `near ${own[run[0]!]!.entry.toString(16)}`, functions: run });
+  }
+  const calls: [number, number][] =
+    cpu === 'sharc'
+      ? [
+          [index(block), index(cutoff)],
+          [index(cutoff), index(knob)],
+          [index(filter), index(cutoff)],
+          [index(knob), index(smoothing)],
+        ]
+      : [[index(frame), index(filterPage)]];
+  return {
+    cpu,
+    // a made-up size that grows and shrinks, so that tiles differ
+    functions: own.map((item, i) => ({
+      entry: item.entry,
+      size: functions.includes(item) ? 900 - described.indexOf(i) * 90 : 16 + ((i * 37) % 29) ** 2,
+      name: item.name,
+      label: item.label,
+      mark: item.mark,
+    })),
+    blocks: blocks.filter((made) => made.functions.length),
+    calls,
+    measured: parameters.filter(({ id }) => observed.some(([of, parameter]) => of.cpu === cpu && parameter.id === id)),
+  };
+}
+
 export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExploreHost {
   const databases = (sha256: string): FirmwareDatabase[] => {
     const release = FAKE_RELEASES.find((item) => item.sha256 === sha256) ?? FAKE_RELEASES[0]!;
@@ -206,6 +248,16 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
     },
     async parameter(_sha256, id) {
       return parameterPage(id);
+    },
+    async codeMap(_sha256, cpu) {
+      return codeMap(all, cpu);
+    },
+    async matches(sha256, text) {
+      const found: Record<FirmwareCpu, number[]> = { sharc: [], coldfire: [] };
+      if (!text.trim()) return found;
+      const listed = await this.list(sha256, { text, namedOnly: false, offset: 0, limit: Number.MAX_SAFE_INTEGER });
+      for (const row of listed.rows) if (row.kind === 'function') found[row.cpu].push(row.entry);
+      return found;
     },
     async locate(_sha256, addresses) {
       return addresses.map(({ cpu, address }) => {

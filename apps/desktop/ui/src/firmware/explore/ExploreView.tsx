@@ -1,14 +1,21 @@
 // The Explore tab: one search over both processors, the grouped results and the page of what is open.
-import { For, Match, Show, Switch, onMount, type JSX } from 'solid-js';
+import { For, Show, onMount, type JSX } from 'solid-js';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import { errorText } from '@digi/error-text';
+import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import DatabaseNotices from './DatabaseNotices';
-import FunctionPage from './FunctionPage';
-import ParameterPage from './ParameterPage';
+import DetailPage from './DetailPage';
+import MapPanel from './map/MapPanel';
+import type { CreateCodeMapView } from './map/map-view';
 import ResultList from './ResultList';
 import { rowItem } from './row-items';
 import type { Exploration } from './exploration';
 import './explore.css';
+
+const modes = [
+  { id: 'list', label: 'List' },
+  { id: 'map', label: 'Map' },
+] as const;
 
 const processors: { cpu?: FirmwareCpu; label: string }[] = [
   { label: 'All' },
@@ -16,7 +23,13 @@ const processors: { cpu?: FirmwareCpu; label: string }[] = [
   { cpu: 'coldfire', label: 'Main processor' },
 ];
 
-export default function ExploreView(props: { exploration: Exploration; back?(): void; backTo?: string }): JSX.Element {
+export default function ExploreView(props: {
+  exploration: Exploration;
+  back?(): void;
+  backTo?: string;
+  /** What draws the map; a test stands in for it. */
+  createMapView?: CreateCodeMapView;
+}): JSX.Element {
   let field!: HTMLInputElement;
   let list: HTMLElement | undefined;
   onMount(() => props.exploration.visit());
@@ -32,7 +45,7 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
   };
   function onKeyDown(event: KeyboardEvent) {
     const results = props.exploration.results();
-    if (!results) return;
+    if (!results || props.exploration.map.mode() === 'map') return;
     if (event.key === 'ArrowDown') {
       list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
     } else if (event.key === 'Enter') {
@@ -50,6 +63,12 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
             Back to {props.backTo}
           </button>
         </Show>
+        <Segmented
+          label="Show as"
+          options={modes}
+          value={props.exploration.map.mode()}
+          onChange={props.exploration.map.setMode}
+        />
         <label class="explore-field">
           <span aria-hidden="true">⌕</span>
           <input
@@ -100,45 +119,31 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
         </p>
       </Show>
       <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />
-      <div class="explore-split">
-        <div class="explore-results">
-          <Show when={props.exploration.results()?.found} keyed>
-            {(view) => (
-              <ResultList
-                view={view}
-                stale={!!props.exploration.results()?.stale}
-                cpu={props.exploration.cpu()}
-                open={props.exploration.item()}
-                choose={props.exploration.open}
-                leave={() => field.focus()}
-                ref={(element) => (list = element)}
-              />
-            )}
-          </Show>
-        </div>
-        <article class="explore-page" aria-label="Details">
-          <Switch>
-            <Match when={props.exploration.page()?.function}>
-              {(found) => (
-                <FunctionPage
-                  of={found()}
-                  open={props.exploration.open}
-                  openPair={props.exploration.pairLink(found())}
+      <Show
+        when={props.exploration.map.mode() === 'list'}
+        fallback={<MapPanel exploration={props.exploration} createView={props.createMapView} />}
+      >
+        <div class="explore-split">
+          <div class="explore-results">
+            <Show when={props.exploration.results()?.found} keyed>
+              {(view) => (
+                <ResultList
+                  view={view}
+                  stale={!!props.exploration.results()?.stale}
+                  cpu={props.exploration.cpu()}
+                  open={props.exploration.item()}
+                  choose={props.exploration.open}
+                  leave={() => field.focus()}
+                  ref={(element) => (list = element)}
                 />
               )}
-            </Match>
-            <Match when={props.exploration.page()?.parameter}>
-              {(found) => <ParameterPage of={found()} open={props.exploration.open} />}
-            </Match>
-            <Match when={props.exploration.page()}>
-              <p class="explore-note">This database does not have it.</p>
-            </Match>
-            <Match when={!props.exploration.item()}>
-              <p class="explore-note">Select a parameter or a function.</p>
-            </Match>
-          </Switch>
-        </article>
-      </div>
+            </Show>
+          </div>
+          <article class="explore-page" aria-label="Details">
+            <DetailPage exploration={props.exploration} />
+          </article>
+        </div>
+      </Show>
     </section>
   );
 }

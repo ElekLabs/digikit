@@ -4,7 +4,7 @@ import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-ind
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 
 /** `~` marks a guess: a name that is one, and every label, which only says what the code looks like. */
-export function functionTitle(of: FirmwareFunctionRef): string {
+export function functionTitle(of: Pick<FirmwareFunctionRef, 'entry' | 'name' | 'label' | 'mark'>): string {
   if (of.name) return of.mark === 'guess' ? `~${of.name}` : of.name;
   return of.label ? `~${of.label}` : `FUN_${of.entry.toString(16)}`;
 }

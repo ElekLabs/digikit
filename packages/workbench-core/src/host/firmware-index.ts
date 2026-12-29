@@ -170,6 +170,35 @@ export interface FirmwareParameter extends FirmwareParameterRef {
   path: FirmwarePath | null;
 }
 
+export interface FirmwareMapFunction {
+  entry: number;
+  /** In bytes. */
+  size: number;
+  name: string | null;
+  label: string | null;
+  mark: 'sure' | 'guess' | null;
+}
+
+/** Functions that belong together, as indexes into the map's functions. */
+export interface FirmwareBlock {
+  name: string;
+  functions: number[];
+}
+
+/** The code of one processor: every function once, in one block. */
+export interface FirmwareCodeMap {
+  cpu: FirmwareCpu;
+  functions: FirmwareMapFunction[];
+  blocks: FirmwareBlock[];
+  /** Caller and callee, as indexes into the functions; each pair once. */
+  calls: [number, number][];
+  /** The parameters that a recorded run saw a function of this processor respond to. */
+  measured: FirmwareParameterRef[];
+}
+
+/** The entries of the functions that a text finds, all of them. */
+export type FirmwareMatches = Record<FirmwareCpu, number[]>;
+
 /** The questions about one release; `Release` says which databases. */
 export interface FirmwareIndexCalls<Release> {
   databases(release: Release): Promise<FirmwareDatabase[]>;
@@ -177,6 +206,9 @@ export interface FirmwareIndexCalls<Release> {
   /** Null when the database has no function at `entry`. `via` is the parameter the person came from. */
   function(release: Release, cpu: FirmwareCpu, entry: number, via?: string): Promise<FirmwareFunction | null>;
   parameter(release: Release, id: string): Promise<FirmwareParameter | null>;
+  codeMap(release: Release, cpu: FirmwareCpu): Promise<FirmwareCodeMap>;
+  /** The same text finds the same functions as `list` does; empty when nothing is typed. */
+  matches(release: Release, text: string): Promise<FirmwareMatches>;
   /** One answer for each address, in their order. */
   locate(release: Release, addresses: FirmwareAddress[]): Promise<FirmwareLocation[]>;
 }

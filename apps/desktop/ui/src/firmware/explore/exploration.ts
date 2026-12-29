@@ -12,6 +12,7 @@ import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import { chosenRelease } from './chosen-release';
 import { LatestAnswer } from './latest-answer';
+import { createMapExploration } from './map/map-exploration';
 import { ResultPages } from './result-pages';
 import { shownPage, shownResults } from './shown-answer';
 
@@ -168,7 +169,24 @@ export function createExploration(deps: ExploreDeps) {
     };
   }
 
+  const open = (next: ExploreItem) => {
+    setChosen(release());
+    setItem(next);
+  };
+  const close = () => setItem(undefined);
+  const map = createMapExploration({
+    host: () => deps.host,
+    release,
+    databases,
+    checks,
+    item,
+    text,
+    open,
+    close,
+  });
+
   return {
+    map,
     releases,
     release,
     databases,
@@ -190,10 +208,8 @@ export function createExploration(deps: ExploreDeps) {
       setChecks((count) => count + 1);
     },
     /** What is open stays of its release, even when the target is identified later. */
-    open(next: ExploreItem) {
-      setChosen(release());
-      setItem(next);
-    },
+    open,
+    close,
     /** Another release starts with nothing open. */
     chooseRelease(sha256: string) {
       if (sha256 === release()) return;
