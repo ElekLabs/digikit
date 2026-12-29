@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
-// The Explore tab of the Firmware page over a fake index: search, the keyboard, a function page, and the
-// profiler's way in.
+// The Explore page over a fake index: search, the keyboard, a function page, the profiler's way in, the way there
+// from the sidebar and back, and the link to the older catalog.
 import { createComponent, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
 import type { FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
-import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
-
-// the Flash tab needs the whole app and has its own tests (firmware-workspace.test.tsx)
-vi.mock('@digi/workbench-core/ui/firmware/FirmwarePage.tsx', () => ({ default: () => null }));
+import ExplorePage, { type ExploreRequest } from '../../src/explore/ExplorePage';
+import type { Page } from '../../src/page-core';
+import Navigation from '../../src/shell/Navigation';
+import { createReturnPoint } from '../../src/shell/return-point';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -27,13 +27,13 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
       catalogFrame: () => new Promise<string>(() => {}),
     },
   } as unknown as Host;
-  const [request, setRequest] = createSignal<FirmwareRequest>();
+  const [request, setRequest] = createSignal<ExploreRequest>();
   const back = vi.fn();
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
     () =>
-      createComponent(FirmwareWorkspace, {
+      createComponent(ExplorePage, {
         shown: true,
         host,
         get request() {
@@ -42,8 +42,7 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
         imageFor: () => Promise.resolve(undefined),
         settings: () => {},
         get returnTo() {
-          const asked = request();
-          return asked && asked.tab !== 'flash' ? 'Profile' : undefined;
+          return request() ? 'Profile' : undefined;
         },
         back,
       }),
@@ -76,7 +75,6 @@ function mount(options: { noMain?: boolean; filler?: number } = {}, change: Part
   };
   const find = (role: string, name?: string) => vi.waitFor(() => get(role, name));
   async function explore() {
-    get('radio', 'Explore').click();
     return (await find('searchbox', 'Search firmware')) as HTMLInputElement;
   }
   async function search(text: string) {
@@ -109,8 +107,9 @@ test('without a search the whole list is there, and nothing is open', async () =
   page.key(page.focused(), 'Enter');
   await page.find('heading', 'FUN_a01f30');
 
-  // back on the tab, the list is where it was
-  page.get('radio', 'Catalog').click();
+  // back from the catalog, the list is where it was
+  page.get('button', 'Open the old catalog').click();
+  page.get('button', 'Back to Explore').click();
   await page.explore();
   expect(page.details()).toContain('FUN_a01f30');
   await vi.waitFor(() => expect(page.all('option', 'FUN_a01f30')[0]?.getAttribute('aria-selected')).toBe('true'));
@@ -221,7 +220,7 @@ test('a missing database is named with its command, and the other one still answ
 
 test('a request for a function opens its page with the way back', async () => {
   const page = mount();
-  page.setRequest({ tab: 'explore', sha256, cpu: 'sharc', entry: 0x100200 });
+  page.setRequest({ view: 'function', sha256, cpu: 'sharc', entry: 0x100200 });
   await page.find('heading', 'Demo cutoff');
   page.get('button', 'Back to Profile').click();
   expect(page.back).toHaveBeenCalledOnce();
@@ -304,4 +303,84 @@ test('a database that stops being readable while open shows its banner, not an e
   const banner = await page.find('region', 'DSP database');
   expect(banner.textContent).toContain('Check Again');
   expect(page.get('listbox', 'Results').textContent).not.toContain('Nothing found.');
+});
+
+test('the catalog asked for from outside has the way back there, and the one opened here leads to Explore', async () => {
+  const page = mount();
+  page.setRequest({ view: 'catalog', sha256 });
+  page.get('button', 'Back to Profile').click();
+  expect(page.back).toHaveBeenCalledOnce();
+  page.setRequest({ view: 'function', sha256, cpu: 'sharc', entry: 0x100200 });
+  page.get('button', 'Open the old catalog').click();
+  expect(page.all('button', 'Back to Profile')).toHaveLength(0);
+  page.get('button', 'Back to Explore').click();
+  await page.find('searchbox', 'Search firmware');
+});
+
+test('the page opens from the sidebar and from a link, and Back returns to where the link was', async () => {
+  const host = {
+    symbols: { explore: createFakeExplore(), profiles: async () => [] },
+  } as unknown as Host;
+  const root = document.createElement('div');
+  document.body.append(root);
+  const [page, setPage] = createSignal<Page>('run');
+  const [request, setRequest] = createSignal<ExploreRequest>();
+  const returnPoint = createReturnPoint({ page, setPage, subject: () => 'one target', frame: (run) => run() });
+  const dispose = render(
+    () => [
+      createComponent(Navigation, {
+        open: true,
+        get page() {
+          return page();
+        },
+        modules: [],
+        moduleId: '',
+        explore: true,
+        onNavigate: setPage,
+        onOpenModule: () => {},
+        onToggle: () => {},
+        onAbout: () => {},
+      }),
+      createComponent(ExplorePage, {
+        get shown() {
+          return page() === 'explore';
+        },
+        host,
+        get request() {
+          return request();
+        },
+        imageFor: () => Promise.resolve(undefined),
+        settings: () => {},
+        get returnTo() {
+          return returnPoint.label();
+        },
+        back: returnPoint.back,
+      }),
+    ],
+    root,
+  );
+  cleanups.push(() => {
+    dispose();
+    root.remove();
+  });
+  const shown = () => !!root.querySelector('input[type="search"]');
+
+  root.querySelector<HTMLButtonElement>('.side[aria-label="Explore"]')!.click();
+  expect(shown()).toBe(true);
+  root.querySelector<HTMLButtonElement>('.side[aria-label="Device"]')!.click();
+  expect(shown()).toBe(false);
+
+  // a link in a named place, as the shell follows it
+  const place = document.createElement('aside');
+  place.dataset.place = 'Log';
+  const link = document.createElement('button');
+  place.append(link);
+  root.append(place);
+  returnPoint.follow(link, 'explore');
+  setRequest({ view: 'function', sha256, cpu: 'sharc', entry: 0x100200 });
+  setPage('explore');
+  await vi.waitFor(() => expect(root.querySelector('article h2')?.textContent).toContain('Demo cutoff'));
+  [...root.querySelectorAll('button')].find((button) => button.textContent === 'Back to Log')!.click();
+  expect(shown()).toBe(false);
+  expect(document.activeElement).toBe(link);
 });

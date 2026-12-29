@@ -279,7 +279,7 @@ The generic form of a module's settings (`ModulePageView`, `SettingField`) is bu
 
 The sample declaration and page live in `tests/fixtures/modules/settings-a/workbench.toml` and the adjacent `workbench/` directory; the page imports the settings schema that patchkit generates (`patchkit-tools workbench-ts MODDIR --write` writes `workbench/gen/settings.ts`, with the module id and name). A `ModuleChannelFactory` makes the channel of each loaded instance: the device channel over dk-session on a real target (`device-channel-factory.ts`), a memory channel of `@digi/module-ui` (`createMemoryModuleChannel`, with one settings store per simulated target) in the preview (`apps/desktop/ui/preview/module-channels.ts`). The same package decodes the descriptor a device reports; `workbench-core/src/module-ui/device-settings.ts` joins it to a session. A loaded module row in Transfer gets **Open** when the module has a page. Run `pnpm nx:pilot run @digi/desktop:test-host` and `@digi/workbench-core:test-host` to exercise the pages, channels and form state without a browser or device.
 
-The Firmware page’s Explore tab reads a made-up index (`host/fake-firmware-index.ts`); `?page=firmware&noMainDb` shows a release without its main processor database.
+The Explore page reads a made-up index (`host/fake-firmware-index.ts`); `?page=explore&noMainDb` shows a release without its main processor database.
 
 Fixture URLs seed specific states for development and screenshots, including `?page=transfer`, `?mode=samples&folder=empty` and `?page=log&log=crash`. After startup the sidebar and target selector work normally. The Samples, Profile and Calibration fixtures simulate their respective backends, and explicit Memory fixtures supply synthetic resource readings.
 

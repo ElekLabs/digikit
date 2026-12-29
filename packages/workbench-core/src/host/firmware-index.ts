@@ -1,4 +1,4 @@
-// What the Firmware page's Explore tab asks of the firmware databases, as the desktop's FirmwareIndex answers
+// What the Explore page asks of the firmware databases, as the desktop's FirmwareIndex answers
 // (apps/desktop/src-tauri/src/symbols/index.rs). Everything comes from local files; the site has none of it.
 
 export type FirmwareCpu = 'sharc' | 'coldfire';

@@ -107,7 +107,7 @@ import { createReturnPoint } from './shell/return-point';
 import MidiPanel from './midi/MidiPanel';
 import { createMidiInstrument } from './midi/midi-instrument';
 import { createTargetMidi } from '@digi/workbench-core/transfer/target-midi.ts';
-import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
+import ExplorePage, { catalogUnavailable, exploreUnavailable, type ExploreRequest } from './explore/ExplorePage';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
 import { stageFiles } from './profile/stage-files';
@@ -131,6 +131,7 @@ import StatusBar from './shell/StatusBar';
 import { isStopped } from './target/target-menu-items';
 import StartEmulatorButton from './emulator/StartEmulatorButton';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
+import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
 import { targetOps } from '@digi/workbench-core/target-ops/session-store.ts';
 import FilesPage from '@digi/workbench-core/ui/files/FilesPage.tsx';
 import { errorText } from '@digi/error-text';
@@ -227,7 +228,7 @@ export default function WorkbenchShell(
   const [dockDrag, setDockDrag] = createSignal(false);
   const [page, setPage] = createSignal<Page>(props.initialPage ?? 'run');
   const [moduleId, setModuleId] = createSignal('');
-  const [firmwareRequest, setFirmwareRequest] = createSignal<FirmwareRequest>();
+  const [exploreRequest, setExploreRequest] = createSignal<ExploreRequest>();
   const filePages = moduleFilePages(app);
   const runtimePage = runtimeModulePages(
     app,
@@ -364,9 +365,14 @@ export default function WorkbenchShell(
   }));
   const returnPoint = createReturnPoint({ page, setPage, subject: originSubject });
   /** `from` is the link or control that asked, for the way back; without it there is none. */
-  function openFirmware(request: FirmwareRequest, from?: HTMLElement) {
-    returnPoint.follow(from, 'firmware');
-    setFirmwareRequest(request);
+  function openExplore(request: ExploreRequest, from?: HTMLElement) {
+    returnPoint.follow(from, 'explore');
+    setExploreRequest(request);
+    setPage('explore');
+  }
+  /** The flash is its own page: nothing to go back to from there. */
+  function openFlash() {
+    returnPoint.follow(undefined, 'firmware');
     setPage('firmware');
   }
   const hostSymbols = untrack(() => props.host.symbols);
@@ -377,7 +383,7 @@ export default function WorkbenchShell(
   const addressLinks: AddressLinks = {
     resolve: functionLocator.resolve,
     openFunction: ({ release, function: found }, from) =>
-      openFirmware({ tab: 'explore', sha256: release, cpu: found.cpu, entry: found.entry }, from),
+      openExplore({ view: 'function', sha256: release, cpu: found.cpu, entry: found.entry }, from),
   };
   // one capture stream and worker for the Scope and the Spectrum; it runs only while a pane shows one of them
   const analyzerFeed =
@@ -1038,6 +1044,7 @@ export default function WorkbenchShell(
               page={page()}
               modules={modulePages()}
               moduleId={moduleId()}
+              explore={!exploreUnavailable(props.host)}
               onToggle={() => router.run('sidebar')}
               onNavigate={setPage}
               onOpenModule={openModule}
@@ -1166,7 +1173,7 @@ export default function WorkbenchShell(
                 <Show when={page() === 'transfer'}>
                   <TransferPage
                     onEmulator={() => setPage('run')}
-                    onFlash={() => openFirmware({ tab: 'flash' })}
+                    onFlash={openFlash}
                     pages={{ has: (id) => modulePages().some((item) => item.id === id), open: openModule }}
                   />
                 </Show>
@@ -1189,10 +1196,10 @@ export default function WorkbenchShell(
                     />
                   )}
                 </Show>
-                <FirmwareWorkspace
-                  shown={page() === 'firmware'}
+                <ExplorePage
+                  shown={page() === 'explore'}
                   host={props.host}
-                  request={firmwareRequest()}
+                  request={exploreRequest()}
                   source={symbolSource()}
                   imageRevision={isEmulator() ? info() : connectionState()}
                   imageFor={(source) => selectedSymbolImage(props.host, source)}
@@ -1201,6 +1208,9 @@ export default function WorkbenchShell(
                   back={returnPoint.back}
                   databasesChanged={functionLocator.forget}
                 />
+                <Show when={page() === 'firmware'}>
+                  <FirmwarePage />
+                </Show>
                 <SettingsPage
                   shown={page() === 'settings'}
                   host={props.host}
@@ -1216,9 +1226,9 @@ export default function WorkbenchShell(
                     imageRevision: isEmulator() ? info() : connectionState(),
                     imageFor: (binding) => selectedSymbolImage(props.host, binding),
                     targetName: targetLabel(target()),
-                    openCatalog: firmwareTabUnavailable(props.host, 'catalog')
+                    openCatalog: catalogUnavailable(props.host)
                       ? undefined
-                      : (sha256) => openFirmware({ sha256 }),
+                      : (sha256) => openExplore({ view: 'catalog', sha256 }),
                   }}
                 />
               </Suspense>
@@ -1239,9 +1249,9 @@ export default function WorkbenchShell(
                   profileGeneration={isEmulator() ? emulatorGeneration() : 1}
                   onSpanRecording={setSpanRecording}
                   openCatalog={
-                    firmwareTabUnavailable(props.host, 'catalog')
+                    catalogUnavailable(props.host)
                       ? undefined
-                      : (path, sha256, entry, from) => openFirmware({ path, sha256, entry }, from)
+                      : (path, sha256, entry, from) => openExplore({ view: 'catalog', path, sha256, entry }, from)
                   }
                   active={!isEmulator() || emulatorLoaded()}
                   starting={emulatorStarting()}
@@ -1319,7 +1329,7 @@ export default function WorkbenchShell(
         unreadErrors={log.unread()}
         onShowPerformance={showPerformance}
         onShowLog={() => showInDock('Log')}
-        onOpenFlash={() => openFirmware({ tab: 'flash' })}
+        onOpenFlash={openFlash}
         onShowPgo={() => showSettings('settings-performance')}
       />
       <KeyHints held={keyHints.held} platform={platform} />

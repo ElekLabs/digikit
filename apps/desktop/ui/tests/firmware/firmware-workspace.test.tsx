@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// The Firmware page over a fake host and a fake flash (the emulator's, or a MIDI device's): a flash goes on whatever page is open, and a
-// request from elsewhere in the app opens the catalog.
+// The Firmware page over a fake host and a fake flash (the emulator's, or a MIDI device's): a flash goes on whatever page is open.
 import { fileHashHex, fmtVersion, type DkModule, type DkTransport } from '@digi/dk-session';
 import { CAP } from '@digi/dk-session/gen_proto';
 import { Show, createComponent, createSignal } from 'solid-js';
@@ -17,13 +16,15 @@ import { SYSTEM_PACKAGE_PATH } from '@digi/workbench-core/runtime/system-package
 import { createFakeSessions, emptyDeviceSession } from '@digi/workbench-core/transfer/fake-app.ts';
 import type { EmulatorFlash, FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
+import { createFakeExplore } from '@digi/workbench-core/host/fake-firmware-index.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import { startProgress } from '@digi/workbench-core/transfer/transfer-core.ts';
 import AppProvider from '@digi/workbench-core/ui/transfer/AppProvider.tsx';
 import TransferPage from '@digi/workbench-core/ui/transfer/TransferPage.tsx';
 import { createDesktopApps } from '../../src/desktop-app';
 import type { ModuleBuildDeps } from '../../src/desktop-env';
-import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
+import FirmwarePage from '@digi/workbench-core/ui/firmware/FirmwarePage.tsx';
+import ExplorePage from '../../src/explore/ExplorePage';
 import { supportsDevice } from '../../src/modules/default-modules-data';
 
 const cleanups: (() => void)[] = [];
@@ -45,7 +46,6 @@ const stock: PreparedFlash = {
   checks: [],
   image: new Uint8Array(1000),
 };
-const sha256 = 'b'.repeat(64);
 
 interface MidiDevice {
   env: Partial<FirmwareEnv>;
@@ -55,7 +55,7 @@ interface MidiDevice {
 }
 
 /** `midi`: the target is that device over MIDI, not the emulator. */
-function mount(catalog = true, midi?: MidiDevice) {
+function mount(midi?: MidiDevice) {
   let report!: (state: FlashState) => void;
   let fail!: (error: Error) => void;
   let signal!: AbortSignal;
@@ -73,14 +73,7 @@ function mount(catalog = true, midi?: MidiDevice) {
   };
   const host = {
     ...createFakeHost({ 'firmware.assetStatus': [] }),
-    ...(catalog && {
-      symbols: {
-        profiles: async () => [
-          { device: 'dn2', firmware: '1.12', sha256, review: { path: '/review.html', entries: [4096] } },
-        ],
-        catalogFrame: () => new Promise<string>(() => {}),
-      },
-    }),
+    symbols: { explore: createFakeExplore(), profiles: async () => [] },
   } as unknown as ReturnType<typeof createFakeHost>;
   const modules = {
     assets: createAssetStatus(async () => []),
@@ -105,10 +98,8 @@ function mount(catalog = true, midi?: MidiDevice) {
     apps.app,
   );
   apps.app.target.startOn(midi ? { kind: 'midi', port: 'DN2' } : { kind: 'emulator' });
-  const [request, setRequest] = createSignal<FirmwareRequest>();
-  // the shell's pages, as far as the Firmware page goes: it is shown, or the Transfer page (or another) is
-  const [open, setOpen] = createSignal<'firmware' | 'transfer' | 'other'>('firmware');
-  const back = vi.fn(() => void setOpen('other'));
+  // the shell's pages, as far as a flash goes: the Firmware page is shown, or another is
+  const [open, setOpen] = createSignal<'firmware' | 'transfer' | 'explore'>('firmware');
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(
@@ -126,21 +117,22 @@ function mount(catalog = true, midi?: MidiDevice) {
                 return createComponent(TransferPage, {});
               },
             }),
-            createComponent(FirmwareWorkspace, {
-              get shown() {
+            createComponent(Show, {
+              get when() {
                 return open() === 'firmware';
               },
+              get children() {
+                return createComponent(FirmwarePage, {});
+              },
+            }),
+            createComponent(ExplorePage, {
+              get shown() {
+                return open() === 'explore';
+              },
               host,
-              get request() {
-                return request();
-              },
               imageFor: () => Promise.resolve(undefined),
-              settings: () => void setOpen('other'),
-              get returnTo() {
-                const asked = request();
-                return asked && asked.tab !== 'flash' && asked.entry !== undefined ? 'Profile' : undefined;
-              },
-              back,
+              settings: () => {},
+              back: () => {},
             }),
           ];
         },
@@ -181,8 +173,6 @@ function mount(catalog = true, midi?: MidiDevice) {
     root,
     get,
     all,
-    setRequest,
-    back,
     startFlash,
     send,
     progress,
@@ -225,15 +215,12 @@ test('a flash goes on while other pages are open, and the page shows the same ru
   await page.firmware.state.startFlash();
   expect(page.flashes()).toBe(1);
 
-  // the Catalog tab's two ways out
-  for (const way of ['Firmware Settings', 'Back to Profile']) {
-    page.setRequest({ sha256, entry: 4096, path: '/review.html' });
-    page.get('button', way).click();
-    expect(page.all('progressbar')).toHaveLength(0);
-    page.setRequest({ tab: 'flash' });
-    page.open('firmware');
-    expect(page.progress()).toBe('60');
-  }
+  page.open('explore');
+  await vi.waitFor(() => expect(page.root.querySelector('input[type="search"]')).not.toBeNull());
+  expect(page.all('progressbar')).toHaveLength(0);
+  page.send(700);
+  page.open('firmware');
+  expect(page.progress()).toBe('70');
 
   expect(page.signal().aborted).toBe(false);
   page.get('button', 'Cancel').click();
@@ -262,28 +249,6 @@ test('closing the window stops a flash that is sending, but not one the device h
   page.send(250);
   window.dispatchEvent(new Event('pagehide'));
   expect(page.signal().aborted).toBe(true);
-});
-
-test('a function request opens the catalog with the way back to the profile', async () => {
-  const page = mount();
-  page.setRequest({ sha256, entry: 4096, path: '/review.html', cpu: 'sharc' });
-  expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true');
-  page.get('button', 'Back to Profile').click();
-  expect(page.back).toHaveBeenCalledOnce();
-
-  page.setRequest({ tab: 'flash' });
-  page.open('firmware');
-  expect(page.get('radio', 'Flash').getAttribute('aria-checked')).toBe('true');
-  // a firmware picked from Settings names no function, so there is no profile to go back to
-  page.setRequest({ sha256 });
-  expect(page.all('button', 'Back to Profile')).toHaveLength(0);
-});
-
-test('a host without the catalog offers no tabs', () => {
-  const page = mount(false);
-  expect(page.all('radiogroup', 'Firmware view')).toHaveLength(0);
-  page.setRequest({ sha256 });
-  expect(page.root.querySelector('[aria-label="Firmware"]')).not.toBeNull();
 });
 
 /** A device that takes one Write and one End, restarts (its port goes once) and answers as the new runtime. */
@@ -356,7 +321,7 @@ function midiDevice() {
 
 test('a flash of a MIDI device finishes and installs its modules while Transfer is open; module pages write after it', async () => {
   const midi = midiDevice();
-  const page = mount(true, midi.device);
+  const page = mount(midi.device);
   const channel = createDeviceChannelFactory(page.apps.app)({
     target: 'midi:DN2',
     module: { name: 'test/module', index: 0 } as DkModule,

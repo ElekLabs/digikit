@@ -233,11 +233,13 @@ The query and the ranking belong to the reader. `x_search` is a trigram table, s
 characters needs `LIKE`, as `MATCH` cannot find it. Keep a `LIMIT`: a term that nearly every function has, such
 as `FUN_`, is ranked over all of them and takes about 0.5 s on a main OS database.
 
-The Workbench desktop app reads these views on **Firmware → Explore**: one list of everything in a release
+The Workbench desktop app reads these views on **Explore** (in the sidebar, under Workspace): one list of everything in a release
 (parameters, DSP functions, main processor functions) that the search and the filters narrow, a page per
 function and per parameter, and the profiler's DSP hotspot links. It takes the
 databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
 command to run.
+
+**Open the old catalog** on that page shows the SHARC review page of a release inside the app ([address maps](ADDRMAP.md)).
 
 **List | Map** shows the same release as a map: one area per processor, blocks of functions that belong
 together, one tile per function, with area growing with code size. A click goes into a block, then opens a

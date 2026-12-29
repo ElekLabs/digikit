@@ -1,5 +1,5 @@
-// What is searched and open on the Explore tab, and the answers about it. It lives as long as the Firmware page, so
-// another tab or page does not lose it.
+// What is searched and open on the Explore page, and the answers about it. It lives as long as the app, so another
+// page does not lose it.
 import { createMemo, createResource, createSignal } from 'solid-js';
 import type {
   FirmwareCpu,
@@ -200,7 +200,7 @@ export function createExploration(deps: ExploreDeps) {
     setText,
     setCpu,
     setNamedOnly,
-    /** The tab is on screen: from now on it asks the host. */
+    /** The page is on screen: from now on it asks the host. */
     visit: () => setVisited(true),
     /** Ask again, after a database was built. */
     check: () => {

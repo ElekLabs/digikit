@@ -1,4 +1,4 @@
-// The Explore tab: one search over both processors, the grouped results and the page of what is open.
+// The Explore page's own view: one search over both processors, the grouped results and the page of what is open.
 import { For, Show, onMount, type JSX } from 'solid-js';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import { errorText } from '@digi/error-text';

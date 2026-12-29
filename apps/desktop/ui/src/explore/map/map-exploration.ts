@@ -1,5 +1,5 @@
 // What the map shows of the release that Explore looks at: how far into it, which parameter lights it and what
-// the search leaves. The selection is Explore's own, shared with the list. It lives as long as the Firmware page.
+// the search leaves. The selection is Explore's own, shared with the list. It lives as long as the page does.
 import { createComputed, createEffect, createMemo, createResource, createSignal, on, untrack } from 'solid-js';
 import type { FirmwareCpu, FirmwareDatabase, FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';

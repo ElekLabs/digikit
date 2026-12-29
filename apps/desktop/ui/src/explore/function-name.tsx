@@ -1,4 +1,4 @@
-// How a function is named on the Explore tab: its title, and the badge that says where the name comes from.
+// How a function is named on the Explore page: its title, and the badge that says where the name comes from.
 import { Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
