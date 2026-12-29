@@ -872,7 +872,7 @@ mise run test:ledger -- --compiled                            # the exact listin
 
 Levels come from `tools/nx/test-levels.mjs` (one table of the current target names): `test` (no firmware, no emulator),
 `integration` (real built artifacts or the SHARC-only rig), `e2e` (firmware in the emulator or a scenario sweep), `test?` (a Rust crate
-that `tools/nx/cargo.mjs` does not mark hermetic: its tests may read firmware, the generated core or `out/` data) and `unknown`
+whose project.json sets `cache: false`: its tests may read firmware, the generated core or `out/` data) and `unknown`
 (a test-like target nobody has placed). A case is `{id, runner, project, target, level, file, name, devices?, dsp?}`; the id is
 `runner|file|full name` and does not change when a case moves to another project or target. Sources: Vitest (each project is
 collected with a name filter that matches nothing, so describe bodies run and hooks do not; the regression projects get a
@@ -1155,8 +1155,8 @@ Formatting an emulator crate or `dkheader` changes the daemon key and the PGO ke
 - Feature-gated Rust tests are checked by `node tools/nx/feature-gated-tests.mjs` (the `workspace:feature-gated-tests` gate command, a dependency of `lint`). Test code
   behind a cargo feature (`#[cfg(all(test, feature = "x"))]`, a `tests/*.rs` or `tests.rs` file with a feature cfg, `#[cfg(feature = "x")]` on `mod tests` or a `#[test]` fn,
   `required-features` of a `[[test]]`) is never compiled unless a test target passes the feature. The check fails for a crate and feature that no generated
-  `rust-tests` target builds, with the fix: add `{ crate: 'feature' }` to `TEST_FEATURES` in `tools/nx/cargo.mjs`. The feature then joins that crate's `rust-tests`
-  (cached when the crate is in `HERMETIC`, so the feature must need no artifact; otherwise the uncached `integration` target). `sharc` and `play` of `digi-coupled` and
+  `rust-tests` target builds, with the fix: add the feature to `targets.rust-tests.metadata.features` in the crate's `project.json`. The feature then joins that crate's `rust-tests`
+  (cached unless the crate says `cache: false`, so the feature must need no artifact; otherwise the uncached `integration` target). `sharc` and `play` of `digi-coupled` and
   `digi-control` are built there: a Linux runner without a sound library cannot build `play`, which is one reason those crates stay at the `integration` level.
 - Tests have no wall-time limit of their own for runtime start, baseline reload, boot, restart and safe-mode waits. The
   watchdog catches a stopped emulator; a wait on firmware state uses emulated time (`pollUntil`, `pollEmulated` (thin callers of `poll` in
@@ -1240,7 +1240,7 @@ The two costly integration targets are keyed on what they read (the read audit, 
 
 #### Cached integration targets
 
-`patchkit:rust-tests-integration` (`tools/nx/cached-integration.mjs`, which `tools/nx/cargo.mjs` reads) and `module-generator:test-host-integration` are cached on what they read. Both share two named inputs of `nx.json`: `moduleBuildSources` (the module trees by source kind, the SDK, port bindings and ports, devices, toolchain pins, fixtures) and `coldfireToolchain` (the bytes of the installed compilers in `out/tools`: m68k-elf and the codegen-gcc back end with libgccjit). patchkit's tests also hold the stock images, the environment overrides, the host `cc`, and as dependency outputs the core objects (`build-objects`, which the target now runs first: a fresh worktree failed 125 tests without them) and `patchkit.wasm`. The generator also holds every crate's sources, the Python tools `patchkit gen` runs through, `uv.lock` and the two patchkit binaries. A module's TypeScript tests, documents, the apps and the device tests are no inputs.
+`patchkit:rust-tests-integration` (`tools/nx/cached-integration.mjs`, which the crate plugin reads) and `module-generator:test-host-integration` are cached on what they read. Both share two named inputs of `nx.json`: `moduleBuildSources` (the module trees by source kind, the SDK, port bindings and ports, devices, toolchain pins, fixtures) and `coldfireToolchain` (the bytes of the installed compilers in `out/tools`: m68k-elf and the codegen-gcc back end with libgccjit). patchkit's tests also hold the stock images, the environment overrides, the host `cc`, and as dependency outputs the core objects (`build-objects`, which the target now runs first: a fresh worktree failed 125 tests without them) and `patchkit.wasm`. The generator also holds every crate's sources, the Python tools `patchkit gen` runs through, `uv.lock` and the two patchkit binaries. A module's TypeScript tests, documents, the apps and the device tests are no inputs.
 
 **No skipped run is stored.** Both targets set `DIGI_REQUIRE_INPUTS=1`: a test that lacks a stock image, a tool or the wasm then fails. A patchkit test says so through `patchkit::test_input` (`skip`, `stock_image`, `acceptance_image`; one folder rule, `DIGI_FIRMWARE_DIR` else `firmware/`, which the key follows too). Never `return` from a test without it, and read a stock image only through it. The ISR replay proofs run on the stock image by its hash; `DIGI_STORAGE_FAULT_ISR_SYX` and `..._DN2_SYX` name another file.
 
@@ -1353,28 +1353,43 @@ Cached targets: module `test-device` and `test-conformance`, `gate-stock:stock`,
 stays uncached, because it writes a content-keyed store outside Nx), `typecheck` (set in
 `nx.json` `targetDefaults`; the `typecheck` of `regression` is not cached because its tsconfig reads every
 module's device tests), `@digi/web:check`, `@digi/desktop:build:ui` and `typecheck`, `workspace:lint`, the
-host tests, and `rust-tests` of the crates in `HERMETIC` in `tools/nx/cargo.mjs`
-(coldfire, periph, emmc-card, dkheader, dkrt-sdk, dkrt-fit, device-profile, dkupload, dksample, machine,
-sharc-rt, dkmidi) and of patchkit (`LIB_TESTS`: `--lib`; the unit tests read the module
-library, ports, devices and toolchain pins at run time, so those files are inputs, and they read no firmware or `out/`
-data). `patchkit:rust-tests-integration` (`tests/*.rs` and the binary's tests; firmware, toolchains, `out/`; cached,
-`DIGI_REQUIRE_TOOLCHAINS=1`, "Cached integration targets") is a merge-gate target and not part of `test`. The HERMETIC crates run
+host tests, and the cached Rust crate targets ("Rust crates" below).
+
+#### Rust crates
+
+`tools/nx/plugins/cargo-crates.mjs` makes every Cargo workspace member a project with `rust-clippy`, and `rust-tests` when it has
+tests. A new crate needs no edit in `tools/nx`. What differs is said in the crate's own `project.json`:
+
+| The crate | Says |
+| --- | --- |
+| reads files outside its folder | `namedInputs.reads` (dependents get them through `^reads`; `ccEnv` is what a `cc` build script watches) |
+| tests read firmware, the generated core or `out/` | `"cache": false` on `rust-tests` and on `rust-clippy` (the crate then runs through `tools/nx/rust-env.mjs`, at level `integration`) |
+| has a test that reads a built artifact | the file name: `tests/artifact_*.rs`. `rust-tests` leaves it out, `rust-tests-integration` runs only it |
+| needs packs for those tests | `targets.rust-tests.metadata.packs` (`kind` of module, `also` extra projects) |
+| builds tests with features, or links the generated core | `targets.rust-tests.metadata.features`, `.gen` |
+| caches only its library tests | `targets.rust-tests.metadata.lib` (patchkit; `tests/*.rs` is then `rust-tests-integration`) |
+| must not get `rust-tests` | the tag `no-rust-tests` |
+| has any other target (`cli`, `check-wasm`, daemons) | the target itself |
+
+Today `sharc-fast-cl`, `dkstories` and `dkrt-ui-views` carry `no-rust-tests` although they hold tests; only the canvas conformance
+case of `dkstories` runs (`canvas-contract:test-host-c`). Cached tests run
 `rustup run <mise rust> cargo nextest run -p NAME --release --locked --offline --target-dir dist/cargo-tests`.
-Their runtime key includes the sorted present `CARGO_PROFILE_RELEASE_*` names and values, including
+patchkit's library tests read the module library, ports, devices and toolchain pins at run time, so those files are inputs, and
+they read no firmware or `out/` data. `patchkit:rust-tests-integration` (cached, `DIGI_REQUIRE_TOOLCHAINS=1`, "Cached integration
+targets") is a merge-gate target and not part of `test`.
+The runtime key of a cached crate includes the sorted present `CARGO_PROFILE_RELEASE_*` names and values, including
 build-override options; changing these environment settings requires a direct target invocation when
 there is no tracked change selecting the crate.
-The service crates `services/*/dks` are no members of the root workspace (own `[workspace]` and Cargo.lock); `standaloneRustTests` in `tools/nx/cargo.mjs` gives the module project of every such crate a `rust-tests`; when the crate holds tests (`hasRustTests` in `tools/nx/test-source.mjs`, the ledger's source scan) it is cached and tagged `rust-cached`, so level `test` (`mise run test`, CI) runs it like a hermetic crate (until then only the merge tier did, and #1020 merged with a red `core/services/machines:rust-tests` because its gate ran level `test`) (`cargo nextest run --manifest-path <crate>/Cargo.toml --release --locked --offline`), found by the `[workspace]` table, so a new service crate needs no list entry. Its inputs are the project files, the production files of its path dependencies (transitively) and the toolchain; the tests read no firmware, `out/` or `dist/` data, so they stay hermetic. Run one with `pnpm nx:pilot run core/services/machines:rust-tests`; a crate without tests (all but `core/services/machines` today) gets no `rust-tests` target at all: running nextest on it would only compile it in release while holding a benchlock slot, and `pack` builds it.
-Other crates run uncached through `node tools/nx/rust-env.mjs --`; only `sharc-native` and the desktop crate
-add `--gen`, because only they need the generated core. Crates without tests have no `rust-tests`
-target. `workspace:fmt-check` is not cached: prettier also opens files it never formats (`.py`, `.rs`),
+The service crates `services/*/dks` are no members of the root workspace (own `[workspace]` and Cargo.lock); `standaloneRustTests` in `tools/nx/rust-inputs.mjs` gives the module project of every such crate a `rust-tests`; when the crate holds tests (`hasRustTests` in `tools/nx/test-source.mjs`, the ledger's source scan) it is cached and tagged `rust-cached`, so level `test` (`mise run test`, CI) runs it like a hermetic crate (until then only the merge tier did, and #1020 merged with a red `core/services/machines:rust-tests` because its gate ran level `test`) (`cargo nextest run --manifest-path <crate>/Cargo.toml --release --locked --offline`), found by the `[workspace]` table, so a new service crate needs no list entry. Its inputs are the project files, the production files of its path dependencies (transitively) and the toolchain; the tests read no firmware, `out/` or `dist/` data, so they stay hermetic. Run one with `pnpm nx:pilot run core/services/machines:rust-tests`; a crate without tests (all but `core/services/machines` today) gets no `rust-tests` target at all: running nextest on it would only compile it in release while holding a benchlock slot, and `pack` builds it.
+`workspace:fmt-check` is not cached: prettier also opens files it never formats (`.py`, `.rs`),
 and nested `.gitignore` and `.editorconfig` files change its result.
 
-Compiler depfiles provide separate evidence. For the `HERMETIC` `rust-tests`, run
+Compiler depfiles provide separate evidence. For the cached `rust-tests`, run
 `node tools/nx/cargo-depfiles.mjs` after the targets ran. It checks every repository file in cargo's
 dep-info files under `dist/cargo-tests` against the crate, its path dependencies and its extra inputs.
 It judges only the units of the build the target just made, which cargo names when the check asks for the same build again
 with `--message-format=json` (nothing compiles): a target dir also holds the dep-info of other and older builds.
-Dep-info does not show run-time reads (`std::fs`), so a crate is `HERMETIC` only if its tests read no
+Dep-info does not show run-time reads (`std::fs`), so a crate stays cached only if its tests read no
 firmware, generated core or `out/` data.
 
 ### Undeclared-artifact guard and read audit

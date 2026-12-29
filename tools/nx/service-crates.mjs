@@ -1,5 +1,4 @@
-// The crates under services/. A service is a folder, so the rules that hold for every one of them read the folders and no list names a service: cargo.mjs caches its tests and
-// clippy (HERMETIC), rust-files.mjs formats it in CI.
+// The crates under services/. A service is a folder, so the rules that hold for every one of them read the folders and no list names a service: rust-files.mjs formats it in CI.
 import { join } from 'node:path';
 import { workspaceMembers } from './cargo-members.mjs';
 import { read } from './toml.mjs';

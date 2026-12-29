@@ -1,4 +1,4 @@
-// `rust-clippy` of the standalone crates, for the Nx plugin of tools/nx/cargo.mjs and for `clippy.mjs --own` and `--fetch`.
+// `rust-clippy` of the standalone crates, for the Nx plugin of tools/nx/plugins/cargo-crates.mjs and for `clippy.mjs --own` and `--fetch`.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { read } from './toml.mjs';

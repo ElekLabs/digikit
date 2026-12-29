@@ -88,7 +88,7 @@ const E2E_TARGETS = OF_LEVEL('e2e');
 export const WORKSPACE_LINT = ['run', 'workspace:lint'];
 export const LEVELS = {
   all: TIERS.merge,
-  // rust-tests (level test) runs as the cached second command: the crates marked hermetic in tools/nx/cargo.mjs.
+  // rust-tests (level test) runs as the cached second command: the crates whose rust-tests are cached (tools/nx/plugins/cargo-crates.mjs).
   test: {
     ...TIERS.changed,
     targets: [...STATIC_CHECKS, ...OF_LEVEL('test').filter((t) => t !== 'rust-tests')],
@@ -425,7 +425,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     tierCommand ? { ...tierCommand, flags: [...tierCommand.flags] } : { verb: 'affected', flags: [...args] },
   ];
   if (tier?.skipCache) specs[0].flags.push(...fullTierFlags(tier).flags);
-  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/cargo.mjs) are not linted there.
+  // A CI runner has no generated SHARC core and no desktop GUI libraries: the crates tagged `rust-local` (tools/nx/plugins/cargo-crates.mjs) are not linted there.
   if (process.env.CI && tier?.targets?.includes('rust-clippy')) specs[0].flags.push('--exclude', 'tag:rust-local');
   if (tier?.env) Object.assign(process.env, tier.env);
   if (tier?.cachedRustTests) {

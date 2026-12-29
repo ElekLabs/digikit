@@ -3,7 +3,7 @@
   "cacheDirectory": ".nx/cache",
   "neverConnectToCloud": true,
   "analytics": false,
-  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/cargo.mjs", "./tools/nx/stock-inputs.mjs", "./tools/nx/device-scoped-inputs.mjs", "./tools/nx/web-wasm-inputs.mjs"],
+  "plugins": ["./tools/nx/modules.mjs", "./tools/nx/plugins/cargo-crates.mjs", "./tools/nx/stock-inputs.mjs", "./tools/nx/device-scoped-inputs.mjs", "./tools/nx/web-wasm-inputs.mjs"],
   "release": {
     "groups": {
       "modules": {
@@ -64,6 +64,8 @@
     }
   },
   "namedInputs": {
+    "reads": [],
+    "compileSource": [],
     "moduleBuildSources": [
       "{workspaceRoot}/{modules,runtime,services}/**/*.{rs,c,h,s,inc,toml,proto,hex,txt,lock}",
       "{workspaceRoot}/runtime/core/vectors/**/*",

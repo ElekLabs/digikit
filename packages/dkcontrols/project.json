@@ -1,0 +1,36 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "dkcontrols",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    },
+    "rust-tests": {
+      "cache": false
+    },
+    "check-wasm": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/nx/rust-env.mjs -- cargo check -p dkcontrols --lib --target wasm32-unknown-unknown --locked --offline",
+        "cwd": "."
+      },
+      "cache": true,
+      "parallelism": true,
+      "description": "cargo check of dkcontrols for wasm32-unknown-unknown: a native-only use in a crate the browser builds fails here, not in the integration build.",
+      "inputs": [
+        "source",
+        "^production",
+        {
+          "externalDependencies": ["smol-toml"]
+        },
+        "{workspaceRoot}/tools/nx/rust-env.mjs",
+        "{workspaceRoot}/tools/nx/wasm-crates.mjs",
+        {
+          "runtime": "node tools/nx/cargo-lock-slice.mjs --dir packages/dkcontrols"
+        },
+        "rustEnv"
+      ],
+      "outputs": []
+    }
+  }
+}

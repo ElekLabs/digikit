@@ -1,7 +1,7 @@
 //! The contract of every module with a machine table on `machines`, over its packed file (docs/design/parameter-table.md section 5): on each device it targets the entries
 //! decode as the system package gives them and carry the ids of the committed list; each knob has its row, range, default and page place and is an LFO destination; the
 //! machines are listed once under their labels; a second load changes nothing, a refused load leaves nothing, an unload gives everything back and a reload keeps the number. The
-//! modules are found by convention (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tools/nx/cargo.mjs`, `ARTIFACT_TESTS`): it
+//! modules are found by convention (`dkrt_test_support::declared_modules`), so a new one needs no test. An artifact test (`tests/artifact_*.rs`): it
 //! reads `dist/`.
 mod fixture;
 use core::cell::RefCell;

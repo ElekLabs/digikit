@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "sharc-fast-cl",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    }
+  },
+  "tags": [
+    "no-rust-tests"
+  ]
+}

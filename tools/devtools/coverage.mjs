@@ -5,13 +5,15 @@
 //
 // Writes out/coverage/{rust,ts,py}.lcov and out/coverage/summary.md (docs/TESTING.md "Coverage"). `--project` names crates, Vitest
 // projects or (Python) a path fragment of the test files, e.g. `tests/devtools`. The level membership comes from
-// tools/nx/test-levels.mjs and the HERMETIC list of tools/nx/cargo.mjs (read-only). The Python run needs no dependency change:
+// tools/nx/test-levels.mjs and the crate tables of tools/nx/crate-config.mjs (read-only). The Python run needs no dependency change:
 // coverage.py and pytest-cov come from `uv run --with`.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARTIFACT_TESTS, HERMETIC } from '../nx/cargo.mjs';
+import { crateTables } from '../nx/crate-config.mjs';
+
+const { ARTIFACT_TESTS, HERMETIC } = crateTables();
 import { levelOfTarget, targetOfVitestProject } from '../nx/test-levels.mjs';
 import { readLcov, summarize } from './coverage-summary.mjs';
 

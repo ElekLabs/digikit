@@ -2,7 +2,7 @@
 // and the shared test helpers (ALLOWED). A test that joins two other real parts is an integration test.
 //
 // Judged: the files under a `tests/` folder, the `tests.rs` files of a crate and the build.rs of a test crate, when they are of level
-// `test` (a TypeScript file by its suffix and the Vitest project that includes it; a Rust or C file by its crate, as tools/nx/cargo.mjs
+// `test` (a TypeScript file by its suffix and the Vitest project that includes it; a Rust or C file by its crate, as tools/nx/plugins/cargo-crates.mjs
 // caches it). Owner: the folder above `tests/` (for a Rust unit test file, its crate); when that folder has no module.toml and the folder
 // right above it has one, the module owns it (a test crate inside a module). Under the repository's `tests/`, the first folder below it.
 //
@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { parse } from 'smol-toml';
 import { listAtMergeBase, renamedSince } from '../../lint/ratchet.mjs';
-import { ARTIFACT_TESTS, HERMETIC, LIB_TESTS } from '../cargo.mjs';
+import { crateTables } from '../crate-config.mjs';
 import { levelOfTarget, targetOfVitestProject } from '../test-levels.mjs';
 import { stripComments } from './comments.mjs';
 import { violation } from './violation.mjs';
@@ -45,7 +45,7 @@ export const ALLOWED = [
 ];
 
 /** The crate tables that say which Rust tests are of level `test`. */
-export const CRATE_TABLES = { HERMETIC, LIB_TESTS, ARTIFACT_TESTS };
+export const CRATE_TABLES = crateTables();
 
 const SKIP = new Set([
   '.git',

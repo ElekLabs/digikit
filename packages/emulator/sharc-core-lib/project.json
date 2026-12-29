@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "sharc-core-lib",
+  "targets": {
+    "rust-clippy": {
+      "cache": false
+    }
+  }
+}
