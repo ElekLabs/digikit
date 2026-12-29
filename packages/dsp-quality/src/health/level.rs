@@ -17,7 +17,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
     for &stimulus in &sounds[first..] {
         let input: Vec<f32> = (0..BLOCKS * 32).map(|n| stimulus.input(n)).collect();
         let input = loudness(&[input.clone(), input]);
-        for (setting, values) in settings(subject) {
+        for (setting, values) in settings(subject, plan) {
             let y = subject.render(
                 stimulus,
                 &Drive {

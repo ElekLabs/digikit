@@ -14,7 +14,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         crate::subject::Kind::Effect => Stimulus::Silence,
         crate::subject::Kind::Machine => subject.stimuli()[0],
     };
-    settings(subject)
+    settings(subject, plan)
         .into_iter()
         .map(|(setting, values)| {
             let y = subject.render(

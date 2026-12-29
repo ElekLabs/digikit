@@ -25,15 +25,18 @@ pub(crate) struct Plan<'a> {
     pub(crate) threads: usize,
 }
 
-/// The settings every check is run at: the declared defaults, and every knob at its maximum.
-fn settings(subject: &dyn Subject) -> [(&'static str, Vec<f64>); 2] {
-    [
-        ("defaults", Vec::new()),
-        (
-            "all knobs max",
-            subject.knobs().iter().map(|k| k.hi).collect(),
-        ),
-    ]
+/// Every knob at its maximum.
+fn at_max(subject: &dyn Subject) -> Vec<f64> {
+    subject.knobs().iter().map(|k| k.hi).collect()
+}
+
+/// The settings a check is run at: the declared defaults, and in a full run every knob at its maximum.
+fn settings(subject: &dyn Subject, plan: &Plan) -> Vec<(&'static str, Vec<f64>)> {
+    let mut out = vec![("defaults", Vec::new())];
+    if !plan.quick {
+        out.push(("all knobs max", at_max(subject)));
+    }
+    out
 }
 
 type Run = fn(&dyn Subject, &Plan) -> Result<Vec<Reading>, String>;

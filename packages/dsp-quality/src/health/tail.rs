@@ -17,7 +17,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         Kind::Machine => subject.stimuli()[0],
     };
     let mut out = Vec::new();
-    for (setting, values) in settings(subject) {
+    for (setting, values) in settings(subject, plan) {
         let y = subject.render(
             stimulus,
             &Drive {

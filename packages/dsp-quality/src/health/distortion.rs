@@ -70,8 +70,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         Ok(Spectrum::of(&y[0][FROM..]))
     };
     let mut out = Vec::new();
-    let most = if plan.quick { 1 } else { 2 };
-    for (setting, values) in settings(subject).into_iter().take(most) {
+    for (setting, values) in settings(subject, plan) {
         for (stimulus, asked) in sounds(subject, plan.quick) {
             let Some(found) = spectrum(stimulus, &values)? else {
                 continue;

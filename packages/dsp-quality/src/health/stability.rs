@@ -1,6 +1,6 @@
 //! A long run with every knob at its maximum: the output must not keep growing.
 
-use super::{Check, Plan, Reading, settings};
+use super::{Check, Plan, Reading, at_max};
 use crate::{
     measure::{db, peak, rms},
     subject::{Drive, Kind, Stimulus, Subject},
@@ -13,7 +13,7 @@ const PER_SECOND: usize = 1500;
 pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, String> {
     let kind = subject.kind();
     let seconds = if plan.quick { SECONDS.1 } else { SECONDS.0 };
-    let [_, (setting, values)] = settings(subject);
+    let values = at_max(subject);
     let stimulus = match kind {
         Kind::Effect => Stimulus::Noise,
         Kind::Machine => subject.stimuli()[0],
@@ -52,7 +52,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             plan,
             kind,
             Check::Stability,
-            format!("{}, {setting}", stimulus.name()),
+            format!("{}, all knobs max", stimulus.name()),
             value,
             if finite { growth } else { f64::MAX },
         )
