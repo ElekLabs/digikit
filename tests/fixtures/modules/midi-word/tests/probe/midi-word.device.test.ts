@@ -14,8 +14,8 @@ import { armTrace, readTrace, type TraceHit } from '@digi/regression/runtime/pc-
 
 /**
  * Probe (finding 246): can the CC handler word of the MIDI task's status table be swapped for a leaf, and put back, with no park gate? The fixture service `midi-word` patches the
- * word; a control change stream runs on DIN and USB while the service is reloaded and another module is unloaded and loaded. Asserted per cycle: every CC reaches the stock
- * parameter setter once and in order, the word is the stock value or the service's leaf at each dispatch, no swap lands between the MIDI task's load of the word and its call
+ * word; a control change stream runs on DIN and USB while the service is reloaded and another module is unloaded and loaded. Asserted per cycle: no CC reaches the stock
+ * CC handler twice, USB loses none (DIN losses are counted against the control run), the quiet CCs set their values exactly, the word is the stock value or the service's leaf at each dispatch, no swap lands between the MIDI task's load of the word and its call
  * of the stock handler, and the leaf's counter agrees while the service is up. The forced cases stop the MIDI task at each instruction of that window and write the word there.
  */
 const SERVICE = 'midi-word';
@@ -32,6 +32,8 @@ const WIRE_PERIOD = 42_240;
 const CACHE_WRITE = { dt2: 0x400f3888, dn2: 0x400f5264, st: 0x400c03f4 } as const;
 /** Sequencer steps measured by the step timing case. */
 const STEPS = 64;
+type Owed = Record<'din' | 'usb', { tail: number[]; count: number }>;
+const NOTHING_OWED: Owed = { din: { tail: [], count: 0 }, usb: { tail: [], count: 0 } };
 /** What a freed leaf is reused as in the forced cases: `rts` over all of it, so a call into it returns without the stock handler. */
 const FREED_FILL = '4e75'.repeat(6);
 
@@ -107,7 +109,7 @@ cardRigs(
     };
 
     /** The checks of one stretch of hits against what was sent: throws on the first fault. `allowed` are the word values a dispatch may see. */
-    const check = (hits: TraceHit[], sent: { din: number[]; usb: number[] }, allowed: number[]) => {
+    const check = (hits: TraceHit[], sent: { din: number[]; usb: number[] }, allowed: number[], before_: Owed = NOTHING_OWED) => {
       const lea = LEA[dev()];
       for (const hit of hits.filter((x) => x.label.startsWith('load')))
         expect(allowed, `word at a dispatch (icount ${hit.icount})`).toContain(hit.words[0]);
@@ -135,20 +137,30 @@ cardRigs(
       const code = [...codes].toSorted((a, b) => b[1] - a[1])[0]?.[0];
       const sets = hits.filter((x) => x.label === 'set' && x.stack[3] === code);
       let unwritten = 0;
-      const lost = ([[0, sent.din, entries['load-din']!], [1, sent.usb, entries['load-usb']!]] as const).map(([track, want, reached]) => {
-        // a module load writes the current value again (the control run shows it): a repeat of the value just written is no message
-        const got = sets.filter((x) => x.stack[2] === track).map((x) => (x.stack[4]! & 0xffff) >>> 8).filter((v, i, all) => v !== all[i - 1]);
-        // every value written was sent, once and in order (a doubled or reordered message breaks the subsequence)
+      let rewritten = 0;
+      const lost = ([[0, sent.din, entries['load-din']!, before_.din], [1, sent.usb, entries['load-usb']!, before_.usb]] as const).map(([track, now, reached, owed]) => {
+        // a DIN message can arrive one stretch late (it waits in the firmware's receive path until more bytes come), so the last
+        // values of the stretch before count as sent here too, and only the total may not exceed what was sent
+        const want = [...owed.tail, ...now];
+        // the values written for the knob. A module unload or load writes values of its own between them (with the stock word too),
+        // so the writes are matched in order against the sent values and the rest are counted; the quiet check requires none
+        const got = sets.filter((x) => x.stack[2] === track).map((x) => (x.stack[4]! & 0xffff) >>> 8);
         let k = 0;
         for (const v of want) if (got[k] === v) k++;
-        expect(got.slice(k, k + 8), `values written on track ${track + 1} that are not the sent ones in order`).toEqual([]);
-        expect(reached, `no control change reaches the stock handler twice (track ${track + 1})`).toBeLessThanOrEqual(want.length);
+        rewritten += got.length - k;
+        expect(reached, `no control change reaches the stock handler twice (track ${track + 1})`).toBeLessThanOrEqual(now.length + owed.count);
         // reached the stock handler, but stock wrote no value for this parameter (the control run shows the same with the stock word)
-        unwritten += reached - got.length;
-        return want.length - reached;
+        unwritten += reached - k;
+        return now.length - reached;
       });
-      return { through, lostDin: lost[0]!, lostUsb: lost[1]!, unwritten };
+      return { through, lostDin: lost[0]!, lostUsb: lost[1]!, unwritten, rewritten };
     };
+
+    /** What the stretches so far have sent and not delivered, and the last values sent: what may still arrive. */
+    const owe = (before_: Owed, sent: { din: number[]; usb: number[] }, result: { lostDin: number; lostUsb: number }): Owed => ({
+      din: { tail: [...before_.din.tail, ...sent.din].slice(-16), count: before_.din.count + result.lostDin },
+      usb: { tail: [...before_.usb.tail, ...sent.usb].slice(-16), count: before_.usb.count + result.lostUsb },
+    });
 
     const load = async (withService = true) => {
       const ids = ['digikit/debug', ...(withService ? [USER] : []), OTHER];
@@ -166,8 +178,9 @@ cardRigs(
     const run = async (withService: boolean, cycles: number) => {
       let dinNext = 0;
       let usbNext = 0;
-      const seen = { cycles: 0, din: 0, usb: 0, lostDin: 0, lostUsb: 0, unwritten: 0, lossyCycles: {} as Record<string, number>, stockAtDispatch: 0, throughLeaf: 0, leafMoves: 0, jobs: 0 };
+      const seen = { cycles: 0, din: 0, usb: 0, lostDin: 0, lostUsb: 0, unwritten: 0, rewritten: 0, lossyCycles: {} as Record<string, number>, stockAtDispatch: 0, throughLeaf: 0, leafMoves: 0, jobs: 0 };
       const leaves = new Set<number>();
+      let owed = NOTHING_OWED;
       for (let i = 0; i < cycles; i++) {
         const before = await peek(wordAt());
         expect(before === stock(), 'the word is stock exactly without the service').toBe(!withService);
@@ -224,7 +237,8 @@ cardRigs(
         leaves.add(after);
         if (after !== before) seen.leafMoves++;
         const trace = await readTrace(rt.session);
-        const result = check(trace.hits, sent, [before, stock(), after]);
+        const result = check(trace.hits, sent, [before, stock(), after], owed);
+        owed = owe(owed, sent, result);
         expect(await instruction(usbReturn! - 6), 'the USB dispatch is the displaced `movea.l (0,A2,D1*4),A0; jsr (A0)`').toBe('20721c004e90');
         seen.cycles++;
         seen.din += sent.din.length;
@@ -232,7 +246,8 @@ cardRigs(
         seen.lostDin += result.lostDin;
         seen.lostUsb += result.lostUsb;
         seen.unwritten += result.unwritten;
-        if (result.lostDin + result.lostUsb > 0) seen.lossyCycles[job] = (seen.lossyCycles[job] ?? 0) + 1;
+        seen.rewritten += result.rewritten;
+        if (result.lostDin > 0 || result.lostUsb > 0) seen.lossyCycles[job] = (seen.lossyCycles[job] ?? 0) + 1;
         seen.throughLeaf += result.through;
         seen.stockAtDispatch += trace.hits.filter((x) => x.label.startsWith('load') && x.words[0] === stock()).length;
         if (withService) {
@@ -245,8 +260,9 @@ cardRigs(
           await send('midi.usb.in', q.flatMap((v) => cc(2, v)), { chunk: 63 });
           await delivered(q.length);
           await settled();
-          const quiet = check((await readTrace(rt.session)).hits, { din: [], usb: q }, [after]);
-          expect(quiet, 'quiet: all delivered through the leaf').toEqual({ through: q.length, lostDin: 0, lostUsb: 0, unwritten: 0 });
+          const quiet = check((await readTrace(rt.session)).hits, { din: [], usb: q }, [after], owed);
+          owed = owe(owed, { din: [], usb: q }, quiet);
+          expect(quiet, 'quiet: all delivered through the leaf').toEqual({ through: q.length, lostDin: 0, lostUsb: 0, unwritten: 0, rewritten: 0 });
           expect((await peek(counter)) - c0, 'the leaf counts every control change').toBe(q.length);
         }
         if ((i + 1) % 10 === 0 || i + 1 === cycles) {
