@@ -411,11 +411,11 @@ kind = "description"
 words = [0x444B4658, 1, 5, 22356, 2, 0]
 
 [[case.check]]
-# core/fx around one call is about 520 instructions
+# core/fx around one call is about 680 instructions, the knob smoother of a row at rest included
 kind = "instructions"
 of = "idle"
 min = 3001
-max = 4799
+max = 4960
 
 [[case]]
 name = "the state is the description state and nothing else"

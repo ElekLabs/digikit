@@ -88,9 +88,12 @@ test('knob overrange clamps to the experimental maximum and turning off discards
     expect(lastPeak).toBeLessThan(peak / 2);
     effect.setRowWord(0, feedbackWord, 0);
     clamped.setRowWord(0, feedbackWord, 0);
+    effect.jump(0);
+    clamped.jump(0);
     await effect.block(zero, 'friendly');
     await clamped.block(zero, 'friendly');
     effect.setRowWord(0, feedbackWord, f2w(0.78));
+    effect.jump(0);
     for (let k = 0; k < delayFrames / blockSize; k++) {
       const got = await effect.block(zero, 'friendly');
       const off = await clamped.block(zero, 'friendly');

@@ -165,6 +165,7 @@ export class FxRig {
   readonly built: FxBuilt;
   readonly stepLimit: number;
   lastCtx: Context = {};
+  private jumps = 0;
   private readonly rows: Row[];
   private readonly extendedStates = new Map<number, Range>();
   private readonly ctxRng: PyRandom;
@@ -278,6 +279,15 @@ export class FxRig {
 
   setRowWord(i: number, word: number, value: number): void {
     this.q.poke(nw(TABLE) + i * ROW_WORDS + word, value);
+  }
+
+  /**
+   * The next block of row I takes every knob word and MIX as written, as after a new kit (the control word of the fx service's smoother). A check of a module
+   * calls it after it writes words, so that the module gets them at once; the smoother has its own contract test (runtime/platform/fx/tests).
+   */
+  jump(i: number): void {
+    this.jumps += 1;
+    this.setRowWord(i, CONTROL, this.jumps * 0x100);
   }
 
   setEnabled(i: number, on: boolean): void {
