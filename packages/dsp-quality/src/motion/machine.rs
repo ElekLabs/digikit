@@ -34,7 +34,12 @@ impl MachineSubject {
             .map(|p| {
                 let (lo, hi) = (f64::from(p.lo), f64::from(p.hi));
                 Knob {
-                    name: p.id.clone(),
+                    // the stock TUNE that a sample-playing adapter reads is no knob of the module
+                    name: if p.stock {
+                        format!("{} (stock)", p.id)
+                    } else {
+                        p.id.clone()
+                    },
                     lo,
                     hi,
                     default: f64::from(p.default),
@@ -78,7 +83,7 @@ impl Subject for MachineSubject {
         let mut out = Vec::with_capacity(drive.blocks * 32);
         for k in 0..drive.blocks {
             if let Some((knob, value)) = drive.change(k) {
-                rig.set_param(&self.knobs[knob].name, value as u32)?;
+                rig.set_param(&self.spec.params[knob].id, value as u32)?;
             }
             if drive.triggers.contains(&k) {
                 rig.trigger();

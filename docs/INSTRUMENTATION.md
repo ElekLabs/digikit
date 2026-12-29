@@ -1095,7 +1095,8 @@ exact difference to a render with the knob held is extra evidence that only a de
 has. What they cannot tell: whether a fault is heard, and whether a change the knob asks for (a new
 pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
 
-A knob is treated as a choice (jump only, listed apart) when its word is latched at note-on or
+A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
+and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only, listed apart) when its word is latched at note-on or
 its range holds 16 positions or fewer: no declaration says so yet.
 
 ### Listen to a send return

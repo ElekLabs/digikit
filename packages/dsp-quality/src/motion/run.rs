@@ -18,8 +18,7 @@ use crate::measure::{
 const NO_EFFECT_DB: f64 = -80.0;
 /// What a movement must add before its level counts for the order of the table. It is no limit.
 const NEW_DB: f64 = 6.0;
-/// 2 s still, to see whether a note holds: it does when its level late is within 20 dB of its level early.
-const PROBE: usize = 3000;
+/// A held note lasts a whole take when its level at the end of one is within 20 dB of its level early.
 
 /// One knob, one sound, one motion.
 #[derive(Clone, Serialize)]
@@ -33,6 +32,8 @@ pub(super) struct Row {
     pub(super) stimulus: String,
     #[serde(skip)]
     pub(super) stimulus_index: usize,
+    /// The note was struck again every 0.25 s.
+    pub(super) struck: bool,
     pub(super) motion: &'static str,
     #[serde(skip)]
     pub(super) kind: Motion,
@@ -88,17 +89,18 @@ pub(super) struct Take {
 
 /// Whether the sound must be struck again to keep sounding.
 fn dies(subject: &dyn Subject, stimulus: Stimulus) -> Result<bool, String> {
+    let blocks = Course::continuous().blocks();
     let out = subject.render(
         stimulus,
         &Drive {
-            blocks: PROBE,
+            blocks,
             moved: None,
             triggers: &[0],
             end: None,
         },
     )?;
     let at = |from: usize| rms(&out[0][from..from + 9600]);
-    Ok(at(PROBE * BLOCK - 14_400) < 0.1 * at(4800))
+    Ok(at(blocks * BLOCK - 14_400) < 0.1 * at(4800))
 }
 
 fn course_of(stepped: bool) -> Course {
@@ -187,6 +189,7 @@ fn rows_of(
                 stepped: subject.knobs()[knob].stepped,
                 stimulus: stimulus.name(),
                 stimulus_index,
+                struck: again,
                 motion: kind.name(),
                 kind,
                 faults: None,
@@ -244,8 +247,13 @@ pub(super) fn run(
         });
         jobs.extend((0..subject.knobs().len()).map(|knob| (knob, (index, stimulus, again))));
     }
-    let rows = in_order(threads, &jobs, |&(knob, sound)| {
-        rows_of(subject, module, device, knob, sound)
+    let rows = in_order(threads, &jobs, |&(knob, (index, stimulus, again))| {
+        let rows = rows_of(subject, module, device, knob, (index, stimulus, again))?;
+        // a knob that does nothing to a held note may be read when a note starts
+        if !again && rows.iter().all(|row| row.change_db < NO_EFFECT_DB) {
+            return rows_of(subject, module, device, knob, (index, stimulus, true));
+        }
+        Ok(rows)
     })?;
     Ok((rows.into_iter().flatten().collect(), resting))
 }
@@ -253,14 +261,13 @@ pub(super) fn run(
 /// The take of a row again.
 pub(super) fn take(subject: &dyn Subject, row: &Row) -> Result<Take, String> {
     let stimulus = subject.stimuli()[row.stimulus_index];
-    let again = dies(subject, stimulus)?;
     let Renders {
         course,
         values,
         triggers,
         moving,
         still,
-    } = renders(subject, row.knob_index, stimulus, again)?;
+    } = renders(subject, row.knob_index, stimulus, row.struck)?;
     let pick = |mut channels: Vec<Vec<f32>>| channels.swap_remove(row.channel);
     let (moving, still) = (pick(moving), pick(still));
     Ok(Take {

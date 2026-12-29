@@ -152,10 +152,15 @@ fn choose(rows: &[Row]) -> Vec<(&Row, bool)> {
             out.push((row, false));
         }
     }
+    let worst: Vec<(&str, &str)> = out
+        .iter()
+        .map(|(o, _)| (o.module.as_str(), o.knob.as_str()))
+        .collect();
     let mut clean: Vec<&Row> = sorted
         .into_iter()
         .filter(|r| {
-            r.kind == Motion::Sweep
+            !worst.contains(&(r.module.as_str(), r.knob.as_str()))
+                && r.kind == Motion::Sweep
                 && !r.stepped
                 && r.faults
                     .is_some_and(|f| f.click.excess_db() < 3.0 && f.zipper.excess_db() < 3.0)
@@ -306,8 +311,13 @@ fn table(rows: &[&Row]) -> String {
         };
         let _ = write!(
             out,
-            "<tr><td>{}</td><td>{}</td><td>{}</td>{cells}<td>{}, {}</td></tr>",
-            row.module, row.knob, row.motion, row.device, row.stimulus
+            "<tr><td>{}</td><td>{}</td><td>{}</td>{cells}<td>{}, {}{}</td></tr>",
+            row.module,
+            row.knob,
+            row.motion,
+            row.device,
+            row.stimulus,
+            if row.struck { ", struck" } else { "" }
         );
     }
     out.push_str("</table>");
@@ -372,4 +382,6 @@ V&auml;lim&auml;ki 2002). <b>Click</b>: the largest single value of what is left
 measure at the rests. The table is ordered by the level of whatever the movement adds by 6 dB or more; that 6 dB orders the \
 table and is no limit. <b>change</b>: the exact difference to a render with the knob held, so it shows whether the knob did \
 anything. A high <b>rest click</b> (above about -20 dB) means the sound itself is noise or sharp edges, which hides faults: \
-such a row says little. A note that dies away is struck again every 0.25 s and the 50 ms after each strike are not judged.</p>";
+such a row says little. A note that dies away, or whose \
+knob does nothing while it is held, is <b>struck</b> again every 0.25 s; the 50 ms after each strike are not judged, so a knob that \
+is only read when a note starts shows no fault. A machine's output is taken before the stock amp envelope.</p>";
