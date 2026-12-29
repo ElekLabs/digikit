@@ -69,8 +69,8 @@ impl Bank {
 
     #[inline(always)]
     fn count(&self, addr: u32) {
-        let mut at = ((addr ^ (addr >> 11)) >> 1) as usize;
-        for _ in 0..PROBES {
+        let home = ((addr ^ (addr >> 11)) >> 1) as usize;
+        for at in home..home + PROBES {
             let slot = &self.slots[at & (SLOTS - 1)];
             let held = slot.addr.load(Relaxed);
             if held == addr {
@@ -81,7 +81,6 @@ impl Bank {
                 slot.count.store(1, Relaxed);
                 return;
             }
-            at += 1;
         }
         bump(&self.dropped);
     }

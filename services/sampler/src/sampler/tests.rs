@@ -63,7 +63,7 @@ impl Chip for FakeChip {
         self.blocks.borrow_mut().push(block);
         block
     }
-    fn free(&self, block: *mut u8) {
+    unsafe fn free(&self, block: *mut u8) {
         let at = self.blocks.borrow().iter().position(|b| *b == block);
         self.blocks
             .borrow_mut()
@@ -97,7 +97,9 @@ impl Sampler<FakeChip> {
         let len = self.read(after, first, &mut out).unwrap();
         let be = |at: usize| u32::from_be_bytes(out[at..at + 4].try_into().unwrap());
         let rows = out[wire::PAGE_HEADER..len]
-            .chunks_exact(wire::ROW)
+            .as_chunks::<{ wire::ROW }>()
+            .0
+            .iter()
             .map(|r| {
                 let word = |at: usize| u32::from_be_bytes(r[at..at + 4].try_into().unwrap());
                 (word(0), word(4))

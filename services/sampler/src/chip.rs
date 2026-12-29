@@ -9,7 +9,9 @@ pub trait Chip: Regs {
     fn handler(&self) -> Option<u32>;
     /// Memory for a capture; null when there is none.
     fn alloc(&self, bytes: u32) -> *mut u8;
-    fn free(&self, block: *mut u8);
+    /// # Safety
+    /// `block` is one of `alloc` that is not freed yet, and nothing reads it any more.
+    unsafe fn free(&self, block: *mut u8);
     /// The capture that the handler writes from now on; null: none.
     fn publish(&self, capture: *const Capture);
 }

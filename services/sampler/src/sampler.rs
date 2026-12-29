@@ -84,7 +84,8 @@ impl<H: Chip> Sampler<H> {
         });
         let Some(pit) = pit else {
             self.chip.publish(core::ptr::null());
-            self.chip.free(block);
+            // SAFETY: `block` is the one just taken, and nothing else has it
+            unsafe { self.chip.free(block) };
             return Err(E_BUSY);
         };
         self.run = Some(Run { pit, capture, rate });
@@ -106,7 +107,8 @@ impl<H: Chip> Sampler<H> {
             run.pit.release(&self.chip);
             self.chip.publish(core::ptr::null());
         });
-        self.chip.free(run.capture.as_ptr().cast());
+        // SAFETY: the run's block; the handler no longer has it (masked, unpublished above)
+        unsafe { self.chip.free(run.capture.as_ptr().cast()) };
         self.ended = why;
         self.rows = 0;
     }
@@ -156,7 +158,13 @@ impl<H: Chip> Sampler<H> {
             counts = bank.counts();
             let rows = usize::from(self.rows.saturating_sub(first));
             let page = &mut out[wire::PAGE_HEADER..];
-            for (i, row) in page.chunks_exact_mut(wire::ROW).take(rows).enumerate() {
+            for (i, row) in page
+                .as_chunks_mut::<{ wire::ROW }>()
+                .0
+                .iter_mut()
+                .take(rows)
+                .enumerate()
+            {
                 wire::put_row(row, bank.row(usize::from(first) + i));
                 sent += 1;
             }

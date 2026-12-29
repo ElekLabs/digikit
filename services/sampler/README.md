@@ -62,7 +62,7 @@ dks/src/device.rs         volatile access, the handler's address, memory
 
 ## Cost
 
-One sample in a task is 104 instructions and 60 bytes of the interrupted stack, the exception frame included (the shim is 11 of
+One sample in a task is 103 instructions and 60 bytes of the interrupted stack, the exception frame included (the shim is 11 of
 the instructions): 0.08 % of 132 million instructions a second at 1000 samples a second, in instructions, not cycles.
 
 ## Check

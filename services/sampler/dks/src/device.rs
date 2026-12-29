@@ -64,8 +64,8 @@ impl Chip for Volatile {
         // SAFETY: an import of the runtime
         unsafe { sys::dk_fw_alloc(bytes) }
     }
-    fn free(&self, block: *mut u8) {
-        // SAFETY: `block` is one of `alloc`
+    unsafe fn free(&self, block: *mut u8) {
+        // SAFETY: `block` is one of `alloc` (the caller's promise)
         unsafe { sys::dk_fw_free(block) }
     }
     fn publish(&self, capture: *const Capture) {
