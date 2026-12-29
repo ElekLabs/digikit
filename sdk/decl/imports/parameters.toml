@@ -1,6 +1,7 @@
 [[import]]
 name = "dk_param_find"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (const char *module, const char *id, dk_param_id *out)"
@@ -11,6 +12,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_next"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (dk_param_id *p)"
@@ -21,6 +23,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: `p` was the last one, or is g
 [[import]]
 name = "dk_param_info"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (dk_param_id p, dk_param_info_t *out)"
@@ -31,6 +34,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_get"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 *value)"
@@ -41,6 +45,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_set"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.4"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
@@ -51,6 +56,7 @@ returns = "0, or a negative error. DK_E_NOT_FOUND: no loaded module has this par
 [[import]]
 name = "dk_param_turn"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.7"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
@@ -61,6 +67,7 @@ returns = "0, or a negative error, as `dk_param_set`. DK_E_HELD: TRK, FUNC or PA
 [[import]]
 name = "dk_param_receive"
 service = "runtime"
+at = "parameters::calls"
 since = "0.21.7"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"

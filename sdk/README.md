@@ -61,8 +61,9 @@ reads it through its language's one reader (TypeScript: `packages/runtime-abi/sr
 | `log.toml` | `[log]`: the flags word of a log event (error and keep bits, level and source shift and mask). The kinds are not here: they are the messages of `sdk/proto/dk/log/*.proto` (below). |
 | `machine.toml`, `fx.toml`, `sample.toml`, `page.toml`, `dsp.toml` | the contract of that surface. |
 | `imports/<provider>.toml` | the `[[import]]` entries of one provider (the `service` of the entry; `helpers.toml` for the compiler helpers). |
+| `imports/<call>.toml` | one `[[import]]`: the form of a new call ([add a call](#add-a-call)). |
 | `imports/handles.toml` | `[handle]`: the handle types, services, contexts and callback typedefs. |
-| `imports/order.toml` | `order = [...]`: every import name once, in the order of the runtime's own import tables (generated from it, rebuilt with the runtime). Modules bind imports by name, so the order is not module ABI. A new import is one line at the end. |
+| `imports/order.toml` | `order = [...]`: the recorded part of the order of the runtime's own import tables. An import that is not listed follows the list, by name. Do not add a new call here: see [Add a call](#add-a-call). |
 | `protocol/<part>.toml` | one part of `[protocol]`: `version`, `limits`, `commands`, `ranges`, `service`, `bulk`, `status`, `caps`. |
 
 ### The log events
@@ -83,6 +84,38 @@ git diff --no-index /tmp/base-decl /tmp/new-decl | git apply --directory=sdk/dec
 ```
 
 With no arguments it converts `sdk/sdk.toml` in place and removes it.
+
+## Add a call
+
+Edit two places: the declaration of the call, and its function (with its tests). `patchkit gen` writes the rest.
+
+1. Make the file `sdk/decl/imports/<name of the call>.toml` with one `[[import]]`. Give `name`, `service`, `since`, `context`, `sig` and `doc`, with `params` and `returns`. One file for each new call: two branches that add a line at the end of one file get a conflict.
+2. Write the function and its test.
+3. Run `mise run gen:modules`. It writes the C declaration, the Rust function types, the name tables and, for a call of the runtime, the row of the import table.
+
+What the declaration also needs depends on where the function is:
+
+| The function is | `since` | Also in the declaration | You write |
+| --- | --- | --- | --- |
+| in the runtime package | `"next"` | `at = "<module>"`: the module below `package` of `runtime/core/src/rs` that has the function, for example `parameters::calls`. The function is `pub`, has the name of the call and is in a module that `package/imports.rs` can see. | the function |
+| in a service file | the version of the service | `provided = true` | the `build::*` function, or the function that `wrapper` names |
+| in the resident core | `"next"` | `at = "resident"` | the function, its field in `ImportRows` and a new `RESIDENT_MINOR`. A flash is necessary. |
+
+`since = "next"` means that the call is not in a release. It counts as the version in `version.toml`, so you do not edit that file. `nx release version` of the group `runtime` writes the new number in its place ([releasing](../docs/RELEASING.md)). A runtime or a service file without the call refuses a module that uses it, with `E_IMPORT` and the name of the call. A new call of a service also needs a new version of the service: `node tools/nx/service-versions.mjs` says which.
+
+Do not add the name to `imports/order.toml`. A module binds a call by its name, so the place of the name has no effect on a module. Thus two branches that each add a call merge without a conflict. ### Optional calls
+
+An optional call (`requires`) is not a two-place change, and you cannot add one safely with only an upload. The resident core gives these calls to the system package by position, in an array at the start of `LinkRows`. One more entry moves all the fields after it: an older package on a newer core passes the version checks and reads wrong addresses. So an added, removed or moved optional call needs:
+
+1. a new `RESIDENT_MAJOR` in `runtime/core/abi/src/resident/table.rs`, and thus a flash;
+2. its name at the end of `order` in `sdk/decl/imports/order.toml`, by hand (`patchkit gen` stops until it is there);
+3. its name in the `optional` list of `runtime/core/module.toml`.
+
+The check `import-order` (part of `lint`) compares the number and order of the optional calls with the merge base and refuses a change without a new `RESIDENT_MAJOR`.
+
+Two branches that each add a call can still get a conflict in the generated files, and in the function files when both add at one place. Do not solve a conflict in a generated file by hand: take one side of the file, then run `mise run gen:modules`, which writes it again.
+
+A call with `kind = "helper"` has its C declaration in a header that you write by hand, and no generated function type. Do not use `kind` for a new call unless its prototype needs a C type that `sig` cannot give.
 
 ## Entry point and services
 

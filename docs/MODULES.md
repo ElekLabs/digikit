@@ -6,7 +6,7 @@ Other files own other topics:
 
 - Steps to write a module: [MODULE-AUTHORING.md](MODULE-AUTHORING.md).
 - Layer rules, roles, `layercheck`, new devices: [ARCHITECTURE.md](ARCHITECTURE.md).
-- Headers and where a new call goes: [sdk/README.md](../sdk/README.md).
+- Headers and where a new call goes: [sdk/README.md](../sdk/README.md#add-a-call).
 - The binary contract (imports, `since`, records, limits, status codes): `sdk/decl`. Nothing in this file repeats its numbers except to explain a rule.
 - Byte layouts: [.dkm format](design/digikit-dkm.md) and [registry rows](design/digikit-registry.md).
 

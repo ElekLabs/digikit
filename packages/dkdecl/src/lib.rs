@@ -2,6 +2,7 @@
 
 pub mod chunk;
 mod decl;
+mod import_order;
 mod log_schema;
 mod status_codes;
 

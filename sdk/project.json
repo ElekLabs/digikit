@@ -110,6 +110,7 @@
         "{workspaceRoot}/runtime/core/include/dkrt.h",
         "{workspaceRoot}/runtime/core/sdk/src/gen_*.rs",
         "{workspaceRoot}/runtime/core/src/rs/src/gen_abi_check.rs",
+        "{workspaceRoot}/runtime/core/src/rs/src/package/gen_import_table.rs",
         "{workspaceRoot}/services/*/dks/src/gen_exports.rs",
         "{workspaceRoot}/ports/bindings/**/*",
         "{workspaceRoot}/tools/device/dklog_kinds.py",
