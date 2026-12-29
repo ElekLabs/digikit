@@ -1,0 +1,60 @@
+// A seeded density generator with drift, accents and gap closing (finding 247's "mantra" script; `gap` is fixed at 3, so that
+// it has four params: its masks at the defaults are those of the finding).
+param density 1..16 = 6;
+param drift 0..4 = 1;
+param accent 0..100 = 60;
+param loop 0..16 = 4;
+
+fn weight(step: int, accent: int) -> int {
+  if step % 8 == 0 { return 100 + accent; }
+  if step % 4 == 0 { return 100 + accent / 2; }
+  return 100;
+}
+
+fn add_one(play: bools, rng: rng, n: int, accent: int) {
+  let total = 0;
+  for s in 0..n {
+    if !play[s] { total += weight(s, accent); }
+  }
+  if total == 0 { return; }
+  let r = rng.int(total);
+  for s in 0..n {
+    if !play[s] {
+      r -= weight(s, accent);
+      if r < 0 { play[s] = true; return; }
+    }
+  }
+}
+
+fn remove_one(play: bools, rng: rng, n: int) {
+  let on = ints(n);
+  for s in 0..n {
+    if play[s] { on.push(s); }
+  }
+  if on.len() > 0 { play[on[rng.int(on.len())]] = false; }
+}
+
+fn close_gaps(play: bools, n: int, gap: int) {
+  let rests = 0;
+  for s in 0..n {
+    rests = play[s] ? 0 : rests + 1;
+    if rests > gap { play[s] = true; rests = 0; }
+  }
+}
+
+fn generate(ctx: ctx) -> bools {
+  let n = ctx.length;
+  let phase = loop > 0 ? ctx.pass % loop : ctx.pass;
+  let rng = ctx.random(phase);
+  let play = phase == 0 ? ctx.none() : ctx.previous.copy();
+  if phase == 0 {
+    for k in 0..density { add_one(play, rng, n, accent); }
+  } else {
+    for k in 0..drift {
+      remove_one(play, rng, n);
+      add_one(play, rng, n, accent);
+    }
+  }
+  close_gaps(play, n, 3);
+  return play;
+}

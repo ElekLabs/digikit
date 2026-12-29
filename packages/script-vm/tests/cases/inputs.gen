@@ -1,0 +1,19 @@
+// Reads every input of a run: the programmed trigs, the last pass, the track, and two params.
+param keep 0..128 = 128;
+param shift 0..7 = 0;
+
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  let trigs = ctx.trigs;
+  let last = ctx.previous;
+  let n = ctx.length;
+  let left = keep;
+  for s in 0..n {
+    let from = (s + shift + ctx.track) % n;
+    if trigs[from] && !last[s] && left > 0 {
+      play[s] = true;
+      left -= 1;
+    }
+  }
+  return play;
+}

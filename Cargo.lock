@@ -4743,6 +4743,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "script-vm"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "script-vm-wasm"
+version = "0.0.0"
+dependencies = [
+ "script-vm",
+]
+
+[[package]]
 name = "selas"
 version = "0.1.0"
 source = "git+https://github.com/ElekLabs/selache?rev=967c1d1e4d02e41f483181964f0ba333558a1fa7#967c1d1e4d02e41f483181964f0ba333558a1fa7"

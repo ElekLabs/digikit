@@ -1,0 +1,11 @@
+id: ohm-only-in-parser
+valid:
+  - |
+    import { parse } from './parser.ts';
+  - |
+    const dependency = 'ohm-js';
+invalid:
+  - |
+    import * as ohm from 'ohm-js';
+  - |
+    const ohm = await import('ohm-js');
