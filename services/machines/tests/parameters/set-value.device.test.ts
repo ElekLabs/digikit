@@ -99,7 +99,7 @@ cardRigs(
       }
       await moveCursor(rt, 7);
       const before = await frame(rt);
-      await rt.ui.tap('RIGHT', { until: { state: () => frame(rt), done: (now: string) => now !== before, what: 'the setting changes' } });
+      await rt.ui.tap('RIGHT', { until: { state: () => frame(rt), done: (now) => now !== before, what: 'the setting changes' } });
       await closeToMain(rt);
     };
 
