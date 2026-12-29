@@ -4,7 +4,8 @@
 //
 // The files hold disjoint tables, so the contract is their deep merge: tables merge, arrays append in path order. The one
 // order that matters is the import table (the runtime's own tables are generated in it; modules bind by name): the `[[import]]` entries of
-// imports/<provider>.toml are put in the order of `imports/order.toml`, as the patchkit loader does.
+// imports/<provider>.toml are put in the order of `imports/order.toml`, then those it does not list by name, as the
+// patchkit loader does (packages/dkdecl/src/import_order.rs).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
@@ -16,7 +17,7 @@ export const tables = (v: unknown): Table[] => (Array.isArray(v) ? v.filter(isTa
 
 /** The folder of the contract, relative to the repository root. */
 export const DECL = 'sdk/decl';
-/** The file (relative to the folder) that lists every import name once, in table order. */
+/** The file (relative to the folder) that lists the recorded part of the import order. */
 export const IMPORT_ORDER = 'imports/order.toml';
 
 /** The files of the folder by path relative to it, or the text of one whole document (a test's contract). */
@@ -45,9 +46,10 @@ export function readSdk(source: SdkSource): Table {
     merge(out, doc, path);
   }
   const order = (parse(source[IMPORT_ORDER] ?? 'order = []') as { order: string[] }).order;
-  const at = new Map(order.map((name, i) => [name, i]));
-  for (const i of imports)
-    if (!at.has(String(i.name))) throw new Error(`${DECL}/${IMPORT_ORDER}: import ${String(i.name)} is not listed`);
+  const listed = new Set(order);
+  // Plain code-unit order, as Rust sorts the names.
+  const rest = imports.map((i) => String(i.name)).filter((name) => !listed.has(name));
+  const at = new Map([...order, ...rest.toSorted()].map((name, i) => [name, i]));
   out.import = imports.toSorted((a, b) => at.get(String(a.name))! - at.get(String(b.name))!);
   return out;
 }
@@ -83,7 +85,7 @@ export interface ImportFile {
   imports: Table[];
 }
 
-/** The provider files of the imports that hold `[[import]]` entries, in file name order (the table order is `imports/order.toml`: see `readSdk`). */
+/** The provider files of the imports that hold `[[import]]` entries, in file name order (for the table order see `readSdk`). */
 export function importFiles(root: string): ImportFile[] {
   const dir = join(root, DECL, 'imports');
   return readdirSync(dir)

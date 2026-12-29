@@ -1273,8 +1273,8 @@ names = ["my_service_ping"]
 The optional `callback_order` in the provider's `[module]` is an unsigned integer. The core
 walks registered service rows after its in-image rows, in ascending order, breaking ties by service
 name. It does not use this order to initialize packages or resolve dependencies. A service without
-an order follows the explicitly ordered services. The six shipped services carry orders 100
-through 600. Metadata-less copies of those six retain their previous positions.
+an order follows the explicitly ordered services. The services of the runtime have the numbers 100
+through 700: [callback order](ARCHITECTURE.md#callback-order) says what the number decides.
 
 Pack the service with `patchkit pack test/local-ping --device dn2 -o /tmp/local-ping.dks`.
 See the working [local-ping provider](../tests/fixtures/modules/local-ping/module.toml)

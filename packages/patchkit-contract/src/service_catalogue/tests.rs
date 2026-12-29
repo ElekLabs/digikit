@@ -68,3 +68,21 @@ fn only_a_mod_declaration_takes_the_generated_hooks() {
         "hooks = [(\"a\", hooks::a)]\n// gen_hooks later\n"
     ));
 }
+
+#[test]
+fn two_services_of_the_runtime_with_one_callback_order_are_refused() {
+    let one = service("").unwrap().unwrap();
+    let mut other = one.clone();
+    other.path = "services/other/dks/module.toml".to_string();
+    let refused = distinct_orders(&[one.clone(), other.clone()]).unwrap_err();
+    assert!(
+        refused.0.contains("callback_order 10 is taken by"),
+        "{}",
+        refused.0
+    );
+    other.callback_order = 11;
+    assert!(distinct_orders(&[one.clone(), other.clone()]).is_ok());
+    other.callback_order = one.callback_order;
+    other.decl.test = true;
+    assert!(distinct_orders(&[one, other]).is_ok());
+}

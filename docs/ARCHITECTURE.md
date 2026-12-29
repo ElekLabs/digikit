@@ -84,7 +84,17 @@ At the end of a change (an unload or a load with no `LIVE_MORE`, or one that did
 
 Capacity: the manifest declares no pools yet (RC3). `admission.rs` keeps judging capacity (the fit rule of `dkrt-fit` over the capacity of the device, counted as packages are admitted) and its refusal is the verdict the boot reports; the manager's own fit check (`plan_fit` over the ledger) has nothing to refuse until the packed headers carry pools.
 
-Callback order governs the walk of registered service rows. It is independent of the dependency order used for package initialization. Runtime 0.11.1 adds optional `callback_order` and service-local API metadata. Loaded rows are in ascending explicit order with ties broken by the hash of the service name. Unordered services follow them. The same order orders the rows of a chain or all relay site (below). A file without a packed order has no name fallback: the six shipped services all pack theirs, and the `SVC_ABI` word of RC3 refuses older copies. Legacy SDK imports keep their existing lookup and inference. Explicit local imports bind to the named provider and require a compatible API version. Transfer checks the runtime minimum for the new metadata.
+### Callback order
+
+Callback order governs the walk of registered service rows. `callback_order` in the `[module]` table of a service manifest decides it:
+
+- A module's records go to the services in this order when the module is attached. Detach runs the other way round.
+- Two services that share a relay site run in this order, and each sees the result of the one before.
+- A wrong number attaches a service before a service that it needs, or runs a chain in the wrong order. Samples come first: their DSP section checks and their track table claim run before the voice and effect parts. Machines come before effects.
+
+The numbers that are taken are the "Callback order" column of [shipped services](#shipped-services). Give a new service a number only when it must come before another service. Leave a gap, so that a later service can go between two. `patchkit gen` refuses a number that another service of the runtime has. It does not check test services or services of another author.
+
+The order is independent of the dependency order used for package initialization. Runtime 0.11.1 adds optional `callback_order` and service-local API metadata. Loaded rows are in ascending explicit order with ties broken by the hash of the service name. Unordered services follow them. The same order orders the rows of a chain or all relay site (below). A file without a packed order has no name fallback: the six shipped services all pack theirs, and the `SVC_ABI` word of RC3 refuses older copies. Legacy SDK imports keep their existing lookup and inference. Explicit local imports bind to the named provider and require a compatible API version. Transfer checks the runtime minimum for the new metadata.
 
 A local API can add a provider and ColdFire function exports without a central SDK entry. SDK-wide imports and record kinds still use the SDK contract. A provider that registers a row must match the runtime's service ABI. Discovery and admission use bounded tables, with eight provider slots in the search, including the port when needed. Service and port replacement take effect on restart. For the manifest and working provider/consumer example, see [card services with a local API](MODULE-AUTHORING.md#card-services-with-a-local-api).
 
@@ -181,6 +191,7 @@ The owning service holds the policy (order, conflicts, who wins). The platform g
 | [lfo](../services/lfo/dks/module.toml) | 400 | LFO shape records, numbering and wave bounds | Provider form (RC3-4): owner `Lfo` (`Provider`: `settle`, `detach`; `Records`; `Query`); its rows of the platform table `lfo_waves` of `core/lfo-table`; three MOD UI hooks (DT2 two, DN2 three, port-resolved) |
 | [shortcuts](../services/shortcuts/dks/module.toml) | 500 | Actions and default key bindings of modules, and their dispatch | Reads the actions and key bindings the core lists from the tables of the modules, gives modules the list and the capture of the next chord (`dk_shortcuts_*`), and takes one row of the shared platform table `key_subscribers` of `core/input`; no record kind, no hook |
 | [project](../services/project/dks/module.toml) | 600 | `.dkp` files and project-scoped module settings | Project API, settings overlay, tick and port-resolved project hooks |
+| [sequencer](../services/sequencer/dks/module.toml) | 700 | Track skips, trig shaping and step masks of modules; pattern reads and trig edits | ColdFire trig and pass hooks, a relay row |
 
 What each service exposes to modules is in its `module.toml` (`[[export]]`, the imports of `sdk/decl` with `provided = true`, the record kinds it owns).
 
