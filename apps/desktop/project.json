@@ -37,6 +37,19 @@
       ],
       "outputs": ["{projectRoot}/ui/dist"]
     },
+    "dsp-report": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "description": "The DSP baseline report page as one HTML file, for dsp-motion.",
+      "inputs": [
+        "source",
+        { "input": "production", "projects": ["@digi/workbench-core"] },
+        "jsToolchain",
+        "desktopPackages"
+      ],
+      "outputs": ["{projectRoot}/ui/dist-report"],
+      "options": { "command": "vite build -c ui/report/vite.config.ts", "cwd": "apps/desktop" }
+    },
     "wb-assets": {
       "executor": "nx:noop",
       "description": "Files the Workbench reads on demand: wb-assets-app and wb-assets-compiler.",
