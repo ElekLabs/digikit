@@ -32,6 +32,26 @@ mark = "O"
 rule = "fw/param:cf_func"
 
 [[anchor]]
+name = "cf.param.fn.receive_fx"
+cpu = "cf"
+kind = "code"
+addr = 0x40014176
+len = 4
+sha256 = "e26a6edd1fa03cb09e71e68d5c523db6fb0975d75aaf4aabb1a08024a42e5344"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
+name = "cf.param.fn.receive_sound"
+cpu = "cf"
+kind = "code"
+addr = 0x40014086
+len = 4
+sha256 = "e26a6edd1fa03cb09e71e68d5c523db6fb0975d75aaf4aabb1a08024a42e5344"
+mark = "D"
+rule = "fw/param:cf_func"
+
+[[anchor]]
 name = "cf.param.fn.set_value"
 cpu = "cf"
 kind = "code"
