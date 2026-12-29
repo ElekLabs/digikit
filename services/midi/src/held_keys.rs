@@ -27,7 +27,7 @@ pub enum Press {
     No,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct HeldKeys {
     /// The keys other than NO that are down, a bit for each id below 64.
     down: [u32; 2],

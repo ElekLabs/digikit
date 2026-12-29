@@ -13,6 +13,8 @@ use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
 use self::calls::{on_ui_task, ANY_SLOT};
+use core::mem::MaybeUninit;
+use core::ptr::addr_of_mut;
 
 pub(crate) mod calls;
 mod knob;
@@ -57,6 +59,22 @@ impl<H: Host> Midi<H> {
             stale: true,
             learn: Learn::new(),
             keys: HeldKeys::new(),
+        }
+    }
+
+    /// [`new`](Midi::new) where the owner lives: zero bytes, then the values that are not zero there. A whole owner that is written from the stack brings `memcpy` into
+    /// the service file.
+    fn new_in(host: H, slot: &mut MaybeUninit<Midi<H>>) -> &mut Midi<H> {
+        let at = slot.as_mut_ptr();
+        // SAFETY: zero bytes are a value of every field that is not written here (numbers, an empty array, `false`), and the others are
+        // written whole before the owner is read
+        unsafe {
+            at.write_bytes(0, 1);
+            addr_of_mut!((*at).host).write(host);
+            addr_of_mut!((*at).stored).write(NOT_LOADED);
+            addr_of_mut!((*at).stale).write(true);
+            addr_of_mut!((*at).learn).write(Learn::new());
+            slot.assume_init_mut()
         }
     }
 
@@ -236,8 +254,8 @@ impl<H: Host> Midi<H> {
 
 impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
     /// The row of the key routine is the one thing taken: without it the service does not start.
-    fn start_in(core: &C, slot: &mut core::mem::MaybeUninit<Midi<H>>) -> Result<(), Status> {
-        let midi = slot.write(Midi::new(H::default()));
+    fn start_in(core: &C, slot: &mut MaybeUninit<Midi<H>>) -> Result<(), Status> {
+        let midi = Midi::new_in(H::default(), slot);
         subscribe(core, midi.host.key_routine())
     }
 

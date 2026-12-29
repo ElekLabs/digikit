@@ -1,6 +1,6 @@
 //! [`Learn`]: the lifecycle of LEARN: off, it waits for a knob, then for a control, then for the next knob. Plain code that knows no keys, views or firmware: it takes the
 //! knob that was selected, the control that came, the result of the save and the time. It ends on [`stop`](Learn::stop) and after [`TIMEOUT`] without a knob or a
-//! control.
+//! control. It keeps the beat of the light of NO too: an owner of its own for the beat costs 82 bytes of code for one user.
 use crate::mappings::{Mapping, CC};
 use dkrt_abi::provider::Status;
 
@@ -38,7 +38,7 @@ pub struct LearnState {
 
 const _: () = assert!(core::mem::size_of::<LearnState>() == 24);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Learn {
     state: LearnState,
     /// The time of the last knob or control, and of the last pulse of the light.

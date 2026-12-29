@@ -101,3 +101,28 @@ fn a_release_of_no_that_began_before_learn_does_not_end_it() {
     midi.learn_key(&core, KEYS.no, INPUT_FLAG_TAP);
     assert_eq!(stage(&core, &midi), Stage::Knob);
 }
+
+#[test]
+fn the_owner_made_in_place_is_the_owner_that_new_makes() {
+    let mut slot = core::mem::MaybeUninit::<Midi<FakeFirmware>>::uninit();
+    // SAFETY: bytes of a slot that holds nothing: what was there before does not count
+    unsafe { slot.as_mut_ptr().write_bytes(0xff, 1) };
+    let made = Midi::new_in(FakeFirmware::default(), &mut slot);
+    // every field by name: a new one does not compile until it is compared here
+    let Midi {
+        host: _,
+        stored,
+        revision,
+        serial,
+        machines,
+        stale,
+        learn,
+        keys,
+    } = Midi::new(FakeFirmware::default());
+    assert_eq!(
+        (made.stored, made.revision, made.serial, made.machines),
+        (stored, revision, serial, machines)
+    );
+    assert_eq!(made.stale, stale);
+    assert_eq!((&made.learn, &made.keys), (&learn, &keys));
+}
