@@ -58,6 +58,7 @@
         "core/runtime-reload-tests:*",
         "core/runtime-capacity-tests:capacity.device.test.ts",
         "core/runtime-provider-tests:providers.device.test.ts",
+        "local-count-user-tests:service-panic.device.test.ts",
         "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
         "core/services/project-tests:project-reload.device.test.ts",
         "core/runtime-relay-tests:*",
