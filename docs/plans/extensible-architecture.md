@@ -1017,6 +1017,8 @@ Two reviews ([structure](../design/architecture-review-structure.md), [layers](.
 4. **With the filters:** one table of module kinds (a new kind takes about 16 files today, 10 is the target), and one common test for every packed module.
 5. **Later, one flash:** firmware addresses for code of the package, then `core/ui`, fast USB, card writing and the file routes, and the ColdFire side of the Syntakt's peer audio go to the card. It also ends the flash for a version number. Targets: DT2 160 KB, DN2 185 KB, Syntakt 146 KB flashed.
 
+**After MIDI, a small job of its own: a loop crossfade in SHOT** ([#1511](https://github.com/ElekLabs/digikit/issues/1511); Em, 2026-12-29). XFD on knob C, only for the two loop modes, 0 (as today, bit for bit) to 127 (half of the loop). The fade takes the material just outside the loop, before START forward and after END in reverse, so the loop keeps its length and its time. Where there is none (the whole sample loops) there is no fade; the variant that makes later rounds shorter is not wanted. To find out first: room for one more value per track on DT2, where a sixth word takes the place of the machine's level. Proof: the plots of the playback modes, jumps at the wrap, peer and SHARC alike.
+
 **Cut:** track claims as a resource (the service names the holder already); `machines` able to leave (it needs more flashed code); a module that depends on a contract instead of a service (no user). Of step 3 of the shared resources only the MIDI mappings remain, as the test of 6.2. Of "`project` can leave" only the need that the packer derives remains.
 
 ### Phase 4: an extra LFO as a module
