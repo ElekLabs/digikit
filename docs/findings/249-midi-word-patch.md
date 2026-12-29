@@ -9,6 +9,10 @@ Verdict: **GO, for a leaf of the probe's shape**: in the emulator, on all three 
 Later sections (2026-12-29): the leaf can also rewrite a message ([way A](#rewriting-a-message-for-stock-way-a)); [four ways to set a stock knob](#ways-to-set-a-stock-knob-a-b-c-d)
 with their sweeps; [knob turns and NO](#knob-turns-and-no-for-learn); [NRPN](#nrpn).
 
+The `midi` service (`services/midi`) now does this, by way D. The probe fixtures and their device tests are removed: the code is at commit `14f1d9cc86` and its two
+successors on branch `lane/midi-probe`. The service's device test covers the swap under a stream (a reload); the swap forced at each instruction of the window is not run again.
+Slot 13 of the two sets is in the ports as `cf.param.fn.receive_sound` and `cf.param.fn.receive_fx` **[D]**.
+
 ## Static facts
 
 | Fact | DT2 1.17 | DN2 1.12 | Syntakt 1.42 |

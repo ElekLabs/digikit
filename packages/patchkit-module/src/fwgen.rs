@@ -337,11 +337,10 @@ pub struct HookDecl {
 
 /// The prefix of a `users` entry that is a service module id.
 pub const SERVICE_USER_PREFIX: &str = "core/services/";
-/// The test fixtures that take a hook or patch of their own (`test/svc-test` and `test/local-step` the test hook, `test/relay-chain-first` and `-second` the relay chain hook, `test/relay-task` the relay task hook, `test/local-patch` and `test/midi-word` a patch): services for the port set like the core services.
-pub const TEST_SERVICE_USERS: [&str; 7] = [
+/// The test fixtures that take a hook or patch of their own (`test/svc-test` and `test/local-step` the test hook, `test/relay-chain-first` and `-second` the relay chain hook, `test/relay-task` the relay task hook, `test/local-patch` a patch): services for the port set like the core services.
+pub const TEST_SERVICE_USERS: [&str; 6] = [
     "test/svc-test",
     "test/local-patch",
-    "test/midi-word",
     "test/local-step",
     "test/relay-chain-first",
     "test/relay-chain-second",
