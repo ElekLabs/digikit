@@ -1,7 +1,7 @@
 //! The exports of the file (`dk_midi_*`): the owner and the pointers, nothing else. Without the owner (a call of the service is running) a call is refused with `E_BUSY`.
-use crate::DK_SVC_OWNER;
+use crate::{Fw, DK_SVC_OWNER};
 use dkrt_sdk::{E_BUSY, E_RANGE};
-use dkrt_svc_midi::{on_ui_task, LearnState, Mapping, Names, Row};
+use dkrt_svc_midi::{on_ui_task, stock_names, LearnState, Mapping, Row, StockNames};
 use dkrt_svc_rt::ImportCore;
 
 /// `dk_midi_list`.
@@ -100,23 +100,25 @@ pub unsafe extern "C" fn dk_midi_learn_state(out: *mut u8) -> i32 {
 /// `dk_midi_names`.
 ///
 /// # Safety
-/// `mapping` is NULL or a `dk_midi_mapping`; `out` is NULL or a `dk_midi_names`.
+/// `mapping` is NULL or a `dk_midi_mapping`; `out` is NULL or a `dk_midi_knob_names`.
 #[cfg_attr(target_arch = "m68k", no_mangle)]
 pub unsafe extern "C" fn dk_midi_names(mapping: *const u8, out: *mut u8) -> i32 {
-    // SAFETY: the caller's structs
-    let (Some(mapping), Some(out)) = (unsafe {
-        (
-            mapping.cast::<Mapping>().as_ref(),
-            out.cast::<Names>().as_mut(),
-        )
-    }) else {
+    // SAFETY: the caller's struct
+    let Some(mapping) = (unsafe { mapping.cast::<Mapping>().as_ref() }) else {
         return E_RANGE;
     };
+    if out.is_null() {
+        return E_RANGE;
+    }
     if let Err(status) = on_ui_task(&ImportCore) {
         return status;
     }
-    DK_SVC_OWNER
-        .with(|s| s.names(&ImportCore, mapping, out))
-        .unwrap_or(Err(E_BUSY))
-        .map_or_else(|status| status, |()| 0)
+    match stock_names(&Fw, &ImportCore, mapping) {
+        Ok(names) => {
+            // SAFETY: the caller's struct
+            unsafe { out.cast::<StockNames>().write(names) };
+            0
+        }
+        Err(status) => status,
+    }
 }

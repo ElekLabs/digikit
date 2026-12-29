@@ -14,7 +14,6 @@ use dkrt_sdk::{E_BUSY, E_RUNTIME};
 pub(crate) mod calls;
 mod knob;
 pub(crate) mod learn;
-pub(crate) mod names;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
 pub trait Host: Firmware + Panel + Default {

@@ -23,3 +23,11 @@ fn a_row_of_a_stock_machine_needs_that_machine() {
     filter[0] = u32::MAX;
     assert!(!is_knob(&filter));
 }
+
+#[test]
+fn the_names_are_the_texts_of_the_row() {
+    let mut row = ROW;
+    (row[NAME_WORD], row[OWNER_NAME_WORD], row[SHORT_NAME_WORD]) = (10, 11, 12);
+    let names = names(&row);
+    assert_eq!((names.name, names.owner, names.short_name), (10, 11, 12));
+}

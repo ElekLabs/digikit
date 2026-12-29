@@ -88,6 +88,6 @@ wrapper = "exports"
 since = "0.1.0"
 context = "ui"
 sig = "i32 (const void *mapping, void *out)"
-doc = "Gives the names of the knob of a mapping. For a knob of the firmware these are the names that the firmware shows. For a knob of a module these are the name of the module and the label of the knob."
+doc = "Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`."
 params = { mapping = "a `dk_midi_mapping` (<dk/platform/midi.h>)", out = "receives a `dk_midi_knob_names`" }
-returns = "0, or a negative error. DK_E_NOT_FOUND: the module of the knob is not loaded. DK_E_UNMAPPABLE: there is no such knob of the firmware. DK_E_CONTRACT: the kind of the target is wrong. DK_E_RANGE: a pointer is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`."
+returns = "0, or a negative error. DK_E_CONTRACT: the target is not a knob of the firmware. DK_E_UNMAPPABLE: there is no such knob, or `param` names another knob. DK_E_RANGE: a pointer is NULL. DK_E_CONTEXT: not the UI task."

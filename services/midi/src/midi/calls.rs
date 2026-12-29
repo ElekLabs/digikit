@@ -2,7 +2,7 @@
 use super::{Host, Midi};
 use crate::mappings::{Mapping, ANY_MACHINE, CC, MAX_CODE, MODULE, SLOTS, STOCK};
 use crate::stock_call::limits;
-use crate::stock_knob;
+use crate::stock_knob::{self, StockNames, StockRow};
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
@@ -31,6 +31,37 @@ const _: () = assert!(core::mem::size_of::<Row>() == 20);
 /// The check of the UI task: the core's lists refuse every other one.
 pub fn on_ui_task<C: CoreApi>(core: &C) -> Result<(), Status> {
     core.actions(0, &mut []).map(|_| ())
+}
+
+/// The row of the stock knob of `m`. `E_UNMAPPABLE`: no knob at its code, or a mapping that was made for another knob at this code.
+fn knob_row<'a, H: Host, C: CoreApi>(
+    host: &'a H,
+    core: &C,
+    m: &Mapping,
+) -> Result<&'a StockRow, Status> {
+    match host.stock_row(core, u32::from(m.code)) {
+        Some(row)
+            if stock_knob::is_knob(row)
+                && (m.param == TargetId::new(0, 0)
+                    || m.param == TargetId::new(stock_knob::check(row), 0)) =>
+        {
+            Ok(row)
+        }
+        _ => Err(E_UNMAPPABLE),
+    }
+}
+
+/// The names of the stock knob of `m`; no service state is read. `E_CONTRACT`: not a stock knob, for which the caller asks `dk_param_info` itself. `E_UNMAPPABLE`
+/// as [`knob_row`].
+pub fn stock_names<H: Host, C: CoreApi>(
+    host: &H,
+    core: &C,
+    m: &Mapping,
+) -> Result<StockNames, Status> {
+    if m.target_kind() != STOCK {
+        return Err(E_CONTRACT);
+    }
+    knob_row(host, core, m).map(stock_knob::names)
 }
 
 impl<H: Host> Midi<H> {
@@ -125,16 +156,8 @@ impl<H: Host> Midi<H> {
         let track = m.track();
         // the code of the knob if it is there now, to see that a mapping of it can act
         let code = if m.target_kind() == STOCK {
-            let row = self.host.stock_row(core, u32::from(m.code));
-            let row = row
-                .filter(|&row| stock_knob::is_knob(row))
-                .ok_or(E_UNMAPPABLE)?;
-            let check = TargetId::new(stock_knob::check(row), 0);
-            // a mapping that was made for another knob at this code is not bound to this one
-            if m.param != TargetId::new(0, 0) && m.param != check {
-                return Err(E_UNMAPPABLE);
-            }
-            m.param = check;
+            let row = knob_row(&self.host, core, m)?;
+            m.param = TargetId::new(stock_knob::check(row), 0);
             i32::from(m.code)
         } else {
             core.parameter_code(m.param, track)

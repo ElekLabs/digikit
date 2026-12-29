@@ -1,7 +1,9 @@
 use super::*;
 use crate::fake::FakeFirmware;
+use crate::midi::calls::stock_names;
 use crate::stock_call::limits;
 use dkrt_abi::profiles;
+use dkrt_sdk::E_CONTRACT;
 use dkrt_test_support::FakeCore;
 
 /// A module knob's parameter, at code 300 on track 0.
@@ -51,7 +53,7 @@ fn a_module_knob_is_the_parameter_that_has_its_code() {
     midi.host
         .parameters
         .borrow_mut()
-        .extend([(TargetId::new(1, 1), "one"), (MODULE_KNOB, "two")]);
+        .extend([TargetId::new(1, 1), MODULE_KNOB]);
     core.parameter_codes.borrow_mut().insert((10, 20, 0), 300);
     let m = midi.knob(&core, limits, 1).expect("knob");
     assert_eq!((m.target_kind(), m.code, m.param), (MODULE, 0, MODULE_KNOB));
@@ -71,4 +73,15 @@ fn what_cannot_be_mapped_says_why() {
     midi.host.sets.borrow_mut().insert(331, Set::Sound);
     midi.host.codes.borrow_mut()[2] = 331;
     assert_eq!(midi.knob(&core, limits, 2), Err(E_UNMAPPABLE));
+}
+
+#[test]
+fn only_a_stock_knob_that_is_still_the_same_has_names() {
+    let (core, midi, limits) = setup(profiles::DT2.id);
+    let mut m = midi.knob(&core, limits, 0).expect("knob");
+    assert!(stock_names(&midi.host, &core, &m).is_ok());
+    m.param = TargetId::new(1, 0);
+    assert_eq!(stock_names(&midi.host, &core, &m), Err(E_UNMAPPABLE));
+    m.target = MODULE << 5;
+    assert_eq!(stock_names(&midi.host, &core, &m), Err(E_CONTRACT));
 }

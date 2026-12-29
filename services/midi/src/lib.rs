@@ -18,11 +18,10 @@ pub mod stock_call;
 mod stock_knob;
 
 pub use mappings::Mapping;
-pub use midi::calls::{on_ui_task, Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
+pub use midi::calls::{on_ui_task, stock_names, Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
 pub use midi::learn::LearnState;
-pub use midi::names::{Names, SHORT_BYTES};
 pub use midi::{Host, Midi};
-pub use stock_knob::StockRow;
+pub use stock_knob::{StockNames, StockRow};
 
 #[cfg(test)]
 pub(crate) mod fake;

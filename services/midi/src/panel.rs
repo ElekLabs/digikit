@@ -3,7 +3,6 @@ use crate::control_word::ControlWord;
 use crate::learn::KeyIds;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::Status;
 
 /// The part of a service file's [`Host`](crate::Host) that only LEARN uses. Every function but [`word`](Panel::word) is called in the UI task.
 pub trait Panel {
@@ -22,11 +21,6 @@ pub trait Panel {
     fn page_code(&self, page: usize, knob: u32) -> u32;
     /// The module parameter after `p` (all zero: the first); false after the last.
     fn next_parameter(&self, p: &mut TargetId) -> bool;
-    /// The label of a module parameter, NUL-padded.
-    fn parameter_label(&self, p: TargetId, out: &mut [u8; LABEL_BYTES]) -> Result<(), Status>;
     /// One pulse of the light of NO, `ticks` long (about 8 ms each); the firmware's own light is back after it. Nothing on a device without it.
     fn light<C: CoreApi>(&self, core: &C, ticks: u32);
 }
-
-/// The bytes of a parameter's label (`dk_param_info_t::label`).
-pub const LABEL_BYTES: usize = 32;

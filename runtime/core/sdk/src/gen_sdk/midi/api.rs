@@ -18,7 +18,7 @@ pub type DkMidiLearnStopFn = unsafe extern "C" fn() -> i32;
 /// `dk_midi_list`: Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row plus 1. A module that calls it needs the `midi` service.
 pub type DkMidiListFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32) -> i32;
 
-/// `dk_midi_names`: Gives the names of the knob of a mapping. For a knob of the firmware these are the names that the firmware shows. For a knob of a module these are the name of the module and the label of the knob.
+/// `dk_midi_names`: Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`.
 pub type DkMidiNamesFn = unsafe extern "C" fn(mapping: *const u8, out: *mut u8) -> i32;
 
 /// `dk_midi_revision`: Gives a number that changes when the list of mappings can be different.

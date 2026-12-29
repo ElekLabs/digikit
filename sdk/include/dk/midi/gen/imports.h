@@ -67,15 +67,14 @@ int32_t dk_midi_learn_stop(void);
 int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
 
 /**
- * Gives the names of the knob of a mapping. For a knob of the firmware these are the names that the
- * firmware shows. For a knob of a module these are the name of the module and the label of the
- * knob.
+ * Gives the names of the firmware knob of a mapping, as the firmware shows them. The names are
+ * pointers to the firmware's own texts. For a knob of a module, ask `dk_param_info` with `param`.
  *
  * @param mapping a `dk_midi_mapping` (\<dk/platform/midi.h\>)
  * @param out receives a `dk_midi_knob_names`
- * @return 0, or a negative error. DK_E_NOT_FOUND: the module of the knob is not loaded.
- * DK_E_UNMAPPABLE: there is no such knob of the firmware. DK_E_CONTRACT: the kind of the target is
- * wrong. DK_E_RANGE: a pointer is NULL. DK_E_CONTEXT and DK_E_BUSY: as `dk_midi_learn_start`.
+ * @return 0, or a negative error. DK_E_CONTRACT: the target is not a knob of the firmware.
+ * DK_E_UNMAPPABLE: there is no such knob, or `param` names another knob. DK_E_RANGE: a pointer is
+ * NULL. DK_E_CONTEXT: not the UI task.
  * @since midi 0.1.0
  * @note Context: ui.
  */

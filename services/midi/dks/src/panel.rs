@@ -4,13 +4,10 @@ use crate::firmware::{Fw, WORD};
 use crate::hooks::dk_midi_key;
 use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::learn::KeyIds;
-use dkrt_svc_midi::panel::{Panel, LABEL_BYTES};
+use dkrt_svc_midi::panel::Panel;
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
 use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
-#[cfg(target_arch = "m68k")]
-use dkrt_svc_rt::dkrt_abi::parameter::ParameterInfo;
-use dkrt_svc_rt::dkrt_abi::provider::Status;
 #[cfg(target_arch = "m68k")]
 use dkrt_view_stack::{view_under, DdrWords};
 
@@ -18,7 +15,6 @@ use dkrt_view_stack::{view_under, DdrWords};
 extern "C" {
     fn dk_time_blocks() -> u32;
     fn dk_param_next(p: *mut TargetId) -> i32;
-    fn dk_param_info(p: TargetId, out: *mut ParameterInfo) -> i32;
     fn midi_brain() -> u32;
     /// The vtables of `HelpBubbleView` and `ParameterPageView`.
     static midi_cover_vptr: u8;
@@ -126,25 +122,6 @@ impl Panel for Fw {
         {
             let _ = p;
             false
-        }
-    }
-
-    fn parameter_label(&self, p: TargetId, out: &mut [u8; LABEL_BYTES]) -> Result<(), Status> {
-        #[cfg(target_arch = "m68k")]
-        {
-            let mut info = ParameterInfo::EMPTY;
-            // SAFETY: the UI task; `info` is writable
-            let status = unsafe { dk_param_info(p, &mut info) };
-            if status != 0 {
-                return Err(status);
-            }
-            *out = info.label;
-            Ok(())
-        }
-        #[cfg(not(target_arch = "m68k"))]
-        {
-            let _ = (p, out);
-            Err(dkrt_sdk::E_NOT_FOUND)
         }
     }
 

@@ -4,7 +4,7 @@
 /**
  * @file
  * The MIDI mappings of the `midi` service: a control change sets a knob. The calls are `dk_midi_list`, `dk_midi_save`, `dk_midi_delete` and `dk_midi_revision`.
- * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob.
+ * With LEARN the user makes a mapping on the panel: `dk_midi_learn_start`, `dk_midi_learn_stop` and `dk_midi_learn_state`. `dk_midi_names` gives the names of a knob of the firmware.
  */
 
 #include <dk/platform/parameters.h>
@@ -65,17 +65,15 @@ typedef struct dk_midi_learn {
         mapping; /**< the selected knob, or the mapping of the last control. Its `source` is 0 when there is no knob. */
 } dk_midi_learn;
 
-/** The names of one knob, as `dk_midi_names` gives them. A text is ended by NUL when it is shorter than its field. */
-typedef struct dk_midi_names {
-    char name[32]; /**< the name of the knob */
-    char owner
-        [32]; /**< what the knob is part of: the firmware's name for it, or the name of the module */
-    char short_name
-        [16]; /**< the short name of a knob of the firmware; empty for a knob of a module */
+/** The names of one knob of the firmware, as `dk_midi_names` gives them: the firmware's own texts, which stay in memory. Each ends with NUL. */
+typedef struct dk_midi_knob_names {
+    const char *name;       /**< the name of the knob */
+    const char *owner;      /**< what the knob is part of */
+    const char *short_name; /**< the short name of the knob */
 } dk_midi_knob_names;
 
 _Static_assert(sizeof(dk_midi_learn) == 24, "dk_midi_learn layout");
-_Static_assert(sizeof(dk_midi_knob_names) == 80, "dk_midi_knob_names layout");
+_Static_assert(sizeof(dk_midi_knob_names) == 3 * sizeof(char *), "dk_midi_knob_names layout");
 _Static_assert(sizeof(dk_midi_mapping) == 16, "dk_midi_mapping layout");
 _Static_assert(sizeof(dk_midi_row) == 20, "dk_midi_row layout");
 

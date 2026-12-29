@@ -10,6 +10,24 @@ pub const NAME_WORD: usize = 10;
 pub const OWNER_NAME_WORD: usize = 11;
 pub const SHORT_NAME_WORD: usize = 12;
 
+/// The names of a knob, as the addresses of the firmware's own texts, which lie in memory for good: nothing is copied (`dk_midi_names`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(C)]
+pub struct StockNames {
+    pub name: u32,
+    pub owner: u32,
+    pub short_name: u32,
+}
+
+/// The names of the knob of `row`.
+pub fn names(row: &StockRow) -> StockNames {
+    StockNames {
+        name: row[NAME_WORD],
+        owner: row[OWNER_NAME_WORD],
+        short_name: row[SHORT_NAME_WORD],
+    }
+}
+
 /// The owner word of a row that is no knob.
 const NO_OWNER: u32 = u32::MAX;
 

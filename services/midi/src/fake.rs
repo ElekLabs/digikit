@@ -2,7 +2,7 @@
 use crate::control_word::ControlWord;
 use crate::learn::KeyIds;
 use crate::mappings::Mappings;
-use crate::panel::{Panel, LABEL_BYTES};
+use crate::panel::Panel;
 use crate::stock_call::{Firmware, Set, StockCall};
 use crate::{Host, StockRow};
 use dkrt_abi::binding::TargetId;
@@ -36,8 +36,8 @@ pub struct FakeFirmware {
     pub page_open: Cell<bool>,
     pub track: Cell<u32>,
     pub codes: RefCell<[u32; 8]>,
-    /// The module parameters in their order, with their labels.
-    pub parameters: RefCell<Vec<(TargetId, &'static str)>>,
+    /// The module parameters in their order.
+    pub parameters: RefCell<Vec<TargetId>>,
     /// The ticks of each pulse of the light.
     pub pulses: RefCell<Vec<u32>>,
 }
@@ -149,25 +149,15 @@ impl Panel for FakeFirmware {
 
     fn next_parameter(&self, p: &mut TargetId) -> bool {
         let all = self.parameters.borrow();
-        let next = match all.iter().position(|(id, _)| id == p) {
+        let next = match all.iter().position(|id| id == p) {
             Some(at) => at + 1,
             None => 0,
         };
-        let Some((id, _)) = all.get(next) else {
+        let Some(id) = all.get(next) else {
             return false;
         };
         *p = *id;
         true
-    }
-
-    fn parameter_label(&self, p: TargetId, out: &mut [u8; LABEL_BYTES]) -> Result<(), Status> {
-        let all = self.parameters.borrow();
-        let (_, label) = all
-            .iter()
-            .find(|(id, _)| *id == p)
-            .ok_or(dkrt_sdk::E_NOT_FOUND)?;
-        out[..label.len()].copy_from_slice(label.as_bytes());
-        Ok(())
     }
 
     fn light<C: CoreApi>(&self, _: &C, ticks: u32) {
