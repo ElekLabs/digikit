@@ -107,6 +107,17 @@ class TomlVersionActions extends VersionActions {
     const edited = manifest.text.slice(0, manifest.start) + newVersion + manifest.text.slice(manifest.end);
     tree.write(manifest.path, edited);
     const log = [`${manifest.path}: ${manifest.version} -> ${newVersion}`];
+    if (this.versionTable === 'runtime') {
+      // A call added since the last release says `since = "next"` (sdk/decl/version.toml): it gets its number here.
+      for (const name of tree.children('sdk/decl/imports')) {
+        const path = `sdk/decl/imports/${name}`;
+        const decl = tree.read(path, 'utf8');
+        const stamped = decl.replace(/^(since[ \t]*=[ \t]*)"next"/gm, `$1"${newVersion}"`);
+        if (stamped === decl) continue;
+        tree.write(path, stamped);
+        log.push(`${path}: since "next" is ${newVersion}`);
+      }
+    }
     if (this.surfaceFile) {
       // The service's committed surface baseline moves with its version (tools/nx/service-surface.mjs).
       const { surfaceOf, renderSurface, serviceName, readDeclFiles } = await import('./service-surface.mjs');

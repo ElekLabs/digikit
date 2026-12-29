@@ -292,7 +292,8 @@ struct Import {
     absent: Option<String>,
     /// The service the import belongs to (`[handle] services`). `service`, `since` and `context` are set together; only a compiler helper has none.
     service: Option<String>,
-    /// The runtime version that added the import, "major.minor.patch" (at most `[runtime] version`).
+    /// The runtime version that added the import, "major.minor.patch" (at most `[runtime] version`). "next": added since the last release; it
+    /// reads as `[runtime] version` until the release writes its number.
     since: Option<String>,
     /// Where the import may be called (`[handle] contexts`).
     context: Option<String>,
@@ -1582,8 +1583,27 @@ fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile
     Ok(sdk)
 }
 
+/// `since = "next"` as the version of the tree: the one place that knows the word. A service's import is on the service's scale, which a
+/// release of that service moves, so it takes no "next".
+fn resolve_next(sdk: &mut Sdk) -> Result<()> {
+    for im in &mut sdk.import {
+        if im.since.as_deref() != Some("next") {
+            continue;
+        }
+        if im.provided {
+            return Err(err!(
+                "{SOURCE}: [[import]] {}: since \"next\" is for an import the runtime serves; a provided one has its service's version",
+                im.name
+            ));
+        }
+        im.since = Some(sdk.runtime.version.clone());
+    }
+    Ok(())
+}
+
 fn parse(text: &str) -> Result<Sdk> {
-    let sdk: Sdk = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
+    let mut sdk: Sdk = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
+    resolve_next(&mut sdk)?;
     let mut last = 0;
     for k in &sdk.log.kind {
         if k.id <= last {
