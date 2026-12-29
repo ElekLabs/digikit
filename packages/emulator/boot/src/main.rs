@@ -474,7 +474,7 @@ fn run() -> Result<(), String> {
     // calls Machine::step_timed, so it cannot service or deliver timer IRQs.
     board.attach_time(Time::with_dtims(
         TimerPolicy::Oracle,
-        vec![3, 2, 0],
+        periph::pit::CHANNELS.to_vec(),
         if dtim1_enabled { vec![3, 1] } else { vec![3] },
         132_000_000.0,
     ));
