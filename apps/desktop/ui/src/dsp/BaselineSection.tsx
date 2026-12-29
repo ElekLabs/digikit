@@ -99,7 +99,7 @@ export default function BaselineSection(props: {
                 )}
               </Show>
             </span>
-            <progress value={held().progress?.done} max={Math.max(1, held().progress?.total ?? 1)} />
+            <progress value={held().progress?.done ?? 0} max={Math.max(1, held().progress?.total ?? 1)} />
             <button type="button" class="btn sm" disabled={held().cancelling} onClick={() => void props.runs.cancel()}>
               Cancel
             </button>
