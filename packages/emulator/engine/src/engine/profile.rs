@@ -2,13 +2,15 @@
 //! a new runtime caused, are the plumbing's (`Profiling`).
 
 use super::*;
+#[cfg(feature = "cf-profile")]
+use elektron_native_boot::cfprof::Sampling;
 
 impl Engine {
     /// Start (and clear) or stop (and clear) the main core's ColdFire profile.
     #[cfg(feature = "cf-profile")]
-    pub fn set_cf_profile(&mut self, on: bool) -> EngineResult<()> {
+    pub fn set_cf_profile(&mut self, sampling: Option<Sampling>) -> EngineResult<()> {
         self.with_runtime(|r| {
-            r.set_cf_profile(on);
+            r.set_cf_profile(sampling);
             Ok(())
         })
     }
@@ -27,9 +29,9 @@ impl Engine {
 
     /// Start (and clear) or stop the peer core's ColdFire profile.
     #[cfg(feature = "cf-profile")]
-    pub fn set_peer_profile(&mut self, on: bool) -> EngineResult<()> {
+    pub fn set_peer_profile(&mut self, sampling: Option<Sampling>) -> EngineResult<()> {
         self.with_runtime(|r| {
-            r.set_peer_profile(on);
+            r.set_peer_profile(sampling);
             Ok(())
         })
     }
