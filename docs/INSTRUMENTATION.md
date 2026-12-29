@@ -1073,29 +1073,50 @@ A failed report exits nonzero and preserves the requested report files.
 
 ### DSP baseline of a module
 
-`dsp-motion` moves every declared knob of a machine or effect while it sounds on the rig, and
-checks what needs no knob movement. It sets no limit and fails nothing. From a checkout prepared as
-above (core libraries exported):
+The baseline moves every declared knob of a machine or effect while it sounds on the rig, runs the
+checks that need no knob movement and the shared conformance cases, and gives a verdict for four
+levels. It fails nothing in CI or in module checks. The Workbench's DSP tab and `dsp-motion` run it.
+From a checkout prepared as above (core libraries exported):
 
 ```sh
 node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+pnpm nx:pilot run @digi/desktop:dsp-report   # the report page that html results are made from
 nice "${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
-  --out out/runs/dsp-baseline [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
+  [--out out/runs/dsp-baseline [--emit json,html]] [--quick] [--raw] [--modules 3] [--jobs 3] [MODULE ...]
 ```
 
 Without module ids it takes every machine and effect under `modules/` and in `PATCHKIT_MODULES`.
-It prints the seconds of each module and then the path of `out/runs/dsp-baseline/baseline.html`:
-an overview of module by check, each likely fault with a picture and players, and all values.
-`baseline.json` holds every take and reading, `wav/` the full recordings of the knob faults shown.
+It prints for each module the level reached, the four levels and each failure, for example
+`FAIL Click: 8 dB, limit -30 dB  [MIX (runtime)]  (dn2, sine 220 Hz -12 dBFS, jump)`.
+With `--out` it also writes `baseline.json` (the result, `dk.dsp-baseline/1`) and `baseline.html`
+(one self-contained page: verdict, failures with plot and sound, parameter matrix) and prints their
+paths. Without the built page it writes the json only and says how to build the page.
 
 | Option | Meaning |
 | --- | --- |
+| `--emit json,html` | The files that `--out` writes; default both |
 | `--quick` | First device, one sound, no fast wiggle, shorter checks |
 | `--raw` | Write knob values to the DSP in the same block, without the device path |
 | `--modules N`, `--jobs N` | Modules at a time, and renders of one module at a time |
 
-Checks: click, zipper noise and dropout while a knob moves; loudness, true peak, clipping, DC, tail,
-idle noise, stability, stereo, THD+N, inharmonic energy; for machines retrigger and voice stealing.
+| Level | Passes when |
+| --- | --- |
+| Safe | The conformance cases pass: hooks, finite output, instruction budget |
+| Clean | No clipping, DC, endless tail, growth, swapped channels or dropout |
+| Smooth | A knob movement adds no click over -30 dB and no zipper noise over -60 dB (provisional) |
+| Specified | Not declared: modules cannot declare values yet |
+
+The limits are data: `packages/dsp-quality/expectations.json`, with exceptions and their reasons.
+A level with a check that could not be judged and nothing else is `Not judged`, never `Pass`.
+
+In the Workbench: DSP tab, choose a module, **Run baseline (quick)** or **(full)**. The run can be
+cancelled between renders. A failure opens in the dock (**Test result**). The last result of each
+module is kept in the runs folder (`dsp-baseline/`) and marked outdated when the module's sources
+changed. **Export…** writes it as HTML or JSON; **Open result…** shows a result file.
+
+Checks: click, zipper noise and dropout while a knob moves; clipping, DC, tail, stability, stereo;
+for information loudness, true peak, idle noise, THD+N, inharmonic energy, retrigger and voice
+stealing.
 
 By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
 ([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
@@ -1108,9 +1129,8 @@ positions. They cannot tell whether a fault is heard, or whether a change the kn
 pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
 
 A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
-and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only, listed
-apart) when its word is latched at note-on or its range holds 16 positions or fewer: no
-declaration says so yet.
+and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only) when its
+word is latched at note-on or its range holds 16 positions or fewer: no declaration says so yet.
 
 ### Stock reference for knob movements
 
@@ -1131,8 +1151,8 @@ example `record: dt2 sample start: knob 0.00..1.00, midi 0.00..1.00 (231 s)`. `-
 and `--knob NAME,...` narrow a run (names: `tools/devtools/stock-reference/knobs.ts`). Each knob
 starts a fresh emulator; under a loaded host it takes 1 to 4 minutes.
 
-`--judge` writes `reference.json` (numbers only) and `sections/` (a picture and players for the
-roughest motion of each capture). The captures and `sections/` hold sound of the stock firmware:
+`--judge` writes `reference.json` (numbers only) and, with the report page built, `captured.html`
+(each capture judged, with plot and players). The captures and `captured.html` hold sound of the stock firmware:
 keep them under `out/` and never commit them. The stored numbers are
 `packages/dsp-quality/reference/stock-motion.json`.
 

@@ -1,4 +1,5 @@
 // The native command boundary of the browser preview. Desktop components call the same TauriHost as in the app.
+import { dspBaseline } from './dsp-baseline-mock';
 import { previewHome } from './preview-home';
 import { previewEmulator } from './emulator-mock';
 import { cardCall, pickFolder, reloadCard } from './card-mock';
@@ -90,7 +91,15 @@ export async function invoke<T>(
     case 'app_log_ready':
       return undefined as T;
     case 'dsp_quality_modules':
-      return [{ id: 'acme/send-effect', name: 'Send Effect' }] as T;
+      return (dspBaseline.modules() ?? [{ id: 'acme/send-effect', name: 'Send Effect' }]) as T;
+    case 'dsp_baseline_load':
+      return (await dspBaseline.load(text(a.module))) as T;
+    case 'dsp_baseline_run':
+      return (await dspBaseline.run(text(a.module), a.progress as { onmessage(step: unknown): void })) as T;
+    case 'dsp_baseline_cancel':
+    case 'dsp_baseline_open':
+    case 'dsp_baseline_export':
+      return null as T;
     case 'dsp_quality_reports':
     case 'dsp_target_scenarios':
       return [] as T;

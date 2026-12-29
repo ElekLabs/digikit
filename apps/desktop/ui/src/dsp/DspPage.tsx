@@ -10,6 +10,8 @@ import FixtureAudio from './FixtureAudio';
 import RigCaseList from './RigCaseList';
 import LiveRigReport from './LiveRigReport';
 import { createRigProgress, type RigProgress } from './rig-progress';
+import BaselineSection from './BaselineSection';
+import type { BaselineRuns } from './baseline-runs';
 import Audition, { createAuditionState, type AuditionTarget } from './Audition';
 import { errorText } from '@digi/error-text';
 import './dsp-page.css';
@@ -42,6 +44,10 @@ export default function DspPage(props: {
   active: boolean;
   fs: Pick<FsHost, 'pickFolder' | 'read'> & Partial<Pick<FsHost, 'saveLog'>>;
   rig?: Host['dspQuality'];
+  /** The baseline runs and their results; absent when the host cannot run them. */
+  baseline?: BaselineRuns;
+  /** Shows the failure that is selected in the baseline report. */
+  revealFailure?(): void;
   /** Runs the prepared target fixture; absent when the host has no native fixture port. */
   runFixture?(
     module: string,
@@ -502,6 +508,23 @@ export default function DspPage(props: {
             <p class="dsp-fail" role="alert">
               {message()}
             </p>
+          )}
+        </Show>
+        <Show when={props.baseline} keyed>
+          {(runs) => (
+            <Show when={moduleId()} fallback={<p role="status">Choose a module to run its baseline.</p>}>
+              <BaselineSection
+                runs={runs}
+                module={moduleId()}
+                refusal={
+                  settledCatalog()?.modules && !moduleChoice()
+                    ? `The rig cannot run ${moduleId()}: it is not a machine or effect in the module library.`
+                    : ''
+                }
+                reveal={() => props.revealFailure?.()}
+                choose={setModuleId}
+              />
+            </Show>
           )}
         </Show>
         <Show when={fixtureVisible()}>
