@@ -428,7 +428,7 @@ macro_rules! service {
     };
     (@hooks $(($site:literal, $entry:path)),*) => {
         [$((
-            $crate::name_hash($site),
+            const { $crate::name_hash($site) },
             $entry as *const () as *const u8,
         )),*]
     };
@@ -439,9 +439,9 @@ macro_rules! service {
         let at = DK_SVC_OWNER.instance();
         // SAFETY: the instance made by `start`, alive until `fini`; `init` runs on the one task that makes and drops it
         let value = if at.is_null() { 0 } else { $pfn(unsafe { &*at }) };
-        unsafe { $crate::declare_patch($ctx, $crate::name_hash($pname), $crate::Patch::new(value, $plen)) }
+        unsafe { $crate::declare_patch($ctx, const { $crate::name_hash($pname) }, $crate::Patch::new(value, $plen)) }
     }};
     (@exports $(($ename:literal, $efn:path)),* $(,)?) => {
-        [$(($crate::name_hash($ename), $efn as usize as *const u8)),*]
+        [$((const { $crate::name_hash($ename) }, $efn as usize as *const u8)),*]
     };
 }

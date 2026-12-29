@@ -13,27 +13,27 @@ const _: api::DkShortcutsCheckFn = crate::exports::dk_shortcuts_check;
 pub fn exports() -> [(u32, *const u8); 6] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_list"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_list") },
             crate::exports::dk_shortcuts_list as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_revision"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_revision") },
             crate::exports::dk_shortcuts_revision as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_capture"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_capture") },
             crate::exports::dk_shortcuts_capture as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_capture_result"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_capture_result") },
             crate::exports::dk_shortcuts_capture_result as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_capture_cancel"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_capture_cancel") },
             crate::exports::dk_shortcuts_capture_cancel as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_shortcuts_check"),
+            const { dkrt_svc_rt::name_hash("dk_shortcuts_check") },
             crate::exports::dk_shortcuts_check as *const u8,
         ),
     ]

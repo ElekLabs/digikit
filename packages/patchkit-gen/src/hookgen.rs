@@ -171,7 +171,7 @@ pub fn render(hooks: &[ServiceHook], objects: &[ObjectRef]) -> Result<String> {
                 .iter()
                 .map(|(name, entry)| {
                     let entry = format_ident!("{entry}");
-                    quote!((dkrt_svc_rt::name_hash(#name), #entry as *const () as *const u8))
+                    quote!((const { dkrt_svc_rt::name_hash(#name) }, #entry as *const () as *const u8))
                 })
                 .collect();
             let n = proc_macro2::Literal::usize_unsuffixed(words.len());
