@@ -50,12 +50,19 @@ test('the names follow the load table, and the image is asked for once', async (
   expect(asked.filter((m) => m === 'runtime.maps')).toHaveLength(1);
 });
 
-test('an image without its own map, or a table that cannot be read, has no module names', async () => {
+test('an image without its own map has no module names', async () => {
   const stale = emulator({ matches: false });
   const deps = (e: ReturnType<typeof emulator>) =>
     createModuleNames({ rpc: e.rpc, prof: async () => e.prof as never, moduleMaps: async () => [] });
   expect(await deps(stale)()).toBeUndefined();
-  const gone = emulator();
-  gone.memory.clear();
-  expect(await deps(gone)()).toBeUndefined();
+});
+
+test('where the load table cannot be read, the image’s own code is still named, and modules when it can', async () => {
+  const { rpc, prof, memory } = emulator();
+  memory.clear();
+  const read = createModuleNames({ rpc, prof: async () => prof as never, moduleMaps: async () => [] });
+  const alone = (await read())!;
+  expect(alone.resolve([1], false)[0]).toMatchObject({ name: 'tick' });
+  memory.set(SYMBOL, 0x55);
+  expect((await read())!.table).not.toBe(alone.table);
 });

@@ -26,7 +26,10 @@ export interface ModuleNameDeps {
   moduleMaps(device: string): Promise<string[]>;
 }
 
-/** The reader of one measurement; it answers undefined where the image has no map of its own (stock) or its table cannot be read. */
+/**
+ * The reader of one measurement; it answers undefined where the image has no map of its own (stock). Where the load table
+ * cannot be read, the image's own code is still named.
+ */
 export function createModuleNames(deps: ModuleNameDeps): () => Promise<OurNames | undefined> {
   const peek = guestPeek(deps.rpc);
   let image: Promise<{ ship: AddrMapJson; symbols: Record<string, number> } | undefined> | undefined;
@@ -50,13 +53,12 @@ export function createModuleNames(deps: ModuleNameDeps): () => Promise<OurNames 
     try {
       loads = await readLoadTable(prof, running.ship, running.symbols, peek);
     } catch {
-      // the table is not there to read (the runtime is not up, or a module is being loaded)
-      return undefined;
+      // the table is not there to read (no system package on the card, the runtime is not up, or a module is being loaded)
     }
-    const table = JSON.stringify(loads);
+    const table = JSON.stringify(loads) ?? 'no load table';
     if (built?.table === table) return built;
     const device = (running.ship.key as { device?: string }).device;
-    const modules = device ? await deps.moduleMaps(device) : [];
+    const modules = loads && device ? await deps.moduleMaps(device) : [];
     const maps = [running.ship, ...modules.map((m) => JSON.parse(m) as AddrMapJson)];
     built = {
       table,
