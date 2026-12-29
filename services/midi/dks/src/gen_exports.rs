@@ -11,19 +11,19 @@ const _: api::DkMidiSaveFn = crate::exports::dk_midi_save;
 pub fn exports() -> [(u32, *const u8); 4] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_midi_delete"),
+            const { dkrt_svc_rt::name_hash("dk_midi_delete") },
             crate::exports::dk_midi_delete as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_midi_list"),
+            const { dkrt_svc_rt::name_hash("dk_midi_list") },
             crate::exports::dk_midi_list as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_midi_revision"),
+            const { dkrt_svc_rt::name_hash("dk_midi_revision") },
             crate::exports::dk_midi_revision as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_midi_save"),
+            const { dkrt_svc_rt::name_hash("dk_midi_save") },
             crate::exports::dk_midi_save as *const u8,
         ),
     ]
