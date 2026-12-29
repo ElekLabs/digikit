@@ -111,7 +111,9 @@ export async function createWorkbenchEnvironment(): Promise<WorkbenchEnvironment
         ? { utilizationSeed: (now: number) => previewUtilizationSeed(now, Number(query.get('perfHistory'))) }
         : {}),
       initialPage:
-        page === 'transfer' || page === 'files' || page === 'firmware' || page === 'settings' ? page : undefined,
+        page === 'transfer' || page === 'files' || page === 'explore' || page === 'firmware' || page === 'settings'
+          ? page
+          : undefined,
       ...(page === 'log'
         ? {
             initialDockHeight: Number(query.get('logh') ?? 360),

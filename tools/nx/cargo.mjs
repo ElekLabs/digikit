@@ -426,7 +426,8 @@ const SERVICE_READS = {
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
   // the surface the host contract stands for: an edit to its declaration runs it
   'dkrt-svc-sequencer': [
-    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    // every import file: a new call has a file of its own, named by the call, and its service is inside it
+    '{workspaceRoot}/sdk/decl/imports/*.toml',
     '{workspaceRoot}/sdk/decl/services/sequencer.toml',
   ],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`
@@ -556,7 +557,7 @@ export const TEST_FEATURES = {
   machine: 'trace,cf-profile', // tests/late_dma.rs, peer_cpu.rs profile test
   'elektron-native-boot': 'diagnostic-profile,diagnostic-events', // telemetry.rs tests
   'digi-coupled': 'sharc,play', // src/tests.rs, lib.rs tests, audio_out/tests.rs
-  'digi-control': 'sharc', // controller.rs tests, tests/job_cancel.rs
+  'digi-control': 'sharc,cf-profile', // controller.rs and controller/profile tests, tests/job_cancel.rs
   'digi-engine': 'sharc', // load/patched_cold tests
 };
 const withFeatures = (name) => (TEST_FEATURES[name] ? ` --features ${TEST_FEATURES[name]}` : '');

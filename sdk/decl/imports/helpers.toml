@@ -16,31 +16,37 @@ name = "memcpy"
 sig = "u8 *(u8 *d, const u8 *s, u32 n)"
 doc = "The runtime's memcpy."
 kind = "helper"
+at = "resident"
 
 [[import]]
 name = "memset"
 sig = "u8 *(u8 *d, i32 c, u32 n)"
 doc = "The runtime's memset."
 kind = "helper"
+at = "resident"
 
 [[import]]
 name = "memcmp"
 sig = "i32 (const u8 *a, const u8 *b, u32 n)"
 doc = "The runtime's memcmp."
 kind = "helper"
+at = "resident"
 
 [[import]]
 name = "__muldi3"
 doc = "The runtime's 64-bit multiply."
 kind = "helper"
+at = "resident"
 
 [[import]]
 name = "__udivdi3"
 doc = "The runtime's unsigned 64-bit divide."
 kind = "helper"
+at = "resident"
 
 [[import]]
 name = "__umoddi3"
 doc = "The runtime's unsigned 64-bit remainder."
 kind = "helper"
+at = "resident"
 

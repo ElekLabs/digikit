@@ -1050,7 +1050,7 @@ Finding 200 recommends against our own LFO, because the stock one can reach modu
 
 1. *Flashed:* three DSP hooks per device and two fill slots. Stock filters are unchanged when nothing is loaded.
 2. *Flashed, if wanted:* more machine voice rows.
-3. *Flashed:* the SDK calls in flashed code that break 4.10, and the flashed half of `legacy_state`, once `machines` no longer calls it.
+3. *Flashed:* the SDK calls in flashed code that break 4.10, and the flashed half of `legacy_state`, once `machines` no longer calls it. Lay out `LinkRows` so that it can grow at its end: its `optional` array is at its start, so each new optional call now needs a new `RESIDENT_MAJOR`.
 4. *Loaded:* hooks for the list, type lookup, name, graph and sound load, and the knob lookup.
 5. The chain gets the filter stage with its take-over opening, for the Digitakt II and Digitone II; a filter module names no stage. Use the parameter table, `rows` and `sticky`. Saving and loading the number map moves into `sticky` here. Add the device facts a filter needs (4.8).
 6. Save the choice in digikit project data, with a stock filter in the Sound. Stock firmware resets unknown types (finding 148).

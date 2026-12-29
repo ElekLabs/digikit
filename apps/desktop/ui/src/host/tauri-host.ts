@@ -11,6 +11,8 @@ import type {
   FirmwareLocation,
   FirmwareParameter,
   FirmwarePage,
+  FirmwareCodeMap,
+  FirmwareMatches,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
@@ -175,6 +177,8 @@ export function createTauriHost(): Host {
         function: (source, cpu, entry, via) =>
           invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry, via }),
         parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),
+        codeMap: (source, cpu) => invoke<FirmwareCodeMap>('firmware_index_code_map', { source, cpu }),
+        matches: (source, text) => invoke<FirmwareMatches>('firmware_index_matches', { source, text }),
         locate: (source, addresses) => invoke<FirmwareLocation[]>('firmware_index_locate', { source, addresses }),
       },
     }),

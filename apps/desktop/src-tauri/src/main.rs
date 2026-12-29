@@ -899,6 +899,8 @@ fn main() {
             symbols::catalog::symbols_open_review,
             symbols::catalog::symbols_catalog_frame,
             symbols::index::commands::firmware_index_databases,
+            symbols::index::commands::firmware_index_code_map,
+            symbols::index::commands::firmware_index_matches,
             symbols::index::commands::firmware_index_list,
             symbols::index::commands::firmware_index_function,
             symbols::index::commands::firmware_index_locate,

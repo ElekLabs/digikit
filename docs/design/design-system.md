@@ -711,9 +711,15 @@ Screens are built from a catalogue of components, one per role, following the co
 | Component | Role | Owner | Used by |
 | --- | --- | --- | --- |
 | title bar, hint strip | the top and bottom strips | `title_bar.h`, `hint_strip.h` | title bar: digikit-menu browser and INFO, mantra page view, the project screen, the track grid; hint strip: the track name hint |
+| plain title bar | the second look of the title bar: an unlit line with an icon, words and a trailing box (also over the header of a stock page) | `title_bar.h` (`dk_title_bar_plain_draw`; compiled into whoever uses it) | detail list heading; MIDI mappings and shortcut manager stories |
 | selection row, selection block, column row | one list row; the tall block; label and value columns (and the one character mark column of the shortcuts list: `dk_column_mark_*`) | `selection_row.h`, `selection_block.h`, `column_row.h` | selection row and block: MODULES browser (through side panel, check list, browser list); column row: INFO rows, the browser block and the project screen; the mark column: the page of `digikit/shortcut-manager` |
 | scroll bar | position of a window over rows (5 px, stock) | `scrollbar.h` | INFO, browser list (through `browser_list.h`) |
 | page dots / tabs | page position (`PagePeek` peeks the page) | `page_dots.h` | mantra page view |
+| step squares | the second style of the page dots: a row of squares, filled up to the present step | `page_dots.h` (`dk_page_dots_steps_draw`; compiled in) | detail list heading; learn and new-keys stories |
+| detail list | grouped rows; the item at the cursor is opened, with its heading, scroll bar and a hint; also the names column beside a filter panel. Behaviour: List (`ListCursor` over `Rows`) | `detail_list.h` (compiled in) | MIDI mappings and shortcut manager stories |
+| detail row | the opened row of a detail list: rounded, corner texts or key caps, signal, scrolling name, state line | `detail_row.h` (compiled in) | detail list |
+| key caps | a key combination (hold and press) as the keys of the panel, small or large; names and `dk_key_combo` from `dk/core/key_names.h` | `key_caps.h` (compiled in) | opened row, detail list; new-keys story |
+| empty page | nothing to show: optional picture, large words, optional arrow hint. The browser list's empty line stays for a list inside a screen | `empty_page.h` (compiled in) | MIDI mappings and shortcut manager stories |
 | filter / search bar | the browser's filter line | `search_bar.h` | MODULES browser |
 | scroll text | a name that scrolls inside its row | `scroll_text.h` | MODULES browser |
 | browser list | the stock browser list; the rows are an array or a row function (`dk_browser_view`), the draw returns the rows its box holds | `browser_list.h` (the draw is in `runtime/apps/ui-components`: `dk_browser_list_draw`, `dk_browser_list_advance`, `dk_focus_list_draw`, `dk_focus_list_advance`) | MODULES browser; the chooser next |
@@ -722,6 +728,8 @@ Screens are built from a catalogue of components, one per role, following the co
 | chooser view | composite: two list levels, a right side panel and an INFO page, with their key routing; the module owns the state, the rows and the events | `chooser_view.h` (`dk_chooser_view_*`, package imports) | chooser, sample picker |
 | toggle grid track | the track grid; a cell can carry a mark (`dk_track_cell.mark`), and the footer names the last TRIG key | `track_grid.h` | track manager screen; stories |
 | settings pane, param page/row, value bar, check list, route | settings and parameter screens | `settings_pane.h`, `param_page.h`, `param_row.h`, `value_bar.h`, `check_list.h`, `route.h` | param row: mantra page view; check list: MODULES browser; route: the demo-fx test fixture; settings pane, param page, value bar: stories only |
+
+"Compiled in" marks a component that is not in the system package yet. Its source is in `runtime/apps/ui-components/src`; `sdk/src/ui` compiles the same file into the module that calls it, so the package does not grow. Where these components live is open.
 
 ### Firmware wrappers (`runtime/platform/ui`)
 

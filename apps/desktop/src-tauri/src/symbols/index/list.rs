@@ -3,6 +3,7 @@
 //! as any other: it narrows nothing.
 
 mod functions;
+mod matches;
 mod parameters;
 mod terms;
 mod window;
@@ -14,6 +15,7 @@ use super::{
     release_database::ReleaseDatabase, sql_error,
 };
 use functions::Functions;
+pub(crate) use matches::Matches;
 use terms::Terms;
 
 #[cfg(test)]

@@ -53,14 +53,24 @@ interface Pixel {
   on: boolean;
 }
 
-function inkOf(pixels: readonly Pixel[]): Ink {
+/**
+ * The letters of one box. `beside` are the pixels in the columns at its two sides, outside every box: they show the ground the box stands on.
+ * Most of a box is lit under dark letters on a lit ground (a highlight), but also under dense lit letters with a line below them, as in a key cap. The second case has a dark top row
+ * and a dark ground beside it: its letters are the lit pixels, and a row that is lit from end to end is the line, not a letter.
+ */
+function inkOf(pixels: readonly Pixel[], beside: readonly Pixel[]): Ink {
   const count = pixels.filter((p) => p.on).length;
-  const inverted = 2 * count > pixels.length;
   const ys = pixels.map((p) => p.y);
   const edges = [Math.min(...ys), Math.max(...ys)];
+  const darkTop = !pixels.some((p) => p.y === edges[0] && p.on);
+  const darkBeside = 2 * beside.filter((p) => !p.on).length > beside.length;
+  const mostlyLit = 2 * count > pixels.length;
+  const underlined = mostlyLit && darkTop && darkBeside;
+  const inverted = mostlyLit && !underlined;
+  const lines = underlined ? [...new Set(ys)].filter((y) => pixels.every((p) => p.y !== y || p.on)) : [];
   // the highlight can be a row shorter than the box: an edge row with no pixel of the ground is beside it
-  const beside = inverted ? edges.filter((y) => !pixels.some((p) => p.y === y && p.on)) : [];
-  const letters = pixels.filter((p) => p.on !== inverted && !beside.includes(p.y));
+  const short = inverted ? edges.filter((y) => !pixels.some((p) => p.y === y && p.on)) : [];
+  const letters = pixels.filter((p) => p.on !== inverted && !short.includes(p.y) && !lines.includes(p.y));
   const columns = letters.map((p) => p.x);
   return {
     count,
@@ -81,7 +91,11 @@ export function compareToGolden(
   boxes: readonly (readonly Rect[])[],
 ): Comparison {
   const result: Omit<Comparison, 'boxes'> = { different: 0 };
-  const sides = boxes.map(() => ({ golden: [] as Pixel[], device: [] as Pixel[] }));
+  const sides = boxes.map(() => ({
+    golden: [] as Pixel[],
+    device: [] as Pixel[],
+    beside: { golden: [] as Pixel[], device: [] as Pixel[] },
+  }));
   for (let y = 0; y < area.h; y++)
     for (let x = 0; x < area.w; x++) {
       const g = golden.pixels[(area.y + y) * golden.width + area.x + x]! > 127;
@@ -90,7 +104,15 @@ export function compareToGolden(
       if (i >= 0) {
         sides[i]!.golden.push({ x, y, on: g });
         sides[i]!.device.push({ x, y, on: d });
-      } else if (g !== d) {
+        continue;
+      }
+      boxes.forEach((rects, n) => {
+        if (rects.some((b) => (x === b.x - 1 || x === b.x + b.w) && y >= b.y && y < b.y + b.h)) {
+          sides[n]!.beside.golden.push({ x, y, on: g });
+          sides[n]!.beside.device.push({ x, y, on: d });
+        }
+      });
+      if (g !== d) {
         result.different++;
         const at = (result.within ??= { x0: x, y0: y, x1: x, y1: y });
         at.x0 = Math.min(at.x0, x);
@@ -99,7 +121,13 @@ export function compareToGolden(
         at.y1 = Math.max(at.y1, y);
       }
     }
-  return { ...result, boxes: sides.map((side) => ({ golden: inkOf(side.golden), device: inkOf(side.device) })) };
+  return {
+    ...result,
+    boxes: sides.map((side) => ({
+      golden: inkOf(side.golden, side.beside.golden),
+      device: inkOf(side.device, side.beside.device),
+    })),
+  };
 }
 
 /**

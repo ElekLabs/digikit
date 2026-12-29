@@ -147,7 +147,29 @@ pub fn read(root: &Path) -> Result<Vec<ServiceFile>> {
             out.push(file);
         }
     }
+    distinct_orders(&out)?;
     Ok(out)
+}
+
+/// No two services of the runtime hold one `callback_order`: the hash of their names would decide which comes first, and the generated
+/// `[[service]]` rows would decide it by the names. A test service is not of the runtime, and a service without a number has none to share.
+fn distinct_orders(services: &[ServiceFile]) -> Result<()> {
+    let numbered = |f: &&ServiceFile| !f.decl.test && f.callback_order != 0;
+    for (i, f) in services.iter().enumerate().filter(|(_, f)| numbered(f)) {
+        if let Some(first) = services[..i]
+            .iter()
+            .filter(numbered)
+            .find(|o| o.callback_order == f.callback_order)
+        {
+            return Err(err!(
+                "{}: callback_order {} is taken by {}: see docs/ARCHITECTURE.md \"Callback order\"",
+                f.path,
+                f.callback_order,
+                first.path
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

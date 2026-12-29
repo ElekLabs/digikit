@@ -5,6 +5,10 @@ name = "__NAME__ service"
 category = "core"
 role = "service"
 service = "__NAME__"
+# No `callback_order` here: the service comes after every service that has one. Set it only when the service must come before another: it
+# places the service in the attach of a module's records (detach runs the other way round) and in a hook chain that two services share.
+# A wrong number attaches a service before one it reads from, or runs the steps of a chain in the wrong order. Taken: samples 100,
+# machines 200, fx 300, lfo 400, shortcuts 500, project 600, sequencer 700 (docs/ARCHITECTURE.md "Callback order").
 type = "raw"
 author = "digikit"
 status = "experimental"

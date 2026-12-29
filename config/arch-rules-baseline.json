@@ -140,7 +140,7 @@
   "sdk/include/dk/ui/components/param_page.h: no-fat-inline": 1,
   "sdk/include/dk/ui/components/param_row.h: no-fat-inline": 2,
   "sdk/include/dk/ui/components/route.h: no-fat-inline": 3,
-  "sdk/include/dk/ui/components/scroll_text.h: no-fat-inline": 12,
+  "sdk/include/dk/ui/components/scroll_text.h: no-fat-inline": 2,
   "sdk/include/dk/ui/components/scrollbar.h: no-fat-inline": 2,
   "sdk/include/dk/ui/components/search_bar.h: no-fat-inline": 6,
   "sdk/include/dk/ui/components/selection_block.h: no-fat-inline": 4,
