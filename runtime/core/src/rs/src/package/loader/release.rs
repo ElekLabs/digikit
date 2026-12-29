@@ -3,11 +3,14 @@
 use super::*;
 
 impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
-    /// The stop of record `rec`, after a service's `quiesce_service`: jobs retired, tick stopped, DSP quiesced, the UI withdrawn, `fini`, the registrations dropped
-    /// and the role undone. The block stays (`free_stopped`). `E_BUSY` (or the processor's refusal) comes before `fini` and leaves the record whole for a repeat.
+    /// The stop of record `rec`, after a service's `quiesce_service`: new commands refused, jobs retired once no command runs, tick stopped, DSP quiesced, the UI
+    /// withdrawn, `fini`, the registrations dropped and the role undone. The block stays (`free_stopped`). `E_BUSY` (or the processor's refusal) comes before `fini`;
+    /// the caller asks again and does not give the record back.
     pub(super) unsafe fn stop_record(&mut self, rec: usize) -> i32 {
         let module = rec < PROVIDER_BASE;
-        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code
+        // the listing client and the I/O jobs of a module or a service file go before its code does; a queued job's `done` must not point into freed code.
+        // A way here that did not pass the live job's drain (a failed DSP part) still has its commands open
+        crate::package::module_cmds::set_draining(rec as u8 + 1, true);
         if !retire_jobs(rec) {
             return E_BUSY;
         }

@@ -110,10 +110,10 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
             loader.advance_processor(services()),
             Some(ProcessorEvent::Finished(0, OK))
         ));
-        assert!(!loader.package_retire_ready(PackageId(0)));
+        assert!(!loader.package_dsp_ready(PackageId(0)));
         assert_eq!(peer.staged, expected);
         peer.retire = true;
-        assert!(loader.package_retire_ready(PackageId(0)));
+        assert!(loader.package_dsp_ready(PackageId(0)));
         assert!(peer.staged.is_empty());
     }
 }

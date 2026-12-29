@@ -789,11 +789,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         self.unusable[j] = true;
     }
 
-    /// The steps of a take-down that can answer busy, run while the package is whole: no listing or I/O job of the record is running (`stop_record` runs them first, and they are
-    /// repeatable), and the DSP rows are cleared (`dsp::quiesce`, which `stop_record` repeats). The live job asks before it takes a module down, so that a busy module still gets its tick back.
-    pub(crate) unsafe fn package_retire_ready(&mut self, id: PackageId) -> bool {
+    /// What a take-down asks before it starts, while the package is whole: the DSP rows are cleared (`dsp::quiesce`) and the processor job is drained; `stop_record`
+    /// repeats both. The jobs are not asked here: dropping them cannot be undone, so `stop_record` does it, when the manager no longer gives the package back.
+    pub(crate) unsafe fn package_dsp_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
-        retire_jobs(rec) && dsp::quiesce(rec) && self.drain_processor(rec)
+        dsp::quiesce(rec) && self.drain_processor(rec)
     }
 
     /// Number a new operation (a boot or a live job); it runs once it enters.
