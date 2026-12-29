@@ -11,7 +11,8 @@ pub enum Write {
     Base,
     /// As a turn of the knob: recorded as a step lock in live recording, and sent over MIDI.
     Turn,
-    /// As the firmware takes a CC (finding 238; its `vfunc_27`): recorded as a step lock in live recording, and not sent back over MIDI.
+    /// A value from outside: recorded as a step lock in live recording, and not sent back over MIDI. That is the result of a stock CC, though stock does not take every CC
+    /// through this setter (docs/design/midi-seam.md).
     Received,
 }
 

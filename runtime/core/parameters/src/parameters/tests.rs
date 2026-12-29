@@ -179,7 +179,7 @@ fn a_read_is_allowed_while_a_mode_key_is_held() {
 }
 
 #[test]
-fn while_a_mode_key_is_held_a_set_lands_and_a_turn_is_refused() {
+fn while_a_mode_key_is_held_a_set_and_a_received_value_land_and_a_turn_is_refused() {
     let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
     let held = moment(profiles::DT2.id, true, true);
     let firmware = FakeFirmware::default();
@@ -202,6 +202,11 @@ fn while_a_mode_key_is_held_a_set_lands_and_a_turn_is_refused() {
             Call::ObjectOf(100, 2),
             Call::Set(0x1002, 100, 0x100, 2, [0, 0, 1])
         ]
+    );
+    assert_eq!(write(Write::Received), Ok(()));
+    assert_eq!(
+        firmware.calls().last(),
+        Some(&Call::Set(0x1002, 100, 0x100, 2, [1, 0, 1]))
     );
 }
 

@@ -64,6 +64,6 @@ service = "runtime"
 since = "0.21.7"
 context = "ui"
 sig = "i32 (dk_param_id p, u32 track, i32 value)"
-doc = "Sets the value of a parameter as the firmware takes a MIDI CC. In live recording it locks the step; it is not sent back over MIDI. A held key does not refuse it. Use it for a value that arrived from outside."
+doc = "Sets a value that arrived from outside, with the result of a stock MIDI CC: the value changes, in live recording the step is locked, and nothing is sent back over MIDI. A held key does not refuse it."
 params = { p = "the parameter", track = "the track, from 0. A value of the kit ignores which track it is", value = "the raw value: the knob value times 256" }
 returns = "0, or a negative error, as `dk_param_set`. Nothing is written on an error."

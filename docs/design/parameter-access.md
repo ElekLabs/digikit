@@ -29,7 +29,7 @@ if (dk_param_find("digikit/pluck", "decay", &decay) == DK_OK) {
 | `dk_param_get(p, track, &value)` | the stored value, not what an LFO makes of it |
 | `dk_param_set(p, track, value)` | done, or the reason why not |
 | `dk_param_turn(p, track, value)` | as `set`, but as a turn of the knob: in live recording it locks the step and also changes the track's value, and it is sent over MIDI |
-| `dk_param_receive(p, track, value)` | as the firmware takes a CC: in live recording it locks the step, and nothing is sent back (setter switches 1, 0, 1) |
+| `dk_param_receive(p, track, value)` | for a value from outside, with the result of a stock CC: in live recording it locks the step, and nothing is sent back (setter switches 1, 0, 1; [the MIDI seam](midi-seam.md)) |
 
 ## How it fits with `Settings`
 
@@ -49,7 +49,7 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 
 1. `set` writes the base value, never a step lock, also while a step key is held. `turn` is for a value the user chose: in live recording it is recorded as a step lock and it changes the track's value too, as the firmware's setter always does (finding 238 section 7), and it goes out over MIDI. All other rules hold for both.
 2. It goes through the firmware's own setter, which limits the value and marks the kit as changed, so saving works as for a turn.
-3. While TRK, FUNC or PAGE is held, `turn` answers "held", as the stock page refuses its own knob then. `set` and a received value land, as a stock CC does, so no caller keeps a value back (agreed 2026-12-29; corrects the earlier rule, which refused every write).
+3. While TRK, FUNC or PAGE is held, `turn` answers "held", as the stock page refuses its own knob then. `set` and a received value land, as the value of a stock CC does, so no caller keeps a value back (agreed 2026-12-29; corrects the earlier rule, which refused every write).
 4. It runs in the UI task only. Another caller is refused, not queued in secret.
 5. If the page on screen shows the knob, it is drawn again, once per pass however many values changed.
 6. A module that is not loaded, or a track with another machine: refused, nothing written.

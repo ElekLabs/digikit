@@ -70,7 +70,7 @@ impl WriteGate {
     }
 
     /// May the parameter of `info` be read, or be written as `write` says, on `track` now? The one decision of a call on a value. A held mode key refuses only a turn, as
-    /// the stock parameter page tests it before it turns; a set and a received value land, as a stock CC does.
+    /// the stock parameter page tests it before it turns; a set and a received value land, as the value of a stock CC does.
     pub fn judge<H: Fn() -> bool>(
         moment: &Moment<H>,
         info: &ParameterInfo,

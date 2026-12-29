@@ -278,7 +278,7 @@ fn a_track_the_syntakt_bars_reaches_no_firmware_function() {
 }
 
 #[test]
-fn a_received_value_lands_with_the_switches_of_a_stock_cc() {
+fn a_received_value_lands_with_its_switches() {
     on(profiles::DT2, || {
         assert_eq!(dk_param_receive(knob(), 0, 0x100), OK);
         assert!(asked().contains(&Asked::Set(100, 0x100, 0, [1, 0, 1])));

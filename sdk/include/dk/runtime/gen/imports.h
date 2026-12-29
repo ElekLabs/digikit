@@ -1074,9 +1074,9 @@ int32_t dk_bindings_reset(uint32_t module, uint32_t action);
 uint32_t dk_bindings_stores(void);
 
 /**
- * Sets the value of a parameter as the firmware takes a MIDI CC. In live recording it locks the
- * step; it is not sent back over MIDI. A held key does not refuse it. Use it for a value that
- * arrived from outside.
+ * Sets a value that arrived from outside, with the result of a stock MIDI CC: the value changes, in
+ * live recording the step is locked, and nothing is sent back over MIDI. A held key does not refuse
+ * it.
  *
  * @param p the parameter
  * @param track the track, from 0. A value of the kit ignores which track it is
