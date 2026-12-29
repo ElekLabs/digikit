@@ -7,6 +7,7 @@ import type { SpanRecording } from '../profile/span-recording';
 import type { PerformanceView } from '../profile/PerformancePanel';
 import type { PerformanceCapture } from '@digi/workbench-core/profile/performance-capture.ts';
 import ProfilePanel from '../profile/ProfilePanel';
+import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import CalibrationPanel from '../profile/calibration/CalibrationPanel';
 import { createCalibrationHub } from '../profile/calibration/calibration-hub';
 import type { StageFiles } from '@digi/workbench-core/profile/stage-table.ts';
@@ -19,6 +20,8 @@ import '../card/card-panel.css';
 export default function SidePanels(props: {
   /** The host of the Profile panel (the emulator's `cf.profile` and `sharc.profile`, the save dialog). */
   host?: Host;
+  /** Passed on to the Profile panel. */
+  profiler?: ProfilerLoan;
   /** The files of the stage profile, passed on to the Profile panel. */
   stageFiles: StageFiles;
   visible: boolean;
@@ -244,6 +247,7 @@ export default function SidePanels(props: {
             openCatalog={props.openCatalog}
             source={props.source}
             host={props.host}
+            profiler={props.profiler}
             stageFiles={props.stageFiles}
             hub={hub}
             tabpanel={tabpanel('profile')}

@@ -39,6 +39,8 @@ export default function StatusBar(props: {
   inactive: boolean;
   label: string;
   remoteAudio: JSX.Element;
+  /** Shown while something measures the target (`MeasuringStatus`). */
+  measuring?: JSX.Element;
   outputDevice?: NativeAudioStatus['output_device'];
   dspOff: boolean;
   rate?: number;
@@ -77,6 +79,7 @@ export default function StatusBar(props: {
           {props.label}
         </span>
         {props.remoteAudio}
+        {props.measuring}
         <Show when={props.isEmulator && props.outputDevice}>
           <span>
             <Icon d={SPEAKER} />

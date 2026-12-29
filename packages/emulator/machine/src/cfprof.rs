@@ -2,8 +2,8 @@
 //! runtime (feature `cf-profile`) or `PeerCpu::set_profile(true)`; one table type serves both cores):
 //! which execution path (RAM-clear batch, `run_fast` including fused loops,
 //! `step_once`, the analytic idle skip) the instructions and the host time go
-//! to, and a PC histogram (sampled every 64 instructions in `run_fast`, every
-//! instruction in `step_once`, the idle skip weighted by instructions skipped).
+//! to, and a PC histogram (one sample every `Sampling::interval` instructions,
+//! counted across both paths; the idle skip weighted by instructions skipped).
 
 use std::collections::HashMap;
 
@@ -11,8 +11,49 @@ use serde_json::{Value, json};
 
 pub const PATHS: [&str; 4] = ["ram_clear", "run_fast", "step_once", "idle_skip"];
 
+/// Instructions per PC sample of the main core when a client names none.
+pub const DEFAULT_INTERVAL: u32 = 64;
+/// The longest interval a client may ask for; the shortest is 1 (every instruction).
+pub const MAX_INTERVAL: u32 = 1 << 20;
+
+/// How a profile records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sampling {
+    /// Instructions per PC sample.
+    pub interval: u32,
+    /// Also time the execution paths and count why `run_fast` returned and what the fused loops did; without it only the
+    /// samples and the instructions per path are recorded, and the host thread clock is not read.
+    pub timing: bool,
+}
+
+impl Sampling {
+    pub const fn main() -> Self {
+        Self {
+            interval: DEFAULT_INTERVAL,
+            timing: true,
+        }
+    }
+
+    /// The second core samples every instruction: its counts are exact.
+    pub const fn peer() -> Self {
+        Self {
+            interval: 1,
+            timing: true,
+        }
+    }
+}
+
+impl Default for Sampling {
+    fn default() -> Self {
+        Self::main()
+    }
+}
+
 #[derive(Default)]
 pub struct CfProf {
+    pub sampling: Sampling,
+    /// Instructions since the last sample.
+    pending: u32,
     pub ns: [u64; 4],
     pub insns: [u64; 4],
     pub calls: [u64; 4],
@@ -28,6 +69,24 @@ pub struct CfProf {
 }
 
 impl CfProf {
+    pub fn new(sampling: Sampling) -> Self {
+        Self {
+            sampling,
+            ..Self::default()
+        }
+    }
+
+    /// `ran` instructions from `pc` on are about to run: sample `pc` when an interval is full, with all that ran since the
+    /// last sample as its weight.
+    #[inline(always)]
+    pub fn tick(&mut self, pc: u32, ran: u32) {
+        self.pending += ran;
+        if self.pending >= self.sampling.interval {
+            self.sample(pc, u64::from(self.pending));
+            self.pending = 0;
+        }
+    }
+
     pub fn add(&mut self, path: usize, ns: u64, insns: u64) {
         self.ns[path] += ns;
         self.insns[path] += insns;
@@ -73,7 +132,10 @@ impl CfProf {
             .iter()
             .map(|(h, (c, i, n))| json!([format!("{h:#x}"), c, i, n]))
             .collect();
-        json!({"fused": fused, "exits": self.exits, "exit_pcs": top(&self.exit_pcs), "paths": paths, "pc_samples": top(&self.samples),
+        json!({"interval": self.sampling.interval, "timing": self.sampling.timing, "fused": fused, "exits": self.exits, "exit_pcs": top(&self.exit_pcs), "paths": paths, "pc_samples": top(&self.samples),
                "idle_pc": top(&self.idle_samples)})
     }
 }
+
+#[cfg(test)]
+mod tests;

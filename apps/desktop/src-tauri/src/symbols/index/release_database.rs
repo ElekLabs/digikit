@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::{FunctionRef, Processor, release::dsp_peer};
+use super::{FunctionRef, Processor, release::dsp_peer, short_name::ShortNames};
 use crate::symbols::{PortFingerprint, database::open_read_only};
 
 /// The `views_version` this reader understands (tools/firmware/reader_views.py `VERSION`).
@@ -38,6 +38,7 @@ pub(super) struct ReleaseDatabase {
     status: DatabaseStatus,
     db: Option<Connection>,
     meta: HashMap<String, String>,
+    short_names: ShortNames,
     revision: String,
 }
 
@@ -63,7 +64,10 @@ impl ReleaseDatabase {
         match check(port, cpu, &path) {
             Ok((db, meta)) => {
                 status.build_date = meta.get("build_date").filter(|d| !d.is_empty()).cloned();
+                // without them the names read in full, and the next question says what is wrong
+                let short_names = ShortNames::of(&names(&db).unwrap_or_default());
                 Self {
+                    short_names,
                     status,
                     db: Some(db),
                     meta,
@@ -86,6 +90,7 @@ impl ReleaseDatabase {
                     status,
                     db: None,
                     meta: HashMap::new(),
+                    short_names: ShortNames::default(),
                     revision,
                 }
             }
@@ -115,6 +120,10 @@ impl ReleaseDatabase {
         self.meta.contains_key(&format!("missing:{part}"))
     }
 
+    pub(super) fn short_name(&self, name: &str) -> Option<String> {
+        self.short_names.get(name).map(str::to_string)
+    }
+
     /// The state of the file on disk when it was opened.
     pub(super) fn revision(&self) -> &str {
         &self.revision
@@ -128,12 +137,18 @@ impl ReleaseDatabase {
                     "SELECT {} FROM x_function f WHERE f.entry = ?1",
                     FunctionRef::COLUMNS
                 ))?
-                .query_row([entry], |row| FunctionRef::from_row(cpu, row))
+                .query_row([entry], |row| FunctionRef::from_row(self, row))
                 .optional()?,
             None => None,
         };
         Ok(found.unwrap_or_else(|| FunctionRef::unnamed(cpu, entry)))
     }
+}
+
+fn names(db: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = db.prepare("SELECT name FROM x_function WHERE name IS NOT NULL")?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
 }
 
 type Failure = (DatabaseState, String);

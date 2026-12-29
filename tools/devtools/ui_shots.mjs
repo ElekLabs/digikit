@@ -254,11 +254,10 @@ async function aboutStill(p) {
   await p.wait(300);
 }
 
-/** Search on the Firmware page's Explore tab (the preview's made-up index). */
+/** Search on the Explore page (the preview's made-up index). */
 const explore = async (p, text) => {
-  await p.click(/^Explore$/);
   await p.until("document.querySelector('.explore-release .explore-muted')", 'No database date');
-  // the tabs' thumb slides to its place
+  // the switch's thumb slides to its place
   await p.wait(400);
   if (!text) return;
   await p.eval(
@@ -269,11 +268,11 @@ const explore = async (p, text) => {
 
 const SCENES = [
   ...analyzerScenes,
-  { name: 'firmware-explore-empty', q: 'page=firmware', size: WIDE, steps: (p) => explore(p) },
-  { name: 'firmware-explore-results', q: 'page=firmware', size: WIDE, steps: (p) => explore(p, 'demo') },
+  { name: 'explore-empty', q: 'page=explore', size: WIDE, steps: (p) => explore(p) },
+  { name: 'explore-results', q: 'page=explore', size: WIDE, steps: (p) => explore(p, 'demo') },
   {
-    name: 'firmware-explore-function',
-    q: 'page=firmware',
+    name: 'explore-function',
+    q: 'page=explore',
     size: WIDE,
     steps: async (p) => {
       await explore(p, 'cutoff');
@@ -282,8 +281,8 @@ const SCENES = [
     },
   },
   {
-    name: 'firmware-explore-parameter',
-    q: 'page=firmware',
+    name: 'explore-parameter',
+    q: 'page=explore',
     size: WIDE,
     steps: async (p) => {
       await explore(p, 'cutoff');
@@ -292,8 +291,8 @@ const SCENES = [
     },
   },
   {
-    name: 'firmware-explore-missing',
-    q: 'page=firmware&noMainDb',
+    name: 'explore-missing',
+    q: 'page=explore&noMainDb',
     size: WIDE,
     steps: (p) => explore(p, 'demo'),
   },

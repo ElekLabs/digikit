@@ -222,7 +222,7 @@ The legacy CLI aggregate supports explicitly supplied maps for older captures.
 Workbench recordings and some older CLI captures lack verified pack hashes,
 so their module PCs still appear without a verified hotspot link.
 
-In Workbench, open **Firmware → Catalog** or click **Open catalog** on a release
+In Workbench, open **Explore → Open the old catalog** or click **Open catalog** on a release
 in Settings. When you open a saved capture in Profile, click an underlined
 hotspot to inspect its function in the matching catalog. The capture's hash
 selects the release. **Back to profile** returns to the inspector. Use **Open in

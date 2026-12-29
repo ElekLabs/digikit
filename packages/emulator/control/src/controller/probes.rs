@@ -66,7 +66,7 @@ impl Controller {
         Ok(json!({"ranges": ranges.len()}))
     }
 
-    /// `coverage.dump {reset?}`: `{generation, hits: [addr, ...], retired: [{generation, hits}]}`: the start addresses of the instructions run
+    /// `coverage.dump {reset?}`: `{generation, ranges: [[lo, hi], ...], hits: [addr, ...], retired: [{generation, hits}]}` (`ranges` is empty while off): the start addresses of the instructions run
     /// in the ranges since the start or the last reset, ascending: `hits` those of the running runtime, `retired` those of each runtime a
     /// reload replaced, apart (addresses of different generations name different code). `reset: true` begins the next window (the recording stays on).
     pub(super) fn rpc_coverage_dump(&mut self, p: &Params) -> RpcResult {
@@ -77,6 +77,8 @@ impl Controller {
             .into_iter()
             .map(|(generation, hits)| json!({"generation": generation, "hits": hits}))
             .collect();
-        Ok(json!({"generation": dump.generation, "hits": dump.hits, "retired": retired}))
+        Ok(
+            json!({"generation": dump.generation, "ranges": dump.ranges, "hits": dump.hits, "retired": retired}),
+        )
     }
 }

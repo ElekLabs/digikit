@@ -233,11 +233,33 @@ The query and the ranking belong to the reader. `x_search` is a trigram table, s
 characters needs `LIKE`, as `MATCH` cannot find it. Keep a `LIMIT`: a term that nearly every function has, such
 as `FUN_`, is ranked over all of them and takes about 0.5 s on a main OS database.
 
-The Workbench desktop app reads these views on **Firmware → Explore**: one list of everything in a release
+The Workbench desktop app reads these views on **Explore** (in the sidebar, under Workspace): one list of everything in a release
 (parameters, DSP functions, main processor functions) that the search and the filters narrow, a page per
 function and per parameter, and the profiler's DSP hotspot links. It takes the
 databases that Settings → Symbols names for the release, and shows for a missing, old or stale one the
 command to run.
+
+**Open the old catalog** on that page shows the SHARC review page of a release inside the app ([address maps](ADDRMAP.md)).
+
+**List | Map** shows the same release as a map: one area per processor, blocks of functions that belong
+together, one tile per function, with area growing with code size. A click goes into a block, then opens a
+function's page beside the map with lines to its callers and calls; Escape, right click, the ← button and
+the crumbs go out; the arrows and Enter do the same from the keyboard. A parameter lights the functions that
+recorded emulator runs saw respond to it. Search and the chips dim what they leave out. The blocks are made
+from the views alone, the same way every time (`symbols/index/code_map/grouping.rs`): a class of the symbols
+with its private helpers, then the strongest call ties (up to 80 functions), then address neighbourhoods.
+A block reads as its class, as its most called function and the number of others (`voice_driver +46`), or as
+its address range. No AI note names a block. A name such as `dsp.stage.fn.voice_driver` reads as
+`voice_driver` where that names one function (`symbols/index/short_name.rs`); the pointer shows it in full.
+
+**Running now** measures the target while it is on ([what is measured and what it costs](INSTRUMENTATION.md)):
+the map lights the functions of the last seconds, the list holds only those, and a function's page says
+whether it ran and how often it was called, and from where. **Show cost** also samples where the time goes,
+and slows the target more. Only the main processor is measured, and only an emulator has a source today.
+
+A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views
+(`add_reader_views` above). Its second ColdFire (stored as `dsp/`) is not on Explore yet: it needs the hash
+of the peer image in the port file, a processor of its own in the index and the app, and its reader views.
 
 ## Query the catalog
 

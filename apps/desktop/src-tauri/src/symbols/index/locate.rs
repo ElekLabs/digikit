@@ -5,7 +5,7 @@ use dkaddrmap::{Cpu, call_site};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{FirmwareIndex, FunctionRef, Processor, sql_error};
+use super::{FirmwareIndex, FunctionRef, Processor, release_database::ReleaseDatabase, sql_error};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub(crate) struct Address {
@@ -56,19 +56,41 @@ impl Processor {
 impl FirmwareIndex {
     /// One answer for each address, in their order.
     pub(crate) fn locate(&self, addresses: &[Address]) -> Result<Vec<Location>, String> {
+        let mut longest: [Option<i64>; 2] = [None; 2];
         addresses
             .iter()
-            .map(|asked| match self.database(asked.cpu).ready() {
-                Some(db) => holder(db, asked)
+            .map(|asked| {
+                let database = self.database(asked.cpu);
+                let Some(db) = database.ready() else {
+                    return Ok(Location::NoDatabase);
+                };
+                let reach = match &mut longest[asked.cpu as usize] {
+                    Some(reach) => *reach,
+                    unread => *unread.insert(reach(db, asked.cpu).map_err(sql_error)?),
+                };
+                holder(database, db, asked, reach)
                     .map(|found| found.map_or(Location::Unknown, Location::Found))
-                    .map_err(sql_error),
-                None => Ok(Location::NoDatabase),
+                    .map_err(sql_error)
             })
             .collect()
     }
 }
 
-fn holder(db: &Connection, asked: &Address) -> rusqlite::Result<Option<Located>> {
+/// The addresses that the longest function of a database covers. No function that starts further back holds an address, so
+/// that the search for one in no function ends there instead of walking to the first function of the image.
+fn reach(db: &Connection, cpu: Processor) -> rusqlite::Result<i64> {
+    db.query_row("SELECT COALESCE(MAX(size), 0) FROM x_function", [], |row| {
+        row.get::<_, i64>(0)
+    })
+    .map(|size| size / cpu.bytes_per_address())
+}
+
+fn holder(
+    database: &ReleaseDatabase,
+    db: &Connection,
+    asked: &Address,
+    reach: i64,
+) -> rusqlite::Result<Option<Located>> {
     let address = u64::from(asked.address);
     let looked_up = if asked.ret {
         call_site(asked.cpu.address_map_cpu(), address)
@@ -79,12 +101,12 @@ fn holder(db: &Connection, asked: &Address) -> rusqlite::Result<Option<Located>>
         return Ok(None);
     };
     db.prepare_cached(&format!(
-        "SELECT {} FROM x_function f WHERE f.entry <= ?1 \
+        "SELECT {} FROM x_function f WHERE f.entry <= ?1 AND f.entry >= ?1 - ?3 \
          AND (f.entry = ?1 OR ?1 < f.entry + f.size / ?2) ORDER BY f.entry DESC LIMIT 1",
         FunctionRef::COLUMNS
     ))?
-    .query_row([looked_up, asked.cpu.bytes_per_address()], |row| {
-        let function = FunctionRef::from_row(asked.cpu, row)?;
+    .query_row([looked_up, asked.cpu.bytes_per_address(), reach], |row| {
+        let function = FunctionRef::from_row(database, row)?;
         let offset = i64::from(asked.address) - function.entry;
         Ok(Located { function, offset })
     })

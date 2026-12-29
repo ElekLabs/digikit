@@ -35,6 +35,7 @@ import { ReferenceView } from './ReferenceView';
 import SavedSpanSummary from './SavedSpanSummary';
 import { formatSpanShare } from '@digi/workbench-core/profile/span-summary.ts';
 import { processorLabels } from '@digi/workbench-core/profile/processor.ts';
+import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import type { PerformanceView } from './PerformancePanel';
 import type { SpanRecording } from './span-recording';
 import type { PerformanceCapture } from '@digi/workbench-core/profile/performance-capture.ts';
@@ -63,6 +64,8 @@ export default function ProfilePanel(props: {
   openCatalog?(path: string, sha256: string, entry: number, from?: HTMLElement): void;
   source: TargetBinding;
   host?: Host;
+  /** The loan of the emulator's main-processor profiler, shared with the live measurement. */
+  profiler?: ProfilerLoan;
   /** The chain files and port files of the stage profile: Vite chunks in the app, fakes in a test. */
   stageFiles: StageFiles;
   /** What the Profile and Calibration tabs share (a run in progress, the active calibration). */
@@ -79,6 +82,7 @@ export default function ProfilePanel(props: {
   const recorder = createRecorder({
     session: () => source.session(),
     rpc: onEmulator ? host?.rpc : undefined,
+    profiler: untrack(() => props.profiler),
     sessionContext: () => props.captureContext?.(onEmulator ? 'emulator' : 'hardware'),
     loadLibrary: app.loadLibrary,
     prof,

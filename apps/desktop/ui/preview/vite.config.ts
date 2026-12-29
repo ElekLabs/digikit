@@ -16,6 +16,7 @@ export default mergeConfig(desktop, {
       { find: /^\.\/memory-backend$/, replacement: here('./memory-backend.mock.ts') },
       { find: /^\.\/calibration-backend$/, replacement: here('./calibration-backend.mock.ts') },
       { find: /^\.\/recorder$/, replacement: here('./profile-backend.mock.ts') },
+      { find: /^\.\/live\/live-run-backend$/, replacement: here('./live-run-backend.mock.ts') },
       { find: /^\.\/device-session$/, replacement: here('./samples-backend.mock.ts') },
       { find: /^\.\/source-files$/, replacement: here('./samples-source-files.mock.ts') },
     ],
