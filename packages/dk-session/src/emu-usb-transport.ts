@@ -1,5 +1,6 @@
 import { splitMessages, type DkTransport } from './dkupload-core.ts';
 import { hexOf } from './bytes.ts';
+import { emuMidiSink } from './midi-out.ts';
 
 /** The emulator control RPC, supplied by the host shell or a Node client. */
 export type EmuRpcCall = <T>(method: string, params?: Record<string, unknown>) => Promise<T>;
@@ -8,6 +9,9 @@ export type EmuRpcCall = <T>(method: string, params?: Record<string, unknown>) =
 const USB_CHUNK = 384;
 const USB_PERIOD = 16_500;
 const POLL_MS = 10;
+export const MIDI_TAKEN_POLL_MS = 2;
+/** Readings of a queue that is not empty before `sendMidi` ends anyway: a paused emulator or a long upload must not stop the sender. */
+export const MIDI_TAKEN_POLLS = 100;
 
 const bytesOf = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 /** The emulator's USB takes any size of MidiRpc write: 16 KiB a request makes a +Drive file about twice as fast as 2 KiB (the firmware's work per request, and the guest idle between requests). */
@@ -23,6 +27,8 @@ export const EMU_DATA_DEPTH = 2;
 export interface EmuUsbOptions {
   pollMs?: number;
   stepInstructions?: number;
+  /** How `sendMidi` waits between two looks at the queue (default: a timer). */
+  wait?: (ms: number) => Promise<void>;
 }
 
 export class EmuUsbTransport implements DkTransport {
@@ -30,7 +36,10 @@ export class EmuUsbTransport implements DkTransport {
     this.call = privateCall;
     this.pollMs = options.pollMs ?? POLL_MS;
     this.stepInstructions = options.stepInstructions ?? 0;
+    this.wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
+
+  private readonly wait: (ms: number) => Promise<void>;
 
   private readonly call: EmuRpcCall;
   private readonly pollMs: number;
@@ -42,6 +51,21 @@ export class EmuUsbTransport implements DkTransport {
 
   async send(msg: Uint8Array): Promise<void> {
     await this.call('midi.usb.in', { bytes: hexOf(msg), chunk: USB_CHUNK, period: USB_PERIOD });
+  }
+
+  /**
+   * One call of the firmware's USB MIDI input, which ends when the firmware has taken the bytes: the flow control of this link, so that a
+   * sender faster than an emulator that runs slowly keeps its messages (and merges them) instead of growing the emulator's queue.
+   */
+  async sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    const bytes = Uint8Array.from(messages.flatMap((m) => [...m]));
+    await emuMidiSink(this.call).send(bytes);
+    for (let poll = 0; poll < MIDI_TAKEN_POLLS; poll++) {
+      // empty bytes queue nothing and answer the length of the queue
+      const { queued } = await this.call<{ queued: number }>('midi.usb.in', { bytes: '' });
+      if (queued === 0) return;
+      await this.wait(MIDI_TAKEN_POLL_MS);
+    }
   }
 
   /** The next complete message the firmware sent, or null after `timeoutMs` or when `signal` aborts. */

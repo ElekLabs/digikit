@@ -15,16 +15,11 @@ export interface StimulusPlayer {
   play(pause: (ms: number) => Promise<unknown>): Promise<void>;
 }
 
-export function stimulusPlayer(
-  stimulus: TargetStimulus,
-  midi: MidiMap | undefined,
-  sink: MidiSink | undefined,
-): StimulusPlayer {
+export function stimulusPlayer(stimulus: TargetStimulus, midi: MidiMap | undefined, sink: MidiSink): StimulusPlayer {
   const channel = midi?.trackChannels[0];
   if (channel === undefined) throw new Error('This device file has no MIDI track channel for the stimulus.');
   const hold = midi?.params.amp_hold?.cc;
   if (stimulus.hold && hold === undefined) throw new Error('This device file has no AMP HOLD controller.');
-  if (!sink) throw new Error('This target has no MIDI output for the stimulus.');
   const out = new MidiOut(sink);
   return {
     async prepare() {

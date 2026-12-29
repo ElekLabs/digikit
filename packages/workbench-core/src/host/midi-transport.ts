@@ -38,6 +38,16 @@ export class MidiPortTransport implements DkTransport {
     await this.track(this.writes, this.midi.send(msg));
   }
 
+  /** One write of the port per message: the port moves whole messages, so none lands inside a SysEx message. */
+  async sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    for (const message of messages) await this.send(message);
+  }
+
+  /** Every write is asked for at once: the note offs of a page that is going away do not wait for each other. */
+  async endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    await Promise.all(messages.map((message) => this.send(message)));
+  }
+
   /** The next complete message the device sent, or null after `timeoutMs` or when `signal` aborts (the native wait ends too). */
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     if (this.closing || signal?.aborted) return null;

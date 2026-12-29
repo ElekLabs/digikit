@@ -59,7 +59,7 @@ struct ParameterRow { code:RowCode, range:ParameterRange, partner:RowCode, gap:i
 **Order, each mergeable**
 0. Unique knob id per module; `next` always ends (review 1). Unit, contract.
 1. Test that a set locks no step and sends no MIDI; fix the argument names of `cf.param.fn.set_value` in ports/fw/param.toml. Device.
-2. Item 4.
+2. Item 4. Done 2026-12-29, with `dk_param_receive` of item 5.
 3. The ABI step: items 1, 3, 5, 6. Stores list no own knobs yet.
 4. `StockKnobs` in `machines`: DT2, DN2, Syntakt digital tracks.
 5. `StockKnobs` in `fx`.

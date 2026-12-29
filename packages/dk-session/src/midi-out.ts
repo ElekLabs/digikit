@@ -4,14 +4,22 @@
 //
 // No interleaving with SysEx: every `send` of a sink moves one whole message (the desktop's `midi_send` holds the port lock for the whole
 // write; the emulator's `midi.usb.in` appends the bytes of one call to a FIFO in one step), and the session's `MidiPortTransport` and
-// `EmuUsbTransport` send each SysEx message in one call. So a note lands before or after a SysEx message, never inside one. A `MidiOut`
+// `EmuUsbTransport` send each SysEx message in one call. So a note lands before or after a SysEx message, never inside one. A connected
+// target's MIDI goes through `DkSession.sendMidi`, on the session's own link (`sessionMidiSink` for a caller that wants a sink);
+// `emuMidiSink` is for a caller without a session (the CLI tools and the device tests). A `MidiOut`
 // also keeps its own messages in call order (an NRPN is four control changes that nothing else of the same `MidiOut` separates).
+import type { DkSession } from './dkupload-core.ts';
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
 
 /** Where MIDI bytes go: one call is one whole message. The workbench host's `ports.midi` is one (its extra members are not used). */
 export interface MidiSink {
   send(bytes: Uint8Array): Promise<void>;
+}
+
+/** The MIDI of the target of `session`: each message goes on the session's link (`DkSession.sendMidi`). */
+export function sessionMidiSink(session: Pick<DkSession, 'sendMidi'>): MidiSink {
+  return { send: (bytes) => session.sendMidi([bytes]) };
 }
 
 /** The firmware's own USB MIDI receive path in the emulator (`midi.usb.in`). Throws when the controller model is wedged and drops the input. */

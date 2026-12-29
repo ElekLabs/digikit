@@ -1005,17 +1005,18 @@ int32_t dk_param_info(dk_param_id p, dk_param_info_t *out);
 int32_t dk_param_get(dk_param_id p, uint32_t track, int32_t *value);
 
 /**
- * Writes the base value of a parameter, never a step lock. The firmware limits it to the range of
- * the parameter and saves it with the sound or the kit. The open page is drawn again.
+ * Writes the base value of a parameter, never a step lock, also while a key is held. The firmware
+ * limits it to the range of the parameter and saves it with the sound or the kit. The open page is
+ * drawn again.
  *
  * @param p the parameter
  * @param track the track, from 0. A value of the kit ignores which track it is
  * @param value the raw value: the knob value times 256
- * @return 0, or a negative error. DK_E_HELD: TRK, FUNC or PAGE is held: send the value again when
- * the key is up. DK_E_NOT_FOUND: no loaded module has this parameter, or the track has another
- * machine. DK_E_MISSING: this device cannot. DK_E_SET_NO_PROJECT: there is no project yet.
- * DK_E_RANGE: a track that the device does not have or that is not open to digikit. DK_E_CONTEXT:
- * not the UI task. DK_E_BUSY: its service is busy. Call again. Nothing is written on an error.
+ * @return 0, or a negative error. DK_E_NOT_FOUND: no loaded module has this parameter, or the track
+ * has another machine. DK_E_MISSING: this device cannot. DK_E_SET_NO_PROJECT: there is no project
+ * yet. DK_E_RANGE: a track that the device does not have or that is not open to digikit.
+ * DK_E_CONTEXT: not the UI task. DK_E_BUSY: its service is busy. Call again. Nothing is written on
+ * an error.
  * @since runtime 0.21.4
  * @note Context: ui.
  */
@@ -1029,7 +1030,8 @@ int32_t dk_param_set(dk_param_id p, uint32_t track, int32_t value);
  * @param p the parameter
  * @param track the track, from 0. A value of the kit ignores which track it is
  * @param value the raw value: the knob value times 256
- * @return 0, or a negative error, as `dk_param_set`. Nothing is written on an error.
+ * @return 0, or a negative error, as `dk_param_set`. DK_E_HELD: TRK, FUNC or PAGE is held: a turn
+ * of the knob does nothing then. Nothing is written on an error.
  * @since runtime 0.21.7
  * @note Context: ui.
  */
@@ -1070,5 +1072,19 @@ int32_t dk_bindings_reset(uint32_t module, uint32_t action);
  * @note Context: ui.
  */
 uint32_t dk_bindings_stores(void);
+
+/**
+ * Sets a value that arrived from outside, with the result of a stock MIDI CC: the value changes, in
+ * live recording the step is locked, and nothing is sent back over MIDI. A held key does not refuse
+ * it.
+ *
+ * @param p the parameter
+ * @param track the track, from 0. A value of the kit ignores which track it is
+ * @param value the raw value: the knob value times 256
+ * @return 0, or a negative error, as `dk_param_set`. Nothing is written on an error.
+ * @since runtime 0.21.7
+ * @note Context: ui.
+ */
+int32_t dk_param_receive(dk_param_id p, uint32_t track, int32_t value);
 
 #endif /* DK_GEN_IMPORTS_RUNTIME_H */

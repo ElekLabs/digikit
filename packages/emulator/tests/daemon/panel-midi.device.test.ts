@@ -1,5 +1,5 @@
-import { createEmuMidiSink } from '@digi/workbench-core/midi/emu-midi-sink.ts';
-import { createMidiStream, pageClock } from '@digi/workbench-core/midi/midi-stream.ts';
+import { DkSession, EmuUsbTransport } from '@digi/dk-session';
+import { createMidiStream } from '@digi/workbench-core/midi/midi-stream.ts';
 import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
@@ -23,15 +23,14 @@ runtimeTests(
     const filter = () => mem.soundParam(0, WORD);
     const failures: unknown[] = [];
     const taken: number[][] = [];
-    // the panel's own objects; their waits for the firmware step the paused emulator
-    const stream = createMidiStream({
-      sink: createEmuMidiSink((method, params) => rpc(session, method, params), {
-        now: pageClock.now,
-        later(run, ms) {
-          void rt.clock.pause(ms).then(run);
-          return () => {};
-        },
+    // the panel's own stream and the link of a session, as the app has it; its waits for the firmware step the paused emulator
+    const link = new DkSession(
+      new EmuUsbTransport((method, params) => rpc(session, method, params), {
+        wait: async (ms) => void (await rt.clock.pause(ms)),
       }),
+    );
+    const stream = createMidiStream({
+      sink: { send: (messages) => link.sendMidi(messages) },
       sent: (bytes) => taken.push([...bytes]),
       failed: (error) => failures.push(error),
       recovered: () => {},

@@ -121,6 +121,10 @@ pub extern "C" fn dk_param_turn(p: TargetId, track: u32, value: i32) -> i32 {
     write(p, track, value, Write::Turn)
 }
 
+pub extern "C" fn dk_param_receive(p: TargetId, track: u32, value: i32) -> i32 {
+    write(p, track, value, Write::Received)
+}
+
 #[inline(never)]
 fn write(p: TargetId, track: u32, value: i32, write: Write) -> i32 {
     code(PARAMETERS.get().set(

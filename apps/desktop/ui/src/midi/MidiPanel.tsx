@@ -21,7 +21,7 @@ function inputNote(state: InputState): { tone: string; text: string } | undefine
     case 'listening':
       return { tone: 'ok', text: 'Forwarding' };
     case 'waiting':
-      return { tone: '', text: 'Waits for the emulator' };
+      return { tone: '', text: 'Waits for the target' };
     case 'missing':
       return { tone: 'warn', text: 'Port is gone. It is used again when it comes back.' };
     case 'refused':
@@ -33,7 +33,7 @@ function inputNote(state: InputState): { tone: string; text: string } | undefine
 
 export default function MidiPanel(props: { panel: MidiInstrument }) {
   // the owners are one object for the panel's whole life
-  const { settings, controller, input, off, last, error } = untrack(() => props.panel);
+  const { settings, controller, input, off, player, last, error, device } = untrack(() => props.panel);
   const [editing, setEditing] = createSignal<{ knob: number; anchor: HTMLElement }>();
   const disabled = () => !!off();
   const chosen = () => settings.value().input;
@@ -55,6 +55,14 @@ export default function MidiPanel(props: { panel: MidiInstrument }) {
   return (
     <section class="midi-panel" aria-label="MIDI Controller">
       <header class="midi-bar">
+        <Show when={player()}>
+          {(name) => (
+            <span class="midi-player" title={name()}>
+              <span class="caption">To</span>
+              <b>{name()}</b>
+            </span>
+          )}
+        </Show>
         <label>
           <span>Channel</span>
           <select
@@ -82,7 +90,7 @@ export default function MidiPanel(props: { panel: MidiInstrument }) {
             <For each={options()}>
               {(port) => (
                 <option value={port} selected={chosen() === port} disabled={!!input.refusal(port)}>
-                  {input.refusal(port) ? `${port} (a device, used by Transfer)` : port}
+                  {input.refusal(port) ? `${port} (the target)` : port}
                 </option>
               )}
             </For>
@@ -122,6 +130,12 @@ export default function MidiPanel(props: { panel: MidiInstrument }) {
       <Show when={off() || error()}>
         <p class="midi-notice" classList={{ bad: !off() }} role="status">
           {off() || `Send failed: ${error()}`}
+          <Show when={device.owes()}>
+            <button type="button" class="btn sm" disabled={device.checking()} onClick={() => void device.check()}>
+              Check device
+            </button>
+            <Show when={device.unanswered()}>{(why) => <span>{why()}</span>}</Show>
+          </Show>
         </p>
       </Show>
       <div class="midi-surface" classList={{ off: disabled() }}>

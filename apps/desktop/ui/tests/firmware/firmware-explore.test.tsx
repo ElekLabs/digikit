@@ -1,0 +1,229 @@
+// @vitest-environment happy-dom
+// The Explore tab of the Firmware page over a fake index: search, the keyboard, a function page, and the
+// profiler's way in.
+import { createComponent, createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
+import { afterEach, expect, test, vi } from 'vitest';
+import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
+import type { FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
+import type { Host } from '@digi/workbench-core/host/host.ts';
+import FirmwareWorkspace, { type FirmwareRequest } from '../../src/firmware/FirmwareWorkspace';
+
+// the Flash tab needs the whole app and has its own tests (firmware-workspace.test.tsx)
+vi.mock('@digi/workbench-core/ui/firmware/FirmwarePage.tsx', () => ({ default: () => null }));
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+const sha256 = FAKE_RELEASES[0].sha256;
+
+function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExploreHost> = {}) {
+  const host = {
+    symbols: {
+      explore: { ...createFakeExplore(options), ...change },
+      profiles: async () => [],
+      catalogFrame: () => new Promise<string>(() => {}),
+    },
+  } as unknown as Host;
+  const [request, setRequest] = createSignal<FirmwareRequest>();
+  const backToProfile = vi.fn();
+  const root = document.createElement('div');
+  document.body.append(root);
+  const dispose = render(
+    () =>
+      createComponent(FirmwareWorkspace, {
+        shown: true,
+        host,
+        get request() {
+          return request();
+        },
+        imageFor: () => Promise.resolve(undefined),
+        settings: () => {},
+        backToProfile,
+      }),
+    root,
+  );
+  cleanups.push(() => {
+    dispose();
+    root.remove();
+  });
+
+  const selectors: Record<string, string> = {
+    button: 'button:not([role])',
+    heading: 'h2',
+    combobox: 'select',
+    searchbox: 'input[type="search"]',
+    region: 'section[aria-label]',
+    article: 'article',
+    list: 'ol[aria-label]',
+  };
+  /** By role and accessible name (its start, so that a badge may follow). */
+  const all = (role: string, name?: string) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selectors[role] ?? `[role="${role}"]`)).filter((element) => {
+      const label = element.getAttribute('aria-label') ?? element.textContent;
+      return name === undefined || label.startsWith(name);
+    });
+  const get = (role: string, name?: string) => {
+    const found = all(role, name);
+    expect(found, `${role} ${name ?? ''}`).toHaveLength(1);
+    return found[0];
+  };
+  const find = (role: string, name?: string) => vi.waitFor(() => get(role, name));
+  async function search(text: string) {
+    get('radio', 'Explore').click();
+    const field = (await find('searchbox', 'Search firmware')) as HTMLInputElement;
+    field.value = text;
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    return field;
+  }
+  const key = (element: Element, name: string) =>
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  const focused = () => document.activeElement!;
+  const details = () => get('article', 'Details').textContent;
+  return { all, get, find, search, key, focused, details, setRequest, backToProfile };
+}
+
+test('results are grouped, and the keyboard moves through them and opens one', async () => {
+  const page = mount();
+  const field = await page.search('cutoff');
+  await page.find('group', 'Parameters');
+  page.get('group', 'DSP');
+  page.get('group', 'Main processor');
+
+  field.focus();
+  page.key(field, 'ArrowDown');
+  expect(page.focused().textContent).toContain('Demo · Amount');
+  page.key(page.focused(), 'ArrowDown');
+  page.key(page.focused(), 'ArrowDown');
+  expect(page.focused().textContent).toContain('Demo cutoff');
+  page.key(page.focused(), 'Enter');
+  await page.find('heading', 'Demo cutoff');
+  expect(page.get('option', 'Demo cutoff').getAttribute('aria-selected')).toBe('true');
+  // only one option is in the tab order
+  expect(page.all('option').filter((option) => option.getAttribute('tabindex') === '0')).toHaveLength(1);
+  page.key(page.focused(), 'Escape');
+  expect(page.focused()).toBe(field);
+});
+
+test('a function page links onward and counts what is unknown', async () => {
+  const page = mount();
+  await page.search('cutoff');
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
+  expect(page.details()).toContain('3 calls with unknown target');
+  expect(page.details()).toContain('call to 0x100f00, outside known functions');
+  expect(page.details()).toContain('64 instructions per call, in its own code (estimate)');
+
+  page.get('button', 'Demo block').click();
+  await page.find('heading', 'Demo block');
+  expect(page.details()).toContain('No caller found.');
+
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
+  page.get('button', 'matching function').click();
+  await vi.waitFor(() =>
+    expect((page.get('combobox', 'Firmware') as HTMLSelectElement).value).toBe(FAKE_RELEASES[1].sha256),
+  );
+  await page.find('heading', 'Demo cutoff');
+});
+
+test('a missing database is named with its command, and the other one still answers', async () => {
+  const page = mount({ noMain: true });
+  await page.search('demo');
+  const notice = await page.find('region', 'Main processor database');
+  expect(notice.textContent).toContain('fw build --device dt2 --firmware 1.17 --core main');
+  await page.find('group', 'DSP');
+  expect(page.all('group', 'Main processor')).toHaveLength(0);
+});
+
+test('a hotspot opens the function page with the way back, else the catalog', async () => {
+  const page = mount();
+  page.setRequest({ sha256, entry: 0x100200, path: '/review.html' });
+  await page.find('heading', 'Demo cutoff');
+  page.get('button', 'Back to Profile').click();
+  expect(page.backToProfile).toHaveBeenCalledOnce();
+
+  // the database has no function there
+  page.setRequest({ sha256, entry: 4096, path: '/review.html' });
+  await vi.waitFor(() => expect(page.get('radio', 'Catalog').getAttribute('aria-checked')).toBe('true'));
+});
+
+test('observed responses stand beside loads, and draw the path to the sound', async () => {
+  const page = mount();
+  await page.search('cutoff');
+  (await page.find('option', 'Demo cutoff')).click();
+  await page.find('heading', 'Demo cutoff');
+  const path = page.get('list', 'Path from the parameter').textContent;
+  expect(path).toMatch(/Demo page.*frame.*this function.*Demo knob value.*2\.4 ms.*Demo filter.*the sound/);
+  expect(page.details()).toContain('seen in one test');
+  // five of the signal parameters show, the rest is folded away
+  expect(page.details()).toContain('changes the signal of');
+  expect(page.details()).toContain('1 more');
+
+  // it both reads it and was seen to respond to it
+  page.all('button', 'Demo · Amount')[0].click();
+  await page.find('heading', 'Demo · Amount');
+  expect(page.details()).toMatch(/Read by.*Demo cutoff.*Works it out.*1\.5 ms.*Demo filter.*Changes the sound/);
+  // the parameter has its own path, and a function opened from it draws the same one
+  expect(page.get('list', 'Path from the parameter').textContent).toMatch(/Demo page.*the sound/);
+  page.all('button', 'Demo filter')[0].click();
+  await page.find('heading', 'Demo filter');
+  expect(page.get('list', 'Path from the parameter').textContent).toContain('this function');
+});
+
+test('results of an earlier query or release open nothing', async () => {
+  const fake = createFakeExplore();
+  let held = false;
+  const page = mount(
+    {},
+    { search: (release, query) => (held ? new Promise<never>(() => {}) : fake.search(release, query)) },
+  );
+  const field = await page.search('cutoff');
+  await page.find('option', 'Demo cutoff');
+
+  held = true;
+  field.value = 'cutoff block';
+  field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  const old = page.get('option', 'Demo cutoff');
+  expect(old.getAttribute('aria-disabled')).toBe('true');
+  old.click();
+  page.key(field, 'Enter');
+  expect(page.details()).toContain('Search for');
+
+  const release = page.get('combobox', 'Firmware') as HTMLSelectElement;
+  release.value = FAKE_RELEASES[1].sha256;
+  release.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(page.all('option', 'Demo cutoff')).toHaveLength(0));
+});
+
+test('a database that stops being readable while open shows its banner, not an empty result', async () => {
+  const fake = createFakeExplore();
+  let broken = false;
+  const page = mount(
+    {},
+    {
+      search: async (release, query) => {
+        const found = await fake.search(release, query);
+        if (!broken) return found;
+        const databases = found.databases.map((database) =>
+          database.cpu === 'sharc'
+            ? { ...database, state: 'unreadable' as const, message: 'Cannot read it.', command: null }
+            : database,
+        );
+        return { ...found, dsp: { hits: [], more: false }, main: { hits: [], more: false }, databases };
+      },
+    },
+  );
+  const field = await page.search('cutoff');
+  await page.find('option', 'Demo cutoff');
+  expect(page.all('region', 'DSP database')).toHaveLength(0);
+
+  broken = true;
+  field.value = 'cutoff ';
+  field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  const banner = await page.find('region', 'DSP database');
+  expect(banner.textContent).toContain('Check Again');
+  expect(page.get('listbox', 'Results').textContent).not.toContain('Nothing found.');
+});

@@ -2,7 +2,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import { createMidiInput } from '../../src/midi/midi-input';
-import { deviceRefusal, midiOffReason } from '../../src/midi/midi-instrument';
 
 function rig() {
   let ports = ['IAC'];
@@ -13,6 +12,7 @@ function rig() {
   const delivered: number[][] = [];
   const [chosen, setChosen] = createSignal<string | undefined>();
   const [off, setOff] = createSignal('');
+  const [targetPort, setTargetPort] = createSignal('Device');
   const { input, dispose } = createRoot((stop) => ({
     dispose: stop,
     input: createMidiInput({
@@ -34,7 +34,7 @@ function rig() {
       },
       chosen,
       off,
-      refuse: (name) => (name === 'Device' ? 'is a device' : undefined),
+      refuse: (name) => (name === targetPort() ? 'is the target' : undefined),
       deliver: (bytes) => delivered.push(bytes),
     }),
   }));
@@ -45,6 +45,7 @@ function rig() {
     calls,
     setChosen,
     setOff,
+    setTargetPort,
     plug: (next: string[]) => (ports = next),
     breakOpen: (on: boolean) => (openFails = on),
     async play(...messages: number[][]) {
@@ -86,12 +87,12 @@ test('a port that does not open is tried once, not again and again', async () =>
   r.dispose();
 });
 
-test('a device port is refused, and nothing is listened to while the panel cannot send', async () => {
+test("the target's own port is refused, and nothing is listened to while the panel cannot send", async () => {
   const r = rig();
   r.plug(['IAC', 'Device']);
   r.setChosen('Device');
   await r.input.reconcile();
-  expect(r.input.state()).toEqual({ kind: 'refused', reason: 'is a device' });
+  expect(r.input.state()).toEqual({ kind: 'refused', reason: 'is the target' });
   r.setOff('paused');
   r.setChosen('IAC');
   await r.input.reconcile();
@@ -100,17 +101,15 @@ test('a device port is refused, and nothing is listened to while the panel canno
   r.dispose();
 });
 
-test('the ports of the devices are told by name, and only a running emulator is sent to', () => {
-  expect(deviceRefusal('Elektron Digitakt II')).toContain('Transfer');
-  expect(deviceRefusal('IAC Driver Bus 1')).toBeUndefined();
-  const running = { emulator: true, switching: false, booting: false, loaded: true, paused: false };
-  expect(midiOffReason(running)).toBe('');
-  for (const patch of [
-    { emulator: false },
-    { switching: true },
-    { booting: true },
-    { loaded: false },
-    { paused: true },
-  ])
-    expect(midiOffReason({ ...running, ...patch })).not.toBe('');
+test('a port that becomes refused while it is listened to is closed, and its notes end', async () => {
+  const r = rig();
+  r.plug(['IAC']);
+  r.setChosen('IAC');
+  await r.input.reconcile();
+  await r.play([0x90, 60, 100]);
+  await vi.waitFor(() => expect(r.delivered).toHaveLength(1));
+  r.setTargetPort('IAC');
+  await vi.waitFor(() => expect(r.input.state().kind).toBe('refused'));
+  expect(r.delivered.slice(1)).toEqual([[0x80, 60, 0]]);
+  r.dispose();
 });

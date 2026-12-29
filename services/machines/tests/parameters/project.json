@@ -9,7 +9,7 @@
         "files": ["set-value.device.test.ts"],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "link",
-        "firmwareOnly": "the firmware's setter and parameter object: the stock page draws the set value, and a turn in live recording writes the pattern's step lock and the sound (the gate, the declarations and the rows are host and assembly tests)",
+        "firmwareOnly": "the firmware's setter and parameter object: the stock page draws the set value, a set lands while FUNC is held, and a turn and a received value in live recording write the pattern's step lock and the sound, of which only the turn leaves over MIDI (the gate, the declarations and the rows are host and assembly tests)",
         "modules": ["test/sine", "test/param-user", "core/services/machines", "core/services/shortcuts", "digikit/debug"],
         "plusdrive": true,
         "incidental": [

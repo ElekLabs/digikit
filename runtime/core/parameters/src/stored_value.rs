@@ -11,6 +11,9 @@ pub enum Write {
     Base,
     /// As a turn of the knob: recorded as a step lock in live recording, and sent over MIDI.
     Turn,
+    /// A value from outside: recorded as a step lock in live recording, and not sent back over MIDI. That is the result of a stock CC, though stock does not take every CC
+    /// through this setter (docs/design/midi-seam.md).
+    Received,
 }
 
 impl Write {
@@ -18,6 +21,7 @@ impl Write {
         match self {
             Write::Base => [0, 0, 1],
             Write::Turn => [1, 1, 1],
+            Write::Received => [1, 0, 1],
         }
     }
 }

@@ -1,5 +1,5 @@
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
-import { DkSession, emulatedClock, emulatedProbe, emuMidiSink } from '@digi/dk-session';
+import { DkSession, emulatedClock, emulatedProbe } from '@digi/dk-session';
 import { EmuUsbTransport } from '../host/emu-transport.ts';
 import type {
   FixtureRpcMethod,
@@ -115,7 +115,6 @@ export async function runHostFixture(options: HostFixtureOptions): Promise<Targe
                 capture,
                 source: { kind: 'emulator', session: 0 },
                 button: (code, down) => call('input.button', { code, down }),
-                midi: emuMidiSink(call),
               });
             } finally {
               session.cancelPending();

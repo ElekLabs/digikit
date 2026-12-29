@@ -66,11 +66,12 @@ export function sessionStoreOps(session: () => Promise<DkSession>, check?: () =>
 
 export function targetOps(
   app: Pick<TargetApp, 'bindSession'>,
-  emulator?: Pick<RunOps, 'pause' | 'resume' | 'reset'>,
+  emulator?: Pick<RunOps, 'pause' | 'resume' | 'reset' | 'hold'>,
 ): TargetOps {
   const binding = app.bindSession();
   const actions = binding.target.kind === 'emulator' ? emulator : undefined;
   const run: RunOps = { why: (op) => (run[op] ? null : 'This operation is unavailable on this target.') };
+  if (actions?.hold) run.hold = actions.hold;
   for (const op of ['pause', 'resume', 'reset'] as const) {
     const act = actions?.[op];
     if (act)

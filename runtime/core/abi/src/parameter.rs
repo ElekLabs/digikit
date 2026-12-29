@@ -130,7 +130,7 @@ static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {
     all
 };
 
-/// The logical keys under which a parameter is not written: the stock parameter page tests them before it writes (docs/design/parameter-access.md, rule 3).
+/// The logical keys under which a parameter is not turned: the stock parameter page tests them before its knob writes (docs/design/parameter-access.md, rule 3).
 pub const MODE_KEYS: [u32; 3] = [
     dkrt_sdk::keys::TRK,
     dkrt_sdk::keys::FUNC,
