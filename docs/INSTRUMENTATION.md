@@ -1096,8 +1096,9 @@ Checks: click, zipper noise and dropout while a knob moves; loudness, true peak,
 idle noise, stability, stereo, THD+N, inharmonic energy; for machines retrigger and voice stealing.
 
 By default a knob takes the device path: a machine word passes the ColdFire's one-pole filter
-([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are not
-filtered and are updated at an assumed 30 Hz. Each result says `device path` or `rig only`.
+([finding 04](findings/04-coldfire-dsp-link.md) "The smoother"); effect knobs and MIX are
+updated at an assumed 30 Hz and smoothed by the fx service's DSP code, which the rig runs. Each
+result says `device path` or `rig only`.
 
 The measures (`packages/dsp-quality/src/measure.rs`) work on sample arrays. For knob faults the
 output is predicted sample by sample from the samples before it, so that tones and their slow
@@ -1107,8 +1108,8 @@ pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
 
 A note that dies away, or whose knob does nothing while it is held, is struck again every 0.25 s,
 and the 50 ms after each strike are not judged. A knob is treated as a choice (jump only, listed
-apart) when its word is latched at note-on or its range holds 16 positions or fewer: no
-declaration says so yet.
+apart) when its word is latched at note-on or its range holds 16 positions or fewer, and an
+effect knob when it is declared `DK_PARAM_STEPPED`.
 
 ### Listen to a send return
 

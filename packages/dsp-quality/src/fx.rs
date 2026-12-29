@@ -26,6 +26,7 @@ const DESC: u32 = 1;
 const STATE: u32 = 2;
 const ENABLED: u32 = 3;
 const P0: u32 = 4;
+const CONTROL: u32 = 12;
 const MIX: u32 = 13;
 const NFAULT: u32 = 17;
 const ROUTE: u32 = 18;
@@ -242,6 +243,13 @@ impl FxRig {
         for ((_, _, value), (_, next)) in self.registers.iter_mut().zip(context) {
             *value = next;
         }
+    }
+
+    /// The row's control word: bit `j` of MASK makes knob `j` stepped (`services/fx/dks/dsp/fx-smooth.inc`).
+    pub(crate) fn set_stepped(&mut self, mask: u32) -> Result<(), String> {
+        self.session
+            .ops(&[Op::Poke(vec![(nw(TABLE) + CONTROL, mask)])])?;
+        Ok(())
     }
 
     pub(crate) fn set_mix(&mut self, mix: u32) -> Result<(), String> {

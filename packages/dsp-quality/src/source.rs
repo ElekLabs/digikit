@@ -86,6 +86,9 @@ pub(crate) struct KnobRange {
     pub(crate) max: f32,
     #[serde(default)]
     pub(crate) default: f32,
+    /// Declared `DK_PARAM_STEPPED`.
+    #[serde(default)]
+    pub(crate) stepped: bool,
 }
 
 /// Source module with an offline SHARC rig suite.

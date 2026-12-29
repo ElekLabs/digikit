@@ -8,8 +8,8 @@ use crate::subject::{Kind, Knob};
 /// firmware's 16-bit coefficients (docs/findings/04 "The smoother", docs/findings/53).
 const KEEP: i64 = 0x7c29;
 const TAKE: i64 = 0x03d7;
-/// Effect knobs and MIX are not smoothed: the runtime sends them from its UI loop (services/fx/dks/src/knobs/tick.rs). The rate on
-/// a device is not measured for a knob turn; 30 Hz is the lowest UI loop rate measured (docs/findings/43).
+/// Effect knobs and MIX are sent from the UI loop (services/fx/src/knobs/tick.rs) and smoothed in the DSP, which the rig runs. The
+/// rate on a device is not measured for a knob turn; 30 Hz is the lowest UI loop rate measured (docs/findings/43).
 const EFFECT_UPDATE_BLOCKS: usize = 50;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
