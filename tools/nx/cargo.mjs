@@ -595,6 +595,7 @@ const PATCHKIT_COMPILE_SOURCE = [
   '{workspaceRoot}/tests/fixtures/ping-vectors.json', // flash_rpc.rs: `include_str!` in its unit test
   '{workspaceRoot}/devices/*.toml',
   '{workspaceRoot}/devices/*.json', // cycle-factors.json: `include_str!`
+  '{workspaceRoot}/ports/fw/interrupt.toml', // patchkit-firmware's build.rs embeds it
   '{workspaceRoot}/tools/patchkit/toolchain/pins.toml',
   '{workspaceRoot}/tools/patchkit/toolchain/m68k-cf-none-elf-a2.json',
   '{workspaceRoot}/tools/patchkit/pk_toolchains.py',

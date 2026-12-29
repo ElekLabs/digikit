@@ -1,0 +1,46 @@
+[module]
+id = "core/services/midi"
+version = "0.1.0"
+name = "midi service"
+category = "core"
+role = "service"
+service = "midi"
+type = "raw"
+callback_order = 800
+author = "digikit"
+status = "experimental"
+summary = "The midi service of the runtime as a service file: a control change sets a knob"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[service]
+# modules claim nothing of this service: the mappings are the user's
+pools = "none"
+pools_reason = "modules claim nothing: the 64 mapping slots are the user's, not a module's"
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+# The functions the file exports are the `provided = true` imports of the service (sdk/decl/imports/midi.toml); `patchkit gen` writes `src/gen_exports.rs`.
+
+# The CC entry of the MIDI task's status table (finding 249): the service writes the address of its leaf when it loads and the stock word goes back before `stop`.
+[[patch]]
+name = "cf.midi.hook.cc_word"
+
+# Rust, built with rustc_codegen_gcc for -mcpu=54418 (`patchkit build`). Packed as a .dks (`patchkit pack core/services/midi`): the file is `midi.dks`.
+[[object]]
+path = "build/midi.dko.json"
+sources = ["Cargo.toml"]
+place = "cf.expansion"
+
+[object.externs]
+# The stock handler of a control change, where the leaf goes for a message without a mapping.
+midi_cc_stock = "cf.midi.fn.cc_handler"
+# The parameter object of a knob and the two functions of its vtable slot 13 (ports/fw/param.toml).
+midi_project = "cf.project.fn.singleton"
+midi_object_of = "cf.param.fn.object_of"
+midi_receive_sound = "cf.param.fn.receive_sound"
+midi_receive_fx = "cf.param.fn.receive_fx"

@@ -2,7 +2,7 @@
 //! arena, `FakeRegistry`. Each seam has its cases: what it does for a package that fits and the refusal that is typical for it. The order across seams and the unwind of
 //! a failed step are the manager's unit tests (`dkrt-lifecycle`); the seams over the real packed files are `lifecycle/manager_assembly_tests.rs`.
 use super::*;
-use crate::package::fixture_provider::Fixture;
+use crate::package::fixture_provider::{Fixture, Inside, INSIDE, LET_GO};
 use crate::package::lifecycle::{RtManifest, Session};
 use dkheader::{name_hash, name_hash_bytes, Need, Pair, Table};
 use dkrt_abi::provider::{Consumer, ConsumerId, Provider, Records, Step};
@@ -832,6 +832,43 @@ impl<C: dkrt_abi::core_api::CoreApi> Provider<C> for Cancels {
     }
     fn can_detach(&self, _: &C) -> Result<(), i32> {
         Ok(())
+    }
+}
+
+/// The step every way out of a module takes before its rows go, and the wait after it: the manager's tests hold that each way reaches them.
+#[test]
+fn every_service_is_told_before_a_modules_rows_go_and_the_module_waits_for_it() {
+    use core::sync::atomic::Ordering::Relaxed;
+    use dkrt_tables::Quiet;
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let _ = crate::package::handlers::services();
+        let rec = PROVIDER_BASE + 1;
+        let mut l = loader_of(Init::Ok, module_file());
+        let mut s = shared(&mut l);
+        let (.., mut host) = s.seams();
+        // the first refuses every take-down and has nothing to let go; the second is asked all the same
+        let rows = [
+            (rec, Fixture::of::<Refuser>("refuser")),
+            (rec + 1, Fixture::of::<Inside>("inside")),
+        ];
+        for (at, row) in rows {
+            assert_eq!(
+                crate::package::provider_rows::add(at, row.source(), None),
+                OK
+            );
+        }
+        LET_GO.store(0, Relaxed);
+        host.vacate(id(rec));
+        assert_eq!(host.quiet(id(rec)), Quiet::Yes);
+        assert_eq!(LET_GO.load(Relaxed), 0, "a service's rows");
+        INSIDE.store(2, Relaxed);
+        host.vacate(id(0));
+        assert_eq!(LET_GO.load(Relaxed), 1);
+        assert_eq!(host.quiet(id(0)), Quiet::Wait, "another task is inside");
+        assert_eq!(host.quiet(id(0)), Quiet::Yes);
+        crate::package::provider_rows::remove(rec);
+        crate::package::provider_rows::remove(rec + 1);
     }
 }
 

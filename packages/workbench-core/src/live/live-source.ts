@@ -18,16 +18,20 @@ export interface Measures {
   calls: boolean;
 }
 
-/** How often the cost of the running code is sampled: every `interval` instructions. */
+/**
+ * How often the cost of the running code is sampled. A source reads the unit it works in: the emulator's outside view every
+ * `interval` instructions, the sampler of the debug module `perSecond` samples a second.
+ */
 export interface CostSetting {
   interval: number;
+  perSecond: number;
 }
 
-/** The finer the setting, the slower the emulator runs while it measures (docs/INSTRUMENTATION.md "Running now"). */
+/** The finer the setting, the slower the target runs while it measures (docs/INSTRUMENTATION.md "Running now"). */
 export const COST_SETTINGS = {
-  coarse: { interval: 4096 },
-  normal: { interval: 1024 },
-  fine: { interval: 64 },
+  coarse: { interval: 4096, perSecond: 250 },
+  normal: { interval: 1024, perSecond: 1000 },
+  fine: { interval: 64, perSecond: 4000 },
 } satisfies Record<string, CostSetting>;
 
 /** The calls of the watched function: how many, and the return address of each of the first ones. */
@@ -66,6 +70,16 @@ export interface LiveSession {
   watch(entry: number | undefined): Promise<void>;
   /** Turn off what the session turned on. Safe to repeat, and never fails: a target that is gone holds nothing. */
   close(): Promise<void>;
+}
+
+/** Why a source cannot measure this target, in words for the user, and what would let it. */
+export class LiveRefusal extends Error {
+  readonly remedy?: 'install-debug';
+  constructor(message: string, remedy?: 'install-debug') {
+    super(message);
+    this.name = 'LiveRefusal';
+    this.remedy = remedy;
+  }
 }
 
 export interface LiveSource {

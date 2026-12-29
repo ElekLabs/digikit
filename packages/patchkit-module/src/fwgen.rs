@@ -44,6 +44,9 @@ struct Files {
     hook: Vec<Hook>,
     #[serde(default)]
     r#struct: Vec<StructEntry>,
+    /// `ports/fw/interrupt.toml`: patchkit-firmware reads and checks these (`interrupt_source`), nothing is generated from them here.
+    #[serde(default, rename = "interrupt")]
+    _interrupt: Vec<serde::de::IgnoredAny>,
     /// The level-7 interrupt handlers and what they reach (see [`Level7`]).
     #[serde(default)]
     level7: Vec<Level7>,

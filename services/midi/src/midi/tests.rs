@@ -1,0 +1,342 @@
+use super::calls::{Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
+use super::*;
+use crate::fake::FakeFirmware;
+use crate::mappings::{Mapping, CC, MODULE, STOCK};
+use crate::route::route;
+use crate::stock_call::Set;
+use dkrt_abi::binding::TargetId;
+use dkrt_abi::profiles;
+use dkrt_sdk::{E_CONTRACT, E_RANGE, E_RUNTIME, E_TABLE_FULL, E_UNMAPPABLE};
+use dkrt_test_support::FakeCore;
+use std::vec::Vec;
+
+const NONE: [u32; 0] = [];
+const KNOB: TargetId = TargetId::new(10, 20);
+/// The key of KNOB on track 0 in `FakeCore::parameter_codes`.
+const ON_TRACK_0: (u32, u32, u32) = (10, 20, 0);
+
+fn core(device: u32) -> FakeCore {
+    let mut core = FakeCore::new();
+    core.device = device;
+    core
+}
+
+fn midi() -> Midi<FakeFirmware> {
+    let midi = Midi::new(FakeFirmware::default());
+    midi.host.knob(36, 7);
+    midi
+}
+
+/// The live job runs, or is done; each call of `job(_, true)` is a new one.
+fn job(core: &FakeCore, runs: bool) {
+    if runs {
+        core.live_serial.set(core.live_serial.get() + 1);
+    }
+    core.live_job.set([if runs { 1 } else { 2 }, 0, 0, 0, 0]);
+}
+
+/// CC 20 on channel 1 for a knob of `target` on `track`.
+fn mapping(target: u8, track: u8) -> Mapping {
+    let stock = target == STOCK;
+    Mapping {
+        number: 20,
+        source: CC << 4,
+        target: target << 5 | track,
+        from: 0,
+        to: 127,
+        code: if stock { 36 } else { 0 },
+        param: if stock { TargetId::new(0, 0) } else { KNOB },
+    }
+}
+
+/// A module knob at code 300 on track 0, with its machine.
+fn module_knob(core: &FakeCore, midi: &Midi<FakeFirmware>) {
+    core.parameter_codes.borrow_mut().insert(ON_TRACK_0, 300);
+    core.track_types.borrow_mut().insert(0, 16);
+    midi.host.sets.borrow_mut().insert(300, Set::Sound);
+}
+
+fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
+    let mappings = midi.host.mappings;
+    let mut from = 0;
+    std::iter::from_fn(|| {
+        let (slot, a) = route(mappings, from, [0xb0, 20, 1])?;
+        from = slot + 1;
+        Some((a.code, a.machine))
+    })
+    .collect()
+}
+
+fn codes(midi: &Midi<FakeFirmware>) -> Vec<u32> {
+    actions(midi).iter().map(|&(code, _)| code).collect()
+}
+
+fn rows(core: &FakeCore, midi: &mut Midi<FakeFirmware>) -> Vec<Row> {
+    let none = Row {
+        mapping: Mapping::NONE,
+        slot: 0,
+        state: 0,
+        reserved: 0,
+    };
+    let mut out = [none; 64];
+    let count = midi.list(core, 0, &mut out).unwrap();
+    out[..count as usize].to_vec()
+}
+
+fn states(core: &FakeCore, midi: &mut Midi<FakeFirmware>) -> Vec<(u8, u8)> {
+    rows(core, midi).iter().map(|r| (r.slot, r.state)).collect()
+}
+
+fn stored(core: &FakeCore) -> Vec<u8> {
+    core.settings.borrow()[0].1.clone()
+}
+
+#[test]
+fn a_saved_stock_knob_is_live_after_the_tick_and_its_row_saves_again() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    assert_eq!(midi.save(&core, &mapping(STOCK, 0), ANY_SLOT), Ok(0));
+    assert_eq!(codes(&midi), NONE);
+    assert_eq!(states(&core, &mut midi), [(0, ABSENT)]);
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), [36]);
+    assert_eq!(states(&core, &mut midi), [(0, WORKS)]);
+    let row = rows(&core, &mut midi)[0];
+    let before = stored(&core);
+    assert_eq!(midi.save(&core, &row.mapping, ANY_SLOT), Ok(0));
+    assert_eq!(midi.save(&core, &row.mapping, u32::from(row.slot)), Ok(0));
+    assert_eq!(stored(&core), before);
+    assert_eq!(midi.delete(&core, 0), Ok(()));
+    assert_eq!(codes(&midi), NONE);
+    assert_eq!(states(&core, &mut midi), []);
+}
+
+#[test]
+fn a_stock_knob_of_another_machine_is_not_there_and_the_revision_says_so() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    midi.host.knob(36, 2);
+    core.track_types.borrow_mut().insert(0, 2);
+    midi.save(&core, &mapping(STOCK, 0), ANY_SLOT).unwrap();
+    midi.refresh(&core);
+    midi.refresh(&core);
+    assert_eq!(states(&core, &mut midi), [(0, WORKS)]);
+    let seen = midi.revision();
+    core.track_types.borrow_mut().insert(0, 3);
+    midi.refresh(&core);
+    assert_ne!(midi.revision(), seen);
+    assert_eq!(states(&core, &mut midi), [(0, ABSENT)]);
+}
+
+#[test]
+fn a_mapping_made_for_another_knob_at_the_code_is_refused() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    midi.save(&core, &mapping(STOCK, 0), ANY_SLOT).unwrap();
+    let old = rows(&core, &mut midi)[0].mapping;
+    midi.host.knob(36, 8);
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), NONE, "dead, and still listed");
+    assert_eq!(states(&core, &mut midi), [(0, ABSENT)]);
+    assert_eq!(midi.save(&core, &old, ANY_SLOT), Err(E_UNMAPPABLE));
+    assert_eq!(midi.save(&core, &old, 1), Err(E_UNMAPPABLE));
+    assert_eq!(rows(&core, &mut midi).len(), 1);
+}
+
+#[test]
+fn a_slot_is_replaced_in_a_full_table_and_the_same_mapping_elsewhere_goes() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    let at = |number| Mapping {
+        number,
+        ..mapping(STOCK, 0)
+    };
+    for k in 0..64 {
+        assert_eq!(midi.save(&core, &at(k), ANY_SLOT), Ok(u32::from(k)));
+    }
+    assert_eq!(midi.save(&core, &at(100), ANY_SLOT), Err(E_TABLE_FULL));
+    assert_eq!(midi.save(&core, &at(100), 5), Ok(5), "another source");
+    assert_eq!(rows(&core, &mut midi)[5].mapping.number, 100);
+    // slot 7 takes the source and knob of slot 5: one write, one mapping of it
+    assert_eq!(midi.save(&core, &at(100), 7), Ok(7));
+    let slots: Vec<u8> = rows(&core, &mut midi).iter().map(|r| r.slot).collect();
+    assert_eq!((slots.len(), slots.contains(&5)), (63, false));
+    assert_eq!(midi.save(&core, &at(101), 64), Err(E_RANGE));
+}
+
+#[test]
+fn a_record_that_cannot_be_used_stays_as_it_is_until_it_is_deleted() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    let good = mapping(STOCK, 0);
+    // damaged: a value above 127 and a code above 511; of a later version: an action, an NRPN source
+    let unknown = [
+        Mapping { from: 200, ..good },
+        Mapping { code: 600, ..good },
+        Mapping {
+            target: 3 << 5,
+            ..good
+        },
+        Mapping {
+            source: 2 << 4,
+            number: 9000,
+            ..good
+        },
+        Mapping {
+            target: STOCK << 5 | 31,
+            ..good
+        },
+    ];
+    let mut saved = [Mapping::NONE; 64];
+    saved[..unknown.len()].copy_from_slice(&unknown);
+    // SAFETY: the records as bytes
+    let bytes = unsafe {
+        std::slice::from_raw_parts(saved.as_ptr().cast::<u8>(), std::mem::size_of_val(&saved))
+    };
+    core.settings
+        .borrow_mut()
+        .push((b"midi.map".to_vec(), bytes.to_vec()));
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), NONE);
+    assert!(midi.host.objects.borrow().is_empty());
+    let listed = rows(&core, &mut midi);
+    assert_eq!(
+        listed.iter().map(|r| r.mapping).collect::<Vec<_>>(),
+        unknown
+    );
+    assert!(listed.iter().all(|r| r.state == UNKNOWN));
+    assert_eq!(midi.save(&core, &good, ANY_SLOT), Ok(5), "not over them");
+    for slot in 0..5 {
+        assert_eq!(midi.save(&core, &good, slot), Err(E_RUNTIME), "{slot}");
+    }
+    assert_eq!(stored(&core)[..80], bytes[..80]);
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), [36], "the rest of the table works");
+    assert_eq!(midi.delete(&core, 2), Ok(()));
+    assert_eq!(rows(&core, &mut midi).len(), 5);
+}
+
+#[test]
+fn a_kind_that_is_reserved_is_not_saved() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    let good = mapping(STOCK, 0);
+    for m in [
+        Mapping {
+            source: 2 << 4,
+            ..good
+        },
+        Mapping {
+            target: 3 << 5,
+            ..good
+        },
+    ] {
+        assert_eq!(midi.save(&core, &m, ANY_SLOT), Err(E_CONTRACT));
+    }
+    assert!(core.settings.borrow().is_empty());
+}
+
+#[test]
+fn a_module_knob_is_dead_from_let_go_until_the_job_is_over() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    module_knob(&core, &midi);
+    midi.save(&core, &mapping(MODULE, 0), ANY_SLOT).unwrap();
+    midi.refresh(&core);
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), [300]);
+    job(&core, true);
+    assert_eq!(Provider::<FakeCore>::can_detach(&midi, &core), Ok(()));
+    assert_eq!(codes(&midi), [300], "a question changes nothing");
+    let seen = midi.revision();
+    assert_eq!(Provider::<FakeCore>::let_go(&mut midi, &core), Step::Done);
+    assert_eq!(codes(&midi), NONE, "before the module's rows go");
+    assert_ne!(midi.revision(), seen);
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), NONE);
+    core.parameter_codes.borrow_mut().clear();
+    job(&core, false);
+    midi.refresh(&core);
+    assert_eq!(states(&core, &mut midi), [(0, ABSENT)]);
+    // the module again, with another code
+    job(&core, true);
+    core.parameter_codes.borrow_mut().insert(ON_TRACK_0, 301);
+    job(&core, false);
+    let seen = midi.revision();
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), [301]);
+    assert_ne!(midi.revision(), seen);
+}
+
+#[test]
+fn a_module_knob_follows_the_machine_of_its_track() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    core.track_types.borrow_mut().insert(0, 0);
+    // saved while the track has another machine
+    midi.save(&core, &mapping(MODULE, 0), ANY_SLOT).unwrap();
+    midi.refresh(&core);
+    assert_eq!(codes(&midi), NONE);
+    module_knob(&core, &midi);
+    // one pass sees the other machine, the next looks the code up
+    midi.refresh(&core);
+    midi.refresh(&core);
+    assert_eq!(actions(&midi), [(300, 16)]);
+}
+
+#[test]
+fn a_new_machine_is_seen_with_every_slot_on_one_track() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    core.track_types.borrow_mut().insert(0, 0);
+    for number in 0..64 {
+        let m = Mapping {
+            number,
+            ..mapping(MODULE, 0)
+        };
+        midi.save(&core, &m, ANY_SLOT).unwrap();
+    }
+    midi.refresh(&core);
+    midi.refresh(&core);
+    module_knob(&core, &midi);
+    let seen = midi.revision();
+    midi.refresh(&core);
+    assert_ne!(midi.revision(), seen);
+    midi.refresh(&core);
+    assert!(states(&core, &mut midi).iter().all(|&(_, s)| s == WORKS));
+}
+
+#[test]
+fn a_barred_syntakt_track_is_refused_before_any_call() {
+    let (core, mut midi) = (core(profiles::ST.id), midi());
+    for track in 8..=12 {
+        for target in [STOCK, MODULE] {
+            let refused = midi.save(&core, &mapping(target, track), ANY_SLOT);
+            assert_eq!(refused, Err(E_RANGE), "track {track}");
+        }
+    }
+    assert!(midi.host.objects.borrow().is_empty());
+    assert_eq!(midi.save(&core, &mapping(STOCK, 7), ANY_SLOT), Ok(0));
+}
+
+#[test]
+fn a_knob_of_a_stub_set_or_no_knob_is_refused_and_nothing_is_saved() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    midi.host.sets.borrow_mut().clear();
+    let stub = midi.save(&core, &mapping(STOCK, 0), ANY_SLOT);
+    assert_eq!(stub, Err(E_UNMAPPABLE));
+    let none = Mapping {
+        code: 500,
+        ..mapping(STOCK, 0)
+    };
+    assert_eq!(midi.save(&core, &none, ANY_SLOT), Err(E_UNMAPPABLE));
+    assert!(core.settings.borrow().is_empty());
+}
+
+#[test]
+fn a_call_in_flight_keeps_the_service_and_its_module_knobs_still_die() {
+    let (core, mut midi) = (core(profiles::DT2.id), midi());
+    module_knob(&core, &midi);
+    midi.save(&core, &mapping(MODULE, 0), ANY_SLOT).unwrap();
+    midi.refresh(&core);
+    midi.host.calls.begin();
+    assert!(Provider::<FakeCore>::can_stop(&midi, &core).is_err());
+    assert_eq!(
+        Provider::<FakeCore>::let_go(&mut midi, &core),
+        Step::Pending
+    );
+    assert_eq!(codes(&midi), NONE);
+    midi.host.calls.end();
+    assert_eq!(Provider::<FakeCore>::let_go(&mut midi, &core), Step::Done);
+}

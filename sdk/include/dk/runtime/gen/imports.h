@@ -150,7 +150,7 @@ int32_t dk_files_read(dk_files *files, const char *path, void *buf, uint32_t cap
  * @param count the number of commands
  * @param fn the function that handles the commands
  * @return 0, or DK_E_CMD_RANGE when `fn` is NULL, the commands are not in a range for modules, they
- * overlap other commands or no entry is free
+ * overlap other commands or no entry is free; DK_E_CONTEXT when a service calls it
  * @since runtime 0.7.0
  * @note Context: init.
  */

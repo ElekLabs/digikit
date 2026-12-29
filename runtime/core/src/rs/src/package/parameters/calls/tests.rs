@@ -325,3 +325,15 @@ fn no_parameter_object_refuses_get_and_set() {
         assert!(!asked().iter().any(|a| matches!(a, Asked::Set(..))));
     });
 }
+
+#[test]
+fn a_service_gets_the_code_from_the_store_that_owns_the_knob() {
+    on(profiles::DT2, || {
+        assert_eq!(REAL_CORE.parameter_code(knob(), 0), 100);
+        assert_eq!(REAL_CORE.parameter_code(effect(), 16), 101);
+        let gone = TargetId::new(name_hash(MODULE), name_hash("none"));
+        assert_eq!(REAL_CORE.parameter_code(gone, 0), E_NOT_FOUND);
+        // nothing is asked of the firmware and nothing is written
+        assert_eq!(asked(), []);
+    });
+}

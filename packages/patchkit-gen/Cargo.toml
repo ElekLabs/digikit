@@ -28,6 +28,7 @@ syn = { version = "3", default-features = false, features = ["full", "parsing", 
 prettyplease = "0.3"
 proc-macro2 = { version = "1", default-features = false }
 dkprof = { path = "../dkprof" }
+patchkit-object = { path = "../patchkit-object" }
 dkrt-abi = { path = "../../runtime/core/abi" }
 
 [lints]

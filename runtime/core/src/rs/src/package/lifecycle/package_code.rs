@@ -27,6 +27,8 @@ use dkrt_tables::Quiet;
 ///   every row; it is idempotent.
 /// - `can_stop` of a module asks every row `Provider::can_detach` (a routed effect refuses): the manager asks every package it would take down. It names no
 ///   consumer. `can_stop` of a service asks its own row's `Provider::can_stop` only.
+/// - `vacate` asks every row `Provider::let_go` for a module, right before its rows go, and `quiet` asks again and waits while one is `Pending`: another task is
+///   still inside them (`midi`).
 /// - `vacate` and `quiet` are the platform tables' part of a take-down (`crate::package::tables`): the rows the package leased or wrote are vacated before its entries are restored,
 ///   and its memory is freed only when they are idle; `Stuck` rows retain it (`RtPackageMemory::retain`).
 /// - `stop` is `fini` and what undoes the file's registrations (`Loader::package_stop`): `Pending` while a file or I/O step, the DSP or the processor of the record
@@ -36,6 +38,17 @@ pub struct RtPackageCode<P: PackagePlatform, M: Images, R: Registry>(Handle<P, M
 impl<P: PackagePlatform, M: Images, R: Registry> RtPackageCode<P, M, R> {
     pub(super) fn new(h: Handle<P, M, R>) -> Self {
         RtPackageCode(h)
+    }
+}
+
+/// `Provider::let_go` of every service for `package` if it is a module; `Done` for a service, whose rows wait out the tables' grace instead.
+#[inline(never)]
+fn let_go(package: PackageId) -> Step {
+    if (package.0 as usize) < dkrt_abi::PROVIDER_BASE {
+        // SAFETY: the UI task runs the take-down
+        unsafe { services().let_go() }
+    } else {
+        Step::Done
     }
 }
 
@@ -163,6 +176,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     }
 
     fn vacate(&mut self, package: PackageId) {
+        // every way a module's rows go passes here, also the take-downs that ask no `can_stop` first (a failed DSP part): the services let go of what they hold
+        // of them for another task before the rows are vacated; `quiet` waits for that task
+        let _ = let_go(package);
         if let Some(t) = crate::package::tables::get() {
             // a module's rows are free at once, a service's wait out the table's grace (`PlatformTables::remove_owner`)
             t.vacate(package, package.0 as usize >= dkrt_abi::REC_CEIL);
@@ -170,6 +186,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     }
 
     fn quiet(&mut self, package: PackageId) -> Quiet {
+        // another task is still inside a module's rows: the manager's bound holds a take-down that stays here
+        if let_go(package).is_pending() {
+            return Quiet::Wait;
+        }
         let Some(t) = crate::package::tables::get() else {
             return Quiet::Yes;
         };
