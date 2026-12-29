@@ -528,14 +528,22 @@ def generate(check: bool) -> None:
     at_end = {"start": 0x7F00, "end": 0}
     for tag, params, (a, b) in (
         ("end before start", mid, (100, 102)),
-        ("end equal to start", {"start": t.word_of(100), "end": t.word_of(100)}, (100, 102)),
+        (
+            "end equal to start",
+            {"start": t.word_of(100), "end": t.word_of(100)},
+            (100, 102),
+        ),
         ("start at the very end", at_end, (198, 200)),
         ("start and end at the very end", {"start": 0x7F00, "end": 0x7F00}, (198, 200)),
         ("reverse", {**mid, "play": t.REV}, (100, 102)),
         ("reverse with start at the very end", {**at_end, "play": t.REV}, (198, 200)),
         ("fwd loop", {**mid, "play": t.FWD_L}, (100, 102)),
         ("rev loop", {**mid, "play": t.REV_L}, (100, 102)),
-        ("fwd loop with start at the very end", {**at_end, "play": t.FWD_L}, (198, 200)),
+        (
+            "fwd loop with start at the very end",
+            {**at_end, "play": t.FWD_L},
+            (198, 200),
+        ),
     ):
         p = {**DEF, **params}
         reverse, loop = p["play"] >> 8 <= 1, p["play"] >> 8 in (1, 2)
@@ -575,7 +583,14 @@ def generate(check: bool) -> None:
             f"the shortest piece of a longer sample: {tag}",
             PAIRED,
             [pool_text(frames=6400, planes="ref/gen-tone-6400.i16")],
-            [{"note": 60, "vel": 100, "params": {**DEF, "start": first, "end": end}, "blocks": 2}],
+            [
+                {
+                    "note": 60,
+                    "vel": 100,
+                    "params": {**DEF, "start": first, "end": end},
+                    "blocks": 2,
+                }
+            ],
             [eq(want), eq(want, channel="right")],
             right=True,
         )
