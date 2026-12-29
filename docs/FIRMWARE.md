@@ -254,7 +254,7 @@ its address range. No AI note names a block. A name such as `dsp.stage.fn.voice_
 
 **Running now** measures the target while it is on ([what is measured and what it costs](INSTRUMENTATION.md)):
 the map lights the functions of the last seconds, the list holds only those, and a function's page says
-whether it ran and how often it was called, and from where. **Instruction share** also samples the instructions of each function,
+whether it ran and how often it was called, and from where. **Cost** also samples the instructions of each function,
 and slows the target more. Only the main processor is measured, and only an emulator has a source today.
 
 A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views

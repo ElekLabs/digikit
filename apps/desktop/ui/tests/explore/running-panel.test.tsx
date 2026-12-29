@@ -52,7 +52,7 @@ function mount() {
 test('the list shows what ran, the page says it of the open function, and switching off ends the measurement', async () => {
   const page = mount();
   await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
-  expect(page.button('Instruction share')).toBeUndefined();
+  expect(page.button('Cost')).toBeUndefined();
 
   page.button('Running now')!.click();
   await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
@@ -62,7 +62,7 @@ test('the list shows what ran, the page says it of the open function, and switch
 
   page.root.querySelector<HTMLButtonElement>('[role="option"]')!.click();
   await vi.waitFor(() => expect(page.live.world.watched).toBe(SENDER));
-  page.button('Instruction share')!.click();
+  page.button('Cost')!.click();
   await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
   await page.window([SENDER]);
   await vi.waitFor(() => expect(page.text()).toContain('10.0 % of instructions'));
@@ -105,7 +105,7 @@ test('the list keeps its order while the pointer is in it', async () => {
   await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
   page.button('Running now')!.click();
   await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
-  page.button('Instruction share')!.click();
+  page.button('Cost')!.click();
   await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
   const costing = async (sender: number, other: number) => {
     page.live.world.ran = [

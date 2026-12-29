@@ -23,7 +23,7 @@ export default function RunningSwitches(props: { running: Running }): JSX.Elemen
           title="Sample instructions per function (slower target)"
           onClick={() => props.running.toggleCost()}
         >
-          Instruction share
+          Cost
         </button>
       </Show>
     </Show>

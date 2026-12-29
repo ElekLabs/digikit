@@ -54,7 +54,7 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
     const session = await source.open().catch((error: Error) => error);
     if (!(session instanceof Error)) await session.cost({ interval: 64 });
     const got = session instanceof Error ? session.message : [session.measures().share, ...session.notes()].join(' ');
-    expect(got).toMatch(/^(false )?Instruction share not measured: profiler in use/);
+    expect(got).toMatch(/^(false )?Cost not measured: profiler in use/);
     expect(session instanceof Error).toBe(!goesOn);
     if (!(session instanceof Error)) await session.close();
     expect(emulator.on()).toEqual([`cf.profile ${core}`]);

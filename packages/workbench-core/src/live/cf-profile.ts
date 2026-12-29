@@ -17,7 +17,7 @@ export type CfRead = { window: CfWindow } | { lost: string } | undefined;
 type Answer = CfAnswer & { enabled: boolean; owner?: string | null };
 
 const OWNER = 'live-run';
-const IN_USE = 'Instruction share not measured: profiler in use';
+const IN_USE = 'Cost not measured: profiler in use';
 
 export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: ProfilerLoan) {
   const inTurn = createTurns();
@@ -65,7 +65,7 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
         endLoan ??= loan?.lend(() =>
           inTurn(async () => {
             await drop();
-            note = 'Instruction share not measured: a profile recording uses the profiler';
+            note = 'Cost not measured: a profile recording uses the profiler';
           }),
         );
         try {
@@ -79,7 +79,7 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
             note = undefined;
           }
         } catch (error) {
-          note = `Instruction share not measured: ${errorText(error)}`;
+          note = `Cost not measured: ${errorText(error)}`;
         }
         if (held === undefined) forget();
       }),
@@ -90,7 +90,7 @@ export function createCfProfile(rpc: EmuRpc, core: 'main' | 'peer', loan?: Profi
         const answer = await read();
         if (!answer.enabled || answer.owner !== OWNER) {
           forget();
-          note = answer.enabled ? IN_USE : 'Instruction share not measured: another tool stopped the profiler';
+          note = answer.enabled ? IN_USE : 'Cost not measured: another tool stopped the profiler';
           return undefined;
         }
         if (answer.restarts) return { lost: 'firmware reloaded' };
