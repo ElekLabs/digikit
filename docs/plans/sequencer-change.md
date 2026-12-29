@@ -1,6 +1,6 @@
 # Sequencer stage 2, Change: trig shaping
 
-Status (2026-12-20): M1 and the mantra steps of section 12 are built, Freeze included (12.10, uncommitted in lane mantra-freeze until merged); the order and what waits on what are in 12.7. M2 (edits), the owner screen and user generators are later (section 9, 12.6). History: the first draft merged as #1105; Em's decisions of 2026-12-12 made `mantra` the first module (section 1.1). Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Marks: **[D]** read once, **[O]** open (finding 196 convention).
+Status (2026-12-29): M1 and the mantra steps of section 12 are merged, Freeze included (12.10, #1360); Em's hardware check is open; the order and what waits on what are in 12.7. M2 (edits), the owner screen and user generators are later (section 9, 12.6). History: the first draft merged as #1105; Em's decisions of 2026-12-12 made `mantra` the first module (section 1.1). Builds on [sequencer](sequencer.md) (the pipeline), [site-relay](site-relay.md) and finding 196 (the step path). Marks: **[D]** read once, **[O]** open (finding 196 convention).
 
 ## 1. Goal and design
 
@@ -259,9 +259,9 @@ Like stock Euclid mode, the trig keys show the pattern a track will actually pla
 
 ### 12.6 Later: generators made and uploaded by the user
 
-Generators become their own small loadable units in the 12.9 layout (a generator module kind), found by their standard entry, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
+(History: the first idea, before the decision below.) Generators become their own small loadable units in the 12.9 layout (a generator module kind), found by their standard entry, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
 
-**Direction (Em, 2026-12-16): users write generators as text, not C. Parked for now:** nothing here starts, the trial included, until Em picks it up. This replaces loading users' C as the first goal; C stays for the built-in generators.
+**Direction (Em, 2026-12-16): users write generators as text, not C.** Superseded by [generator language](generator-language.md), decided 2026-12-23: our own small language compiled in the workbench to our own bytecode, run by a small interpreter on the device. The nanoexpr formula direction below is no longer the plan and is kept as history. The built-in C generators become scripts once scripts are fast enough (Em, 2026-12-29).
 
 - **A formula per step**, in the same `generator.toml`, instead of `generate.c`: `play = "(step * density) % length < density"`, over `step`, `pass`, `length`, `track` and the declared parameters. A `score` form, where the highest `density` steps play, covers weight maps such as gravity. No loops, so a formula cannot hang the device; nothing is compiled by the user; it can be sent while mantra plays; and the workbench can preview it with the same evaluator and no device.
 - **Evaluator:** [nanoexpr](https://docs.rs/nanoexpr) 0.2.1 (Rust, `no_std`, no allocation, integers, comparisons and `?:`, compiles into a caller's buffer, MIT). Read, not tried: first release 2026-10, one author, not tested on the ColdFire. Pin the version.
@@ -347,7 +347,7 @@ A generator follows one convention, modelled on shader playgrounds such as Shade
 - **Storage:** values are stored per track and per generator (switching a track's generator keeps the other generator's values), in mantra's own settings keys, one per track (built, 12.8a).
 - **The UI is built from the declarations:** the device menu (12.8) and the workbench page (12.4) list a track's generator, then that generator's parameters with their labels and ranges. Nothing in the UI is generator-specific; "variation follows generator" disappears, since each generator names its own parameters.
 - **The preview runs the real generators:** the workbench compiles the same `generate.c` to wasm with its existing C toolchain. The preview needs no device and still has one implementation. The browser module build compiles the generated wrappers and table with a module's first C object (`pk_workbench_files` lists them as `sources`). Tried on 2026-12-16 (the real WebAssembly toolchain, `test-compile`): mantra builds there and its code, data and imports equal the native pack's byte for byte; only the header table differs, by the platform need `core/ui` that the native pack records from `requires` and the browser's one-module library cannot see (a gap for every module that requires a platform module, not specific to generators). The mantra case joins `test-compile` when that is closed.
-- **User generators (12.6)** use the same folder layout, uploaded as their own loadable unit. Mantra finds the standard entry by name, as the loader finds `dk_module`.
+- **User generators (12.6)** are scripts, not loadable units: see [generator language](generator-language.md).
 - **Later, if a generator needs memory** (a mutating loop): an optional state buffer, the counterpart of ShaderToy's buffers. Not in the first version.
 - **The two existing generators moved to this layout:** spiral (density, offset) and gravity (density, map: four-on-the-floor, offbeat-led, broken). The density of both is `max = "length"`: the slider of the workbench page runs to the length of the selected track, and the generator holds the value to it (a density above the length already meant the length, so the patterns are the same). Generators are found by name in `dk_generators` and stored by the hash of the name, so nothing depends on the order of the folders (the interim map of a lane's `generator` choice went with the lanes, 12.8a).
 - **Size:** the first part took about a day; the rest is part of 12.8.
@@ -372,14 +372,14 @@ Done:
 3. 12.5 the rested steps on the trig keys, and the first pass of every start shaped (#1291).
 4. 12.8 the device knob page, with `dk_sequencer_page` and `dk_sequencer_position` (#1319).
 5. 12.10, service half: `dk_sequencer_trigs` and `dk_sequencer_edit_trigs` (#1323).
+6. 12.10 Freeze in mantra (#1360): FUNC held with the On cell turned left turns mantra off for the track and then calls `dk_sequencer_freeze_rests` (the rested trigs muted).
+7. Mantra on `dk_focus` and the design system's components (#1531); a plain trig press under the page is stopped by the view pool.
 
 Next:
 
-6. **12.10 Freeze in mantra (built):** FUNC held with the On cell turned left turns mantra off for the track and then calls `dk_sequencer_freeze_rests` (the rested trigs muted); the FUNC bit on an encoder turn came with docs/plans/shortcuts.md step 3. Stopping a plain trig under the page is still open.
-7. Mantra moves to `dk_focus` and to the design system's components in the system package, when those land (docs/design/design-system.md section 16); the page's input code is one file.
 8. Em's hardware check (docs/HARDWARE-CHECKS.md, "Mantra, generative rests").
 
-Later, not planned: 12.6 user generators (parked by Em, 2026-12-16); M2 edits, Syntakt edits and the owner screen (section 9).
+Later: 12.6 user generators, now [generator language](generator-language.md) (decided 2026-12-23, steps there); not planned here: M2 edits, Syntakt edits and the owner screen (section 9).
 
 Related: mantra's generator settings become parameters, not value actions ([extensible architecture](extensible-architecture.md), Phase 3); [shortcuts](shortcuts.md) 8.17 describes the earlier form.
 
