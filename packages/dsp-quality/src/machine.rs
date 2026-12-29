@@ -124,6 +124,11 @@ impl<'a> MachineRig<'a> {
         self.release = false;
     }
 
+    /// The byte address of the right channel of this voice's output block.
+    pub(crate) fn right_output(&self) -> Option<u32> {
+        self.right_output_at(output(self.spec.layout, self.voice()))
+    }
+
     pub(crate) fn select_track(&mut self, track: u32) -> Result<(), String> {
         validate_track(track)?;
         self.use_track(track);

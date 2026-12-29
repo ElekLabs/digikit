@@ -12,7 +12,10 @@ pub fn rms(x: &[f32]) -> f64 {
     (x.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / x.len().max(1) as f64).sqrt()
 }
 
+/// The largest absolute sample; NaN when the samples hold one.
 pub fn peak(x: &[f32]) -> f64 {
-    x.iter()
-        .fold(0.0_f64, |top, &v| top.max(f64::from(v).abs()))
+    x.iter().fold(0.0, |top, &v| {
+        let v = f64::from(v).abs();
+        if v.is_nan() || v > top { v } else { top }
+    })
 }

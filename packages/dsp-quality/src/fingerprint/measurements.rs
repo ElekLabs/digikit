@@ -1,3 +1,4 @@
+use crate::measure::{peak, rms};
 use crate::{listening::RATE, spectrum::hann_power};
 
 use super::{Fingerprint, Periodic, Pitch};
@@ -138,17 +139,6 @@ fn periodic(samples: &[f32]) -> Option<Periodic> {
         crest_settled: Some(if rms(tail) > 0.0 { crest(tail) } else { 0.0 }),
         harmonics_db,
     })
-}
-
-fn peak(samples: &[f32]) -> f64 {
-    samples
-        .iter()
-        .map(|&v| f64::from(v).abs())
-        .fold(0.0, f64::max)
-}
-
-fn rms(samples: &[f32]) -> f64 {
-    (samples.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
 }
 
 pub(super) fn db20(amplitude: f64) -> f64 {

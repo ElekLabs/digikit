@@ -9,9 +9,15 @@ const LEN: usize = 2 * REST + MOVE;
 
 /// Rest at both ends, motion in the middle, as a take has them.
 fn faults(x: &[f32]) -> Option<MotionFaults> {
-    let rest = [4800..REST, REST + MOVE + 4800..LEN];
+    let rests = [4800..REST, REST + MOVE + 4800..LEN];
     let motion = REST..REST + MOVE;
-    motion_faults(x, &residual(x), &rest, std::slice::from_ref(&motion))
+    let positions: Vec<f64> = (0..LEN / BLOCK).map(|k| ramp(k * BLOCK)).collect();
+    let take = Moving {
+        positions: &positions,
+        rests: &rests,
+        motion: std::slice::from_ref(&motion),
+    };
+    motion_faults(x, &residual(x), &take)
 }
 
 /// 0 before the motion, 1 after it, a straight line between.
@@ -125,16 +131,6 @@ fn onsets_are_cut_out_of_the_stretches() {
 }
 
 #[test]
-fn rest_reports_clipping_dc_and_a_tail_that_stays() {
-    let sounding = vec![1.0; 4800];
-    let after = vec![0.1; 48_000];
-    let rest = at_rest(&sounding, &after);
-    assert_eq!(rest.clipped, 4800);
-    assert!(rest.dc_db > -1e-9);
-    assert!((rest.tail_dbfs + 20.0).abs() < 0.1);
-}
-
-#[test]
 fn a_still_render_shows_when_and_how_much_the_knob_changes() {
     let still = vec![0.5; 100];
     let mut moving = still.clone();
@@ -143,4 +139,139 @@ fn a_still_render_shows_when_and_how_much_the_knob_changes() {
     let d = difference(&moving, &still, std::slice::from_ref(&motion));
     assert_eq!(d.first_change, Some(60));
     assert!(d.change_db > -12.0 && d.change_db < 0.0);
+}
+
+fn clean(f: MotionFaults) -> bool {
+    !(f.click.added() && f.click.moving_db > -60.0)
+        && !(f.zipper.added() && f.zipper.moving_db > -60.0)
+        && f.dip_db > -6.0
+}
+
+#[test]
+fn a_clean_low_sine_is_no_fault() {
+    let f = faults(&sine(|_| 41.2, |_| 0.4)).unwrap();
+    assert!(clean(f), "{f:?}");
+}
+
+#[test]
+fn a_clean_chord_is_no_fault() {
+    let x: Vec<f32> = (0..LEN)
+        .map(|n| {
+            let tone = |hz: f64| (TAU * hz * n as f64 / RATE).sin();
+            (0.1 * (tone(220.0) + tone(261.63) + tone(329.63))) as f32
+        })
+        .collect();
+    let f = faults(&x).unwrap();
+    assert!(clean(f), "{f:?}");
+}
+
+#[test]
+fn one_small_step_at_a_block_boundary_is_a_click() {
+    // 0.1 dB
+    let at = (REST + MOVE / 2) / BLOCK * BLOCK + 7 * BLOCK;
+    let x = sine(|_| 440.0, |n| if n < at { 0.4 } else { 0.4047 });
+    let f = faults(&x).unwrap();
+    assert!(f.click.added() && f.click.moving_db > -50.0, "{f:?}");
+    assert!(!f.zipper.added(), "{f:?}");
+}
+
+#[test]
+fn a_dropout_that_fades_out_and_in_is_a_dip_and_no_other_fault() {
+    let gap = REST + MOVE / 2;
+    let x = sine(
+        |_| 440.0,
+        |n| 0.4 * ((n as f64 - gap as f64).abs() / 4800.0 - 0.5).clamp(0.0, 1.0),
+    );
+    let f = faults(&x).unwrap();
+    assert!(f.dip_db < -40.0, "{f:?}");
+}
+
+#[test]
+fn noise_in_a_third_of_a_sweep_is_zipper_noise() {
+    let mut next = noise();
+    let mut x = smooth_gain();
+    for v in &mut x[REST + MOVE / 3..REST + 2 * MOVE / 3] {
+        *v += (0.01 * next()) as f32;
+    }
+    let f = faults(&x).unwrap();
+    assert!(f.zipper.excess_db() > 30.0, "{f:?}");
+}
+
+#[test]
+fn a_full_scale_sine_on_one_channel_is_minus_3_lufs() {
+    let tone: Vec<f32> = (0..48_000)
+        .map(|n| (TAU * 997.0 * f64::from(n) / RATE).sin() as f32)
+        .collect();
+    let lufs = loudness(&[tone, vec![0.0; 48_000]]).unwrap();
+    assert!((lufs + 3.01).abs() < 0.05, "{lufs}");
+}
+
+#[test]
+fn the_true_peak_lies_between_the_samples() {
+    // a quarter of the sample rate, sampled 45 degrees off its crests
+    let x: Vec<f32> = (0..4800)
+        .map(|n| (TAU * (f64::from(n) / 4.0 + 0.125)).sin() as f32)
+        .collect();
+    assert!((peak(&x) - 0.707).abs() < 0.001);
+    assert!((true_peak(&x[..]) - 1.0).abs() < 0.02, "{}", true_peak(&x));
+}
+
+#[test]
+fn a_spectrum_splits_harmonics_from_the_rest() {
+    let tone = |parts: &[(f64, f64)]| -> Vec<f32> {
+        (0..32_768)
+            .map(|n| {
+                parts
+                    .iter()
+                    .map(|(hz, a)| a * (TAU * hz * f64::from(n) / RATE).sin())
+                    .sum::<f64>() as f32
+            })
+            .collect()
+    };
+    let pure = Spectrum::of(&tone(&[(997.0, 0.5)])).unwrap();
+    assert!((pure.strongest() - 997.0).abs() < 0.5);
+    assert!(pure.thd_n_db() < -80.0, "{}", pure.thd_n_db());
+    let third = Spectrum::of(&tone(&[(997.0, 0.5), (2991.0, 0.005)])).unwrap();
+    assert!((third.thd_n_db() + 40.0).abs() < 0.5);
+    assert!(third.inharmonic_db(997.0) < -80.0);
+    let alias = Spectrum::of(&tone(&[(997.0, 0.5), (1500.0, 0.005)])).unwrap();
+    assert!((alias.inharmonic_db(997.0) + 40.0).abs() < 0.5);
+}
+
+#[test]
+fn a_tail_ends_where_it_stays_under_the_floor() {
+    let mut x = vec![0.1_f32; 4800];
+    x.resize(48_000, 0.0);
+    assert_eq!(tail_end(&x, -90.0), Some(4800));
+    assert_eq!(tail_end(&x[..4800], -90.0), None);
+}
+
+#[test]
+fn a_movement_is_judged_against_the_rests_beside_it_not_the_noisiest() {
+    // noise at the far end of the knob must not hide a click near its start
+    let mut next = noise();
+    let mut x = sine(|_| 440.0, |_| 0.4);
+    for v in &mut x[REST + MOVE..] {
+        *v += (0.02 * next()) as f32;
+    }
+    x[REST + MOVE / 8] += 0.02;
+    let rests = [
+        4800..REST,
+        REST + MOVE / 2..REST + MOVE / 2 + 9600,
+        REST + MOVE + 4800..LEN,
+    ];
+    let positions: Vec<f64> = (0..LEN / BLOCK)
+        .map(|k| match k * BLOCK {
+            n if (REST + MOVE / 2..REST + MOVE / 2 + 9600).contains(&n) => 0.5,
+            n => ramp(n),
+        })
+        .collect();
+    let motion = REST..REST + MOVE / 4;
+    let take = Moving {
+        positions: &positions,
+        rests: &rests,
+        motion: std::slice::from_ref(&motion),
+    };
+    let f = motion_faults(&x, &residual(&x), &take).unwrap();
+    assert!(f.click.excess_db() > 20.0, "{f:?}");
 }

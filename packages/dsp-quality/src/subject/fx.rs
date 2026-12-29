@@ -2,14 +2,10 @@
 
 use sharc_native::GenCore;
 
-use super::{
-    knob::Knob,
-    stimulus::Stimulus,
-    subject::{Drive, Subject},
-};
+use super::{Drive, Feed, Kind, Knob, Stimulus, Subject};
 use crate::{QualityModule, fx::FxRig, placement::FxBuild, source::core};
 
-pub(super) struct FxSubject {
+pub(crate) struct FxSubject {
     core: &'static GenCore,
     built: FxBuild,
     process: String,
@@ -19,7 +15,7 @@ pub(super) struct FxSubject {
 }
 
 impl FxSubject {
-    pub(super) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
+    pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
         let built = FxBuild::load(module.root(), device, &module.sources(device)?)?;
         let knob = |name: &str, lo: f64, hi: f64, default: f64| Knob {
             name: name.into(),
@@ -53,6 +49,10 @@ impl FxSubject {
 }
 
 impl Subject for FxSubject {
+    fn kind(&self) -> Kind {
+        Kind::Effect
+    }
+
     fn knobs(&self) -> &[Knob] {
         &self.knobs
     }
@@ -63,17 +63,21 @@ impl Subject for FxSubject {
 
     fn render(&self, stimulus: Stimulus, drive: &Drive) -> Result<Vec<Vec<f32>>, String> {
         let mix_knob = self.knobs.len() - 1;
-        let mut params: Vec<f32> = self.knobs[..mix_knob]
-            .iter()
-            .map(|k| k.default as f32)
-            .collect();
+        let setting = |i: usize| {
+            drive
+                .settings
+                .get(i)
+                .copied()
+                .unwrap_or(self.knobs[i].default) as f32
+        };
+        let mut params: Vec<f32> = (0..mix_knob).map(setting).collect();
         let mut rig = FxRig::open(
             self.core,
             &self.built,
             &self.process,
             &self.desc,
             &params,
-            1.0_f32.to_bits(),
+            setting(mix_knob).to_bits(),
             false,
         )?;
         let (mut left, mut right) = (Vec::new(), Vec::new());
@@ -90,8 +94,13 @@ impl Subject for FxSubject {
             let mut input = [0.0; 64];
             if sounding {
                 for i in 0..32 {
-                    input[i] = stimulus.input(k * 32 + i);
-                    input[32 + i] = input[i];
+                    let sample = stimulus.input(k * 32 + i);
+                    if drive.feed != Feed::Right {
+                        input[i] = sample;
+                    }
+                    if drive.feed != Feed::Left {
+                        input[32 + i] = sample;
+                    }
                 }
             }
             let block = rig.block(&input, None, false)?;

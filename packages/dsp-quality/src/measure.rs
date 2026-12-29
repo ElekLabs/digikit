@@ -1,29 +1,38 @@
-//! Faults of a knob movement, measured in one recording: pure functions over sample arrays.
+//! Measures of a recording: pure functions over sample arrays at 48 kHz.
 //!
-//! The tone is followed and removed by linear prediction (`residual`), so that the measures need no second take and work on a
-//! recording of any target. `difference` is the extra evidence a deterministic runner can give: the same render without motion.
+//! Faults of a knob movement: the tone is followed and removed by linear prediction (`residual`), so that the measures need no
+//! second take and work on a recording of any target. `difference` is the extra evidence a deterministic runner can give.
 //!
 //! References (public): S. J. Godsill and P. J. W. Rayner, "Digital Audio Restoration", Springer 1998, chapter 5 (clicks as
-//! outliers of the autoregressive prediction error); S. V. Vaseghi and P. J. W. Rayner, "Detection and suppression of impulsive
-//! noise in speech communication systems", IEE Proceedings I, 137(1), 1990; P. A. A. Esquef, M. Karjalainen and V. Valimaki,
-//! "Detection of clicks in audio signals using warped linear prediction", DSP 2002; J. P. Burg, "Maximum entropy spectral
-//! analysis", 1975 (the fit used here).
+//! outliers of the autoregressive prediction error); S. V. Vaseghi and P. J. W. Rayner, IEE Proceedings I, 137(1), 1990;
+//! P. A. A. Esquef, M. Karjalainen and V. Valimaki, DSP 2002; J. P. Burg, "Maximum entropy spectral analysis", 1975 (the fit);
+//! ITU-R BS.1770 (loudness, true peak); AES17 (THD+N, idle channel noise, channel separation).
 
-mod click;
+mod correlation;
+mod dc;
 mod difference;
 mod faults;
 mod level;
+mod loudness;
 mod residual;
-mod rest;
+mod step;
 mod stretches;
-mod zipper;
+mod tail;
+mod tone;
+mod true_peak;
 
+pub use correlation::correlation;
+pub use dc::dc;
 pub use difference::{Difference, difference};
-pub use faults::{Fault, MotionFaults, motion_faults};
+pub use faults::{BLOCK, Fault, MotionFaults, Moving, motion_faults};
 pub use level::{FLOOR_DB, db, peak, rms};
+pub use loudness::loudness;
 pub use residual::residual;
-pub use rest::{AtRest, at_rest};
+pub use step::step;
 pub use stretches::without;
+pub use tail::tail_end;
+pub use tone::Spectrum;
+pub use true_peak::true_peak;
 
 #[cfg(test)]
 mod tests;

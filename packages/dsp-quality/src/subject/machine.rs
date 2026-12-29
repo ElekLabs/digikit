@@ -2,11 +2,7 @@
 
 use sharc_native::GenCore;
 
-use super::{
-    knob::Knob,
-    stimulus::Stimulus,
-    subject::{Drive, Subject},
-};
+use super::{Drive, Kind, Knob, Stimulus, Subject};
 use crate::{
     QualityModule,
     machine::{MachineRig, placement::MachineBuild, sine_sample, spec::MachineSpec},
@@ -16,7 +12,7 @@ use crate::{
 const VELOCITY: u32 = 100;
 const SAMPLE_NOTE: f64 = 60.0;
 
-pub(super) struct MachineSubject {
+pub(crate) struct MachineSubject {
     core: &'static GenCore,
     spec: MachineSpec,
     built: MachineBuild,
@@ -24,7 +20,7 @@ pub(super) struct MachineSubject {
 }
 
 impl MachineSubject {
-    pub(super) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
+    pub(crate) fn load(module: &QualityModule, device: &str) -> Result<Self, String> {
         let spec = MachineSpec::load(module.root(), module.dir(), module.id(), device)?
             .ok_or_else(|| format!("{} has no render entry for {device}.", module.id()))?;
         let built = MachineBuild::load(module.root(), &spec)?;
@@ -58,6 +54,10 @@ impl MachineSubject {
 }
 
 impl Subject for MachineSubject {
+    fn kind(&self) -> Kind {
+        Kind::Machine
+    }
+
     fn knobs(&self) -> &[Knob] {
         &self.knobs
     }
@@ -80,23 +80,52 @@ impl Subject for MachineSubject {
             sine_sample(&mut rig, &self.built, symbol, hz)?;
         }
         rig.set_note(note, VELOCITY);
-        let mut out = Vec::with_capacity(drive.blocks * 32);
+        for (knob, &value) in drive.settings.iter().enumerate() {
+            rig.set_param(&self.spec.params[knob].id, value as u32)?;
+        }
+        let right = rig.right_output();
+        let (mut left, mut other) = (Vec::new(), Vec::new());
+        let (mut struck, mut stereo) = (0, false);
         for k in 0..drive.blocks {
             if let Some((knob, value)) = drive.change(k) {
                 rig.set_param(&self.spec.params[knob].id, value as u32)?;
             }
             if drive.triggers.contains(&k) {
+                if let Some(&next) = drive.notes.get(struck % drive.notes.len().max(1)) {
+                    rig.set_note(f64::from(next), VELOCITY);
+                }
+                struck += 1;
                 rig.trigger();
             }
             if drive.end == Some(k) {
                 rig.release();
             }
-            let block = rig.block(false, &[])?;
+            // a voice that writes no right channel leaves these words as they are set here
+            for i in 0..32 {
+                if let Some(address) = right {
+                    rig.poke(address / 4 + i, u32::MAX);
+                }
+            }
+            let extra: Vec<(u32, u32)> = right.map(|a| (a, 32)).into_iter().collect();
+            let block = rig.block(false, &extra)?;
             if let Some(why) = block.implicit_failure {
                 return Err(format!("{} block {k}: {why}", self.spec.module));
             }
-            out.extend_from_slice(&block.samples);
+            left.extend_from_slice(&block.samples);
+            for i in 0..32 {
+                let word = block
+                    .extra
+                    .first()
+                    .and_then(|words| words.get(i).copied().flatten())
+                    .filter(|&word| word != u32::MAX);
+                stereo |= word.is_some();
+                other.push(word.map_or(0.0, f32::from_bits));
+            }
         }
-        Ok(vec![out])
+        Ok(if stereo {
+            vec![left, other]
+        } else {
+            vec![left]
+        })
     }
 }

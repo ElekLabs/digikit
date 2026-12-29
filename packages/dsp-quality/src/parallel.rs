@@ -5,7 +5,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-pub(super) fn in_order<J: Sync, R: Send>(
+pub(crate) fn in_order<J: Sync, R: Send>(
     threads: usize,
     jobs: &[J],
     work: impl Fn(&J) -> Result<R, String> + Sync,
