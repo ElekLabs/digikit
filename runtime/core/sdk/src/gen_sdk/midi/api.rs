@@ -3,11 +3,11 @@
 #[allow(unused_imports)]
 use super::*;
 
-/// `dk_midi_list`: Copies the MIDI mapping slots from slot `first` on, the empty ones too. A module that calls it needs the `midi` service.
+/// `dk_midi_list`: Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row plus 1. A module that calls it needs the `midi` service.
 pub type DkMidiListFn = unsafe extern "C" fn(first: u32, out: *mut u8, max: u32) -> i32;
 
-/// `dk_midi_save`: Saves a MIDI mapping for all projects. A mapping with the same channel, CC number, track and knob is replaced. The same mapping again does nothing.
-pub type DkMidiSaveFn = unsafe extern "C" fn(mapping: *const u8) -> i32;
+/// `dk_midi_save`: Saves a MIDI mapping for all projects. With a slot it replaces the mapping of that slot. With DK_MIDI_ANY it replaces the mapping with the same channel, CC number, track and knob, or takes an empty slot. Another slot with the same channel, CC number, track and knob becomes empty. The same mapping again does nothing.
+pub type DkMidiSaveFn = unsafe extern "C" fn(mapping: *const u8, slot: u32) -> i32;
 
 /// `dk_midi_delete`: Deletes the MIDI mapping in a slot. An empty slot stays as it is.
 pub type DkMidiDeleteFn = unsafe extern "C" fn(slot: u32) -> i32;

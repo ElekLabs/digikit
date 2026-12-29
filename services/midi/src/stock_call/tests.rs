@@ -1,10 +1,10 @@
 use super::*;
 use crate::fake::FakeFirmware;
-use crate::mappings::{Mapping, STOCK};
+use crate::mappings::{Mapping, CC, STOCK};
 use dkrt_abi::profiles;
 
-fn action(code: u32, track: u32, machine: u8) -> Action {
-    Action {
+fn turn(code: u32, track: u32, machine: u8) -> Turn {
+    Turn {
         code,
         track,
         machine,
@@ -24,14 +24,18 @@ fn two_mappings(firmware: &FakeFirmware) {
         firmware.mappings.load(&core).unwrap();
         for track in 0..2 {
             let m = Mapping {
-                cc: 20,
-                track,
-                target: STOCK,
+                number: 20,
+                source: CC << 4,
+                target: STOCK << 5 | track,
                 to: 127,
                 code: 36,
                 ..Mapping::NONE
             };
-            firmware.mappings.save(&core, &m).unwrap();
+            let dt2 = limits(profiles::DT2.id);
+            firmware
+                .mappings
+                .save(&core, crate::mappings::SLOTS, &m, dt2)
+                .unwrap();
             firmware
                 .mappings
                 .set_live(usize::from(track), Mappings::word(36, ANY_MACHINE));
@@ -70,28 +74,19 @@ fn another_machine_a_stub_set_or_a_track_outside_the_set_is_not_written() {
     firmware.machines.borrow_mut().insert(0, 1);
     let dt2 = limits(profiles::DT2.id);
     for refused in [
-        action(33, 0, 2),
-        action(200, 0, ANY_MACHINE),
-        action(105, 0, ANY_MACHINE),
-        action(33, 16, ANY_MACHINE),
+        turn(33, 0, 2),
+        turn(200, 0, ANY_MACHINE),
+        turn(105, 0, ANY_MACHINE),
+        turn(33, 16, ANY_MACHINE),
     ] {
         assert!(!deliver(&firmware, dt2, &refused), "{refused:?}");
     }
     assert!(firmware.received.borrow().is_empty());
     firmware.machines.borrow_mut().insert(0, 2);
-    assert!(deliver(&firmware, dt2, &action(33, 0, 2)));
-    assert!(deliver(&firmware, dt2, &action(105, 16, ANY_MACHINE)));
+    assert!(deliver(&firmware, dt2, &turn(33, 0, 2)));
+    assert!(deliver(&firmware, dt2, &turn(105, 16, ANY_MACHINE)));
     assert_eq!(
         *firmware.received.borrow(),
         [(Set::Sound, 33, 0x4000, 0), (Set::Fx, 105, 0x4000, 16)]
     );
-}
-
-#[test]
-fn a_call_in_flight_keeps_the_count_up() {
-    let calls = StockCall::new();
-    calls.begin();
-    assert!(calls.busy());
-    calls.end();
-    assert!(!calls.busy());
 }

@@ -9,34 +9,38 @@
 #include <dk/shared/handles.h>
 
 /**
- * Copies the MIDI mapping slots from slot `first` on, the empty ones too. A module that calls it
- * needs the `midi` service.
+ * Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row
+ * plus 1. A module that calls it needs the `midi` service.
  *
  * @param first the first slot, from 0 to 63
- * @param out receives an array of `dk_midi_mapping` (\<dk/platform/midi.h\>); entry n is slot
- * `first` + n
- * @param max the number of entries in `out`
- * @return the number of entries written (0 from slot 64 on), or a negative error. DK_E_RANGE: `out`
- * is NULL. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call again.
+ * @param out receives an array of `dk_midi_row` (\<dk/platform/midi.h\>)
+ * @param max the number of rows in `out`
+ * @return the number of rows written (0 when no used slot is left), or a negative error.
+ * DK_E_RANGE: `out` is NULL. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so call
+ * again. DK_E_RUNTIME: the card has mappings of a newer digikit.
  * @since midi 0.1.0
  * @note Context: ui.
  */
 int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
 
 /**
- * Saves a MIDI mapping for all projects. A mapping with the same channel, CC number, track and knob
- * is replaced. The same mapping again does nothing.
+ * Saves a MIDI mapping for all projects. With a slot it replaces the mapping of that slot. With
+ * DK_MIDI_ANY it replaces the mapping with the same channel, CC number, track and knob, or takes an
+ * empty slot. Another slot with the same channel, CC number, track and knob becomes empty. The same
+ * mapping again does nothing.
  *
  * @param mapping a `dk_midi_mapping` (\<dk/platform/midi.h\>)
- * @return the slot of the mapping, or a negative error. DK_E_RANGE: a number is out of range, or
- * the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped.
- * DK_E_TABLE_FULL: all slots are in use. DK_E_RUNTIME: the card has mappings of a newer digikit.
- * DK_E_CONTRACT: `target` is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI
+ * @param slot the slot, 0 to 63, or DK_MIDI_ANY
+ * @return the slot of the mapping, or a negative error. DK_E_RANGE: a number or the slot is out of
+ * range, or the track may not be set on this device. DK_E_UNMAPPABLE: the knob cannot be mapped, or
+ * `param` of a stock knob names another knob. DK_E_TABLE_FULL: all slots are in use. DK_E_RUNTIME:
+ * the card has mappings of a newer digikit, or the slot holds one. DK_E_CONTRACT: the kind of the
+ * source or of the target is wrong. DK_E_SET_NO_PROJECT: no project yet. DK_E_CONTEXT: not the UI
  * task. DK_E_BUSY: the service is busy. An error changes nothing.
  * @since midi 0.1.0
  * @note Context: ui.
  */
-int32_t dk_midi_save(const void *mapping);
+int32_t dk_midi_save(const void *mapping, uint32_t slot);
 
 /**
  * Deletes the MIDI mapping in a slot. An empty slot stays as it is.

@@ -22,7 +22,7 @@ pub struct FakeFirmware {
     pub machines: RefCell<BTreeMap<u32, i32>>,
     pub no_project: Cell<bool>,
     pub received: RefCell<Vec<Received>>,
-    /// The codes and tracks `object_of` was asked for.
+    /// The codes and tracks `parameter_set` was asked for.
     pub objects: RefCell<Vec<(u32, u32)>>,
     /// Whether the count was up during each `receive`.
     pub busy_in_call: RefCell<Vec<bool>>,
@@ -58,7 +58,7 @@ impl Firmware for FakeFirmware {
         self.machines.borrow().get(&track).copied().unwrap_or(-1)
     }
 
-    fn object_of(&self, code: u32, track: u32) -> Result<(usize, Set), Status> {
+    fn parameter_set(&self, code: u32, track: u32) -> Result<(usize, Set), Status> {
         self.objects.borrow_mut().push((code, track));
         if self.no_project.get() {
             return Err(dkrt_sdk::proto::E_SET_NO_PROJECT);

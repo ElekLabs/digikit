@@ -1,15 +1,32 @@
 //! The calls a module makes (`dk_midi_*`, `<dk/platform/midi.h>`): one check for all of them, then the table.
 use super::{Host, Midi};
-use crate::mappings::{Mapping, Mappings, MAX_CODE, MODULE, SLOTS, STOCK};
+use crate::mappings::{Mapping, ANY_MACHINE, CC, MAX_CODE, MODULE, SLOTS, STOCK};
 use crate::stock_call::limits;
 use crate::stock_knob;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
+use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
 
-/// The bit of `Mapping::target` that `list` sets for a mapping whose knob is there now.
-pub const LIVE: u8 = 0x80;
+/// `Row::state`: a message of the source sets the knob now; the knob is not there now; this version cannot use the record.
+pub const WORKS: u8 = 1;
+pub const ABSENT: u8 = 2;
+pub const UNKNOWN: u8 = 3;
+/// The slot of `save` that means: the slot of the same source, track and knob, else any empty one.
+pub const ANY_SLOT: u32 = u32::MAX;
+
+/// One used slot as `list` gives it (`dk_midi_row`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(C)]
+pub struct Row {
+    pub mapping: Mapping,
+    pub slot: u8,
+    pub state: u8,
+    pub reserved: u16,
+}
+
+const _: () = assert!(core::mem::size_of::<Row>() == 20);
 
 /// The check of the UI task: the core's lists refuse every other one.
 pub fn on_ui_task<C: CoreApi>(core: &C) -> Result<(), Status> {
@@ -17,60 +34,96 @@ pub fn on_ui_task<C: CoreApi>(core: &C) -> Result<(), Status> {
 }
 
 impl<H: Host> Midi<H> {
-    /// What every call checks first: the UI task, and mappings loaded and ours.
-    fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static Mappings, Status> {
+    /// What every call checks first: the UI task, mappings loaded and ours, and a device with known tracks.
+    fn open<C: CoreApi>(&mut self, core: &C) -> Result<&'static TrackLimits, Status> {
         on_ui_task(core)?;
         self.load(core)?;
-        Ok(self.host.mappings())
+        limits(core.device_id()).ok_or(E_RANGE)
     }
 
-    /// The records of the slots from `first` on, empty ones too, at most `out.len()`; the count written.
+    /// The used slots from slot `first` on, at most `out.len()`; the count written.
     pub fn list<C: CoreApi>(
         &mut self,
         core: &C,
         first: u32,
-        out: &mut [Mapping],
+        out: &mut [Row],
     ) -> Result<u32, Status> {
-        let mappings = self.open(core)?;
-        let count = (SLOTS as u32).saturating_sub(first).min(out.len() as u32);
-        let mut slot = first as usize;
-        for to in out.iter_mut().take(count as usize) {
-            *to = *mappings.record(slot);
-            if mappings.live(slot) != 0 {
-                to.target |= LIVE;
+        let (limits, mappings) = (self.open(core)?, self.host.mappings());
+        let mut count = 0;
+        let mut next = first.min(SLOTS as u32) as usize;
+        while next < SLOTS {
+            let slot = next;
+            next += 1;
+            let mapping = *mappings.record(slot);
+            if mapping.is_empty() {
+                continue;
             }
-            slot = slot.wrapping_add(1);
+            let Some(to) = out.get_mut(count) else {
+                break;
+            };
+            let live = mappings.live(slot);
+            let machine = live as u8 & ANY_MACHINE;
+            let state = if !mapping.valid(limits) {
+                UNKNOWN
+            } else if live != 0
+                && (machine == ANY_MACHINE
+                    || core.track_type(mapping.track()) == i32::from(machine))
+            {
+                WORKS
+            } else {
+                ABSENT
+            };
+            *to = Row {
+                mapping,
+                slot: slot as u8,
+                state,
+                reserved: 0,
+            };
+            count += 1;
         }
-        Ok(count)
+        Ok(count as u32)
     }
 
-    /// Save a mapping; its slot.
-    pub fn save<C: CoreApi>(&mut self, core: &C, mapping: &Mapping) -> Result<u32, Status> {
-        let mappings = self.open(core)?;
+    /// Save a mapping in `slot`, or with [`ANY_SLOT`] where it belongs; its slot.
+    pub fn save<C: CoreApi>(
+        &mut self,
+        core: &C,
+        mapping: &Mapping,
+        slot: u32,
+    ) -> Result<u32, Status> {
+        let (limits, mappings) = (self.open(core)?, self.host.mappings());
         let mut m = *mapping;
-        let limits = limits(core.device_id()).ok_or(E_RANGE)?;
-        let track = u32::from(m.track);
-        // by number, before any call into the firmware: a track the device does not let be written
-        let known = track < limits.sound_tracks || limits.fx_track == Some(track);
-        // the other numbers in one test: a channel is 4 bits, a CC number and a knob value are 7
-        if !known || (m.channel & 0xf0) | ((m.cc | m.from | m.to) & 0x80) != 0 {
+        if m.source_kind() != CC || !matches!(m.target_kind(), STOCK | MODULE) {
+            return Err(E_CONTRACT);
+        }
+        if m.target_kind() == MODULE {
+            m.code = 0;
+        }
+        let at = match slot {
+            ANY_SLOT => SLOTS,
+            slot if (slot as usize) < SLOTS => slot as usize,
+            _ => return Err(E_RANGE),
+        };
+        // by number, before any call into the firmware
+        if !m.valid(limits) {
             return Err(E_RANGE);
         }
+        let track = m.track();
         // the code of the knob if it is there now, to see that a mapping of it can act
-        let code = match m.target {
-            STOCK => {
-                let row = self.host.stock_row(core, u32::from(m.code));
-                let row = row
-                    .filter(|&row| stock_knob::is_knob(row))
-                    .ok_or(E_UNMAPPABLE)?;
-                m.param = TargetId::new(stock_knob::check(row), 0);
-                i32::from(m.code)
+        let code = if m.target_kind() == STOCK {
+            let row = self.host.stock_row(core, u32::from(m.code));
+            let row = row
+                .filter(|&row| stock_knob::is_knob(row))
+                .ok_or(E_UNMAPPABLE)?;
+            let check = TargetId::new(stock_knob::check(row), 0);
+            // a mapping that was made for another knob at this code is not bound to this one
+            if m.param != TargetId::new(0, 0) && m.param != check {
+                return Err(E_UNMAPPABLE);
             }
-            MODULE => {
-                m.code = 0;
-                core.parameter_code(m.param, track)
-            }
-            _ => return Err(E_CONTRACT),
+            m.param = check;
+            i32::from(m.code)
+        } else {
+            core.parameter_code(m.param, track)
         };
         if code >= 0 {
             if code as u32 > MAX_CODE {
@@ -78,7 +131,7 @@ impl<H: Host> Midi<H> {
             }
             if !self
                 .host
-                .object_of(code as u32, track)?
+                .parameter_set(code as u32, track)?
                 .1
                 .admits(limits, track)
             {
@@ -89,14 +142,15 @@ impl<H: Host> Midi<H> {
             return Err(code);
         }
         // SAFETY: the UI task, after `load`
-        let slot = unsafe { mappings.save(core, &m) }?;
+        let slot = unsafe { mappings.save(core, at, &m, limits) }?;
         self.changed();
         Ok(slot as u32)
     }
 
     /// Delete the mapping in `slot`; an empty slot stays as it is.
     pub fn delete<C: CoreApi>(&mut self, core: &C, slot: u32) -> Result<(), Status> {
-        let mappings = self.open(core)?;
+        self.open(core)?;
+        let mappings = self.host.mappings();
         if slot as usize >= SLOTS {
             return Err(E_RANGE);
         }
@@ -108,10 +162,10 @@ impl<H: Host> Midi<H> {
 
     fn changed(&mut self) {
         self.revision += 1;
-        self.stale.set(true);
+        self.stale = true;
     }
 
-    /// A number that changes when the list can be different.
+    /// A number that changes when a row of the list can be different.
     pub fn revision(&self) -> u32 {
         self.revision
     }

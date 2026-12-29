@@ -35,7 +35,7 @@ impl Firmware for Fw {
         ImportCore.track_type(track)
     }
 
-    fn object_of(&self, code: u32, track: u32) -> Result<(usize, Set), Status> {
+    fn parameter_set(&self, code: u32, track: u32) -> Result<(usize, Set), Status> {
         #[cfg(target_arch = "m68k")]
         {
             use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;

@@ -4,7 +4,7 @@ use crate::mappings::{Mappings, ANY_MACHINE};
 
 /// One knob to set.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Action {
+pub struct Turn {
     /// The firmware's code of the knob.
     pub code: u32,
     pub track: u32,
@@ -16,7 +16,7 @@ pub struct Action {
 
 /// The first slot from `from` on that the control change `message` (status byte, number, value) sets a knob with, and what it sets.
 #[inline(never)]
-pub fn route(mappings: &Mappings, from: usize, message: [u8; 3]) -> Option<(usize, Action)> {
+pub fn route(mappings: &Mappings, from: usize, message: [u8; 3]) -> Option<(usize, Turn)> {
     let [status, cc, value] = message;
     let mut next = from;
     let (slot, live) = loop {
@@ -28,13 +28,13 @@ pub fn route(mappings: &Mappings, from: usize, message: [u8; 3]) -> Option<(usiz
         next = slot + 1;
     };
     let m = mappings.record(slot);
-    let action = Action {
+    let turn = Turn {
         code: u32::from(live >> 7),
-        track: u32::from(m.track),
+        track: m.track(),
         machine: live as u8 & ANY_MACHINE,
         raw: scale(m.from, m.to, value & 0x7f),
     };
-    Some((slot, action))
+    Some((slot, turn))
 }
 
 /// CC value `v` (0..127) in `from ..= to`, to the nearest knob value, times 256.

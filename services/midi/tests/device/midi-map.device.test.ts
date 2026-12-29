@@ -25,9 +25,11 @@ const STOCK = {
 /** The mapped range of that knob, unlike what the CC gives the knob without a mapping. */
 const FROM = 10;
 const TO = 20;
-/** `dk_midi_mapping::target`. */
+/** The kinds of `dk_midi_mapping::source` and `::target`, and `dk_midi_row::state`. */
+const SOURCE_CC = 1;
 const TARGET = { stock: 1, module: 2 } as const;
-const LIVE = 0x80;
+const WORKS = 1;
+const ANY_SLOT = 255;
 /** A CC number the firmware gives no meaning, for the knob of the module. */
 const MODULE_CC = 20;
 const WITHIN = { withinMs: 4000, intervalMs: 20 } as const;
@@ -35,9 +37,8 @@ const WITHIN = { withinMs: 4000, intervalMs: 20 } as const;
 interface Listed {
   done: boolean;
   result: number;
-  target: number;
-  cc: number;
-  code: number;
+  slot: number;
+  state: number;
 }
 
 cardRigs(
@@ -55,18 +56,20 @@ cardRigs(
       run.usb(rt, async (dk) => {
         const read = async (): Promise<Listed> => {
           const b = Buffer.from((await dk.request(0x0e, Buffer.from('q'))).body);
-          return { done: b[0] === 1, result: b.readInt32BE(1), cc: b[10]!, target: b[12]!, code: b.readUInt16BE(15) };
+          return { done: b[0] === 1, result: b.readInt32BE(1), slot: b[25]!, state: b[26]! };
         };
         expect((await dk.request(0x0e, body)).status, 'the request is stored').toBe(0);
         return pollUntil(rt.clock, read, (r) => r.done, { ...WITHIN, message: 'the fixture did not serve the request in the UI task' });
       });
 
     const save = async (rt: TestRuntime, m: { cc: number; target: 'stock' | 'module'; from: number; to: number; code?: number }) => {
-      const body = Buffer.alloc(17);
+      const body = Buffer.alloc(18);
       body.write('s');
+      body.writeUInt16BE(m.cc, 1);
       // channel 1, track 1
-      body.set([0, m.cc, 0, TARGET[m.target], m.from, m.to], 1);
+      body.set([SOURCE_CC << 4, TARGET[m.target] << 5, m.from, m.to], 3);
       body.writeUInt16BE(m.code ?? 0, 7);
+      body[17] = ANY_SLOT;
       const saved = await ask(rt, body);
       expect(saved.result, 'the slot of the saved mapping').toBeGreaterThanOrEqual(0);
       return saved.result;
@@ -77,7 +80,7 @@ cardRigs(
       pollUntil(
         rt.clock,
         () => ask(rt, Buffer.from(['l'.charCodeAt(0), slot])),
-        (m) => Boolean(m.target & LIVE) === want,
+        (m) => m.result === 1 && m.slot === slot && (m.state === WORKS) === want,
         { ...WITHIN, message: () => `the knob of mapping ${slot} ${want ? 'is there' : 'is gone'}` },
       );
 

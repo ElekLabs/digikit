@@ -1,5 +1,7 @@
 use super::*;
-use crate::mappings::{Mapping, ANY_MACHINE, STOCK};
+use crate::mappings::{Mapping, ANY_MACHINE, CC, STOCK};
+use dkrt_abi::parameter::TrackLimits;
+use dkrt_abi::profiles;
 use dkrt_test_support::FakeCore;
 use std::boxed::Box;
 use std::vec::Vec;
@@ -25,11 +27,10 @@ fn the_value_goes_from_one_end_to_the_other_also_inverted() {
 fn each_live_mapping_of_the_channel_and_number_answers() {
     let core = FakeCore::new();
     let mappings = Box::leak(Box::new(Mappings::new()));
-    let entry = |channel, cc, track, code| Mapping {
-        channel,
-        cc,
-        track,
-        target: STOCK,
+    let entry = |channel: u8, number, track: u8, code| Mapping {
+        number,
+        source: CC << 4 | channel,
+        target: STOCK << 5 | track,
         to: 127,
         code,
         ..Mapping::NONE
@@ -44,7 +45,10 @@ fn each_live_mapping_of_the_channel_and_number_answers() {
             entry(0, 21, 0, 39),
             entry(0, 20, 2, 40),
         ] {
-            mappings.save(&core, &e).unwrap();
+            let limits = TrackLimits::of(profiles::DT2.id).unwrap();
+            mappings
+                .save(&core, crate::mappings::SLOTS, &e, limits)
+                .unwrap();
         }
     }
     let live = |code| Mappings::word(code, ANY_MACHINE);

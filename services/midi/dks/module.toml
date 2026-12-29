@@ -6,8 +6,7 @@ category = "core"
 role = "service"
 service = "midi"
 type = "raw"
-# first of the services: the core asks `can_detach` in this order and stops at the first "no", and this one takes the knobs of modules out of use in it
-callback_order = 50
+callback_order = 800
 author = "digikit"
 status = "experimental"
 summary = "The midi service of the runtime as a service file: a control change sets a knob"

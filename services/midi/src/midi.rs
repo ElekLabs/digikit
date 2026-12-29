@@ -1,11 +1,11 @@
 //! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
 //! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
 use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
-use crate::stock_call::{Firmware, StockCall};
+use crate::stock_call::{limits, Firmware, StockCall};
 use crate::stock_knob::{self, StockRow};
-use core::cell::Cell;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::provider::{Provider, Status, Ticker};
+use dkrt_abi::parameter::TrackLimits;
+use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
@@ -21,16 +21,18 @@ pub trait Host: Firmware + Default {
 
 /// The phase of the live job while it runs (`dk_live_state`).
 const JOB_RUNS: u32 = 1;
+/// The track numbers of any device: up to 16 tracks with a sound and the FX track.
+const TRACKS: usize = 17;
 
 pub struct Midi<H: Host> {
     pub(crate) host: H,
     /// What `load` answered; `E_AGAIN` until the store has.
     stored: Status,
     pub(crate) revision: u32,
-    /// The live job seen last, and the machine types of the tracks that module knobs are on: a change of either means the codes are looked up again.
+    /// The live job seen last, and the machine type of each track with a mapping: a change of either means the codes are looked up again.
     serial: u32,
-    machines: u32,
-    pub(crate) stale: Cell<bool>,
+    machines: [u8; TRACKS],
+    pub(crate) stale: bool,
 }
 
 /// `Midi::stored` before the store has answered.
@@ -43,8 +45,8 @@ impl<H: Host> Midi<H> {
             stored: NOT_LOADED,
             revision: 0,
             serial: 0,
-            machines: 0,
-            stale: Cell::new(true),
+            machines: [0; TRACKS],
+            stale: true,
         }
     }
 
@@ -58,7 +60,7 @@ impl<H: Host> Midi<H> {
                 Err(E_RUNTIME) => E_RUNTIME,
                 Err(status) => return Err(status),
             };
-            self.stale.set(true);
+            self.stale = true;
             self.revision += 1;
         }
         match self.stored {
@@ -67,23 +69,26 @@ impl<H: Host> Midi<H> {
         }
     }
 
-    /// The live word of `m` as things are now; 0 when its knob is not there: the message then goes to the firmware.
-    fn find<C: CoreApi>(&self, core: &C, m: &Mapping, stock_types: u32) -> u16 {
-        match m.target {
+    /// The live word of `m`, a [valid](Mapping::valid) record, as things are now; 0 when its knob is not there: the message then goes to the firmware.
+    fn find<C: CoreApi>(&self, core: &C, m: &Mapping, limits: &TrackLimits) -> u16 {
+        match m.target_kind() {
             STOCK => match self.host.stock_row(core, u32::from(m.code)) {
                 Some(row)
                     if stock_knob::is_knob(row) && stock_knob::check(row) == m.param.module.0 =>
                 {
-                    Mappings::word(u32::from(m.code), stock_knob::machine(row, stock_types))
+                    Mappings::word(
+                        u32::from(m.code),
+                        stock_knob::machine(row, limits.stock_machine_types),
+                    )
                 }
                 _ => 0,
             },
             MODULE => {
-                let code = core.parameter_code(m.param, u32::from(m.track));
+                let code = core.parameter_code(m.param, m.track());
                 if code < 0 {
                     return 0;
                 }
-                let machine = core.track_type(u32::from(m.track));
+                let machine = core.track_type(m.track());
                 let machine = if (0..i32::from(ANY_MACHINE)).contains(&machine) {
                     machine as u8
                 } else {
@@ -106,24 +111,39 @@ impl<H: Host> Midi<H> {
         if job.phase == JOB_RUNS {
             return;
         }
-        let resolve = self.stale.replace(false) || job.serial != self.serial;
+        let Some(limits) = limits(core.device_id()) else {
+            return;
+        };
         let mappings = self.host.mappings();
-        let stock_types = stock_knob::stock_types(core.device_id());
-        let mut machines = 0u32;
-        for slot in 0..SLOTS {
+        let resolve = core::mem::replace(&mut self.stale, false) || job.serial != self.serial;
+        let mut moved = false;
+        let mut slot = 0;
+        while slot < SLOTS {
             let m = mappings.record(slot);
-            if m.target == MODULE {
-                machines = machines.rotate_left(7) ^ core.track_type(u32::from(m.track)) as u32;
+            // no number of a record from the store reaches the firmware before this
+            let valid = m.valid(limits);
+            if valid {
+                let machine = core.track_type(m.track()) as u8;
+                if let Some(seen) = self.machines.get_mut(m.track() as usize) {
+                    moved |= *seen != machine;
+                    *seen = machine;
+                }
             }
             if resolve {
-                mappings.set_live(slot, self.find(core, m, stock_types));
+                let word = if valid { self.find(core, m, limits) } else { 0 };
+                if (word != 0) != (mappings.live(slot) != 0) {
+                    self.revision += 1;
+                }
+                mappings.set_live(slot, word);
             }
+            slot += 1;
         }
-        // a track has another machine: look again in the next pass
-        if !resolve && machines != self.machines {
-            self.stale.set(true);
+        // a track has another machine: the list can be different, and the codes are looked up again in the next pass
+        if moved {
+            self.revision += 1;
+            self.stale |= !resolve;
         }
-        (self.serial, self.machines) = (job.serial, machines);
+        self.serial = job.serial;
     }
 }
 
@@ -142,12 +162,18 @@ impl<C: CoreApi, H: Host> Provider<C> for Midi<H> {
         }
     }
 
-    /// Asked before a module goes, and by the core once more on every way out right before the module's rows go: the knobs of modules are dead from here until the
-    /// tick looks them up again, also when the answer is "not yet".
-    fn can_detach(&self, core: &C) -> Result<(), Status> {
-        self.host.mappings().kill_modules();
-        self.stale.set(true);
-        self.can_stop(core)
+    /// A module's rows are about to go: the knobs of modules are dead from here until the tick looks them up again, and a call that began before may still be
+    /// inside the rows.
+    fn let_go(&mut self, _core: &C) -> Step {
+        if self.host.mappings().kill_modules() {
+            self.revision += 1;
+        }
+        self.stale = true;
+        if self.host.calls().busy() {
+            Step::Pending
+        } else {
+            Step::Done
+        }
     }
 }
 

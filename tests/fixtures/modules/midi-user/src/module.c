@@ -1,9 +1,10 @@
 /* test/midi-user: makes the calls of the midi service (<dk/platform/midi.h>) when a test asks, for the service's device test. The calls are for the UI task and a SysEx command
    runs in the MIDI task, so the command only stores the request and the module's tick makes the call.
 
-     0x0e  request: body = op (u8) and its argument. 's' a `dk_midi_mapping` (16 bytes, big-endian); for DK_MIDI_MODULE the fixture finds the knob `level` of test/sine itself.
-                    'd' a slot (u8). 'l' a slot (u8), to read it. 'q' nothing: only read the answer.
-           reply:   done (u8, 1 when the last request is served), its result (BE32), the revision (BE32), the mapping last listed (16 bytes): 25 bytes. */
+     0x0e  request: body = op (u8) and its argument. 's' a `dk_midi_mapping` (16 bytes, big-endian) and a slot (u8, 255 for DK_MIDI_ANY); for a module knob the fixture
+                    finds the knob `level` of test/sine itself. 'd' a slot (u8). 'l' a slot (u8), to read the first used row from it on. 'q' nothing: only read the
+                    answer.
+           reply:   done (u8, 1 when the last request is served), its result (BE32), the revision (BE32), the row last listed (20 bytes): 29 bytes. */
 #include <dk/core/bytes.h>
 #include <dk/core/module.h>
 #include <dk/shared/imports.h>
@@ -18,10 +19,12 @@
 static volatile uint32_t asked, served;
 static uint8_t op, slot;
 static dk_midi_mapping wanted;
+/* the bytes of a save: the mapping and its slot */
+#define SAVE_LEN (sizeof wanted + 1u)
 /* the answer: written by the UI task before `served` */
 static int32_t result;
 static uint32_t revision;
-static dk_midi_mapping listed;
+static dk_midi_row listed;
 
 static void tick(dk_module_ctx *ctx)
 {
@@ -32,11 +35,11 @@ static void tick(dk_module_ctx *ctx)
         return;
     BARRIER();
     if (op == 's') {
-        result = wanted.target == DK_MIDI_MODULE
+        result = dk_midi_target_kind(&wanted) == DK_MIDI_MODULE
                      ? dk_param_find("test/sine", "level", &wanted.param)
                      : DK_OK;
         if (result == DK_OK)
-            result = dk_midi_save(&wanted);
+            result = dk_midi_save(&wanted, slot == 255u ? DK_MIDI_ANY : slot);
     } else if (op == 'd') {
         result = dk_midi_delete(slot);
     } else {
@@ -68,14 +71,16 @@ static int32_t command(uint32_t cmd, uint32_t seqno, const void *body, uint32_t 
     }
     if (asked != served)
         return DK_E_BUSY;
-    if (in[0] == 's' ? len != 1u + sizeof wanted : len != 2u)
+    if (in[0] == 's' ? len != 1u + SAVE_LEN : len != 2u)
         return DK_E_FORMAT;
     op = in[0];
-    if (op == 's')
+    if (op == 's') {
         for (uint32_t i = 0; i < sizeof wanted; i++)
             ((uint8_t *)&wanted)[i] = in[1 + i];
-    else
+        slot = in[SAVE_LEN];
+    } else {
         slot = in[1];
+    }
     BARRIER();
     asked = asked + 1u;
     return 0;

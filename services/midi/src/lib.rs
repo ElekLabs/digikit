@@ -14,7 +14,7 @@ pub mod stock_call;
 mod stock_knob;
 
 pub use mappings::Mapping;
-pub use midi::calls::{on_ui_task, LIVE};
+pub use midi::calls::{on_ui_task, Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
 pub use midi::{Host, Midi};
 pub use stock_knob::StockRow;
 

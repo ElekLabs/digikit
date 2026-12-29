@@ -3,11 +3,11 @@
 //! the MIDI task into the firmware.
 use core::cell::Cell;
 use core::mem::MaybeUninit;
-use dkrt_abi::provider::{Provider, Status, Ticker};
+use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture, Work,
 };
-use dkrt_svc_midi::Mapping;
+use dkrt_svc_midi::{Mapping, Row};
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();
@@ -36,8 +36,8 @@ impl Provider<FakeCore> for Driven {
     fn can_stop(&self, core: &FakeCore) -> Result<(), Status> {
         Provider::can_stop(&self.midi, core)
     }
-    fn can_detach(&self, core: &FakeCore) -> Result<(), Status> {
-        Provider::can_detach(&self.midi, core)
+    fn let_go(&mut self, core: &FakeCore) -> Step {
+        Provider::let_go(&mut self.midi, core)
     }
 }
 
@@ -98,11 +98,17 @@ impl ServiceFixture for MidiFixture {
 
     /// The mappings and which of them are live.
     fn state(core: &FakeCore) -> Vec<u32> {
-        let mut out = [Mapping::NONE; 64];
+        let none = Row {
+            mapping: Mapping::NONE,
+            slot: 0,
+            state: 0,
+            reserved: 0,
+        };
+        let mut out = [none; 64];
         let count = subject::<Driven, _>(|d| d.midi.list(core, 0, &mut out)).expect("the list");
         out[..count as usize]
             .iter()
-            .map(|m| u32::from(m.target))
+            .map(|r| u32::from_be_bytes([r.slot, r.state, r.mapping.source, r.mapping.target]))
             .collect()
     }
 }
