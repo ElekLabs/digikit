@@ -2,7 +2,6 @@
 use super::{Host, Midi};
 use crate::mappings::{Mapping, CC, MODULE, STOCK};
 use crate::stock_call::Set;
-use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
@@ -40,22 +39,19 @@ impl<H: Host> Midi<H> {
             ..Mapping::NONE
         };
         if self.host.stock_row(core, code).is_none() {
+            // the module parameter that has the code on this track
             m.target = MODULE << 5 | track as u8;
-            m.param = self.module_knob(core, code, track).ok_or(E_UNMAPPABLE)?;
+            loop {
+                if !self.host.next_parameter(&mut m.param) {
+                    return Err(E_UNMAPPABLE);
+                }
+                if core.parameter_code(m.param, track) == code as i32 {
+                    break;
+                }
+            }
         }
         self.bind(core, &mut m, limits)?;
         Ok(m)
-    }
-
-    /// The module parameter that has `code` on `track`.
-    fn module_knob<C: CoreApi>(&self, core: &C, code: u32, track: u32) -> Option<TargetId> {
-        let mut id = TargetId::new(0, 0);
-        while self.host.next_parameter(&mut id) {
-            if core.parameter_code(id, track) == code as i32 {
-                return Some(id);
-            }
-        }
-        None
     }
 }
 
