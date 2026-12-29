@@ -27,7 +27,7 @@
   },
   "DIGI_GATE_COVERAGE": {
    "owner": "ts:tools/nx",
-   "purpose": "Set to 1 by the full gate: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"
+   "purpose": "Set to 1 by mise run tia:record: the command of each device task exports it as DIGI_COVERAGE, so host tasks never record coverage"
   },
   "DIGI_COVERAGE_OUT": {
    "owner": "typescript:tests/regression",

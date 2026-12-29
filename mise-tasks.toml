@@ -297,6 +297,12 @@ description = "Explain the test selection of a level (default all: affected plan
 run = "node tools/nx/tia-explain.ts"
 description = "Test impact analysis (shadow): the device runs the coverage map says a change from the map's commit to HEAD reaches, with the reason per run; -- --base SHA --record FILE --map DIR. Runs nothing"
 
+["tia:record"]
+quiet = true
+env = { DIGI_GATE_COVERAGE = "1" }
+run = "node tools/nx/gate.mjs --level all"
+description = "test:all with guest coverage recording, for the test impact analysis: slower than a normal gate; writes the per-test coverage map out/coverage-map/<worktree>/ (raw files in dist/coverage); a cached device run records nothing. Takes the arguments of test:all"
+
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
 description = "Test ledger: every test case of the repo (Vitest list mode; Rust and Python from a source scan, --compiled for the exact listing) with project, target and level. Writes dist/test-ledger/before.json of this worktree (--after: after.json; --out FILE: elsewhere); --diff [OLD NEW] [--allow FILE] compares before and after (or two files) and exits 1 on a removed case that is not allowed. Runs no test"

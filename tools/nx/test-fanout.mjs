@@ -56,7 +56,7 @@ const main = () => {
   const top = Number(opt('--top', 30));
   const entries = readMap(opt('--map') ? resolve(opt('--map')) : mapDir(here));
   if (!entries.length)
-    throw new Error('no coverage map: pass --map DIR (out/coverage-map/<worktree> after a full gate)');
+    throw new Error('no coverage map: pass --map DIR (out/coverage-map/<worktree> after mise run tia:record)');
   const churn30 = parseChurn(git('log', '--no-merges', '--since=30.days', '--name-only', '--pretty=format:'));
   const churn90 = parseChurn(git('log', '--no-merges', '--since=90.days', '--name-only', '--pretty=format:'));
   const tracked = new Set(git('ls-files').split('\n').filter(Boolean));

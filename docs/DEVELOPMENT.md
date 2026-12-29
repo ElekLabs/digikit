@@ -382,6 +382,7 @@ Test runs print compact output by default; read a failed task with `node tools/n
 dist/patchkit/patchkit --root . port verify firmware/*.syx   # ports against the stock images, nothing boots (gate target patchkit:port-verify; docs/TESTING.md "Other Nx gate targets")
 mise run test:changed         # while iterating: the static checks and the changed folders' quick tests, then the device command the merge gate would select for your change, preflighted, not run (docs/TESTING.md "test:changed")
 node tools/nx/gate.mjs --tier merge --explain --reprove-from GATED_HEAD   # after merging main into a gated branch: per selected task `cache hit`, `reproved by the gate at SHA` or `cache rerun`; the reruns are what to re-prove (docs/TESTING.md "Merge queue" step 4)
+mise run tia:record            # test:all with coverage recording: slower than a normal gate; writes out/coverage-map/<worktree>/ for tia:explain
 mise run tia:explain -- --base SHA   # test impact analysis in shadow mode: the device runs the coverage map says the change since SHA reaches, with reasons; skips nothing (docs/TESTING.md "Test impact analysis")
 mise run test:fanout           # per file changed in 90 days: device runs a change selects by Nx and by the coverage map, weighted by churn, classed; runs nothing (docs/TESTING.md "Test impact analysis")
 mise run test                 # level test: lint, format, types, host and Python tests of the affected projects; no builds or devices
