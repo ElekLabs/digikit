@@ -6,7 +6,8 @@
    The decoding below is the contract; shot.s writes the same numbers as literals, because assembly cannot read a C header:
      SMP    pool index = word >> 8, clamped to 15 (a modulated word above the last slot selects it). An unpublished entry plays the nearest
             published one below it, else the nearest above; silent only when none is published. Latched at note-on.
-     START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block.
+     START, END  frame = round(frames * word / SHOT_WORD_SPAN), at most `frames`. Read every block. An END at or before START gives the shortest
+            piece from START: the frames of SHOT_MIN_GAP_RAW words, at least 2, at most `frames`, moved back at the end of the sample.
      PLAY   mode = word >> 8, at most 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD. Read every block; a change flips the direction at the cursor.
      PITCH  SHOT_PITCH_NEUTRAL plays the note unchanged, each unit is 3/8 semitone.
    The cursor rate in frames per output sample, Q16.16, is srcrate / 48000 * 2^((note - 60 + (PITCH - NEUTRAL) * 3 / 2048) / 12), limited to

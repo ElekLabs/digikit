@@ -173,6 +173,17 @@ def frames_of(word, frames):
     return min(int(np.rint(f)), frames)
 
 
+def region(start_word, end_word, frames):
+    """The frames a note plays. An END at or before START gives the shortest piece from START (the frames of the knobs' closest gap of 16 words, at least
+    2, at most the sample), moved back at the end of the sample."""
+    start, end = frames_of(start_word, frames), frames_of(end_word, frames)
+    if end <= start:
+        least = min(max(frames_of(16, frames), 2), frames)
+        end = min(start + least, frames)
+        start = end - least
+    return start, end
+
+
 def expected_rate(note, pitch_word, src_rate=RATE_HZ, reverse=False):
     x = ((note - 60) + (pitch_word - 0x4000) * 3 / 2048) / 12
     r = round(src_rate / 48000 * 2**x * 65536)
@@ -191,8 +202,7 @@ def check(s, note=60, blocks=8, **params):
     got_l, got_r = s.play(note, blocks, params)
     reverse = p["play"] >> 8 <= 1
     loop = p["play"] >> 8 in (1, 2)
-    start = frames_of(p["start"], s.frames)
-    end = frames_of(p["end"], s.frames)
+    start, end = region(p["start"], p["end"], s.frames)
     cur = s.cursor()
     rate = cur[4] - (1 << 32) if cur[4] >= 1 << 31 else cur[4]
     want = expected_rate(note, p["pitch"], s.src_rate, reverse)

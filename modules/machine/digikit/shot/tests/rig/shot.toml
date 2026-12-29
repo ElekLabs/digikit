@@ -2346,3 +2346,862 @@ slot = 2
 kind = "playhead"
 block = 9
 active = false
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: end before start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: end before start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 768, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-before-start-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: end equal to start (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16256, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: end equal to start (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 16256, play = 768, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-end-equal-to-start-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: start at the very end (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: start at the very end (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 768, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-at-the-very-end-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: start and end at the very end (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 32512, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: start and end at the very end (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 32512, play = 768, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-start-and-end-at-the-very-end-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: reverse (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 0, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: reverse (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 0, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: reverse with start at the very end (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 0, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-with-start-at-the-very-end-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-with-start-at-the-very-end-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: reverse with start at the very end (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 0, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-reverse-with-start-at-the-very-end-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: fwd loop (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 512, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 2
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: fwd loop (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 512, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: rev loop (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 256, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 2
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: rev loop (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16256, end = 6503, play = 256, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-rev-loop-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: fwd loop with start at the very end (left and right)"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 512, pitch = 16384 }
+blocks = 3
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-with-start-at-the-very-end-l.f32"
+blocks = [0, 3]
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-with-start-at-the-very-end-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+[[case.check]]
+kind = "voice-active"
+block = 2
+
+
+[[case]]
+name = "an end at or before start plays the shortest piece: fwd loop with start at the very end (left only)"
+devices = ["dn2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = false
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 32512, end = 0, play = 512, pitch = 16384 }
+blocks = 4
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-fwd-loop-with-start-at-the-very-end-l.f32"
+blocks = [1, 4]
+atol = 0
+
+[[case.check]]
+kind = "peak"
+min = 0.001
+
+
+[[case]]
+name = "the shortest piece of a longer sample: at the closest knob positions"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 6400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16338, end = 16354, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "the shortest piece of a longer sample: crossed"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 6400
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/gen-tone-6400.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 16338, end = 0, play = 768, pitch = 16384 }
+blocks = 2
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-length-6400.f32"
+channel = "right"
+atol = 0
+
+
+[[case]]
+name = "a live end moved before start behind the cursor ends the voice with the ramp"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 3
+
+[[case.step]]
+params = { start = 3252, end = 0 }
+blocks = 3
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-end-moved-before-start-behind-the-cursor-ends-the-voice-with-the-ramp-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-end-moved-before-start-behind-the-cursor-ends-the-voice-with-the-ramp-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-ends"
+after = 0
+within = 5
+
+
+[[case]]
+name = "a live end moved before start ahead of the cursor plays on to the shortest piece"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 0, end = 32512, play = 768, pitch = 16384 }
+blocks = 1
+
+[[case.step]]
+params = { start = 16256, end = 6503 }
+blocks = 5
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-end-moved-before-start-ahead-of-the-cursor-plays-on-to-the-shortest-piece-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/a-live-end-moved-before-start-ahead-of-the-cursor-plays-on-to-the-shortest-piece-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-ends"
+after = 0
+within = 4
+
+
+[[case]]
+name = "a live end moved before start in a loop repeats the shortest piece"
+devices = ["dt2"]
+context = "friendly"
+pool_ctl = "_shot_sample_ctl"
+right = true
+
+[[case.pool]]
+index = 0
+frames = 200
+rate = 48000
+channels = 2
+token = 7
+planes = "ref/pcm-1-2.i16"
+
+
+[[case.step]]
+note = 60
+vel = 100
+params = { smp = 0, start = 6503, end = 16256, play = 512, pitch = 16384 }
+blocks = 3
+
+[[case.step]]
+params = { end = 3252 }
+blocks = 3
+trigger = false
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-live-loop-l.f32"
+atol = 0
+
+[[case.check]]
+kind = "matches-table"
+file = "ref/crossed-live-loop-r.f32"
+channel = "right"
+atol = 0
+
+[[case.check]]
+kind = "voice-active"
+block = 5

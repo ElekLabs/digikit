@@ -14,7 +14,9 @@
 // Parameters, as in the stock one-shot (latched at note-on: SMP and the first cursor; read every block: START, END, PLAY, PITCH):
 //   SMP          pool index 0 .. 15 (the word is index << 8). A word above 15 << 8 (a modulated SMP) selects slot 15. An empty entry plays the nearest
 //                published one below it, else above; with none published, or a closed or unplayable entry, the voice ends.
-//   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. END <= START plays nothing.
+//   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. An END at or before START gives the
+//                shortest piece from START: as many frames as SHOT_MIN_GAP_RAW words (the closest the knobs go), at least 2, at most the sample;
+//                at the end of the sample the piece moves back to lie inside it.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
 //                A cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
 //   PLAY         mode = word >> 8, 0 .. 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order). REV and REV.L play backwards from END - 1 down to START.
@@ -73,7 +75,8 @@
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
-#define SHOT_START_END_FRAMES \
+// An END at or before START: R3 = start + the shortest piece (R9), at most frames, and R2 = R3 - R9. DONE labels the instruction after the macro.
+#define SHOT_START_END_FRAMES(DONE) \
     R9 = DM(SHOT_P_START, I4); \
     R10 = DM(SHOT_P_END, I4); \
     F11 = FLOAT R0; \
@@ -87,7 +90,20 @@
     F3 = F3 * F11; \
     F3 = F3 * F1; \
     R3 = FIX F3; \
-    R3 = MIN(R3, R0)
+    R3 = MIN(R3, R0); \
+    COMP(R3, R2); \
+    IF GT JUMP DONE; \
+    R9 = SHOT_MIN_GAP_RAW; \
+    F9 = FLOAT R9; \
+    F9 = F9 * F11; \
+    F9 = F9 * F1; \
+    R9 = FIX F9; \
+    R10 = 2; \
+    R9 = MAX(R9, R10); \
+    R9 = MIN(R9, R0); \
+    R3 = R2 + R9; \
+    R3 = MIN(R3, R0); \
+    R2 = R3 - R9
 
 // I5 = the record and I1 = the control set of the track in R0 (normal-word addresses); the DAG registers are ready 3 instructions later.
 // Clobbers R1, R2.
@@ -178,7 +194,8 @@ _shot_render:
     R5 = PASS R5;
     IF NE JUMP _shot_render_ranged;
     R0 = DM(SHOT_ST_FRAMES, I3);          // frames
-    SHOT_START_END_FRAMES;                // R2 = start frame, R3 = end frame
+    SHOT_START_END_FRAMES(_shot_render_frames); // R2 = start frame, R3 = end frame
+_shot_render_frames:
     R9 = 0;                               // the force flag (R9 held the START word above)
     R1 = DM(SHOT_ST_MODE, I3);            // the play mode
     R10 = 3;
@@ -387,11 +404,12 @@ _shot_note_picked:
     R1 = 1;                               // DK_SAMPLE_POOL_FMT_PCM16
     COMP(R3, R1);
     IF NE JUMP _shot_note_release;       // not PCM16: stay done
-    SHOT_START_END_FRAMES;                // R2 = start frame, R3 = end frame (frames in R0)
+    SHOT_START_END_FRAMES(_shot_note_frames);   // R2 = start frame, R3 = end frame (frames in R0)
+_shot_note_frames:
     DM(SHOT_ST_START, I3) = R2;
     DM(SHOT_ST_END, I3) = R3;
     COMP(R2, R3);
-    IF GE JUMP _shot_note_release;       // empty: stay done
+    IF GE JUMP _shot_note_release;       // no frames: stay done
     DM(SHOT_ST_INDEX, I3) = R2;           // forward: the first frame is START
     R0 = DM(SHOT_P_PLAY, I4);             // PLAY word
     R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD

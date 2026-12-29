@@ -523,6 +523,109 @@ def generate(check: bool) -> None:
         {0: (True, 20, n), 2: (True, 120, 100)},
         ['kind = "voice-ends"\nafter = 0\nwithin = 4'],
     )
+    # an END at or before START plays the shortest piece from START: here 2 frames of the 200, and at the end of the sample the last 2
+    mid = {"start": t.word_of(100), "end": t.word_of(40)}
+    at_end = {"start": 0x7F00, "end": 0}
+    for tag, params, (a, b) in (
+        ("end before start", mid, (100, 102)),
+        ("end equal to start", {"start": t.word_of(100), "end": t.word_of(100)}, (100, 102)),
+        ("start at the very end", at_end, (198, 200)),
+        ("start and end at the very end", {"start": 0x7F00, "end": 0x7F00}, (198, 200)),
+        ("reverse", {**mid, "play": t.REV}, (100, 102)),
+        ("reverse with start at the very end", {**at_end, "play": t.REV}, (198, 200)),
+        ("fwd loop", {**mid, "play": t.FWD_L}, (100, 102)),
+        ("rev loop", {**mid, "play": t.REV_L}, (100, 102)),
+        ("fwd loop with start at the very end", {**at_end, "play": t.FWD_L}, (198, 200)),
+    ):
+        p = {**DEF, **params}
+        reverse, loop = p["play"] >> 8 <= 1, p["play"] >> 8 in (1, 2)
+        slug_tag = "crossed-" + tag.replace(" ", "-")
+        step = -65536 if reverse else 65536
+        for device in ALL:
+            s = t.Shot(device)
+            left, right = s.play(60, 3, params)
+            wl, wr = (
+                t.model(plane, a, b, step, reverse, 3, loop=loop)
+                for plane in (s.left, s.right)
+            )
+            assert np.array_equal(left, wl), (tag, device)
+            e = 0 if device in PAIRED else 1
+            checks = [eq(table(f"{slug_tag}-l", wl), blocks=(e, 3 + e))]
+            if device in PAIRED:
+                assert np.array_equal(right, wr), (tag, device)
+                checks.append(eq(table(f"{slug_tag}-r", wr), channel="right"))
+            checks.append('kind = "peak"\nmin = 0.001')
+            if loop and device in PAIRED:  # DN2's rig has no active word
+                checks.append(f'kind = "voice-active"\nblock = {2 + e}')
+            case(
+                f"an end at or before start plays the shortest piece: {tag} ({device_label(device)})",
+                [device],
+                [pool_text()],
+                [{"note": 60, "vel": 100, "params": p, "blocks": 3 + e}],
+                checks,
+                right=device in PAIRED,
+            )
+    # the length is that of the knobs' closest gap (16 words): 3 frames of 6400, the same output as END turned as close to START as it goes
+    tone = t.sine_plane(6400, 64)
+    first = int(np.ceil(3216 * 32512 / 6400))
+    assert t.region(first, first + 16, 6400) == (3216, 3219)
+    want = table("crossed-length-6400", t.model(tone, 3216, 3219, 65536, False, 2))
+    for tag, end in (("at the closest knob positions", first + 16), ("crossed", 0)):
+        case(
+            f"the shortest piece of a longer sample: {tag}",
+            PAIRED,
+            [pool_text(frames=6400, planes="ref/gen-tone-6400.i16")],
+            [{"note": 60, "vel": 100, "params": {**DEF, "start": first, "end": end}, "blocks": 2}],
+            [eq(want), eq(want, channel="right")],
+            right=True,
+        )
+    live(
+        "a live end moved before start behind the cursor ends the voice with the ramp",
+        {},
+        3,
+        {"start": t.word_of(20), "end": 0},
+        3,
+        {0: (False, 0, n), 3: (False, 20, 22)},
+        ['kind = "voice-ends"\nafter = 0\nwithin = 5'],
+    )
+    live(
+        "a live end moved before start ahead of the cursor plays on to the shortest piece",
+        {},
+        1,
+        {"start": t.word_of(100), "end": t.word_of(40)},
+        5,
+        {0: (False, 0, n), 1: (False, 100, 102)},
+        ['kind = "voice-ends"\nafter = 0\nwithin = 4'],
+    )
+    # a loop goes into the shortest piece and repeats it
+    s = t.Shot(PAIRED[0])
+    params = {"start": t.word_of(40), "end": t.word_of(100), "play": t.FWD_L}
+    s.start(params=params)
+    ll, lr = s.step(3)
+    gl, gr = s.step(3, {"end": t.word_of(20)})
+    expect = {0: (False, 40, 100, True), 3: (False, 40, 42, True)}
+    wl, wr = (
+        t.model(plane, 40, 100, 65536, False, 6, expect, loop=True)
+        for plane in (s.left, s.right)
+    )
+    assert np.array_equal(np.concatenate([ll, gl]), wl) and np.array_equal(
+        np.concatenate([lr, gr]), wr
+    )
+    case(
+        "a live end moved before start in a loop repeats the shortest piece",
+        PAIRED,
+        [pool_text()],
+        [
+            {"note": 60, "vel": 100, "params": {**DEF, **params}, "blocks": 3},
+            {"trigger": False, "params": {"end": t.word_of(20)}, "blocks": 3},
+        ],
+        [
+            eq(table("crossed-live-loop-l", wl)),
+            eq(table("crossed-live-loop-r", wr), channel="right"),
+            'kind = "voice-active"\nblock = 5',
+        ],
+        right=True,
+    )
     # a pure tone keeps its level at any pitch (the fit of test_a_pure_tone_keeps_its_level_at_any_pitch)
     amp = 16000 / 32768 * float(t.STOCK_GAIN)
     for tag, note in (("unison", 60), ("octave-up", 72), ("octave-down", 48)):

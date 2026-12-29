@@ -69,6 +69,25 @@ INLINE uint32_t frame_of(int32_t word, uint32_t frames)
     return f > frames ? frames : f;
 }
 
+/* The frames a note plays, [start, end). An END at or before START gives the shortest piece from START: as many frames as SHOT_MIN_GAP_RAW words
+   (the closest the knobs go), at least 2, at most the sample; at the end of the sample the piece moves back to lie inside it. */
+INLINE void region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
+{
+    uint32_t a = frame_of(params[SHOT_P_START], frames);
+    uint32_t b = frame_of(params[SHOT_P_END], frames);
+    if (b <= a) {
+        /* frame_of(SHOT_MIN_GAP_RAW, frames) with one division: smaller code */
+        const uint32_t per_frame = SHOT_WORD_SPAN / SHOT_MIN_GAP_RAW;
+        uint32_t least = (frames + per_frame / 2) / per_frame;
+        least = least < 2 ? 2 : least;
+        least = least > frames ? frames : least;
+        b = frames - a > least ? a + least : frames;
+        a = b - least;
+    }
+    *start = a;
+    *end = b;
+}
+
 /* The cursor rate magnitude, Q16.16: srcrate / 48000 * 2^x with x in octaves = (semitones * 2048) / 24576. */
 INLINE uint32_t rate_of(int32_t pitch, int32_t pitch_word, uint32_t rate_hz)
 {
@@ -155,10 +174,7 @@ SHOT_TEXT int32_t shot_note_on(void *state, const dk_voice_in *in, const int32_t
     frames = e->frames;
     s->token = e->token;
     s->entry = index;
-    start = frame_of(params[SHOT_P_START], frames);
-    end = frame_of(params[SHOT_P_END], frames);
-    if (start >= end)
-        return 0; /* nothing to play */
+    region_of(params, frames, &start, &end);
     mode = (uint32_t)params[SHOT_P_PLAY] >> 8;
     s->index = (int32_t)(mode > SHOT_PLAY_REV_LOOP ? start : end - 1);
     s->frac = 0;
@@ -172,7 +188,7 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     uint32_t *out = (uint32_t *)in->out;
     const volatile dk_sample_pool_entry *e = &s->pool[s->entry & (SHOT_POOL_ENTRIES - 1)];
     int32_t v[DK_BLOCK];
-    uint32_t i, mode, frames, rate, base, gain, step;
+    uint32_t i, mode, frames, rate, base, gain, step, first, last;
     int32_t lo, hi, idx, end, start;
     uint32_t frac, forced = 0, done = 0, reverse, loop;
     const int16_t *pcm;
@@ -195,8 +211,9 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
     mode = mode > SHOT_PLAY_FWD ? SHOT_PLAY_FWD : mode;
     reverse = mode <= SHOT_PLAY_REV_LOOP;
     loop = mode == SHOT_PLAY_REV_LOOP || mode == SHOT_PLAY_FWD_LOOP;
-    start = (int32_t)frame_of(params[SHOT_P_START], frames);
-    end = (int32_t)frame_of(params[SHOT_P_END], frames);
+    region_of(params, frames, &first, &last);
+    start = (int32_t)first;
+    end = (int32_t)last;
     rate = rate_of(in->pitch, params[SHOT_P_PITCH], rate);
     lo = reverse || loop ? start : 0;
     hi = end;
