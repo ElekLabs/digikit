@@ -692,8 +692,10 @@ fn build_object(
                     sdk,
                     header,
                     m.generated_glyphs(o, header),
-                    &m.role(o),
-                    m.interrupt(o)?,
+                    cf::Part {
+                        role: &m.role(o),
+                        interrupt: m.interrupt(o)?,
+                    },
                 )?;
                 Ok(Built {
                     dko,

@@ -24,7 +24,7 @@
       },
       {
         "files": ["tests/sampler.device.test.ts"],
-        "devices": ["dt2", "dn2"],
+        "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "zero",
         "firmwareOnly": "the CPU enters the sampler's handler through the vector word of PIT1 and samples arrive; after a stop, an unload, a reload and a CPU reset PIT1 is off and the word is the firmware's own again",
         "modules": ["digikit/debug", "test/dyn-crash"],

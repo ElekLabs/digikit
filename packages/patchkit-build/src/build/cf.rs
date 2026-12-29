@@ -832,17 +832,17 @@ pub fn cf_object(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<Dko> {
-    Ok(cf_object_with_workbench(
-        env,
-        sources,
-        include_dirs,
-        sdk,
-        None,
-        None,
-        &Role::Alone,
-        None,
-    )?
-    .0)
+    let part = Part {
+        role: &Role::Alone,
+        interrupt: None,
+    };
+    Ok(cf_object_with_workbench(env, sources, include_dirs, sdk, None, None, part)?.0)
+}
+
+/// What an object is in its module: how it links, and the interrupt handler it may define.
+pub(super) struct Part<'a> {
+    pub role: &'a Role,
+    pub interrupt: Option<(Interrupt<'a>, &'a [String])>,
 }
 
 pub(super) fn cf_object_with_workbench(
@@ -852,9 +852,9 @@ pub(super) fn cf_object_with_workbench(
     sdk: bool,
     header: Option<&super::workbench::Header>,
     glyphs: Option<(&Path, &[String])>,
-    role: &Role,
-    interrupt: Option<(Interrupt, &[String])>,
+    part: Part,
 ) -> Result<(Dko, Provenance)> {
+    let Part { role, interrupt } = part;
     let proto = proto_of_sources_with(env, sources, include_dirs, sdk, glyphs, role)?;
     let source_sha256 =
         source_digest_with_workbench(env, sources, include_dirs, sdk, header, role)?;
