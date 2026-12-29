@@ -21,7 +21,7 @@ export function runningStatus(state: LiveRunState, release: string | undefined):
     case 'stopping':
       return say('Stopping measurement…');
     case 'failed':
-      return say(`Measurement failed: ${state.reason}`, true);
+      return state.refused ? say(state.reason) : say(`Measurement failed: ${state.reason}`, true);
     case 'measuring':
       break;
   }

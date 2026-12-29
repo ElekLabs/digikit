@@ -12,6 +12,8 @@ pub mod devgen;
 pub mod exportgen;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hookgen;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod interruptgen;
 pub mod modgen;
 mod peer_wire;
 #[cfg(not(target_arch = "wasm32"))]

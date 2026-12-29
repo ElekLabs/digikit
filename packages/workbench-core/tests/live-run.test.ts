@@ -203,10 +203,10 @@ test('the watched function is kept for the next measurement', async () => {
 test('cost is turned on and off within a measurement and does not outlive it', async () => {
   const h = harness();
   await start(h);
-  await h.run.showCost({ interval: 1024 });
-  expect(h.run.state()).toMatchObject({ cost: { interval: 1024 } });
+  await h.run.showCost({ interval: 1024, perSecond: 1000 });
+  expect(h.run.state()).toMatchObject({ cost: { interval: 1024, perSecond: 1000 } });
   await h.run.showCost(undefined);
-  await h.run.showCost({ interval: 64 });
+  await h.run.showCost({ interval: 64, perSecond: 1000 });
   await h.run.stop();
   await start(h);
   expect((h.run.state() as { cost?: unknown }).cost).toBeUndefined();

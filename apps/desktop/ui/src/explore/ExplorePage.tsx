@@ -32,6 +32,7 @@ export default function ExplorePage(props: {
   back(): void;
   databasesChanged?(): void;
   liveRun?: LiveRun;
+  installDebug?(): void;
 }): JSX.Element {
   const [view, setView] = createSignal<'explore' | 'catalog'>('explore');
   const [selection, setSelection] = createSignal<CatalogSelection>();
@@ -50,6 +51,7 @@ export default function ExplorePage(props: {
     get liveRun() {
       return props.liveRun;
     },
+    installDebug: () => props.installDebug?.(),
     databasesChanged: () => props.databasesChanged?.(),
     imageFor: (source) => props.imageFor(source),
   });
