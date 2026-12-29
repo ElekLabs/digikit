@@ -14,6 +14,7 @@
 #include <dk/platform/canvas.h>
 #include <dk/ui/metrics/font_metrics.h>
 #include <dk/ui/metrics/waveform.h>
+#include <dk/ui/widgets/crossfade.h>
 #include <dk/ui/widgets/peaks.h>
 #include <dk/ui/widgets/playhead.h>
 #include <dk/ui/widgets/range_markers.h>
@@ -50,6 +51,8 @@ typedef struct dk_waveform_view {
     uint32_t held_cols;  /**< the number of `held` peaks */
     const uint32_t *
         playhead; /**< the frame of the playhead; NULL for no playhead. It is drawn only inside the window */
+    const dk_crossfade_view
+        *fade; /**< PROTOTYPE: the loop crossfade; NULL for none. Its window is this view's */
 } dk_waveform_view;
 
 /** The smallest `size` that a `dk_waveform_view` can have. It never changes. */

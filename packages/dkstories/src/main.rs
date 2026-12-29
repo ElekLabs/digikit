@@ -14,6 +14,7 @@ mod story;
 mod story_clock;
 mod story_device;
 mod surface;
+mod viewport_host;
 
 use image::{Diff, Image};
 use serde_json::{json, Value};

@@ -41,11 +41,19 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
         int32_t x0 = ((int32_t)c->width - tw) / 2 - pad;
         c->fill_rect(c, x0, 0, x0 + tw + 2 * pad - 1, (int32_t)c->height - 1, 0);
     }
+    dk_crossfade_view fade;
+    if (view->fade) {
+        fade = *view->fade;
+        fade.window = view->window;
+        dk_crossfade_draw(c, &fade);
+    }
     markers.window = view->window;
     markers.start_frame = view->start_frame;
     markers.end_frame = view->end_frame;
     markers.active = view->active;
     dk_range_markers_draw(c, &markers, style->markers);
+    if (view->fade)
+        dk_crossfade_rail_draw(c, &fade);
     if (view->playhead)
         dk_playhead_draw(c, &view->window, *view->playhead, style->playhead);
     if (view->status == DK_WAVEFORM_NO_DETAIL && c->text && c->text_width) {

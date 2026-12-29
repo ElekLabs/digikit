@@ -78,14 +78,52 @@ static unsigned smp_slot(int32_t raw)
     return value > 15 ? 15 : value;
 }
 
+/* PROTOTYPE (lane/xfade-look): a fake XFD, set by the story. */
+uint32_t shot_look_xfd, shot_look_turning;
+int32_t shot_look_variant;
+
+static int look_loop(const dk_page_state *f)
+{
+    unsigned mode = unit(f->word_values[SHOT_P_PLAY]);
+    return mode == 1 || mode == 2;
+}
+
+/* The pieces of the crossfade of the loop [s, e): at most half of it, and no more than lies outside it. 0 when there is none. */
+static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t frames,
+                     dk_crossfade_view *out)
+{
+    int reverse = unit(f->word_values[SHOT_P_PLAY]) == 1;
+    uint32_t n = (uint32_t)((uint64_t)((e - s) / 2) * shot_look_xfd / 127);
+    uint32_t room = reverse ? frames - e : s;
+    if (!look_loop(f))
+        return 0;
+    if (n > room)
+        n = room;
+    if (!n)
+        return 0;
+    out->reverse = reverse;
+    out->look = shot_look_variant;
+    out->in_first = reverse ? e : s - n;
+    out->in_end = reverse ? e + n : s;
+    out->out_first = reverse ? s : e - n;
+    out->out_end = reverse ? s + n : e;
+    return 1;
+}
+
 static void region_values(const dk_canvas *c, const dk_page_state *f, int end_active)
 {
+    int xfd = look_loop(f) && (shot_look_xfd || shot_look_turning);
+    int under = !(xfd && shot_look_turning);
     /* Names sit on page 1's label row; values one row above, centred on the names.
        The active marker's value is underlined. */
     c->text(c, 5, 47, "START");
     c->text(c, 87, 47, "END");
-    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active);
-    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active);
+    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active && under);
+    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active && under);
+    if (xfd) {
+        c->text(c, 33, 47, "XFD");
+        page_number(c, 78, 41, shot_look_xfd, shot_look_turning);
+    }
 }
 
 static dk_slot_state sample_visual(int ready, int status)
@@ -263,7 +301,15 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     if (dk_playhead_position(f->track, &sounding_at, &sounding_slot) == 1 &&
         sounding_slot == slot && sounding_at >= start_frame && sounding_at <= end_frame)
         wave.playhead = &sounding_at;
+    dk_crossfade_view fade;
+    if (look_fade(f, start_frame, end_frame, frames, &fade))
+        wave.fade = &fade;
     dk_waveform_draw(&plot.canvas, &wave, 0);
+    if (wave.fade) {
+        dk_sub_canvas wedges = dk_canvas_sub(c, 0, 0, (int32_t)PLOT_WIDTH, PLOT_TOP - 1);
+        fade.window = view.window;
+        dk_crossfade_wedges_draw(&wedges.canvas, &fade);
+    }
     region_values(c, f, view.end_active);
     {
         /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
