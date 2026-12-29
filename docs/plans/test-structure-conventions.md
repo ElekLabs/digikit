@@ -55,74 +55,27 @@ Two hard cases [D]:
 
 ## 4. Steps
 
-### Step 1: declare once, name by level (now; nothing that runs changes)
+| Step | Status |
+| --- | --- |
+| 1. Folder selection | Done in this change |
+| 2. Shorter basic checks | Open |
+| 3. `runtime/core` by feature | Open |
+| 4. Records into the test files | Open |
 
-a) Landed: the suffix is the kind; the `test-name-*` ast-grep rules hold the suffix set and no device id in a name, `test-names.mjs` the owner of a
-test project ("Test files" and "Test names and locations" in testing). Open: the level of a target is still a hand-kept table,
-`tools/nx/test-levels.mjs` (284 lines). Where a target is made from files (device tests through `tools/nx/plugins/device-targets.mjs`,
-Vitest projects) its level comes from the suffix and its entry goes. Hand-named checks, builds and special runs keep a table entry. We
-propose to name them so the name carries the level (open question 1).
+**1. Folder selection.** A changed file picks the device tests of its folder ([testing](../TESTING.md) "Device test selection by ownership").
+The code that picked by lists, imports, port users, harness groups, Nx reach and the runtime-abi class is deleted. `runtime/core` still
+picks by area (`runtime-areas.json`). A change to a service does not run the device tests of the modules that use it:
+`mise run test:integration` is a step before a merge.
 
-b) Open (not on main). A device test declares what it loads once, in the test file:
-`const needs = deviceNeeds({...})`. It lists modules, aliases, DSP mode, devices, patch sets, sources and the reason it needs firmware.
-Tooling reads it from the file. The unmerged lane `test-needs` has `parseNeeds` (`packages/test-support/src/device-needs.ts`) and
-`readNeeds` (`tools/nx/device-needs.mjs`). It is 543 commits behind main, so we reuse its code, not its branch. The `runtimeAcceptance` records lose every field the test file now declares. Their `files` list becomes
-implicit.
+**2. Shorter basic checks.** Cut `gate-device-check-basic` to one device run per firmware seam. A removed run names its replacement. The harness
+check targets in `gate-device-check-basic` and `harnessGroups` in `config/gate.json` now only give cache-key inputs; remove them with this step.
 
-Proof: the test ledger and the `mise run test:plans` replay are identical before and after.
+**3. `runtime/core` by feature, reload last.** Lay the core out by feature, one pure move per area (moved-lines check and ledger), with its
+device tests in the feature's `tests/`. Then delete the area from `runtime-areas.json`. Order: storage, transfer, settings, UI text pages,
+diagnostics, and reload last. The svc-rt area, package loading and the SDK interface wait for the extensible architecture plan.
 
-### Step 2: lay the runtime out by concept (ongoing, area by area)
-
-Each move is a pure move, merged on static proof: the moved-lines check and the ledger ("Moved lines" and "Test ledger" in testing). An
-object's bytes do not change, so `objects-check` stays green and nothing is flashed. When an area is laid out as an owner folder with its
-tests (the existing rule "location: the owner of the behaviour"), its `runtime-areas.json` entry is deleted, and folder placement selects
-its tests. Section 4.1 of the extensible architecture plan ("Where something belongs") is about where new code goes; this step only moves
-code that exists. Sessions place tests as they work in an area (AGENTS.md, "Checks"); the selection rules stay with the plan's owner.
-
-Order, agreed with the Extensible architecture session. That session reviews each area for fit and order, and each move PR updates the
-paths in its plan:
-
-1. storage
-2. transfer
-3. settings
-4. UI text pages
-5. diagnostics
-
-The svc-rt area, package loading and the SDK interface come only after steps 3d and 3e of the extensible architecture plan land, or in a
-quiet window that session waits for.
-
-Each step is measured. It never selects more than today.
-
-### Step 3: fewer multi-module device tests (alongside)
-
-Device tests that load several unrelated modules become fewer. Each is replaced by one contract test per seam, at the lowest level that
-sees it (the test pyramid). One device test per firmware seam remains. A removed test names its replacement. We never skip it.
-
-Open items taken from the 18 December draft, folded in here:
-
-- The recipe-built fixture card (a card built from a recipe with a project state, such as a sine pad on track 1). The debug setup commands
-  it waited for have landed (section 5), so it no longer waits; 18 files still set up through `pickSine` or `buildPanelProject`.
-- The fixtures of [common module suite](common-module-suite.md) (`machine-minimal`, a lifecycle service, `ui-pages`, a sample pool). None
-  exists on main; that plan carries their steps and the contract gaps M1 to M7 ([one-to-one declarations](one-to-one-declarations.md)).
-- A content module's test of its own page may press panel keys (open question 3); a test that only needs a state uses setup.
-
-Capacity (2026-12-26): `runtime/core/tests/capacity` lost its ColdFire-only full set and its Digitakt II `MODULES and CAPACITY` boot, with four refusals
-in the arena test. Replacements: the coupled full set and the loader's unit and assembly tests
-([ledger](ledgers/debug-card-safe.md), section "capacity, inferred-needs, fits, menu-open, isolation").
-
-**Pattern (first module: `digikit/remote`).** A module keeps one device test per firmware seam it touches. `remote-input.device.test.ts`
-now holds only the keys test: KEY opens ABOUT and the firmware decoder takes signed TURN deltas (20, -20). Its second test checked the
-module's own command handler (STATE reply, KEY/RELEASE statuses, malformed bodies -50, core/input's refusal passed through, the install
-check -60). No firmware shows any of that, so each assertion moved to the lowest level that sees it, with the same values: STATE, KEY,
-RELEASE, -50 and the passed-through core/input error became a `commands` case in the module's C host test (`tests/remote-pacing.c`,
-run by `pacing.hostc.test.ts` over the same fakes as the pacing case); TURN pacing was already exact there, so the device's loose
-refill window was dropped; "a command nobody registered is E_PROTO (-60)" is the runtime core's own assembly test
-(`runtime/core/src/rs/src/package/module_cmds/tests.rs`). To follow it: list each assertion, name the harness that sees it, move it with
-the value unchanged, break the asserted behaviour once to see the new test fail, then run the one remaining device test.
-
-### Step 4: delete the old configuration (end)
-
-Delete `runtime-areas.json`, `hostProven`, the `runtimeAcceptance` records and the `gate.json` groups. Delete the code that reads them.
+**4. Records into the test files.** A device test declares what it loads in the test file. Then the `runtimeAcceptance` records,
+`runtime-areas.json` and `hostProven` go.
 
 ## 5. Already done on the way
 
@@ -130,7 +83,7 @@ Pilot of the folder rule for host tests, 28 December 2026: the DIGIKIT menu's ho
 "Test names and locations"). Open: a new test crate still needs a
 `HERMETIC` entry in `tools/nx/cargo.mjs`.
 
-Merged 22 December 2026 (checked with `gh pr view`); interim, they go away with step 4:
+Merged 22 December 2026 (checked with `gh pr view`); interim, folder selection (step 1) replaced them:
 
 - #1394: host-proven cuts every route.
 - #1395: UI paths are host-proven.
@@ -174,8 +127,7 @@ Read in full on 23 December:
   `S:` and `A:` tags, `owners.toml`, `patchkit:runtime-owners`), and the tagging half of T1d ("tag each device test by the layer or
   service it exercises"). T1d's moves of checks to host and `--dsp zero` rigs stay, and this plan's step 3 is their continuation. T2
   (the pyramid) and the levels stay.
-- [common module suite](common-module-suite.md) cites "section 3 and step 6" of this file. Those sections are gone; step 3 here is its
-  place. Its link is updated in the same PR.
+- [common module suite](common-module-suite.md) cites "section 3 and step 6" of this file. Those sections are gone; its contract tests remain open work. Its link is updated in the same PR.
 
 ## 8. Open questions for Em
 
@@ -188,15 +140,5 @@ Read in full on 23 December:
 
 ## 9. What testing.md changes when each step lands
 
-Each step's PR edits [testing](../TESTING.md) in the same change ("plans always current"):
-
-- **Step 1a:** "Test files" and "Test levels": the level is read from the suffix for file-made targets; the table lists only hand-named
-  targets.
-- **Step 1b:** "Rules for tests and the gate" and "Module-owned tests" (device tests "registered in the owner's `project.json`
-  (`metadata.runtimeAcceptance`)"), "What a device test's cache key contains", "Undeclared-artifact guard and read audit": a test file
-  declares its needs.
-- **Step 2, per area:** "Runtime areas" (the area leaves the table), "Test names and locations" (the owner folder's `tests/`), and
-  LAYOUT.md for the new folders.
-- **Step 3:** "Seam contracts", "Service contract suite", "Fixture table" and "Writing a test" (the recipe card, the fixtures).
-- **Step 4:** delete "Runtime areas", "Foundations", "Helper contracts" (`harnessGroups`), the `hostProven` paragraphs in "Which check for
-  which change" and "How device-test selection narrows", and the `runtimeAcceptance` text above. Replace them with the one folder rule.
+Each step's PR edits [testing](../TESTING.md) in the same change ("plans always current"): step 2 "Basic device check" and "Foundations",
+step 3 "Runtime areas" and "Test names and locations", step 4 "Writing a test", "Module-owned tests" and the cache key sections.

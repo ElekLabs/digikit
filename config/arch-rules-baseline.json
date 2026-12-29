@@ -195,7 +195,6 @@
   "tools/nx/device-test-keys.mjs: eslint/max-params": 1,
   "tools/nx/device-tests.mjs: eslint/max-params": 5,
   "tools/nx/emud-key.mjs: eslint/max-params": 1,
-  "tools/nx/module-build.mjs: eslint/max-params": 1,
-  "tools/nx/test-subset.mjs: eslint/max-lines": 1
+  "tools/nx/module-build.mjs: eslint/max-params": 1
  }
 }
