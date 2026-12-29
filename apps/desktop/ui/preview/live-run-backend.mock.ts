@@ -18,7 +18,7 @@ export function createWorkbenchLiveRun(_deps: unknown): LiveRun {
     processor: 'main',
     async open() {
       return {
-        measures: () => ({ share: costs ? 'sampled' : false, ran: true, calls: true }),
+        measures: () => ({ cpus: ['coldfire'], share: costs ? 'sampled' : false, ran: true, calls: true }),
         notes: () => [],
         async read() {
           windows++;
