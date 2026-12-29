@@ -142,3 +142,29 @@ test('the unload of the module stops the run', () => {
   const out = run([start(1000), 'fini', 'chip']);
   expect(out.at(-1)).toBe(IDLE_CHIP);
 }, T);
+
+test('a full table is closed in steps: the number and the rows change at the last one', () => {
+  const out = run([start(4000), 'many 700', read(0), read(0), read(0), read(0, 650)]);
+  expect(page(out[1]!)).toMatchObject({ window: 0, rows: 0, list: [] });
+  expect(page(out[2]!)).toMatchObject({ window: 0, rows: 0 });
+  expect(page(out[3]!)).toMatchObject({ window: 1, taken: 700, rows: 700 });
+  expect(page(out[4]!).list).toHaveLength(50);
+}, T);
+
+test('a window number from before a reload closes nothing', () => {
+  const out = run([start(1000), 'sample 40000100 0 3', read(500), read(500), read(0)]);
+  expect(page(out[1]!)).toMatchObject({ window: 0, taken: 0 });
+  expect(page(out[2]!)).toMatchObject({ window: 0, taken: 0 });
+  expect(page(out[3]!)).toMatchObject({ window: 1, taken: 3 });
+}, T);
+
+test('a late request finds the run lapsed, with no UI pass', () => {
+  const out = run([start(1000), 'clock 7500', STATE, 'chip']);
+  expect(state(out[1]!)).toEqual([LAPSED, 0, 0]);
+  expect(out.at(-1)).toBe(IDLE_CHIP);
+}, T);
+
+test('the samples left before the handler stops the timer start again with a request and follow the rate', () => {
+  const out = run([start(1000), 'left', start(4000), 'left']);
+  expect([out[1], out[3]]).toEqual(['left 6000', 'left 24000']);
+}, T);

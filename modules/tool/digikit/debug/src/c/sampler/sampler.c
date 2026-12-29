@@ -5,13 +5,11 @@
 #include "../irq-lock.h"
 #include "sampler.h"
 
-#define E_MSG (-50)
-#define E_PROTO (-60)
-
 static struct {
     const SamplerPorts *ports;
-    SampleBank *banks; /* two, while a run is on; 0: no run */
-    SampleWindow closed;
+    SampleBank *banks;   /* two, while a run is on; 0: no run */
+    SampleWindow closed; /* rows 0 while the next window is closed */
+    SampleClose closing;
     Pit1Found found;
     uint32_t
         window; /* the last closed window; it counts on over runs, so a reader never takes a new window for one it has */
@@ -40,7 +38,14 @@ static void set_rate(uint32_t rate)
         span *= 2u;
     shared->base = counts - 1u - span / 2u;
     shared->mask = span - 1u;
+    shared->left = rate * SAMPLER_LAST_SECONDS;
     run.rate = (uint16_t)rate;
+}
+
+static void forget_window(void)
+{
+    run.closed.taken = run.closed.idle = run.closed.handler = 0;
+    run.closed.outside = run.closed.dropped = run.closed.rows = 0;
 }
 
 /* Interrupts masked. Take the run out of use and answer its memory, for the caller to free when they are not. */
@@ -52,8 +57,8 @@ static SampleBank *detach(uint8_t why)
     pit1_release(&run.ports->pit, &run.found);
     run.ports->shared->bank = 0;
     run.banks = 0;
-    run.closed.taken = run.closed.idle = run.closed.handler = 0;
-    run.closed.outside = run.closed.dropped = run.closed.rows = 0;
+    run.closing.bank = 0;
+    forget_window();
     run.ended = why;
     return banks;
 }
@@ -73,15 +78,21 @@ void sampler_stop(void)
     give_back(banks);
 }
 
+/* Interrupts masked. A run that nothing asked for during the lease ends, whoever notices it first. */
+static SampleBank *lapse(void)
+{
+    return run.banks && run.ports->now() - run.seen >= SAMPLER_LEASE_BLOCKS ? detach(SAMPLER_LAPSED)
+                                                                            : 0;
+}
+
 void sampler_tick(void)
 {
-    SampleBank *banks = 0;
+    SampleBank *banks;
     uint16_t sr;
     if (!run.banks)
         return;
     sr = irq_lock();
-    if (run.ports->now() - run.seen >= SAMPLER_LEASE_BLOCKS)
-        banks = detach(SAMPLER_LAPSED);
+    banks = lapse();
     irq_unlock(sr);
     give_back(banks);
 }
@@ -89,11 +100,16 @@ void sampler_tick(void)
 /* A computer asks: the lease starts again, and a run whose timer somebody else changed ends. */
 static void attend(void)
 {
-    SampleBank *banks = 0;
+    SampleBank *banks;
     uint16_t sr = irq_lock();
+    banks = lapse();
+    if (run.banks) {
+        if (!pit1_held(&run.ports->pit))
+            banks = detach(SAMPLER_LOST);
+        else
+            run.ports->shared->left = run.rate * SAMPLER_LAST_SECONDS;
+    }
     run.seen = run.ports->now();
-    if (run.banks && !pit1_held(&run.ports->pit))
-        banks = detach(SAMPLER_LOST);
     irq_unlock(sr);
     give_back(banks);
 }
@@ -105,9 +121,11 @@ static int32_t start(uint32_t rate)
     uint16_t sr;
     int claimed;
     if (rate < SAMPLER_RATE_MIN || rate > SAMPLER_RATE_MAX)
-        return E_PROTO;
+        return SAMPLER_E_PROTO;
     if (run.banks) {
+        sr = irq_lock(); /* the handler reads the base and the mask together */
         set_rate(rate);
+        irq_unlock(sr);
         return 0;
     }
     banks = run.ports->alloc(2u * sizeof(SampleBank));
@@ -142,10 +160,9 @@ static int32_t state(uint8_t *out)
 
 int32_t sampler_command(const uint8_t *body, uint32_t len, uint8_t *out)
 {
-    if (body[0] > SAMPLER_OP_STATE)
-        return E_PROTO;
-    if (len != (body[0] == SAMPLER_OP_START ? 3u : 1u))
-        return E_MSG;
+    int32_t bad = sampler_check(body, len);
+    if (bad)
+        return bad;
     attend();
     if (body[0] == SAMPLER_OP_START) {
         int32_t r = start(((uint32_t)body[1] << 8) | body[2]);
@@ -157,15 +174,23 @@ int32_t sampler_command(const uint8_t *body, uint32_t len, uint8_t *out)
     return state(out);
 }
 
-/* End the running window: the other bank is emptied and becomes the active one with one store, so a sample is in one of the two. */
+/* One step of the end of the running window. The first step empties the other bank and makes it the active one with one store, so a sample
+ * is in one of the two; the rows of the window before are gone then. The window counts when the last step is done. A step holds the MIDI task
+ * for at most SAMPLE_CLOSE_STEP rows (sampler_handler.rs has the instructions). */
 static void close_window(void)
 {
-    SampleBank *old = &run.banks[run.active];
-    run.active ^= 1u;
-    sample_bank_clear(&run.banks[run.active]);
-    run.ports->shared->bank = &run.banks[run.active];
-    run.closed = sample_bank_close(old, code_word);
-    run.window++;
+    if (!run.closing.bank) {
+        SampleBank *old = &run.banks[run.active];
+        run.active ^= 1u;
+        sample_bank_reuse(&run.banks[run.active]);
+        run.ports->shared->bank = &run.banks[run.active];
+        forget_window();
+        sample_close_begin(&run.closing, old);
+    }
+    if (sample_close_step(&run.closing, code_word)) {
+        run.closed = run.closing.window;
+        run.window++;
+    }
 }
 
 int32_t sampler_read(const uint8_t *body, uint8_t *out)
@@ -174,7 +199,8 @@ int32_t sampler_read(const uint8_t *body, uint8_t *out)
     uint32_t first = ((uint32_t)body[4] << 8) | body[5];
     uint32_t i, n = 0;
     attend(); /* from here on the lease cannot end the run under the copy */
-    if (first == 0u && run.window <= after && run.banks)
+    /* A reader that has the newest window gets the next one. A number above it is from before a reload: it closes nothing. */
+    if (first == 0u && run.banks && (run.closing.bank || run.window == after))
         close_window();
     state(out);
     sampler_put_counts(out, &run.closed, first);

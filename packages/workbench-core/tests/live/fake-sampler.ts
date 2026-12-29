@@ -49,7 +49,7 @@ export function createFakeSampler() {
       }
       const after = request.getUint32(0);
       const first = request.getUint16(4);
-      if (first === 0 && window <= after && status === RUNNING) {
+      if (first === 0 && status === RUNNING && window === after) {
         closed = live;
         live = { samples: [], idle: 0 };
         window++;

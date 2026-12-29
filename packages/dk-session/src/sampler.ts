@@ -43,6 +43,8 @@ export interface SamplerWindow extends SamplerState {
   rows: { addr: number; count: number }[];
 }
 
+/** The most reads that one close of a window takes (the module closes a window in steps). */
+const CLOSE_READS = 8;
 const STATE_BYTES = 8;
 const PAGE_HEADER = 32;
 const ROW = 8;
@@ -95,10 +97,16 @@ export function samplerClient(port: SamplerPort) {
     start: (rate: number) => change([SAMPLER_OP.start, 1], [rate, 2]),
     stop: () => change([SAMPLER_OP.stop, 1]),
     state: () => change([SAMPLER_OP.state, 1]),
-    /** The window after `after`: the first page ends the running one, the others are of the same closed window. */
+    /** The window after `after`: the first page ends the running one (in one or more reads), the others are of the same closed window. */
     async read(after: number): Promise<SamplerWindow> {
       const page = async (first: number) => parsePage(await port.sampler('read', be([after, 4], [first, 2])));
-      const { total, rows, ...window } = await page(0);
+      let first = await page(0);
+      // the same number: the module has not yet closed the next window
+      for (let reads = 1; first.status === 'running' && first.window === after; reads++) {
+        if (reads === CLOSE_READS) throw new Error('sampler: the window did not close');
+        first = await page(0);
+      }
+      const { total, rows, ...window } = first;
       while (window.status === 'running' && rows.length < total) {
         const next = await page(rows.length);
         if (next.window !== window.window || !next.rows.length)

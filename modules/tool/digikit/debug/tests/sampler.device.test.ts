@@ -5,6 +5,7 @@ import { RpcError } from '@digi/control-client';
 import { stepWithProgress } from '@digi/test-support/device';
 import { expect, test } from 'vitest';
 import { installWithDebug } from '@digi/regression/runtime/debug-install.ts';
+import { rpc } from '@digi/regression/runtime/guest-access.ts';
 import { memory } from '@digi/regression/runtime/memory.ts';
 import { moduleArtifact, moduleStorePath } from '@digi/regression/runtime/module-artifact.ts';
 import { expectRuntimeReady } from '@digi/regression/runtime/ready.ts';
@@ -76,9 +77,10 @@ runtimeSuite('debug sampler', {
     expect(await dk.reloadAndWait(path), 'reload while on').toEqual({ result: 0, unloaded: true });
     await expectOff('after the reload');
 
-    // the fault injector, loaded live so that the boot after the crash does not load it again: mode 2 resets the machine 3000 blocks after its first tick,
-    // as the firmware's exception path ends
-    await dk.put('cfg/crash-after.bin', Buffer.concat([be32(3000), Buffer.from([2])]));
+    // the fault injector, loaded live so that the boot after the crash does not load it again: mode 0 runs an illegal instruction in its tick
+    // 3000 blocks after its first one; the CPU takes the firmware's vector, as on the device, and the firmware resets
+    await rpc(session, 'cpu.exceptions', { deliver: true });
+    await dk.put('cfg/crash-after.bin', Buffer.concat([be32(3000), Buffer.from([0])]));
     const crash = moduleStorePath(device, 'test/dyn-crash');
     await dk.put(crash, fs.readFileSync(moduleArtifact(device, 'test/dyn-crash')));
     expect(await dk.loadAndWait(crash)).toEqual({ result: 0, unloaded: false });
@@ -94,7 +96,7 @@ runtimeSuite('debug sampler', {
       reset ||= events.some((event) => event.kind === 'cpu.reset');
       if (reset && events.some((event) => event.kind === 'firmware.loaded')) break;
     }
-    expect(reset, 'the CPU was reset').toBe(true);
+    expect(reset, 'the CPU faulted and was reset').toBe(true);
     await expectRuntimeReady(session);
     await expectOff('after a reset');
     expect((await sampler.state()).status).toBe('off');

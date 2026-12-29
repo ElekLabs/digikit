@@ -124,6 +124,8 @@ int sampler_fake(const char *line)
     } else if (sscanf(line, "many %u", &a) == 1) {
         while (a--)
             sample(0x40010000u + 2u * a, 0, 1u);
+    } else if (!strncmp(line, "left", 4)) {
+        printf("left %u\n", (unsigned)shared.left);
     } else if (sscanf(line, "idleat %x", &a) == 1) {
         idle_at = a;
     } else if (sscanf(line, "vector %x", &a) == 1) {

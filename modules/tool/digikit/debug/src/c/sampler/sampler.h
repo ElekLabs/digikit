@@ -15,6 +15,9 @@
 enum { SAMPLER_OP_START = 5, SAMPLER_OP_STOP = 6, SAMPLER_OP_STATE = 7 };
 enum { SAMPLER_OFF, SAMPLER_RUNNING, SAMPLER_LAPSED, SAMPLER_LOST, SAMPLER_UNAVAILABLE };
 
+#define SAMPLER_E_MSG (-50)   /* a body of the wrong length */
+#define SAMPLER_E_PROTO (-60) /* an operation or a value that the sampler does not have */
+
 #define SAMPLER_VERSION 1u
 #define SAMPLER_RATE_MIN 100u
 #define SAMPLER_RATE_MAX 4000u
@@ -23,12 +26,15 @@ enum { SAMPLER_OFF, SAMPLER_RUNNING, SAMPLER_LAPSED, SAMPLER_LOST, SAMPLER_UNAVA
     32u /* the state, u32 taken, idle, handler, outside, dropped, u16 rows, u16 first row */
 #define SAMPLER_PAGE_ROWS 105u /* rows of u32 address, u32 count in a reply of 879 bytes */
 #define SAMPLER_LEASE_BLOCKS (5u * 1500u) /* a run ends when nothing asks for this long */
+/* The handler stops the timer after this many seconds of samples with nobody asking: for a UI task that no longer runs the lease. */
+#define SAMPLER_LAST_SECONDS 6u
 
-/* What the owner and the interrupt handler share. The handler reads these words, writes `random`, and counts into the bank. */
+/* What the owner and the interrupt handler share. The handler reads these words, writes `random` and `left`, and counts into the bank. */
 typedef struct SamplerShared {
     SampleBank *volatile bank; /* 0: no run; the handler then takes no sample */
     uint32_t random;           /* the state of the period's variation */
     uint32_t mask, base;       /* the modulus of the next period: base + (random & mask) */
+    uint32_t left;             /* samples until the handler stops the timer */
 } SamplerShared;
 
 typedef struct SamplerPorts {
@@ -51,6 +57,14 @@ int32_t sampler_read(const uint8_t *body, uint8_t *out);
 void sampler_tick(void);
 /* Stop the run; with none this writes nothing. */
 void sampler_stop(void);
+
+/* Whether a body of PROFILE_STATE is a sampler operation of the right length. */
+static inline int32_t sampler_check(const uint8_t *body, uint32_t len)
+{
+    if (body[0] > SAMPLER_OP_STATE)
+        return SAMPLER_E_PROTO;
+    return len == (body[0] == SAMPLER_OP_START ? 3u : 1u) ? 0 : SAMPLER_E_MSG;
+}
 
 static inline void sampler_put16(uint8_t *out, uint32_t value)
 {

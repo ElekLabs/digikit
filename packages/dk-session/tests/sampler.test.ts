@@ -48,3 +48,11 @@ test('pages of two windows are never joined', async () => {
 test('a reply of another version is an error', async () => {
   await expect(samplerClient({ sampler: async () => new Uint8Array(8) }).state()).rejects.toThrow('malformed');
 });
+
+test('a window that the module closes in steps is asked again until its number changes', async () => {
+  const pages = [page(7, 0, 0, []), page(7, 0, 0, []), page(8, 1, 0, [[0x40000100, 7]])];
+  const client = samplerClient({ sampler: async () => pages.shift()! });
+  expect(await client.read(7)).toMatchObject({ window: 8, rows: [{ addr: 0x40000100, count: 7 }] });
+  expect(pages).toEqual([]);
+  await expect(samplerClient({ sampler: async () => page(7, 0, 0, []) }).read(7)).rejects.toThrow('did not close');
+});

@@ -12,14 +12,21 @@ const TASK: u32 = 0x4000_1000;
 const IDLE: u32 = 0x4000_2000;
 const BANK: u32 = 0x4710_0000;
 const WINDOW: u32 = 0x4718_0000;
+/// The bank that a window close takes into use again.
+const SPARE: u32 = 0x4714_0000;
 const STACK: u32 = 0x4720_0000;
+const PCSR: u32 = 0xfc08_4000;
 const PMR: u32 = 0xfc08_4002;
 const VECTOR: u8 = 206;
 /// `SampleBank`: three counters, then the slots.
 const SLOTS: u32 = 12;
 const CAPACITY: u32 = 2048 + 3;
+const BANK_BYTES: usize = (SLOTS + CAPACITY * 8 + 4) as usize;
 /// The instructions of one sample at most.
-const BUDGET: u64 = 50;
+const BUDGET: u64 = 52;
+/// `SAMPLE_CLOSE_STEP`, and the instructions that one step takes at most.
+const STEP: u32 = 300;
+const STEP_BUDGET: u64 = 36_000;
 
 /// The handler and the close of a window as one image at [`CODE`], and the addresses of its symbols.
 struct Built {
@@ -37,11 +44,13 @@ fn build(env: &Env, dir: &Path) -> Built {
     std::fs::write(
         &wrapper,
         "#include \"sample-bank.h\"\n\
-         struct { void *bank; unsigned random, mask, base; } dk_sampler_shared;\n\
+         struct { void *bank; unsigned random, mask, base, left; } dk_sampler_shared;\n\
          static uint32_t word(uint32_t at) { return *(volatile uint16_t *)at; }\n\
-         void test_close(SampleBank *b, uint32_t *out) {\n\
-         SampleWindow w = sample_bank_close(b, word);\n\
-         out[0] = w.taken, out[1] = w.idle, out[2] = w.handler, out[3] = w.outside, out[4] = w.dropped, out[5] = w.rows; }\n",
+         static SampleClose closing;\n\
+         int test_window(SampleBank *spare, SampleBank *old, uint32_t *out) {\n\
+         if (!closing.bank) { sample_bank_reuse(spare); sample_close_begin(&closing, old); }\n\
+         int done = sample_close_step(&closing, word); SampleWindow w = closing.window;\n\
+         out[0] = w.taken, out[1] = w.idle, out[2] = w.handler, out[3] = w.outside, out[4] = w.dropped, out[5] = w.rows; return done; }\n",
     )
     .unwrap();
     let mut objects = vec![];
@@ -89,7 +98,7 @@ fn build(env: &Env, dir: &Path) -> Built {
         image: std::fs::read(&bin).unwrap(),
         handler: symbol("dk_sampler_interrupt"),
         shared: symbol("dk_sampler_shared"),
-        close: symbol("test_close"),
+        close: symbol("test_window"),
     }
 }
 
@@ -119,7 +128,7 @@ impl Memory {
             .fold(0, |v, &b| (v << 8) | u32::from(b)))
     }
     fn put(&mut self, at: u32, len: usize, value: u32) -> Result<(), BusError> {
-        if at == PMR {
+        if at == PMR || at == PCSR {
             self.pit.push((at, value));
             return Ok(());
         }
@@ -210,7 +219,8 @@ fn the_handler_counts_within_its_budget_and_the_close_reads_what_it_wrote() {
         regions: vec![
             (CODE, code),
             (VBR, vec![0; 0x2_0000]), // and the interrupted code
-            (BANK, vec![0; (SLOTS + CAPACITY * 8) as usize]),
+            (BANK, vec![0; BANK_BYTES]),
+            (SPARE, vec![0; BANK_BYTES]),
             (WINDOW, vec![0; 24]),
             (STACK - 0x200, vec![0; 0x200]),
         ],
@@ -221,7 +231,7 @@ fn the_handler_counts_within_its_budget_and_the_close_reads_what_it_wrote() {
         .unwrap();
     memory.put(IDLE, 2, 0x60fe).unwrap(); // bra.s to itself
     let (mask, base) = (63, 1000);
-    for (at, value) in [(4, 0x9e37_79b9), (8, mask), (12, base)] {
+    for (at, value) in [(4, 0x9e37_79b9), (8, mask), (12, base), (16, 1000)] {
         memory.put(built.shared + at, 4, value).unwrap();
     }
 
@@ -257,6 +267,15 @@ fn the_handler_counts_within_its_budget_and_the_close_reads_what_it_wrote() {
         [(TASK, 2), (TASK + 2, 1), (IDLE, 1), (outside, 1)]
     );
 
+    // the last sample that nobody asked for stops the timer, and no other
+    memory.put(built.shared + 16, 4, 2).unwrap();
+    for stopped in [false, true] {
+        memory.pit.clear();
+        most = most.max(interrupt(&mut memory, TASK, 0x2000).instructions);
+        assert_eq!(memory.pit.contains(&(PCSR, 0)), stopped);
+    }
+    memory.put(built.shared + 16, 4, 1000).unwrap();
+
     // addresses with one home slot: the fifth finds none and is dropped; the last one taken is the longest path
     let slot = |pc: u32| ((pc ^ (pc >> 11)) >> 1) & 2047;
     let same: Vec<u32> = (0x4000_8000..)
@@ -271,19 +290,52 @@ fn the_handler_counts_within_its_budget_and_the_close_reads_what_it_wrote() {
     println!("sample: at most {most} instructions");
     assert!(most <= BUDGET, "{most}");
 
-    // the close of the window sorts out idle and outside, and keeps the other rows
-    let mut cpu = Cpu::new();
-    cpu.a[7] = STACK - 12;
-    let back = CODE + 0x3ff0;
-    for (at, value) in [(STACK - 12, back), (STACK - 8, BANK), (STACK - 4, WINDOW)] {
-        memory.put(at, 4, value).unwrap();
+    // the close of the window sorts out idle and outside, keeps the other rows and frees every other slot
+    let (_, window, _) = close(&mut memory, built.close);
+    // taken, idle, handler, outside, dropped, rows
+    assert_eq!(window, [12, 1, 6, 1, 1, 6]);
+    assert_eq!(rows(&mut memory).len(), 6);
+
+    // what one step of a window close holds the MIDI task for, from a few rows to a full table behind a full one
+    for count in [200, 500, CAPACITY] {
+        for i in 0..count {
+            memory
+                .put(BANK + SLOTS + 8 * i, 4, VBR + 0x1_0000 + 2 * i)
+                .unwrap();
+            memory.put(BANK + SLOTS + 8 * i + 4, 4, 1).unwrap();
+        }
+        memory.put(SPARE + SLOTS + CAPACITY * 8, 4, count).unwrap();
+        let mut steps = vec![];
+        let window = loop {
+            let (done, window, instructions) = close(&mut memory, built.close);
+            steps.push(instructions);
+            if done {
+                break window;
+            }
+        };
+        assert_eq!(window[5], count);
+        assert_eq!(steps.len(), count.div_ceil(STEP) as usize);
+        println!("window close of {count} rows: {steps:?} instructions");
+        assert!(steps.iter().all(|&n| n <= STEP_BUDGET), "{steps:?}");
     }
-    (cpu.pc, cpu.sr) = (built.close, 0x2700);
+}
+
+/// Run one step of the window close over [`SPARE`] and [`BANK`]: whether it was the last, the window so far and the instructions it took.
+fn close(memory: &mut Memory, entry: u32) -> (bool, Vec<u32>, u64) {
+    let back = CODE + 0x3ff0;
+    let mut cpu = Cpu::new();
+    cpu.a[7] = STACK - 16;
+    for (at, value) in [(16, back), (12, SPARE), (8, BANK), (4, WINDOW)] {
+        memory.put(STACK - at, 4, value).unwrap();
+    }
+    (cpu.pc, cpu.sr) = (entry, 0x2700);
     while cpu.pc != back {
-        cpu.step(&mut memory).unwrap();
+        cpu.step(memory).unwrap();
         assert_eq!(cpu.last_exception, None);
     }
-    let window: Vec<u32> = (0..6).map(|i| memory.word(WINDOW + i * 4)).collect();
-    // taken, idle, handler, outside, dropped, rows
-    assert_eq!(window, [10, 1, 6, 1, 1, 6]);
+    (
+        cpu.d[0] != 0,
+        (0..6).map(|i| memory.word(WINDOW + i * 4)).collect(),
+        cpu.icount,
+    )
 }

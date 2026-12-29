@@ -29,11 +29,12 @@ export function createSamplerSource(connect: () => Promise<SamplerClient>): Live
     async open(): Promise<LiveSession> {
       const sampler = await connect();
       if ((await probe(sampler)).status === 'running') throw new Error('Cost not measured: sampler in use');
-      let { window } = await sampler.start(COST_SETTINGS.normal.perSecond);
+      let { window, rate } = await sampler.start(COST_SETTINGS.normal.perSecond);
       let note: string | undefined;
       return {
         measures: () => ({ cpus: ['coldfire'], share: 'sampled', ran: false, calls: false }),
-        notes: () => (note ? [note] : []),
+        // the rate is said always: with the cost off the sampler still runs
+        notes: () => [`${rate.toLocaleString('en-US')} samples/s`, ...(note ? [note] : [])],
         async read() {
           const got = await sampler.read(window);
           if (got.status !== 'running') return { lost: ENDED[got.status] };
@@ -47,7 +48,7 @@ export function createSamplerSource(connect: () => Promise<SamplerClient>): Live
         },
         async cost(setting) {
           try {
-            await sampler.start((setting ?? COST_SETTINGS.coarse).perSecond);
+            rate = (await sampler.start((setting ?? COST_SETTINGS.coarse).perSecond)).rate;
             note = undefined;
           } catch (error) {
             note = `Rate not changed: ${errorText(error)}`;

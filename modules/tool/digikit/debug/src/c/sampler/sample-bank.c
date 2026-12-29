@@ -21,32 +21,74 @@ static int is_idle_loop(uint32_t pc, uint32_t (*code)(uint32_t))
     return word == BACK_TO_COUNT && code(pc - 6u) == COUNT_UP;
 }
 
-void sample_bank_clear(SampleBank *bank)
+static void reset_counters(SampleBank *bank)
 {
-    uint32_t i;
     bank->taken = 0;
     bank->handler = 0;
     bank->dropped = 0;
-    for (i = 0; i < SAMPLE_CAPACITY; i++) {
-        bank->slot[i].addr = 0;
-        bank->slot[i].count = 0;
-    }
+    bank->rows = 0;
 }
 
-SampleWindow sample_bank_close(SampleBank *bank, uint32_t (*code)(uint32_t))
+static void free_slot(SampleSlot *slot)
 {
-    SampleWindow w = {bank->taken, 0, bank->handler, 0, bank->dropped, 0};
+    slot->addr = 0;
+    slot->count = 0;
+}
+
+void sample_bank_clear(SampleBank *bank)
+{
     uint32_t i;
-    for (i = 0; i < SAMPLE_CAPACITY; i++) {
-        SampleSlot s = bank->slot[i];
-        if (s.addr == 0u)
+    reset_counters(bank);
+    for (i = 0; i < SAMPLE_CAPACITY; i++)
+        free_slot(&bank->slot[i]);
+}
+
+void sample_bank_reuse(SampleBank *bank)
+{
+    uint32_t i;
+    for (i = 0; i < bank->rows; i++)
+        free_slot(&bank->slot[i]);
+    reset_counters(bank);
+}
+
+void sample_close_begin(SampleClose *close, SampleBank *bank)
+{
+    close->bank = bank;
+    close->next = 0;
+    close->window.taken = bank->taken;
+    close->window.handler = bank->handler;
+    close->window.dropped = bank->dropped;
+    close->window.idle = 0;
+    close->window.outside = 0;
+    close->window.rows = 0;
+}
+
+/* A slot that holds no row is freed here, so that the next use of the bank clears its rows only. */
+int sample_close_step(SampleClose *close, uint32_t (*code)(uint32_t))
+{
+    SampleBank *bank = close->bank;
+    SampleWindow *w = &close->window;
+    uint32_t i, left = SAMPLE_CLOSE_STEP;
+    for (i = close->next; i < SAMPLE_CAPACITY; i++) {
+        uint32_t addr = bank->slot[i].addr, count;
+        if (addr == 0u)
             continue;
-        if (s.addr < RAM_FIRST || s.addr >= RAM_END)
-            w.outside += s.count;
-        else if (is_idle_loop(s.addr, code))
-            w.idle += s.count;
-        else
-            bank->slot[w.rows++] = s;
+        if (left-- == 0u) {
+            close->next = i;
+            return 0;
+        }
+        count = bank->slot[i].count;
+        free_slot(&bank->slot[i]);
+        if (addr < RAM_FIRST || addr >= RAM_END) {
+            w->outside += count;
+        } else if (is_idle_loop(addr, code)) {
+            w->idle += count;
+        } else {
+            bank->slot[w->rows].addr = addr;
+            bank->slot[w->rows++].count = count;
+        }
     }
-    return w;
+    bank->rows = w->rows;
+    close->bank = 0;
+    return 1;
 }

@@ -825,11 +825,15 @@ A module takes a handler with two declarations. Both are necessary.
    rule. Today: PIT1, DT2 and DN2, `digikit/debug`.
 2. The module's `module.toml`: `[[interrupt]]` with `source` and `handler` (a global function of the object, with `.type` and `.size`).
 
+The lock compares the module id in `module.toml`. A copied id, or a file made by hand, passes it: the lock stops accidents, not intent.
+
 patchkit then allows one `rte`: the last instruction of that handler. A module has at most one handler. A handler with no size, two `rte`, or
 another way out (`rts`, `jmp`, a branch out of it) is refused. `mise run gen:modules` writes `src/gen_interrupt.h` (the vector word and the
 source) from the declaration and the port files.
 
 Where it is checked:
+
+patchkit decodes the text sections only. Bytes in a data section are not checked.
 
 | Path | Check |
 | --- | --- |

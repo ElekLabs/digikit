@@ -45,17 +45,22 @@ It is inside PROFILE_STATE and PROFILE_READ; there is no command number of its o
 | PROFILE_READ | u32 the newest window the reader has whole, u16 first row (a body of 6 bytes) | state, u32 taken, idle, handler, outside, dropped, u16 rows of the window, u16 first row, then at most 105 rows of u32 address, u32 count |
 
 The state is u8 version (1), u8 state (0 off, 1 running, 2 ended: not read, 3 ended: timer lost, 4 not available), u16 rate, u32 the last
-closed window. A first row of 0 ends the running window when no newer one is closed yet, so that a repeat answers the same window. Start
+closed window. A first row of 0 with the number of the newest window ends the running one, so that a repeat with an
+older number answers the same window. A number above the newest one is from before a reload and closes nothing. The close takes at most 300
+rows a request (at most 36,000 instructions): until it is done the reply holds the same number and no rows, and the reader asks again. Start
 answers DK_E_BUSY when the vector is not the firmware's or the timer runs, DK_E_NOMEM without memory for the table (32 KiB, held only while a
 run is on), E_PROTO for a rate out of range.
 
-A run ends at stop, at the unload of the module, and when nothing asks for 5 s. The order is: source masked, timer stopped, flag cleared, the
+A run ends at stop, at the unload of the module, and when nothing asks for 5 s. If the UI task stops and cannot end it, the handler stops
+the timer after 6 s of samples with no request. The order is: source masked, timer stopped, flag cleared, the
 firmware's vector word back, only when the word is ours (else it stays and the module logs a warning).
 
-The handler (`src/c/sampler/sampler-isr.s`, at most 50 instructions a sample) counts the interrupted address. Idle loops and addresses outside
+The handler (`src/c/sampler/sampler-isr.s`, at most 52 instructions a sample) counts the interrupted address. Idle loops and addresses outside
 RAM are sorted out when a window closes. `[[interrupt]]` of `module.toml` allows its `rte` ([privileged forms](../../../../docs/PATCHING.md)).
 
-The Workbench measures through it on every target (Explore, "Running now"). Host side: `@digi/dk-session/sampler`.
+The Workbench measures through it on every target (Explore, "Running now") at 1000 samples a second. The status line shows the rate.
+"Cost" off hides the shares. On a device the sampler keeps running at 250 a second; only "Running now" off stops it. On the emulator "Cost" off
+stops the sampler, because the outside view goes on. Host side: `@digi/dk-session/sampler`.
 
 ## Observe firmware views
 

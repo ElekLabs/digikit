@@ -1,14 +1,17 @@
 /* The sampler's interrupt handler: PIT1, level 6 (the module's [[interrupt]]). It sets the next period, which also clears the timer's flag,
  * and counts the interrupted address in the active bank (sample-bank.h). Idle loops and addresses outside RAM are sorted out when the window
- * closes. It takes no lock, calls nothing and waits for nothing. With no bank it only clears the flag.
+ * closes. It takes no lock, calls nothing and waits for nothing. With no bank it only clears the flag. When `left` samples pass with no new
+ * value from the owner, it stops its own timer: nothing reads the run.
  *
- * At most 50 instructions for a sample. ColdFire exception frame at entry: u16 format and vector, u16 SR, u32 PC. */
+ * At most 52 instructions for a sample. ColdFire exception frame at entry: u16 format and vector, u16 SR, u32 PC. */
+    .equ PCSR, 0xfc084000
     .equ PMR, 0xfc084002
-    /* dk_sampler_shared: the bank, the random state, the mask, the base (sampler.h) */
+    /* dk_sampler_shared: the bank, the random state, the mask, the base, the samples left (sampler.h) */
     .equ BANK, 0
     .equ RANDOM, 4
     .equ MASK, 8
     .equ BASE, 12
+    .equ LEFT, 16
     /* SampleBank: taken, handler, dropped, then the slots of address and count */
     .equ TAKEN, 0
     .equ HANDLER, 4
@@ -44,7 +47,10 @@ dk_sampler_interrupt:
     move.l  dk_sampler_shared+BANK,%d0
     beq.s   5f
     movea.l %d0,%a0
-    addq.l  #1,TAKEN(%a0)
+    subq.l  #1,dk_sampler_shared+LEFT
+    bne.s   6f
+    clr.w   PCSR
+6:  addq.l  #1,TAKEN(%a0)
     move.b  18(%sp),%d0                 /* the high byte of the interrupted SR: its low bits are the level */
     andi.l  #7,%d0
     beq.s   1f
