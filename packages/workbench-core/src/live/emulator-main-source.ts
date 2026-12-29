@@ -20,6 +20,7 @@ export function createEmulatorMainSource(rpc: EmuRpc, profiler?: ProfilerLoan): 
       if (!coverage.held()) throw new Error(coverage.note());
       return {
         measures: () => ({
+          cpus: ['coldfire'],
           share: profile.held() !== undefined && 'sampled',
           ran: coverage.held(),
           calls: probe.watching(),

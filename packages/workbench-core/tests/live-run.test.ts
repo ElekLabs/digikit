@@ -21,7 +21,7 @@ function harness() {
       log.push('open');
       world.open++;
       return {
-        measures: () => ({ share: 'sampled', ran: true, calls: true }),
+        measures: () => ({ cpus: ['coldfire'], share: 'sampled', ran: true, calls: true }),
         notes: () => [],
         async read() {
           if (world.next instanceof Error) throw world.next;

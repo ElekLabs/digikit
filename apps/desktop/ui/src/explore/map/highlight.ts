@@ -1,6 +1,6 @@
 // Which functions light up, how brightly and in what order. It says nothing of where that comes from: a
 // parameter's recorded runs make one here, and a window of a live measurement makes the same type.
-import type { FirmwareParameter, FirmwareResponder } from '@digi/workbench-core/host/firmware-index.ts';
+import type { FirmwareCpu, FirmwareParameter, FirmwareResponder } from '@digi/workbench-core/host/firmware-index.ts';
 import { functionKey } from '@digi/workbench-core/function-id.ts';
 
 /** `state`: it works state out. `signal`: the values it makes keep changing. `ran`: it ran. */
@@ -17,6 +17,8 @@ export interface Light {
 }
 
 export interface Highlight {
+  /** The processors it speaks of: of another, no light says nothing. Absent: all of them. */
+  cpus?: readonly FirmwareCpu[];
   /** By `functionKey`. */
   lights: ReadonlyMap<string, Light>;
   /** What each kind that can light here means. */
@@ -26,6 +28,10 @@ export interface Highlight {
   /** What was measured, in words. */
   summary: string;
 }
+
+/** Whether the highlight says nothing of a processor, lit or not. */
+export const unmeasured = (highlight: Highlight | undefined, cpu: FirmwareCpu) =>
+  !!highlight?.cpus && !highlight.cpus.includes(cpu);
 
 const LABELS = { state: 'works it out', signal: 'its sound changes' };
 const count = (n: number) => `${n} ${n === 1 ? 'function' : 'functions'}`;

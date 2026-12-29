@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { COST_SETTINGS } from '@digi/workbench-core/live/live-source.ts';
 import { isMeasuring, type LiveRun, type LiveRunState } from '@digi/workbench-core/live/live-run.ts';
 import type { LiveWindow } from '@digi/workbench-core/live/live-window.ts';
-import { RECENT_WINDOWS, liveHighlight, recentFunctions } from './live-highlight';
+import { RECENT_WINDOWS, liveHighlight, recentFunctions, smoothedShares } from './live-highlight';
 
 export type Running = ReturnType<typeof createRunning>;
 
@@ -48,7 +48,13 @@ export function createRunning(
   const toWatch = createMemo(() => (elsewhere() ? undefined : watched()));
   createEffect(() => void run?.watch(toWatch()));
   const recent = createMemo(() => recentFunctions(counted()));
-  const highlight = createMemo(() => liveHighlight(counted()));
+  const cpus = createMemo(() => {
+    const now = state();
+    return now.name === 'measuring' ? now.measures.cpus : undefined;
+  });
+  // until the measurement answers, nothing is said of any processor
+  const highlight = createMemo(() => liveHighlight(counted(), cpus()));
+  const shares = createMemo(() => (cost() ? smoothedShares(counted()) : new Map<string, number>()));
 
   return {
     available: !!run,
@@ -58,6 +64,8 @@ export function createRunning(
     shows: () => on() && !elsewhere(),
     elsewhere,
     cost,
+    cpus,
+    shares,
     /** The newest one, while something of the shown release is measured. */
     window: () => counted().at(-1),
     recent,

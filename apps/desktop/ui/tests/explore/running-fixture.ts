@@ -21,7 +21,7 @@ export function fakeRunning(release: string) {
     async open() {
       if (world.refuses) throw new Error(world.refuses);
       return {
-        measures: () => ({ share: world.costs ? 'sampled' : false, ran: true, calls: true }),
+        measures: () => ({ cpus: ['coldfire'], share: world.costs ? 'sampled' : false, ran: true, calls: true }),
         notes: () => [],
         read: async (): Promise<LiveReading> => ({
           instructions: world.costs ? 1000 : undefined,

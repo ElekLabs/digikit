@@ -19,6 +19,7 @@ import type { Exploration } from '../exploration';
 import { processorName } from '../processor-name';
 import RunningSwitches from '../live/RunningSwitches';
 import RunningLine from '../live/RunningLine';
+import { unmeasured } from './highlight';
 import { createCodeMapView } from './code-map-view';
 import { layoutTiles, type Picture, type Size } from './layout-tiles';
 import { cursorItems, isDirection, neighbour } from './map-cursor';
@@ -149,13 +150,12 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
       return block && { ...found, title: block.name, detail: `${block.functions.length} functions: click to go in` };
     }
     const light = highlight()?.lights.get(target.of.key);
+    const note = unmeasured(highlight(), target.of.cpu) ? 'not measured' : light?.note;
     const block = atlas.block(target.of.cpu, target.of.block);
     return {
       ...found,
       title: target.of.fullTitle,
-      detail: [`0x${target.of.entry.toString(16)}`, light?.note, block && `in ${block.name}`]
-        .filter(Boolean)
-        .join(' · '),
+      detail: [`0x${target.of.entry.toString(16)}`, note, block && `in ${block.name}`].filter(Boolean).join(' · '),
     };
   });
 
@@ -218,6 +218,9 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
             <ul class="code-map-legend" aria-label="Legend">
               <For each={Object.entries(shown().labels)}>{([kind, label]) => <li class={kind}>{label}</li>}</For>
               <li class="none">{shown().unlit}</li>
+              <Show when={map.atlas()?.processors.some((processor) => unmeasured(shown(), processor.cpu))}>
+                <li class="unmeasured">not measured</li>
+              </Show>
             </ul>
           )}
         </Show>

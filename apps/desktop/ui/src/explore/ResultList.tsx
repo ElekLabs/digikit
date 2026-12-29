@@ -71,6 +71,16 @@ export default function ResultList(props: {
     });
   });
 
+  // in the list: the pointer is over it or the focus is inside
+  let pointer = false;
+  let focused = false;
+  const hold = (now: { pointer?: boolean; focused?: boolean }) => {
+    pointer = now.pointer ?? pointer;
+    focused = now.focused ?? focused;
+    props.view.hold?.(pointer || focused);
+  };
+  onCleanup(() => untrack(() => props.view).hold?.(false));
+
   /** Scrolls the row into view and gives it the focus. */
   function focusRow(index: number) {
     moveTo(index);
@@ -128,7 +138,7 @@ export default function ResultList(props: {
         }}
       >
         <Show when={found()} fallback={<span class="explore-muted">…</span>}>
-          {(item) => <RowText row={item()} />}
+          {(item) => <RowText row={item()} cost={(props.view.loads(), props.view.cost?.(item()))} />}
         </Show>
       </button>
     );
@@ -166,6 +176,10 @@ export default function ResultList(props: {
       tabindex={-1}
       aria-label="Results"
       onKeyDown={onKeyDown}
+      onPointerEnter={() => hold({ pointer: true })}
+      onPointerLeave={() => hold({ pointer: false })}
+      onFocusIn={() => hold({ focused: true })}
+      onFocusOut={(event) => hold({ focused: event.currentTarget.contains(event.relatedTarget as Node | null) })}
       onScroll={(event) => scrolled(event.currentTarget.scrollTop)}
     >
       <div class="explore-rows" style={{ height: `${layout().height}px` }}>
@@ -178,7 +192,7 @@ export default function ResultList(props: {
   );
 }
 
-function RowText(props: { row: FirmwareRow }): JSX.Element {
+function RowText(props: { row: FirmwareRow; cost?: { text: string; part: number } }): JSX.Element {
   return (
     <Show
       when={props.row.kind === 'function' && props.row}
@@ -208,6 +222,16 @@ function RowText(props: { row: FirmwareRow }): JSX.Element {
               </span>
             </Show>
           </span>
+          <Show when={props.cost}>
+            {(cost) => (
+              <span class="explore-cost">
+                <span class="explore-cost-bar" aria-hidden="true">
+                  <span style={{ width: `${cost().part * 100}%` }} />
+                </span>
+                {cost().text}
+              </span>
+            )}
+          </Show>
           <span class="explore-option-aside">{found().entry.toString(16)}</span>
         </>
       )}

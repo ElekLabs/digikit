@@ -1,7 +1,7 @@
 // Everything the map's view draws, as one value.
 import type { FirmwareCpu, FirmwareMatches } from '@digi/workbench-core/host/firmware-index.ts';
 import type { AtlasFunction, CodeAtlas } from './code-atlas';
-import type { Highlight } from './highlight';
+import { unmeasured, type Highlight } from './highlight';
 import type { Picture, Rect } from './layout-tiles';
 
 export interface MapFilters {
@@ -41,6 +41,14 @@ export function linksOf(atlas: CodeAtlas, picture: Picture, selected: string): L
       return tile ? [kind === 'caller' ? { kind, from: tile, to: own } : { kind, from: own, to: tile }] : [];
     });
   return [...to('caller', atlas.callers(selected)), ...to('callee', atlas.callees(selected))];
+}
+
+/** The places of the picture that hold processors the highlight says nothing of. */
+export function unmeasuredPlaces(picture: Picture, highlight: Highlight | undefined): Rect[] {
+  const processors = picture.frames.filter((frame) => frame.target.kind === 'processor');
+  // inside a block the picture is that block alone
+  const places = processors.length ? processors : picture.frames;
+  return places.filter((frame) => unmeasured(highlight, frame.target.cpu));
 }
 
 export interface MapScene {

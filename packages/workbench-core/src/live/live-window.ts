@@ -54,7 +54,9 @@ export type Ran = 'ran' | 'not-run' | 'unknown';
 export function ranIn(window: LiveWindow, id: FunctionId): Ran {
   const key = functionKey(id);
   if (window.functions.some((f) => functionKey(f.id) === key)) return 'ran';
-  return window.measures.ran && id.release === window.release && id.cpu === 'coldfire' ? 'not-run' : 'unknown';
+  return window.measures.ran && id.release === window.release && window.measures.cpus.includes(id.cpu)
+    ? 'not-run'
+    : 'unknown';
 }
 
 export interface WindowOf {

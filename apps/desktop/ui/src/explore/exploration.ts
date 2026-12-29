@@ -7,6 +7,7 @@ import type {
   FirmwareExploreHost,
   FirmwareFunction,
   FirmwareQuery,
+  FirmwareRow,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -34,6 +35,10 @@ export interface ResultView {
   failure(): unknown;
   /** Asks again for the rows that did not come. */
   retry(): void;
+  /** The person is in the list, or left it: a list that changes by itself keeps its order meanwhile. */
+  hold?(held: boolean): void;
+  /** What a row costs, and that as a part of the dearest; nothing where no cost is measured. */
+  cost?(row: FirmwareRow): { text: string; part: number } | undefined;
   /** Where the list was left. */
   place: { scrollTop: number; cursor: number };
 }
@@ -195,10 +200,14 @@ export function createExploration(deps: ExploreDeps) {
     const shown = item();
     return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
   });
-  const runningList = createRunningView(
-    createMemo(() => runningRows(running.recent(), { text: text(), cpu: cpu(), namedOnly: namedOnly() })),
+  const filters = () => ({ text: text(), cpu: cpu(), namedOnly: namedOnly() });
+  const runningList = createRunningView({
+    rows: createMemo(() => runningRows(running.recent(), filters(), running.shares())),
+    filters,
+    shares: running.shares,
+    release: () => release() ?? '',
     databases,
-  );
+  });
 
   return {
     map,

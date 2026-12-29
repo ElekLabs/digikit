@@ -178,6 +178,27 @@
 .explore-option-aside {
   flex: none;
 }
+.explore-cost {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--ink-2);
+  font: var(--t-xs) var(--font-mono);
+}
+.explore-cost-bar {
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--panel-3);
+}
+.explore-cost-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--amber);
+}
 .explore-badge {
   padding: 2px 8px;
   border-radius: 5px;

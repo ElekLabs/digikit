@@ -7,11 +7,12 @@ import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake
 import { functionKey } from '@digi/workbench-core/function-id.ts';
 import ExploreView from '../../src/explore/ExploreView';
 import { createExploration, type Exploration } from '../../src/explore/exploration';
-import type { MapScene } from '../../src/explore/map/map-scene';
+import { unmeasuredPlaces, type MapScene } from '../../src/explore/map/map-scene';
 import { fakeRunning } from './running-fixture';
 
 const release = FAKE_RELEASES[0].sha256;
 const SENDER = 0x900100;
+const PAGE = 0x900200;
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -65,6 +66,7 @@ test('the list shows what ran, the page says it of the open function, and switch
   await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
   await page.window([SENDER]);
   await vi.waitFor(() => expect(page.text()).toContain('10.0 % of the instructions'));
+  expect(page.options()).toEqual([expect.stringContaining('10.0 %')]);
   expect(page.text()).toContain('Called 3 times');
   expect(page.text()).toContain('Demo page · 2');
 
@@ -91,6 +93,39 @@ test('the map lights what ran, and a failure says why', async () => {
   await page.window([SENDER]);
   const sender = functionKey({ release, cpu: 'coldfire', entry: SENDER });
   await vi.waitFor(() => expect(page.scene()!.highlight!.lights.get(sender)).toMatchObject({ kind: 'ran' }));
+  // the DSP is not measured: its place says so, not that nothing ran there
+  expect(unmeasuredPlaces(page.scene()!.picture, page.scene()!.highlight)).toMatchObject([
+    { target: { kind: 'processor', cpu: 'sharc' } },
+  ]);
+  expect(page.root.querySelector('.code-map-legend')!.textContent).toContain('not measured');
+});
+
+test('the list keeps its order while the pointer is in it', async () => {
+  const page = mount();
+  await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
+  page.button('Running now')!.click();
+  await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
+  page.button('Show cost')!.click();
+  await vi.waitFor(() => expect(page.live.world.costs).toBe(true));
+  const costing = async (sender: number, other: number) => {
+    page.live.world.ran = [
+      { entry: SENDER, samples: sender },
+      { entry: PAGE, samples: other },
+    ];
+    page.live.elapse();
+  };
+  const first = () => page.options()[0];
+  await costing(500, 100);
+  await vi.waitFor(() => expect(first()).toContain('Demo sender'));
+
+  const list = page.root.querySelector('[role="listbox"]')!;
+  list.dispatchEvent(new PointerEvent('pointerenter'));
+  await costing(0, 900);
+  await vi.waitFor(() => expect(page.options()[1]).toContain('50.0 %'));
+  expect(first()).toContain('Demo sender');
+
+  list.dispatchEvent(new PointerEvent('pointerleave'));
+  await vi.waitFor(() => expect(first()).toContain('Demo page'));
 });
 
 test('what runs counts only for its own release: another one keeps its list and offers the way there', async () => {

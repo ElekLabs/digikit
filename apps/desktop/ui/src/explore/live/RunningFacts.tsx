@@ -5,6 +5,7 @@ import { ranIn, type LiveCalls } from '@digi/workbench-core/live/live-window.ts'
 import type { FirmwareFunction } from '@digi/workbench-core/host/firmware-index.ts';
 import { functionKey } from '@digi/workbench-core/function-id.ts';
 import type { ExploreItem } from '../exploration';
+import { processorName } from '../processor-name';
 import { fullTitle, functionTitle } from '../function-name';
 import type { Running } from './running';
 
@@ -60,8 +61,8 @@ export default function RunningFacts(props: {
       <dt>Running</dt>
       <dd>
         <Show
-          when={props.of.cpu === 'coldfire'}
-          fallback={<span class="explore-muted">The DSP is not measured yet.</span>}
+          when={props.running.cpus()?.includes(props.of.cpu) ?? true}
+          fallback={<span class="explore-muted">The {processorName[props.of.cpu]} is not measured yet.</span>}
         >
           <Show
             when={window()}

@@ -71,6 +71,10 @@
 .code-map-legend .none::before {
   background: var(--panel-3);
 }
+.code-map-legend .unmeasured::before {
+  border: 1px dashed var(--ink-3);
+  background: repeating-linear-gradient(-45deg, var(--panel-3) 0 2px, var(--panel) 2px 4px);
+}
 .code-map-body {
   display: flex;
   flex: 1;

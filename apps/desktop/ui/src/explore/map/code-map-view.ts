@@ -11,12 +11,12 @@ import {
   type Application,
 } from 'pixi.js';
 import { openPixiSurface } from '../../graphics/pixi-surface';
-import { revealAt, type Light } from './highlight';
+import { revealAt, unmeasured, type Light } from './highlight';
 import { GLIDE_MS, between, eased, startsOf } from './glide';
 import { HOME, panBy, projection, toPicture, zoomAt, type Camera, type Projection } from './map-camera';
 import { labelsFor } from './map-labels';
 import { hitAt, type Picture, type Rect, type Size } from './layout-tiles';
-import type { MapScene } from './map-scene';
+import { unmeasuredPlaces, type MapScene } from './map-scene';
 import type { CodeMapView, MapViewEvents } from './map-view';
 import { listenPointer } from './pointer';
 
@@ -53,6 +53,7 @@ function paletteOf(element: HTMLElement): Palette {
 }
 
 const DIM = 0.22;
+const UNMEASURED = 0.5;
 const FADE_MS = 220;
 const PULSE_MS = 700;
 
@@ -70,6 +71,15 @@ function hatch(into: Graphics, { x, y, w, h }: Rect): void {
   for (let at = 6; at < w + h; at += 6) {
     into.moveTo(x + Math.min(at, w), y + Math.max(0, at - w)).lineTo(x + Math.max(0, at - h), y + Math.min(at, h));
   }
+}
+
+/** The hatch over what of the rectangle is on the surface: a zoomed-in one is far larger than that. */
+function hatchWithin(into: Graphics, rect: Rect, surface: Size): void {
+  const x = Math.max(0, rect.x);
+  const y = Math.max(0, rect.y);
+  const w = Math.min(surface.width, rect.x + rect.w) - x;
+  const h = Math.min(surface.height, rect.y + rect.h) - y;
+  if (w > 0 && h > 0) hatch(into, { x, y, w, h });
 }
 
 export function createCodeMapView(element: HTMLElement, events: MapViewEvents): CodeMapView {
@@ -192,7 +202,9 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       const on = light ? revealed(light, lights!.size, since) : 0;
       const dim = scene!.dim(tile.of);
       particle.tint = on > 0 ? palette[light!.kind] : tile.of.named ? palette.named : palette.plain;
-      particle.alpha = (dim ? DIM : 1) * (on > 0 ? 0.35 + 0.65 * on * (light!.strength ?? 1) : 1);
+      // of a processor nothing is said about, a tile is fainter and its place is hatched
+      const unsaid = unmeasured(scene!.highlight, tile.of.cpu);
+      particle.alpha = (dim ? DIM : unsaid ? UNMEASURED : 1) * (on > 0 ? 0.35 + 0.65 * on * (light!.strength ?? 1) : 1);
     }
     tiles.update();
   }
@@ -211,6 +223,9 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
     if (gliding) return;
     const { picture, highlight, selected, cursor, links } = scene!;
     const lights = highlight?.lights;
+    const unsaid = unmeasuredPlaces(picture, highlight);
+    for (const place of unsaid) hatchWithin(marks, onSurface(place, map), size);
+    if (unsaid.length) marks.stroke({ color: palette.faint, width: 1, alpha: 0.35 });
     if (lights?.size) {
       for (const tile of picture.tiles) {
         const light = lights.get(tile.key);

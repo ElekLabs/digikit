@@ -28,7 +28,7 @@ const sources: CodeNameSources = {
       return { ...ref, offset: a - entry };
     }),
 };
-const BOTH: Measures = { share: 'sampled', ran: true, calls: true };
+const BOTH: Measures = { cpus: ['coldfire'], share: 'sampled', ran: true, calls: true };
 const summarize = async (reading: Partial<LiveReading>, measures: Measures = BOTH) => {
   const names = createCodeNames(sources);
   await names.refresh();
@@ -67,7 +67,7 @@ test('samples add up per function, and module code, idle and the rest stand apar
 test('without shares the listed functions only ran', async () => {
   const window = await summarize(
     { instructions: 100, samples: [{ addr: 0x4000_1000, weight: 100 }], ran: [0x4000_2000] },
-    { share: false, ran: true, calls: true },
+    { cpus: ['coldfire'], share: false, ran: true, calls: true },
   );
   expect(shares(window.functions)).toEqual([undefined, undefined]);
   expect(window.idleShare).toBeUndefined();
@@ -98,7 +98,12 @@ describe('whether a function ran', () => {
   const cases: [string, Measures, number, 'ran' | 'not-run' | 'unknown'][] = [
     ['listed', BOTH, 0x4000_1000, 'ran'],
     ['absent where every instruction is seen', BOTH, 0x4000_2000, 'not-run'],
-    ['absent from samples only', { share: 'sampled', ran: false, calls: true }, 0x4000_2000, 'unknown'],
+    [
+      'absent from samples only',
+      { cpus: ['coldfire'], share: 'sampled', ran: false, calls: true },
+      0x4000_2000,
+      'unknown',
+    ],
   ];
   test.each(cases)('%s', async (_name, measures, entry, answer) => {
     const window = await summarize({ samples: [{ addr: 0x4000_1000, weight: 1 }], instructions: 1 }, measures);

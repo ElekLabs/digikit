@@ -1,6 +1,7 @@
 // What the last windows of a live measurement light up: what ran now at its full strength, what ran before
 // fading, and with a measured cost the more of the time the brighter.
 import { functionKey } from '@digi/workbench-core/function-id.ts';
+import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import type { LiveFunction, LiveWindow } from '@digi/workbench-core/live/live-window.ts';
 import type { Highlight, Light } from '../map/highlight';
 
@@ -32,7 +33,7 @@ export function recentFunctions(windows: readonly LiveWindow[]): RecentFunction[
   return [...found.values()];
 }
 
-const percent = (share: number) => `${(share * 100).toFixed(share < 0.001 ? 2 : 1)} %`;
+export const percent = (share: number) => `${(share * 100).toFixed(share < 0.001 ? 2 : 1)} %`;
 
 function lightOf({ of, age, most }: RecentFunction): Light {
   // a root: a share of a hundredth of the largest still shows a difference from none
@@ -42,10 +43,24 @@ function lightOf({ of, age, most }: RecentFunction): Light {
   return { kind: 'ran', strength: strength * FADE[age]!, note };
 }
 
-export function liveHighlight(windows: readonly LiveWindow[]): Highlight {
+/** The mean share of each function over the windows that measured cost; 0 in one that did not see it. */
+export function smoothedShares(windows: readonly LiveWindow[]): Map<string, number> {
+  const costed = windows.slice(-RECENT_WINDOWS).filter((window) => window.measures.share);
+  const shares = new Map<string, number>();
+  for (const window of costed)
+    for (const of of window.functions) {
+      const key = functionKey(of.id);
+      shares.set(key, (shares.get(key) ?? 0) + (of.share ?? 0) / costed.length);
+    }
+  return shares;
+}
+
+/** `cpus`: the processors the measurement speaks of. */
+export function liveHighlight(windows: readonly LiveWindow[], cpus?: readonly FirmwareCpu[]): Highlight {
   const recent = recentFunctions(windows);
   const shares = recent.some(({ of }) => of.share !== undefined);
   return {
+    cpus,
     lights: new Map(recent.map((found) => [functionKey(found.of.id), lightOf(found)])),
     labels: { ran: shares ? 'ran: brighter is more of the time' : 'ran' },
     unlit: 'not seen running',

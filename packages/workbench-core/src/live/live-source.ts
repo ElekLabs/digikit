@@ -4,11 +4,15 @@
 /** `main`: the main ColdFire. `peer`: the second ColdFire of a board that has two. */
 export type LiveProcessor = 'main' | 'peer';
 
+import type { FirmwareCpu } from '../host/firmware-index.ts';
+
 /**
- * What a session measures. `share`: `sampled` is a PC every few instructions, `counted` every instruction, false nothing. `ran`: the source
+ * What a session measures. `cpus`: the processors of the function databases whose code it can name; of any other it says
+ * nothing. `share`: `sampled` is a PC every few instructions, `counted` every instruction, false nothing. `ran`: the source
  * knows for each instruction whether it ran, so an address it does not list did not run. `calls`: it can count the calls of one function.
  */
 export interface Measures {
+  cpus: readonly FirmwareCpu[];
   share: 'sampled' | 'counted' | false;
   ran: boolean;
   calls: boolean;

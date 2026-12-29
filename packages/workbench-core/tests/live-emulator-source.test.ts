@@ -17,11 +17,11 @@ test('a session turns on coverage alone; cost and calls come when asked and go a
   await session.cost({ interval: 1024 });
   await session.watch(0x4000_0100);
   expect(emulator.on()).toEqual(['coverage', 'cf.profile main', 'probe live-run']);
-  expect(session.measures()).toEqual({ share: 'sampled', ran: true, calls: true });
+  expect(session.measures()).toEqual({ cpus: ['coldfire'], share: 'sampled', ran: true, calls: true });
   await session.cost(undefined);
   await session.watch(undefined);
   expect(emulator.on()).toEqual(['coverage']);
-  expect(session.measures()).toEqual({ share: false, ran: true, calls: false });
+  expect(session.measures()).toEqual({ cpus: ['coldfire'], share: false, ran: true, calls: false });
 });
 
 test('a window says what ran and who called the watched function, each window its own', async () => {

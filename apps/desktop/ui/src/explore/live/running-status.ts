@@ -4,6 +4,8 @@ import type { LiveRunState } from '@digi/workbench-core/live/live-run.ts';
 export interface RunningStatus {
   text: string;
   failed: boolean;
+  /** A sentence after the text, with what more there is to say of it for who asks. */
+  more?: { text: string; detail: string };
 }
 
 const some = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -32,18 +34,19 @@ export function runningStatus(state: LiveRunState, release: string | undefined):
   const ran = functions.length
     ? `${some(functions.length, 'function')} of the main processor ran in the last second.`
     : 'Nothing of the firmware ran in the last second.';
-  const other = [
-    modules.length ? some(modules.length, 'function of digikit', 'functions of digikit') : '',
-    unidentified.addresses
-      ? some(unidentified.addresses, 'instruction that nothing names', 'instructions that nothing names')
-      : '',
-  ].filter(Boolean);
-  return say(
+  const ours = modules.length ? `Also ${some(modules.length, 'function of digikit', 'functions of digikit')}.` : '';
+  const unnamed = unidentified.addresses
+    ? {
+        text: 'Some code has no name yet.',
+        detail: `${some(unidentified.addresses, 'instruction')} ran that no function of the database and no symbol of ours holds.`,
+      }
+    : undefined;
+  const said = say(
     [
       ran,
       // the list and the map hold more than the last second: said, so that the numbers do not look wrong
       functions.length ? 'What ran in the 3 seconds before is still shown.' : '',
-      other.length ? `Also ${other.join(' and ')}.` : '',
+      ours,
       measures.ran ? '' : 'Only samples: what is not lit may have run.',
       'Only the main processor is measured.',
       ...notes,
@@ -51,4 +54,5 @@ export function runningStatus(state: LiveRunState, release: string | undefined):
       .filter(Boolean)
       .join(' '),
   );
+  return { ...said, more: unnamed };
 }

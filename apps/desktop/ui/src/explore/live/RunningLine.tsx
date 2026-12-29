@@ -21,6 +21,14 @@ export default function RunningLine(props: {
       <span role="status" classList={{ 'explore-error': status()?.failed }}>
         {status()?.text ?? props.otherwise}
       </span>
+      <Show when={status()?.more}>
+        {(more) => (
+          <span class="explore-muted" title={more().detail}>
+            {' '}
+            {more().text}
+          </span>
+        )}
+      </Show>
       <Show when={runs()}>
         {(release) => (
           <button type="button" class="explore-chip" onClick={() => props.exploration.chooseRelease(release().sha256)}>

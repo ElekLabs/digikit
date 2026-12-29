@@ -17,6 +17,8 @@ export function createEmulatorPeerSource(rpc: EmuRpc): LiveSource {
         measures: () => {
           const interval = profile.held();
           return {
+            // the second ColdFire's program is in no database
+            cpus: [],
             share: interval !== undefined && (interval === 1 ? 'counted' : 'sampled'),
             ran: false,
             calls: false,
