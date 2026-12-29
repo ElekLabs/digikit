@@ -9,7 +9,7 @@ import { deviceOfInfoPort, registry } from '@digi/workbench-core/data/device-pro
 import { panels } from '@digi/workbench-core/data/faceplates.ts';
 import type { FsHost } from '@digi/workbench-core/host/host.ts';
 import type { CheckTakes, TargetRunPublisher } from '@digi/workbench-core/host/target-fixture.ts';
-import type { Clock, MidiSink } from '@digi/dk-session';
+import type { Clock } from '@digi/dk-session';
 import type { TestProjectJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { ProvisionPort } from '@digi/workbench-core/audition/provision.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -41,8 +41,8 @@ export interface AuditionTarget {
   openRunFolder?(run: string): Promise<void>;
   /** Where the target test records the project it will restore. */
   journal: TestProjectJournal;
-  /** The target's MIDI input, for the notes of a target scenario's `[stimulus]`. */
-  midi?: MidiSink;
+  /** Keeps others' MIDI off the target until the returned call: it would sound in what is recorded. `failed`: the work did not finish. */
+  quiet(): (failed?: boolean) => void;
 }
 
 const labels = ['A · Dry', 'B · Wet'] as const;
@@ -62,7 +62,11 @@ export function createAuditionState(target: AuditionTarget, module: string, [bus
     beginOperation() {
       if (busy()) return;
       setBusy(true);
-      return () => setBusy(false);
+      const quiet = target.quiet();
+      return (failed?: boolean) => {
+        quiet(failed);
+        setBusy(false);
+      };
     },
     chooseInput(id: string) {
       if (id === inputId()) return;
@@ -195,7 +199,7 @@ function Takes(props: {
     } finally {
       batch(() => {
         setRecording(undefined);
-        release();
+        release(!!error());
       });
     }
   }

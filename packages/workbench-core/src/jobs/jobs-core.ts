@@ -48,6 +48,13 @@ export interface JobsState {
   list: Job[];
 }
 export const emptyJobs = (): JobsState => ({ next: 1, list: [] });
+/**
+ * Whether a job of `group` has the selected target to itself: nothing else may go to the target while it runs. A job of the emulator has it when
+ * the emulator is the target. The one rule for what waits (the target's MIDI) and for what the target owes afterwards.
+ */
+export const holdsTarget = (group: JobGroup, emulatorSelected: boolean): boolean =>
+  group === 'target' || (group === 'emulator' && emulatorSelected);
+
 export const groupBusy = (s: JobsState, group: JobGroup): boolean => s.list.some((j) => j.group === group);
 
 /** Add a job; undefined when its group already has one. */

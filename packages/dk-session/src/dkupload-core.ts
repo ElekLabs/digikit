@@ -92,6 +92,13 @@ export interface DkTransport {
   recover?(): Promise<void>;
   /** Wait for host commands still completing after a cancelled request. */
   drain?(): Promise<void>;
+  /**
+   * Channel messages on this link, in order, each one whole and none inside a SysEx message of `send`. Ends when the link has taken them:
+   * how that is known is the link's own matter. A link that carries no channel messages leaves it out.
+   */
+  sendMidi?(messages: readonly Uint8Array[]): Promise<void>;
+  /** As `sendMidi`, for messages that only end sound and have no order among them: all are put on the wire at once. */
+  endMidi?(messages: readonly Uint8Array[]): Promise<void>;
   /** Let go of the link. */
   close?(): Promise<void>;
 }
@@ -1078,6 +1085,43 @@ export class DkSession {
   }
 
   private rawPortHeld = false;
+  private midiTail: Promise<unknown> = Promise.resolve();
+  private midiPending = 0;
+
+  /**
+   * Channel messages to the target (notes, control changes; not SysEx) on the link of this session, in call order. They wait for no reply
+   * and take no turn between the requests. Refused (kind `cancelled`) while the link is reserved for raw traffic; what was sent before the
+   * reservation goes out first. A failed send reopens the link and is not repeated.
+   */
+  sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.sendMidi, messages, false);
+  }
+
+  /**
+   * `sendMidi` for messages that only end sound (note off, pedal up), where order among them does not matter: with nothing queued before them
+   * they all leave at once, so they are out also when the page goes away right after.
+   */
+  endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.endMidi ?? this.t.sendMidi, messages, !this.midiPending && !!this.t.endMidi);
+  }
+
+  private queueMidi(send: DkTransport['sendMidi'], messages: readonly Uint8Array[], atOnce: boolean): Promise<void> {
+    if (this.rawPortHeld) return Promise.reject(cancelledError());
+    const t = this.t;
+    if (!send) return Promise.reject(new Error('This link carries no MIDI.'));
+    const run = async () => {
+      try {
+        await send.call(t, messages);
+      } catch (error) {
+        await t.recover?.().catch(() => {});
+        throw error;
+      }
+    };
+    const done = atOnce ? run() : this.midiTail.then(run);
+    this.midiPending++;
+    this.midiTail = done.catch(() => {}).then(() => void this.midiPending--);
+    return done;
+  }
 
   /** Reserve the link for raw firmware traffic. Queued exchanges finish before the handoff.
    * New session requests are cancelled until the owner releases the link. */
@@ -1089,6 +1133,7 @@ export class DkSession {
     };
     try {
       await this.turn;
+      await this.midiTail;
       await this.t.drain?.();
       return release;
     } catch (error) {

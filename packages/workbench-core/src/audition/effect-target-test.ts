@@ -4,10 +4,10 @@ import {
   RuntimeEvents,
   parseSoftwareVersion,
   RPC_SOFTWARE_VERSION,
+  sessionMidiSink,
   wallClock,
   withParameterObserver,
   type Clock,
-  type MidiSink,
   type ParameterKey,
 } from '@digi/dk-session';
 import type { WorkbenchRegistry as Registry } from '../data/workbench-devices.ts';
@@ -47,8 +47,6 @@ export interface EffectTargetTestOptions extends TargetTestOptions {
   checkTakes: CheckTakes;
   controls(deviceId: string): { trigger: number; sendEncoder: number } | undefined;
   playbackClock?: Clock;
-  /** Where the scenario's `[stimulus]` notes go: the target's MIDI input (the emulator's `midi.usb.in`, or the host's MIDI port). */
-  midi?: MidiSink;
   /** Saves the takes (partial ones too) and the report of every run that reached the target, even a failed one. */
   publish?: { port: TargetRunPublisher; onArtifacts(artifacts: TargetArtifacts): void };
   /** Sets up its own test project on the target and loads the original again afterwards (instead of a scratch project the user prepared). */
@@ -72,7 +70,7 @@ export async function runEffectTargetTest(
   scenario: TargetScenario,
   options: EffectTargetTestOptions,
 ): Promise<EffectTargetTestResult> {
-  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes, midi } = options;
+  const { binding, capture, source, devices, controls, signal, playbackClock, onStep, checkTakes } = options;
   const leaving = new AbortController();
   const runSignal = signal ? AbortSignal.any([signal, leaving.signal]) : leaving.signal;
   const check = () => {
@@ -123,7 +121,9 @@ export async function runEffectTargetTest(
     const checkRoute = async (guard = check) => {
       if ((await verify(guard)).row !== effect.row) throw new Error('The active FX send row changed.');
     };
-    const stimulus = scenario.stimulus ? stimulusPlayer(scenario.stimulus, profile.midi, midi) : undefined;
+    const stimulus = scenario.stimulus
+      ? stimulusPlayer(scenario.stimulus, profile.midi, sessionMidiSink(session))
+      : undefined;
     const clock = playbackClock ?? session.clock;
     const measure = () =>
       withParameterObserver(session, events, key, async (raw, generation, watchWord) => {

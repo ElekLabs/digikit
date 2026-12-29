@@ -1,4 +1,4 @@
-// The Calibration section's backend (src/calibration-backend.ts) over fakes: the profile list from the files, the MIDI path of each target, the fit
+// The Calibration section's backend (src/calibration-backend.ts) over fakes: the profile list from the files, the notes on the target's session, the fit
 // through dkprof.
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
@@ -16,8 +16,9 @@ const texts = () => ({
 });
 
 function deps(extra: Partial<CalibrationDeps> = {}) {
-  const sent: string[] = [];
+  const sent: number[][] = [];
   const session = {
+    sendMidi: async (messages: readonly Uint8Array[]) => void sent.push(...messages.map((m) => Array.from(m))),
     clock: { now: async () => 0, pause: async () => {} },
     info: async () => ({ port: 'dn2-1.12', runtime: '1', fw_id: 'ab', log_sink: true }),
     modules: async () => [],
@@ -36,6 +37,7 @@ function deps(extra: Partial<CalibrationDeps> = {}) {
   } as unknown as DkSession;
   const d: CalibrationDeps = {
     session: async () => session,
+    emulator: true,
     loadLibrary: async () => [],
     prof: async () => ({ calibrateFit: (req: unknown) => ({ echoed: req }) }) as unknown as DkProf,
     texts,
@@ -49,28 +51,13 @@ test('the profiles come from the files, with their length', () => {
   assert.deepEqual([p!.name, p!.description, Math.round(p!.seconds * 10)], ['heavy', 'd', 4]);
 });
 
-test('an emulator target plays through the controller (midi.usb.in); a device target through the host MIDI port', async () => {
-  const calls: string[] = [];
-  const rpc = {
-    call: async (method: string, params?: Record<string, unknown>) => {
-      calls.push(`${method} ${typeof params?.bytes === 'string' ? params.bytes : ''}`);
-      return { queued: method === 'midi.usb.in' && params?.bytes ? 3 : 0 };
-    },
-  };
-  const emu = await createCalibrator(deps({ rpc: rpc as never }).d).run({ profile: 'heavy' });
-  assert.equal(emu.error, undefined);
-  assert.ok(calls.some((c) => c.startsWith('midi.usb.in 903c')));
-  const sent: number[][] = [];
-  const dev = await createCalibrator(deps({ midi: { send: async (b) => void sent.push(Array.from(b)) } }).d).run({
-    profile: 'heavy',
-    onEvent: () => {},
-  });
-  assert.equal(dev.emulator, false);
-  assert.deepEqual(sent[0], [0x90, 60, 100]);
-});
-
-test('without a target MIDI path a run says so', async () => {
-  await assert.rejects(createCalibrator(deps().d).run({ profile: 'heavy' }), /no MIDI port/);
+test('the notes of a run go on the session of the target, emulator or device', async () => {
+  for (const emulator of [true, false]) {
+    const { d, sent } = deps({ emulator });
+    const out = await createCalibrator(d).run({ profile: 'heavy' });
+    assert.deepEqual([out.error, out.emulator], [undefined, emulator]);
+    assert.deepEqual(sent[0], [0x90, 60, 100]);
+  }
 });
 
 test('the fit goes through dkprof calibrateFit with the device run as device and the emulator run as model', async () => {

@@ -15,7 +15,8 @@ test('a held pad is released on its own channel, once; when sending stops all ar
     controller: createMidiController({
       settings: { value: () => settings },
       off,
-      stream: { push: (e) => events.push(e), dropKnobs: () => void dropped++ },
+      player: () => 'Emulator',
+      stream: { push: (e) => events.push(e), clear: () => void dropped++ },
     }),
   }));
 
@@ -53,7 +54,8 @@ test('a knob is kept within 0 to 127 and sends only a change', () => {
     const controller = createMidiController({
       settings: { value: defaultSettings },
       off: () => '',
-      stream: { push: (e) => events.push(e), dropKnobs: () => {} },
+      player: () => 'Emulator',
+      stream: { push: (e) => events.push(e), clear: () => {} },
     });
     controller.turn(0, 500);
     controller.turn(0, 127.2);
@@ -63,15 +65,17 @@ test('a knob is kept within 0 to 127 and sends only a change', () => {
   });
 });
 
-test('a knob has a value only for what it sent to; a typed value is always sent', () => {
+test('a knob has a value only for what and whom it sent to; a typed value is always sent', () => {
   const events: MidiEvent[] = [];
   const [settings, setSettings] = createSignal(defaultSettings());
+  const [player, setPlayer] = createSignal('Emulator');
   const { controller, dispose } = createRoot((stop) => ({
     dispose: stop,
     controller: createMidiController({
       settings: { value: settings },
       off: () => '',
-      stream: { push: (e) => events.push(e), dropKnobs: () => {} },
+      player,
+      stream: { push: (e) => events.push(e), clear: () => {} },
     }),
   }));
   expect(controller.value(0)).toBeUndefined();
@@ -83,5 +87,7 @@ test('a knob has a value only for what it sent to; a typed value is always sent'
   expect(controller.value(0)).toBeUndefined();
   controller.turn(0, 64);
   expect(events).toHaveLength(3);
+  setPlayer('MIDI: Port A');
+  expect(controller.value(0)).toBeUndefined();
   dispose();
 });

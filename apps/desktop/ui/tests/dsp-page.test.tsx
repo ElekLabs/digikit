@@ -187,6 +187,7 @@ test('audition requires explicit USB audio, retains dry while preparing wet, and
     capture: { start, finish: finishing },
     saveWav,
     journal: memoryJournal(),
+    quiet: () => () => {},
   };
   const [active, setActive] = createSignal(true);
   const [audition, setAudition] = createSignal(target);
@@ -266,6 +267,7 @@ function renderOfflineTargetTest(readJournal: () => Promise<TestProjectRecord | 
     source: { kind: 'usb', selected: () => ({ inputs: [], choice: 'auto' }) },
     capture: { start: vi.fn(), finish: vi.fn() },
     saveWav: vi.fn(),
+    quiet: () => () => {},
     journal: { read: readJournal, write: vi.fn(), clear: vi.fn() },
   };
   const root = document.createElement('div');
