@@ -350,7 +350,7 @@
         "parallel": false,
         "cwd": "."
       },
-      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; `lint` depends on it; `mise run size:budget` runs it."
+      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; CI runs it as a step of test shard 1; no other task depends on it; `mise run size:budget` builds the objects and runs it."
     },
     "port-users": {
       "executor": "nx:run-commands",
@@ -404,7 +404,7 @@
       "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", "size-budget", { "projects": ["@digi/web"], "target": "sync" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

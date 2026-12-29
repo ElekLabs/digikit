@@ -2,6 +2,7 @@
 
 use super::symbols::Sections;
 use crate::resident::closure;
+use patchkit::devdata::DeviceInfo;
 use patchkit::error::*;
 use patchkit::module::{Library, LibrarySource, Module, library_with};
 use std::collections::BTreeMap;
@@ -31,16 +32,27 @@ fn on(devices: &[String], device: &str) -> bool {
     devices.is_empty() || devices.iter().any(|d| d == device)
 }
 
+/// Every device digikit builds for, with the roots of its flashed set. One without the set fails: it would go unmeasured.
+fn flashed_sets() -> Result<Vec<(&'static DeviceInfo, &'static [String])>> {
+    patchkit::devdata::all()
+        .iter()
+        .filter(|info| info.digikit_id.is_some())
+        .map(|info| {
+            let roots = info.patch_set("device").map_err(|e| {
+                err!("size-budget: {e}: add `device = [...]` under [patch_sets] of its devices/*.toml")
+            })?;
+            Ok((info, roots))
+        })
+        .collect()
+}
+
 fn load(root: &Path, only: &[String]) -> Result<Library> {
     library_with(root, &LibrarySource::default(), false, Some(only))
 }
 
 /// `flashed/DEV/image` and `/bss`: every object of the resident set (the `device` patch set, which the Firmware page flashes).
 fn flashed(root: &Path, lib: &Library, items: &mut Items) -> Result<()> {
-    for info in patchkit::devdata::all() {
-        let Ok(roots) = info.patch_set("device") else {
-            continue;
-        };
+    for (info, roots) in flashed_sets()? {
         let dev = info.short.as_str();
         let ids = closure(lib, info, roots)?;
         let (mut image, mut bss, mut objects) = (0, 0, vec![]);
@@ -105,18 +117,11 @@ fn package(root: &Path, items: &mut Items) -> Result<()> {
     Ok(())
 }
 
-/// The service modules under `services/`.
-fn services(root: &Path, lib: &Library) -> Vec<String> {
+/// Every service a module declares (`role = "service"`), test fixtures (`category = "test"`, tools/nx `isFixture`) apart.
+fn services(lib: &Library) -> Vec<String> {
     lib.modules
         .iter()
-        .filter(|m| m.manifest.module.service.is_some())
-        .filter(|m| {
-            m.objects
-                .iter()
-                .zip(&m.manifest.object)
-                .next()
-                .is_some_and(|(_, r)| repo_path(root, m, &r.path).starts_with("services/"))
-        })
+        .filter(|m| m.manifest.module.service.is_some() && m.manifest.module.category != "test")
         .map(|m| m.id().to_string())
         .collect()
 }
@@ -124,7 +129,7 @@ fn services(root: &Path, lib: &Library) -> Vec<String> {
 /// `service/NAME`: the largest of its `.dks` files (one per device), packed in memory as its `pack` target packs it.
 fn service_files(root: &Path, lib: &Library, items: &mut Items) -> Result<()> {
     let ports = patchkit::port::Registry::from_dir(&root.join("ports"))?;
-    for id in services(root, lib) {
+    for id in services(lib) {
         let m = lib.get(&id).ok_or_else(|| err!("no module {id}"))?;
         let name = id.rsplit('/').next().unwrap_or(&id);
         // the devices of its `pack` target (tools/nx/module-manifests.mjs `packDevices`): its `ports`, else what `[targets]` lists
@@ -165,11 +170,9 @@ fn service_files(root: &Path, lib: &Library, items: &mut Items) -> Result<()> {
 pub fn measure(root: &Path) -> Result<Items> {
     // the first load builds no content module; it says which modules the items name
     let first = load(root, &[])?;
-    let mut ids = services(root, &first);
-    for info in patchkit::devdata::all() {
-        if let Ok(roots) = info.patch_set("device") {
-            ids.extend(closure(&first, info, roots)?);
-        }
+    let mut ids = services(&first);
+    for (info, roots) in flashed_sets()? {
+        ids.extend(closure(&first, info, roots)?);
     }
     ids.sort();
     ids.dedup();
