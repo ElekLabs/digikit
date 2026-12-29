@@ -4,8 +4,7 @@ Builds hold one of N shared slots: at most N at once machine-wide (N = DIGI_BENC
 default DEFAULT_SLOTS). Emulator tasks hold the "emulator" mode: no counted slot (the emulator
 slots of tools/devtools/emu-slot.mjs bound them), they only wait while an exclusive holder or
 exclusive waiter exists, and register so that an exclusive acquirer waits until they finish.
-Timed runs hold the lock exclusive: they wait until no holder of any mode is left. Waiters queue FIFO across processes, except the
-merge-slot holder's lane: it goes first and may take one slot above N (queue_order). An exclusive waiter at the head blocks every shared
+Timed runs hold the lock exclusive: they wait until no holder of any mode is left. Waiters queue FIFO across processes. An exclusive waiter at the head blocks every shared
 acquirer behind it (writer preference).
 
 A holder exports DIGI_BENCH_SLOT=held, DIGI_BENCH_HOLDER=<pid>:<start> and DIGI_BENCH_LOCK=<lock
@@ -39,7 +38,7 @@ Heavy mode (tools/devtools/heavy_admission.py): a whole device or integration ru
 N heavy-run slots (DIGI_HEAVY_SLOTS, default 3), a class apart from the build slots: heavy holders
 and waiters never count against or block builds, so the builds inside a heavy run keep taking build
 slots, and a heavy run inside a heavy run (the gate calling the Nx launcher) takes no second slot.
-The queue order is the same (merge gate first). A waiter prints "waiting for a heavy-run slot (N ahead)"
+The queue order is the same (FIFO). A waiter prints "waiting for a heavy-run slot (N ahead)"
 whenever N changes.
 
 Waits: when a hold that took the lock itself ends (nested holds and BENCHLOCK=0 write none), one JSON line goes to `<lock>.waits.jsonl` (`at`, `mode`, `label`,
@@ -64,7 +63,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from tools.devtools import heavy_admission, qos
+from tools.devtools import heavy_admission
 from tools.devtools import portable_flock as fcntl
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,7 +79,6 @@ HOLDER_ENV = "DIGI_BENCH_HOLDER"
 LOCK_ENV = "DIGI_BENCH_LOCK"
 MODES = ("shared", "exclusive", "emulator", heavy_admission.MODE)
 HEAVY_HOLDER_ENV = "DIGI_HEAVY_HOLDER"
-GATE_MARK = "  [merge gate]"
 _counter = itertools.count()
 
 
@@ -320,35 +318,20 @@ def _mutex(path: Path, wait: _Wait) -> Iterator[None]:
             fcntl.flock(gate, fcntl.LOCK_UN)
 
 
-def queue_order(queue: list[dict]) -> list[dict]:
-    """The serving order: the merge gate's lane first, everyone else first in, first out.
-
-    The queue arrives in ticket order, and the sort is stable. Only the next free slot
-    follows this order; a held slot is never taken back.
-    """
-    return heavy_admission.gate_first(queue)
-
-
 def _admissible(mode: str, held: list[dict], queue: list[dict], ticket: str) -> bool:
-    """Whether the ticket is first in serving order and the lock has room for its mode.
-
-    The gate's lane may take one slot above the cap (the reserved gate slot), so it never
-    waits on lane work; everyone else keeps the cap.
-    """
+    """Whether the ticket is first in serving order (arrival) and the lock has room for its mode."""
     if mode == heavy_admission.MODE:
         return heavy_admission.admissible(held, queue, ticket)
     held, queue = (
         heavy_admission.without_heavy(held),
         heavy_admission.without_heavy(queue),
     )
-    ordered = queue_order(queue)
-    if not ordered or Path(ordered[0]["_file"]).name != ticket:
+    if not queue or Path(queue[0]["_file"]).name != ticket:
         return False
     if mode == "exclusive":
         return not held
-    cap = slots() + (1 if ordered[0].get("gate") else 0)
     shared = [h for h in held if h["mode"] == "shared"]
-    return all(h["mode"] != "exclusive" for h in held) and len(shared) < cap
+    return all(h["mode"] != "exclusive" for h in held) and len(shared) < slots()
 
 
 def _emulator_admissible(held: list[dict], queue: list[dict]) -> bool:
@@ -555,7 +538,6 @@ def hold(
         "mode": mode,
         "label": label,
         "lane": _lane(),
-        "gate": qos.is_gate(),
         "start": time.time(),
     }
     flag = fcntl.LOCK_EX if mode == "exclusive" else fcntl.LOCK_SH
@@ -620,7 +602,7 @@ def hold(
                     place = next(
                         (
                             k
-                            for k, t in enumerate(queue_order(queue), 1)
+                            for k, t in enumerate(queue, 1)
                             if Path(t["_file"]).name == ticket
                         ),
                         1,
@@ -684,13 +666,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     for i in infos:
         print(
             f"{i['mode']:9} pid {i['pid']:<7} {time.time() - i['start']:6.0f}s  "
-            f"{i.get('lane', '?'):12} {i['label']}{GATE_MARK if i.get('gate') else ''}"
+            f"{i.get('lane', '?'):12} {i['label']}"
         )
-    for place, i in enumerate(queue_order(waiters()), 1):
-        print(
-            f"waiting {place:<2} pid {i['pid']:<7} {i['mode']:9} {i['label']}"
-            f"{GATE_MARK if i.get('gate') else ''}"
-        )
+    for place, i in enumerate(waiters(), 1):
+        print(f"waiting {place:<2} pid {i['pid']:<7} {i['mode']:9} {i['label']}")
     return 0
 
 

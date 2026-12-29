@@ -79,11 +79,13 @@ struct GalleryEffect {
 }
 
 #[derive(Deserialize)]
-struct KnobRange {
-    min: f32,
-    max: f32,
+pub(crate) struct KnobRange {
     #[serde(default)]
-    default: f32,
+    pub(crate) name: String,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
+    #[serde(default)]
+    pub(crate) default: f32,
 }
 
 /// Source module with an offline SHARC rig suite.
@@ -238,7 +240,7 @@ impl QualityModule {
             .collect())
     }
 
-    fn knobs(&self) -> Result<Vec<KnobRange>, String> {
+    pub(crate) fn knobs(&self) -> Result<Vec<KnobRange>, String> {
         let path = self.dir.join("build/gen/gallery.json");
         let gallery: Gallery =
             serde_json::from_str(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;

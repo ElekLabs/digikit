@@ -1,0 +1,56 @@
+//! How long the output lasts after the input stops or the note is released.
+
+use super::{Check, Plan, Reading, settings};
+use crate::{
+    measure::tail_end,
+    subject::{Drive, Kind, Stimulus, Subject},
+};
+
+const END: usize = 1500;
+const BLOCKS: usize = 9000;
+const FLOOR_DBFS: f64 = -90.0;
+
+pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, String> {
+    let kind = subject.kind();
+    let stimulus = match kind {
+        Kind::Effect => Stimulus::Chord,
+        Kind::Machine => subject.stimuli()[0],
+    };
+    let mut out = Vec::new();
+    for (setting, values) in settings(subject, plan) {
+        let y = subject.render(
+            stimulus,
+            &Drive {
+                blocks: BLOCKS,
+                settings: &values,
+                triggers: &[0],
+                end: Some(END),
+                ..Drive::default()
+            },
+        )?;
+        let after: Vec<Option<usize>> = y
+            .iter()
+            .map(|c| tail_end(&c[END * 32..], FLOOR_DBFS))
+            .collect();
+        let longest = after.iter().try_fold(0, |top, end| end.map(|e| top.max(e)));
+        let seconds = longest.map(|n| n as f64 / 48_000.0);
+        let value = seconds.map_or_else(|| "over 5 s".into(), |s| format!("{s:.2} s"));
+        out.push(
+            Reading::new(
+                plan,
+                kind,
+                Check::Tail,
+                format!("{}, {setting}", stimulus.name()),
+                value,
+                seconds.unwrap_or(f64::MAX),
+            )
+            // a long tail may be what every knob at its maximum asks for; a machine is closed by the stock amp envelope
+            .likely_when(
+                seconds.is_none() && values.is_empty() && kind == Kind::Effect,
+                &y,
+                END * 32,
+            ),
+        );
+    }
+    Ok(out)
+}

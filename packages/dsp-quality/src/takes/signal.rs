@@ -1,5 +1,6 @@
 //! Kinds of one signal that the rig's effect checks do not have: `rms`, `dc`, `silent-after`, `decay-time`, `pitch-hz`, `differs`.
 
+use crate::measure::{peak, rms};
 use serde_json::{Map, Value, json};
 
 const BLOCK: usize = 32;
@@ -37,15 +38,6 @@ pub(super) fn range<'a>(spec: &Map<String, Value>, x: &'a [f32]) -> Result<&'a [
     let at = |block: u64| (block as usize).saturating_mul(BLOCK).min(x.len());
     let (first, end) = (at(pair.0), at(pair.1));
     Ok(&x[first..end.max(first)])
-}
-
-fn peak(x: &[f32]) -> f64 {
-    x.iter()
-        .fold(0.0_f64, |top, &v| top.max(f64::from(v).abs()))
-}
-
-fn rms(x: &[f32]) -> f64 {
-    (x.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / x.len().max(1) as f64).sqrt()
 }
 
 pub(super) fn check(

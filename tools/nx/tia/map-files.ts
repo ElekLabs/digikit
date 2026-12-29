@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 /**
- * Where the map of a worktree lives: `out/coverage-map/<worktree name>` (a full gate with DIGI_GATE_COVERAGE writes it; coverage_map.ts uses
+ * Where the map of a worktree lives: `out/coverage-map/<worktree name>` (a gate with DIGI_GATE_COVERAGE, `mise run tia:record`, writes it; coverage_map.ts uses
  * the same path by default). `out/` is shared by the lanes, and a map holds the commit its gate ran on, so each lane keeps its own.
  * DIGI_COVERAGE_MAP names another directory.
  */

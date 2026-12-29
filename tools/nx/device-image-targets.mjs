@@ -20,7 +20,6 @@ const SCRIPTS = [
   '{workspaceRoot}/tools/nx/device-inputs.mjs',
   '{workspaceRoot}/tools/nx/device-files.mjs',
   '{workspaceRoot}/tools/nx/graph-build.mjs',
-  '{workspaceRoot}/tools/nx/port-entries.mjs',
   '{workspaceRoot}/tools/nx/module-manifests.mjs',
 ];
 

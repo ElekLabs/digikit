@@ -1,6 +1,6 @@
 // A Claude Code PreToolUse hook for the Bash tool: blocks the commands that cost agents the most time. guard-rules.mjs decides.
 //
-// Blocked (docs/TESTING.md, AGENTS.md "Checks"): pytest on a test directory, `--tier full`, `test:full`, `--all-affected`, a
+// Blocked (docs/TESTING.md, AGENTS.md "Checks"): pytest on a test directory, `--tier full`, `test:full`, a
 // `test-device` target of `run-many` or `affected` without `-p` projects, the merge gate (`test:all`, `gate.mjs --level all`) while
 // `out/device-window` exists, `sleep` that adds up to over 60 s, `tail -f`, and reading a whole Nx terminal output or run log
 // (`cat`, `less`, `more`, `head` or `tail` of over 200 lines of `.nx/cache/terminalOutputs/*` or `out/runs/**/*.log`). A command

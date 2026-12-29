@@ -155,12 +155,11 @@ describe('emu-slot order and run guarantee', () => {
       path.join(dir, `wait-${process.pid}.${id}`),
       JSON.stringify({ at: Date.now(), cores: 1, overtaken: 0, protocol: PROTOCOL_VERSION, ...fields }),
     );
-  const headOf = async (parent, holderText) => {
+  const headOf = async (parent) => {
     const dir = path.join(parent, 'emu-slots');
     fs.mkdirSync(dir);
-    if (holderText !== undefined) fs.writeFileSync(path.join(parent, 'merge-slot.json'), holderText);
-    ticket(dir, 900, { priority: 1, target: 'low:t', branches: ['lane/x', 'b'] });
-    ticket(dir, 901, { priority: 1000, target: 'high:t', branches: ['x'] });
+    ticket(dir, 900, { priority: 1, target: 'low:t' });
+    ticket(dir, 901, { priority: 1000, target: 'high:t' });
     const task = { cores: 1, priority: 1, capacity: 8, ...fast };
     const taken = acquire(dir, 2, true, quiet, task);
     let mine;
@@ -176,17 +175,8 @@ describe('emu-slot order and run guarantee', () => {
     return mine.decision.head;
   };
 
-  it('puts the merge-slot holder branch first, whatever the priority', async () => {
-    const parent = tmp();
-    expect(await headOf(parent, JSON.stringify({ holder: 's', branch: 'b' }))).toBe('low:t');
-  });
-
-  it.each([
-    ['free', JSON.stringify({ holder: null, branch: 'b' })],
-    ['malformed', '{not json'],
-    ['without a file', undefined],
-  ])('uses priority when the slot is %s', async (_name, holderText) => {
-    expect(await headOf(tmp(), holderText)).toBe('high:t');
+  it('serves the higher priority first', async () => {
+    expect(await headOf(tmp())).toBe('high:t');
   });
 
   const heldBy = (dir, run) => {
@@ -298,7 +288,7 @@ describe('selectAdmission', () => {
     });
   });
 
-  it('keeps the merge-slot and run order: the first in the given order that fits wins', () => {
+  it('keeps the given order: the first in the given order that fits wins', () => {
     const waiters = [w('holder', { rank: 2 }), w('other', { priority: 1000 })];
     expect(round(waiters, 'other').decision.head).toBe('holder:t');
     const full = round(waiters, 'other', { inUse: 12 });
@@ -319,11 +309,10 @@ describe('selectAdmission', () => {
 
 describe('emu-slot waiting age', () => {
   const now = 10 * AGED_MS;
-  const order = (waiters, merge) => {
+  const order = (waiters) => {
     const parent = tmp();
     const dir = path.join(parent, 'emu-slots');
     fs.mkdirSync(dir);
-    if (merge) fs.writeFileSync(path.join(parent, 'merge-slot.json'), JSON.stringify({ holder: 's', branch: merge }));
     for (const [i, { waited, ...fields }] of waiters.entries())
       fs.writeFileSync(
         path.join(dir, `wait-${process.pid}.${i}`),
@@ -331,7 +320,7 @@ describe('emu-slot waiting age', () => {
       );
     return orderedWaiters(dir, 1, now);
   };
-  const targets = (waiters, merge) => order(waiters, merge).map((w) => w.target);
+  const targets = (waiters) => order(waiters).map((w) => w.target);
   const long = { target: 'long', priority: 600, waited: 1000 };
   const starting = { target: 'starting', priority: 60, waited: 1000, run: 'new' };
 
@@ -345,11 +334,10 @@ describe('emu-slot waiting age', () => {
     expect(targets([short, long, starting])).toEqual(['starting', 'long', 'short']);
   });
 
-  it('serves aged waiters oldest first, after the merge-slot lane', () => {
+  it('serves aged waiters oldest first', () => {
     const older = { target: 'older', priority: 30, waited: 3 * AGED_MS };
     const newer = { target: 'newer', priority: 600, waited: 2 * AGED_MS };
-    const holder = { target: 'holder', priority: 1, waited: 0, branches: ['b'] };
-    expect(targets([newer, older, holder], 'b')).toEqual(['holder', 'older', 'newer']);
+    expect(targets([newer, older])).toEqual(['older', 'newer']);
   });
 
   it('passes over an aged waiter that does not fit at most MAX_OVERTAKE times', () => {

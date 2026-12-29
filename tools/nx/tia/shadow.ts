@@ -1,5 +1,5 @@
-// TIA in shadow mode: the decision of select.mjs over this worktree's map, the real git and the files on disk. It computes and records;
-// the gate skips nothing. Owner of the effects (git, hashing, reading the map); the decision is select.mjs.
+// TIA in shadow mode (`mise run tia:explain`): the decision of select.ts over this worktree's map, the real git and the files on disk. It computes;
+// nothing is skipped. Owner of the effects (git, hashing, reading the map); the decision is select.ts.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -149,62 +149,4 @@ export const shadowSelection = ({
     typeOnly: changes.filter((c) => c.typeOnly).map((c) => c.path),
     ...result,
   };
-};
-
-/** The one line the gate prints for a shadow result. */
-export const shadowLine = (r: ShadowResult, selectedCount: number): string =>
-  !isOk(r)
-    ? `tia (shadow): ${r.status}: nothing narrowed`
-    : `tia (shadow): ${r.base.slice(0, 9)}..${r.head.slice(0, 9)}: of ${selectedCount} device runs it would skip ${r.skip.length} (line level ${r.skip.length + r.lineSkip.length}), add ${r.add.length}; ${r.wide.length ? `wide: ${r.wide.length} select-wide file(s); ` : ''}${r.incomplete} incomplete maps; nothing is skipped`;
-
-/** The record kept in selection.json: counts, the skipped and added runs, the wide files and the reasons of every run. */
-export const shadowRecord = (r: ShadowResult) =>
-  !isOk(r)
-    ? { mode: 'shadow', status: r.status, maps: r.maps }
-    : {
-        mode: 'shadow',
-        status: 'ok',
-        base: r.base,
-        head: r.head,
-        maps: r.maps,
-        incomplete: r.incomplete,
-        changed: r.changed,
-        typeOnly: r.typeOnly,
-        wide: r.wide,
-        skip: r.skip,
-        lineSkip: r.lineSkip,
-        add: r.add,
-        runs: r.runs.map(({ id, keep, reasons }) => ({ id, keep, reasons: reasons.slice(0, 8) })),
-      };
-
-/**
- * The shadow of one selection for the gate: prints the tia line and returns the record to keep in selection.json. A failure never throws (the gate goes
- * on) but is printed and recorded as `status: error`. `select` and `log` are the effects.
- */
-export const runShadow = ({
-  root,
-  record,
-  basic = [],
-  worktree = false,
-  universe = [],
-  select = shadowSelection,
-  log = console.log,
-}: {
-  root: string;
-  record: { deviceRuns: SelectedRun[] };
-  basic?: string[];
-  worktree?: boolean;
-  universe?: string[];
-  select?: (input: ShadowInput) => ShadowResult;
-  log?: (line: string) => void;
-}) => {
-  try {
-    const shadow = select({ root, selected: record.deviceRuns, basic, worktree, universe });
-    log(shadowLine(shadow, record.deviceRuns.length));
-    return shadowRecord(shadow);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    log(`tia (shadow) FAILED: ${message}: nothing narrowed; the gate goes on`);
-    return { mode: 'shadow', status: 'error', error: message };
-  }
 };
