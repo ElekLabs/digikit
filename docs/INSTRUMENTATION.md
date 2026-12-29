@@ -294,6 +294,22 @@ not scenario events, so check 1 has the MIDI DIN note and the card of the boot o
 Check 2 uses FUNC+SRC for the machine list and FUNC+FX for the FX view (the FX key alone does not open it on DN2); on a device where that is not the list, the SRC page and the hooks of the list
 still fire from the page, and the report shows which probes had no hit.
 
+## Running now (live measurement)
+
+Which functions of the running emulator's main processor run, how often and called by whom, for the Workbench's Firmware page. One owner,
+`LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
+from a `LiveSource` and ends by itself when the emulator stops, reloads or restores, or the target changes. Nothing is on until it starts.
+
+| instrument | says | how |
+|---|---|---|
+| `coverage.start/dump` | a function ran in the window, or did not | counted: every executed instruction |
+| `cf.profile` | its share of the window's instructions (not of what it calls) | sampled every 64 instructions; counted on the second ColdFire |
+| `pc.probe.set/report` | calls of one chosen function, and the callers of the first 256 of a window | counted |
+
+Each instrument is taken only when free (`coverage.dump` has `ranges`, `cf.profile` has `enabled`), and a Profile recording takes `cf.profile`
+back. Addresses are named by the address map (our modules) and the firmware index (functions). Without coverage, a function that is not listed
+is unknown, never "not called". While it measures, the requests wake a guest that the idle gate holds.
+
 ## Instruction spans (ColdFire)
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.
