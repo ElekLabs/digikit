@@ -6,7 +6,7 @@ mod grouping;
 use rusqlite::Connection;
 use serde::Serialize;
 
-use super::{FirmwareIndex, ParameterRef, Processor, sql_error};
+use super::{FirmwareIndex, ParameterRef, Processor, release_database::ReleaseDatabase, sql_error};
 use grouping::{Member, group};
 
 #[cfg(test)]
@@ -19,6 +19,8 @@ pub(crate) struct MapFunction {
     /// In bytes.
     pub(crate) size: i64,
     pub(crate) name: Option<String>,
+    #[serde(rename = "shortName", skip_serializing_if = "Option::is_none")]
+    pub(crate) short_name: Option<String>,
     pub(crate) label: Option<String>,
     pub(crate) mark: Option<String>,
     #[serde(skip)]
@@ -46,25 +48,30 @@ pub(crate) struct CodeMap {
 
 impl FirmwareIndex {
     pub(crate) fn code_map(&self, cpu: Processor) -> Result<CodeMap, String> {
-        load(cpu, self.database(cpu).db()?).map_err(sql_error)
+        let database = self.database(cpu);
+        load(database, database.db()?).map_err(sql_error)
     }
 }
 
-fn load(cpu: Processor, db: &Connection) -> rusqlite::Result<CodeMap> {
-    let functions = functions(db)?;
+fn load(database: &ReleaseDatabase, db: &Connection) -> rusqlite::Result<CodeMap> {
+    let mut functions = functions(db)?;
+    for function in &mut functions {
+        let name = function.name.as_deref();
+        function.short_name = name.and_then(|name| database.short_name(name));
+    }
     let calls = calls(db, &functions)?;
     let members: Vec<Member<'_>> = functions
         .iter()
         .map(|function| Member {
             entry: function.entry,
             name: function.name.as_deref(),
+            short_name: function.short_name.as_deref(),
             name_source: function.name_source.as_deref(),
-            sure: function.mark.as_deref() == Some("sure"),
         })
         .collect();
     let blocks = group(&members, &calls);
     Ok(CodeMap {
-        cpu,
+        cpu: database.cpu(),
         blocks,
         calls,
         measured: measured(db)?,
@@ -82,6 +89,7 @@ fn functions(db: &Connection) -> rusqlite::Result<Vec<MapFunction>> {
             entry: row.get(0)?,
             size: row.get::<_, Option<i64>>(1)?.unwrap_or(0),
             name: row.get(2)?,
+            short_name: None,
             label: row.get(3)?,
             mark: row.get(4)?,
             name_source: row.get(5)?,

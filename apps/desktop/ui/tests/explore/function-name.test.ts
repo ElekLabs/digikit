@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-index.ts';
-import { functionTitle, sourceText } from '../../src/explore/function-name';
+import { fullTitle, functionTitle, sourceText } from '../../src/explore/function-name';
 
 const unnamed: FirmwareFunctionRef = {
   cpu: 'sharc',
@@ -30,4 +30,16 @@ it.each([
 ])('names $when', ({ of, title, from }) => {
   const found = { ...unnamed, ...of };
   expect([functionTitle(found), sourceText(found)]).toEqual([title, from]);
+});
+
+it('a short name is the title, and the full one stays for the pointer', () => {
+  const of = {
+    entry: 16,
+    name: 'dsp.stage.fn.voice_driver',
+    shortName: 'voice_driver',
+    label: null,
+    mark: 'guess',
+  } as const;
+  expect(functionTitle(of)).toBe('~voice_driver');
+  expect(fullTitle(of)).toBe('~dsp.stage.fn.voice_driver');
 });

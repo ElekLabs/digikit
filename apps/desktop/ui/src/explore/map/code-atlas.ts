@@ -1,7 +1,7 @@
 // The code of a release as the map asks about it: the maps of its processors, indexed.
 import type { FirmwareCodeMap, FirmwareCpu, FirmwareParameterRef } from '@digi/workbench-core/host/firmware-index.ts';
 import { functionKey } from '@digi/workbench-core/function-id.ts';
-import { functionTitle } from '../function-name';
+import { fullTitle, functionTitle } from '../function-name';
 
 export interface AtlasFunction {
   /** `functionKey` of its identity. */
@@ -11,6 +11,7 @@ export interface AtlasFunction {
   /** In bytes. */
   size: number;
   title: string;
+  fullTitle: string;
   named: boolean;
   /** The index of its block in its processor. */
   block: number;
@@ -61,6 +62,7 @@ export function codeAtlas(release: string, maps: readonly FirmwareCodeMap[]): Co
         entry: found.entry,
         size: found.size,
         title: functionTitle(found),
+        fullTitle: fullTitle(found),
         named: found.name !== null,
         block: -1,
       }));

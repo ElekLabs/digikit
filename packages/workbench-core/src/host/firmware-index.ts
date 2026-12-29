@@ -21,6 +21,8 @@ export interface FirmwareFunctionRef {
   cpu: FirmwareCpu;
   entry: number;
   name: string | null;
+  /** How the name reads where that is shorter; the index decides. */
+  shortName?: string;
   /** What the code looks like; only where there is no name. */
   label: string | null;
   nameSource: string | null;
@@ -175,6 +177,7 @@ export interface FirmwareMapFunction {
   /** In bytes. */
   size: number;
   name: string | null;
+  shortName?: string;
   label: string | null;
   mark: 'sure' | 'guess' | null;
 }

@@ -15,6 +15,7 @@ mod parameter_ref;
 mod release;
 mod release_database;
 mod response;
+mod short_name;
 
 use std::path::{Path, PathBuf};
 

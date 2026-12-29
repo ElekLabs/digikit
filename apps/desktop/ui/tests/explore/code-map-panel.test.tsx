@@ -51,7 +51,7 @@ async function mount(filler = 100, host: FirmwareExploreHost = createFakeExplore
     surface().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   const spoken = () => root.querySelector('p.code-map-spoken')!.textContent.trim();
   const page = () => root.querySelector('article[aria-label="Details"] h2')?.textContent;
-  const block = () => scene!.picture.frames.find((frame) => frame.title === 'around ~Demo cutoff')!.target;
+  const block = () => scene!.picture.frames.find((frame) => frame.title === 'Demo cutoff +5')!.target;
   const tile = (title: string) => scene!.picture.tiles.find((item) => item.of.title === title)!;
   return {
     root,
@@ -76,7 +76,7 @@ test('click into a block and a function, its page beside the map with lines, and
   expect(map.crumbs()).toEqual(['All code']);
 
   map.events().picked(map.block());
-  expect(map.crumbs()).toEqual(['All code', 'DSP', 'around ~Demo cutoff']);
+  expect(map.crumbs()).toEqual(['All code', 'DSP', 'Demo cutoff +5']);
   expect(map.scene().picture.frames).toHaveLength(1);
 
   map.events().picked({ kind: 'function', of: map.tile('Demo cutoff').of });
@@ -86,7 +86,7 @@ test('click into a block and a function, its page beside the map with lines, and
 
   map.key('Escape');
   expect(map.page()).toBeUndefined();
-  expect(map.crumbs()).toEqual(['All code', 'DSP', 'around ~Demo cutoff']);
+  expect(map.crumbs()).toEqual(['All code', 'DSP', 'Demo cutoff +5']);
   map.key('Escape');
   map.events().out();
   expect(map.crumbs()).toEqual(['All code']);
@@ -96,7 +96,7 @@ test('the keyboard goes into the block it is on, and the list shows what the map
   // only the made-up functions with a page of their own: one block per processor, all rows of the list on screen
   const map = await mount(0);
   map.surface().dispatchEvent(new FocusEvent('focus'));
-  expect(map.spoken()).toBe('around ~Demo cutoff, 6 functions');
+  expect(map.spoken()).toBe('Demo cutoff +5, 6 functions');
   map.key('ArrowRight');
   expect(map.spoken()).toBe('DemoPage, 2 functions');
   map.key('ArrowLeft');

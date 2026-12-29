@@ -5,7 +5,7 @@ import type { ExploreItem } from './exploration';
 import FirstSeen from './FirstSeen';
 import FoldedList from './FoldedList';
 import ParameterPath from './ParameterPath';
-import { SourceBadge, functionTitle } from './function-name';
+import { SourceBadge, fullTitle, functionTitle } from './function-name';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
   const Functions = (list: { found: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (
@@ -16,6 +16,7 @@ export default function ParameterPage(props: { of: FirmwareParameter; open(item:
             <button
               type="button"
               class="explore-link"
+              title={fullTitle(found)}
               onClick={() => props.open({ kind: 'function', cpu: found.cpu, entry: found.entry, via: props.of.id })}
             >
               {functionTitle(found)}

@@ -1,7 +1,7 @@
 use rusqlite::Row;
 use serde::Serialize;
 
-use super::{Processor, release::Release};
+use super::{Processor, release::Release, release_database::ReleaseDatabase};
 
 /// A function as a list or a link names it.
 #[derive(Clone, Debug, Serialize)]
@@ -10,6 +10,9 @@ pub(crate) struct FunctionRef {
     pub(crate) cpu: Processor,
     pub(crate) entry: i64,
     pub(crate) name: Option<String>,
+    /// How the name reads where that is shorter (short_name.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) short_name: Option<String>,
     /// What the code looks like; only where there is no name.
     pub(crate) label: Option<String>,
     pub(crate) name_source: Option<String>,
@@ -24,12 +27,14 @@ impl FunctionRef {
     pub(super) const COLUMNS: &str =
         "f.entry, f.name, f.label, f.name_source, f.mark, f.carried_from_release";
 
-    pub(super) fn from_row(cpu: Processor, row: &Row<'_>) -> rusqlite::Result<Self> {
+    pub(super) fn from_row(database: &ReleaseDatabase, row: &Row<'_>) -> rusqlite::Result<Self> {
+        let name: Option<String> = row.get(1)?;
         let release: Option<String> = row.get(5)?;
         Ok(Self {
-            cpu,
+            cpu: database.cpu(),
             entry: row.get(0)?,
-            name: row.get(1)?,
+            short_name: name.as_deref().and_then(|name| database.short_name(name)),
+            name,
             label: row.get(2)?,
             name_source: row.get(3)?,
             mark: row.get(4)?,
@@ -43,6 +48,7 @@ impl FunctionRef {
             cpu,
             entry,
             name: None,
+            short_name: None,
             label: None,
             name_source: None,
             mark: None,

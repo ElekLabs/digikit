@@ -3,7 +3,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import type { FirmwareCpu, FirmwareRow, FirmwareSectionId } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem, ResultView } from './exploration';
-import { SourceBadge, functionTitle } from './function-name';
+import { SourceBadge, fullTitle, functionTitle } from './function-name';
 import {
   HEADING_HEIGHT,
   ROW_HEIGHT,
@@ -200,7 +200,7 @@ function RowText(props: { row: FirmwareRow }): JSX.Element {
       {(found) => (
         <>
           <span class="explore-option-name">
-            <span title={functionTitle(found())}>{functionTitle(found())}</span>
+            <span title={fullTitle(found())}>{functionTitle(found())}</span>
             <SourceBadge of={found()} />
             <Show when={found().string}>
               <span class="explore-string" title={found().string!}>

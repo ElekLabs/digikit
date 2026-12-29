@@ -1,6 +1,6 @@
 use super::{BLOCK_MAX, Member, NEAR_MAX, group};
 
-/// Members at 0x10, 0x20, …: a name with `::` or `.` is a symbol, `?` marks an observed one.
+/// Members at 0x10, 0x20, …: every name is a symbol, `?` marks an observed one.
 fn members<'a>(names: &[&'a str]) -> Vec<Member<'a>> {
     names
         .iter()
@@ -11,12 +11,12 @@ fn members<'a>(names: &[&'a str]) -> Vec<Member<'a>> {
             Member {
                 entry: 0x10 * (at as i64 + 1),
                 name: Some(name).filter(|name| !name.is_empty()),
+                short_name: name.strip_prefix("dsp.a.fn."),
                 name_source: (!name.is_empty()).then_some(if observed {
                     "observed"
                 } else {
                     "symbol"
                 }),
-                sure: !observed,
             }
         })
         .collect()
@@ -41,31 +41,31 @@ fn a_class_is_a_block_with_the_helpers_that_only_it_uses() {
         blocks(&names, &calls),
         [
             ("Card".to_string(), vec![0, 1, 2, 3, 4, 5, 6, 7]),
-            ("near 90".to_string(), vec![8, 9]),
+            ("90–a0".to_string(), vec![8, 9]),
         ]
     );
 }
 
 #[test]
 fn calls_join_the_rest_and_the_most_called_fact_names_it() {
-    let names = ["a.b.first", "a.b.hub", "?guessed", "", "x", "y", "z", "w"];
+    let names = ["first", "dsp.a.fn.hub", "?guessed", "", "x", "y", "z", "w"];
     let calls = [(0, 1), (2, 1), (3, 1), (4, 5), (5, 6), (6, 7)];
 
     assert_eq!(
         blocks(&names, &calls),
         [
-            ("around hub".to_string(), vec![0, 1, 2, 3]),
-            ("around y".to_string(), vec![4, 5, 6, 7]),
+            ("hub +3".to_string(), vec![0, 1, 2, 3]),
+            ("y +3".to_string(), vec![4, 5, 6, 7]),
         ]
     );
 }
 
 #[test]
-fn a_block_that_no_fact_names_is_named_after_its_address() {
+fn a_block_that_no_fact_names_is_named_after_where_it_lies() {
     let names = ["?one", "?two", "", ""];
     assert_eq!(
         blocks(&names, &[(0, 1), (1, 2), (2, 3)]),
-        [("near 10".to_string(), vec![0, 1, 2, 3])]
+        [("10–40".to_string(), vec![0, 1, 2, 3])]
     );
 }
 
@@ -102,6 +102,6 @@ fn two_blocks_of_one_name_are_told_apart() {
     let names = ["same", "", "", "", "same", "", "", ""];
     let calls = [(0, 1), (0, 2), (0, 3), (4, 5), (4, 6), (4, 7)];
     let found = blocks(&names, &calls);
-    assert_eq!(found[0].0, "around same · 10");
-    assert_eq!(found[1].0, "around same · 50");
+    assert_eq!(found[0].0, "same +3 · 10");
+    assert_eq!(found[1].0, "same +3 · 50");
 }

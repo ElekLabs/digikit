@@ -146,11 +146,10 @@ impl<'a> Functions<'a> {
             self.from(keep)
         );
         let window = [part.take, part.skip].map(|n| Value::Integer(n as i64));
-        let cpu = self.database.cpu();
         let mut stmt = db.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(self.values.iter().chain(&window)), |row| {
             Ok(Row::Function {
-                function: FunctionRef::from_row(cpu, row)?,
+                function: FunctionRef::from_row(self.database, row)?,
                 string: row.get(6)?,
             })
         })?;

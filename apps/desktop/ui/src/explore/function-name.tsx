@@ -3,11 +3,17 @@ import { Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 
+type Named = Pick<FirmwareFunctionRef, 'entry' | 'name' | 'shortName' | 'label' | 'mark'>;
+
 /** `~` marks a guess: a name that is one, and every label, which only says what the code looks like. */
-export function functionTitle(of: Pick<FirmwareFunctionRef, 'entry' | 'name' | 'label' | 'mark'>): string {
-  if (of.name) return of.mark === 'guess' ? `~${of.name}` : of.name;
+export function functionTitle(of: Named): string {
+  const name = of.shortName ?? of.name;
+  if (name) return of.mark === 'guess' ? `~${name}` : name;
   return of.label ? `~${of.label}` : `FUN_${of.entry.toString(16)}`;
 }
+
+/** The title with the name in full: what a pointer shows over a title. */
+export const fullTitle = (of: Named) => functionTitle({ ...of, shortName: undefined });
 
 /** Where the name comes from, and from which device when it was taken from another image. */
 export function sourceText(of: FirmwareFunctionRef): string | undefined {

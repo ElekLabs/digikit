@@ -156,12 +156,13 @@ function codeMap(all: FirmwareFunctionRef[], cpu: FirmwareCpu): FirmwareCodeMap 
   const described = own.flatMap((item, i) => (functions.includes(item) ? [i] : []));
   const rest = own.flatMap((item, i) => (functions.includes(item) ? [] : [i]));
   const blocks: FirmwareBlock[] = [
-    { name: cpu === 'sharc' ? 'around ~Demo cutoff' : 'DemoPage', functions: described },
+    { name: cpu === 'sharc' ? `Demo cutoff +${described.length - 1}` : 'DemoPage', functions: described },
   ];
   // uneven, as real blocks are
   for (let at = 0, size = 90; at < rest.length; at += size, size = 24 + ((size * 7) % 61)) {
     const run = rest.slice(at, at + size);
-    blocks.push({ name: `near ${own[run[0]!]!.entry.toString(16)}`, functions: run });
+    const [first, last] = [run[0]!, run.at(-1)!].map((i) => own[i]!.entry.toString(16));
+    blocks.push({ name: `${first}–${last}`, functions: run });
   }
   const calls: [number, number][] =
     cpu === 'sharc'

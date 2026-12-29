@@ -6,7 +6,7 @@ import type { ExploreItem } from './exploration';
 import ParameterList from './ParameterList';
 import ParameterPath from './ParameterPath';
 import Responses from './Responses';
-import { SourceBadge, functionTitle } from './function-name';
+import { SourceBadge, fullTitle, functionTitle } from './function-name';
 import { processorName } from './processor-name';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -22,6 +22,7 @@ export default function FunctionPage(props: {
     <button
       type="button"
       class="explore-link"
+      title={fullTitle(link.to)}
       onClick={() => props.open({ kind: 'function', cpu: link.to.cpu, entry: link.to.entry })}
     >
       {functionTitle(link.to)}
@@ -63,7 +64,7 @@ export default function FunctionPage(props: {
   return (
     <>
       <header>
-        <h2>
+        <h2 title={fullTitle(of())}>
           {functionTitle(of())} <SourceBadge of={of()} />
         </h2>
         <p class="explore-meta">

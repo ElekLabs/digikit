@@ -119,7 +119,7 @@ fn page(
             let release: Option<String> = row.get(10)?;
             let pair_entry: Option<i64> = row.get(11)?;
             Ok(Function {
-                function: FunctionRef::from_row(database.cpu(), row)?,
+                function: FunctionRef::from_row(database, row)?,
                 role: row.get(6)?,
                 text: row.get(7)?,
                 insns: row.get(8)?,

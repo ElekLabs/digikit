@@ -4,7 +4,7 @@ import { layoutTiles } from '../../src/explore/map/layout-tiles';
 import { HOME, panBy, projection, toPicture, zoomAt } from '../../src/explore/map/map-camera';
 import { cursorItems, neighbour, type Direction } from '../../src/explore/map/map-cursor';
 import { WHOLE_MAP } from '../../src/explore/map/map-focus';
-import { fitted, labelsFor, shortTitle } from '../../src/explore/map/map-labels';
+import { fitted, labelsFor } from '../../src/explore/map/map-labels';
 import { dimmedBy, linksOf, type MapFilters } from '../../src/explore/map/map-scene';
 import { atlas, key, names } from './code-map-fixture';
 
@@ -48,8 +48,6 @@ test('a name is cut to its place, and written only where there is room', () => {
   expect(fitted('voice_driver', 200)).toBe('voice_driver');
   expect(fitted('voice_driver', 50)).toBe('voice…');
   expect(fitted('voice_driver', 20)).toBe('');
-  expect(shortTitle('~dsp.stage.fn.voice_driver')).toBe('~voice_driver');
-  expect(shortTitle('source: derives slot')).toBe('source: derives slot');
   const map = projection(HOME, size, size);
   const texts = (unnamed: boolean) => labelsFor(whole, map, size, unnamed).map((label) => label.text);
   expect(texts(false)).not.toContain('FUN_20');

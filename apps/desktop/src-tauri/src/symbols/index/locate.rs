@@ -5,7 +5,7 @@ use dkaddrmap::{Cpu, call_site};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{FirmwareIndex, FunctionRef, Processor, sql_error};
+use super::{FirmwareIndex, FunctionRef, Processor, release_database::ReleaseDatabase, sql_error};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub(crate) struct Address {
@@ -59,7 +59,7 @@ impl FirmwareIndex {
         addresses
             .iter()
             .map(|asked| match self.database(asked.cpu).ready() {
-                Some(db) => holder(db, asked)
+                Some(db) => holder(self.database(asked.cpu), db, asked)
                     .map(|found| found.map_or(Location::Unknown, Location::Found))
                     .map_err(sql_error),
                 None => Ok(Location::NoDatabase),
@@ -68,7 +68,11 @@ impl FirmwareIndex {
     }
 }
 
-fn holder(db: &Connection, asked: &Address) -> rusqlite::Result<Option<Located>> {
+fn holder(
+    database: &ReleaseDatabase,
+    db: &Connection,
+    asked: &Address,
+) -> rusqlite::Result<Option<Located>> {
     let address = u64::from(asked.address);
     let looked_up = if asked.ret {
         call_site(asked.cpu.address_map_cpu(), address)
@@ -84,7 +88,7 @@ fn holder(db: &Connection, asked: &Address) -> rusqlite::Result<Option<Located>>
         FunctionRef::COLUMNS
     ))?
     .query_row([looked_up, asked.cpu.bytes_per_address()], |row| {
-        let function = FunctionRef::from_row(asked.cpu, row)?;
+        let function = FunctionRef::from_row(database, row)?;
         let offset = i64::from(asked.address) - function.entry;
         Ok(Located { function, offset })
     })

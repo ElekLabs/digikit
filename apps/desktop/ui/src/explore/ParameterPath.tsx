@@ -4,7 +4,7 @@ import { For, Show, type JSX } from 'solid-js';
 import type { FirmwarePath } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import FirstSeen from './FirstSeen';
-import { functionTitle } from './function-name';
+import { fullTitle, functionTitle } from './function-name';
 
 const roles = { reads: 'reads it', derives: 'works it out', signal: 'changes the sound' };
 
@@ -31,7 +31,7 @@ export default function ParameterPath(props: {
           {(step) => {
             const body = (note: string) => (
               <>
-                <span class="explore-step-name" title={functionTitle(step)}>
+                <span class="explore-step-name" title={fullTitle(step)}>
                   {functionTitle(step)}
                 </span>
                 <small>{note}</small>

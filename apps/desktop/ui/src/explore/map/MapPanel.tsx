@@ -147,7 +147,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
     const block = atlas.block(target.of.cpu, target.of.block);
     return {
       ...found,
-      title: target.of.title,
+      title: target.of.fullTitle,
       detail: [`0x${target.of.entry.toString(16)}`, light?.note, block && `in ${block.name}`]
         .filter(Boolean)
         .join(' · '),

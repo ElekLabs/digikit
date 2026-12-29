@@ -27,8 +27,8 @@ const NEAR_GAP: i64 = 0x10000;
 pub(super) struct Member<'a> {
     pub(super) entry: i64,
     pub(super) name: Option<&'a str>,
+    pub(super) short_name: Option<&'a str>,
     pub(super) name_source: Option<&'a str>,
-    pub(super) sure: bool,
 }
 
 /// The blocks of `members`, the largest first. `calls` are pairs of indexes, each once.
@@ -162,7 +162,8 @@ fn named(
     found
 }
 
-/// After the member with a name that is a fact and the most calls inside the block.
+/// The member with a name that is a fact and the most calls inside the block, and how many more there are.
+/// Without one, where the block lies.
 fn around(members: &[Member<'_>], inside: &[u32], functions: &[usize]) -> String {
     let anchor = functions
         .iter()
@@ -170,14 +171,14 @@ fn around(members: &[Member<'_>], inside: &[u32], functions: &[usize]) -> String
         .filter(|&at| is_fact(&members[at]))
         .max_by_key(|&at| (inside[at], std::cmp::Reverse(at)));
     let Some(anchor) = anchor else {
-        return near(members, functions[0]);
+        return range(members, functions);
     };
     let member = &members[anchor];
-    let name = member.name.unwrap_or_default();
-    // a path of dots names the place in the program: its last part says what it is
-    let name = name.rsplit('.').next().unwrap_or(name);
-    let guess = if member.sure { "" } else { "~" };
-    format!("around {guess}{name}")
+    let name = member.short_name.or(member.name).unwrap_or_default();
+    match functions.len() - 1 {
+        0 => name.to_string(),
+        more => format!("{name} +{more}"),
+    }
 }
 
 /// A name that says what the function is: not one that describes what a run saw, and not one that a
@@ -193,8 +194,13 @@ fn is_fact(member: &Member<'_>) -> bool {
     })
 }
 
-fn near(members: &[Member<'_>], first: usize) -> String {
-    format!("near {:x}", members[first].entry)
+/// The entries of the first and the last function, in the order of their addresses.
+fn range(members: &[Member<'_>], functions: &[usize]) -> String {
+    let first = members[functions[0]].entry;
+    match members[functions[functions.len() - 1]].entry {
+        last if last == first => format!("{first:x}"),
+        last => format!("{first:x}–{last:x}"),
+    }
 }
 
 fn neighbourhoods(members: &[Member<'_>], alone: &[usize]) -> Vec<Block> {
@@ -212,7 +218,7 @@ fn neighbourhoods(members: &[Member<'_>], alone: &[usize]) -> Vec<Block> {
     }
     runs.into_iter()
         .map(|functions| Block {
-            name: near(members, functions[0]),
+            name: range(members, &functions),
             functions,
         })
         .collect()

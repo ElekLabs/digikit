@@ -247,8 +247,10 @@ function's page beside the map with lines to its callers and calls; Escape, righ
 the crumbs go out; the arrows and Enter do the same from the keyboard. A parameter lights the functions that
 recorded emulator runs saw respond to it. Search and the chips dim what they leave out. The blocks are made
 from the views alone, the same way every time (`symbols/index/code_map/grouping.rs`): a class of the symbols
-with its private helpers, then the strongest call ties (up to 80 functions), then address neighbourhoods
-(`near <address>`). No AI note names a block.
+with its private helpers, then the strongest call ties (up to 80 functions), then address neighbourhoods.
+A block reads as its class, as its most called function and the number of others (`voice_driver +46`), or as
+its address range. No AI note names a block. A name such as `dsp.stage.fn.voice_driver` reads as
+`voice_driver` where that names one function (`symbols/index/short_name.rs`); the pointer shows it in full.
 
 A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views
 (`add_reader_views` above). Its second ColdFire (stored as `dsp/`) is not on Explore yet: it needs the hash
