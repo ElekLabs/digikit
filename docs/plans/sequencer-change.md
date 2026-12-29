@@ -261,7 +261,7 @@ Like stock Euclid mode, the trig keys show the pattern a track will actually pla
 
 Generators become their own small loadable units in the 12.9 layout (a generator module kind), found by their standard entry, instead of entries compiled into mantra's table. The workbench could then build a generator from a template and upload it, and the editor (12.4) lists it like the built-in ones. Its own milestone, with its own plan.
 
-**Direction (Em, 2026-12-16): users write generators as text, not C. Parked for now:** nothing here starts, the trial included, until Em picks it up. This replaces loading users' C as the first goal; C stays for the built-in generators.
+**Direction (Em, 2026-12-16): users write generators as text, not C.** Superseded by [generator language](generator-language.md), decided 2026-12-23: our own small language compiled in the workbench to our own bytecode, run by a small interpreter on the device. The nanoexpr formula direction below is no longer the plan and is kept as history. C stays for the built-in generators.
 
 - **A formula per step**, in the same `generator.toml`, instead of `generate.c`: `play = "(step * density) % length < density"`, over `step`, `pass`, `length`, `track` and the declared parameters. A `score` form, where the highest `density` steps play, covers weight maps such as gravity. No loops, so a formula cannot hang the device; nothing is compiled by the user; it can be sent while mantra plays; and the workbench can preview it with the same evaluator and no device.
 - **Evaluator:** [nanoexpr](https://docs.rs/nanoexpr) 0.2.1 (Rust, `no_std`, no allocation, integers, comparisons and `?:`, compiles into a caller's buffer, MIT). Read, not tried: first release 2026-10, one author, not tested on the ColdFire. Pin the version.
@@ -379,7 +379,7 @@ Next:
 7. Mantra moves to `dk_focus` and to the design system's components in the system package, when those land (docs/design/design-system.md section 16); the page's input code is one file.
 8. Em's hardware check (docs/HARDWARE-CHECKS.md, "Mantra, generative rests").
 
-Later, not planned: 12.6 user generators (parked by Em, 2026-12-16); M2 edits, Syntakt edits and the owner screen (section 9).
+Later: 12.6 user generators, now [generator language](generator-language.md) (decided 2026-12-23, steps there); not planned here: M2 edits, Syntakt edits and the owner screen (section 9).
 
 Related: mantra's generator settings become parameters, not value actions ([extensible architecture](extensible-architecture.md), Phase 3); [shortcuts](shortcuts.md) 8.17 describes the earlier form.
 
