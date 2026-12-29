@@ -310,6 +310,10 @@ Each instrument is taken only when free (`coverage.dump` has `ranges`, `cf.profi
 back. Addresses are named by the address map (our modules) and the firmware index (functions). Without coverage, a function that is not listed
 is unknown, never "not called". While it measures, the requests wake a guest that the idle gate holds.
 
+Cost on the emulator, one run (DT2 1.17 with the runtime, DSP `link`, a playing pattern, 14 rounds of 1 emulated second per cell, host load
+about 20, host CPU time against off; two cells with everything off differ by 5%): coverage 1.03, PC probe on a function entered 1,500 times a
+second 1.18, `cf.profile` 1.41, all three 1.45. Off is about 0.9 CPU seconds per emulated second. So nothing is on until a measurement starts.
+
 ## Instruction spans (ColdFire)
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.
