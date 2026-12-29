@@ -52,96 +52,23 @@ static int column_peak(const dk_peaks_view *v, int use_exact, uint32_t bin_width
     return 1;
 }
 
-/* PROTOTYPE: the column of a frame, also outside the window. */
-static int32_t fade_at(const dk_frame_window *w, uint32_t frame)
+/* PROTOTYPE: hatches the part of column x, between `top` and `bottom`, that lies in the triangle over the piece [first, end). The right
+   angle stands on the last row at the marker (`end`, or `first` when `reverse`); the slanted edge runs from the marker at the top row
+   to the other end of the piece at the bottom row. Every other pixel of the wave goes dark. */
+static void hatch(const dk_canvas *c, const dk_frame_window *w, uint32_t first, uint32_t end,
+                  int reverse, int32_t x, int32_t top, int32_t bottom)
 {
-    int64_t at = (int64_t)frame - (int64_t)w->first;
-    return (int32_t)(at * (int64_t)(w->columns - 1) / (int64_t)(w->span ? w->span : 1));
-}
-
-/* The peak of a column which can lie outside the window: then from the overview. */
-static void any_peak(const dk_peaks_view *v, int use_exact, uint32_t bin_width, int32_t x,
-                     int32_t *min, int32_t *max)
-{
-    *min = *max = 0;
-    if (x >= 0 && x < (int32_t)v->window.columns) {
-        column_peak(v, use_exact, bin_width, (uint32_t)x, min, max);
+    int64_t span = w->span ? w->span : 1, cols = (int64_t)w->columns - 1;
+    int64_t a = ((int64_t)first - w->first) * cols / span;
+    int64_t b = ((int64_t)end - w->first) * cols / span;
+    int32_t last = (int32_t)c->height - 1;
+    if (b <= a || x < a || x > b)
         return;
-    }
-    int64_t f0 = v->window.first + (int64_t)v->window.span * x / (int32_t)v->window.columns;
-    int64_t f1 = v->window.first + (int64_t)v->window.span * (x + 1) / (int32_t)v->window.columns;
-    if (!v->overview || f0 < 0)
-        return;
-    for (int64_t i = f0 / bin_width; i <= f1 / bin_width && i < (int64_t)v->bins; i++) {
-        if (v->overview[i].min < *min)
-            *min = v->overview[i].min;
-        if (v->overview[i].max > *max)
-            *max = v->overview[i].max;
-    }
-}
-
-static void checker(const dk_canvas *c, int32_t x, int32_t top, int32_t bottom)
-{
-    for (int32_t y = top; y <= bottom; y++)
-        if (!((x + y) & 1))
-            c->fill_rect(c, x, y, x, y, 1);
-}
-
-/* One column of a faded waveform. White is what the loop plays, at its gain; the rest is weak. */
-static void faded_column(const dk_canvas *c, const dk_peaks_view *v, int use_exact,
-                         uint32_t bin_width, int32_t x, int32_t mid, int32_t top, int32_t bottom,
-                         int32_t radius, int32_t gain_q8)
-{
-    const dk_crossfade_view *f = v->fade;
-    const dk_frame_window *w = &v->window;
-    int32_t ia = fade_at(w, f->in_first), ib = fade_at(w, f->in_end);
-    int32_t oa = fade_at(w, f->out_first), ob = fade_at(w, f->out_end);
-    int32_t loop_first = f->reverse ? oa : ib, loop_end = f->reverse ? ia : ob;
-    int result = f->look == 4; /* the borrowed piece is drawn at the loop's end, not in its place */
-    int32_t n = -1, d = 1;     /* the gain n / d; n < 0: not heard */
-    if (x >= oa && x <= ob && ob > oa) {
-        d = ob - oa;
-        n = f->reverse ? x - oa : ob - x;
-    } else if (!result && x >= ia && x <= ib && ib > ia) {
-        d = ib - ia;
-        n = f->reverse ? ib - x : x - ia;
-    } else if (x >= loop_first && x <= loop_end) {
-        n = 1;
-    }
-    if (n < 0) {
-        if (f->weak == 1 && f->look != 5) { /* the outline */
-            c->fill_rect(c, x, top, x, top, 1);
-            c->fill_rect(c, x, bottom, x, bottom, 1);
-        } else {
-            checker(c, x, top, bottom);
-        }
-        return;
-    }
-    int32_t t = mid - (int32_t)((int64_t)(mid - top) * n / d);
-    int32_t b = mid + (int32_t)((int64_t)(bottom - mid) * n / d);
-    if (f->look == 5 && n < d) /* what the fade takes away stays as a ghost */
-        checker(c, x, top, bottom);
-    if (f->look == 5 && n < d) { /* a clear row between the ghost and what is heard */
-        c->fill_rect(c, x, t - 1 < top ? top : t - 1, x, b + 1 > bottom ? bottom : b + 1, 0);
-    }
-    c->fill_rect(c, x, t, x, b, 1);
-    if (result && x >= oa && x <= ob &&
-        ob > oa) { /* the rising wave, as an outline over the falling one */
-        int32_t min, max, up = d - n;
-        any_peak(v, use_exact, bin_width,
-                 x - (ob - ib) * (f->reverse ? 0 : 1) + (f->reverse ? ia - oa : 0), &min, &max);
-        min = (int32_t)(((int64_t)min * gain_q8) >> 8);
-        max = (int32_t)(((int64_t)max * gain_q8) >> 8);
-        min = min < -32768 ? -32768 : min;
-        max = max > 32767 ? 32767 : max;
-        int32_t rt = mid - (int32_t)((int64_t)(max * radius / 32768) * up / d);
-        int32_t rb = mid + (int32_t)((int64_t)(-min * radius / 32768) * up / d);
-        if (up) { /* two rows thick, dark where it crosses the solid wave */
-            int in_top = rt >= t, in_bottom = rb <= b;
-            c->fill_rect(c, x, rt, x, rt, !in_top);
-            c->fill_rect(c, x, rb, x, rb, !in_bottom);
-        }
-    }
+    int64_t near = reverse ? b - x : x - a; /* 0 at the thin end, b - a at the marker */
+    int32_t edge = last - (int32_t)(near * last / (b - a));
+    for (int32_t y = edge > top ? edge : top; y <= bottom; y++)
+        if ((x + y) & 1)
+            c->fill_rect(c, x, y, x, y, 0);
 }
 
 void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *given, const dk_peaks_style *style)
@@ -204,11 +131,14 @@ void dk_peaks_draw(const dk_canvas *c, const dk_peaks_view *given, const dk_peak
         max = (int32_t)(((int64_t)max * (int32_t)gain) >> 8);
         min = min < -32768 ? -32768 : min;
         max = max > 32767 ? 32767 : max;
-        if (view->fade)
-            faded_column(c, view, use_exact, bin_width, (int32_t)x, mid, mid - max * radius / 32768,
-                         mid - min * radius / 32768, radius, (int32_t)gain);
-        else
-            c->fill_rect(c, (int32_t)x, mid - max * radius / 32768, (int32_t)x,
-                         mid - min * radius / 32768, 1);
+        c->fill_rect(c, (int32_t)x, mid - max * radius / 32768, (int32_t)x,
+                     mid - min * radius / 32768, 1);
+        if (view->fade) {
+            const dk_peaks_fade *f = view->fade;
+            hatch(c, &view->window, f->in_first, f->in_end, f->reverse, (int32_t)x,
+                  mid - max * radius / 32768, mid - min * radius / 32768);
+            hatch(c, &view->window, f->out_first, f->out_end, f->reverse, (int32_t)x,
+                  mid - max * radius / 32768, mid - min * radius / 32768);
+        }
     }
 }

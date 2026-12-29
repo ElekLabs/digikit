@@ -80,7 +80,6 @@ static unsigned smp_slot(int32_t raw)
 
 /* PROTOTYPE (lane/xfade-look): a fake XFD, set by the story. */
 uint32_t shot_look_xfd, shot_look_turning;
-int32_t shot_look_variant, shot_look_weak;
 
 static int look_loop(const dk_page_state *f)
 {
@@ -90,7 +89,7 @@ static int look_loop(const dk_page_state *f)
 
 /* The pieces of the crossfade of the loop [s, e): at most half of it, and no more than lies outside it. 0 when there is none. */
 static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t frames,
-                     dk_crossfade_view *out)
+                     dk_peaks_fade *out)
 {
     int reverse = unit(f->word_values[SHOT_P_PLAY]) == 1;
     uint32_t n = (uint32_t)((uint64_t)((e - s) / 2) * shot_look_xfd / 127);
@@ -102,8 +101,6 @@ static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t fr
     if (!n)
         return 0;
     out->reverse = reverse;
-    out->look = shot_look_variant;
-    out->weak = shot_look_weak;
     out->in_first = reverse ? e : s - n;
     out->in_end = reverse ? e + n : s;
     out->out_first = reverse ? s : e - n;
@@ -302,15 +299,10 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     if (dk_playhead_position(f->track, &sounding_at, &sounding_slot) == 1 &&
         sounding_slot == slot && sounding_at >= start_frame && sounding_at <= end_frame)
         wave.playhead = &sounding_at;
-    dk_crossfade_view fade;
+    dk_peaks_fade fade;
     if (look_fade(f, start_frame, end_frame, frames, &fade))
         wave.fade = &fade;
     dk_waveform_draw(&plot.canvas, &wave, 0);
-    if (wave.fade) {
-        dk_sub_canvas wedges = dk_canvas_sub(c, 0, 0, (int32_t)PLOT_WIDTH, PLOT_TOP - 1);
-        fade.window = view.window;
-        dk_crossfade_wedges_draw(&wedges.canvas, &fade);
-    }
     region_values(c, f, view.end_active);
     {
         /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */

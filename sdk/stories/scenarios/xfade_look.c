@@ -3,6 +3,7 @@
 #include <dk/ui/ui.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../script.h"
 #include "../stories.h"
 #include "../../../modules/machine/digikit/shot/src/pages.c"
 #include "../../../modules/machine/digikit/shot/src/sample_view.c"
@@ -11,18 +12,22 @@ sample_view shot_samples;
 enum { XL_FRAMES = 48000 };
 
 /* a hit with a sharp attack, its decay, a sustained tone and a release, and a second softer hit before the end */
-static int xl_sample_kind(void);
+static int xl_env(const char *name, int otherwise)
+{
+    const char *value = getenv(name);
+    return value ? atoi(value) : otherwise;
+}
 
-/* sample 1: a clear shape (attack, sustain, three bumps, a silent gap, a second hit); sample 2: a noisy drum loop */
-static int32_t xl_shape(uint32_t f)
+/* sample 1: a pad, steady with a slow swell, sounding up to its release; sample 2: a drum loop */
+static int32_t xl_amp(uint32_t f)
 {
     uint32_t noise = (f * 2654435761u >> 17) % 1000;
-    int32_t a = 500;
-    if (xl_sample_kind() == 1) {
+    int32_t a;
+    if (xl_env("XL_SAMPLE", 1) == 1) {
         static const int32_t at[][2] = {
-            {0, 500},       {2000, 600},    {2500, 31000},  {7000, 17000},  {13000, 12000},
-            {15000, 24000}, {18000, 11000}, {22000, 23000}, {26000, 10000}, {29000, 17000},
-            {30000, 500},   {34000, 500},   {34500, 28000}, {40000, 8000},  {48000, 500}};
+            {0, 2000},      {4000, 19000},  {9000, 27000},  {15000, 20000}, {21000, 29000},
+            {27000, 22000}, {33000, 30000}, {39000, 23000}, {44000, 25000}, {48000, 3000}};
+        a = 2000;
         for (unsigned i = 1; i < sizeof at / sizeof at[0]; i++)
             if (f < (uint32_t)at[i][0]) {
                 a = at[i - 1][1] +
@@ -30,38 +35,18 @@ static int32_t xl_shape(uint32_t f)
                               (at[i][0] - at[i - 1][0]));
                 break;
             }
-        return a - a * (int32_t)(noise % 100) / 900;
+        return a - a * (int32_t)(noise % 100) / 700;
     }
     uint32_t beat = f / 6000, in = f % 6000;
-    int32_t peak = beat % 4 == 0 ? 31000 : beat % 2 == 0 ? 25000 : 17000;
-    a = peak - (int32_t)(in * (beat % 2 ? 6u : 4u));
-    if (in > 3000 && in < 3900) /* a hat between the beats */
-        a = 13000 - (int32_t)(in - 3000) * 12;
-    if (a < 2600)
-        a = 2600;
-    return a - a * (int32_t)noise / 1800;
-}
-
-static int32_t xl_amp(uint32_t f)
-{
-    int32_t a;
-    if (xl_sample_kind())
-        return xl_shape(f);
-    if (f < 1500)
-        a = 500;
-    else if (f < 1900)
-        a = 500 + (int32_t)(f - 1500) * 75;
-    else if (f < 11000)
-        a = 30500 - (int32_t)(f - 1900) * 2;
-    else if (f < 39000)
-        a = 12300 + (int32_t)((f / 700) % 5) * 700 - (int32_t)((f - 11000) / 14);
-    else if (f < 40000)
-        a = 10500 + (int32_t)(f - 39000) * 12;
-    else
-        a = 22500 - (int32_t)(f - 40000) * 14 / 5;
-    if (a < 400)
-        a = 400;
-    return a - a * (int32_t)((f * 2654435761u >> 20) % 100) / 450; /* grain */
+    a = (beat % 4 == 0   ? 31000
+         : beat % 2 == 0 ? 27000
+                         : 21000) -
+        (int32_t)(in * (beat % 2 ? 5u : 4u));
+    if (in > 3000 && in < 4500) /* a hat between the beats */
+        a = 17000 - (int32_t)(in - 3000) * 8;
+    if (a < 4000)
+        a = 4000;
+    return a - a * (int32_t)noise / 2200;
 }
 
 static void xl_peaks(dk_sample_peak *out, unsigned columns, uint32_t first, uint32_t span)
@@ -114,15 +99,29 @@ int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step)
     return 0;
 }
 
-static int xl_env(const char *name, int otherwise)
+/* page 1: the stock grid with SHOT's knob pictures and XFD on F, then SHOT's own overlay over A, B and D */
+static void xl_page_one(const dk_canvas *c, const dk_page_state *f, int xfd, int turning)
 {
-    const char *value = getenv(name);
-    return value ? atoi(value) : otherwise;
-}
-
-static int xl_sample_kind(void)
-{
-    return xl_env("XL_SAMPLE", 0);
+    static char value[8];
+    dk_param_cell cells[8];
+    cells[0] = dk_param_cell_make("TUNE", dk_story_glyph("widget/tune"), 64, 0, 127);
+    cells[1] = dk_param_cell_make("PLAY", dk_story_glyph("widget/knob"), 2, 0, 3);
+    cells[2] = dk_param_cell_make(0, 0, 0, 0, 127);
+    cells[3] = dk_param_cell_make("SMP", dk_story_glyph("widget/knob"), 0, 0, 127);
+    cells[4] = dk_param_cell_make("START", dk_story_glyph("play/start-knob"),
+                                  f->word_values[SHOT_P_START] >> 8, 0, 127);
+    cells[5] = dk_param_cell_make("XFD", dk_story_glyph("play/crossfade"), xfd, 0, 127);
+    cells[6] = dk_param_cell_make(0, 0, 0, 0, 127);
+    cells[7] = dk_param_cell_make("END", dk_story_glyph("play/end-knob"),
+                                  f->word_values[SHOT_P_END] >> 8, 0, 127);
+    cells[2].state = cells[6].state = DK_CELL_EMPTY;
+    if (turning) {
+        dk_story_number_text(value, xfd);
+        cells[5].value_text = value;
+        cells[5].selected = 1;
+    }
+    dk_param_page_draw(c, cells, 8, dk_story_glyph("widget/knob"), 0, 0);
+    shot_controls_draw(c, f);
 }
 
 static void xfade_look_live(const dk_canvas *c)
@@ -142,10 +141,12 @@ static void xfade_look_live(const dk_canvas *c)
     memcpy(f.word_values, words, sizeof words);
     shot_look_xfd = (uint32_t)xl_env("XL_XFD", 0);
     shot_look_turning = (uint32_t)xl_env("XL_TURN", 0);
-    shot_look_variant = xl_env("XL_VARIANT", 0);
-    shot_look_weak = xl_env("XL_WEAK", 0);
     sample_view_init(&shot_samples, (dk_sample_pool *)&shot_samples);
     shot_range_init();
+    if (xl_env("XL_PAGE", 2) == 1) {
+        xl_page_one(c, &f, (int)shot_look_xfd, (int)shot_look_turning);
+        return;
+    }
     left_range[0] = 1;
     shot_range_draw(c, &f);
     if (at_end) { /* a turn of END makes it the active marker */

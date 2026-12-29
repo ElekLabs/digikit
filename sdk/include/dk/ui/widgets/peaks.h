@@ -10,12 +10,19 @@
 #define DK_UI_WIDGETS_PEAKS_H
 /* For maintainers: the stock look is the Digitakt II slice editor (finding 207 section 6); the numbers are in <dk/ui/metrics/peaks.h>. The drawing is in
    runtime/apps/ui-components/src/peaks.c, in the system package. */
-#include <dk/ui/widgets/crossfade.h>
 #include <dk/platform/canvas.h>
 #include <dk/sample/frame_window.h>
 #include <dk/sample/pool.h>
 #include <dk/ui/metrics/peaks.h>
 #include <stddef.h>
+
+/* PROTOTYPE (lane/xfade-look): a loop crossfade, as two pieces in frames; each is `first` to `end` (not included) and lies
+   beside a marker. The wave is hatched inside a triangle over each piece, its right angle at the marker. */
+typedef struct dk_peaks_fade {
+    uint32_t in_first, in_end;   /* the piece outside the loop */
+    uint32_t out_first, out_end; /* the piece of the loop */
+    int32_t reverse; /* 0: the markers are at the ends of the pieces; 1: at their starts */
+} dk_peaks_fade;
 
 /** What the peaks show. Make it with `dk_peaks_view_make`. You own all arrays, and they must stay valid during the draw call. For each column the call uses `exact`, else `held`, else `overview`. */
 typedef struct dk_peaks_view {
@@ -32,11 +39,10 @@ typedef struct dk_peaks_view {
     uint32_t exact_cols; /**< the number of peaks in `exact` */
     const dk_sample_peak *
         held; /**< peaks of an older window, over the frames from `held_first` to `held_first + held_span`, shown while the new ones are not ready; NULL for none */
-    uint32_t held_first; /**< the first frame of the `held` peaks */
-    uint32_t held_span;  /**< the number of frames of the `held` peaks */
-    uint32_t held_cols;  /**< the number of `held` peaks */
-    const dk_crossfade_view
-        *fade; /**< PROTOTYPE: the loop crossfade that shapes the peaks; NULL for none */
+    uint32_t held_first;       /**< the first frame of the `held` peaks */
+    uint32_t held_span;        /**< the number of frames of the `held` peaks */
+    uint32_t held_cols;        /**< the number of `held` peaks */
+    const dk_peaks_fade *fade; /**< PROTOTYPE: NULL for none */
 } dk_peaks_view;
 
 /** The smallest `size` that a `dk_peaks_view` and a `dk_peaks_style` can have. They never change. */
