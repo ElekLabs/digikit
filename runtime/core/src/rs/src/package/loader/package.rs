@@ -790,10 +790,18 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
     }
 
     /// What a take-down asks before it starts, while the package is whole: the DSP rows are cleared (`dsp::quiesce`) and the processor job is drained; `stop_record`
-    /// repeats both. The jobs are not asked here: dropping them cannot be undone, so `stop_record` does it, when the manager no longer gives the package back.
+    /// repeats both. Neither can be undone, so from the first one that begins the record is leaving (`TORN_LEAVING`): a clear that failed half way answers `true`,
+    /// and `stop_record` asks it again. The jobs are not asked here: dropping them cannot be undone, so `stop_record` does it, when the manager no longer gives the package back.
     pub(crate) unsafe fn package_dsp_ready(&mut self, id: PackageId) -> bool {
         let rec = record_of(id);
-        dsp::quiesce(rec) && self.drain_processor(rec)
+        let rows = dsp::col().mod_len[rec] != 0;
+        if !dsp::quiesce(rec) && !dsp::col().clear_unfinished(rec) {
+            return false;
+        }
+        if rows {
+            self.torn[rec] |= TORN_LEAVING;
+        }
+        self.drain_processor(rec)
     }
 
     /// Number a new operation (a boot or a live job); it runs once it enters.

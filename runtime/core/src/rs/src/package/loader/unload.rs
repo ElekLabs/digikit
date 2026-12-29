@@ -52,7 +52,8 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
 }
 
 /// What runs code of the file of record `rec`: the listing client, the worker jobs (`dk_job_post`), the I/O jobs and file writer, and the host commands. False while one
-/// still runs (a job is cancelled; ask again). The queued jobs are dropped without `done`, so only a take-down or a load that cannot be given up calls it. Repeatable.
+/// still runs (ask again). The queued jobs are dropped at once without `done` and a running one is cancelled, also while a command keeps the answer false, so only a
+/// take-down or a load that cannot be given up calls it. Repeatable.
 /// A queued job's `step` and `done` point into the file's block, so this runs before the block is freed: by the unload, by a load that replaces the record, and by
 /// `fail`, for every file whose `init` ran (a job posted by `init` stays queued when the commit then refuses).
 pub(super) unsafe fn retire_jobs(rec: usize) -> bool {

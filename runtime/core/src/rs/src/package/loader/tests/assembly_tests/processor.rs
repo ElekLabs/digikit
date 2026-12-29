@@ -111,6 +111,7 @@ fn a_packed_peer_voice_reaches_its_provider_whole_after_the_stopgap_check() {
             Some(ProcessorEvent::Finished(0, OK))
         ));
         assert!(!loader.package_dsp_ready(PackageId(0)));
+        assert!(!loader.reload_abort(0), "the retirement is sent");
         assert_eq!(peer.staged, expected);
         peer.retire = true;
         assert!(loader.package_dsp_ready(PackageId(0)));

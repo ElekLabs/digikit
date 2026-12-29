@@ -46,10 +46,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Loader<P, M, R> {
         OK
     }
 
-    /// The teardown of a reload cannot go on (the DSP did not drain in time): if the stop has not run, the old module gets its tick back and the reload ends with
-    /// the old module live. `false` when the old code is gone (the stop ran): the caller finishes the teardown.
+    /// The teardown of a reload cannot go on (the DSP did not drain in time): if nothing irreversible has begun, the old module gets its tick back and the reload ends
+    /// with the old module live. `false` when the module is leaving (`TORN_LEAVING`): the manager finishes the teardown.
     pub unsafe fn reload_abort(&mut self, rec: usize) -> bool {
-        if rec >= records::REC_MAX || self.torn[rec] & TORN_STOPPED != 0 {
+        if rec >= records::REC_MAX || self.torn[rec] & (TORN_STOPPED | TORN_LEAVING) != 0 {
             return false;
         }
         if self.torn[rec] & TORN_TICK != 0 {

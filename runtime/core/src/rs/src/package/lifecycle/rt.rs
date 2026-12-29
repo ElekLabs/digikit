@@ -456,6 +456,10 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         if m.is_leaving(id) {
             return Change::Waiting;
         }
+        // the manager's own refusal comes before a DSP row is cleared
+        if m.restore_pending().is_some() {
+            return Change::Unchanged(E_BUSY);
+        }
         if !self
             .session
             .loader
@@ -485,6 +489,11 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
             return E_BUSY;
         }
         let (order, busy) = m.unneeded();
+        for &p in order.as_slice() {
+            if !self.loader().package_dsp_ready(p) {
+                return E_BUSY;
+            }
+        }
         // any other failure leaves the service up: the job asks no code
         let leaving = matches!(
             m.take_down_unneeded(order),

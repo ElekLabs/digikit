@@ -1,4 +1,5 @@
-//! A service reload that is refused over the packed `local-ping` fixtures keeps the jobs of every member; one that goes through waits for a running job and frees it all.
+//! Over the packed `local-ping` fixtures: a refused service reload keeps the jobs of every member, one that goes through waits for a running job and frees it all, and a
+//! sweep leaves a service whose DSP side is not ready.
 use super::assembly_tests::*;
 use super::manager_assembly_tests::{id, local_ping_v2};
 use super::*;
@@ -113,6 +114,40 @@ fn a_refused_service_reload_keeps_the_jobs_and_one_that_goes_through_waits_for_t
                 dev.name
             );
             crate::worker::test_reset();
+        }
+        clean_state();
+    }
+}
+
+#[test]
+fn a_sweep_leaves_a_service_whose_dsp_rows_are_retained() {
+    let _g = clean();
+    for dev in DEVICES.iter().copied().filter(Dev::has_firmware) {
+        let image = Image::read(dev, "emulator");
+        unsafe {
+            let (mut l, _plan) = planned(dev, &image, &[&LOCAL_PING_USER], &[LOCAL_PING]);
+            let rec = boot_record(&[LOCAL_PING_USER.leaf]);
+            let mut rt = Rt::new(&mut l as *mut _);
+            rt.boot(&dkrt_abi::boot_paths::BootPaths::of_head(&rec));
+            assert_eq!(rt.unload(0), Change::Over(OK), "{}", dev.name);
+            let service = id(PROVIDER_BASE);
+            crate::package::dsp::col().mod_len[PROVIDER_BASE] = 256;
+            crate::package::dsp::ds().phase = crate::package::dsp::PH_RETAINED;
+            assert_eq!(rt.sweep(), dkrt_sdk::E_BUSY, "{}", dev.name);
+            let m = rt.manager().unwrap();
+            assert!(
+                m.live().contains(service) && !m.is_leaving(service),
+                "{}",
+                dev.name
+            );
+            crate::package::dsp::ds().phase = crate::package::dsp::PH_IDLE;
+            crate::package::dsp::col().mod_len[PROVIDER_BASE] = 0;
+            assert_eq!(rt.sweep(), OK, "{}", dev.name);
+            assert!(
+                !rt.manager().unwrap().live().contains(service),
+                "{}",
+                dev.name
+            );
         }
         clean_state();
     }
