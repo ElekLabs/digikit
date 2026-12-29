@@ -15,6 +15,11 @@ ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
 requires = []
 conflicts = []
 
+[service]
+# modules claim nothing of this service: the mappings are the user's
+pools = "none"
+pools_reason = "modules claim nothing: the 64 mapping slots are the user's, not a module's"
+
 [targets]
 "dt2-1.17" = "experimental"
 "dn2-1.12" = "experimental"

@@ -15,6 +15,9 @@ pub static CALLS: StockCall = StockCall::new();
 #[derive(Default)]
 pub struct Fw;
 
+/// The service's owner over this file's firmware.
+pub type Owner = dkrt_svc_midi::Midi<Fw>;
+
 #[cfg(target_arch = "m68k")]
 extern "C" {
     fn midi_project() -> u32;

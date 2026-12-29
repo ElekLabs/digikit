@@ -9,9 +9,7 @@ pub mod firmware;
 mod gen_exports;
 pub mod hooks;
 
-pub use firmware::Fw;
-
-pub type Owner = dkrt_svc_midi::Midi<Fw>;
+pub use firmware::{Fw, Owner};
 
 dkrt_svc_rt::service!(
     Owner,
