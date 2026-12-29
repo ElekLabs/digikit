@@ -83,7 +83,7 @@ test('a sampler that stops is said, and what ran is still read', async () => {
   t.sampler.reload();
   t.emulator.run({ ran: [0x4000_0200] });
   expect(await session.read()).toMatchObject({ ran: [0x4000_0200], samples: [] });
-  expect(session.notes()).toEqual(['Cost is not measured: the sampler stopped.']);
+  expect(session.notes()).toEqual(['Cost not measured: the sampler stopped']);
   expect(session.measures().share).toBe(false);
   await session.close();
 });

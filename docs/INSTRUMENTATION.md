@@ -297,7 +297,7 @@ still fire from the page, and the report shows which probes had no hit.
 ## Running now (live measurement)
 
 Which functions of the running target's main processor run, how often and called by whom. The Workbench's Explore page shows it with
-its **Running now** and **Show cost** (`normal`) switches. Every target, device or emulator, is measured by the sampler of its debug module
+its **Running now** and **Cost** (`normal`) switches. Every target, device or emulator, is measured by the sampler of its debug module
 ([modules/tool/digikit/debug](../modules/tool/digikit/debug/README.md) "Sampler"); an emulator is also seen from outside (what ran and the
 calls below), and its `cf.profile` measures the cost only where the sampler cannot. One owner,
 `LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second

@@ -77,7 +77,7 @@ const TRANSITIONS: {
     name: 'idle, start with no emulator',
     from: (h) => (h.world.subject = undefined),
     on: start,
-    to: { name: 'failed', reason: 'Nothing runs on the target.' },
+    to: { name: 'failed', reason: 'Target not running' },
     open: 0,
   },
   {
@@ -128,7 +128,7 @@ const TRANSITIONS: {
     name: 'measuring, a reload found at the window',
     from: start,
     on: (h) => ((h.world.next = { lost: 'reloaded' }), h.elapse()),
-    to: { name: 'idle', ended: 'The measurement ended: reloaded.' },
+    to: { name: 'idle', ended: 'Measurement ended: reloaded' },
     open: 0,
   },
   {

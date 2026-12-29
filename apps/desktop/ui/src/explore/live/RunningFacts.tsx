@@ -1,4 +1,4 @@
-// What the live measurement says of the function whose page is open: whether it ran, its share of the time,
+// What the live measurement says of the function whose page is open: whether it ran, its share of the instructions,
 // and how often it was called and from where.
 import { For, Show, type JSX } from 'solid-js';
 import { ranIn, type LiveCalls } from '@digi/workbench-core/live/live-window.ts';
@@ -10,9 +10,9 @@ import { fullTitle, functionTitle } from '../function-name';
 import type { Running } from './running';
 
 const RAN = {
-  ran: 'Ran in the last second.',
-  'not-run': 'Did not run in the last second.',
-  unknown: 'Not known: the measurement cannot say.',
+  ran: 'Ran · last 1 s',
+  'not-run': 'Not run · last 1 s',
+  unknown: 'Not sampled · last 1 s',
 };
 
 export default function RunningFacts(props: {
@@ -62,27 +62,27 @@ export default function RunningFacts(props: {
       <dd>
         <Show
           when={props.running.cpus()?.includes(props.of.cpu) ?? true}
-          fallback={<span class="explore-muted">The {processorName[props.of.cpu]} is not measured yet.</span>}
+          fallback={<span class="explore-muted">{processorName[props.of.cpu]}: not measured</span>}
         >
           <Show
             when={window()}
             fallback={
               <span class="explore-muted">
-                {props.running.elsewhere() ? 'Not known: the target runs another release.' : 'Measuring…'}
+                {props.running.elsewhere() ? 'Target runs another release' : 'Measuring…'}
               </span>
             }
           >
             {(found) => <p>{RAN[ranIn(found(), id())]}</p>}
           </Show>
           <Show when={share() !== undefined}>
-            <p>{(share()! * 100).toFixed(1)} % of the instructions, in its own code (sampled)</p>
+            <p>{(share()! * 100).toFixed(1)} % of instructions (own code, sampled)</p>
           </Show>
           <Show when={calls()}>
             {(found) => (
               <>
                 <p>
                   Called {found().calls.toLocaleString('en-US')} {found().calls === 1 ? 'time' : 'times'}
-                  <Show when={found().seen < found().calls}>, callers of the first {found().seen}</Show>
+                  <Show when={found().seen < found().calls}> · callers of the first {found().seen}</Show>
                 </p>
                 <ul class="explore-values">
                   <For each={found().callers}>{(caller) => <Caller of={caller} />}</For>

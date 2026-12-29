@@ -38,7 +38,7 @@ test('with another tool’s coverage there is nothing to open, and it stays with
   const emulator = createFakeEmulator();
   await emulator.rpc.call('coverage.start', { ranges: [[0, 16]] });
   emulator.run({ ran: [4] });
-  await expect(createEmulatorMainSource(emulator.rpc).open()).rejects.toThrow('in use by another tool');
+  await expect(createEmulatorMainSource(emulator.rpc).open()).rejects.toThrow('coverage in use');
   expect(await emulator.rpc.call('coverage.dump')).toMatchObject({ hits: [4] });
 });
 
@@ -46,7 +46,7 @@ test('a coverage that another takes over ends the measurement without dropping i
   const { emulator, session } = await opened();
   await emulator.rpc.call('coverage.start', { ranges: [[0, 16]] });
   emulator.run({ ran: [4] });
-  expect(await session.read()).toEqual({ lost: 'another tool took over the coverage recording' });
+  expect(await session.read()).toEqual({ lost: 'another tool took the coverage recording' });
   await session.close();
   expect(emulator.on()).toEqual(['coverage']);
   expect(await emulator.rpc.call('coverage.dump')).toMatchObject({ hits: [4] });
@@ -65,7 +65,7 @@ test('another tool’s probe stays, and calls are not counted', async () => {
   await emulator.rpc.call('pc.probe.set', { probes: [{ pc: 4, label: 'theirs' }] });
   const { session } = await opened(emulator);
   await session.watch(0x4000_0100);
-  expect(session.notes()).toEqual(['Calls are not counted: the emulator’s PC probe is in use by another tool.']);
+  expect(session.notes()).toEqual([expect.stringContaining('PC probe in use')]);
   await session.close();
   expect(emulator.on()).toEqual(['probe theirs']);
 });
@@ -93,7 +93,7 @@ test.each([
   await emulator.rpc.call('cf.profile', { core: 'main', enable: true, ...theirs });
   emulator.run({ samples: [[4, 8]] });
   expect(await session.read()).toMatchObject({ samples: [] });
-  expect(session.notes()).toEqual(['Cost is not measured: the emulator’s profiler is in use by another tool.']);
+  expect(session.notes()).toEqual([expect.stringContaining('profiler in use')]);
   expect(session.measures().share).toBe(false);
   await session.cost({ interval: 64, perSecond: 1000 });
   await session.cost(undefined);

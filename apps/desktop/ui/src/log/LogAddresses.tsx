@@ -10,7 +10,7 @@ export default function LogAddresses(props: { addresses: CodeAddress[]; all: boo
         {(address) => <AddressLink address={address} />}
       </For>
       <Show when={props.addresses.some((address) => address.saved)}>
-        <span class="log-saved">saved before this start</span>
+        <span class="log-saved">From an earlier start</span>
       </Show>
     </div>
   );

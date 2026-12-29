@@ -90,7 +90,7 @@ function pathOf(id: string, focus?: FirmwareFunctionRef): FirmwarePath | null {
 
 function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
   const sharc = of.cpu === 'sharc';
-  const reads = of === cutoff ? [{ ...amount, how: 'direct load of its frame word' }] : [];
+  const reads = of === cutoff ? [{ ...amount, how: 'direct load' }] : [];
   const responds = observed
     .filter(([item]) => item === of)
     .map(([, parameter, how, firstMs]) => ({ ...parameter, how, firstMs }));
@@ -113,14 +113,14 @@ function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
     outside: of === cutoff ? [{ address: 0x100f00, jump: false }] : [],
     unknownCalls: of === cutoff ? 3 : 0,
     unknownJumps: 0,
-    callsNote: sharc ? null : 'Some calls through a register are not in this list.',
+    callsNote: sharc ? null : 'Some register calls are not listed',
     pair: of === cutoff ? { device: 'dn2', sha256: FAKE_RELEASES[1]!.sha256, entry: cutoff.entry } : null,
     pairNote: null,
     evidence:
       of === cutoff
         ? [
-            { kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' },
-            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'written by AI, made up' },
+            { kind: 'observed', text: 'Demo Amount: calculates', ref: 'a made-up run' },
+            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'AI, made up' },
           ]
         : [],
   };

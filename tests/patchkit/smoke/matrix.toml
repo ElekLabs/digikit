@@ -62,9 +62,9 @@ modules = ["core/digikit-menu"]
 [[cell]]
 device = "dt2"
 firmware = "1.17"
-modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool"]
+modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/introblank"]
 
 [[cell]]
 device = "dn2"
 firmware = "1.12"
-modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice"]
+modules = ["core/rows", "core/dyndsp", "core/dynfx", "core/ui", "core/health", "core/input", "core/lfo-table", "core/sample-pool", "core/dsp-link", "core/dsp-voice", "core/introblank"]

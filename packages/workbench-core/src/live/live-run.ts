@@ -52,7 +52,7 @@ export interface LiveRunDeps {
 export type LiveRun = ReturnType<typeof createLiveRun>;
 
 const WINDOW_MS = 1000;
-const GONE = 'The target stopped or changed.';
+const GONE = 'Target stopped or changed';
 
 const timer = (ms: number, run: () => void) => {
   const id = setTimeout(run, ms);
@@ -126,7 +126,7 @@ export function createLiveRun(deps: LiveRunDeps) {
       try {
         if (gone()) return await end({ name: 'idle', ended: GONE });
         const reading = await run.session.read();
-        if ('lost' in reading) return await end({ name: 'idle', ended: `The measurement ended: ${reading.lost}.` });
+        if ('lost' in reading) return await end({ name: 'idle', ended: `Measurement ended: ${reading.lost}` });
         const readAt = now();
         const changed = await run.names.refresh();
         const closed = await summarizeWindow(reading, run.names, {
@@ -157,11 +157,11 @@ export function createLiveRun(deps: LiveRunDeps) {
         if (running?.processor === processor) return;
         if (running) await end({ name: 'idle' });
         const subject = deps.subject();
-        if (subject === undefined) return set({ name: 'failed', reason: 'Nothing runs on the target.' });
+        if (subject === undefined) return set({ name: 'failed', reason: 'Target not running' });
         set({ name: 'starting', processor });
         try {
           const source = (await deps.sources()).find((s) => s.processor === processor);
-          if (!source) throw new Error(`Nothing on this target can measure its ${processor} processor yet.`);
+          if (!source) throw new Error(`No measurement for the ${processor} processor on this target`);
           const names = await deps.names();
           await names.refresh();
           const session = await source.open();

@@ -1,5 +1,5 @@
 // What the last windows of a live measurement light up: what ran now at its full strength, what ran before
-// fading, and with a measured cost the more of the time the brighter.
+// fading, and with a measured cost the more of the instructions the brighter.
 import { functionKey } from '@digi/workbench-core/function-id.ts';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import type { LiveFunction, LiveWindow } from '@digi/workbench-core/live/live-window.ts';
@@ -38,8 +38,9 @@ export const percent = (share: number) => `${(share * 100).toFixed(share < 0.001
 function lightOf({ of, age, most }: RecentFunction): Light {
   // a root: a share of a hundredth of the largest still shows a difference from none
   const strength = of.share !== undefined && most ? LEAST + (1 - LEAST) * Math.sqrt(of.share / most) : 1;
-  const when = age ? `ran ${age === 1 ? '1 window' : `${age} windows`} ago` : 'ran';
-  const note = of.share === undefined ? when : `${when}, ${percent(of.share)} of the instructions`;
+  // one window is one second
+  const when = age ? `Ran ${age} s ago` : 'Ran';
+  const note = of.share === undefined ? when : `${when}, ${percent(of.share)} of instructions`;
   return { kind: 'ran', strength: strength * FADE[age]!, note };
 }
 
@@ -62,8 +63,9 @@ export function liveHighlight(windows: readonly LiveWindow[], cpus?: readonly Fi
   return {
     cpus,
     lights: new Map(recent.map((found) => [functionKey(found.of.id), lightOf(found)])),
-    labels: { ran: shares ? 'ran: brighter is more of the time' : 'ran' },
-    unlit: 'not seen running',
+    labels: { ran: shares ? 'Ran (brighter = more instructions)' : 'Ran' },
+    // samples show that a function ran, not that it did not
+    unlit: windows.at(-1)?.measures.ran ? 'Not run' : 'Not sampled',
     summary: '',
   };
 }

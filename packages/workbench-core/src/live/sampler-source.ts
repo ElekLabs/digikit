@@ -28,8 +28,7 @@ export function createSamplerSource(connect: () => Promise<SamplerClient>): Live
     processor: 'main',
     async open(): Promise<LiveSession> {
       const sampler = await connect();
-      if ((await probe(sampler)).status === 'running')
-        throw new Error('Cost is not measured: the sampler is in use by another tool.');
+      if ((await probe(sampler)).status === 'running') throw new Error('Cost not measured: sampler in use');
       let { window } = await sampler.start(COST_SETTINGS.normal.perSecond);
       let note: string | undefined;
       return {
@@ -51,7 +50,7 @@ export function createSamplerSource(connect: () => Promise<SamplerClient>): Live
             await sampler.start((setting ?? COST_SETTINGS.coarse).perSecond);
             note = undefined;
           } catch (error) {
-            note = `The rate did not change: ${errorText(error)}`;
+            note = `Rate not changed: ${errorText(error)}`;
           }
         },
         watch: async () => {},

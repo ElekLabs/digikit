@@ -159,10 +159,9 @@ fn check(
     path: &std::path::Path,
 ) -> Result<(Connection, HashMap<String, String>), Failure> {
     if !path.is_file() {
-        return Err((DatabaseState::Missing, "No database at this path.".into()));
+        return Err((DatabaseState::Missing, "No database file".into()));
     }
-    let unreadable =
-        |e: rusqlite::Error| (DatabaseState::Unreadable, format!("Cannot read it: {e}"));
+    let unreadable = |e: rusqlite::Error| (DatabaseState::Unreadable, format!("Unreadable: {e}"));
     let db = open_read_only(path).map_err(unreadable)?;
     // One snapshot for the check and every query of the answer; it ends when the connection closes.
     db.execute_batch("BEGIN").map_err(unreadable)?;
@@ -175,15 +174,9 @@ fn check(
     };
     if !has("x_meta").map_err(unreadable)? {
         return Err(if has("functions").map_err(unreadable)? {
-            (
-                DatabaseState::NoViews,
-                "An older build made this database: it has no reader views.".into(),
-            )
+            (DatabaseState::NoViews, "Database version too old".into())
         } else {
-            (
-                DatabaseState::Unreadable,
-                "This is no firmware database.".into(),
-            )
+            (DatabaseState::Unreadable, "Not a firmware database".into())
         });
     }
     let meta = read_meta(&db).map_err(unreadable)?;
@@ -192,16 +185,13 @@ fn check(
         return Err((
             DatabaseState::OtherVersion,
             format!(
-                "Its reader views have version {}; this app reads version {VIEWS_VERSION}.",
+                "Database version {}; this app needs {VIEWS_VERSION}",
                 value("views_version")
             ),
         ));
     }
     if meta.contains_key("stale") {
-        return Err((
-            DatabaseState::Stale,
-            "The database changed after its reader views were written.".into(),
-        ));
+        return Err((DatabaseState::Stale, "Database changed: update it".into()));
     }
     let (kind, hash) = match cpu {
         Processor::Sharc => ("sharc", port.dsp),
@@ -212,7 +202,7 @@ fn check(
         return Err((
             DatabaseState::WrongRelease,
             format!(
-                "It was built from {} ({}), not from the {kind} image of {}.",
+                "Built from {} ({}), not the {kind} image of {}",
                 value("release"),
                 value("cpu"),
                 port.id

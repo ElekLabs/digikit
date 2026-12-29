@@ -518,6 +518,10 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
             if set == "device" {
                 want.push("core/sdhc-large");
             }
+            // the default emulator set boots without the Elektron animation
+            if set == "emulator" {
+                want.push("core/introblank");
+            }
             match set.as_str() {
                 "emulator-peer" => {
                     assert!(dev.identity.capabilities.dsp == "peer");
@@ -530,7 +534,7 @@ fn a_device_without_sharc_keeps_peer_machine_support_emulator_only() {
                     if set == "emulator-peer-rows" {
                         let default: Vec<_> = dev.patch_sets["emulator"]
                             .iter()
-                            .filter(|m| !m.starts_with("core/usb-bulk"))
+                            .filter(|m| !m.starts_with("core/usb-bulk") && *m != "core/introblank")
                             .cloned()
                             .collect();
                         assert_eq!(

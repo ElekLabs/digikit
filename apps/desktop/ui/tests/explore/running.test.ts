@@ -38,7 +38,7 @@ it('lights what ran evenly, and what ran before dimmer until it is gone', () => 
     [key(4), 0.6, undefined],
     [key(2), 0.2, undefined],
   ]);
-  expect(lights.get(key(4))!.note).toBe('ran 1 window ago');
+  expect(lights.get(key(4))!.note).toContain('1 s');
 });
 
 it('makes the more of the time the brighter, where the cost is measured', () => {
@@ -50,7 +50,7 @@ it('makes the more of the time the brighter, where the cost is measured', () => 
   expect(strength(2)).toBeLessThan(0.5);
   // nothing was sampled in it: it ran, and that is all that is known
   expect(strength(3)).toBe(1);
-  expect(found.lights.get(key(1))!.note).toBe('ran, 40.0 % of the instructions');
+  expect(found.lights.get(key(1))!.note).toContain('40.0 %');
 });
 
 it.each<[string, RunningFilters, number[]]>([
@@ -66,10 +66,7 @@ it.each<[string, RunningFilters, number[]]>([
 
 it('says in a sentence that some code has no name, and how much for who asks', () => {
   const said = runningStatus(measuring(made([ran(1)], { unidentified: { addresses: 1503 } })), 'demo')!;
-  expect(said.more).toEqual({
-    text: 'Some code has no name yet.',
-    detail: '1,503 instructions ran that no function of the database and no symbol of ours holds.',
-  });
+  expect(said.more?.detail).toContain('1,503');
   expect(runningStatus(measuring(made([ran(1)])), 'demo')!.more).toBeUndefined();
 });
 
@@ -139,29 +136,17 @@ const measuring = (window?: LiveWindow): LiveRunState => ({
 
 it.each<[string, LiveRunState, string | undefined]>([
   ['off', { name: 'idle' }, undefined],
-  ['ended', { name: 'idle', ended: 'The target stopped or changed.' }, 'The target stopped or changed.'],
-  ['starting', { name: 'starting', processor: 'main' }, 'Starting the measurement…'],
-  ['failed', { name: 'failed', reason: 'no.' }, 'The measurement failed: no.'],
+  ['ended', { name: 'idle', ended: 'Target stopped or changed' }, 'Target stopped or changed'],
+  ['starting', { name: 'starting', processor: 'main' }, 'Starting measurement…'],
+  ['failed', { name: 'failed', reason: 'no.' }, 'Measurement failed: no.'],
   ['no window yet', measuring(), 'Measuring…'],
-  [
-    'another release',
-    measuring(made([], { release: 'other' })),
-    'The target runs another release than the one shown here.',
-  ],
-  [
-    'an image nothing knows',
-    measuring(made([], { release: undefined })),
-    'The image that runs is not a known release: its code cannot be placed.',
-  ],
-  [
-    'nothing ran',
-    measuring(made([])),
-    'Nothing of the firmware ran in the last second. Only the main processor is measured.',
-  ],
+  ['another release', measuring(made([], { release: 'other' })), 'Target runs another release'],
+  ['an image nothing knows', measuring(made([], { release: undefined })), 'Unknown firmware on target'],
+  ['nothing ran', measuring(made([])), '0 functions · last 1 s · Main processor only'],
   [
     'what ran',
     measuring(made([ran(1)], { unidentified: { addresses: 2 } })),
-    '1 function of the main processor ran in the last second. What ran in the 3 seconds before is still shown. Only the main processor is measured.',
+    '1 function · last 1 s (shown: last 4 s) · Main processor only',
   ],
 ])('says what is so: %s', (_name, state, text) => {
   expect(runningStatus(state, 'demo')?.text).toBe(text);

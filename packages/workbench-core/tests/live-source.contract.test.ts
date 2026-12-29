@@ -42,8 +42,8 @@ function emulatorRig(create: typeof createEmulatorMainSource, core: 'main' | 'pe
       setGone: (gone) => void (emulator.gone = gone),
       on: () => emulator.on(),
       goesOn,
-      inUse: /^(false )?Cost is not measured: the emulator’s profiler is in use by another tool/,
-      lost: 'the firmware was reloaded',
+      inUse: /^(false )?Cost not measured: profiler in use/,
+      lost: 'firmware reloaded',
       gone: 'the emulator is gone',
     };
   };
@@ -61,7 +61,7 @@ function samplerRig(): Rig {
     setGone: (gone) => void (sampler.gone = gone),
     on: () => (sampler.rate() ? ['sampler'] : []),
     goesOn: false,
-    inUse: /^Cost is not measured: the sampler is in use by another tool/,
+    inUse: /^Cost not measured: sampler in use/,
     lost: 'the sampler stopped',
     gone: 'the target is gone',
   };

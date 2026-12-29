@@ -21,7 +21,7 @@ export function withOutsideView(sampler: LiveSource, outside: LiveSource): LiveS
           if ('lost' in seen || !sampling) return seen;
           const sampled = await sampling.read();
           if ('lost' in sampled) {
-            note = `Cost is not measured: ${sampled.lost}.`;
+            note = `Cost not measured: ${sampled.lost}`;
             await stopSampling();
             return seen;
           }
