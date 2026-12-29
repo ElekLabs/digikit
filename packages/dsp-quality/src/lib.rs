@@ -1,6 +1,6 @@
 //! Offline module checks and listening comparisons for Workbench and its CLI.
 
-mod audio;
+pub(crate) mod audio;
 mod baseline;
 mod cases;
 mod context;
@@ -9,6 +9,7 @@ mod format;
 mod fx;
 mod listening;
 mod machine;
+mod measure;
 mod output;
 mod placement;
 mod preview;
@@ -19,6 +20,10 @@ mod source;
 mod spectrum;
 mod takes;
 
+pub use measure::{
+    AtRest, Difference, FLOOR_DB, Fault, MotionFaults, at_rest, db, difference, motion_faults,
+    peak, residual, rms, without,
+};
 pub use preview::render_configured_ab;
 pub use progress::{CasePlan, Progress, ProgressSink, Stage};
 pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
