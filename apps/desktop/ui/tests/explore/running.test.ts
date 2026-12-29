@@ -100,7 +100,7 @@ it.each<[string, LiveRunState, string | undefined]>([
   [
     'what ran',
     measuring(made([ran(1)], { unidentified: { addresses: 2 } })),
-    '1 function of the main processor ran in the last second. What ran in the 3 seconds before is still shown. Also 2 places that nothing names. Only the main processor is measured.',
+    '1 function of the main processor ran in the last second. What ran in the 3 seconds before is still shown. Also 2 instructions that nothing names. Only the main processor is measured.',
   ],
 ])('says what is so: %s', (_name, state, text) => {
   expect(runningStatus(state, 'demo')?.text).toBe(text);

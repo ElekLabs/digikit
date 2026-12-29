@@ -33,8 +33,10 @@ export function runningStatus(state: LiveRunState, release: string | undefined):
     ? `${some(functions.length, 'function')} of the main processor ran in the last second.`
     : 'Nothing of the firmware ran in the last second.';
   const other = [
-    modules.length ? some(modules.length, 'module function') : '',
-    unidentified.addresses ? some(unidentified.addresses, 'place that nothing names', 'places that nothing names') : '',
+    modules.length ? some(modules.length, 'function of digikit', 'functions of digikit') : '',
+    unidentified.addresses
+      ? some(unidentified.addresses, 'instruction that nothing names', 'instructions that nothing names')
+      : '',
   ].filter(Boolean);
   return say(
     [
