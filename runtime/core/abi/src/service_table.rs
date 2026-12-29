@@ -4,7 +4,7 @@
 use crate::core_api::CoreApi;
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
-use crate::provider::ProviderHandle;
+use crate::provider::{ProviderHandle, Step};
 use crate::record_mask::RecordMask;
 use crate::service::{ApplyCtx, CheckCtx, Claim, ModuleCommitCtx, RowWrite, SettleCtx, TableFault};
 use core::ffi::c_void;
@@ -248,6 +248,19 @@ impl ServiceTable {
             i += 1;
         }
         OK
+    }
+    /// `Provider::let_go` on every row, whatever the others answer: `Pending` if one of them is.
+    #[inline]
+    pub unsafe fn let_go(&self) -> Step {
+        let mut all = Step::Done;
+        let mut i = 0;
+        while i < self.rows.len() {
+            if self.rows[i].let_go(self.core).is_pending() {
+                all = Step::Pending;
+            }
+            i += 1;
+        }
+        all
     }
     /// `Provider::reload_done` on every row, in table order.
     #[inline]

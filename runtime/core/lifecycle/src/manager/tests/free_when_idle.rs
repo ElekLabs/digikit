@@ -134,7 +134,7 @@ fn a_started_package_is_retiring_until_its_rows_are_idle() {
     assert_eq!(taken(&ended(&mut pm)), ids(&[2, 1]));
 }
 
-/// `PackageCode::vacate` is the step that tells the services a module's rows are about to go (the runtime asks `can_detach` there), so every way out of a started module
+/// `PackageCode::vacate` is the step that tells the services a module's rows are about to go (the runtime asks `let_go` there), so every way out of a started module
 /// takes it: a plain unload, a load that fails after the start, the take-down that asks nobody first (a failed DSP part, the live job) and a reload.
 #[test]
 fn every_way_out_of_a_started_module_vacates_it_before_its_memory_goes() {
