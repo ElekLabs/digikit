@@ -8,7 +8,7 @@ import TrackDetails from './TrackDetails';
 import TrackList from './TrackList';
 import './mantra.css';
 
-/** Mantra's tracks: a list on the left, the selected track's settings and its next passes on the right. */
+/** The Mantra page: tracks on the left, the selected track on the right. */
 export default function Panel(props: ModulePageProps) {
   // oxlint-disable-next-line solid/reactivity -- the client belongs to the page and does not change while it is open
   const store = new MantraStore({ service: props.client.service(Mantra), clock: realClock, live: props.client.live });

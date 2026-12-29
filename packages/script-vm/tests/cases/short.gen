@@ -1,0 +1,4 @@
+// `highest` needs a score for every item it picks from.
+fn generate(ctx: ctx) -> bools {
+  return highest([1, 2], ctx.trigs, 1);
+}

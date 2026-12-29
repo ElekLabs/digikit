@@ -1,0 +1,8 @@
+// `highest`: the count best-scoring trigs, ties to the lower step.
+param count 0..length = 3;
+
+fn generate(ctx: ctx) -> bools {
+  let score = ints(ctx.length);
+  for s in 0..ctx.length { score.push(s % 4); }
+  return highest(score, ctx.trigs, count);
+}

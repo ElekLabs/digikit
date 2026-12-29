@@ -1,16 +1,17 @@
 /**
- * The most a run of a program can use on a track of `length` steps. Every word counts once for each turn of the loops around it, a call
- * adds what the called function uses, and both sides of an `if` count: an upper bound, not a measure. It reads the emitted words with
- * the maxima from the checker, so no model of the emitter's choices is written twice. There is no recursion, so the calls form no cycle.
+ * The most that a run can use on a track of `length` steps. It is an upper bound.
+ * Each word counts once for each turn of its loops. A call adds the called function.
+ * Both sides of an `if` count. It reads the emitted words and the checker's maxima.
+ * Scripts have no recursion, so calls form no cycle.
  */
 import type { Compiled, CompiledFn } from './emitter/compiled.ts';
 import { OP_CODE } from './gen/isa.ts';
 
 export interface WorstCase {
   instructions: number;
-  /** loop turns and calls, what a run's budget counts */
+  /** loop turns and calls, which the run budget counts */
   turns: number;
-  /** calls inside calls */
+  /** the depth of nested calls */
   depth: number;
   /** words of the register stack */
   registers: number;
@@ -31,9 +32,9 @@ export function worstCase(program: Compiled, length: number): WorstCase {
 }
 
 function ofFunction(fn: CompiledFn, length: number, of: (index: number) => WorstCase): WorstCase {
-  /** how often the word at `at` runs, or the body of the loop `not` is entered */
-  const times = (at: number, not?: CompiledFn['loops'][number]) =>
-    fn.loops.reduce((n, loop) => (loop !== not && at >= loop.start && at <= loop.end ? n * loop.turns : n), 1);
+  /** how often the word at `at` runs, or how often the loop `skip` is entered */
+  const times = (at: number, skip?: CompiledFn['loops'][number]) =>
+    fn.loops.reduce((n, loop) => (loop !== skip && at >= loop.start && at <= loop.end ? n * loop.turns : n), 1);
   const items = new Map(fn.lists.map((list) => [list.at, list.items]));
   const worst: WorstCase = { instructions: 0, turns: 0, depth: 0, registers: fn.nregs, lists: 0 };
 
@@ -41,12 +42,18 @@ function ofFunction(fn: CompiledFn, length: number, of: (index: number) => Worst
     const run = times(at);
     worst.instructions += run;
     const op = word >>> 24;
-    // a list takes its items and two words of header, a random generator one word
+    // a list takes its items and two header words; a random generator takes one
     if (op === OP_CODE.NONE) worst.lists += run * (2 + length);
     if (op === OP_CODE.NEWI || op === OP_CODE.COPY) worst.lists += run * (2 + items.get(at)!);
     if (op === OP_CODE.RNG) worst.lists += run;
+    // HIGHEST makes a list as long as its input and costs one budget unit per item
+    if (op === OP_CODE.HIGHEST) {
+      worst.lists += run * (2 + items.get(at)!);
+      worst.turns += run * items.get(at)!;
+      worst.instructions += run * items.get(at)!;
+    }
   });
-  // a loop costs a unit for each turn after its first, each time it is entered
+  // each entry of a loop costs one unit per turn after the first
   for (const loop of fn.loops) worst.turns += times(loop.end, loop) * Math.max(0, loop.turns - 1);
   for (const call of fn.calls) {
     const run = times(call.at);

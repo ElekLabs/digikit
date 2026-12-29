@@ -2,7 +2,7 @@ import type { QueryError, QueryOutcome } from '@digi/module-ui';
 import type { Param } from './gen/mantra_pb.js';
 import type { MantraService } from './mantra-service';
 
-/** A generator with its parameters, as the device declares it: the device sends the generator and then each parameter on its own. */
+/** A generator and its params, as the device declares them. */
 export interface Declared {
   name: string;
   label: string;
@@ -12,7 +12,10 @@ export interface Declared {
 
 type Read = <T>(run: () => Promise<QueryOutcome<T>>) => Promise<QueryOutcome<T>>;
 
-/** Reads every generator of the module and, for each, its parameters, one request each, through `read` (which queues and may refuse). The first failure is the result. */
+/**
+ * Reads all generators and their params, one request each, through `read`.
+ * Returns the first failure.
+ */
 export async function readDeclared(service: MantraService, read: Read): Promise<{ ok: true; value: Declared[] } | { ok: false; error: QueryError }> {
   const generators: Declared[] = [];
   let total = 1;

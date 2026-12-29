@@ -1,21 +1,29 @@
 # script-vm: the generator language's interpreter
 
-`no_std`, no allocation, no `u128`, no unsafe. `ScriptVm::load` verifies a bytecode file and refuses anything else without a panic;
-`ScriptVm::run` makes the step mask of one pass within a budget of loop turns and calls, a call depth and a fixed memory. A refused load
-or a failed run changes nothing. Registers and list memory are cleared at the start of each run, so a result depends only on the script and
-its inputs, also for a hand-made file. The files are written by [packages/script-lang](../script-lang/README.md), which also generates
-`src/isa.rs` and `src/error.rs` from its `decl/`. No device code uses it yet.
+The interpreter is `no_std`, with no allocation, no `u128` and no unsafe code.
 
-`wasm/` is the thin crate for `wasm32-unknown-unknown` (crate `script-vm-wasm`) its JavaScript side is `packages/script-lang/src/script-vm.ts`.
+- `ScriptVm::load` verifies a bytecode file. It refuses any other bytes and does not panic.
+- `run` makes the step mask of one pass. `start` and `step` do the same in parts, with a given number of budget units each.
+  The result does not depend on the size of the parts.
+- A run has a budget of loop turns and calls, a maximum call depth and fixed memory.
+- A refused load or a failed run changes nothing.
+- Each run starts with clear registers and list memory, so the result depends only on the script and its inputs, also for a hand-made file.
 
-## The seam contract
+[packages/script-lang](../script-lang/README.md) writes the files. It also generates `src/isa.rs` and `src/error.rs` from its `decl/`.
+On the device, mantra uses it through the Rust crate `modules/tool/digikit/mantra/script_vm`, joined into the module's ColdFire object.
 
-`tests/script-vm.contract.test.json` is the table of cases every build of the interpreter runs: script, params, length, trigs, previous;
-expected steps, checksum or error. The scripts are `tests/cases/*.gen`, and `tests/cases/*.asm` (instructions of one function, for files the
-compiler never writes); their bytes, `tests/script-vm.bytecode.json`, are written by
-`node packages/script-lang/scripts/generate.ts` (the compiler owns them, and `check-generated` fails when they are stale), so the run also
-proves the TypeScript writer against the Rust reader. Runners: `tests/conformance.rs` (host) and
-`packages/script-lang/tests/script-vm.wasm.test.ts` (wasm); the device joins with plan step 3.
+`wasm/` is the thin crate `script-vm-wasm` for `wasm32-unknown-unknown`. Its JavaScript side is
+`packages/script-lang/src/script-vm.ts`.
+
+## The contract
+
+`tests/script-vm.contract.test.json` is the table of cases for each build: script, params, length, trigs and previous pass, and the
+expected steps, checksum or error. The scripts are `tests/cases/*.gen`. `tests/cases/*.asm` are instructions of one function, for files
+that the compiler never writes. `node packages/script-lang/scripts/generate.ts` writes their bytes to `tests/script-vm.bytecode.json`,
+and `check-generated` fails when they are stale. So the run also checks the TypeScript writer against the Rust reader.
+
+The runners are `tests/conformance.rs` (host) and `packages/script-lang/tests/script-vm.wasm.test.ts` (wasm). The device runner comes with
+step 3 of the plan.
 
 ## Tests
 
@@ -25,4 +33,4 @@ pnpm nx:pilot run @digi/script-lang:test-host-integration    # the wasm runner
 pnpm nx:pilot run script-vm-wasm:wasm                        # expected: dist/script-vm-wasm/wasm32-unknown-unknown/release/script_vm_wasm.wasm
 ```
 
-A new built-in is added in [packages/script-lang](../script-lang/README.md#adding-a-built-in).
+To add a built-in, see [packages/script-lang](../script-lang/README.md#add-a-built-in).

@@ -1,7 +1,10 @@
 import { For } from 'solid-js';
 import { STEPS_PER_BEAT, plays } from './steps';
 
-/** The cells of the given steps of one pass, a gap after each beat. Drawn only, unless it has a `label` (then it is an image of that name): the text alternative of a pass belongs to the row that holds it. */
+/**
+ * The cells of some steps of one pass, with a gap after each beat.
+ * With `label` it is an image of that name. Without, the row gives the text.
+ */
 export default function StepCells(props: { steps: readonly number[]; mask: Uint8Array | undefined; size?: 'small'; label?: string }) {
   const beats = () => {
     const out: number[][] = [];

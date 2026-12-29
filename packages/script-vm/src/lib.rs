@@ -1,8 +1,11 @@
-//! The interpreter of the generator language's bytecode. `no_std`, no allocation, no 128-bit integers, no unsafe.
+//! The interpreter of the generator language's bytecode. `no_std`, no allocation, no 128-bit
+//! integers,
+//! no unsafe.
 //!
-//! [`ScriptVm`] owns the loaded script and the memory of a run: `load` verifies the bytes, `run` makes the step mask of one pass. The
-//! instruction set and the limits come from `packages/script-lang/decl`; `tests/script-vm.contract.test.json` holds what every build
-//! of the interpreter must give.
+//! [`ScriptVm`] holds one loaded script and the memory of a run. `load` verifies the bytes.
+//! `run` makes the step mask of one pass. packages/script-lang/decl gives the instructions and
+//! limits.
+//! `tests/script-vm.contract.test.json` has the results that every build must give.
 #![no_std]
 
 mod error;

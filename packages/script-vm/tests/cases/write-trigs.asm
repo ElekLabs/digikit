@@ -1,4 +1,4 @@
-// A hand-made file that writes to the programmed trigs: the compiler refuses a script that does, the run has to as well.
+// A hand-made file that writes the trigs. The compiler refuses such a script; the run must too.
 TRIGS 1
 SETIDX 1 0 0
 RET 1

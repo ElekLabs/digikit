@@ -35,13 +35,11 @@ export class ExpressionCheck {
   }
 
   /** The element type of `list[i]`. */
-  element(e: Expr & { kind: 'index' }): Ty {
+  #element(e: Expr & { kind: 'index' }): Ty {
     const list = this.check(e.obj).ty;
     if (list !== 'bools' && list !== 'ints') throw new ScriptError('type', `expected a list, found ${list}`, e.obj);
     this.want(e.index, 'int');
-    const ty: Ty = list === 'bools' ? 'bool' : 'int';
-    this.#info.set(e, { ty });
-    return ty;
+    return list === 'bools' ? 'bool' : 'int';
   }
 
   #check(e: Expr): ExprInfo {
@@ -66,7 +64,7 @@ export class ExpressionCheck {
         return { ty };
       }
       case 'index':
-        return { ty: this.element(e) };
+        return { ty: this.#element(e) };
       case 'list':
         return this.#list(e);
       case 'member': {

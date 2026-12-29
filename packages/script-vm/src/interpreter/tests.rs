@@ -36,7 +36,7 @@ fn a_loop_runs_to_the_budget_and_no_further() {
 
 #[test]
 fn calls_stop_at_the_call_depth() {
-    // the function calls itself: the compiler refuses this, the interpreter only has to stop it
+    // the function calls itself: the compiler refuses this, and the interpreter must stop it
     let recurse = [word(CALL, 1, 1, 0), word(RETV, 0, 0, 0)];
     let entry = [word(CALL, 1, 1, 0), word(RETV, 0, 0, 0)];
     assert_eq!(run(&[(1, 2, &entry), (0, 2, &recurse)]), Err(Error::Memory));
@@ -66,7 +66,7 @@ fn a_run_without_a_script_is_refused() {
     assert_eq!(ScriptVm::new().run(&Inputs::new(0, 16)), Err(Error::Empty));
 }
 
-/// What `functions` gives in a VM that first ran `before`, and in a new one.
+/// The result of `functions` in a VM that ran `before` first, and in a new VM.
 fn after(before: &[u32], functions: &[u32]) -> [Result<Mask, Error>; 2] {
     let inputs = Inputs::new(0, 16);
     let mut vm = ScriptVm::new();
@@ -92,13 +92,13 @@ fn a_register_of_the_run_before_reads_as_zero() {
 
 #[test]
 fn a_list_of_the_run_before_reads_as_zeros() {
-    // a list of ones where the second script reserves room that it does not fill
+    // a list of ones where the second script reserves space that it does not fill
     let mut leave = std::vec![word(NONE, 1, 0, 0), signed(LDI, 3, 1)];
     for step in 0..16 {
         leave.extend([signed(LDI, 2, step), word(SETIDX, 1, 2, 3)]);
     }
     leave.push(word(RET, 1, 0, 0));
-    // register 2 is a forged handle into that room; step LEN(it) is set
+    // register 2 is a forged handle into that space; step LEN(it) is set
     let read = [
         signed(LDI, 1, 20),
         word(NEWI, 3, 1, 0),

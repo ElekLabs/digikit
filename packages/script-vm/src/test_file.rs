@@ -1,5 +1,4 @@
-//! A bytecode file built from instruction words, for the unit tests of the verifier and the interpreter: they need files that the
-//! compiler would not write.
+//! Builds bytecode files from instruction words, for unit tests of files the compiler never writes.
 extern crate std;
 
 use std::vec::Vec;
@@ -15,7 +14,8 @@ pub(crate) fn signed(op: u8, a: u8, offset: i16) -> u32 {
     word(op, a, b, c)
 }
 
-/// A file of the functions `(parameter count, register count, code)` with no params and no constants; the entry is the first.
+/// A file of functions `(params, registers, code)` with no script params or constants.
+/// The first function is the entry.
 pub(crate) fn file(functions: &[(u8, u8, &[u32])]) -> Vec<u8> {
     let code: Vec<u32> = functions.iter().flat_map(|f| f.2.iter().copied()).collect();
     let mut out = Vec::from(MAGIC);

@@ -1,9 +1,9 @@
-// The JavaScript side of the interpreter's wasm build (packages/script-vm/wasm, whose lib.rs describes the buffer): the tests use it, and so
-// will the editor's preview.
+// The JavaScript side of the interpreter's wasm build (packages/script-vm/wasm).
+// lib.rs there describes the buffer. The tests use it, and the editor preview will.
 import { ERRORS } from './gen/errors.ts';
 import { MASK_BYTES, MAX_BYTES, MAX_LIST, MAX_PARAMS } from './gen/limits.ts';
 
-/** null for success, else why the interpreter refused; a number it does not have is a fault of the build, never a success. */
+/** null for success, else the refusal name. An unknown code is a build fault, so it throws. */
 export function refusal(code: number): string | null {
   if (code === 0) return null;
   const error = ERRORS[code];
@@ -36,11 +36,12 @@ const bits = (steps = ''): Uint8Array => {
   return mask;
 };
 
-/** One interpreter in its own wasm instance, from the bytes of the module. */
+/** One interpreter in its own wasm instance. */
 export async function scriptVm(wasm: BufferSource) {
   const { instance } = await WebAssembly.instantiate(wasm);
   const vm = instance.exports as unknown as Exports;
-  // the first call allocates the interpreter and grows the memory, which detaches the old buffer: take the pointer before the buffer
+  // The first call allocates and grows the memory, which detaches the old buffer.
+  // So get the pointer before the buffer.
   const io = () => {
     const at = vm.sv_io();
     return new Uint8Array(vm.memory.buffer, at, MAX_BYTES);
@@ -48,7 +49,7 @@ export async function scriptVm(wasm: BufferSource) {
   return {
     /** null, or why the file was refused */
     load(bytes: Uint8Array): string | null {
-      // checked here: a longer file does not fit the interpreter's buffer
+      // a longer file does not fit the interpreter's buffer
       if (bytes.length > MAX_BYTES) return 'bad-file';
       io().set(bytes);
       return refusal(vm.sv_load(bytes.length));

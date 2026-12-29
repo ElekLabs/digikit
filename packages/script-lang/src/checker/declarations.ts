@@ -1,7 +1,7 @@
-/** The names a program declares at the top: params and function signatures, and the entry. */
+/** The top-level names: params, function signatures and the entry. */
 import { ScriptError, type Span } from '../diagnostic.ts';
 import { BUILTINS } from '../gen/builtins.ts';
-import { MAX_PARAMS, MAX_PARAM_NAME_BYTES } from '../gen/limits.ts';
+import { MAX_LIST, MAX_PARAMS, MAX_PARAM_NAME_BYTES } from '../gen/limits.ts';
 import type { ParamDecl, Program } from '../syntax-tree.ts';
 import { TYPE_NAMES, type Ty } from '../ty.ts';
 import type { FnInfo, Local } from './checked.ts';
@@ -43,10 +43,15 @@ export class Declarations {
       throw fail('limit', `a param name has at most ${MAX_PARAM_NAME_BYTES} bytes`);
     }
     if (this.#params.has(p.name)) throw fail('duplicate', `param '${p.name}' is declared twice`);
-    if (p.min > p.max || p.def < p.min || p.def > p.max) {
+    // a track has 1 to MAX_LIST steps, so only these minima fit every track
+    if (p.max === 'length' && p.min > 1) {
+      throw fail('param', `param '${p.name}': with MAX 'length', MIN is 0 or 1`);
+    }
+    const max = p.max === 'length' ? MAX_LIST : p.max;
+    if (p.min > max || p.def < p.min || p.def > max) {
       throw fail('param', `param '${p.name}': write MIN..MAX = DEFAULT with MIN <= DEFAULT <= MAX`);
     }
-    if (p.max > MAX_PARAM_VALUE) throw fail('limit', `param '${p.name}': a bound is at most ${MAX_PARAM_VALUE}`);
+    if (max > MAX_PARAM_VALUE) throw fail('limit', `param '${p.name}': a bound is at most ${MAX_PARAM_VALUE}`);
     this.#params.set(p.name, index);
   }
 

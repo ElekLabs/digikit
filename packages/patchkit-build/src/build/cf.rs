@@ -290,7 +290,11 @@ pub(super) fn source_digest_with_workbench(
     let mut h = Sha256::new();
     h.update(crate::dko::GENERATION.to_le_bytes());
     for p in sources {
-        h.update(tc::read(p)?);
+        if super::rust::is_manifest(p) {
+            h.update(super::rust::source_sha256(p, &[])?.as_bytes());
+        } else {
+            h.update(tc::read(p)?);
+        }
     }
     if sources.iter().any(|p| is_c_or_asm(p)) {
         let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
@@ -450,7 +454,11 @@ fn merged_of_sources(
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let o = tmp.path().join(format!("{i}_{stem}.o"));
-        compile_source_with(env, src, &o, include_dirs, lines)?;
+        if super::rust::is_manifest(src) {
+            super::rust::elf_of(env, src, &o)?;
+        } else {
+            compile_source_with(env, src, &o, include_dirs, lines)?;
+        }
         objs.push(o);
     }
     let mut merged = objs[0].clone();

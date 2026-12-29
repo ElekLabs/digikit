@@ -1,16 +1,20 @@
-# The instruction set, the limits and the errors of a compiled script: the one table. `scripts/generate.ts` writes the TypeScript (src/gen/)
-# and Rust (packages/script-vm/src/isa.rs, error.rs) sides from it; `generate.ts --check` (Nx target check-generated) fails when one is stale.
-# An instruction is one 32-bit word, big-endian: op:8 a:8 b:8 c:8 ("sbx" reads b and c as one signed 16-bit value, a jump distance in words
-# from the next instruction). R[x] is register x of the frame. The opcode number is the place in the list.
+# The instructions, limits and errors of a compiled script.
+# `scripts/generate.ts` writes TypeScript (src/gen/) and Rust (packages/script-vm/src/isa.rs, error.rs).
+# `generate.ts --check` (Nx target check-generated) fails when a file is stale.
+# An instruction is one big-endian 32-bit word: op:8 a:8 b:8 c:8. "sbx" is b and c as a signed
+# 16-bit jump distance in words from the next instruction. R[x] is register x of the frame.
+# The opcode is the place in the list.
 
 [format]
 magic = "GL"
 version = 1
+# the max value of a param that ends at the track's length
+length_bound = -1
 
 [limits]
 # the bytes of the largest bytecode file
 max_bytes = 1024
-# memory of one run, in words (a list takes its capacity + 2, a random generator 1)
+# the memory of one run, in words (a list takes capacity + 2, a random generator 1)
 arena_words = 1024
 stack_words = 512
 call_depth = 32
@@ -277,8 +281,13 @@ name = "COPY"
 operands = "a b"
 doc = "R[a] = new list with the items and the capacity of list R[b]"
 
-# Why a script was not loaded or a pass not made: the Rust `Error` and the JavaScript names. A caller gets minus the place in the list,
-# counted from 1; 0 is success.
+[[op]]
+name = "HIGHEST"
+operands = "a b c"
+doc = "R[a] = new bools list: the R[a] items of list R[c] that are set with the highest scores in list R[b]; costs a unit of the budget for each item of R[c]"
+
+# Why a load or a pass failed: the Rust `Error` and JavaScript names.
+# The code is minus the place in the list, from 1. 0 is success.
 
 [[error]]
 name = "bad-file"

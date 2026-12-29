@@ -181,7 +181,7 @@ fn a_missing_file_is_named_in_the_error() {
     let e = Generator::read(&MapFiles(&no_generate), "g")
         .unwrap_err()
         .to_string();
-    assert_eq!(e, "generators/g: missing generate.c");
+    assert_eq!(e, "generators/g: missing generate.c or generate.gen");
     let no_toml = folder(&[("generators/g/generate.c", "")]);
     let e = Generator::read(&MapFiles(&no_toml), "g")
         .unwrap_err()
