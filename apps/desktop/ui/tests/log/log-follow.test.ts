@@ -16,6 +16,7 @@ import {
   type FollowSession,
   type OriginStatus,
 } from '../../src/log/log-follow-core.ts';
+import type { LogNames } from '@digi/dk-session/log-names';
 import { createLogFollow } from '../../src/log/log-follow.ts';
 
 const word = (s: string) => {
@@ -65,7 +66,7 @@ class Device implements FollowSession {
   }
 }
 
-function setup(device: Device, origin: 'device' | 'emulator' = 'device') {
+function setup(device: Device, origin: 'device' | 'emulator' = 'device', logNames?: LogNames) {
   const entries: LogInput[] = [];
   const statuses: OriginStatus[] = [];
   const moduleLists: string[][] = [];
@@ -76,6 +77,7 @@ function setup(device: Device, origin: 'device' | 'emulator' = 'device') {
     session: async () => device,
     present: async () => present,
     now: () => now,
+    names: logNames,
     out: {
       push: (inputs) => entries.push(...inputs),
       status: (s) => statuses.push(s),
@@ -435,4 +437,22 @@ test('the emulator is asked for LOG only once its main screen is up, never while
   } finally {
     dispose();
   }
+});
+
+test('a crash entry carries its addresses in the firmware that runs', async () => {
+  const d = new Device();
+  d.ring = [ev(1, 'BOOT_START'), ev(2, 'CRASH_FOUND', [0x4000_1234, 4, 0, 0, 0], 1)];
+  d.faultRecord = fault({ kind: 'cpu', site: 0, stage: 0, step: 0, at: 0x4000_1234, module: 'test/crash' });
+  const release = 'c'.repeat(64);
+  const t = setup(d, 'device', {
+    resolve: () => () => 'tick+0x4',
+    unavailable: () => undefined,
+    inputs: () => undefined,
+    imageHash: () => release,
+    refresh: async () => {},
+  });
+  await t.follower.tick();
+  const pc = { label: 'pc', cpu: 'cf', addr: 0x4000_1234, name: 'tick+0x4', release };
+  assert.deepEqual(t.entries.find((e) => e.rt?.event?.kind === 'CRASH_FOUND')!.addresses, [pc]);
+  assert.deepEqual(t.entries.find((e) => e.text.startsWith('fault:'))!.addresses, [pc]);
 });

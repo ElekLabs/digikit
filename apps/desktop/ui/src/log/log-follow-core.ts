@@ -2,6 +2,8 @@
 // for the events it has not seen, and the follower says what it found as log entries. The rules and texts are those of `dklog.py follow`
 // (`Follower.poll`); the Source menu, the timers and the sessions are in log-follow.ts. Host tests: apps/desktop/ui/tests/log/log-follow.test.ts.
 import {
+  eventAddresses,
+  faultAddresses,
   faultDetail,
   faultSummary,
   eventDetail,
@@ -12,6 +14,7 @@ import {
   runtimeEvent,
   sameFault,
   type CardLogState,
+  type CodeAddress,
   type DkLogEvent,
   type Fault,
   type LogConfig,
@@ -189,10 +192,23 @@ export class LogFollower {
     this.lastAnswer = this.o.now();
   }
 
-  private say(text: string, level: 'info' | 'error' = 'info', detail?: string): void {
+  private say(text: string, level: 'info' | 'error' = 'info', detail?: string, addresses: CodeAddress[] = []): void {
     this.o.out.push([
-      { source: this.o.origin, level, text, ...(detail ? { detail } : {}), rt: { origin: this.o.origin, module: '' } },
+      {
+        source: this.o.origin,
+        level,
+        text,
+        ...(detail ? { detail } : {}),
+        ...this.inRelease(addresses),
+        rt: { origin: this.o.origin, module: '' },
+      },
     ]);
+  }
+
+  /** The `addresses` of an entry, in the firmware the origin runs now. */
+  private inRelease(addresses: CodeAddress[]): Pick<LogInput, 'addresses'> {
+    const release = this.o.names?.imageHash?.();
+    return addresses.length ? { addresses: addresses.map((a) => ({ ...a, release })) } : {};
   }
 
   /** INFO decides whether there is a runtime log to follow: it has the LOG capability while the debug module is loaded. */
@@ -304,6 +320,7 @@ export class LogFollower {
       level: d.error ? 'error' : 'info',
       text: eventText(d, this.names, this.o.names?.resolve()),
       detail: eventDetail(d),
+      ...this.inRelease(eventAddresses(d, this.o.names?.resolve())),
       rt: {
         origin: this.o.origin,
         module: moduleOf(d.source, this.names),
@@ -370,6 +387,12 @@ export class LogFollower {
     if (!f || sameFault(f, this.lastFault)) return;
     this.lastFault = f;
     await this.refreshNames(s);
-    this.say(`fault: ${faultSummary(f)}`, 'error', faultDetail(f, this.boot, this.names, this.o.names?.resolve()));
+    const resolve = this.o.names?.resolve();
+    this.say(
+      `fault: ${faultSummary(f)}`,
+      'error',
+      faultDetail(f, this.boot, this.names, resolve),
+      faultAddresses(f, this.boot, resolve),
+    );
   }
 }

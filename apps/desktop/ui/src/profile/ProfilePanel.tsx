@@ -60,7 +60,7 @@ export default function ProfilePanel(props: {
   openCapture?(): void;
   captureContext?: import('./recorder').SessionCaptureContextOf;
   onSpanRecording?(recording?: SpanRecording): void;
-  openCatalog?(path: string, sha256: string, entry: number): void;
+  openCatalog?(path: string, sha256: string, entry: number, from?: HTMLElement): void;
   source: TargetBinding;
   host?: Host;
   /** The chain files and port files of the stage profile: Vite chunks in the app, fakes in a test. */
@@ -155,6 +155,7 @@ export default function ProfilePanel(props: {
       aria-labelledby={props.tabpanel?.labelledBy}
       aria-label={props.tabpanel ? undefined : 'Profile'}
       hidden={!props.visible}
+      data-place="Profile"
     >
       <div class="card-body">
         <Show when={props.showCaptureControls}>
@@ -403,7 +404,7 @@ export default function ProfilePanel(props: {
                           </For>
                         </div>
                         <Show when={cf().pcs.length > 0}>
-                          <HotspotTable title="Main CPU PCs" rows={cf().pcs} />
+                          <HotspotTable title="Main CPU PCs" cpu="cf" release={cf().release} rows={cf().pcs} />
                         </Show>
                       </div>
                     )}
@@ -455,7 +456,7 @@ export default function ProfilePanel(props: {
           evidence={reference.evidence()}
           openReview={
             props.openCatalog
-              ? async (path, sha256, entry) => props.openCatalog?.(path, sha256, entry)
+              ? async (path, sha256, entry, from) => props.openCatalog?.(path, sha256, entry, from)
               : host?.symbols?.openReview
           }
         />

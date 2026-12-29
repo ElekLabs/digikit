@@ -240,6 +240,15 @@ impl Index {
     }
 }
 
+/// The address to look up for a return address: the call before it, on ColdFire.
+pub fn call_site(cpu: Cpu, ret: u64) -> u64 {
+    if cpu == Cpu::Cf {
+        ret.wrapping_sub(2)
+    } else {
+        ret
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct Resolver {
     index: BTreeMap<(Cpu, Layer), Index>,
@@ -324,14 +333,7 @@ impl Resolver {
 
     /// The name of a return address: the call may be the last instruction of its function, so look at the address minus 2 (ColdFire).
     pub fn lookup_return(&self, cpu: Cpu, addr: u64) -> Option<Hit> {
-        self.lookup(
-            cpu,
-            if cpu == Cpu::Cf {
-                addr.wrapping_sub(2)
-            } else {
-                addr
-            },
-        )
+        self.lookup(cpu, call_site(cpu, addr))
     }
 
     pub fn is_empty(&self) -> bool {

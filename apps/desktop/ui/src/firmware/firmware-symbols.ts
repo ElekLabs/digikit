@@ -240,6 +240,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
       list: async (sha256, query) => index.list(await indexSource(sha256), query),
       function: async (sha256, cpu, entry, via) => index.function(await indexSource(sha256), cpu, entry, via),
       parameter: async (sha256, id) => index.parameter(await indexSource(sha256), id),
+      locate: async (sha256, addresses) => index.locate(await indexSource(sha256), addresses),
     };
   }
 

@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::{DatabaseStatus, FirmwareIndex, Function, Page, Parameter, Processor, Query};
+use super::{
+    Address, DatabaseStatus, FirmwareIndex, Function, Located, Page, Parameter, Processor, Query,
+};
 use crate::{state_dirs::StateDirs, symbols::unique_port};
 
 /// A release by its stock hash, and the files the user chose instead of the default ones.
@@ -63,6 +65,15 @@ pub(crate) async fn firmware_index_function(
         index.function(cpu, entry, via.as_deref())
     })
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn firmware_index_locate(
+    dirs: tauri::State<'_, StateDirs>,
+    source: IndexSource,
+    addresses: Vec<Address>,
+) -> Result<Vec<Option<Located>>, String> {
+    ask(dirs, source, move |index| index.locate(&addresses)).await
 }
 
 #[tauri::command]

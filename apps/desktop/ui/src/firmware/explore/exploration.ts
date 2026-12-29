@@ -37,6 +37,8 @@ export interface ExploreDeps {
   host?: FirmwareExploreHost;
   source?: TargetBinding;
   imageRevision?: unknown;
+  /** A database was built or chosen. */
+  databasesChanged?(): void;
   imageFor(source: TargetBinding): Promise<string | undefined>;
 }
 
@@ -49,7 +51,6 @@ export function createExploration(deps: ExploreDeps) {
   const [cpu, setCpu] = createSignal<FirmwareCpu>();
   const [namedOnly, setNamedOnly] = createSignal(false);
   const [item, setItem] = createSignal<ExploreItem>();
-  const [fromProfile, setFromProfile] = createSignal(false);
   const [checks, setChecks] = createSignal(0);
 
   const [releases] = createResource(
@@ -156,23 +157,6 @@ export function createExploration(deps: ExploreDeps) {
 
   const page = () => shownPage(pageAnswer.error ? undefined : settled(pageAnswer), item(), release());
 
-  const hotspot = new LatestAnswer();
-  /**
-   * Opens a hotspot of a profile; the page offers the way back until another request. `missing` when the database
-   * does not have the function, and `superseded` when something else was asked in the meantime.
-   */
-  async function openHotspot(sha256: string, entry: number): Promise<'opened' | 'missing' | 'superseded'> {
-    const question = hotspot.ask();
-    // a hotspot with a function page is the DSP's
-    const found = await deps.host?.function(sha256, 'sharc', entry).catch(() => null);
-    if (!question.isLatest()) return 'superseded';
-    if (!found) return 'missing';
-    setChosen(sha256);
-    setItem({ kind: 'function', cpu: 'sharc', entry });
-    setFromProfile(true);
-    return 'opened';
-  }
-
   /** Opens the matching function of the other release; none when that release is not configured. */
   function pairLink(of: FirmwareFunction): (() => void) | undefined {
     const pair = of.pair;
@@ -195,14 +179,16 @@ export function createExploration(deps: ExploreDeps) {
     cpu,
     namedOnly,
     item,
-    fromProfile,
     setText,
     setCpu,
     setNamedOnly,
     /** The tab is on screen: from now on it asks the host. */
     visit: () => setVisited(true),
     /** Ask again, after a database was built. */
-    check: () => setChecks((count) => count + 1),
+    check: () => {
+      deps.databasesChanged?.();
+      setChecks((count) => count + 1);
+    },
     /** What is open stays of its release, even when the target is identified later. */
     open(next: ExploreItem) {
       setChosen(release());
@@ -214,14 +200,11 @@ export function createExploration(deps: ExploreDeps) {
       setItem(undefined);
       setChosen(sha256);
     },
-    openHotspot,
     pairLink,
-    /** A hotspot that is still being asked about is no longer wanted. */
-    dropHotspot: () => hotspot.drop(),
-    /** The way back to the profile is gone, and so is a hotspot still being asked about. */
-    leaveProfile() {
-      hotspot.drop();
-      setFromProfile(false);
+    /** The page of a function of a release, from a link outside this tab. */
+    openFunction(sha256: string, processor: FirmwareCpu, entry: number) {
+      setChosen(sha256);
+      setItem({ kind: 'function', cpu: processor, entry });
     },
   };
 }

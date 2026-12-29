@@ -33,7 +33,7 @@ export default function SidePanels(props: {
   captureContext?: import('../profile/recorder').SessionCaptureContextOf;
   profileGeneration?: number;
   onSpanRecording?(recording?: SpanRecording): void;
-  openCatalog?(path: string, sha256: string, entry: number): void;
+  openCatalog?(path: string, sha256: string, entry: number, from?: HTMLElement): void;
   /** The layout owner: whether the column is open, its tab and width. */
   dock: LayoutOwner;
   source: TargetBinding;

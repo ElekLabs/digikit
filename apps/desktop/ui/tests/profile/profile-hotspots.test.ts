@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { DkProf } from '@digi/dk-session/dkprof';
-import { hotspotLabel, readSavedProfile, resolveSavedHotspots, stageSection } from '../../src/profile/hotspots';
+import { readSavedProfile, resolveSavedHotspots, stageSection } from '../../src/profile/hotspots';
 
 const hash = 'ab'.repeat(32);
 const otherHash = 'cd'.repeat(32);
@@ -49,8 +49,14 @@ test('saved hotspots use the capture SHA and preserve CPU and raw addresses', as
     };
   };
   const { pcs: named } = await resolveSavedHotspots(profile, { maps }, async () => ({ addrLookup }));
-  assert.deepEqual(named.cf.map(hotspotLabel), ['0x100 tick+0x4', '0x110']);
-  assert.deepEqual(named.sharc.map(hotspotLabel), ['0x100 mix+0x1']);
+  assert.deepEqual(
+    named.cf.map((row) => row.name),
+    ['tick+0x4', undefined],
+  );
+  assert.deepEqual(
+    named.sharc.map((row) => row.name),
+    ['mix+0x1'],
+  );
   assert.equal(named.cf[0]?.share, 0.6);
 });
 

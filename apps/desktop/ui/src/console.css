@@ -720,6 +720,13 @@ body {
 .log-list li {
   padding: 0 14px;
 }
+.log-addresses {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 2px;
+  padding-left: 24px;
+}
 .log-list li:hover {
   background: var(--log-entry-surface);
 }
