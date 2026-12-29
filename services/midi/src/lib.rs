@@ -12,7 +12,6 @@ pub mod control_word;
 pub mod learn;
 pub mod mappings;
 mod midi;
-pub mod open_page;
 pub mod panel;
 pub mod route;
 pub mod stock_call;

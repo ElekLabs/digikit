@@ -10,6 +10,11 @@ use dkfw::view::{View, ViewStackBrain, ViewStackController, ViewStackNode};
 /// How one word of firmware memory is read: `None` for an address that must not be read (null, odd, outside the memory the reader knows).
 pub trait Words {
     fn word(&self, address: u32) -> Option<u32>;
+
+    /// The word, 0 for an address that must not be read: for a walk that ends on 0 whatever the reason.
+    fn word_or_zero(&self, address: u32) -> u32 {
+        self.word(address).unwrap_or(0)
+    }
 }
 
 /// The reader both callers use: a word of the DDR window, aligned, read in one volatile load. An address outside the window (null, odd, past its end, a stale link) is `None`, never a fault, so a view that is
@@ -44,6 +49,17 @@ impl Words for DdrWords {
         }
         // SAFETY: the address is aligned and inside the window the constructor was given, which is mapped memory.
         Some(unsafe { core::ptr::read_volatile(address as *const u32) })
+    }
+
+    /// As [`word`](Words::word) without the `Option`: one copy, a fraction of its bytes at each call.
+    #[inline(never)]
+    fn word_or_zero(&self, address: u32) -> u32 {
+        let offset = address.wrapping_sub(self.base);
+        if address & 3 != 0 || offset >= self.bytes.saturating_sub(3) {
+            return 0;
+        }
+        // SAFETY: as `word`: aligned and inside the window.
+        unsafe { core::ptr::read_volatile(address as *const u32) }
     }
 }
 
@@ -95,27 +111,51 @@ pub fn top_view(brain: u32, words: &impl Words) -> Result<Option<TopView>, Unrea
     Ok(Some(TopView { view, class }))
 }
 
-/// The most views [`views`] gives: more than a stack of the firmware holds, so that a damaged list ends.
+/// The most views [`view_under`] looks at: more than a stack of the firmware holds, so that a damaged list ends.
 const MOST_VIEWS: usize = 32;
+/// The most base classes [`view_under`] follows from a class.
+const BASES: usize = 6;
 
-/// The views of the stack of the Brain `brain` from the top down. It ends at the bottom of the stack, at a word that cannot be read and at a view without a vtable.
-pub fn views<'a>(brain: u32, words: &'a impl Words) -> impl Iterator<Item = TopView> + 'a {
+/// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. A class is a view's vtable
+/// pointer. Derivation is read from GCC's typeinfo objects: the word before a vtable is its typeinfo, and the third word of a typeinfo with one base is that base.
+///
+/// The view that stays on top of the screen is the cover: whatever opens over a page (a menu, a popup, a list, a prompt, a module's view) is pushed above it, so a
+/// view under it is what the user sees (finding 250).
+pub fn view_under(brain: u32, words: &impl Words, cover: u32, base: u32) -> u32 {
+    let read = |at: u32| words.word_or_zero(at);
     let sentinel = brain
         .wrapping_add(offset_of!(ViewStackBrain, controller) as u32)
         .wrapping_add(offset_of!(ViewStackController, sentinel) as u32);
-    let below = move |node: u32| {
-        let next = words.word(node.wrapping_add(offset_of!(ViewStackNode, prev) as u32))?;
-        (next != sentinel).then_some(next)
-    };
-    let mut node = if brain == 0 { None } else { below(sentinel) };
-    core::iter::from_fn(move || {
-        let at = node?;
-        let view = words.word(at.wrapping_add(offset_of!(ViewStackNode, view) as u32))?;
-        let class = words.word(view.wrapping_add(offset_of!(View, vptr) as u32))?;
-        node = below(at);
-        (class != 0).then_some(TopView { view, class })
-    })
-    .take(MOST_VIEWS)
+    let prev = offset_of!(ViewStackNode, prev) as u32;
+    let held = offset_of!(ViewStackNode, view) as u32;
+    let class_of = |view: u32| read(view.wrapping_add(offset_of!(View, vptr) as u32));
+    let wanted = read(base.wrapping_sub(4));
+    let mut node = read(sentinel.wrapping_add(prev));
+    if brain == 0 || wanted == 0 || class_of(read(node.wrapping_add(held))) != cover {
+        return 0;
+    }
+    for _ in 1..MOST_VIEWS {
+        node = read(node.wrapping_add(prev));
+        if node == 0 || node == sentinel {
+            break;
+        }
+        let view = read(node.wrapping_add(held));
+        let class = class_of(view);
+        if class == 0 {
+            break;
+        }
+        let mut info = read(class.wrapping_sub(4));
+        for _ in 0..BASES {
+            if info == 0 {
+                break;
+            }
+            if info == wanted {
+                return view;
+            }
+            info = read(info.wrapping_add(8));
+        }
+    }
+    0
 }
 
 #[cfg(test)]

@@ -76,3 +76,58 @@ fn the_ddr_window_reads_aligned_words_inside_it_and_refuses_the_rest() {
         assert_eq!(ddr.word(outside), None, "{outside:#x}");
     }
 }
+
+const COVER: u32 = 0x100;
+const PAGE: u32 = 0x200;
+const SUBPAGE: u32 = 0x300;
+const OTHER: u32 = 0x400;
+
+/// A stack of views of these classes from the top down. `SUBPAGE` derives from a class that derives from `PAGE`.
+fn pages(classes: &[u32]) -> Memory {
+    let mut m = Memory::default();
+    for (vtable, info) in [
+        (COVER, 0x10),
+        (PAGE, 0x20),
+        (SUBPAGE, 0x30),
+        (OTHER, 0x40),
+    ] {
+        m.0.insert(vtable - 4, info);
+    }
+    m.0.insert(0x30 + 8, 0x50);
+    m.0.insert(0x50 + 8, 0x20);
+    let mut node = SENTINEL;
+    for (i, &class) in classes.iter().enumerate() {
+        let next = 0x2000 + 0x100 * i as u32;
+        let view = 0x8000 + 0x100 * i as u32;
+        m.0.insert(node + PREV, next);
+        m.0.insert(next + NODE_VIEW, view);
+        m.0.insert(view, class);
+        node = next;
+    }
+    m.0.insert(node + PREV, SENTINEL);
+    m
+}
+
+fn under(classes: &[u32]) -> u32 {
+    view_under(BRAIN, &pages(classes), COVER, PAGE)
+}
+
+#[test]
+fn the_view_is_below_the_cover_whatever_rests_between_them() {
+    assert_eq!(under(&[COVER, OTHER, PAGE, OTHER]), 0x8200);
+    assert_eq!(under(&[COVER, OTHER, OTHER, PAGE]), 0x8300);
+}
+
+#[test]
+fn a_class_derives_from_its_base_through_the_typeinfo_chain() {
+    assert_eq!(under(&[COVER, SUBPAGE]), 0x8100);
+    assert_eq!(view_under(BRAIN, &pages(&[COVER, PAGE]), COVER, SUBPAGE), 0);
+}
+
+#[test]
+fn anything_over_the_cover_means_none() {
+    assert_eq!(under(&[OTHER, COVER, PAGE]), 0);
+    assert_eq!(under(&[]), 0);
+    assert_eq!(under(&[COVER, OTHER]), 0, "no page at all");
+    assert_eq!(view_under(0, &pages(&[COVER, PAGE]), COVER, PAGE), 0);
+}

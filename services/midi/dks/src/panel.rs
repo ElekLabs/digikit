@@ -4,8 +4,6 @@ use crate::firmware::{Fw, WORD};
 use crate::hooks::dk_midi_key;
 use dkrt_svc_midi::control_word::ControlWord;
 use dkrt_svc_midi::learn::KeyIds;
-#[cfg(target_arch = "m68k")]
-use dkrt_svc_midi::open_page::{derives, open_page};
 use dkrt_svc_midi::panel::{Panel, LABEL_BYTES};
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;
@@ -14,7 +12,7 @@ use dkrt_svc_rt::dkrt_abi::dev_addr::DevAddr;
 use dkrt_svc_rt::dkrt_abi::parameter::ParameterInfo;
 use dkrt_svc_rt::dkrt_abi::provider::Status;
 #[cfg(target_arch = "m68k")]
-use dkrt_view_stack::{views, DdrWords, Words};
+use dkrt_view_stack::{view_under, DdrWords};
 
 #[cfg(target_arch = "m68k")]
 extern "C" {
@@ -77,11 +75,8 @@ impl Panel for Fw {
                     DevAddr::of_static(&midi_page_vptr).get(),
                 )
             };
-            let stack = views(brain, &words).map(|v| (v.view(), v.class()));
-            open_page(stack, cover, |class| {
-                derives(class, page, |a| words.word(a))
-            })
-            .map(|view| view as usize)
+            let view = view_under(brain, &words, cover, page);
+            (view != 0).then_some(view as usize)
         }
         #[cfg(not(target_arch = "m68k"))]
         {
