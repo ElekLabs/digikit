@@ -110,7 +110,19 @@ export function combineView(
   }
   const pending = hasCap(info, 'READ') && card.some((c) => headers[c.path] === undefined);
   const held = loadedClaims(reader, loaded, device.versions ?? {}, card, headers, modules);
-  const merged = mergeView(reader, checked, card, loaded, cap, headers, states, sv, info.runtime, held);
+  const merged = mergeView(
+    reader,
+    checked,
+    card,
+    loaded,
+    cap,
+    headers,
+    states,
+    sv,
+    info.runtime,
+    held,
+    device.installed,
+  );
   return {
     ...identity,
     ...merged,

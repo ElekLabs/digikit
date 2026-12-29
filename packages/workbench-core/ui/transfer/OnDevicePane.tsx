@@ -27,11 +27,13 @@ import {
   NOT_IN_LIBRARY,
   NOT_IN_LIBRARY_NOTE,
   devicePath,
+  outOfDateText,
   portLine,
   unusedServices,
   unusedServicesText,
 } from '../../src/transfer/pane-groups.ts';
 import { useTransferApp } from '../../src/transfer/app-context.ts';
+import { outOfDate } from '../../src/modules/stale-modules.ts';
 import { createPaneSelect } from '../../src/transfer/pane-select.ts';
 import {
   deleteDoneText,
@@ -68,6 +70,7 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     setLog,
     setProgress,
     setVerified,
+    tickForReplace,
     verified,
   } = app.state;
   const restart = () =>
@@ -125,6 +128,10 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
     deviceGroupRows()
       .flatMap((g) => g.rows)
       .flatMap((r) => r.card_path ?? []);
+  const old = createMemo(() => {
+    const v = lastView();
+    return v ? outOfDate(v) : { replace: [], kept: 0, notInLibrary: 0 };
+  });
   const unused = createMemo(() => {
     const v = lastView();
     return v ? unusedServices(v) : { paths: [], verified: true };
@@ -189,7 +196,12 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
       return {
         line: it.line,
         ...(act
-          ? { action: { ...rowActions(act.op, act.path), title: `Reload the ${sv.label} file on the card` } }
+          ? {
+              action: {
+                ...rowActions(act.op, act.path),
+                title: `Reload the ${sv.label} file on the card`,
+              },
+            }
           : {}),
         ...(act && liveResults()[act.path] ? { result: liveResults()[act.path] } : {}),
       };
@@ -312,6 +324,22 @@ export default function OnDevicePane(props: ModulePaneProps & { pages?: ModulePa
           )}
         </Show>
         <Show when={lastView()}>
+          <Show when={outOfDateText(old())}>
+            {(text) => (
+              <p class="unused-services" role="status">
+                <span>{text()}</span>
+                <button
+                  type="button"
+                  class="rowlink"
+                  disabled={!!busy() || props.coreOnly() || props.localOnly() || old().replace.length === 0}
+                  title="Select them in the Library, then press Install."
+                  onClick={() => tickForReplace(old().replace)}
+                >
+                  Replace
+                </button>
+              </p>
+            )}
+          </Show>
           <Show when={unused().paths.length}>
             <p class="unused-services" role="status">
               <span>{unusedServicesText(unused())}</span>

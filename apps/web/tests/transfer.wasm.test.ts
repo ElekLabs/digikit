@@ -279,7 +279,7 @@ test('the tags: only what says something; the usual state has none', () => {
   // On your computer: what the device holds of a module, a test build, a fit warning
   assert.deepEqual(texts(localTags({ ...sine, on_card: 'no' })), [], 'not on the device is the usual state');
   assert.deepEqual(texts(localTags({ ...sine, on_card: 'yes' })), ['on device']);
-  assert.deepEqual(texts(localTags({ ...sine, on_card: 'other version' })), ['differs']);
+  assert.deepEqual(texts(localTags({ ...sine, on_card: 'other version' })), ['out of date']);
   assert.match(localTags({ ...sine, on_card: 'other version' })[0].title!, /Install replaces it/);
   assert.deepEqual(texts(localTags({ ...sine0, test: true, on_card: 'yes' })), ['test', 'on device']);
   assert.deepEqual(
@@ -300,7 +300,7 @@ test('the tags: only what says something; the usual state has none', () => {
   // On device: loaded first, then how the file stands against the library
   assert.deepEqual(texts(deviceTags(machine)), ['loaded'], 'the same as the library is not said');
   assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'yes' })), []);
-  assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'other version' })), ['differs']);
+  assert.deepEqual(texts(deviceTags({ ...sine, on_card: 'other version' })), ['out of date']);
   // a file the library does not have sits in the "Not in library" group, whose heading says so: no tag of its own
   assert.deepEqual(texts(deviceTags(view.card_only[1])), []);
   assert.deepEqual(texts(deviceTags(view.card_only[0])), ['loaded']);

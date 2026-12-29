@@ -10,6 +10,7 @@ import { createWebTransferApp, type WebTransfer } from '../transfer/web-env';
 import { fetchWasmSource, type WasmSource } from '@digi/workbench-core/wasm-source.ts';
 import { browserWorkers } from '../browser-workers';
 import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
+import { createPageLeave } from '@digi/workbench-core/host/page-leave.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
 import { webSystemPackage } from '../system-package';
@@ -74,6 +75,7 @@ export function createWebFirmwareEnv({
   const kit = senderKit(wasm, createKit);
 
   const webFirmwareEnv: FirmwareEnv = {
+    onPageLeave: createPageLeave(),
     offersPatched: (d) => siteOffers(d),
     devices: siteDevices(),
     systemPackage: webSystemPackage(wasm, kit),
