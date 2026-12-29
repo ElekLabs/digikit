@@ -209,9 +209,8 @@ object.
 - A branch that still tracks sidecars (created before this change): merge main, then `tools/devtools/drop-sidecars.sh` (`--dry-run` lists them);
   it removes them from the index, resolving the modify/delete conflicts, and keeps the files as ignored build output. Repeating it does nothing.
 - Readers that list core objects take the inventory from the module manifests (`tools/nx/tracked-objects.mjs`) and read the object files
-  `patchkit build` leaves in the tree: `object-state.mjs` (a built object or sidecar must not change during a gate run), `explain.mjs` and
-  `gate-context.mjs` (an object whose bytes differ from the base index's `object_blob`, or that is not built, counts as a changed object),
-  `byte-manifest.mjs`, `port-uses-scan.mjs`. The index comes from `tools/nx/objects-index.mjs`, which only runs `patchkit objects index`.
+  `patchkit build` leaves in the tree: `object-state.mjs` (a built object or sidecar must not change during a gate run),
+  `byte-manifest.mjs`. The index comes from `tools/nx/objects-index.mjs`, which only runs `patchkit objects index`.
 
 ## Generated and ignored outputs
 
