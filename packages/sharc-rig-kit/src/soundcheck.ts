@@ -722,6 +722,26 @@ export function evaluate(t: Trace, c: Check, dir: string, key?: string, evidence
       if (at.length > num(c, 'max')) return `${at.length} jumps, at most ${num(c, 'max')} wraps`;
       return perSecond <= num(c, 'per_second') ? null : `${perSecond} jumps a second, at most ${num(c, 'per_second')}`;
     }
+    case 'residual': {
+      // the difference to a table (the exact model): its level under the table's own, `max_db` over the whole case and `block_db` for each of the 32 places
+      // in a block, so that an error that repeats with the block shows even when it is one sample of 32
+      const y = x();
+      const want = Array.from(readF32(readFileSync(path.join(dir, String(c.file)))));
+      if (want.length !== y.length) return `${y.length} samples, the table has ${want.length}`;
+      const power = (v: readonly number[]): number => v.reduce((a, b) => a + b * b, 0) / v.length;
+      const e = y.map((v, i) => v - want[i]!);
+      const db = (p: number): number => (p > 0 ? 10 * Math.log10(p / power(want)) : -200);
+      const all = db(power(e));
+      const places = Array.from({ length: 32 }, (_, k) => db(power(e.filter((_value, at) => at % 32 === k))));
+      const block = Math.max(...places);
+      observed({ all, block });
+      expected({ max_db: num(c, 'max_db'), block_db: num(c, 'block_db') });
+      if (block > num(c, 'block_db'))
+        return `the difference repeats with the block at ${block.toFixed(1)} dB, at most ${num(c, 'block_db')} dB`;
+      return all <= num(c, 'max_db')
+        ? null
+        : `the difference is at ${all.toFixed(1)} dB, at most ${num(c, 'max_db')} dB`;
+    }
     case 'voice-active': {
       const a = t.active[num(c, 'block')];
       const active = a !== undefined && (a & 0xff) !== 0;

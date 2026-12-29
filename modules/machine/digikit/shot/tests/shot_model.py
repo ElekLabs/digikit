@@ -145,10 +145,10 @@ def model(
         if loop:
             travel = (mag >> 11) + 1
             index = pos // 65536
-            if not reverse and index < lo and index + travel < hi:
+            if not reverse and index < lo and index + travel + 1 < hi:
                 lo = index
             elif reverse and index >= hi and index - travel >= lo:
-                hi = index + 1
+                hi = min(index + 2, len(plane))
         forced = not lo <= pos // 65536 < hi
         if forced and loop and lo < hi:
             if moved is not None:

@@ -215,10 +215,12 @@ SHOT_TEXT int32_t shot_render(void *state, const dk_voice_in *in, const int32_t 
         const int32_t travel =
             (int32_t)(rate >> 11) + 1; /* the frames a block of 32 can move, rounded up */
         if (!reverse) {
-            if (idx < lo && idx + travel < hi)
+            /* one frame more: the interpolation reads the next frame too, and past `hi` it would wrap to the cursor's own start */
+            if (idx < lo && idx + travel + 1 < hi)
                 lo = idx;
         } else if (idx >= hi && idx - travel >= lo) {
-            hi = idx + 1;
+            /* one frame above the cursor, the neighbour of the interpolation, inside the sample */
+            hi = idx + 2 < (int32_t)frames ? idx + 2 : (int32_t)frames;
         }
     }
     /* a cursor outside the range: a loop goes into the region, anything else renders this block over the whole sample and ends the voice */

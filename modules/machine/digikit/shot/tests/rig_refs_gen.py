@@ -757,6 +757,66 @@ def generate(check: bool) -> None:
                 f"[[case.check]]\n{eq(table(name, y))}\n\n"
                 f'[[case.check]]\nkind = "jumps"\nabove = 0.001\nmax = {len(wraps)}\nper_second = 750\n'
             )
+    # a moving edge at a pitch between frames: every sample as the model with exact neighbours. The difference stays far below the linear
+    # interpolation's own error on this tone (about -74 dB), also at each place in a block
+    tone = t.sine_plane(1600, 160)
+    # pitches where both voices round the rate the same way. On DT2 the fine pitch is the stock tune word (256 for a semitone): `tune`
+    for pitch_tag, note, pitch, tune in (
+        ("7 semitones up", 67, 0x4000, None),
+        ("7 semitones down", 53, 0x4000, None),
+        ("three quarters of a semitone up", 60, 0x4000 + 512, 0x4000 + 192),
+    ):
+        for tag, mode, edge, lo, hi, other in (
+            ("forward loop, START moving", t.FWD_L, "start", 8, 100, 127),
+            ("reverse loop, END moving", t.REV_L, "end", 16, 120, 8),
+        ):
+            reverse, blocks, period = mode == t.REV_L, 150, 75
+            fixed = "start" if edge == "end" else "end"
+            words = [
+                int(
+                    (lo + hi) / 2 * 256
+                    - (hi - lo) / 2 * 256 * np.cos(2 * np.pi * k / period)
+                )
+                for k in range(blocks)
+            ]
+            expect = {}
+            for k, word in enumerate(words):
+                region = {edge: word, fixed: other * 256}
+                expect[k] = (
+                    reverse,
+                    *t.region(region["start"], region["end"], 1600),
+                    True,
+                )
+            _, a, b, _ = expect[0]
+            y = t.model(
+                tone,
+                a,
+                b,
+                t.expected_rate(note, pitch, reverse=reverse),
+                reverse,
+                blocks,
+                expect,
+                loop=True,
+            )
+            name = f"pitched-{edge}-{note}-{pitch}"
+            steps = [
+                f"{{ note = {note}, vel = 100, params = {params_text({**DEF, edge: words[0], fixed: other * 256, 'play': mode, 'pitch': tune or pitch})} }}"
+            ]
+            steps += [
+                f"{{ trigger = false, params = {{ {edge} = {word} }} }}"
+                for word in words[1:]
+            ]
+            pool = pool_text(frames=1600, planes="ref/sine-plane.i16")
+            ref = table(name, y)
+            on_tune = "pitch_on_tune = true\n" if tune else ""
+            cases.append(
+                f'[[case]]\nname = "exact neighbours with a moving edge: {tag}, {pitch_tag}"\ndevices = ["{PAIRED[0]}"]\ncontext = "friendly"\n{on_tune}'
+                f'pool_ctl = "_shot_sample_ctl"\nstep = [\n  '
+                + ",\n  ".join(steps)
+                + f",\n]\n\n{pool}\n"
+                f"[[case.check]]\n{eq(ref)}\n\n"
+                f'[[case.check]]\nkind = "residual"\nfile = "ref/{ref}.f32"\nmax_db = -90\nblock_db = -90\n'
+            )
     # a pure tone keeps its level at any pitch (the fit of test_a_pure_tone_keeps_its_level_at_any_pitch)
     amp = 16000 / 32768 * float(t.STOCK_GAIN)
     for tag, note in (("unison", 60), ("octave-up", 72), ("octave-down", 48)):
