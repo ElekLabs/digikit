@@ -250,6 +250,9 @@ impl ServiceTable {
         OK
     }
     /// `Provider::let_go` on every row, whatever the others answer: `Pending` if one of them is.
+    ///
+    /// # Safety
+    /// The rows are live and the call is made on the UI task.
     #[inline]
     pub unsafe fn let_go(&self) -> Step {
         let mut all = Step::Done;
