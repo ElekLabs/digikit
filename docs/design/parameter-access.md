@@ -53,7 +53,8 @@ A knob does not go through `Settings`: the firmware already stores it with the s
 4. It runs in the UI task only. Another caller is refused, not queued in secret.
 5. If the page on screen shows the knob, it is drawn again, once per pass however many values changed.
 6. A module that is not loaded, or a track with another machine: refused, nothing written.
-7. **Syntakt: tracks 9 to 12 and the FX track are refused.** Allowing stock parameters there through the firmware's setter is a later step with its own proof and Em's OK.
+7. A knob bound to another (`above`, `min_gap`) is held at the bound only by a turn of the knob on the page. Every `dk_param_*` write passes it, as a step lock, an LFO and a stock CC do, and the module then plays nothing.
+8. **Syntakt: tracks 9 to 12 and the FX track are refused.** Allowing stock parameters there through the firmware's setter is a later step with its own proof and Em's OK.
 
 ## Who does what
 
