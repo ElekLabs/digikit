@@ -1001,7 +1001,7 @@ Each feature after that is a test of the architecture. It is chosen for what it 
 | --- | --- | --- |
 | 1 | the MIDI service (6c, with 6b) and a module that manages the mappings | a new service comes from the template and its own folder, using only what others offer; a key and a CC reach a target the same way |
 | 2 | filters (Phase 5), rebuilt from the parts of #689 that hold | a new kind of module fits in without a special case in `machines` |
-| 3 | snapshots (6a), or our own LFO (Phase 4) | a module reads and changes parameters of others without knowing them |
+| 3 | snapshots (6a) | a module reads and changes parameters of others without knowing them |
 
 **How each is judged:** by the targets in 6.2, counted in the PR: how many files outside its own folder had to change by hand, and why. A miss stops the next feature until the architecture is fixed or the target is changed with a reason. When the first two meet their targets, the architecture has done its job, and the rest is optional.
 
@@ -1022,6 +1022,8 @@ Two reviews ([structure](../design/architecture-review-structure.md), [layers](.
 **Cut:** track claims as a resource (the service names the holder already); `machines` able to leave (it needs more flashed code); a module that depends on a contract instead of a service (no user). Of step 3 of the shared resources only the MIDI mappings remain, as the test of 6.2. Of "`project` can leave" only the need that the packer derives remains.
 
 ### Phase 4: an extra LFO as a module
+
+**Dropped** (Em, 2026-12-30). The LFOs of the firmware reach the knobs of modules since #1489, which was the reason for this phase. What is lost is a fourth LFO per track and a depth scaled to the knob; both can come back later as a module of their own. The text below stays for that case. Morphing between snapshots needed the offsets of this phase, so it is out as well; recall does not need them.
 
 **Goal:** modulation from a module, with no flash. **Needs:** Phase 3 and probe 4. **Order:** after the MIDI service and the filters, as an alternative to snapshots (see "Features: after Phase 3").
 
