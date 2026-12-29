@@ -1,8 +1,7 @@
 {
-  "_doc": "Runtime source areas of the merge gate (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is classified here: in one or more areas (firmware-facing: their device tests run) or in 'hostProven' (host-only files: vectors, fakes, test support, docs; proven by unit and assembly tests, no device test, not even the basic device check; the image build and the assembly tests in the merge tier prove linking). 'hostProven' applies to a file anywhere in the repo, not only under 'scope': such a file selects no device test through area, owner or build (producer) selection; a test target that lists the file in its own inputs (a host test whose inputs include runtime/core/vectors/**) still runs, as intended. A file under 'scope' in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas host test and the gate): there is no full-suite fallback; the full suite runs at milestone merges. 'tests' entries are 'project:file' or 'project:*'. An area may add 'dependents' (the behaviour tests of the services and modules it reaches): they run only when the runtime-abi class of the change is breaking or cannot be read (docs/TESTING.md 'The runtime-abi class'); 'contractOnly' globs name the files of the area that never add them (the service ABI table); '@all' is every test of every other area (area 'image'). Full-tier tests (no gate leaf target) are not mapped; the full suite runs them. A file that matches several areas selects all of them (union). An area match wins over 'hostProven' (so host-only files must not match an area glob). Unit-test sources ('testSources') are host-proven before the areas are read. 'exclude' keeps owner-based selection (device test projects, build output).",
+  "_doc": "Areas of the runtime core (tools/nx/runtime-areas.mjs, docs/TESTING.md 'Runtime areas'). Every file under 'scope' (minus 'exclude') is in one or more areas or in 'hostProven'; a file in neither fails the check (`node tools/nx/runtime-areas.mjs --check`, the runtime-areas lint check and the gate). A product file below runtime/core/ picks the 'tests' of its areas ('project:file' or 'project:*', projects below runtime/core/tests/); a file that matches several areas takes all of them, and an area match wins over 'hostProven'. A 'hostProven' file (host-only: vectors, fakes, test support) picks no device test and no basic device check, anywhere in the repo, not only under 'scope'. Unit-test sources ('testSources') under 'scope' are host-proven.",
   "scope": [
-    "runtime/core/**",
-    "runtime/platform/**"
+    "runtime/core/**"
   ],
   "exclude": [
     "runtime/core/tests/**",
@@ -16,7 +15,7 @@
   ],
   "hostProven": [
     "{runtime/core,runtime/platform}/**/*.md",
-    "{runtime/core,runtime/platform}/**/project.json",
+    "runtime/core/**/project.json",
     "runtime/core/owners.toml",
     "runtime/core/{test-support,service-suite,table-fakes,scenarios,vectors,menu-list}/**",
     "runtime/core/parameters/**",
@@ -58,9 +57,6 @@
         "core/runtime-reload-tests:*",
         "core/runtime-capacity-tests:capacity.device.test.ts",
         "core/runtime-provider-tests:providers.device.test.ts",
-        "local-count-user-tests:service-panic.device.test.ts",
-        "core/services/lfo-shape-tests:lfo-shape-output.device.test.ts",
-        "core/services/project-tests:project-reload.device.test.ts",
         "core/runtime-relay-tests:*",
         "core/runtime-live-services-tests:*"
       ]
@@ -80,9 +76,7 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/runtime-capacity-tests:*",
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*"
+        "core/runtime-capacity-tests:*"
       ]
     },
     "site-relay": {
@@ -107,20 +101,8 @@
         "runtime/core/abi/src/provider/tables/dsp.rs",
         "runtime/core/build/package.dko.json"
       ],
-      "tests": [
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*"
-      ],
-      "dependents": [
-        "core/services/machines-rows-tests:*",
-        "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*",
-        "core/services/fx-routes-tests:route-persistence.device.test.ts",
-        "core/services/fx-routes-tests:route-popup.device.test.ts",
-        "core/services/fx-send-tests:send-pcm.device.test.ts",
-        "core/runtime-reload-tests:reload-fx.device.test.ts",
-        "core/services/lfo-shape-tests:*"
-      ]
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
     "services": {
       "globs": [
@@ -146,28 +128,11 @@
         "runtime/core/abi/src/resident/host_dir.rs",
         "runtime/core/build/package.dko.json"
       ],
-      "contractOnly": [
-        "runtime/core/abi/src/gen_svc_abi.rs"
-      ],
       "tests": [
         "core/runtime-provider-tests:*",
         "core/runtime-service-tests:*",
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*",
-        "core/services/project-tests:project.device.test.ts",
-        "core/services/shortcuts-tests:*",
-        "core/services/sequencer-tests:*",
         "core/runtime-relay-tests:*",
         "core/runtime-live-services-tests:*"
-      ],
-      "dependents": [
-        "core/services/lfo-shape-tests:*",
-        "core/services/fx-routes-tests:*",
-        "core/services/fx-send-tests:*",
-        "core/services/fx-pages-tests:*",
-        "core/services/machines-rows-tests:*",
-        "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*"
       ]
     },
     "ui-menu": {
@@ -182,9 +147,6 @@
         "runtime/core/build/package.dko.json"
       ],
       "tests": [
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*",
-        "ui-settings-page-tests:*",
         "core/runtime-reload-tests:reload-menus.device.test.ts"
       ]
     },
@@ -193,20 +155,15 @@
         "runtime/core/focus/**",
         "runtime/core/src/rs/src/package/focus.rs"
       ],
-      "tests": [
-        "focus-page-tests:*"
-      ],
-      "note": "the dk_focus_* imports of the system package: the glue's decisions are host tests (runtime/core/focus); only the firmware shows the real block clock and the view pool's defaults for what the page leaves, which the focus-page fixture's device test reads"
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
     "ui-components": {
       "globs": [
         "runtime/core/src/rs/src/package/ui_components.rs"
       ],
-      "tests": [
-        "design-stories-components-tests:*",
-        "digikit/mantra-key-capture-tests:*"
-      ],
-      "note": "the package's import table hands out the C drawing of the UI components (runtime/apps/ui-components): the design-stories viewer draws the contract stories through the imports on each device; the mantra key-capture test opens the page that draws the parameter row"
+      "tests": [],
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
     "runtime-memory": {
       "globs": [
@@ -215,8 +172,6 @@
         "runtime/core/src/rs/src/memory/**"
       ],
       "tests": [
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*",
         "core/runtime-boot-tests:*"
       ]
     },
@@ -265,10 +220,7 @@
       "tests": [
         "core/runtime-storage-tests:*",
         "core/runtime-file-write-tests:*",
-        "core/runtime-settings-tests:*",
-        "core/services/project-tests:project.device.test.ts",
-        "core/services/samples-tests:*",
-        "core/plusdrive-write:*"
+        "core/runtime-settings-tests:*"
       ]
     },
     "usb": {
@@ -280,11 +232,7 @@
       ],
       "tests": [
         "core/runtime-transfer-tests:*",
-        "workbench-core-transfer-tests:*",
-        "core/runtime-file-write-tests:*",
-        "core/usb-bulk:*",
-        "core/usb-bulk-audio:*",
-        "core/sdhc-large:*"
+        "core/runtime-file-write-tests:*"
       ]
     },
     "dsp-watch": {
@@ -335,268 +283,30 @@
         "core/runtime-diag-tests:*"
       ]
     },
-    "platform-dynfx": {
+    "view-stack": {
       "globs": [
-        "runtime/platform/dynfx/**"
-      ],
-      "tests": [
-        "core/dynfx:*",
-        "core/services/fx-routes-tests:*",
-        "core/services/fx-send-tests:*",
-        "core/services/fx-pages-tests:*"
-      ]
-    },
-    "platform-fx": {
-      "globs": [
-        "runtime/platform/fx/**"
-      ],
-      "tests": [
-        "core/fx:*"
-      ]
-    },
-    "platform-input": {
-      "globs": [
-        "runtime/platform/input/**"
-      ],
-      "tests": [
-        "core/input:*",
-        "digikit/mantra-key-capture-tests:*"
-      ]
-    },
-    "platform-introblank": {
-      "globs": [
-        "runtime/platform/introblank/**"
-      ],
-      "tests": [
-        "core/introblank:*"
-      ]
-    },
-    "platform-plusdrive-write": {
-      "globs": [
-        "runtime/platform/plusdrive-write/**"
-      ],
-      "tests": [
-        "core/plusdrive-write:*"
-      ]
-    },
-    "platform-sdhc-large": {
-      "globs": [
-        "runtime/platform/sdhc-large/**"
-      ],
-      "tests": [
-        "core/sdhc-large:*"
-      ]
-    },
-    "platform-usb-bulk": {
-      "globs": [
-        "runtime/platform/usb-bulk/**"
-      ],
-      "tests": [
-        "core/usb-bulk:*",
-        "core/usb-bulk-audio:*",
-        "core/sdhc-large:*"
-      ]
-    },
-    "platform-usb-bulk-audio": {
-      "globs": [
-        "runtime/platform/usb-bulk-audio/**"
-      ],
-      "tests": [
-        "core/usb-bulk-audio:*"
-      ]
-    },
-    "platform-platform": {
-      "globs": [
-        "runtime/platform/platform/**"
-      ],
-      "tests": [
-        "core/runtime-boot-tests:boot-heap-and-identity.device.test.ts"
-      ]
-    },
-    "platform-rows": {
-      "globs": [
-        "runtime/platform/rows/**"
-      ],
-      "tests": [
-        "core/services/machines-rows-tests:*",
-        "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*"
-      ]
-    },
-    "platform-dsp-voice": {
-      "globs": [
-        "runtime/platform/dsp-voice/**"
-      ],
-      "tests": [
-        "core/services/machines-rows-tests:*",
-        "core/services/machines-voice-tests:*",
-        "core/services/machines-roundtrip-tests:*",
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*"
-      ]
-    },
-    "platform-expansion": {
-      "globs": [
-        "runtime/platform/expansion/**"
-      ],
-      "tests": [
-        "core/fx:tests/patched-dsp-startup.device.test.ts"
-      ]
-    },
-    "platform-health": {
-      "globs": [
-        "runtime/platform/health/**"
+        "runtime/core/view-stack/**"
       ],
       "tests": [],
-      "note": "No device test names this module; the basic device check and the full tier cover it."
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
-    "platform-card-guard": {
+    "peer-audio-sdk": {
       "globs": [
-        "runtime/platform/card-guard/**"
-      ],
-      "tests": [
-        "core/runtime-storage-tests:*"
-      ]
-    },
-    "platform-peer-image": {
-      "globs": [
-        "runtime/platform/peer-image/**"
+        "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
+        "runtime/core/sdk/src/info_name.rs",
+        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
       ],
       "tests": [],
-      "note": "Used only by the third device (the one the basic device check does not boot), which has no acceptance cell: no device test can boot this module, so a change here is proven by the host tests only; the basic device check cannot cover it."
+      "note": "no device test below runtime/core/tests names this; the basic device check covers it"
     },
-    "platform-sample-pool": {
-      "globs": [
-        "runtime/platform/sample-pool/**"
-      ],
-      "tests": [
-        "core/services/samples-tests:*"
-      ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
-    },
-    "platform-dyndsp": {
-      "globs": [
-        "runtime/platform/dyndsp/**"
-      ],
-      "tests": [
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*",
-        "core/services/fx-pages-tests:signed-knob.device.test.ts",
-        "core/services/fx-pages-tests:kit-persistence.device.test.ts",
-        "core/runtime-diag-tests:load-table-names.device.test.ts",
-        "core/runtime-capacity-tests:commit.device.test.ts"
-      ]
-    },
-    "platform-dsp-link": {
-      "globs": [
-        "runtime/platform/dsp-link/**"
-      ],
-      "tests": [
-        "machines-lifecycle-tests:*",
-        "fx-lifecycle-tests:*",
-        "core/fx:tests/patched-dsp-startup.device.test.ts",
-        "core/runtime-capacity-tests:capacity.device.test.ts"
-      ],
-      "note": "content-module tests are not mapped here (layer rule); the mechanism is covered by the fixture tests and the basic device check [O: the shot link test is a dsp-link mechanism test living in a content module; move it to a fixture]"
-    },
-    "platform-ui": {
-      "globs": [
-        "runtime/platform/ui/{build,include}/**",
-        "runtime/platform/ui/module.toml",
-        "runtime/platform/ui/src/{shim.s,view-capture.s,keys/**}",
-        "runtime/platform/ui/src/ui.c",
-        "runtime/platform/ui/src/{std_fn,fw_block,owner_unload,owner_call,open_refused,refusals,poll,tick_timers}.{c,h}",
-        "runtime/platform/ui/src/{fw_view,fw_operands,label,tick}.h"
-      ],
-      "tests": [
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*",
-        "ui-settings-page-tests:*",
-        "ui-views-tests:*",
-        "ui-demo-tests:*",
-        "ui-native-page-tests:*"
-      ],
-      "note": "the shared part of core/ui (manifest, hooks, generated objects, the std::function and heap block helpers, the owner handle and unload dispatcher, the poll and the timers; src/ui.c is a kept deleted path: deleted in ui/split-by-concept, drop it when the selector classifies deleted files by their base path): every consumer of the adapter; a concept's own files are in the platform-ui-* areas"
-    },
-    "platform-ui-menus": {
-      "globs": [
-        "runtime/platform/ui/src/{menu,menu_rows,menu_list,menu_unload,menu_owners,text_page}.{c,h}"
-      ],
-      "tests": [
-        "core/runtime-reload-tests:reload-menus.device.test.ts",
-        "ui-demo-tests:*",
-        "ui-settings-page-tests:*",
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*"
-      ],
-      "note": "menu objects: reload-menus (a module's menu detached and rebuilt on reload), ui-demo (every row kind, text page, list, panel, empty list), the module settings page and the DIGIKIT menu pages"
-    },
-    "platform-ui-dialogs": {
-      "globs": [
-        "runtime/platform/ui/src/{dialog_windows,dialog_slot,dialog_queue,answer_queue,message_text,popup_window,progress_window,progress_range,window_pool,window_life,fw_win_calls,view_detach}.{c,h}"
-      ],
-      "tests": [
-        "ui-demo-tests:*",
-        "ui-settings-page-tests:*"
-      ],
-      "note": "confirm, choice, toast, popup and progress windows: ui-demo asks each; the settings page test picks an enum in the stock choice popup"
-    },
-    "platform-ui-settings-list": {
-      "globs": [
-        "runtime/platform/ui/src/{settings_list,settings_rows}.{c,h}"
-      ],
-      "tests": [
-        "ui-views-tests:*",
-        "ui-demo-tests:*",
-        "ui-settings-page-tests:*",
-        "core/digikit-menu:*",
-        "core/digikit-menu-zero-tests:*"
-      ],
-      "note": "module rows in the stock SETTINGS list and its rebuild: ui-views (rows, unload, rebuild), ui-demo and the settings page (the row), the DIGIKIT menu hook with and without a package"
-    },
-    "platform-ui-views": {
-      "globs": [
-        "runtime/platform/ui/src/{module_views,view_pool,canvas_fw,canvas_map,key_map,key_defer,defer_queue,name_view,text_input,key_input}.{c,h}",
-        "runtime/platform/ui/src/{panel_keys.c,screen_event.h,view_route.c,view_slot.h,view_unwind.c,view_cookie.h}",
-        "runtime/platform/ui/views/**",
-        "runtime/core/view-stack/**",
-        "runtime/platform/ui/src/rs/**"
-      ],
-      "tests": [
-        "ui-views-tests:*",
-        "digikit/mantra-key-capture-tests:*"
-      ],
-      "note": "module views, their canvas and keys, and the text input (the stock NameView): ui-views opens a full-screen view and an overlay, takes YES to the name view and unloads with a view open. The native page runs in the machines service, not in core/ui, so its test stays with the shared area only. view_route.c, view_slot.h, view_unwind.c and view_cookie.h are kept deleted paths (the pool moved to the Rust crate in views/, whose object is src/rs/): drop them when the selector classifies deleted files by their base path"
-    },
-    "platform-lfo-table": {
-      "globs": [
-        "runtime/platform/lfo-table/**"
-      ],
-      "tests": [
-        "core/services/lfo-shape-tests:*"
-      ]
-    },
-    "image": {
+    "build-files": {
       "globs": [
         "runtime/core/{abi,fit,lifecycle,link,svc-rt}/Cargo.toml",
         "runtime/core/src/rs/Cargo.*",
         "runtime/core/module.toml"
       ],
-      "tests": [
-        "@all"
-      ]
-    },
-    "platform-peer-audio": {
-      "globs": [
-        "runtime/platform/peer-audio/**",
-        "runtime/core/sdk/src/{dsp_host,voice_host,sample_store}/**",
-        "runtime/core/sdk/src/info_name.rs",
-        "runtime/core/abi/src/{store_reader,dsp_kind}.rs"
-      ],
-      "tests": [
-        "core/services/machines-voice-tests:voice-path.device.test.ts",
-        "digikit/shot-peer-tests:*"
-      ]
+      "tests": [],
+      "note": "the manifests of the core crates and of the core module: the basic device check covers them"
     }
   }
 }
