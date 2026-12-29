@@ -35,5 +35,7 @@ cardRigs('service panic', { dsp: 'zero', devices: ['dt2'], faults: true, roots: 
     const record = await pausedProtocol(h.runtime, (dk) => readSettingsRecord(dk));
     const fault = decodeFault(settingsValue(record, 'dk/fault') ?? new Uint8Array());
     expect(fault, 'dk/fault names the panic').toMatchObject({ kind: 'panic', module: 'runtime', at: 0 });
+    // the boot that found the record keeps it on the card as the settings key dk/fault: a store write on purpose
+    h.allowStoreWrites(await h.storeWrites());
   });
 });
