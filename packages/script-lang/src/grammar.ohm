@@ -1,0 +1,70 @@
+// The language: this file and the checker are its definition. scripts/generate.ts turns it into gen/grammar.ts, which only parser.ts reads.
+Script {
+  Program = Item*
+  Item = Param | Fn
+
+  Param = k_param ident ParamRange "=" Number ";"
+  ParamRange = Number ".." Number
+  Fn = k_fn ident Args Result? Block
+  Args = "(" ListOf<Arg, ","> ")"
+  Result = "->" Type
+  Arg = ident ":" Type
+  Type = ident
+
+  Block = "{" Stmt* "}"
+  Stmt = Let | Assign | If | For | Return | ExprStmt
+  Let = k_let ident TypeNote? "=" Expr ";"
+  TypeNote = ":" Type
+  Assign = Postfix assignOp Expr ";"
+  If = k_if Expr Block (k_else (If | Block))?
+  For = k_for ident k_in Range Block
+  Range = Expr ".." Expr
+  Return = k_return Expr? ";"
+  ExprStmt = Expr ";"
+
+  Expr = Ternary
+  Ternary = Or "?" Expr ":" Expr -- cond
+          | Or
+  Or = Or "||" And -- or
+     | And
+  And = And "&&" Eq -- and
+      | Eq
+  Eq = Eq ("==" | "!=") Rel -- bin
+     | Rel
+  Rel = Rel ("<=" | ">=" | "<" | ">") Add -- bin
+      | Add
+  Add = Add ("+" | "-") Mul -- bin
+      | Mul
+  Mul = Mul ("*" | "/" | "%") Unary -- bin
+      | Unary
+  Unary = ("!" | "-") Unary -- un
+        | Postfix
+  Postfix = Postfix "(" ListOf<Expr, ","> ")" -- call
+          | Postfix "." ident -- member
+          | Postfix "[" Expr "]" -- index
+          | Primary
+  Primary = "(" Expr ")" -- paren
+          | "[" ListOf<Expr, ","> "]" -- list
+          | Number -- num
+          | boolean -- bool
+          | ident -- name
+
+  assignOp = "+=" | "-=" | "*=" | "=" ~"="
+  boolean = ("true" | "false") ~identPart
+  k_param = "param" ~identPart
+  k_fn = "fn" ~identPart
+  k_let = "let" ~identPart
+  k_if = "if" ~identPart
+  k_else = "else" ~identPart
+  k_for = "for" ~identPart
+  k_in = "in" ~identPart
+  k_return = "return" ~identPart
+  // `while` is reserved so that using it fails at the word itself
+  keyword = ("param" | "fn" | "let" | "if" | "else" | "for" | "in" | "while" | "return" | "true" | "false") ~identPart
+  ident = ~keyword letter identPart*
+  identPart = alnum | "_"
+  Number = number
+  number = digit+
+  space += comment
+  comment = "//" (~"\n" any)*
+}

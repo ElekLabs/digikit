@@ -40,6 +40,8 @@ members = [
     "packages/module-tables",
     "packages/dkcontrols",
     "packages/dkdecl",
+    "packages/script-vm",
+    "packages/script-vm/wasm",
     "packages/dkupload",
     "packages/dkmidi",
     "packages/dkbulk",

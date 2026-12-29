@@ -1,0 +1,17 @@
+// List literals and copies: each pass adds a step to a copy of the previous one, and a copy is a list of its own.
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.previous.copy();
+  let on = [true, false, ctx.pass == 1];
+  let steps = [0, 2, ctx.length - 1];
+  let other = steps.copy();
+  other[1] = 4;
+  play[steps[ctx.pass]] = on[0] && !on[1];
+  play[other[1]] = on[0];
+  // an int list keeps its room in a copy
+  let grown = ints(2);
+  grown.push(5);
+  let more = grown.copy();
+  more.push(6);
+  play[more[1]] = !on[grown.len()];
+  return play;
+}
