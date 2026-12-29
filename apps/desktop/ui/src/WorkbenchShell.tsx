@@ -102,7 +102,8 @@ import { keyValueJournal } from '@digi/workbench-core/audition/test-project.ts';
 import type { AuditionTarget } from './dsp/Audition';
 import LogPanel from './log/LogPanel';
 import MidiPanel from './midi/MidiPanel';
-import { createMidiInstrument, midiOffReason } from './midi/midi-instrument';
+import { createMidiInstrument } from './midi/midi-instrument';
+import { createTargetMidi } from '@digi/workbench-core/transfer/target-midi.ts';
 import FirmwareWorkspace, { firmwareTabUnavailable, type FirmwareRequest } from './firmware/FirmwareWorkspace';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import SidePanels from './layout/SidePanels';
@@ -349,6 +350,13 @@ export default function WorkbenchShell(
       pause: async () => firmware.pause(),
       resume: async () => firmware.resume(),
       reset: () => controls.reset(),
+      hold: () => {
+        if (starting() !== undefined || booting()) return { kind: 'starting' };
+        const job = app.jobs.jobs().list.find((j) => j.group === 'emulator');
+        if (job) return { kind: 'busy', label: job.label };
+        if (!emulatorLoaded()) return { kind: 'stopped' };
+        return paused() ? { kind: 'paused' } : undefined;
+      },
     }),
   );
   const isEmulator = () => selected().target.kind === 'emulator';
@@ -583,19 +591,17 @@ export default function WorkbenchShell(
     layout,
     id: () => workspaceDocument.current()?.id,
   });
-  // the controller sends to the emulated device only, and lives here so that a chosen input stays forwarded while another view shows
+  // the MIDI Controller plays the selected target, and lives here so that a chosen input stays forwarded while another view shows
   const midi = createMidiInstrument({
     host: untrack(() => props.host),
     storage: app.storage,
     workspaceId: () => workspaceDocument.current()?.id,
-    off: () =>
-      midiOffReason({
-        emulator: isEmulator(),
-        switching: !!app.target.switching(),
-        booting: !!booting(),
-        loaded: emulatorLoaded(),
-        paused: paused(),
-      }),
+    target: createTargetMidi({
+      target: app.target,
+      jobs: app.jobs,
+      connection: app.connection,
+      hold: () => selected().run.hold?.(),
+    }),
   });
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });

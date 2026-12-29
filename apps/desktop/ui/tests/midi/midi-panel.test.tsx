@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-// The panel over the real owners and a fake host: what a knob and a pad do reaches the emulator's `midi.usb.in`, and closing the panel
-// ends a held note. The firmware's side is proven by the device test that drives the same stream
+// The panel over the real owners, a session on the emulator's transport and a fake host: what a knob and a pad do reaches `midi.usb.in`, and
+// closing the panel ends a held note. The firmware's side is proven by the device test that drives the same stream
 // (packages/emulator/tests/daemon/panel-midi.device.test.ts).
 import { createComponent, createRoot } from 'solid-js';
 import { render } from 'solid-js/web';
 import { expect, test, vi } from 'vitest';
+import { DkSession, EmuUsbTransport } from '@digi/dk-session';
 import { createFakeHost } from '@digi/workbench-core/host/fake-host.ts';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import MidiPanel from '../../src/midi/MidiPanel';
@@ -12,16 +13,25 @@ import { createMidiInstrument } from '../../src/midi/midi-instrument';
 
 function mount() {
   // a queue of 0: the firmware takes at once
-  const host = createFakeHost({ 'rpc.call': () => ({ queued: 0 }), 'ports.midiIn.list': [] });
-  // the sink reads 0 as a dropped message when the call had bytes
-  host.rpc.call = (async (method: string, params?: { bytes?: string }) => {
-    calls.push(`${method} ${params?.bytes ?? ''}`);
-    return { queued: params?.bytes ? 1 : 0 };
-  }) as typeof host.rpc.call;
+  const host = createFakeHost({ 'ports.midiIn.list': [] });
   const calls: string[] = [];
+  const session = new DkSession(
+    new EmuUsbTransport(async <T,>(method: string, params?: Record<string, unknown>) => {
+      const bytes = (params?.bytes as string | undefined) ?? '';
+      calls.push(`${method} ${bytes}`);
+      // the link reads 0 as a dropped message when the call had bytes
+      return { queued: bytes ? 1 : 0 } as T;
+    }),
+  );
+  const target = {
+    name: () => 'Emulator',
+    port: () => undefined,
+    off: () => '',
+    send: async (messages: readonly Uint8Array[]) => (await session.sendMidi(messages), true),
+  };
   const { panel, dispose } = createRoot((stop) => ({
     dispose: stop,
-    panel: createMidiInstrument({ host, storage: memoryKeyValue(), workspaceId: () => 'w', off: () => '' }),
+    panel: createMidiInstrument({ host, storage: memoryKeyValue(), workspaceId: () => 'w', target }),
   }));
   const node = document.body.appendChild(document.createElement('div'));
   const unmount = render(() => createComponent(MidiPanel, { panel }), node);

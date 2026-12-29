@@ -4,7 +4,8 @@
 //
 // No interleaving with SysEx: every `send` of a sink moves one whole message (the desktop's `midi_send` holds the port lock for the whole
 // write; the emulator's `midi.usb.in` appends the bytes of one call to a FIFO in one step), and the session's `MidiPortTransport` and
-// `EmuUsbTransport` send each SysEx message in one call. So a note lands before or after a SysEx message, never inside one. A `MidiOut`
+// `EmuUsbTransport` send each SysEx message in one call. So a note lands before or after a SysEx message, never inside one. A connected
+// target's MIDI goes through `DkSession.sendMidi`, on the session's own link; a `MidiSink` is for a caller without a session. A `MidiOut`
 // also keeps its own messages in call order (an NRPN is four control changes that nothing else of the same `MidiOut` separates).
 import type { EmuRpcCall } from './emu-usb-transport.ts';
 import { hexOf } from './bytes.ts';
