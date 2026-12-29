@@ -302,10 +302,10 @@ pub const IMPORT_NAMES: [&str; 252] = [
     "dk_focus_list_top",
     "dk_shortcuts_check",
     "dk_param_receive",
-    "dk_midi_list",
-    "dk_midi_save",
     "dk_midi_delete",
+    "dk_midi_list",
     "dk_midi_revision",
+    "dk_midi_save",
 ];
 
 /// The names the runtime's own table holds (`IMPORTS`), in order: the imports without `requires`, and not provided by a service file.
@@ -514,8 +514,8 @@ pub const PROVIDED: [(&str, &str); 45] = [
     ("shortcuts", "dk_shortcuts_capture_result"),
     ("shortcuts", "dk_shortcuts_capture_cancel"),
     ("shortcuts", "dk_shortcuts_check"),
-    ("midi", "dk_midi_list"),
-    ("midi", "dk_midi_save"),
     ("midi", "dk_midi_delete"),
+    ("midi", "dk_midi_list"),
     ("midi", "dk_midi_revision"),
+    ("midi", "dk_midi_save"),
 ];

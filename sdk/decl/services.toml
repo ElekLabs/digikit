@@ -86,7 +86,7 @@ doc = "The sticky machine-type map (`MAP_N`, the settings key `sel::MAP_KEY`): a
 
 # The services of the runtime, provided by `.dks` files, are one file each in `services/` (docs/plans/one-to-one-declarations.md, step 4): a service is its folder (its manifest `services/NAME/dks/module.toml`, or
 # `tests/fixtures/services/NAME/dks/module.toml` for a test service) and its crates. `patchkit gen` writes the file `services/NAME.toml` of each manifest, and the runtime reads the rows in callback order (samples
-# first: its DSP-section checks and its track-table claim run before the voice and effect parts; machines before fx; removal runs the other way round; the order is `callback_order` of the manifest). The file of a
+# first: its DSP-section checks and its track-table claim run before the voice and effect parts; machines before fx; removal runs the other way round; the order is `callback_order` of the manifest: docs/ARCHITECTURE.md "Callback order"). The file of a
 # service that has no manifest (a test service whose SDK imports are listed in `imports/`) is written by hand; a hand file of a service with a manifest is replaced.
 
 # The platform-table verbs of `CoreApi` (docs/plans/extensibility.md section 3.2) as the imports of a service file: one `dkc_table*` per verb, the types in the shape core_imports.rs

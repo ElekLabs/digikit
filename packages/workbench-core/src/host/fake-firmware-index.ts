@@ -1,5 +1,8 @@
 // A made-up firmware index for tests and the preview: invented names and addresses, no firmware data.
 import type {
+  FirmwareBlock,
+  FirmwareCodeMap,
+  FirmwareCpu,
   FirmwareDatabase,
   FirmwareExploreHost,
   FirmwareFunction,
@@ -87,7 +90,7 @@ function pathOf(id: string, focus?: FirmwareFunctionRef): FirmwarePath | null {
 
 function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
   const sharc = of.cpu === 'sharc';
-  const reads = of === cutoff ? [{ ...amount, how: 'direct load of its frame word' }] : [];
+  const reads = of === cutoff ? [{ ...amount, how: 'direct load' }] : [];
   const responds = observed
     .filter(([item]) => item === of)
     .map(([, parameter, how, firstMs]) => ({ ...parameter, how, firstMs }));
@@ -110,14 +113,14 @@ function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
     outside: of === cutoff ? [{ address: 0x100f00, jump: false }] : [],
     unknownCalls: of === cutoff ? 3 : 0,
     unknownJumps: 0,
-    callsNote: sharc ? null : 'Some calls through a register are not in this list.',
+    callsNote: sharc ? null : 'Some register calls are not listed',
     pair: of === cutoff ? { device: 'dn2', sha256: FAKE_RELEASES[1]!.sha256, entry: cutoff.entry } : null,
     pairNote: null,
     evidence:
       of === cutoff
         ? [
-            { kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' },
-            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'written by AI, made up' },
+            { kind: 'observed', text: 'Demo Amount: calculates', ref: 'a made-up run' },
+            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'AI, made up' },
           ]
         : [],
   };
@@ -144,6 +147,46 @@ export interface FakeExploreOptions {
   noMain?: boolean;
   /** Made-up functions of each processor beyond the few that have a page of their own. */
   filler?: number;
+}
+
+/** A made-up map: the functions with a page of their own, then the filler in runs by address. */
+function codeMap(all: FirmwareFunctionRef[], cpu: FirmwareCpu): FirmwareCodeMap {
+  const own = all.filter((item) => item.cpu === cpu).toSorted((a, b) => a.entry - b.entry);
+  const index = (of: FirmwareFunctionRef) => own.indexOf(of);
+  const described = own.flatMap((item, i) => (functions.includes(item) ? [i] : []));
+  const rest = own.flatMap((item, i) => (functions.includes(item) ? [] : [i]));
+  const blocks: FirmwareBlock[] = [
+    { name: cpu === 'sharc' ? `Demo cutoff +${described.length - 1}` : 'DemoPage', functions: described },
+  ];
+  // uneven, as real blocks are
+  for (let at = 0, size = 90; at < rest.length; at += size, size = 24 + ((size * 7) % 61)) {
+    const run = rest.slice(at, at + size);
+    const [first, last] = [run[0]!, run.at(-1)!].map((i) => own[i]!.entry.toString(16));
+    blocks.push({ name: `${first}–${last}`, functions: run });
+  }
+  const calls: [number, number][] =
+    cpu === 'sharc'
+      ? [
+          [index(block), index(cutoff)],
+          [index(cutoff), index(knob)],
+          [index(filter), index(cutoff)],
+          [index(knob), index(smoothing)],
+        ]
+      : [[index(frame), index(filterPage)]];
+  return {
+    cpu,
+    // a made-up size that grows and shrinks, so that tiles differ
+    functions: own.map((item, i) => ({
+      entry: item.entry,
+      size: functions.includes(item) ? 900 - described.indexOf(i) * 90 : 16 + ((i * 37) % 29) ** 2,
+      name: item.name,
+      label: item.label,
+      mark: item.mark,
+    })),
+    blocks: blocks.filter((made) => made.functions.length),
+    calls,
+    measured: parameters.filter(({ id }) => observed.some(([of, parameter]) => of.cpu === cpu && parameter.id === id)),
+  };
 }
 
 export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExploreHost {
@@ -206,6 +249,16 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
     },
     async parameter(_sha256, id) {
       return parameterPage(id);
+    },
+    async codeMap(_sha256, cpu) {
+      return codeMap(all, cpu);
+    },
+    async matches(sha256, text) {
+      const found: Record<FirmwareCpu, number[]> = { sharc: [], coldfire: [] };
+      if (!text.trim()) return found;
+      const listed = await this.list(sha256, { text, namedOnly: false, offset: 0, limit: Number.MAX_SAFE_INTEGER });
+      for (const row of listed.rows) if (row.kind === 'function') found[row.cpu].push(row.entry);
+      return found;
     },
     async locate(_sha256, addresses) {
       return addresses.map(({ cpu, address }) => {

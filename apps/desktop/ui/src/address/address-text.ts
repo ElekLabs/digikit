@@ -1,6 +1,6 @@
 // The one way an address reads.
 import { hexAddress, type CodeAddress } from '@digi/dk-session/code-address';
-import { functionTitle } from '../firmware/explore/function-name';
+import { functionTitle } from '../explore/function-name';
 import type { FunctionAt } from './function-locator';
 
 /** The name the address maps give, else the database's function with the offset, else the raw address. */

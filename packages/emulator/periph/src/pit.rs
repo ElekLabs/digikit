@@ -19,9 +19,11 @@
 //! (`docs/findings`, MCF5441XRM p.349).
 //!
 //! Delivery order within a level is highest-source-first (RM SS17.3.1,
-//! Table 17-19), which for PIT0/2/3 (sources 13/15/16) is `(3, 2, 0)` --
-//! `unicorn-reference-final:emu/pit.py`'s `Pits` own `channels` default and the order this bank's
-//! `service` walks when given that order.
+//! Table 17-19): [`CHANNELS`] is all four channels in that order, and the order this bank's
+//! `service` walks when given it. `unicorn-reference-final:emu/pit.py` listed `(3, 2, 0)`: its
+//! traces carry their own channel list, which a replay configures.
+//! The firmware leaves PIT1 alone but for a polled wait with the interrupt off (PCSR
+//! without PIE), which schedules nothing here.
 //!
 //! This is a direct, field-for-field port of `unicorn-reference-final:emu/pit.py`'s `Pits`: same float
 //! arithmetic (`next[]` are instruction-count floats, exactly as Python's
@@ -35,6 +37,8 @@ use crate::sr::SrTracker;
 
 pub const BASES: [u32; 4] = [0xFC080000, 0xFC084000, 0xFC088000, 0xFC08C000];
 pub const VECTORS: [u16; 4] = [205, 206, 207, 208];
+/// All four channels, in the order the interrupt controller prefers them within a level.
+pub const CHANNELS: [usize; 4] = [3, 2, 1, 0];
 
 const PCSR: usize = 0x00;
 const PMR: usize = 0x02;
@@ -68,9 +72,8 @@ struct Channel {
 
 pub struct PitBank {
     regs: [RegFile; 4],
-    /// Priority order this bank services channels in; `(3, 2, 0)` matches
-    /// the INTC's fixed source-number priority for PIT0/2/3, but is a field
-    /// (not a constant) because a window's `MARK "setup"` record states the
+    /// Priority order this bank services channels in; [`CHANNELS`] by default,
+    /// but a field because a window's `MARK "setup"` record states the
     /// channel set the Python run actually used, which a replay must match
     /// exactly -- an unlisted channel gets no scheduling logic at all (plain
     /// RAM), only the listed ones do.
@@ -89,7 +92,7 @@ impl Default for PitBank {
                 RegFile::new(),
                 RegFile::new(),
             ],
-            channels: vec![3, 2, 0],
+            channels: CHANNELS.to_vec(),
             ips: 4_680_000.0,
             held: false,
             ch: Default::default(),

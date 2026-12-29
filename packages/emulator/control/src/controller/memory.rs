@@ -2,13 +2,27 @@
 
 use super::*;
 
+/// The most longwords one `mem.cf.peek` reads: the request is answered between two run chunks.
+const MAX_PEEK_WORDS: u64 = 4096;
+
 impl Controller {
-    /// `mem.cf.peek {addr}`: one guest longword, read without side effects.
+    /// `mem.cf.peek {addr, words?}`: one guest longword, or `words` of them from `addr` on, read without side effects.
     pub(super) fn rpc_mem_peek(&mut self, p: &Params) -> RpcResult {
         let addr = u32::try_from(p.u64("addr")?)
             .map_err(|_| RpcError::bad_params("addr is a 32-bit byte address"))?;
-        let value = self.engine.peek32(addr)?;
-        Ok(json!({"addr": addr, "value": value}))
+        let Some(words) = p.opt_u64("words")? else {
+            let value = self.engine.peek32(addr)?;
+            return Ok(json!({"addr": addr, "value": value}));
+        };
+        if !(1..=MAX_PEEK_WORDS).contains(&words) {
+            return Err(RpcError::bad_params(format!(
+                "words is 1 to {MAX_PEEK_WORDS}, not {words}"
+            )));
+        }
+        let values = (0..words as u32)
+            .map(|word| self.engine.peek32(addr.wrapping_add(4 * word)))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(json!({"addr": addr, "values": values}))
     }
 
     /// `mem.cf.sample {addrs, every, count, timeout_wall_s?}`: a job that reads the guest longwords at `addrs` `count` times, the first

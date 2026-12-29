@@ -106,7 +106,7 @@ def test_an_ai_note_is_evidence_of_its_own_kind_and_names_nothing(
             (
                 "ai_note",
                 "mixer: Adds.",
-                "written by AI for dt2-0 0x000001, confidence low",
+                "AI, dt2-0 0x000001, confidence low",
             )
         ]
         # found by its text, in a row of its own
@@ -135,7 +135,7 @@ def test_responses_are_their_own_view_with_one_answer_on_every_case(
     ]
     with closing(made(tmp_path / "db.sqlite", rows, {})) as db:
         assert db.execute("SELECT parameter_id, how FROM x_reads").fetchall() == [
-            ("Filter/Resonance@2", "direct load of its frame word")
+            ("Filter/Resonance@2", "direct load")
         ]
         assert db.execute(
             "SELECT entry, parameter_id, case_id, how, first_ms FROM x_responds "

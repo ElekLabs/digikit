@@ -12,6 +12,7 @@ mod c_imports;
 pub use dkdecl as decl;
 mod gen_sdk;
 mod import_doc;
+mod import_table;
 mod proto;
 pub mod split;
 use proto::proto_consts;
@@ -283,12 +284,16 @@ struct Import {
     requires: Option<String>,
     /// `helper`: a compiler helper or a call declared in another header (no prototype in <dk/shared/imports.h>).
     kind: Option<String>,
+    /// Where the runtime's function of this name is: its module below `package` of the runtime crate (`parameters::calls`), or `resident` for
+    /// a row of the resident table. Every import the runtime's own table holds has one, and no other: `patchkit gen` writes the table from it.
+    at: Option<String>,
     /// With `requires`: the runtime hands out a stub when that module is absent. The stub returns this value (`"0"`, `"-1"`), the status
     /// `DK_E_MISSING` (`"missing"`, for an `i32` result) or nothing (`"void"`).
     absent: Option<String>,
     /// The service the import belongs to (`[handle] services`). `service`, `since` and `context` are set together; only a compiler helper has none.
     service: Option<String>,
-    /// The runtime version that added the import, "major.minor.patch" (at most `[runtime] version`).
+    /// The runtime version that added the import, "major.minor.patch" (at most `[runtime] version`). "next": added since the last release; it
+    /// reads as `[runtime] version` until the release writes its number.
     since: Option<String>,
     /// Where the import may be called (`[handle] contexts`).
     context: Option<String>,
@@ -1578,8 +1583,27 @@ fn with_services(mut sdk: Sdk, services: &[crate::service_catalogue::ServiceFile
     Ok(sdk)
 }
 
+/// `since = "next"` as the version of the tree: the one place that knows the word. A service's import is on the service's scale, which a
+/// release of that service moves, so it takes no "next".
+fn resolve_next(sdk: &mut Sdk) -> Result<()> {
+    for im in &mut sdk.import {
+        if im.since.as_deref() != Some("next") {
+            continue;
+        }
+        if im.provided {
+            return Err(err!(
+                "{SOURCE}: [[import]] {}: since \"next\" is for an import the runtime serves; a provided one has its service's version",
+                im.name
+            ));
+        }
+        im.since = Some(sdk.runtime.version.clone());
+    }
+    Ok(())
+}
+
 fn parse(text: &str) -> Result<Sdk> {
-    let sdk: Sdk = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
+    let mut sdk: Sdk = toml::from_str(text).map_err(|e| err!("{SOURCE}: {e}"))?;
+    resolve_next(&mut sdk)?;
     let mut last = 0;
     for k in &sdk.log.kind {
         if k.id <= last {
@@ -3844,6 +3868,14 @@ fn service_constants(
 /// The outputs, reading `sdk/decl` and the runtime's `abi.toml` under the repository root.
 pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let decl = decl::Decl::read(root)?;
+    // an optional import is a change of the resident table's layout: never recorded without the author knowing it
+    if let Some(name) = decl.unrecorded_optional()?.first() {
+        return Err(err!(
+            "{}/{}: the optional import {name} has no place. An optional call changes the layout of the resident table: raise RESIDENT_MAJOR (runtime/core/abi/src/resident/table.rs), which needs a flash, then add the name at the end of the list (sdk/README.md \"Add a call\")",
+            decl::DIR,
+            decl::IMPORT_ORDER
+        ));
+    }
     let text = decl.text()?;
     let services = crate::service_catalogue::read(root)?;
     let text = with_generated_service_rows(&text, &services)?;
@@ -3858,6 +3890,7 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let abi =
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;
     files.extend(crate::abigen::render(&abi, &abi_inputs(&text)?)?);
+    files.push(import_table::file(&parse(&text)?)?);
     let core_tables = core_tables_rs(&parse(&text)?);
     files.push((
         SVC_ABI_OUT.to_string(),

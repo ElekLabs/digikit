@@ -916,7 +916,7 @@ impl Emulator {
             .map_err(|e| format!("SdGateEnable({e:?})"))?;
         board.attach_time(Time::with_dtims(
             TimerPolicy::Oracle,
-            vec![3, 2, 0],
+            periph::pit::CHANNELS.to_vec(),
             vec![3, 1],
             ips as f64,
         ));
@@ -1159,6 +1159,16 @@ impl Emulator {
         let mut iterations = 0;
         #[cfg(feature = "cf-profile")]
         let prof_on = self.prof_on;
+        #[cfg(feature = "cf-profile")]
+        let timing = prof_on && self.prof.sampling.timing;
+        #[cfg(feature = "cf-profile")]
+        let clock = |on: bool| {
+            if on {
+                crate::cputime::thread_cpu_ns()
+            } else {
+                0
+            }
+        };
         while iterations < budget && self.error.is_none() {
             if self.peer_cpu.is_some() {
                 self.run_peer();
@@ -1172,11 +1182,7 @@ impl Emulator {
                     .is_some_and(|clear| self.cpu.pc == clear.loop_pc)
             {
                 #[cfg(feature = "cf-profile")]
-                let t = if prof_on {
-                    crate::cputime::thread_cpu_ns()
-                } else {
-                    0
-                };
+                let t = clock(timing);
                 let ram_clear_budget = if self.peer_cpu.is_some() {
                     (budget - iterations).min(self.peer_slice_limit())
                 } else {
@@ -1185,8 +1191,7 @@ impl Emulator {
                 let count = self.advance_ram_clear(ram_clear_budget);
                 #[cfg(feature = "cf-profile")]
                 if prof_on && count != 0 {
-                    self.prof
-                        .add(0, crate::cputime::thread_cpu_ns() - t, u64::from(count));
+                    self.prof.add(0, clock(timing) - t, u64::from(count));
                 }
                 if count != 0 {
                     iterations += count;
@@ -1194,11 +1199,7 @@ impl Emulator {
                 }
             }
             #[cfg(feature = "cf-profile")]
-            let t0 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t0 = clock(timing);
             let fast = self.run_fast(if self.peer_cpu.is_some() {
                 (budget - iterations).min(self.peer_slice_limit())
             } else {
@@ -1207,37 +1208,27 @@ impl Emulator {
             if fast != 0 {
                 #[cfg(feature = "cf-profile")]
                 if prof_on {
-                    self.prof
-                        .add(1, crate::cputime::thread_cpu_ns() - t0, u64::from(fast));
+                    self.prof.add(1, clock(timing) - t0, u64::from(fast));
                 }
                 iterations += fast;
                 continue;
             }
             let previous_pc = self.cpu.pc;
             #[cfg(feature = "cf-profile")]
-            let t1 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t1 = clock(timing);
             self.step_once();
             #[cfg(feature = "cf-profile")]
             if prof_on {
-                self.prof.add(2, crate::cputime::thread_cpu_ns() - t1, 1);
-                self.prof.sample(previous_pc, 1);
+                self.prof.add(2, clock(timing) - t1, 1);
+                self.prof.tick(previous_pc, 1);
             }
             iterations += 1;
             #[cfg(feature = "cf-profile")]
-            let t2 = if prof_on {
-                crate::cputime::thread_cpu_ns()
-            } else {
-                0
-            };
+            let t2 = clock(timing);
             let idle = self.advance_idle(previous_pc, budget - iterations);
             #[cfg(feature = "cf-profile")]
             if prof_on && idle != 0 {
-                self.prof
-                    .add(3, crate::cputime::thread_cpu_ns() - t2, u64::from(idle));
+                self.prof.add(3, clock(timing) - t2, u64::from(idle));
                 self.prof.sample_idle(previous_pc, u64::from(idle));
             }
             iterations += idle;
@@ -2177,12 +2168,12 @@ impl Emulator {
         self.probe_hits.iter().map(|(&pc, &n)| (pc, n)).collect()
     }
 
-    /// Starts (`true`) or stops (`false`) the ColdFire profile and clears its
+    /// Starts (`Some`) or stops (`None`) the ColdFire profile and clears its
     /// counters (feature `cf-profile`).
     #[cfg(feature = "cf-profile")]
-    pub fn set_cf_profile(&mut self, on: bool) {
-        self.prof = Default::default();
-        self.prof_on = on;
+    pub fn set_cf_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) {
+        self.prof = crate::cfprof::CfProf::new(sampling.unwrap_or_default());
+        self.prof_on = sampling.is_some();
     }
 
     /// The cumulative ColdFire path/PC profile since the last
@@ -2194,10 +2185,10 @@ impl Emulator {
 
     /// Starts or stops the profile of the peer CPU (`cf.profile {core: "peer"}`) and clears it. `false` when this runtime has no peer core.
     #[cfg(feature = "cf-profile")]
-    pub fn set_peer_profile(&mut self, on: bool) -> bool {
+    pub fn set_peer_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) -> bool {
         match self.peer_cpu.as_mut() {
             Some(peer) => {
-                peer.set_profile(on);
+                peer.set_profile(sampling);
                 true
             }
             None => false,
@@ -2839,7 +2830,7 @@ impl Emulator {
         #[cfg(feature = "cf-profile")]
         let prof_on = PROF;
         #[cfg(feature = "cf-profile")]
-        let (mut next_sample, mut last_n) = (0u32, 0u32);
+        let exits = PROF && self.prof.sampling.timing;
         while n < budget {
             let pc = self.cpu.pc;
             let outside = pc.wrapping_sub(MAIN_LOAD) as usize > last_pc_offset;
@@ -2848,16 +2839,10 @@ impl Emulator {
                     || (self.observed_outside_main && self.observed_pcs.binary_search(&pc).is_ok()))
             {
                 #[cfg(feature = "cf-profile")]
-                if prof_on {
+                if exits {
                     self.prof.exit(1, pc);
                 }
                 break;
-            }
-            #[cfg(feature = "cf-profile")]
-            if prof_on && n >= next_sample {
-                self.prof.sample(pc, u64::from((n - last_n).max(1)));
-                last_n = n;
-                next_sample = n + 64;
             }
             if !outside && self.watched(pc) {
                 // Only fused-loop heads are handled here (0: step the head
@@ -2866,13 +2851,17 @@ impl Emulator {
                 match self.at_watched(pc, budget - n, limit, calls) {
                     None => {
                         #[cfg(feature = "cf-profile")]
-                        if prof_on {
+                        if exits {
                             self.prof.exit(2, pc);
                         }
                         break;
                     }
                     Some(0) => {}
                     Some(fused) => {
+                        #[cfg(feature = "cf-profile")]
+                        if prof_on {
+                            self.prof.tick(pc, fused);
+                        }
                         n += fused;
                         continue;
                     }
@@ -2881,6 +2870,10 @@ impl Emulator {
             let Some(before) = self.cpu.icount.checked_add(calls) else {
                 break;
             };
+            #[cfg(feature = "cf-profile")]
+            if prof_on {
+                self.prof.tick(pc, 1);
+            }
             if let Some(capture) = &self.dspi2_capture {
                 capture.set_icount(self.cpu.icount);
             }
@@ -2907,7 +2900,7 @@ impl Emulator {
                 || ((self.cpu.sr >> 8) & 7) < u16::from(level)
             {
                 #[cfg(feature = "cf-profile")]
-                if prof_on {
+                if exits {
                     let reason = if result.is_err() {
                         4
                     } else if done >= limit {
@@ -2991,14 +2984,14 @@ impl Emulator {
             return 0;
         }
         #[cfg(feature = "cf-profile")]
-        let tf = if self.prof_on {
+        let tf = if self.prof_on && self.prof.sampling.timing {
             crate::cputime::thread_cpu_ns()
         } else {
             0
         };
         let iterations = self.cpu.run_fused(&mut self.bus, lp, max);
         #[cfg(feature = "cf-profile")]
-        if self.prof_on {
+        if self.prof_on && self.prof.sampling.timing {
             self.prof.fused_add(
                 head,
                 u64::from(iterations) * u64::from(per),

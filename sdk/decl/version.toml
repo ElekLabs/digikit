@@ -18,7 +18,7 @@ large_arena = "0.21.3" # minimum runtime for a file whose load does not fit the 
 parameters_part = "0.21.4" # minimum runtime for a service file that carries the parameter store part (PART_PARAMETERS = 11): an older runtime would not find its parameters. As `command_part`, `patchkit gen` refuses a floor on another MAJOR.MINOR than `version`
 version = "0.21.7"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # Versions by surface (docs/plans/sdk-versioning-by-service.md). This runtime version covers only what the runtime image serves: the imports with `provided = false`
-# (`since` is a runtime version), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
+# (`since` is a runtime version, or "next" for a call that is not in a release yet: it counts as `version`, and `nx release version` of the group `runtime` writes the new number in its place), the .dkm and service file formats, the store and the SysEx protocol. Each service file has its own version, `[module].version` of
 # services/<service>/dks/module.toml, and every `provided = true` import has a `since` on that service's scale (the service version that added it; at the migration to this
 # rule the version the service had then, where the history was not recorded). `patchkit pack` writes the newest runtime-import `since` (and the registration and declared floors below)
 # into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag): 0 when the module links no runtime import and uses none of those facts, which any

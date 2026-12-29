@@ -41,7 +41,7 @@ for (const held of [true, false]) {
           // Check the first decision, not a later boot: a wrong safe result must fail here.
           const first = await bootInfo(h.session, h.plan);
           expect(first).toMatchObject({ safe: held ? 1 : 0, reason: held ? SAFE_KEY : 0, count: 1 });
-          // the safe-mode screen replaces the stock intro in a safe boot only (its bytes are the host test's fixture)
+          // the safe-mode screen replaces the black intro in a safe boot only (its bytes are the host test's fixture)
           const shown = await introNow(h.session);
           expect(shown.equals(safeFrame('key')), held ? 'REC held: the SAFE MODE / REC HELD frame' : 'REC released: not the safe-mode frame').toBe(held);
           expect(shown.equals(safeFrame('counter')), 'never the counter frame').toBe(false);

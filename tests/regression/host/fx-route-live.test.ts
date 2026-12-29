@@ -192,7 +192,7 @@ for (const image of ['routes', 'track', 'plain', 'kit'] as const) {
       const requestedSymbols = fake.prepare.mock.calls[0]![3];
       const requestedRoots = fake.prepare.mock.calls[0]![4].modules;
       const commonSymbols = ['DKRT_BOOT', 'fx.rows', '_dl_area'];
-      const roots = ['core/runtime', 'core/rows', 'core/dyndsp'];
+      const roots = ['core/runtime', 'core/rows', 'core/dyndsp', ...(plain ? [] : ['core/introblank'])];
       // every FX session also asks for DKRT_MEM: the runtime's claimed spans for the write-safety check (runtime-claims.ts, #845)
       const expectedSymbols = [
         ...(plain

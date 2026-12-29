@@ -1,6 +1,7 @@
 //! Read-only questions about one firmware release, answered from the reader views of its databases
 //! (tools/firmware/reader_views.py). Nothing here reads an inner table.
 
+mod code_map;
 pub(crate) mod commands;
 mod function;
 mod function_ref;
@@ -14,14 +15,16 @@ mod parameter_ref;
 mod release;
 mod release_database;
 mod response;
+mod short_name;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) use code_map::CodeMap;
 pub(crate) use function::Function;
 pub(crate) use function_ref::FunctionRef;
-pub(crate) use list::{Page, Query};
+pub(crate) use list::{Matches, Page, Query};
 pub(crate) use locate::{Address, Location};
 pub(crate) use parameter::Parameter;
 pub(crate) use parameter_ref::ParameterRef;

@@ -14,12 +14,16 @@
 // Parameters, as in the stock one-shot (latched at note-on: SMP and the first cursor; read every block: START, END, PLAY, PITCH):
 //   SMP          pool index 0 .. 15 (the word is index << 8). A word above 15 << 8 (a modulated SMP) selects slot 15. An empty entry plays the nearest
 //                published one below it, else above; with none published, or a closed or unplayable entry, the voice ends.
-//   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. END <= START plays nothing.
+//   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. An END at or before START gives the
+//                piece between them, from END to START (PLAY still decides the direction), never shorter than as many frames as SHOT_MIN_GAP_RAW
+//                words (the closest the knobs go), at least 2, at most the sample; at the end of the sample it moves back to lie inside it
+//                (the rule of src/shot_piece.h). An END one frame after START counts as that close too.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
-//                A cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
+//                In a one-shot a cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
 //   PLAY         mode = word >> 8, 0 .. 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order). REV and REV.L play backwards from END - 1 down to START.
 //                A change flips the direction at the current cursor. The .L modes loop [START, END) in their direction (the kernel wraps the
-//                cursor by the region length) and never end by themselves; a cursor outside the region goes to START (FWD.L) or END - 1 (REV.L).
+//                cursor by the region length) and never end by themselves. A cursor behind the region (below it in FWD.L, above it in REV.L) plays on
+//                into it; one past the far end goes to START (FWD.L) or END - 1 (REV.L).
 //   PITCH        UI 64 (0x4000) is the played note unchanged, each UI unit is 3/8 semitone: -24 .. +23.625 semitones.
 // The cursor rate (Q16.16 frames per output sample) is srcrate / 48000 * 2^((pitch / 256 - 60 + (PITCH - 0x4000) * 3 / 2048) / 12), clamped to
 // 1 / 65536 .. 64 frames per sample, negative for REV and REV.L. MIDI note 60 plays the sample at its own speed. A mono sample (channels 1) uses
@@ -73,7 +77,9 @@
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
-#define SHOT_START_END_FRAMES \
+// An END less than 2 frames after START: R2 = the smaller, R3 = the larger, both at least 0; then R3 is at least R2 + the shortest piece (R9), at most frames,
+// and R2 at most R3 - R9. DONE labels the instruction after the macro.
+#define SHOT_START_END_FRAMES(DONE) \
     R9 = DM(SHOT_P_START, I4); \
     R10 = DM(SHOT_P_END, I4); \
     F11 = FLOAT R0; \
@@ -87,7 +93,29 @@
     F3 = F3 * F11; \
     F3 = F3 * F1; \
     R3 = FIX F3; \
-    R3 = MIN(R3, R0)
+    R3 = MIN(R3, R0); \
+    R10 = R2 + 1; \
+    COMP(R3, R10); \
+    IF GT JUMP DONE; \
+    R9 = SHOT_MIN_GAP_RAW; \
+    F9 = FLOAT R9; \
+    F9 = F9 * F11; \
+    F9 = F9 * F1; \
+    R9 = FIX F9; \
+    R10 = 2; \
+    R9 = MAX(R9, R10); \
+    R9 = MIN(R9, R0); \
+    R10 = 0; \
+    R2 = MAX(R2, R10); \
+    R3 = MAX(R3, R10); \
+    R10 = MIN(R2, R3); \
+    R3 = MAX(R2, R3); \
+    R2 = PASS R10; \
+    R10 = R2 + R9; \
+    R3 = MAX(R3, R10); \
+    R3 = MIN(R3, R0); \
+    R10 = R3 - R9; \
+    R2 = MIN(R2, R10)
 
 // I5 = the record and I1 = the control set of the track in R0 (normal-word addresses); the DAG registers are ready 3 instructions later.
 // Clobbers R1, R2.
@@ -168,17 +196,18 @@ _shot_render:
     DK_SAMPLE_POOL_ACQUIRE(I1, R0);
     DK_SAMPLE_BANK_UNLOCK(R13);
     // The kernel range from the live START, END and PLAY, as the stock one-shot does every block: FWD [0, END), REV [START, END).
-    // The cursor stays. A cursor outside the range, or an empty range, renders this block over the whole sample and forces the end of the voice
-    // after it (R9 = 1, kept by the kernel), so the end ramp fades the block. A voice that is already done keeps its range.
+    // The cursor stays. In a one-shot a cursor outside the range, or an empty range, renders this block over the whole sample and forces the end
+    // of the voice after it (R9 = 1, kept by the kernel), so the end ramp fades the block. A voice that is already done keeps its range.
     // Looping modes (REV.L = 1, FWD.L = 2): the region is [START, END) in both directions, the kernel wraps the cursor (bit 1 of state word 5 is
-    // the loop option of the kernel, set for every block) and the voice does not end by itself. A cursor outside the region (START or END moved)
-    // goes into it: START forward, END - 1 in reverse. An empty region ends the voice as above.
+    // the loop option of the kernel, set for every block) and the voice does not end by itself. A cursor behind the region plays on into it
+    // (below); one past the far end goes into it: START forward, END - 1 in reverse. An empty region ends the voice as above.
     R9 = 0;
     R5 = DM(SHOT_ST_DONE, I3);
     R5 = PASS R5;
     IF NE JUMP _shot_render_ranged;
     R0 = DM(SHOT_ST_FRAMES, I3);          // frames
-    SHOT_START_END_FRAMES;                // R2 = start frame, R3 = end frame
+    SHOT_START_END_FRAMES(_shot_render_frames); // R2 = start frame, R3 = end frame
+_shot_render_frames:
     R9 = 0;                               // the force flag (R9 held the START word above)
     R1 = DM(SHOT_ST_MODE, I3);            // the play mode
     R10 = 3;
@@ -187,6 +216,34 @@ _shot_render:
     R4 = DM(SHOT_ST_INDEX, I3);           // the cursor index
     R10 = 1;
     R11 = 2;
+    // A loop (modes 1 and 2): a cursor behind the piece plays on into it: the kernel's range is widened to the cursor for this block, so that
+    // an edge that moves faster than the sound cannot restart it in every block. R12 = the frames the block can move, rounded up. When the block
+    // can reach the far end, the range stays and the cursor goes into it, as a wrap does.
+    R12 = DM(SHOT_ST_RATE, I3);
+    R12 = ABS R12;
+    R12 = LSHIFT R12 BY -11;
+    R12 = R12 + 1;
+    COMP(R1, R10);
+    IF EQ JUMP _shot_render_above;        // REV.L
+    COMP(R1, R11);
+    IF NE JUMP _shot_render_bounded;      // a one-shot
+    COMP(R4, R2);
+    IF GE JUMP _shot_render_bounded;
+    R12 = R4 + R12;
+    R12 = R12 + 1;                        // one frame more: past R3 the interpolation's next frame would wrap to the cursor's own start
+    COMP(R12, R3);
+    IF LT R2 = PASS R4;
+    JUMP _shot_render_bounded;
+_shot_render_above:
+    COMP(R4, R3);
+    IF LT JUMP _shot_render_bounded;
+    R12 = R4 - R12;
+    COMP(R12, R2);
+    IF LT JUMP _shot_render_bounded;
+    R3 = R4 + 1;                          // one frame above the cursor, the neighbour of the interpolation,
+    R3 = R3 + 1;
+    R3 = MIN(R3, R0);                     // inside the sample
+_shot_render_bounded:
     COMP(R1, R10);
     IF EQ JUMP _shot_render_looped;
     COMP(R1, R11);
@@ -387,11 +444,12 @@ _shot_note_picked:
     R1 = 1;                               // DK_SAMPLE_POOL_FMT_PCM16
     COMP(R3, R1);
     IF NE JUMP _shot_note_release;       // not PCM16: stay done
-    SHOT_START_END_FRAMES;                // R2 = start frame, R3 = end frame (frames in R0)
+    SHOT_START_END_FRAMES(_shot_note_frames);   // R2 = start frame, R3 = end frame (frames in R0)
+_shot_note_frames:
     DM(SHOT_ST_START, I3) = R2;
     DM(SHOT_ST_END, I3) = R3;
     COMP(R2, R3);
-    IF GE JUMP _shot_note_release;       // empty: stay done
+    IF GE JUMP _shot_note_release;       // no frames: stay done
     DM(SHOT_ST_INDEX, I3) = R2;           // forward: the first frame is START
     R0 = DM(SHOT_P_PLAY, I4);             // PLAY word
     R0 = LSHIFT R0 BY -8;                 // mode: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD

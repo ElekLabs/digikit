@@ -290,6 +290,7 @@ export class Client {
    */
   coverageDump(reset = false): Promise<{
     generation: number;
+    ranges: [number, number][];
     hits: number[];
     retired: { generation: number; hits: number[] }[];
   }> {

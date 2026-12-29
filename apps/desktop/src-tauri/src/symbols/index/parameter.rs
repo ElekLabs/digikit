@@ -75,7 +75,7 @@ impl FirmwareIndex {
     fn why_dsp(&self, why: fn(&ReleaseDatabase) -> Option<String>) -> Option<String> {
         match self.sharc.ready() {
             Some(_) => why(&self.sharc),
-            None => Some("No DSP database. Nothing was looked at.".into()),
+            None => Some("No DSP database".into()),
         }
     }
 }

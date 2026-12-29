@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::{FunctionRef, Processor, release::dsp_peer};
+use super::{FunctionRef, Processor, release::dsp_peer, short_name::ShortNames};
 use crate::symbols::{PortFingerprint, database::open_read_only};
 
 /// The `views_version` this reader understands (tools/firmware/reader_views.py `VERSION`).
@@ -38,6 +38,7 @@ pub(super) struct ReleaseDatabase {
     status: DatabaseStatus,
     db: Option<Connection>,
     meta: HashMap<String, String>,
+    short_names: ShortNames,
     revision: String,
 }
 
@@ -63,7 +64,10 @@ impl ReleaseDatabase {
         match check(port, cpu, &path) {
             Ok((db, meta)) => {
                 status.build_date = meta.get("build_date").filter(|d| !d.is_empty()).cloned();
+                // without them the names read in full, and the next question says what is wrong
+                let short_names = ShortNames::of(&names(&db).unwrap_or_default());
                 Self {
+                    short_names,
                     status,
                     db: Some(db),
                     meta,
@@ -86,6 +90,7 @@ impl ReleaseDatabase {
                     status,
                     db: None,
                     meta: HashMap::new(),
+                    short_names: ShortNames::default(),
                     revision,
                 }
             }
@@ -115,6 +120,10 @@ impl ReleaseDatabase {
         self.meta.contains_key(&format!("missing:{part}"))
     }
 
+    pub(super) fn short_name(&self, name: &str) -> Option<String> {
+        self.short_names.get(name).map(str::to_string)
+    }
+
     /// The state of the file on disk when it was opened.
     pub(super) fn revision(&self) -> &str {
         &self.revision
@@ -128,12 +137,18 @@ impl ReleaseDatabase {
                     "SELECT {} FROM x_function f WHERE f.entry = ?1",
                     FunctionRef::COLUMNS
                 ))?
-                .query_row([entry], |row| FunctionRef::from_row(cpu, row))
+                .query_row([entry], |row| FunctionRef::from_row(self, row))
                 .optional()?,
             None => None,
         };
         Ok(found.unwrap_or_else(|| FunctionRef::unnamed(cpu, entry)))
     }
+}
+
+fn names(db: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut stmt = db.prepare("SELECT name FROM x_function WHERE name IS NOT NULL")?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
 }
 
 type Failure = (DatabaseState, String);
@@ -144,10 +159,9 @@ fn check(
     path: &std::path::Path,
 ) -> Result<(Connection, HashMap<String, String>), Failure> {
     if !path.is_file() {
-        return Err((DatabaseState::Missing, "No database at this path.".into()));
+        return Err((DatabaseState::Missing, "No database file".into()));
     }
-    let unreadable =
-        |e: rusqlite::Error| (DatabaseState::Unreadable, format!("Cannot read it: {e}"));
+    let unreadable = |e: rusqlite::Error| (DatabaseState::Unreadable, format!("Unreadable: {e}"));
     let db = open_read_only(path).map_err(unreadable)?;
     // One snapshot for the check and every query of the answer; it ends when the connection closes.
     db.execute_batch("BEGIN").map_err(unreadable)?;
@@ -160,15 +174,9 @@ fn check(
     };
     if !has("x_meta").map_err(unreadable)? {
         return Err(if has("functions").map_err(unreadable)? {
-            (
-                DatabaseState::NoViews,
-                "An older build made this database: it has no reader views.".into(),
-            )
+            (DatabaseState::NoViews, "Database version too old".into())
         } else {
-            (
-                DatabaseState::Unreadable,
-                "This is no firmware database.".into(),
-            )
+            (DatabaseState::Unreadable, "Not a firmware database".into())
         });
     }
     let meta = read_meta(&db).map_err(unreadable)?;
@@ -177,16 +185,13 @@ fn check(
         return Err((
             DatabaseState::OtherVersion,
             format!(
-                "Its reader views have version {}; this app reads version {VIEWS_VERSION}.",
+                "Database version {}; this app needs {VIEWS_VERSION}",
                 value("views_version")
             ),
         ));
     }
     if meta.contains_key("stale") {
-        return Err((
-            DatabaseState::Stale,
-            "The database changed after its reader views were written.".into(),
-        ));
+        return Err((DatabaseState::Stale, "Database changed: update it".into()));
     }
     let (kind, hash) = match cpu {
         Processor::Sharc => ("sharc", port.dsp),
@@ -197,7 +202,7 @@ fn check(
         return Err((
             DatabaseState::WrongRelease,
             format!(
-                "It was built from {} ({}), not from the {kind} image of {}.",
+                "Built from {} ({}), not the {kind} image of {}",
                 value("release"),
                 value("cpu"),
                 port.id

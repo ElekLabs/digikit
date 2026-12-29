@@ -279,7 +279,7 @@ The generic form of a module's settings (`ModulePageView`, `SettingField`) is bu
 
 The sample declaration and page live in `tests/fixtures/modules/settings-a/workbench.toml` and the adjacent `workbench/` directory; the page imports the settings schema that patchkit generates (`patchkit-tools workbench-ts MODDIR --write` writes `workbench/gen/settings.ts`, with the module id and name). A `ModuleChannelFactory` makes the channel of each loaded instance: the device channel over dk-session on a real target (`device-channel-factory.ts`), a memory channel of `@digi/module-ui` (`createMemoryModuleChannel`, with one settings store per simulated target) in the preview (`apps/desktop/ui/preview/module-channels.ts`). The same package decodes the descriptor a device reports; `workbench-core/src/module-ui/device-settings.ts` joins it to a session. A loaded module row in Transfer gets **Open** when the module has a page. Run `pnpm nx:pilot run @digi/desktop:test-host` and `@digi/workbench-core:test-host` to exercise the pages, channels and form state without a browser or device.
 
-The Firmware page’s Explore tab reads a made-up index (`host/fake-firmware-index.ts`); `?page=firmware&noMainDb` shows a release without its main processor database.
+The Explore page reads a made-up index (`host/fake-firmware-index.ts`); `?page=explore&noMainDb` shows a release without its main processor database.
 
 Fixture URLs seed specific states for development and screenshots, including `?page=transfer`, `?mode=samples&folder=empty` and `?page=log&log=crash`. After startup the sidebar and target selector work normally. The Samples, Profile and Calibration fixtures simulate their respective backends, and explicit Memory fixtures supply synthetic resource readings.
 
@@ -720,6 +720,10 @@ A glyph is a 1-bit pixel icon or animated value glyph kept as a source file in a
 The SDK's drawing headers are in tiers under `sdk/include/dk/ui/` (`metrics`, `widgets`, `components`, `layout`, `screens`, `stock`), and `<dk/ui/ui.h>` includes the ones that draw; the goal, the tier map and the naming rule are in [design-system.md](design/design-system.md).
 
 The digikit text font (our own 1-bit shapes with the stock metrics) lives under `sdk/design/sets/digikit/fonts/` (`small`, `large`, `metrics.mjs`); `mise run glyphs:font` regenerates the data files `font_metrics.h` includes (`sdk/include/dk/ui/metrics/font_*.inc`, numbers only), the one width table (`dk_ui_px_of` reads it). A story is a C function in `sdk/stories/` that draws one SDK component in one state; `mise run stories` opens a live preview (Vite, no site build) of every story per device with golden, current and difference image; `mise run stories:check` renders every story on the host reference canvas (the machines page canvas compiled for the host) and compares it with the golden in `sdk/stories/golden/` (a host test target, so `test:changed` runs it); `mise run stories:update` writes goldens. The fixture `test/design-stories` draws the same stories on the device (`mise run dk:stories` opens it in a browser faceplate on the emulator) ([README](../tests/fixtures/modules/design-stories/README.md)). A key-script story proves an interaction on the host (keys and turns routed through the real behaviours of `dkcontrols`, a story clock, a golden frame after each named step), so a component change needs no device run: [Key-script stories](../packages/dkstories/README.md#key-script-stories). Details and commands: [packages/dkstories/README.md](../packages/dkstories/README.md).
+
+## Generator language
+
+The compiler and interpreter of mantra's generator language, host only so far: [packages/script-lang/README.md](../packages/script-lang/README.md) (tables and the generator of the TypeScript and Rust constants) and [packages/script-vm/README.md](../packages/script-vm/README.md) (interpreter, wasm build, seam contract).
 
 ## Runtime interface contract
 

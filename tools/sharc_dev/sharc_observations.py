@@ -278,13 +278,13 @@ def responses(
 
 def describe(response: Response) -> tuple[str, str]:
     """(text, ref) of a response whose key is the observed parameter."""
-    did = "derives state" if response.how == "derives" else "changes the signal"
+    did = "calculates" if response.how == "derives" else "signal changes"
     after = (
         "" if response.first_ms is None else ", first after %.3f ms" % response.first_ms
     )
     return (
-        "responds to %s: %s%s" % (_words(response.parameter), did, after),
-        "observed, case " + ", ".join(response.deciding),
+        "%s: %s%s" % (_words(response.parameter), did, after),
+        "case " + ", ".join(response.deciding),
     )
 
 
@@ -298,7 +298,7 @@ def no_effects(rows: Iterable[Observation]) -> list[tuple[str, str]]:
                 (
                     "%s: %s in this case; not proof that nothing responds to it"
                     % (_words(row.parameter), what),
-                    "observed, case " + row.case,
+                    "case " + row.case,
                 )
             )
     return out

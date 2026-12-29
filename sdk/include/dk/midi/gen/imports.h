@@ -9,6 +9,17 @@
 #include <dk/shared/handles.h>
 
 /**
+ * Deletes the MIDI mapping in a slot. An empty slot stays as it is.
+ *
+ * @param slot the slot, 0 to 63
+ * @return 0, or a negative error. DK_E_RANGE: no such slot. DK_E_RUNTIME, DK_E_CONTEXT and
+ * DK_E_BUSY as `dk_midi_save`.
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+int32_t dk_midi_delete(uint32_t slot);
+
+/**
  * Lists the used MIDI mapping slots from slot `first` on. To go on, give the slot of the last row
  * plus 1. A module that calls it needs the `midi` service.
  *
@@ -22,6 +33,16 @@
  * @note Context: ui.
  */
 int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
+
+/**
+ * Gives a number that changes when the list of mappings can be different.
+ *
+ * @return the number; 0 before the first read, from a task that is not the UI task and while the
+ * service is busy
+ * @since midi 0.1.0
+ * @note Context: ui.
+ */
+uint32_t dk_midi_revision(void);
 
 /**
  * Saves a MIDI mapping for all projects. With a slot it replaces the mapping of that slot. With
@@ -41,26 +62,5 @@ int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
  * @note Context: ui.
  */
 int32_t dk_midi_save(const void *mapping, uint32_t slot);
-
-/**
- * Deletes the MIDI mapping in a slot. An empty slot stays as it is.
- *
- * @param slot the slot, 0 to 63
- * @return 0, or a negative error. DK_E_RANGE: no such slot. DK_E_RUNTIME, DK_E_CONTEXT and
- * DK_E_BUSY as `dk_midi_save`.
- * @since midi 0.1.0
- * @note Context: ui.
- */
-int32_t dk_midi_delete(uint32_t slot);
-
-/**
- * Gives a number that changes when the list of mappings can be different.
- *
- * @return the number; 0 before the first read, from a task that is not the UI task and while the
- * service is busy
- * @since midi 0.1.0
- * @note Context: ui.
- */
-uint32_t dk_midi_revision(void);
 
 #endif /* DK_GEN_IMPORTS_MIDI_H */
