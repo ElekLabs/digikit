@@ -11,7 +11,7 @@ mod run;
 pub(crate) use course::Motion;
 pub(crate) use order::{examples, grouped};
 pub use path::ParameterPath;
-pub(crate) use row::Row;
+pub(crate) use row::{Row, Verdict};
 pub(crate) use run::{Plan, Take, run, take};
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 //! References (public): S. J. Godsill and P. J. W. Rayner, "Digital Audio Restoration", Springer 1998, chapter 5 (clicks as
 //! outliers of the autoregressive prediction error); S. V. Vaseghi and P. J. W. Rayner, IEE Proceedings I, 137(1), 1990;
 //! P. A. A. Esquef, M. Karjalainen and V. Valimaki, DSP 2002; J. P. Burg, "Maximum entropy spectral analysis", 1975 (the fit);
-//! ITU-R BS.1770 (loudness, true peak); AES17 (THD+N, idle channel noise, channel separation).
+//! ITU-R BS.1770 (loudness, true peak). A level in dBFS is against an amplitude of 1.0, over 0 to 24 kHz, unweighted.
 
 mod correlation;
 mod dc;

@@ -1,4 +1,4 @@
-//! The power spectrum of a stretch, split into tones and the rest (THD+N and aliasing in the manner of AES17).
+//! The power spectrum of a stretch, split into tones and the rest (THD+N and aliasing, 0 to 24 kHz, unweighted).
 
 use crate::spectrum::fft;
 

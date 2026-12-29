@@ -1,4 +1,4 @@
-//! The output with no input and no note (AES17 idle channel noise).
+//! The output with no input and no note.
 
 use super::{Check, Plan, Reading, settings};
 use crate::{

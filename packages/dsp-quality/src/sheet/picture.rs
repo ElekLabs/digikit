@@ -3,7 +3,10 @@
 
 use std::{fmt::Write, ops::Range};
 
-use crate::{measure::without, motion::Take};
+use crate::{
+    measure::{peak, without},
+    motion::Take,
+};
 
 const WIDTH: usize = 1000;
 const LEFT: usize = 90;
@@ -52,9 +55,7 @@ impl Svg {
 }
 
 fn level_of(x: &[f32]) -> f64 {
-    x.iter()
-        .fold(0.0_f64, |top, &v| top.max(f64::from(v).abs()))
-        .max(1e-6)
+    peak(x).max(1e-6)
 }
 
 /// 6 ms around `at`, sample by sample, with the block boundaries of the DSP.

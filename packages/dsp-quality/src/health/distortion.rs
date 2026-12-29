@@ -67,16 +67,24 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 ..Drive::default()
             },
         )?;
-        Ok(Spectrum::of(&y[0][FROM..]))
+        Ok(y.iter()
+            .filter_map(|channel| Spectrum::of(&channel[FROM..]))
+            .collect::<Vec<_>>())
     };
     let mut out = Vec::new();
     for (setting, values) in settings(subject, plan) {
         for (stimulus, asked) in sounds(subject, plan.quick) {
-            let Some(found) = spectrum(stimulus, &values)? else {
+            // the channel with the most of it counts
+            let found = spectrum(stimulus, &values)?
+                .iter()
+                .map(|found| {
+                    let base = fundamental(found, asked);
+                    (found.inharmonic_db(base), base)
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            let Some((level, base)) = found else {
                 continue;
             };
-            let base = fundamental(&found, asked);
-            let level = found.inharmonic_db(base);
             let moved = if (base / asked - 1.0).abs() > 0.02 {
                 format!(", tone at {base:.0} Hz")
             } else {
@@ -95,10 +103,10 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             let levels: &[f64] = if plan.quick { &[-1.0] } else { &[-20.0, -1.0] };
             for &dbfs in levels {
                 let stimulus = Stimulus::Sine(997.0, dbfs);
-                let Some(found) = spectrum(stimulus, &values)? else {
+                let found = spectrum(stimulus, &values)?;
+                let Some(level) = found.iter().map(Spectrum::thd_n_db).reduce(f64::max) else {
                     continue;
                 };
-                let level = found.thd_n_db();
                 out.push(Reading::new(
                     plan,
                     kind,
