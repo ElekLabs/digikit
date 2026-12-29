@@ -837,8 +837,8 @@ Where it is checked:
 | `patchkit pack`, the desktop app and the browser packer (all pack through `dkm::pack`) | the user list, the device of the file, the `rte`, also on a finished object older than its `module.toml` |
 | Shared objects of the system package, objects of custom C in the browser | no handler: every `rte` is refused |
 
-The loader on the device does not check this. A file that a person makes by hand, without these tools, can hold any privileged instruction;
-that is the same for every privileged form.
+The loader on the device does not check this, and the Workbench installs a finished `.dkm` without decoding it again. A file that a person
+makes by hand, without these tools, can hold any privileged instruction; that is the same for every privileged form.
 
 ## Safety and hardware
 
