@@ -16,7 +16,7 @@ On DT2 a push of ENC A to H reaches the page's key handler (`ParameterPageView::
 - while held, the page shows the knob's value (read from the handler's code and seen on the screens);
 - a tap opens a list on list knobs: SAMPLE and LFO DEST on DT2;
 - on SHOT, `machines` opens the sample list on a click of SMP;
-- on a MIDI track the handler is the one that switches values (from the manual, not run) **[O]**.
+- what a push does on a MIDI track was not checked **[O]**.
 
 ## PRESS: claimed in the key walk **[D]**
 
@@ -45,7 +45,7 @@ The title of the page is in the page descriptor: `page = (*(view + 0x7c))[*(view
 | Place | Result (PRESS) |
 | --- | --- |
 | SRC, FLTR, AMP, FX, LFO; global FX (DT2); mixer (DT2) | stock code **[D]** |
-| SHOT, tracks 1 and 2 selected for the tests | module `dk_param_id` **[D]** |
+| SHOT on track 2 (stock knobs on tracks 1 and 8) | module `dk_param_id` **[D]** |
 | Ascend's send knob (FX page 2/2, code 0x14b) | no stock row and no `dk_param_id`: cannot be mapped with today's records **[D]** |
 | pages of an fx module's own | not reached **[O]** |
 | TRIG | unmappable (Syntakt knobs G, H are sound values and are mappable) **[D]** |
