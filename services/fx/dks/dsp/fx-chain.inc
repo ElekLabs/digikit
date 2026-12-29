@@ -41,7 +41,7 @@
 // M5 = 0, M6 = 1, M7 = -1, M13 = 0, M14 = 1, M15 = -1, L0-L3 = L5 = 0, MODE1: PEYEN, TRUNCATE and ALUSAT clear, RND32 set, for the chain
 // and restores them at the end. The code before the pin uses immediate offsets and no modify register; L4 is 0 for the whole call.
 
-.SECTION/PM seg_pmco;
+#include "fx-smooth.inc"
 
 _fx_dispatch:
     M13 = DM(_fx_sv_m13);                 // what the stub saved: from here on the registers are as the firmware left them (R0 is in _fx_s_r0)
@@ -240,8 +240,6 @@ _fx_skip:
 _fx_rows_done:
     CALL _fx_leave;
     JUMP _fx_none;
-
-#include "fx-smooth.inc"
 
 // Runs one effect row. In: I4 = the row (an effect: pc neither 0 nor 0xffffffff), `_fx_in` complete (`in` set by the caller). Does the decisions of the
 // header comment up to the output check, but not the blend. Out: R0 = 1: the effect ran and its output block is in `_fx_scratch` (mode in `_fx_c + 4`,

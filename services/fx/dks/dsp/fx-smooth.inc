@@ -79,9 +79,11 @@ _fxsm_move:
         R0 = DM(I2, M6);                  // the target
         R2 = DM(0, I3);                   // the value
         R4 = DM(FXSM_NEAR, I3);
-        R3 = R10 AND R11;
-        IF NE R2 = PASS R0;               // a masked word: at its target before the step
         DK_SMOOTH_STEP(F2, F0, F4, F8, F9, F1, F3);
+        R3 = R10 AND R11;
+        IF NE R2 = PASS R0;               // a masked word takes its target's bits: the control word is no float
+        R3 = R10 AND R11;
+        IF NE R4 = R4 XOR R4;
         DM(FXSM_NEAR, I3) = R4;
         DM(I3, M6) = R2;
 _fxsm_l: R10 = LSHIFT R10 BY -1;

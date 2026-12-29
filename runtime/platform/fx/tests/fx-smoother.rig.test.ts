@@ -3,7 +3,7 @@
  * words of a row that a module and the blends get, block by block.
  */
 import { describe, expect, it } from 'vitest';
-import { CONTROL, FxRig, MIX, P0, ROUTE_SEND, f2w, w2f, type Row } from '@digi/sharc-rig-kit';
+import { CONTROL, FxRig, MIX, P0, ROUTE_SEND, f2w, w2f, type FxBlock, type Row } from '@digi/sharc-rig-kit';
 import { AMOUNTS, EFFECTS, clean, f32, load } from './fx-send-model.ts';
 
 const DEVICES = ['dt2', 'dn2'] as const;
@@ -29,8 +29,16 @@ const held = async (rig: FxRig, k: number): Promise<number> => w2f((await rig.pe
 
 const set = (rig: FxRig, j: number, x: number): void => rig.setRowWord(0, P0 + j, f2w(x));
 
+/** A block of the hook that ran the effect without a fault (a fault would clear the row, and the next block would jump). */
+async function run(rig: FxRig, ctx?: 'friendly'): Promise<FxBlock> {
+  const b = await rig.block(DC, ctx);
+  clean(b);
+  expect(b.faults[0]).toBe(0);
+  return b;
+}
+
 async function blocks(rig: FxRig, n: number): Promise<void> {
-  for (let i = 0; i < n; i++) clean(await rig.block(DC, 'friendly'));
+  for (let i = 0; i < n; i++) await run(rig, 'friendly');
 }
 
 /** The blocks until word K is exactly WANT, at most LIMIT. */
@@ -43,16 +51,15 @@ async function arrival(rig: FxRig, k: number, want: number, limit = 600): Promis
 }
 
 describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
-  const rest = { ...WORDS, params: [0, 1, -64, 0.25, 0, 0, 0, 0].map(f2w) };
+  const rest = { ...WORDS, params: [0, 1, -4, 0.25, 0, 0, 0, 0].map(f2w) };
 
   it(
     'the first block of a row has its words bit for bit, and the module gets them',
     rigs(
       rest,
       async (rig) => {
-        const b = await rig.block(DC);
-        clean(b);
-        expect(b.scratch.slice(0, 8)).toEqual([0, 1, -64, 0.25, 0, 0, 0, 0]);
+        const b = await run(rig);
+        expect(b.scratch.slice(0, 8)).toEqual([0, 1, -4, 0.25, 0, 0, 0, 0]);
         expect(await held(rig, 9), 'MIX').toBe(1);
       },
       device,
@@ -66,21 +73,35 @@ describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
       async (rig) => {
         await blocks(rig, 2);
         set(rig, 0, 1);
-        const first = await rig.block(DC);
+        const first = await run(rig);
         expect(first.scratch[0]).toBe(f32(A));
         await blocks(rig, 32);
         expect(await held(rig, 0)).toBeCloseTo(1 - (1 - A) ** 33, 4);
         expect(await held(rig, 0)).toBeGreaterThan(0.62);
         const n = await arrival(rig, 0, 1);
         expect(33 + n, 'the arrival, about 280 blocks (0.19 s)').toBeLessThan(300);
-        expect(await held(rig, 2), 'another word stays').toBe(-64);
+        expect(await held(rig, 2), 'another word stays').toBe(-4);
+      },
+      device,
+    ),
+  );
+
+  it(
+    'arrives exactly in a narrow range far from zero, where float32 has few steps between the ends',
+    rigs(
+      HALF,
+      async (rig) => {
+        set(rig, 0, 1000);
+        await blocks(rig, 2);
+        set(rig, 0, f32(1000.001));
+        await arrival(rig, 0, f32(1000.001));
       },
       device,
     ),
   );
 
   it.each([
-    ['a tiny range', 1000, f32(1000.001)],
+    ['a tiny range', 0, 1e-20],
     ['a huge range', 0, 1e30],
     ['a huge range down to exactly zero', 1e30, 0],
     ['a tiny value down to exactly zero', 1e-20, 0],
@@ -163,7 +184,7 @@ describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
       async (rig) => {
         await blocks(rig, 2);
         rig.setRowWord(0, MIX, f2w(0));
-        const b = await rig.block(DC);
+        const b = await run(rig);
         const end = await held(rig, 9);
         expect(end).toBeCloseTo(1 - A, 5);
         for (let k = 0; k < 32; k++) {
@@ -171,11 +192,11 @@ describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
           expect(b.master[k]).toBeCloseTo(1 - 0.5 * w, 5);
           expect(b.master[32 + k]).toBe(b.master[k]);
         }
-        const next = await rig.block(DC);
+        const next = await run(rig);
         expect(Math.abs(next.master[0]! - b.master[31]!)).toBeLessThan(1e-3);
         await arrival(rig, 9, 0);
         await blocks(rig, 1);
-        expect((await rig.block(DC)).master).toEqual(DC);
+        expect((await run(rig)).master).toEqual(DC);
       },
       device,
     ),
@@ -187,10 +208,17 @@ describe.each(DEVICES)('the smoother of the effect knobs (%s)', (device) => {
       { ...HALF, route: ROUTE_SEND, amounts: AMOUNTS },
       async (rig) => {
         load(rig);
-        for (let i = 0; i < 3; i++) clean(await rig.sendBlock());
-        const still = await rig.sendBlock();
+        // the hook adds to the return, so each block starts from a silent one
+        const ret = async () => {
+          rig.setReturn(Array<number>(64).fill(0));
+          const b = await rig.sendBlock();
+          clean(b);
+          return b;
+        };
+        for (let i = 0; i < 3; i++) await ret();
+        const still = await ret();
         rig.setRowWord(0, MIX, f2w(0));
-        const moved = await rig.sendBlock();
+        const moved = await ret();
         const end = await held(rig, 9);
         expect(end).toBeCloseTo(1 - A, 5);
         // the return adds wet * w; the bus is the same in both blocks, so the ratio is the weight
