@@ -304,9 +304,9 @@ cpu = "cf"
 rule = { kind = "cf_literal", hash = "74a48de895dc22865b12a5ae19b037da", offset = 0x2, len = 4 }
 devices = ["dt2", "dn2"]
 codegen = false
-mark = "D"
+mark = "V"
 users = ["digikit/debug"]
-doc = "The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019b0, finding 07). The vector word of vector n is at this address + 4n."
+doc = "The firmware's vector table: the value it loads into VBR (DT2 1.17 and DN2 1.12: `move.l #0x40000000,d0; movec d0,vbr` at 0x400019b0, finding 07). The vector word of vector n is at this address + 4n. Checked a second time from the image bytes (DT2 1.17, DN2 1.12). A second `movec` to VBR (0x80000000) is in a trailing blob (DT2 0x4030fa2c, DN2 0x402fa530); when it runs is not known."
 
 [[value]]
 name = "cf.rtos.value.default_vector"
@@ -314,6 +314,6 @@ cpu = "cf"
 rule = { kind = "cf_literal", hash = "4e221f70216cbeefa8634ec4547d01da", offset = 0xa, len = 4 }
 devices = ["dt2", "dn2"]
 codegen = false
-mark = "D"
+mark = "V"
 users = ["digikit/debug"]
-doc = "The default exception handler, which the firmware writes into all 256 vector words at its start (`move.l #0x40001252,d1` at 0x4000199a in FUN_40001992, DT2 1.17 and DN2 1.12): the stock value of a vector word that no handler has."
+doc = "The default exception handler, which the firmware writes into all 256 vector words at its start (`move.l #0x40001252,d1` at 0x4000199a in FUN_40001992, DT2 1.17 and DN2 1.12): the stock value of a vector word that no handler has. Checked a second time from the image bytes (DT2 1.17, DN2 1.12)."
