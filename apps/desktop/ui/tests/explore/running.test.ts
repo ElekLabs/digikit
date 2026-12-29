@@ -61,7 +61,7 @@ it.each<[string, RunningFilters, number[]]>([
   ['the other processor', { text: '', namedOnly: false, cpu: 'sharc' }, []],
 ])('lists of the running functions %s', (_name, filters, entries) => {
   const recent = recentFunctions([made([ran(1, 0.1, 'Volume'), ran(2, 0.9), ran(3, 0.2, 'Rate')])]);
-  expect(runningRows(recent, filters).map((row) => row.kind === 'function' && row.entry)).toEqual(entries);
+  expect(runningRows(recent, filters).map((row) => row.entry)).toEqual(entries);
 });
 
 it('says in a sentence that some code has no name, and how much for who asks', () => {
@@ -93,7 +93,9 @@ it.each<[string, LiveWindow[], [number, number][]]>([
     [[1, 0.4]],
   ],
 ])('smooths the shares: %s', (_name, windows, shares) => {
-  expect([...smoothedShares(windows)]).toEqual(shares.map(([entry, share]) => [key(entry), expect.closeTo(share)]));
+  expect([...smoothedShares(windows)]).toEqual(
+    shares.map(([entry, share]) => [key(entry), expect.closeTo(share) as number]),
+  );
 });
 
 const all = { text: '', namedOnly: false };

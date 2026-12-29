@@ -201,8 +201,9 @@ export function createExploration(deps: ExploreDeps) {
     return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
   });
   const filters = () => ({ text: text(), cpu: cpu(), namedOnly: namedOnly() });
+  const ordered = createMemo(() => runningRows(running.recent(), filters(), running.shares()));
   const runningList = createRunningView({
-    rows: createMemo(() => runningRows(running.recent(), filters(), running.shares())),
+    rows: ordered,
     filters,
     shares: running.shares,
     release: () => release() ?? '',
