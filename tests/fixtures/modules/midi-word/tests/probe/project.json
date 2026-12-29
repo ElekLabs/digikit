@@ -15,7 +15,7 @@
           "digikit/debug",
           "test/midi-word",
           "test/midi-word-user",
-          "test/c-demo"
+          "test/midi-word-other"
         ],
         "incidental": [
           {
@@ -23,7 +23,7 @@
             "reason": "loaded for the reload commands; its own behaviour is not asserted here"
           },
           {
-            "module": "test/c-demo",
+            "module": "test/midi-word-other",
             "reason": "a second module that is unloaded and loaded while MIDI runs; its own behaviour is not asserted here"
           }
         ],

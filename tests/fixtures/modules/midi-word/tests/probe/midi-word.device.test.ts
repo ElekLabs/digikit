@@ -20,8 +20,9 @@ import { armTrace, readTrace, type TraceHit } from '@digi/regression/runtime/pc-
  */
 const SERVICE = 'midi-word';
 const USER = 'test/midi-word-user';
-const OTHER = 'test/c-demo';
-const CC_FREQUENCY = 74;
+const OTHER = 'test/midi-word-other';
+/** A CC that sets a knob of the track's sound on every device: the filter frequency on the Digitakt II, the amp decay elsewhere. */
+const CC_KNOB = { dt2: 74, dn2: 86, st: 80 } as const;
 /** The MIDI task's two dispatch loads, as offsets from the `lea` of the table that the port's site names (`src`): `movea.l (table,D0*4),A0` then `jsr (A0)`. */
 const LOAD_A = 0x82;
 const LOAD_B = 0xec;
@@ -35,7 +36,6 @@ const STEPS = 64;
 const FREED_FILL = '4e75'.repeat(6);
 
 const hex = (bytes: number[]) => bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
-const cc = (channel: number, value: number) => [0xb0 | (channel - 1), CC_FREQUENCY, value];
 
 /** Cycles with the service (each reloads it) and of the control run without it, per device; DT2 takes them in blocks so that one test stays inside the backstop. */
 const CYCLES = { dt2: 200, dn2: 20, st: 20 };
@@ -50,6 +50,7 @@ cardRigs(
     /** Where the stock handler returns to after a USB dispatch, learned from the first one of this image. */
     let usbReturn: number | undefined;
     const dev = () => h.device as 'dt2' | 'dn2' | 'st';
+    const cc = (channel: number, value: number) => [0xb0 | (channel - 1), CC_KNOB[dev()], value];
     const at = (name: string) => portAnchorAddress(h.device, FIRMWARE[h.device], name);
     const wordAt = () => at('cf.midi.site.status_table') + 0x2c;
     const stock = () => at('cf.midi.fn.cc_handler');
@@ -122,14 +123,13 @@ cardRigs(
         if (last!.label === 'load-din') expect(hit.stack[0], 'the leaf left nothing on the stack').toBe(lea + LOAD_A + 6);
         else {
           usbReturn ??= hit.stack[0]!;
-          expect(usbReturn, 'the receive tail is in the resident core, above the card-loaded modules').toBeGreaterThan(0x4700_0000);
           expect(hit.stack[0], 'the leaf left nothing on the stack').toBe(usbReturn);
         }
         expect(hit.task, 'the stock handler runs in the task that loaded the word').toBe(last!.task);
         if (hit.words[0] !== stock()) through++;
         entries[last!.label] = entries[last!.label]! + 1;
       }
-      // the parameter that CC 74 sets: the code most written among the hits (a module load or unload writes other codes of the same tracks too)
+      // the parameter that the CC sets: the code most written among the hits (a module load or unload writes other codes of the same tracks too)
       const codes = new Map<number, number>();
       for (const x of hits) if (x.label === 'set') codes.set(x.stack[3]!, (codes.get(x.stack[3]!) ?? 0) + 1);
       const code = [...codes].toSorted((a, b) => b[1] - a[1])[0]?.[0];
@@ -151,7 +151,7 @@ cardRigs(
     };
 
     const load = async (withService = true) => {
-      const ids = ['digikit/debug', ...(withService ? [USER] : []), ...(dev() === 'st' ? [] : [OTHER])];
+      const ids = ['digikit/debug', ...(withService ? [USER] : []), OTHER];
       rt = await h.load(withService ? 'midi-word' : 'midi-word-control', { modules: [...ids, cardPortTestFile(h.device)], selection: ids.map((id) => moduleStorePath(h.device, id)) });
       expect((await bootInfo(rt.session, h.plan)).results.slice(0, ids.length), 'the debug module, the client and the other module load').toEqual(ids.map(() => 0));
       // let the boot's own work end: a DIN stream in the first moments after a load loses bytes, with and without the leaf (finding 246)
@@ -196,7 +196,7 @@ cardRigs(
         await din(150);
         await rt.session.client.step(20_000 + ((i * 7919) % 400_000));
         // cycle 0 is the baseline: the same streams with no job
-        const moves = dev() === 'st' ? (i % 3 === 0 ? 'none' : 'user') : (['none', 'user', 'other'] as const)[i % 3]!;
+        const moves = (['none', 'user', 'other'] as const)[i % 3]!;
         const job = i === 0 ? 'none' : !withService && moves === 'user' ? 'other' : moves;
         await h.usb(rt, async (dk) => {
           if (job !== 'none') {
@@ -225,6 +225,7 @@ cardRigs(
         if (after !== before) seen.leafMoves++;
         const trace = await readTrace(rt.session);
         const result = check(trace.hits, sent, [before, stock(), after]);
+        expect(await instruction(usbReturn! - 6), 'the USB dispatch is the displaced `movea.l (0,A2,D1*4),A0; jsr (A0)`').toBe('20721c004e90');
         seen.cycles++;
         seen.din += sent.din.length;
         seen.usb += sent.usb.length;

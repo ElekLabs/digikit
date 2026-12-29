@@ -1,0 +1,22 @@
+[module]
+id = "test/midi-word-other"
+version = "0.1.0"
+name = "MIDI word other"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Probe fixture: a module with no service need, unloaded and loaded while the MIDI streams run"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+[[object]]
+path = "build/midi-word-other.dko.json"
+sources = ["src/c/other.c"]
+place = "cf.expansion"
