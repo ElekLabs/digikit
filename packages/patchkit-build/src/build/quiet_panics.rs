@@ -15,12 +15,18 @@ use object::read::elf::{FileHeader, SectionHeader, Sym};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// The function of the crate that reports a panic without its `PanicInfo`; the stubs jump to it. `service!` writes it beside its panic handler,
+/// so the flag of the manifest alone, which every crate that links `dkrt-svc-rt` inherits, redirects nothing.
+pub(super) const ENTRY: &str = "dk_panic_without_info";
+
 /// Raise it when the stubs or the list of names change: it is part of the key of an object built this way.
-pub(super) const GENERATION: u32 = 2;
+pub(super) const GENERATION: u32 = 3;
 
 /// The functions of `core` that only report a panic and never return. A name missing here shows as `core::fmt` in the object ([`check`]) or as
 /// some bytes more. A name of a function that returns must never be in it: its callers would end in the panic handler.
-const REPORTERS: [&str; 17] = [
+const REPORTERS: [&str; 18] = [
+    // behind `assert_eq!`, `assert_ne!` and `assert_matches!`
+    "assert_failed_inner",
     "expect_failed",
     "len_mismatch_fail",
     "panic",
@@ -41,6 +47,14 @@ const REPORTERS: [&str; 17] = [
     "panic_const_",
 ];
 
+/// The generic ones, which the compiler puts, as local functions, in the crate that uses them: `assert_eq!` hands its two values to
+/// `assert_failed` as `&dyn Debug`, so only dropping that instance drops the `Debug` code of the values.
+const GENERIC_REPORTERS: [&str; 3] = [
+    "4core9panicking13assert_failed",
+    "4core9panicking13panic_display",
+    "4core9panicking21assert_matches_failed",
+];
+
 /// The last identifier of a plain (not generic, not `impl`) path symbol of `core` in Rust's v0 mangling: `_RNvNtCs.._4core9panicking5panic`.
 fn core_function(symbol: &str) -> Option<&str> {
     if !symbol.starts_with("_RNv") || symbol.starts_with("_RNvX") || !symbol.contains("_4core") {
@@ -57,8 +71,12 @@ fn core_function(symbol: &str) -> Option<&str> {
     })
 }
 
+fn generic_reporter(symbol: &str) -> bool {
+    symbol.starts_with("_RINv") && GENERIC_REPORTERS.iter().any(|path| symbol.contains(path))
+}
+
 fn reports_a_panic(symbol: &str) -> bool {
-    core_function(symbol).is_some_and(|name| {
+    generic_reporter(symbol) || core_function(symbol).is_some_and(|name| {
         REPORTERS
             .iter()
             .any(|r| name == *r || (r.ends_with('_') && name.starts_with(r)))
@@ -134,28 +152,55 @@ fn name_references(data: &mut [u8]) -> object::read::Result<()> {
     Ok(())
 }
 
-/// Weaken `core`'s reporters in the static library `lib` and give an object, in `work`, with a jump to the crate's panic handler under their
-/// names. It goes before the library on the link line.
-pub(super) fn redirect(env: &Env, lib: &Path, members: &[PathBuf], work: &Path) -> Result<PathBuf> {
-    for member in members.iter().filter(|m| {
-        m.file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("core-"))
-    }) {
-        let mut data = tc::read(member)?;
-        name_references(&mut data).map_err(|e| err!("{}: {e}", member.display()))?;
-        std::fs::write(member, data).map_err(|e| err!("{}: {e}", member.display()))?;
-        let args = [
-            "r".to_string(),
-            tc::canon(lib).display().to_string(),
-            member.display().to_string(),
-        ];
-        tc::run(&env.m68k("ar")?, &args, None)?;
+/// Make every reporter of the archive member `member` reachable by its name, and put the member back into `lib`.
+fn open_to_redirection(env: &Env, lib: &Path, member: &Path) -> Result<()> {
+    let symbols = defined_symbols(env, member, false)?;
+    let reporters: Vec<&String> = symbols.iter().filter(|s| reports_a_panic(s)).collect();
+    if reporters.is_empty() {
+        return Ok(());
+    }
+    // a local function cannot be replaced from outside its object
+    let mut globalize: Vec<String> = reporters
+        .iter()
+        .filter(|s| generic_reporter(s))
+        .map(|s| format!("--globalize-symbol={s}"))
+        .collect();
+    if !globalize.is_empty() {
+        globalize.push(member.display().to_string());
+        tc::run(&env.m68k("objcopy")?, &globalize, None)?;
+    }
+    let mut data = tc::read(member)?;
+    name_references(&mut data).map_err(|e| err!("{}: {e}", member.display()))?;
+    std::fs::write(member, data).map_err(|e| err!("{}: {e}", member.display()))?;
+    let args = [
+        "r".to_string(),
+        tc::canon(lib).display().to_string(),
+        member.display().to_string(),
+    ];
+    tc::run(&env.m68k("ar")?, &args, None)?;
+    Ok(())
+}
+
+/// Weaken `core`'s reporters in the static library `lib` and give an object, in `work`, with a jump to [`ENTRY`] under their names. It goes
+/// before the library on the link line.
+pub(super) fn redirect(
+    env: &Env,
+    lib: &Path,
+    members: &[PathBuf],
+    work: &Path,
+    what: &Path,
+) -> Result<PathBuf> {
+    for member in members {
+        open_to_redirection(env, lib, member)?;
     }
     let symbols = defined_symbols(env, lib, false)?;
-    let handler = symbols
-        .iter()
-        .find(|s| s.ends_with("7___rustc17rust_begin_unwind"))
-        .ok_or_else(|| err!("{}: no panic handler", lib.display()))?;
+    if !symbols.iter().any(|s| s == ENTRY) {
+        return Err(err!(
+            "{}: the crate links a crate that declares panic-info-unused (dkrt-svc-rt), so its panic handler gets no PanicInfo, but the handler \
+             is not the one of service!. Use service!, or do not depend on that crate from a crate with its own panic handler",
+            what.display()
+        ));
+    }
     let mut reporters: Vec<&String> = symbols.iter().filter(|s| reports_a_panic(s)).collect();
     reporters.sort();
     reporters.dedup();
@@ -169,7 +214,7 @@ pub(super) fn redirect(env: &Env, lib: &Path, members: &[PathBuf], work: &Path) 
     for s in &reporters {
         source.push_str(&format!("    .globl {s}\n{s}:\n"));
     }
-    source.push_str(&format!("    jmp ({handler}).l\n"));
+    source.push_str(&format!("    jmp ({ENTRY}).l\n"));
     let (asm, object) = (work.join("quiet-panics.s"), work.join("quiet-panics.o"));
     std::fs::write(&asm, source).map_err(|e| err!("{}: {e}", asm.display()))?;
     tc::run(

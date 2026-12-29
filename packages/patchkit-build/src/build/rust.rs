@@ -64,7 +64,8 @@ struct PackageMetadata {
 struct PatchkitMetadata {
     #[serde(rename = "staged-dir")]
     staged_dir: Option<String>,
-    /// This crate's panic handler reads nothing of the `PanicInfo`: an object that links the crate drops the panic messages ([`quiet_panics`]).
+    /// The panic handler this crate gives reads nothing of the `PanicInfo`: an object that links the crate drops the panic messages, and must
+    /// have that handler ([`quiet_panics`]).
     #[serde(rename = "panic-info-unused", default)]
     panic_info_unused: bool,
 }
@@ -807,7 +808,7 @@ fn build_object(
         ));
     }
     // Rust-mangled names (_R...) are internal (the panic handler, helpers with crate hashes): not roots
-    exports.retain(|e| !e.starts_with("_R"));
+    exports.retain(|e| !e.starts_with("_R") && e != quiet_panics::ENTRY);
     exports.sort();
     exports.dedup();
     let mut args = vec![
@@ -839,7 +840,7 @@ fn build_object(
     args.push(helper_obj.display().to_string());
     let quiet = panic_info_unused(manifest)?;
     if quiet {
-        let stubs = quiet_panics::redirect(env, &lib, &members, work.path())?;
+        let stubs = quiet_panics::redirect(env, &lib, &members, work.path(), manifest)?;
         args.push(stubs.display().to_string());
     }
     args.push(tc::canon(&lib).display().to_string());
@@ -853,7 +854,11 @@ fn build_object(
     let objcopy = env.m68k("objcopy")?;
     let o = out.display().to_string();
     // Internal names carry crate hashes: make them local, so the object does not depend on where the crate was built.
-    tc::run(&objcopy, &tc::strs(&["-w", "-L", "_R*", &o]), None)?;
+    tc::run(
+        &objcopy,
+        &tc::strs(&["-w", "-L", "_R*", "-L", quiet_panics::ENTRY, &o]),
+        None,
+    )?;
     // The compiler's own helpers are private copies: two Rust objects in one image would export the same name.
     let mut helpers: Vec<String> = globals(env, out)?
         .0

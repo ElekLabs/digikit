@@ -52,6 +52,17 @@ impl Bus for Ram {
     }
 }
 
+/// A panic handler as `service!` writes it: it reads nothing and goes through `dk_panic_without_info`.
+const HANDLER: &str = r#"
+#[no_mangle]
+pub extern "C" fn dk_panic_without_info() -> ! {
+    unsafe { core::ptr::write_volatile(MARK as *mut u32, REACHED) }
+    loop {}
+}
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! { dk_panic_without_info() }
+"#;
+
 fn crate_in(dir: &Path, body: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(
@@ -66,10 +77,8 @@ fn crate_in(dir: &Path, body: &str) -> std::path::PathBuf {
          [lib]\ncrate-type = [\"staticlib\"]\n[workspace]\n[profile.release]\npanic = \"abort\"\nopt-level = \"s\"\n",
     )
     .unwrap();
-    let lib = format!(
-        "#![no_std]\n#[panic_handler]\nfn panic(_: &core::panic::PanicInfo) -> ! {{\n    \
-         unsafe {{ core::ptr::write_volatile({MARK} as *mut u32, {REACHED}) }}\n    loop {{}}\n}}\n{body}"
-    );
+    let lib =
+        format!("#![no_std]\nconst MARK: u32 = {MARK};\nconst REACHED: u32 = {REACHED};\n{body}");
     std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
     manifest
 }
@@ -79,8 +88,8 @@ fn toolchain() -> Option<Env> {
     (env.m68k_or_skip() && env.codegen_gcc_or_skip()).then_some(env)
 }
 
-/// One export for each kind of check that core reports: an index, `expect`, and the length check of `copy_from_slice` (which `core` calls
-/// from inside itself).
+/// One export for each kind of check that core reports: an index, `expect`, `assert_eq!`, and the length check of `copy_from_slice` (which
+/// `core` calls from inside itself).
 const CHECKS: &str = r#"
 use core::hint::black_box;
 #[no_mangle]
@@ -90,6 +99,11 @@ pub extern "C" fn index(i: u32) -> u32 {
 #[no_mangle]
 pub extern "C" fn expect(i: u32) -> u32 {
     black_box((i == 0).then_some(i)).expect("not zero")
+}
+#[no_mangle]
+pub extern "C" fn equal(i: u32) -> u32 {
+    assert_eq!(black_box(i), 0);
+    i
 }
 #[no_mangle]
 pub extern "C" fn copy(n: u32) -> u32 {
@@ -103,13 +117,13 @@ pub extern "C" fn copy(n: u32) -> u32 {
 fn a_failed_check_reaches_the_handler_with_its_site_on_the_stack() {
     let Some(env) = toolchain() else { return };
     let dir = TempDir::new("pk-rust-quiet-test-").unwrap();
-    let manifest = crate_in(dir.path(), CHECKS);
+    let manifest = crate_in(dir.path(), &format!("{HANDLER}{CHECKS}"));
     let (canonical, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
     let proto = canonical.proto;
     let object = cf::dko_from_proto(&proto, info).unwrap();
     let linked = patchkit::link::link(&object, u64::from(LOAD), &Default::default()).unwrap();
     // the argument that fails each check
-    for (entry, argument) in [("index", 4), ("expect", 1), ("copy", 5)] {
+    for (entry, argument) in [("index", 4), ("expect", 1), ("equal", 1), ("copy", 5)] {
         let mut ram = Ram(vec![0; 0x10000]);
         let at = LOAD as usize;
         ram.0[at..at + linked.image.len()].copy_from_slice(&linked.image);
@@ -141,9 +155,7 @@ fn a_failed_check_reaches_the_handler_with_its_site_on_the_stack() {
 fn an_object_that_formats_is_refused() {
     let Some(env) = toolchain() else { return };
     let dir = TempDir::new("pk-rust-quiet-test-").unwrap();
-    let manifest = crate_in(
-        dir.path(),
-        r#"
+    let formats = r#"
 struct Sink;
 impl core::fmt::Write for Sink {
     fn write_str(&mut self, _: &str) -> core::fmt::Result { Ok(()) }
@@ -152,11 +164,28 @@ impl core::fmt::Write for Sink {
 pub extern "C" fn show(n: u32) {
     let _ = core::fmt::write(&mut Sink, format_args!("{n}"));
 }
-"#,
-    );
+"#;
+    let manifest = crate_in(dir.path(), &format!("{HANDLER}{formats}"));
     let e = rust::object_proto(&env, &manifest, &[])
         .map(|_| ())
         .unwrap_err()
         .to_string();
     assert!(e.contains("core::fmt"), "{e}");
+}
+
+/// A crate that inherits the flag through a dependency and has a handler of its own would get garbage as its `PanicInfo`.
+#[test]
+fn a_crate_with_a_handler_of_its_own_is_refused() {
+    let Some(env) = toolchain() else { return };
+    let dir = TempDir::new("pk-rust-quiet-test-").unwrap();
+    let manifest = crate_in(
+        dir.path(),
+        "#[panic_handler]\nfn panic(_: &core::panic::PanicInfo) -> ! { loop {} }\n\
+         #[no_mangle]\npub extern \"C\" fn one() -> u32 { 1 }\n",
+    );
+    let e = rust::object_proto(&env, &manifest, &[])
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("service!"), "{e}");
 }
