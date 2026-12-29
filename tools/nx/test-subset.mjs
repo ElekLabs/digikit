@@ -266,7 +266,7 @@ export const selectedPairs = (projects, { tests, basic = [], conformance = [] })
 // gate); `allDevices`: keep every device run (no primary-device narrowing). `names`: named projects that join as a union.
 export const baseSelection = (root, projects, { base, names = [], gate = false, allDevices = false }) => {
   const head = process.env.DIGI_GATE_HEAD || undefined;
-  const { files: changed, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head });
+  const { files: changed, ignoredUntracked } = changedFiles(root, base, { untracked: !gate, head, renames: false });
   if (ignoredUntracked)
     console.warn(
       `test:subset: ${ignoredUntracked} untracked file(s) ignored by the gate; a change to untracked inputs needs named targets`,

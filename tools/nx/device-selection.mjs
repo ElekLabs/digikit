@@ -8,7 +8,7 @@ import { isTestCode } from './test-source.mjs';
 
 const ownerOfTest = (path) => /^(.*)\/tests\//.exec(path)?.[1];
 // Markdown is left out before this. An object's sidecar (`*.dko.prov.json`) counts: it says that the object was rebuilt from other sources.
-const isProduct = (file, root) => !file.endsWith('/project.json') && !isTestCode(file.slice(root.length + 1));
+const isProduct = (file, root) => !isTestCode(file.slice(root.length + 1));
 
 const deviceTests = (projects) =>
   projects.flatMap(({ name, root, targets, metadata }) =>
