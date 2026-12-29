@@ -1,0 +1,122 @@
+# The midi service (design, 2026-12-30)
+
+Status: proposed, no code. It replaces sections 1 and 4 to 6 of [the first mappings design](midi-mappings.md); the screens are in the prototype of lane mappings-look. Firmware facts come from findings 239 and 246 and were not read again here; step 0 is a probe for them. Marks: R = read in the code, F = from a finding, I = inferred.
+
+## 0. The idea: right for CC targets, with limits
+- **How:** the leaf is word 11 of the status table. It rewrites the three message bytes and `jmp`s the stock handler (DT2 0x4011f5c4, DN2 0x40120f38, ST 0x40104258; 246:11-13 F). Stock then does channel to track, look-up, clamp, live-record lock and cache on all three devices (239:51-52, midi-seam.md:102-113 F).
+- **Not deeper:** 0x40121544 takes (track, cc, value, flag) (239:51 F). The dispatch pushed fewer arguments (I), and the leaf may not `jsr` (246 verdict).
+- **Channel:** the leaf writes the target track's channel, read from stock's per-track channel words at message time (DT2 0x42936876.., 239:51 F).
+  - A track with no channel: nothing happens.
+  - Two tracks on one channel: both move.
+  - Auto channel: not used; 239:51 is unclear on it.
+- **Receive off** (flag 0x429368f2, 239:51 F; that it is the RECEIVE CC/NRPN setting is unproven): stock drops the rewritten message too.
+- **NRPN targets: no.** They need four messages and the leaf has one `jmp`. A knob with a CC gets its CC, 7-bit as stock CC.
+- **Left out:** the 5 to 13 knobs per device without numbers (midi-seam.md:123-127 F) and knobs with NRPN only (count unknown). One message moves at most one stock knob.
+- **Module knobs the same way: not now.** It needs 6b, a hook in look-up 0x400dab9e, which is MIDI-task code that 246 does not cover. DN2 and Syntakt rows share one template number (239:43 F), the Syntakt has ten numbers per type (239:38 F), and FX numbers shadow stock (239:62 F). If 6b lands, a machine knob is a stock number with no new code here.
+- **Rejected, queue plus `dk_param_receive` for stock knobs:** it needs a stock-knob list of at least 1.2 KB and store part v2 (midi-seam.md:131 F), lands a tick late, and its setter (1,0,1) is only "very likely" equal (midi-seam.md:113 F).
+
+So there is one table and two deliveries: a stock number is rewritten; a `TargetId` (8 B, `runtime/core/abi/src/binding.rs:18-23` R) goes through one byte to the UI tick.
+
+## 1. Owners, tasks, publishing
+- `Midi`: the shell and tick.
+- `Mappings`: 64 slots of 14 B, with `save`, `delete`, `list`, `reload`.
+- `Route`: the pure decision `route(slots, msg) -> Pass | Rewritten | Taken`, in Rust and host-tested.
+- `Received`: one byte per slot (bit 7 new, bits 0-6 value).
+- `Learn`.
+- `StockNumbers`: later, for labels.
+
+**Files,** by the template (R, listing of `sdk/templates/service`, `services/lfo`, `services/shortcuts`):
+- `services/midi/src/{lib,midi,mappings,route,received,learn}.rs`, each with `<noun>/tests.rs`.
+- `dks/{module.toml,surface.toml}`, `dks/src/{lib,hooks,firmware,exports}.rs`, `hooks.s`.
+- `tests/{contract.rs,fixture/,device/}`.
+- The three port entries of the probe lane's `ports/fw/midi.toml:57-89` (R) change user to `core/services/midi`.
+
+**Tasks.**
+- MIDI task: an asm shim calls `Route` (ours, never blocks), then `jmp` stock or `rts`. Nothing of ours is on the stack when stock blocks.
+- UI task: tick (drain, learn, reload), the exports, the learn hook.
+
+**No lock, no second buffer.** The UI runs only while the MIDI task is blocked (246:23 F), so the leaf can interrupt the UI but not the reverse.
+- An edit is per slot: one byte store kills the slot, the other 13 bytes are written, one byte store revives it. The leaf sees a dead slot or a whole one.
+- The UI clears "new" with one `bclr` instruction, then reads the value.
+- Unload: the loader writes the stock word back first (246 F).
+- Project load: project slots are killed, then written. For part of one tick the device layer or stock answers (I).
+- Layers: the leaf prefers a project slot, so nothing is hidden or copied.
+
+## 2. Actions and notes
+- The leaf keeps the last value in the slot's byte and sets "new" on 63 to 64. The UI tick calls `fire` (`binding.rs:1` R).
+- Notes are word 9 of the same table, a second word patch. It needs its own run of the 246 probe.
+- Lost under load: knobs keep only the latest value, as stock's cache does. Two hits on one action inside one tick fire once.
+
+## 3. Learn
+- **Hook:** the stock page's call of the setter after a turn (DT2 0x4006d9bc, midi-seam.md:20 F; `ports/fw/param.toml:36-44` R). It is a UI-task site and installs as `lfo`'s hooks do (`services/lfo/dks/module.toml:37-55` R).
+- **Old value:** while armed, the hook skips the call, so the value never changes and nothing is stored or written back.
+- **Target:** the stock number comes from row +0x18 of the descriptor table (239:13 F; `param.toml:4-13` R). No CC gives the hint NO CC.
+- **Source:** the leaf copies the next CC, NRPN data or note into four bytes and swallows it. The tick saves, then arms again.
+- **Ways out:** NO tap; 30 s of tick counts; list full; project load; module or service leaving (hooks restored first). Nothing is ever pending.
+- **Module knobs:** need code to `TargetId`. That is a later step (decision 5).
+- **Unproven:** that this is the only turn site, and how the service sees NO.
+
+## 4. Saved form
+- Value: `[version, count]` plus up to 64 entries of 14 B, 898 B of the 1024 (review §3 F).
+- Entry:
+  - byte 0: source kind 2 bits, target kind 2 bits, channel 4 bits;
+  - number u16, its top bits holding scope and spare;
+  - track, from, to;
+  - 8 B target (`TargetId` or stock CC).
+- One value per scope.
+- A later version: the value is kept untouched, not used, and saves in that scope are refused (UPDATE DIGIKIT).
+
+## 5. Calls for screens and workbench
+Five: `list(first)`, `save(entry, slot)` (whole and idempotent), `delete(slot)`, `learn(start knob | start action | end)` with `status` (step, revision, last slot hit), and `stock_at(track, kind, number)` for a label. Actions come from the core's existing list. Names are the screen's own value.
+
+## 6. Clash
+- **How it replaces:** a matched message never reaches stock unchanged.
+- **The text:** for each track on the source's channel, the service calls stock's pure look-up (DT2 0x400dab9e, 239:26 F) and reads the row's short name.
+- It needs the filter type (Sound +0xa3, 239:28 F), which `CoreApi` lacks.
+
+## 7. Tests
+- Unit: `Route`, `Mappings` (full, layers, versions), `Learn` (every way out).
+- Contract: the standard suite.
+- Assembly: the word patch installs and restores.
+- Device: `midi-map` (save, send, read the knob, FUNC held, record lock, restart) and `midi-reload` (the probe on the real service).
+- Em's way in: the workbench MIDI panel sends; a mappings list with Save, Delete and Learn talks to a stub module that needs `midi`.
+
+## 8. Steps and bytes (all inferred; each step measures after its first part, 6c.17)
+
+| Step | Em can try | Code | Data |
+|---|---|---|---|
+| 0. Probe | nothing shipped | 0 | 0 |
+| 1. CC to stock knob, device scope, made in the panel | CC 20 moves the cutoff | ~1,900 | 896 |
+| 2. Module knobs and actions | CC moves a SHOT knob, fires an action | ~350 | 64 |
+| 3. Learn, stock knobs, NO light | learn from the panel | ~550 | 12 |
+| 4. Project scope | project wins | ~250 | 0 |
+| 5. NRPN sources, notes | NRPN, note to action | ~200 | 32 |
+| 6. Learn a module knob | | open | |
+| 7. Screens, `stock_at` | | ~250 | 0 |
+| Total | | ~3.5 K of 4 K | 1,004 of 1,024 |
+
+- Always loaded: 0 B, if `dk_param_receive` (32 B measured, review §3 F) is on main.
+- The leaf is about 65 instructions, about 400 B in Rust; stock's own look-up is 226 B (review §3 F).
+- No part is measured.
+- Left out: NRPN targets, knobs without a CC, two stock knobs from one message, key to knob, "selected track", Syntakt tracks 9 to 12 until proven, its FX track always.
+
+## 9. Risks, and the probe before step 1
+**Smallest probe:** the 246 fixture's leaf rewrites CC 20 channel 1 into CC 74 on track 1's channel. First read the two dispatch sites (DT2 0x4011f178, 0x4011f1e2) for where the argument points.
+- Fail case: running status keeps the status byte in that buffer, so the next message takes the wrong channel. The design then needs a copy and a changed pointer.
+- Same run: the receive flag; a track without a channel; ColdFire instructions per step with 64 slots (246:84 method).
+
+Other risks:
+- Hardware has never tried the swap (246:89).
+- A service leaving without a reload (246:92).
+- The CC number means another knob after a machine change.
+- One learn site for all pages.
+
+**Order:** 0, 1, 2, 3; 4 and 5 in either order; 7 after 3. 6b is independent.
+**Conflicts:** step 5 needs a second probe run; the clash text needs the filter type; step 6 against the 0 B budget.
+
+## To decide
+1. **Stock knobs by stock's own CC.** It works while the track has a MIDI channel. The mapping follows the CC number when the machine changes (against 6c.9). Knobs without a CC cannot be mapped. Recommend yes.
+2. **One message, one target** (6c.2 said several). Recommend yes for now; the saved form allows more later.
+3. **Stock's RECEIVE CC/NRPN off also switches mappings off.** Recommend yes: one rule. Otherwise only stock knobs go silent.
+4. **Two hits on one action within about 33 ms count as one.** Recommend accept.
+5. **Learn of a module knob:** up to 150 B always loaded (review §3), or try a 0 B walk first. Recommend try first, and ask again if it fails.
