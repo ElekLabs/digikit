@@ -143,3 +143,14 @@ Other risks:
 3. **Stock's RECEIVE CC/NRPN off also switches mappings off.** Recommend yes: one rule. Otherwise only stock knobs go silent.
 4. **Two hits on one action within about 33 ms count as one.** Recommend accept.
 5. **Learn of a module knob:** up to 150 B always loaded (review §3), or try a 0 B walk first. Recommend try first, and ask again if it fails.
+
+## LEARN, decided 2026-12-30
+
+Em's yes: show a knob by **pressing** it, not by turning it (finding 250), and about 12 KB for the service.
+
+- **Why press:** a push of a data knob is a key that a service can take on all three devices. The turn of a module's knob never reaches the place that was planned for it, and a turn changes the value.
+- **Flow:** LEARN on, NO blinks. Press a knob: it is selected, and nothing of the firmware opens. Move a control: the mapping is saved. Then the next knob. A tap of NO ends it, so do about 30 seconds without a press or a control, and the end of the service. Holding NO, or NO with another key, does not end it.
+- **Owner:** `Learn` in the service: off, waits for a knob, waits for a control. The page of the module and the page in the Workbench only start it, stop it and show its state.
+- **From the knob to its code:** the open page is asked (finding 250), and the same rule as for a save says whether it can be mapped. What cannot be mapped is refused with a short text and LEARN goes on.
+- **Names:** the service gives the name of a knob as the firmware writes it. A knob of a module has its name only while the module is loaded.
+- **Order:** 2a the service (LEARN, names, light), 2b the module `mappings` (screen and Workbench page).
