@@ -93,6 +93,7 @@ impl Collection {
             fmax,
             fdef,
             glyph: parameter.glyph,
+            stepped: u32::from(parameter.flags) & layout::PARAMETER_FLAG_STEPPED != 0,
             ..P0
         };
         (knob.name, knob.short) = (parameter.label, parameter.short_label);

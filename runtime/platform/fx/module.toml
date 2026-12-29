@@ -86,9 +86,9 @@ refuse_entries_except = ["core/dynfx"]
 
 # A row is 24 words (the send route's words 18 to 22 are described below the list):
 #   0 pc (0 ends the table, 0xffffffff is a free row that the adapter skips: core/dynfx), 1 desc, 2 state, 3 enabled (1: on), 4 to 11 the
-#   parameter words p0 to p7 (DK_FX_MAX_PARAMS), 12 was (enabled in the last block), 13 mix (float, the dry/wet blend, default 1.0), 14 dis (1: switched off by its faults until the
+#   parameter words p0 to p7 (DK_FX_MAX_PARAMS), 12 control (the fx service's smoother: stepped knobs, jump number), 13 mix (float, the dry/wet blend, default 1.0), 14 dis (1: switched off by its faults until the
 #   next start), 15 the block of the fault window's start, 16 faults in the window, 17 faults since the start, 18 route, 19 to 22 the send amounts,
-#   23 spare. The words from 12 on belong to the adapter. The registry's window 2 of core/dsp-link is this table (24 words a row).
+#   23 was (enabled in the last block). The words from 12 on belong to the adapter; the fx service writes words 4 to 13 in one transfer. The registry's window 2 of core/dsp-link is this table (24 words a row).
 #   Route (word 18): 0 the master chain (the default), 1 a send bus of the 16 tracks (the send hook of the Digitakt II, src/dsp/fxsend.s): the effect's input is
 #   the sum over the tracks of gain * the track's bus, its wet output times MIX (word 13, the return level) is added to the FX return bus. Other values: the row
 #   is run by neither hook. Send amounts (words 19 to 22): one byte for each track, track t in word 19 + t / 4, byte t % 4 (little endian), 0 to 127 (larger values
@@ -139,7 +139,7 @@ name = "p7"
 kind = "u32"
 default = 0
 [[registry.field]]
-name = "was"
+name = "control"
 kind = "u32"
 default = 0
 [[registry.field]]
@@ -183,7 +183,7 @@ name = "amt3"
 kind = "u32"
 default = 0
 [[registry.field]]
-name = "spare23"
+name = "was"
 kind = "u32"
 default = 0
 

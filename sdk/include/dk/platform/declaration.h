@@ -51,6 +51,11 @@
 #define DK_PARAM_LATCHED DK_PARAMETER_FLAG_LATCHED
 /** `flags` of a parameter: an LFO cannot move it. */
 #define DK_PARAM_NO_LFO DK_PARAMETER_FLAG_NO_LFO
+/**
+ * `flags` of a parameter of an effect: the knob has steps (a switch or a list). The effect gets each
+ * value at once. The value of a knob without this flag glides to its new position.
+ */
+#define DK_PARAM_STEPPED DK_PARAMETER_FLAG_STEPPED
 
 /** One machine of a module. */
 typedef struct dk_machine_def {
@@ -92,7 +97,7 @@ typedef struct dk_parameter_def {
     uint16_t feel;         /**< machine: how the knob behaves, DK_ROW_* */
     uint8_t role;          /**< machine: DK_ROLE_NONE or DK_ROLE_TUNE */
     uint8_t display;       /**< effect: DK_PERCENT or DK_BIPOLAR */
-    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO */
+    uint16_t flags;        /**< DK_PARAM_LATCHED, DK_PARAM_NO_LFO, DK_PARAM_STEPPED */
     uint8_t scope;         /**< setting only: DK_SCOPE_TRACK or DK_SCOPE_KIT */
     uint8_t reserved;      /**< 0 */
     float dsp_min;         /**< effect: the value at the lowest knob position */

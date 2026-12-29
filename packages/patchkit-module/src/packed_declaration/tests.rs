@@ -19,6 +19,7 @@ fn declared() -> PackedDeclaration {
             ("ascend".into(), "rate".into()),
         ],
         pages: 0,
+        stepped: false,
         exports: vec![],
     }
 }

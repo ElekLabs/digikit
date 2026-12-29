@@ -57,7 +57,7 @@ pub unsafe fn check_body(b: *const u8) -> i32 {
                 f32::from_bits(rd32(k.add(12))),
                 f32::from_bits(rd32(k.add(16))),
             );
-            if pos >= 8 || seen & (1 << pos) != 0 || disp > 1 {
+            if pos >= 8 || seen & (1 << pos) != 0 || disp > (KNOB_BIPOLAR | KNOB_STEPPED) {
                 return E_FORMAT;
             }
             seen |= 1 << pos;

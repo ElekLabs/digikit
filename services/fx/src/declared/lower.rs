@@ -1,6 +1,6 @@
 //! The lowering of a collection to the effect records and to the route flags and knob defaults of the effects' DSP rows.
 use super::*;
-use crate::image::{KIND_EFFECT, LEN_EFFECT, SERVICE_EFFECT};
+use crate::image::{KIND_EFFECT, KNOB_BIPOLAR, KNOB_STEPPED, LEN_EFFECT, SERVICE_EFFECT};
 use dkheader::{FXF_DEFAULT_SEND, FXF_NOMASTER, FXF_SEND};
 use dkrt_abi::keys::KeysCopy;
 use dkrt_abi::provider::Status;
@@ -56,7 +56,15 @@ pub fn lower(b: &Collection, keys: &KeysCopy, o: &mut RecordSink) -> Result<(), 
                     return Err(E_FORMAT);
                 }
                 o.p32(j as u32); // position: the knob's place in the list
-                o.p32(if q.kind == DK_BIPOLAR { 1 } else { 0 });
+                let mut display = if q.kind == DK_BIPOLAR {
+                    KNOB_BIPOLAR
+                } else {
+                    0
+                };
+                if q.stepped {
+                    display |= KNOB_STEPPED;
+                }
+                o.p32(display);
                 o.p32(q.fmin);
                 o.p32(q.fmax);
                 o.p32(q.fdef);

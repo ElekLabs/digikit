@@ -12,7 +12,7 @@ impl Fx {
     pub(crate) unsafe fn tick_values<C: CoreApi>(&mut self, core: &C) {
         self.project_pass(core);
         let live = self.dsp.live_rows(core);
-        self.knobs.tick(core, &self.effects, live);
+        self.knobs.tick(core, &self.effects, live, &self.dsp);
         self.sends.tick(core, &self.effects, live);
     }
 
@@ -30,6 +30,9 @@ impl Fx {
                 // the routes of the settings are the installed project's now
                 self.route_change.installed();
                 self.route_view.publish(core, &self.effects);
+            }
+            if news.new_values() {
+                self.knobs.jump();
             }
             self.knobs
                 .project(core, self.project, &news, &mut self.part, &mut notices);

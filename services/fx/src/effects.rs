@@ -197,6 +197,10 @@ pub struct RowSet(u32);
 
 impl RowSet {
     #[inline]
+    pub fn remove(&mut self, row: usize) {
+        self.0 &= !(1 << row);
+    }
+
     pub fn contains(&self, row: usize) -> bool {
         row < MAX_FX && self.0 & (1 << row) != 0
     }

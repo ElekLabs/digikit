@@ -28,6 +28,7 @@ pub struct PackedDeclaration {
     /// (the unit's id, `-` for a setting of the module; the parameter's id), in table order
     parameters: Vec<(String, String)>,
     pages: u32,
+    stepped: bool,
     exports: Vec<(u32, u32)>,
 }
 
@@ -126,6 +127,7 @@ impl PackedDeclaration {
         for i in 0..declaration.count(TableKind::Parameters) {
             let parameter = declaration.parameter(i).map_err(read)?;
             let unit = parameter.unit().map_or_else(|| "-".to_string(), text);
+            out.stepped |= u32::from(parameter.flags()) & layout::PARAMETER_FLAG_STEPPED != 0;
             out.parameters.push((unit, text(parameter.id())));
         }
         Ok(out)
@@ -156,6 +158,11 @@ impl PackedDeclaration {
 
     pub fn declares_machines(&self) -> bool {
         !self.machines.is_empty()
+    }
+
+    /// Is a knob declared stepped (`DK_PARAM_STEPPED`)? An older runtime refuses the flag.
+    pub fn declares_stepped(&self) -> bool {
+        self.stepped
     }
 
     pub fn declares_effects(&self) -> bool {

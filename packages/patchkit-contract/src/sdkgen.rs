@@ -1349,6 +1349,8 @@ struct Runtime {
     command_part: String,
     /// The runtime version that first reads a `dk_module_menu_row`.
     module_menu_row: String,
+    /// The runtime version that first takes a parameter with `DK_PARAM_STEPPED`.
+    parameter_stepped: String,
     /// The runtime version that first knows the parameter store part (`PART_PARAMETERS`) of a provider row.
     parameters_part: String,
     /// The runtime version that first accepts a content module with exports or the identity entry.
@@ -1420,6 +1422,12 @@ pub fn resident_query_runtime() -> u32 {
 pub fn workbench_typed_runtime() -> u32 {
     parse_runtime(&sdk_embedded().runtime.workbench_typed)
         .expect("sdk/decl [runtime] workbench_typed")
+}
+
+/// Minimum runtime for a content module with a stepped knob.
+pub fn parameter_stepped_runtime() -> u32 {
+    parse_runtime(&sdk_embedded().runtime.parameter_stepped)
+        .expect("sdk/decl [runtime] parameter_stepped")
 }
 
 /// Minimum runtime for a file that declares a DIGIKIT menu row.
@@ -1757,6 +1765,12 @@ fn parse(text: &str) -> Result<Sdk> {
         ));
     }
     let menu_row = parse_runtime(&sdk.runtime.module_menu_row)?;
+    let stepped = parse_runtime(&sdk.runtime.parameter_stepped)?;
+    if stepped > version {
+        return Err(err!(
+            "{SOURCE}: [runtime] parameter_stepped must not be above [runtime] version"
+        ));
+    }
     if menu_row < exports || menu_row > version {
         return Err(err!(
             "{SOURCE}: [runtime] module_menu_row must be between module_exports and version"
@@ -1777,6 +1791,7 @@ fn parse(text: &str) -> Result<Sdk> {
         ("module_bindings", bindings),
         ("large_arena", large),
         ("module_menu_row", menu_row),
+        ("parameter_stepped", stepped),
         ("[declaration_tables] runtime", tables),
     ] {
         if floor >> 8 != version >> 8 {

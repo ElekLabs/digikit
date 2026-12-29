@@ -17,3 +17,7 @@ pub(crate) const TAB_WORDS: usize = 72;
 pub(crate) const ROW_BYTES: usize = 0x2c;
 pub(crate) const IDS_MAX: usize = 8;
 pub(crate) const DEFS_MAX: usize = 64;
+
+/// The bits of a knob record's display word: the knob is bipolar; it has steps (`DK_PARAM_STEPPED`), so its value is not smoothed.
+pub(crate) const KNOB_BIPOLAR: u32 = 1;
+pub(crate) const KNOB_STEPPED: u32 = 2;

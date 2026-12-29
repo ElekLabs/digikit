@@ -32,6 +32,13 @@ pub(crate) struct News {
     pub(crate) freeze: bool,
 }
 
+impl News {
+    /// Do the kits hold other values than before: an image was installed, or a kit was loaded or written from a file?
+    pub(crate) fn new_values(&self) -> bool {
+        self.installed || self.loaded.any() || self.copied.any()
+    }
+}
+
 /// All-zero bytes are its start state.
 pub(crate) struct PartPass {
     registered: bool,

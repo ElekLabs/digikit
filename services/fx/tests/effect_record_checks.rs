@@ -276,7 +276,7 @@ fn a_knob_of_an_effect_record_has_its_own_position_a_range_and_a_default_inside_
                 )
             }),
         ),
-        ("display kind 2", first(0, 2, 0.0, 1.0, 0.5)),
+        ("display kind 4", first(0, 4, 0.0, 1.0, 0.5)),
         ("min equal to max", first(0, 0, 1.0, 1.0, 1.0)),
         ("min over max", first(0, 0, 1.0, 0.0, 0.5)),
         ("default under min", first(0, 0, 0.0, 1.0, -0.1)),

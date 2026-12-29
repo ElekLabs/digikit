@@ -1,5 +1,6 @@
 //! The UI-loop pass: the values of the kit's array against the DSP rows, and what the DSP has taken.
-use super::{knob_value, mix_value, Knobs};
+use super::Knobs;
+use crate::dsp_rows::DspRows;
 use crate::effects::{Effects, RowSet};
 use crate::image::*;
 use dkrt_abi::core_api::CoreApi;
@@ -7,9 +8,15 @@ use dkrt_abi::dsp::MAX_FX;
 use dkrt_abi::mem::iw;
 
 impl Knobs {
-    /// Once per UI-loop pass: note which values the DSP has taken, put the values in a new kit's array, and hand the changed values to the link. `live` holds the effect rows the DSP
-    /// runs and is free to take a value.
-    pub unsafe fn tick<C: CoreApi>(&mut self, core: &C, effects: &Effects, live: RowSet) {
+    /// Once per UI-loop pass: note which values the DSP has taken, put the values in a new kit's array, and hand the words of a row with a change to the link. `live` holds
+    /// the effect rows the DSP runs and is free to take a value; `dsp` has the words of a row without a knob.
+    pub unsafe fn tick<C: CoreApi>(
+        &mut self,
+        core: &C,
+        effects: &Effects,
+        live: RowSet,
+        dsp: &DspRows,
+    ) {
         if !effects.iter().any(|(_, row)| row.effect().is_some()) {
             return;
         }
@@ -18,7 +25,7 @@ impl Knobs {
             return;
         }
         self.confirm(core, effects);
-        self.values(core, effects, live, inf);
+        self.values(core, effects, live, dsp, inf);
         self.publish_counts();
     }
 
@@ -28,6 +35,7 @@ impl Knobs {
         core: &C,
         effects: &Effects,
         live: RowSet,
+        dsp: &DspRows,
         inf: *const u32,
     ) {
         let mut k;
@@ -35,11 +43,14 @@ impl Knobs {
         if kit == 0 {
             return;
         }
+        self.controls.follow(kit);
         let arr = kit + iw(inf, w::ARRAY_OFF);
         self.polls = self.polls.wrapping_add(1);
         k = 0;
         while k < MAX_FX {
             if effects.is_loaded(k) {
+                // only when the row is in the DSP and no load is going on; the link sends the newest words of the row when it is free
+                let mut send = self.controls.due(k);
                 let mut j = 0;
                 while j < WORDS {
                     if self.has_word(k, j) {
@@ -55,49 +66,15 @@ impl Knobs {
                             self.cur[k][j] = n;
                             self.changes += 1;
                         }
-                        // only when the row is in the DSP and no load is going on; the link sends the newest value of the word when it is free
-                        if n != self.want[k][j] && live.contains(k) {
-                            self.set_knob(core, k, j, n);
-                        }
+                        send |= n != self.want[k][j];
                     }
                     j += 1;
                 }
+                if send && live.contains(k) {
+                    self.send_row(core, k, dsp.par(k));
+                }
             }
             k += 1;
-        }
-    }
-
-    /// The link slot and the DSP word of word `j` of effect row `k` for the raw value `n`: knob j is word 4 + j (a float in [min, max]), MIX is word 13.
-    unsafe fn knob_word<C: CoreApi>(
-        &self,
-        c: &C,
-        k: usize,
-        j: usize,
-        n: i32,
-    ) -> Option<(dkrt_abi::link::Slot, u32)> {
-        let (word, bits) = if j == WORDS - 1 {
-            (dkrt_abi::dsp::FXW_MIX, mix_value(n))
-        } else {
-            (4 + j as u32, knob_value(self.min[k][j], self.span[k][j], n))
-        };
-        fx_slot(c, k, word).map(|slot| (slot, bits))
-    }
-
-    /// Hand the raw value `n` of word `j` of effect row `k` to the link as the word's live value.
-    pub(crate) unsafe fn set_knob<C: CoreApi>(
-        &mut self,
-        c: &C,
-        k: usize,
-        j: usize,
-        n: i32,
-    ) -> bool {
-        match self.knob_word(c, k, j, n) {
-            Some((slot, bits)) => {
-                c.link_set(slot, bits);
-                self.want[k][j] = n;
-                true
-            }
-            None => false,
         }
     }
 

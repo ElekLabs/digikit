@@ -12,6 +12,7 @@
 .GLOBAL _te_param;
 .GLOBAL _te_trash;
 .GLOBAL _te_stray;
+.GLOBAL _te_words;
 
 // out = 0.5 in; state word 0 counts the calls since the state was zeroed
 _te_half:
@@ -93,6 +94,17 @@ _te_param:
     I1 = DM(DK_FX_IN_W_OUT, I2);
     LCNTR = DK_FX_BLOCK, DO _te_pl UNTIL LCE;
 _te_pl: DM(I1, M6) = R2;
+    R0 = DK_FX_OK;
+    JUMP (M13, I13);
+
+// out[0 to 7] = the parameter words the module gets, bit for bit (the rest of the output as it was)
+_te_words:
+    I0 = R12;
+    I2 = R8;
+    I1 = DM(DK_FX_IN_W_OUT, I2);
+    LCNTR = 8, DO _te_wl UNTIL LCE;
+        R0 = DM(I0, M6);
+_te_wl: DM(I1, M6) = R0;
     R0 = DK_FX_OK;
     JUMP (M13, I13);
 

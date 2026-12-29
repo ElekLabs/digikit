@@ -1202,6 +1202,7 @@ fn pack_inner(
             module_bindings: !shortcuts.bindings().is_empty(),
             large_arena,
             menu_row: menu_row.is_some(),
+            stepped_parameter: declaration.declares_stepped(),
         }
         .runtime();
         let floors: Vec<(&str, u32)> = declaration_needs(
@@ -2470,9 +2471,15 @@ pub(crate) mod tests {
         assert_eq!(Dkm::parse(&f).unwrap().imports, vec!["dk_settings_open"]);
         // one that links only a service import, or nothing of the SDK, needs no runtime version
         let mut o = entry_object(&[0, 8]);
-        o.symbols.push(sym("dk_machine_page_set_turn_scale", None, 0));
-        o.relocs
-            .push(rel(".text", 0, "cf.32", "dk_machine_page_set_turn_scale", 0));
+        o.symbols
+            .push(sym("dk_machine_page_set_turn_scale", None, 0));
+        o.relocs.push(rel(
+            ".text",
+            0,
+            "cf.32",
+            "dk_machine_page_set_turn_scale",
+            0,
+        ));
         o.stamp_isa();
         assert_eq!(get(&pack(&o, &opts()).unwrap(), H_RUNTIME), 0);
         assert_eq!(get(&pack(&object(), &opts()).unwrap(), H_RUNTIME), 0);
@@ -2841,7 +2848,9 @@ pub(crate) mod tests {
         };
         assert!(with(&|g| put(g, 4, 2)).contains("format 2 is not supported"));
         assert!(with(&|g| g[H_NAME] = b' ').contains("bad module name"));
-        assert!(with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name"));
+        assert!(
+            with(&|g| g[H_NAME..H_NAME + 3].copy_from_slice(b"fx/")).contains("bad module name")
+        );
         assert!(with(&|g| put(g, H_ROLE, 3)).contains("role 3 is not supported"));
         // the first relocation: past the image, an unknown kind, an import that is not in the import table
         let at = get(&f, H_RELOC_OFF) as usize;

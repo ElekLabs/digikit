@@ -1,6 +1,7 @@
 use super::*;
 use crate::sdkgen::{
-    declaration_tables_runtime, large_arena_runtime, minor_runtime, module_bindings_runtime, module_exports_runtime,
+    declaration_tables_runtime, large_arena_runtime, minor_runtime, module_bindings_runtime,
+    module_exports_runtime, parameter_stepped_runtime,
 };
 
 #[test]
@@ -112,4 +113,14 @@ fn only_a_file_that_no_small_arena_can_hold_declares_the_large_arena_floor() {
         ..Default::default()
     };
     assert_eq!(large.runtime(), large_arena_runtime());
+}
+
+#[test]
+fn a_module_with_a_stepped_knob_needs_the_runtime_that_takes_the_flag() {
+    let floor = RegistrationFloor {
+        declaration_tables: true,
+        stepped_parameter: true,
+        ..Default::default()
+    };
+    assert_eq!(floor.runtime(), parameter_stepped_runtime());
 }
