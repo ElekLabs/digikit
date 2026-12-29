@@ -916,7 +916,7 @@ impl Emulator {
             .map_err(|e| format!("SdGateEnable({e:?})"))?;
         board.attach_time(Time::with_dtims(
             TimerPolicy::Oracle,
-            vec![3, 2, 0],
+            periph::pit::CHANNELS.to_vec(),
             vec![3, 1],
             ips as f64,
         ));
