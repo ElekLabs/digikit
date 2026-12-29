@@ -20,55 +20,55 @@ const _: api::DkSequencerFreezeRestsFn = crate::exports::dk_sequencer_freeze_res
 pub fn exports() -> [(u32, *const u8); 13] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_open"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_open") },
             crate::exports::dk_sequencer_open as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_skip_tracks") },
             crate::exports::dk_sequencer_skip_tracks as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_on_pass"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_on_pass") },
             crate::exports::dk_sequencer_on_pass as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_shape_claim"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_shape_claim") },
             crate::exports::dk_sequencer_shape_claim as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_shape_mask"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_shape_mask") },
             crate::exports::dk_sequencer_shape_mask as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_shape_release"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_shape_release") },
             crate::exports::dk_sequencer_shape_release as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_track_owner"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_track_owner") },
             crate::exports::dk_sequencer_track_owner as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_track_length"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_track_length") },
             crate::exports::dk_sequencer_track_length as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_page"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_page") },
             crate::exports::dk_sequencer_page as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_position"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_position") },
             crate::exports::dk_sequencer_position as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_trigs"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_trigs") },
             crate::exports::dk_sequencer_trigs as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_edit_trigs"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_edit_trigs") },
             crate::exports::dk_sequencer_edit_trigs as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests"),
+            const { dkrt_svc_rt::name_hash("dk_sequencer_freeze_rests") },
             crate::exports::dk_sequencer_freeze_rests as *const u8,
         ),
     ]

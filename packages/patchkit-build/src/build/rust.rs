@@ -9,6 +9,7 @@
 use super::canon::Canonical;
 use super::cargo_lock::{CargoLock, PathCrate};
 use super::elf;
+use super::quiet_panics;
 use super::test_source::TestSources;
 use super::toolchain::{self as tc, Env, TempDir};
 use crate::error::*;
@@ -63,6 +64,10 @@ struct PackageMetadata {
 struct PatchkitMetadata {
     #[serde(rename = "staged-dir")]
     staged_dir: Option<String>,
+    /// The panic handler this crate gives reads nothing of the `PanicInfo`: an object that links the crate drops the panic messages, and must
+    /// have that handler ([`quiet_panics`]).
+    #[serde(rename = "panic-info-unused", default)]
+    panic_info_unused: bool,
 }
 
 #[derive(Deserialize)]
@@ -207,6 +212,21 @@ pub(super) fn path_manifests(manifest: &Path) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
+/// Does the object of `manifest` take a panic handler that reads nothing of the `PanicInfo`? The crate or a path dependency says so.
+fn panic_info_unused(manifest: &Path) -> Result<bool> {
+    for m in path_manifests(manifest)? {
+        let package = parse_cargo(&tc::read_text(&m)?, &m)?.package;
+        if package
+            .metadata
+            .and_then(|metadata| metadata.patchkit)
+            .is_some_and(|patchkit| patchkit.panic_info_unused)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The `Cargo.lock` of the build of `manifest`: the entries of its dependency closure, from the lock beside the manifest (see [`CargoLock`]).
 /// It is the staged tree's lock and part of the key.
 fn crate_lock(manifest: &Path) -> Result<String> {
@@ -263,6 +283,10 @@ fn key_of(manifest: &Path, cargo_flags: &[String], generation: u32, lock: &str) 
     h.update(tc::RUST_TARGET_JSON);
     h.update(CF_HELPERS.as_bytes());
     h.update(generation.to_le_bytes());
+    if panic_info_unused(&manifest)? {
+        h.update(b"quiet panics\0");
+        h.update(quiet_panics::GENERATION.to_le_bytes());
+    }
     // the form of the object (section order and names): a change of it re-keys every Rust object
     h.update(super::canon::GENERATION.to_le_bytes());
     h.update(crate::dko::GENERATION.to_le_bytes());
@@ -784,7 +808,7 @@ fn build_object(
         ));
     }
     // Rust-mangled names (_R...) are internal (the panic handler, helpers with crate hashes): not roots
-    exports.retain(|e| !e.starts_with("_R"));
+    exports.retain(|e| !e.starts_with("_R") && e != quiet_panics::ENTRY);
     exports.sort();
     exports.dedup();
     let mut args = vec![
@@ -814,15 +838,27 @@ fn build_object(
         None,
     )?;
     args.push(helper_obj.display().to_string());
+    let quiet = panic_info_unused(manifest)?;
+    if quiet {
+        let stubs = quiet_panics::redirect(env, &lib, &members, work.path(), manifest)?;
+        args.push(stubs.display().to_string());
+    }
     args.push(tc::canon(&lib).display().to_string());
     tc::run(&env.m68k("ld")?, &args, None)?;
+    if quiet {
+        quiet_panics::check(env, out, manifest)?;
+    }
     if let Some(keep) = keep {
         std::fs::copy(out, keep).map_err(|e| err!("{}: {e}", keep.display()))?;
     }
     let objcopy = env.m68k("objcopy")?;
     let o = out.display().to_string();
     // Internal names carry crate hashes: make them local, so the object does not depend on where the crate was built.
-    tc::run(&objcopy, &tc::strs(&["-w", "-L", "_R*", &o]), None)?;
+    tc::run(
+        &objcopy,
+        &tc::strs(&["-w", "-L", "_R*", "-L", quiet_panics::ENTRY, &o]),
+        None,
+    )?;
     // The compiler's own helpers are private copies: two Rust objects in one image would export the same name.
     let mut helpers: Vec<String> = globals(env, out)?
         .0

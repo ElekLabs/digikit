@@ -8,7 +8,7 @@ const _: api::DkMachinePageSetTurnScaleFn = crate::fw::dk_machine_page_set_turn_
 pub fn exports() -> [(u32, *const u8); 1] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_machine_page_set_turn_scale"),
+            const { dkrt_svc_rt::name_hash("dk_machine_page_set_turn_scale") },
             crate::fw::dk_machine_page_set_turn_scale as *const u8,
         ),
     ]

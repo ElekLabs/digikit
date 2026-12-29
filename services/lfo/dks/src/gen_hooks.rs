@@ -23,15 +23,15 @@ pub extern "C" fn lfo_ui_graph() {}
 pub fn hook_words() -> [(u32, *const u8); 3] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.lfo.hook.wave_name"),
+            const { dkrt_svc_rt::name_hash("cf.lfo.hook.wave_name") },
             lfo_ui_name4 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.lfo.hook.wave_name3"),
+            const { dkrt_svc_rt::name_hash("cf.lfo.hook.wave_name3") },
             lfo_ui_name3 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.lfo.hook.graph_vec"),
+            const { dkrt_svc_rt::name_hash("cf.lfo.hook.graph_vec") },
             lfo_ui_graph as *const () as *const u8,
         ),
     ]
