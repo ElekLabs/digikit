@@ -252,6 +252,11 @@ A block reads as its class, as its most called function and the number of others
 its address range. No AI note names a block. A name such as `dsp.stage.fn.voice_driver` reads as
 `voice_driver` where that names one function (`symbols/index/short_name.rs`); the pointer shows it in full.
 
+**Running now** measures the target while it is on ([what is measured and what it costs](INSTRUMENTATION.md)):
+the map lights the functions of the last seconds, the list holds only those, and a function's page says
+whether it ran and how often it was called, and from where. **Show cost** also samples where the time goes,
+and slows the target more. Only the main processor is measured, and only an emulator has a source today.
+
 A processor is on the map when its database is ready. Syntakt's main processor needs only the reader views
 (`add_reader_views` above). Its second ColdFire (stored as `dsp/`) is not on Explore yet: it needs the hash
 of the peer image in the port file, a processor of its own in the index and the app, and its reader views.

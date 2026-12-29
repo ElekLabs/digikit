@@ -1,7 +1,8 @@
 // The page of what is open, beside the list or beside the map.
-import { Match, Switch, type JSX } from 'solid-js';
+import { Match, Show, Switch, type JSX } from 'solid-js';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
+import RunningFacts from './live/RunningFacts';
 import type { Exploration } from './exploration';
 
 export default function DetailPage(props: { exploration: Exploration }): JSX.Element {
@@ -9,7 +10,21 @@ export default function DetailPage(props: { exploration: Exploration }): JSX.Ele
     <Switch>
       <Match when={props.exploration.page()?.function}>
         {(found) => (
-          <FunctionPage of={found()} open={props.exploration.open} openPair={props.exploration.pairLink(found())} />
+          <FunctionPage
+            of={found()}
+            open={props.exploration.open}
+            openPair={props.exploration.pairLink(found())}
+            running={
+              <Show when={props.exploration.running.on()}>
+                <RunningFacts
+                  running={props.exploration.running}
+                  of={found()}
+                  release={props.exploration.release()!}
+                  open={props.exploration.open}
+                />
+              </Show>
+            }
+          />
         )}
       </Match>
       <Match when={props.exploration.page()?.parameter}>

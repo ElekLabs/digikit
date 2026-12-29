@@ -296,9 +296,10 @@ still fire from the page, and the report shows which probes had no hit.
 
 ## Running now (live measurement)
 
-Which functions of the running emulator's main processor run, how often and called by whom, for the Workbench's Firmware page. One owner,
+Which functions of the running emulator's main processor run, how often and called by whom. The Workbench's Explore page shows it with
+its **Running now** and **Show cost** (`normal`) switches. One owner,
 `LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
-from a `LiveSource` and ends by itself when the emulator stops, reloads or restores, or the target changes. Nothing is on until it starts.
+from a `LiveSource` and ends by itself when the target stops, reloads or restores, or another one is selected. Nothing is on until it starts.
 
 | measure | turned on by | instrument | how |
 |---|---|---|---|

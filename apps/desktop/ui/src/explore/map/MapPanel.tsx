@@ -17,6 +17,8 @@ import { functionKey } from '@digi/workbench-core/function-id.ts';
 import DetailPage from '../DetailPage';
 import type { Exploration } from '../exploration';
 import { processorName } from '../processor-name';
+import RunningSwitches from '../live/RunningSwitches';
+import { runningStatus } from '../live/running-status';
 import { createCodeMapView } from './code-map-view';
 import { layoutTiles, type Picture, type Size } from './layout-tiles';
 import { cursorItems, isDirection, neighbour } from './map-cursor';
@@ -39,6 +41,10 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
   const [cursor, setCursor] = createSignal(0);
   const [keyboard, setKeyboard] = createSignal(false);
 
+  const running = untrack(() => props.exploration.running);
+  /** What lights the map: what runs now while that is measured, else the chosen parameter. */
+  const highlight = () => (running.on() ? running.highlight() : map.highlight());
+  const live = () => runningStatus(running.state(), props.exploration.release());
   const open = () => !!props.exploration.item();
   /** The size without the page beside it: opening the page squeezes the picture and moves no tile. */
   const fullSize = createMemo<Size>((last) => (open() && last.width ? last : size()), { width: 0, height: 0 });
@@ -74,7 +80,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
     return {
       picture: drawn,
       dim: dim(),
-      highlight: map.highlight(),
+      highlight: highlight(),
       replay: map.replay(),
       selected: key ? drawn.tiles.find((tile) => tile.key === key) : undefined,
       links: key ? linksOf(atlas, drawn, key) : [],
@@ -143,7 +149,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
       const block = atlas.block(target.cpu, target.block);
       return block && { ...found, title: block.name, detail: `${block.functions.length} functions: click to go in` };
     }
-    const light = map.highlight()?.lights.get(target.of.key);
+    const light = highlight()?.lights.get(target.of.key);
     const block = atlas.block(target.of.cpu, target.of.block);
     return {
       ...found,
@@ -186,6 +192,8 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
           class="code-map-parameter"
           aria-label="Parameter that lights the map"
           value={map.parameterId() ?? ''}
+          disabled={running.on()}
+          title={running.on() ? 'Switch Running now off to see what responds to a parameter' : undefined}
           onChange={(event) => map.chooseParameter(event.currentTarget.value || undefined)}
         >
           <option value="">No parameter</option>
@@ -200,16 +208,17 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         <button
           type="button"
           class="explore-chip"
-          disabled={!map.highlight()?.lights.size}
+          disabled={running.on() || !map.highlight()?.lights.size}
           onClick={() => map.replayParameter()}
         >
           Turn the knob
         </button>
-        <Show when={map.highlight()}>
-          {(highlight) => (
+        <RunningSwitches running={running} />
+        <Show when={highlight()}>
+          {(shown) => (
             <ul class="code-map-legend" aria-label="Legend">
-              <For each={Object.entries(highlight().labels)}>{([kind, label]) => <li class={kind}>{label}</li>}</For>
-              <li class="none">no response seen</li>
+              <For each={Object.entries(shown().labels)}>{([kind, label]) => <li class={kind}>{label}</li>}</For>
+              <li class="none">{shown().unlit}</li>
             </ul>
           )}
         </Show>
@@ -261,7 +270,9 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         </Show>
       </div>
       <p class="code-map-footer">
-        <span aria-live="polite">{map.highlight()?.summary}</span>
+        <span aria-live="polite" classList={{ 'explore-error': live()?.failed }}>
+          {live()?.text ?? (running.on() ? '' : map.highlight()?.summary)}
+        </span>
         <span class="explore-muted">Click: go in · Esc or right click: out · scroll: zoom · drag: move</span>
       </p>
       <p class="code-map-spoken" aria-live="polite">

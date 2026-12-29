@@ -1227,6 +1227,7 @@ export default function WorkbenchShell(
                   returnTo={returnPoint.label()}
                   back={returnPoint.back}
                   databasesChanged={functionLocator.forget}
+                  liveRun={liveRun}
                 />
                 <Show when={page() === 'firmware'}>
                   <FirmwarePage />

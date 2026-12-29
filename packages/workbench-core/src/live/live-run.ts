@@ -1,5 +1,5 @@
 // The one owner of a live measurement: it alone starts and stops one. It runs one at a time, reads a window after each `windowMs`, and ends it
-// when what it measures goes away (the emulator stops, reloads or restores, or the target changes).
+// when what it measures goes away (the target stops, reloads or restores, or another one is selected).
 import { errorText } from '@digi/error-text';
 import type { CodeNames } from './code-names.ts';
 import type { CostSetting, LiveProcessor, LiveSession, LiveSource, Measures } from './live-source.ts';
@@ -39,7 +39,7 @@ export interface LiveRunDeps {
 export type LiveRun = ReturnType<typeof createLiveRun>;
 
 const WINDOW_MS = 1000;
-const GONE = 'The emulator stopped or the target changed.';
+const GONE = 'The target stopped or changed.';
 
 const timer = (ms: number, run: () => void) => {
   const id = setTimeout(run, ms);
@@ -143,11 +143,11 @@ export function createLiveRun(deps: LiveRunDeps) {
         if (running?.processor === processor) return;
         if (running) await end({ name: 'idle' });
         const subject = deps.subject();
-        if (subject === undefined) return set({ name: 'failed', reason: 'The emulator is not running.' });
+        if (subject === undefined) return set({ name: 'failed', reason: 'Nothing runs on the target.' });
         set({ name: 'starting', processor });
         try {
           const source = (await deps.sources()).find((s) => s.processor === processor);
-          if (!source) throw new Error(`The emulator has no ${processor} processor to measure.`);
+          if (!source) throw new Error(`Nothing on this target can measure its ${processor} processor yet.`);
           const names = await deps.names();
           await names.refresh();
           const session = await source.open();

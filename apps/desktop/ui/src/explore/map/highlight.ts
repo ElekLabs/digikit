@@ -21,6 +21,8 @@ export interface Highlight {
   lights: ReadonlyMap<string, Light>;
   /** What each kind that can light here means. */
   labels: Partial<Record<LightKind, string>>;
+  /** What no light means here. */
+  unlit: string;
   /** What was measured, in words. */
   summary: string;
 }
@@ -55,7 +57,7 @@ export function runHighlight(parameter: FirmwareParameter, release: string): Hig
         lights.size - states === 1 ? 's' : ''
       } the sound. Seen in recorded emulator runs that changed this parameter.`
     : `${name}: ${parameter.respondsNote ?? 'no recorded run shows a response.'}`;
-  return { lights, labels: LABELS, summary };
+  return { lights, labels: LABELS, unlit: 'no response seen', summary };
 }
 
 /** A replay shows the lights one after another, all of them within this time. */

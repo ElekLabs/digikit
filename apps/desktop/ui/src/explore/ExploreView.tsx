@@ -5,6 +5,8 @@ import { errorText } from '@digi/error-text';
 import Segmented from '@digi/workbench-core/ui/components/Segmented.tsx';
 import DatabaseNotices from './DatabaseNotices';
 import DetailPage from './DetailPage';
+import RunningSwitches from './live/RunningSwitches';
+import { runningStatus } from './live/running-status';
 import MapPanel from './map/MapPanel';
 import type { CreateCodeMapView } from './map/map-view';
 import ResultList from './ResultList';
@@ -43,8 +45,14 @@ export default function ExploreView(props: {
     const view = props.exploration.results()?.found;
     return view?.failure() ? view : undefined;
   };
+  /** The list on screen: what runs now, while that is asked for. */
+  const listed = () =>
+    props.exploration.running.on()
+      ? { found: props.exploration.runningList, stale: false }
+      : props.exploration.results();
+  const live = () => runningStatus(props.exploration.running.state(), props.exploration.release());
   function onKeyDown(event: KeyboardEvent) {
-    const results = props.exploration.results();
+    const results = listed();
     if (!results || props.exploration.map.mode() === 'map') return;
     if (event.key === 'ArrowDown') {
       list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
@@ -104,6 +112,9 @@ export default function ExploreView(props: {
           >
             Named only
           </button>
+          <Show when={props.exploration.map.mode() === 'list'}>
+            <RunningSwitches running={props.exploration.running} />
+          </Show>
         </div>
       </div>
       <Show when={failure()}>
@@ -119,17 +130,24 @@ export default function ExploreView(props: {
         </p>
       </Show>
       <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />
+      <Show when={props.exploration.map.mode() === 'list' && live()}>
+        {(status) => (
+          <p class="explore-running" classList={{ 'explore-error': status().failed }} role="status">
+            {status().text}
+          </p>
+        )}
+      </Show>
       <Show
         when={props.exploration.map.mode() === 'list'}
         fallback={<MapPanel exploration={props.exploration} createView={props.createMapView} />}
       >
         <div class="explore-split">
           <div class="explore-results">
-            <Show when={props.exploration.results()?.found} keyed>
+            <Show when={listed()?.found} keyed>
               {(view) => (
                 <ResultList
                   view={view}
-                  stale={!!props.exploration.results()?.stale}
+                  stale={!!listed()?.stale}
                   cpu={props.exploration.cpu()}
                   open={props.exploration.item()}
                   choose={props.exploration.open}

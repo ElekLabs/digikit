@@ -10,8 +10,12 @@ import type {
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
+import type { LiveRun } from '@digi/workbench-core/live/live-run.ts';
 import { chosenRelease } from './chosen-release';
 import { LatestAnswer } from './latest-answer';
+import { createRunning } from './live/running';
+import { runningRows } from './live/running-rows';
+import { createRunningView } from './live/running-view';
 import { createMapExploration } from './map/map-exploration';
 import { ResultPages } from './result-pages';
 import { shownPage, shownResults } from './shown-answer';
@@ -22,7 +26,7 @@ export type ExploreItem =
 
 /** One question's list on screen. */
 export interface ResultView {
-  pages: ResultPages;
+  pages: Pick<ResultPages, 'head' | 'row'>;
   /** Counts the pages that came; read it to see new rows. */
   loads(): number;
   load(from: number, to: number): void;
@@ -38,6 +42,8 @@ export interface ExploreDeps {
   host?: FirmwareExploreHost;
   source?: TargetBinding;
   imageRevision?: unknown;
+  /** The app's live measurement; none where nothing can be measured. */
+  liveRun?: LiveRun;
   /** A database was built or chosen. */
   databasesChanged?(): void;
   imageFor(source: TargetBinding): Promise<string | undefined>;
@@ -185,8 +191,19 @@ export function createExploration(deps: ExploreDeps) {
     close,
   });
 
+  const running = createRunning(deps.liveRun, () => {
+    const shown = item();
+    return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
+  });
+  const runningList = createRunningView(
+    createMemo(() => runningRows(running.recent(), { text: text(), cpu: cpu(), namedOnly: namedOnly() })),
+    databases,
+  );
+
   return {
     map,
+    running,
+    runningList,
     releases,
     release,
     databases,

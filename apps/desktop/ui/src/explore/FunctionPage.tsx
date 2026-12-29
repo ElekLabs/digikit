@@ -16,6 +16,8 @@ export default function FunctionPage(props: {
   open(item: ExploreItem): void;
   /** Opens the paired function; none when the release is not configured. */
   openPair?: () => void;
+  /** What the live measurement says of it, as terms of the facts. */
+  running?: JSX.Element;
 }): JSX.Element {
   const of = () => props.of;
   const FunctionLink = (link: { to: FirmwareFunctionRef; places?: number }) => (
@@ -78,6 +80,7 @@ export default function FunctionPage(props: {
       </header>
       <Show when={of().path}>{(path) => <ParameterPath path={path()} here={of().entry} open={props.open} />}</Show>
       <dl class="explore-facts">
+        {props.running}
         <Show when={of().reads}>
           {(reads) => (
             <>

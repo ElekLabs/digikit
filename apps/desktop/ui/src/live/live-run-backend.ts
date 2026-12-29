@@ -52,13 +52,18 @@ async function emulatorCodeNames(deps: LiveRunBackendDeps): Promise<CodeNames> {
   });
 }
 
+/** A device has no source yet: the debug module's comes here, and nothing above changes. */
 export function createWorkbenchLiveRun(deps: LiveRunBackendDeps): LiveRun {
+  const onEmulator = () => deps.target().target.kind === 'emulator';
   return createLiveRun({
-    sources: () => emulatorLiveSources(deps.host.rpc, deps.profiler),
+    sources: async () => (onEmulator() ? emulatorLiveSources(deps.host.rpc, deps.profiler) : []),
     names: () => emulatorCodeNames(deps),
     subject: () => {
+      const { kind } = deps.target().target;
+      if (kind === 'none') return undefined;
+      if (!onEmulator()) return kind;
       const start = deps.emulatorStart();
-      return deps.target().target.kind === 'emulator' && start !== undefined ? `emulator ${start}` : undefined;
+      return start === undefined ? undefined : `${kind} ${start}`;
     },
   });
 }

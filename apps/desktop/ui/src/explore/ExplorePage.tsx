@@ -4,6 +4,7 @@ import { Show, createComputed, createSignal, on, type JSX } from 'solid-js';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
+import type { LiveRun } from '@digi/workbench-core/live/live-run.ts';
 import FirmwareCatalog, { type CatalogSelection } from './catalog/FirmwareCatalog';
 import ExploreView from './ExploreView';
 import ReleaseBar from './ReleaseBar';
@@ -32,6 +33,7 @@ export default function ExplorePage(props: {
   returnTo?: string;
   back(): void;
   databasesChanged?(): void;
+  liveRun?: LiveRun;
 }): JSX.Element {
   const [view, setView] = createSignal<'explore' | 'catalog'>('explore');
   const [selection, setSelection] = createSignal<CatalogSelection>();
@@ -46,6 +48,9 @@ export default function ExplorePage(props: {
     },
     get imageRevision() {
       return props.imageRevision;
+    },
+    get liveRun() {
+      return props.liveRun;
     },
     databasesChanged: () => props.databasesChanged?.(),
     imageFor: (source) => props.imageFor(source),

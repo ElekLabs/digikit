@@ -77,7 +77,7 @@ const TRANSITIONS: {
     name: 'idle, start with no emulator',
     from: (h) => (h.world.subject = undefined),
     on: start,
-    to: { name: 'failed', reason: 'The emulator is not running.' },
+    to: { name: 'failed', reason: 'Nothing runs on the target.' },
     open: 0,
   },
   {

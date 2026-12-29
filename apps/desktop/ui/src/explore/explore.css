@@ -312,6 +312,13 @@
 .explore-note {
   padding: 0 16px;
 }
+.explore-running {
+  margin: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
 .explore-database {
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
