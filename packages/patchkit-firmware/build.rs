@@ -30,6 +30,12 @@ fn main() {
         let _ = writeln!(s, "    ({n:?}, {text:?}),");
     }
     s.push_str("];\n");
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("device_files.rs");
-    std::fs::write(out, s).unwrap();
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out.join("device_files.rs"), s).unwrap();
+    // the interrupt sources of card code and who may take them (`src/interrupt_source.rs`): a declaration, no patch anchor
+    let p = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
+        .join("../../ports/fw/interrupt.toml");
+    println!("cargo:rerun-if-changed={}", p.display());
+    let text = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+    std::fs::write(out.join("interrupt_file.rs"), format!("{text:?}")).unwrap();
 }

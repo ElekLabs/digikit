@@ -420,6 +420,7 @@ pub fn synth(spec: &Spec, dev: &str, models: &Models) -> Result<Vec<u8>> {
         payloads: vec![],
         identity: None,
         display_name: None,
+        interrupt: None,
         name: spec.name.clone(),
         version: 0x00_01_00,
         trace: false,

@@ -220,6 +220,17 @@ mark = "D"
 rule = "fw/rtos:cf_reset_helper"
 
 [[anchor]]
+name = "cf.rtos.value.default_vector"
+cpu = "cf"
+kind = "value"
+addr = 0x40001252
+src = 0x4000199c
+len = 4
+sha256 = "b7cd84ccb8a620274dc8dcb46b051281be62b92f0b73c4897aa6fbe1f4c4e035"
+mark = "D"
+rule = "fw/rtos:cf_literal"
+
+[[anchor]]
 name = "cf.rtos.value.vector_table"
 cpu = "cf"
 kind = "value"

@@ -488,6 +488,7 @@ fn run(a: Args) -> Result<()> {
                     let mut files = patchkit::modgen::generate(&lib, &models, m.id())?;
                     files.extend(patchkit::devgen::generate(&lib, &facts, m.id())?);
                     files.extend(patchkit::modgen::module_ids(&lib, m.id())?);
+                    files.extend(patchkit::interruptgen::generate(&lib, &a.root, m.id())?);
                     for (rel, text) in files {
                         emit(m.dir.join(rel), text)?;
                     }

@@ -5,6 +5,7 @@ use super::elf::{self, PSection, PSymbol, Proto, R_68K, RelocTo};
 use super::toolchain::{self as tc, Env, TempDir};
 use crate::dko::{Dko, DkoReloc, DkoSection, DkoSymbol, FORMAT, ISA_CHECK_KEY, Provenance};
 use crate::error::*;
+use patchkit_object::interrupt::{self, Interrupt};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -599,7 +600,17 @@ pub fn link(proto: &Proto, base: u32, symmap: &HashMap<String, u32>) -> Result<L
 /// tools/coldfire/cfisa/coldfire.json); returns the form histogram. Anything that is not ISA_A/B/C or EMAC (a 68020+ form, an FPU form,
 /// a privileged form other than the ones a module may use, an illegal word) is an error listing every such instruction.
 pub fn check_isa(l: &Linked) -> Result<BTreeMap<String, u32>> {
-    check_ranges(&l.image, l.base, &l.text_ranges, &|a| format!("{a:08x}"))
+    check_isa_of(l, None)
+}
+
+/// [`check_isa`] of an object with a declared interrupt handler: it ends with the one `rte` of the object (`patchkit_object::interrupt`).
+fn check_isa_of(l: &Linked, handler: Option<&interrupt::Handler>) -> Result<BTreeMap<String, u32>> {
+    let end = handler
+        .map(|h| interrupt::handler_return(&l.image, l.base, h))
+        .transpose()?;
+    check_ranges(&l.image, l.base, &l.text_ranges, end, &|a| {
+        format!("{a:08x}")
+    })
 }
 
 /// [`check_isa`] over code ranges `(lo, hi)` of `image` loaded at `base`; `at` names an address in the error.
@@ -607,6 +618,7 @@ fn check_ranges(
     image: &[u8],
     base: u32,
     ranges: &[(u32, u32)],
+    handler_end: Option<u32>,
     at: &dyn Fn(u32) -> String,
 ) -> Result<BTreeMap<String, u32>> {
     let mut hist: BTreeMap<String, u32> = BTreeMap::new();
@@ -621,11 +633,17 @@ fn check_ranges(
                     *hist.entry(form.to_string()).or_default() += 1;
                     let unit = i.unit();
                     let priv_ = i.privileged();
-                    if !ALLOWED_UNITS.contains(&unit) || (priv_ && !PRIVILEGED_OK.contains(&form)) {
+                    let allowed = PRIVILEGED_OK.contains(&form) || handler_end == Some(addr);
+                    if !ALLOWED_UNITS.contains(&unit) || (priv_ && !allowed) {
                         bad.push(format!(
-                            "{}: {form} ({unit}{})",
+                            "{}: {form} ({unit}{}){}",
                             at(addr),
-                            if priv_ { ", privileged" } else { "" }
+                            if priv_ { ", privileged" } else { "" },
+                            if form == "rte" {
+                                format!(": {}", interrupt::STRAY_RTE)
+                            } else {
+                                String::new()
+                            }
                         ));
                     }
                     addr += (i.len as u32).max(2);
@@ -670,12 +688,17 @@ pub fn check_text(sections: &[(String, Vec<u8>)], label: &str) -> Result<BTreeMa
             .unwrap_or((0, "?"));
         format!("{label}{name}+{:#x}", a - lo)
     };
-    check_ranges(&image, 0, &ranges, &at)
+    check_ranges(&image, 0, &ranges, None, &at)
 }
 
 /// The object a finished prototype becomes: linked once at `BASE` with placeholder externs (so PC16 and PC8 calls reach), checked, and
 /// stamped with the ISA record `patchkit pack` verifies.
-pub fn dko_from_proto(proto: &Proto, mut toolchain: BTreeMap<String, String>) -> Result<Dko> {
+/// `interrupt` is the handler the module may have and the devices of the object: an object that defines it may end it with `rte`.
+pub fn dko_from_proto(
+    proto: &Proto,
+    mut toolchain: BTreeMap<String, String>,
+    interrupt: Option<(Interrupt, &[String])>,
+) -> Result<Dko> {
     let undefined: Vec<&str> = proto
         .symbols
         .iter()
@@ -688,7 +711,28 @@ pub fn dko_from_proto(proto: &Proto, mut toolchain: BTreeMap<String, String>) ->
         .map(|(i, n)| (n.to_string(), BASE + 0x100 + 8 * i as u32))
         .collect();
     let linked = link(proto, BASE, &symmap)?;
-    let hist = check_isa(&linked)?;
+    let handler = match interrupt {
+        Some((declared, devices)) => {
+            let defined = proto
+                .symbols
+                .iter()
+                .find(|s| s.name == declared.handler && s.section.is_some());
+            match (defined, linked.symbols.get(declared.handler)) {
+                (Some(symbol), Some(&start)) => {
+                    declared.require_devices(devices)?;
+                    Some(interrupt::Handler {
+                        name: declared.handler,
+                        start,
+                        size: symbol.size as u32,
+                    })
+                }
+                // another object of the module has it
+                _ => None,
+            }
+        }
+        None => None,
+    };
+    let hist = check_isa_of(&linked, handler.as_ref())?;
     let sections: Vec<DkoSection> = proto
         .sections
         .iter()
@@ -788,7 +832,17 @@ pub fn cf_object(
     include_dirs: &[PathBuf],
     sdk: bool,
 ) -> Result<Dko> {
-    Ok(cf_object_with_workbench(env, sources, include_dirs, sdk, None, None, &Role::Alone)?.0)
+    Ok(cf_object_with_workbench(
+        env,
+        sources,
+        include_dirs,
+        sdk,
+        None,
+        None,
+        &Role::Alone,
+        None,
+    )?
+    .0)
 }
 
 pub(super) fn cf_object_with_workbench(
@@ -799,6 +853,7 @@ pub(super) fn cf_object_with_workbench(
     header: Option<&super::workbench::Header>,
     glyphs: Option<(&Path, &[String])>,
     role: &Role,
+    interrupt: Option<(Interrupt, &[String])>,
 ) -> Result<(Dko, Provenance)> {
     let proto = proto_of_sources_with(env, sources, include_dirs, sdk, glyphs, role)?;
     let source_sha256 =
@@ -810,7 +865,7 @@ pub(super) fn cf_object_with_workbench(
         source_sha256,
         cflags,
     };
-    Ok((dko_from_proto(&proto, toolchain)?, provenance))
+    Ok((dko_from_proto(&proto, toolchain, interrupt)?, provenance))
 }
 
 /// The SDK's C sources, `sdk/src/**/*.c`, sorted by path.

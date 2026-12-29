@@ -3,6 +3,7 @@
 use crate::error::*;
 use crate::module::{Library, Module, ModuleKind};
 use crate::peer_voice;
+use patchkit_object::interrupt::Interrupt;
 
 /// What `pack_module` takes besides the library and the module id.
 #[derive(Debug, Default, Clone)]
@@ -359,6 +360,7 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         payloads: m.payloads.clone(),
         identity: None,
         display_name: None,
+        interrupt: None,
     };
     // a content module says what it is in its header; a service file has no identity
     if !service {
@@ -375,6 +377,17 @@ pub fn pack_module(lib: &Library, id: &str, o: &PackOptions) -> Result<Packed> {
         }
     });
     let takes = crate::service_takes::ServiceTakes::of(&m.manifest)?;
+    // the declared handler, when the object of this device has it: `dkm::pack` then allows the `rte` it ends with
+    if let Some(declared) = Interrupt::of(id, &m.manifest.interrupts)?
+        && cf.iter().any(|(obj, _)| {
+            obj.symbols
+                .iter()
+                .any(|s| s.name == declared.handler && s.section.is_some())
+        })
+    {
+        declared.require_devices(o.device.as_slice())?;
+        opts.interrupt = Some(declared.handler.to_string());
+    }
 
     // a run-time module declares in `init`: `[[machine]]`/`[[fx]]` in module.toml; the table at 0x90 is the keys table
     let mut dsp: Vec<u8> = vec![];
@@ -729,6 +742,52 @@ mod tests {
         match pack_module(lib, "test/pk", &o) {
             Ok(_) => panic!("the module must be refused"),
             Err(e) => e.0,
+        }
+    }
+
+    /// The pack refuses a handler by who declares it and for which device, before it reads any code.
+    #[test]
+    fn an_interrupt_handler_is_packed_only_for_a_listed_module_and_device() {
+        let declared = |id: &str| {
+            let text = format!(
+                "{}[[interrupt]]\nsource = \"cf.rtos.interrupt.pit1\"\nhandler = \"isr\"\n[[object]]\npath = \"a.dko.json\"\nplace = \"cf.expansion\"\n",
+                HEAD.replace("test/pk", id)
+            );
+            let mut o: Dko = serde_json::from_str(&dko("cf")).unwrap();
+            o.sections = vec![crate::dko::DkoSection {
+                name: ".text".into(),
+                kind: "text".into(),
+                align: 2,
+                size: 2,
+                hex: "4e73".into(),
+            }];
+            o.symbols = vec![crate::dko::DkoSymbol {
+                name: "isr".into(),
+                section: Some(".text".into()),
+                value: 0,
+                global: true,
+                size: 2,
+            }];
+            let object = serde_json::to_string(&o).unwrap();
+            let m = Module::from_parts(&text, &|_| Ok(object.clone())).unwrap();
+            Library { modules: vec![m] }
+        };
+        let refusal = |id: &str, device: Option<&str>| {
+            let o = PackOptions {
+                device: device.map(String::from),
+                ..Default::default()
+            };
+            pack_module(&declared(id), id, &o)
+                .err()
+                .map(|e| e.0)
+                .unwrap_or_default()
+        };
+        assert!(refusal("digikit/remote", Some("dt2")).contains("may not take"));
+        for device in [Some("st"), None] {
+            assert!(
+                refusal("digikit/debug", device).contains("only"),
+                "{device:?}"
+            );
         }
     }
 

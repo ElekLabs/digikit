@@ -21,6 +21,7 @@ fn options(service: Option<Provided>) -> Options {
         payloads: vec![],
         identity: None,
         display_name: None,
+        interrupt: None,
         name: "test/format".into(),
         version: 0x010203,
         trace: false,
