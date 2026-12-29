@@ -544,14 +544,6 @@
       "version": "0.13.8"
     },
     {
-      "hash": "0x5d26f54f",
-      "manifest": "services/sampler/dks/module.toml",
-      "pools": [],
-      "records": [],
-      "service": "sampler",
-      "version": "0.1.0"
-    },
-    {
       "hash": "0x5c26f3bc",
       "manifest": "services/samples/dks/module.toml",
       "pools": [

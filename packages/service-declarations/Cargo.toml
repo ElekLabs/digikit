@@ -12,7 +12,6 @@ dkrt-svc-lfo-dks = { path = "../../services/lfo/dks" }
 dkrt-svc-local-count-dks = { path = "../../tests/fixtures/services/local-count/dks" }
 dkrt-svc-machines-dks = { path = "../../services/machines/dks" }
 dkrt-svc-project-dks = { path = "../../services/project/dks" }
-dkrt-svc-sampler-dks = { path = "../../services/sampler/dks" }
 dkrt-svc-samples-dks = { path = "../../services/samples/dks" }
 dkrt-svc-sequencer-dks = { path = "../../services/sequencer/dks" }
 dkrt-svc-shortcuts-dks = { path = "../../services/shortcuts/dks" }

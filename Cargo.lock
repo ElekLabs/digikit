@@ -1539,17 +1539,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dkrt-svc-sampler"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-service-suite",
- "dkrt-svc-rt",
- "dkrt-test-support",
-]
-
-[[package]]
 name = "dkrt-svc-samples"
 version = "0.1.0"
 dependencies = [

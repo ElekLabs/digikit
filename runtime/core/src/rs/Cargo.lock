@@ -48,7 +48,6 @@ dependencies = [
  "dkrt-svc-local-count-dks",
  "dkrt-svc-machines-dks",
  "dkrt-svc-project-dks",
- "dkrt-svc-sampler-dks",
  "dkrt-svc-samples-dks",
  "dkrt-svc-sequencer-dks",
  "dkrt-svc-shortcuts-dks",
@@ -334,24 +333,6 @@ version = "0.1.0"
 dependencies = [
  "dkrt-abi",
  "dkrt-sdk",
-]
-
-[[package]]
-name = "dkrt-svc-sampler"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
-]
-
-[[package]]
-name = "dkrt-svc-sampler-dks"
-version = "0.1.0"
-dependencies = [
- "dkrt-abi",
- "dkrt-sdk",
- "dkrt-svc-rt",
- "dkrt-svc-sampler",
 ]
 
 [[package]]

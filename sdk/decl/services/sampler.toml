@@ -1,3 +1,0 @@
-# Written by `patchkit gen` from the manifest of the service (services/sampler/dks/module.toml); do not edit.
-[[service]]
-name = "sampler"
