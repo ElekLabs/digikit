@@ -426,7 +426,8 @@ const SERVICE_READS = {
   'dkrt-svc-shortcuts': FIXTURE_SOURCE['dkrt-svc-shortcuts'],
   // the surface the host contract stands for: an edit to its declaration runs it
   'dkrt-svc-sequencer': [
-    '{workspaceRoot}/sdk/decl/imports/sequencer.toml',
+    // every import file: a new call has a file of its own, named by the call, and its service is inside it
+    '{workspaceRoot}/sdk/decl/imports/*.toml',
     '{workspaceRoot}/sdk/decl/services/sequencer.toml',
   ],
   'dkrt-svc-bitmap': ['{workspaceRoot}/sdk/tests/glyph/frame-at.golden'], // `include_bytes!`

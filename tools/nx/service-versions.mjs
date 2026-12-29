@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync, existsSync, globSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'smol-toml';
-import { textAtMergeBase } from '../lint/ratchet.mjs';
+import { filesAtMergeBase, textAtMergeBase } from '../lint/ratchet.mjs';
 import {
   parseBaseline,
   providedImports,
@@ -68,15 +68,14 @@ export function verdict(baseline, current, version) {
  * The baseline of a service without surface.toml: its surface and version at the merge-base, from the manifest, its imports file and the
  * import order as they were there; undefined when the merge-base has no such service. `textAt(path)` reads a file there.
  */
-export function releasedBaseline(textAt, manifest) {
+export function releasedBaseline(textAt, manifest, importFiles) {
   const moduleText = textAt(manifest);
   if (moduleText === undefined) return undefined;
   const { module: m } = parse(moduleText);
-  const imports = `imports/${m.id.split('/').at(-1)}.toml`;
-  const files = {
-    [imports]: textAt(`sdk/decl/${imports}`) ?? '',
-    'imports/order.toml': textAt('sdk/decl/imports/order.toml') ?? 'order = []',
-  };
+  // A service's imports are in its provider's file, or a call in a file of its own: `importFiles` names them all.
+  const names = importFiles ?? [`${m.id.split('/').at(-1)}.toml`];
+  const files = Object.fromEntries(names.map((n) => [`imports/${n}`, textAt(`sdk/decl/imports/${n}`) ?? '']));
+  files['imports/order.toml'] = textAt('sdk/decl/imports/order.toml') ?? 'order = []';
   return { ...surfaceOf(files, moduleText), version: m.version };
 }
 
@@ -94,7 +93,7 @@ export function sinceFailures(imports, version) {
       return [`import ${i.name} has since ${i.since}, above the service version ${version}`];
     if (compareVersions(i.since, floor) < 0)
       return [
-        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in sdk/decl/imports/${i.service}.toml (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
+        `import ${i.name} has since ${i.since}, below ${floor}, the floor of service version ${version}: raise it to ${floor} in its declaration under sdk/decl/imports (a loader accepts a need only on the provider's own ${parts(version)[0] >= 1 ? 'MAJOR' : 'MINOR'}; a release bump does this)`,
       ];
     return [];
   });
@@ -130,7 +129,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const surfacePath = join(dirname(manifest), 'surface.toml');
     const baseline = existsSync(join(root, surfacePath))
       ? parseBaseline(readFileSync(join(root, surfacePath), 'utf8'))
-      : releasedBaseline((path) => textAtMergeBase(root, path), manifest);
+      : releasedBaseline((path) => textAtMergeBase(root, path), manifest, filesAtMergeBase(root, 'sdk/decl/imports'));
     const result = verdict(baseline, current, m.version);
     const since = sinceFailures(providedImports(sdk, current.service), m.version);
     for (const line of since) bad.push(`${current.service}: ${line}`);
