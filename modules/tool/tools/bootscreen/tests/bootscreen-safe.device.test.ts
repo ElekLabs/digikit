@@ -14,7 +14,7 @@ cardRigs(
   'boot screen with REC held',
   {
     relaxFs: true,
-    roots: rootsOf('ib'), // the image with the intro adapter: the safe-mode frame replaces its black intro
+    roots: rootsOf('rt-ui'), // the image with the intro adapter: the safe-mode frame replaces its black intro
     symbols: CARD_SYMBOLS,
     startEmpty: true,
     initialButtons: [{ key: 'RECORD', down: true }],
@@ -36,12 +36,12 @@ cardRigs(
   },
 );
 
-// The plain runtime image has no intro adapter: REC held still gives safe mode by key with no module loaded, and the stock intro runs.
+// The stock-intro image has no intro adapter: REC held still gives safe mode by key with no module loaded, and the stock intro runs.
 cardRigs(
   'boot screen with REC held, plain runtime',
   {
     relaxFs: true,
-    roots: RT,
+    roots: rootsOf('stock-intro'),
     symbols: CARD_SYMBOLS,
     startEmpty: true,
     initialButtons: [{ key: 'RECORD', down: true }],

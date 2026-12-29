@@ -48,7 +48,9 @@ cardRigs('boot screen', { relaxFs: true, roots: rootsOf('rt-ui'), symbols: CARD_
       console.log(`TICKHASH ${h.device} ${want.toString(16)}`);
     },
   );
+});
 
+cardRigs('boot screen, stock intro', { relaxFs: true, roots: rootsOf('stock-intro'), symbols: CARD_SYMBOLS }, (h) => {
   let stock: Buffer | undefined;
   for (const [label, o] of [
     ['active unset: the stock intro, no take', { file: valid }],
