@@ -97,6 +97,8 @@ export interface DkTransport {
    * how that is known is the link's own matter. A link that carries no channel messages leaves it out.
    */
   sendMidi?(messages: readonly Uint8Array[]): Promise<void>;
+  /** As `sendMidi`, for messages that only end sound and have no order among them: all are put on the wire at once. */
+  endMidi?(messages: readonly Uint8Array[]): Promise<void>;
   /** Let go of the link. */
   close?(): Promise<void>;
 }
@@ -1084,6 +1086,7 @@ export class DkSession {
 
   private rawPortHeld = false;
   private midiTail: Promise<unknown> = Promise.resolve();
+  private midiPending = 0;
 
   /**
    * Channel messages to the target (notes, control changes; not SysEx) on the link of this session, in call order. They wait for no reply
@@ -1091,18 +1094,32 @@ export class DkSession {
    * reservation goes out first. A failed send reopens the link and is not repeated.
    */
   sendMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.sendMidi, messages, false);
+  }
+
+  /**
+   * `sendMidi` for messages that only end sound (note off, pedal up), where order among them does not matter: with nothing queued before them
+   * they all leave at once, so they are out also when the page goes away right after.
+   */
+  endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    return this.queueMidi(this.t.endMidi ?? this.t.sendMidi, messages, !this.midiPending && !!this.t.endMidi);
+  }
+
+  private queueMidi(send: DkTransport['sendMidi'], messages: readonly Uint8Array[], atOnce: boolean): Promise<void> {
     if (this.rawPortHeld) return Promise.reject(cancelledError());
     const t = this.t;
-    if (!t.sendMidi) return Promise.reject(new Error('This link carries no MIDI.'));
-    const done = this.midiTail.then(async () => {
+    if (!send) return Promise.reject(new Error('This link carries no MIDI.'));
+    const run = async () => {
       try {
-        await t.sendMidi!(messages);
+        await send.call(t, messages);
       } catch (error) {
         await t.recover?.().catch(() => {});
         throw error;
       }
-    });
-    this.midiTail = done.catch(() => {});
+    };
+    const done = atOnce ? run() : this.midiTail.then(run);
+    this.midiPending++;
+    this.midiTail = done.catch(() => {}).then(() => void this.midiPending--);
     return done;
   }
 

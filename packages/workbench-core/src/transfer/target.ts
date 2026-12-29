@@ -87,6 +87,8 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
    */
   let emulatorLink: Promise<DkTransport> | undefined;
   let midiLink: { port: string; transport: Promise<DkTransport> } | undefined;
+  /** The port of `midiLink`: the MIDI port the app has open itself. */
+  const [openPort, setOpenPort] = createSignal<string>();
 
   /** Start on this target without opening it or keeping the choice (the site picks its first target when the ports are known). */
   function startOn(t: Target): void {
@@ -102,6 +104,7 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
     if (!old) return closingMidi;
     // forgotten at once (not after an await), so a caller that comes next opens a new link
     midiLink = undefined;
+    setOpenPort(undefined);
     const key = targetKey({ kind: 'midi', port: old.port });
     // requests still waiting on the dropped link end as cancelled
     sessions.cancel(key);
@@ -125,8 +128,11 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
       const closing = dropMidi();
       const entry = { port: t.port, transport: closing.then(() => env.targets.open(t)).then(instrument) };
       midiLink = entry;
+      setOpenPort(t.port);
       entry.transport.catch(() => {
-        if (midiLink === entry) midiLink = undefined;
+        if (midiLink !== entry) return;
+        midiLink = undefined;
+        setOpenPort(undefined);
       });
       return entry.transport;
     }
@@ -310,6 +316,7 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
   return {
     target,
     lastMidiPort,
+    openPort,
     portScan,
     rescanTargets,
     emulatorRuntime,

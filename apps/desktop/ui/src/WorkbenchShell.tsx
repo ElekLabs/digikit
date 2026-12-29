@@ -20,7 +20,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js';
-import { emulatedClock, emuMidiSink, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
+import { emulatedClock, identifyDevice, RuntimeEvents, type EmuStatus } from '@digi/dk-session';
 import ModulePageView from '@digi/workbench-core/ui/module-ui/ModulePageView.tsx';
 import { hasModuleEntry } from '@digi/workbench-core/module-ui/module-page-tabs.ts';
 import { moduleFilePage, moduleFilePages } from './modules/module-file-pages';
@@ -352,8 +352,6 @@ export default function WorkbenchShell(
       reset: () => controls.reset(),
       hold: () => {
         if (starting() !== undefined || booting()) return { kind: 'starting' };
-        const job = app.jobs.jobs().list.find((j) => j.group === 'emulator');
-        if (job) return { kind: 'busy', label: job.label };
         if (!emulatorLoaded()) return { kind: 'stopped' };
         return paused() ? { kind: 'paused' } : undefined;
       },
@@ -387,6 +385,15 @@ export default function WorkbenchShell(
     shown: windowShown,
   });
   const journal = keyValueJournal(app.storage);
+  // when the selected target takes MIDI: the MIDI Controller plays through it, and an audition holds it while it records
+  const targetMidi = createTargetMidi({
+    target: app.target,
+    jobs: app.jobs,
+    connection: app.connection,
+    hold: () => selected().run.hold?.(),
+    onPageLeave: untrack(() => fw.env.onPageLeave),
+  });
+  const quiet = () => targetMidi.claim('The audition');
   const remoteAudio = untrack(() =>
     props.host.ports.audio ? createRemoteAudio(props.host.ports.audio, () => app.env.targets.ports()) : undefined,
   );
@@ -417,7 +424,7 @@ export default function WorkbenchShell(
           addToBootSelection: (paths) => app.backend.addToBootSelection(paths, () => {}),
         },
         journal,
-        midi: props.host.ports.midi,
+        quiet,
         source: { kind: 'usb', selected: () => remoteAudio.state() },
       };
     }
@@ -456,7 +463,7 @@ export default function WorkbenchShell(
       listScenarios,
       checkTakes,
       journal,
-      midi: emuMidiSink((method, params) => props.host.rpc.call(method, params ?? {}, session)),
+      quiet,
       source: { kind: 'emulator', session },
       playbackClock: (signal) =>
         emulatedClock(async () => {
@@ -596,12 +603,7 @@ export default function WorkbenchShell(
     host: untrack(() => props.host),
     storage: app.storage,
     workspaceId: () => workspaceDocument.current()?.id,
-    target: createTargetMidi({
-      target: app.target,
-      jobs: app.jobs,
-      connection: app.connection,
-      hold: () => selected().run.hold?.(),
-    }),
+    target: targetMidi,
   });
   const workspaceConfirm = createWorkspaceConfirm();
   const workspaces = workspaceHost && createWorkspaces({ storage: app.storage, host: workspaceHost });
@@ -736,7 +738,8 @@ export default function WorkbenchShell(
   // the Workspace menu shows for every target on every page; it waits while the target switches
   const workspaceMenuVisible = () => !app.target.switching();
   bindAppLog({ host: props.host, writer: logWriter, report: reportError });
-  if (workspace && workspaceHost) bindQuit({ host: workspaceHost, decide: workspace.quit, report: reportError });
+  if (workspace && workspaceHost)
+    bindQuit({ host: workspaceHost, decide: workspace.quit, leaving: targetMidi.leave, report: reportError });
   // The Settings page, scrolled to a section: Default Modules… in the Modules menu, the PGO warning of the status bar
   const showSettings = (section: string) => {
     setPage('settings');

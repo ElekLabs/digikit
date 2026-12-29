@@ -26,7 +26,9 @@ function mount() {
   const target = {
     name: () => 'Emulator',
     port: () => undefined,
+    openPort: () => undefined,
     off: () => '',
+    want: () => () => {},
     send: async (messages: readonly Uint8Array[]) => (await session.sendMidi(messages), true),
   };
   const { panel, dispose } = createRoot((stop) => ({

@@ -33,7 +33,7 @@ function inputNote(state: InputState): { tone: string; text: string } | undefine
 
 export default function MidiPanel(props: { panel: MidiInstrument }) {
   // the owners are one object for the panel's whole life
-  const { settings, controller, input, off, player, last, error } = untrack(() => props.panel);
+  const { settings, controller, input, off, player, last, error, watch } = untrack(() => props.panel);
   const [editing, setEditing] = createSignal<{ knob: number; anchor: HTMLElement }>();
   const disabled = () => !!off();
   const chosen = () => settings.value().input;
@@ -44,7 +44,7 @@ export default function MidiPanel(props: { panel: MidiInstrument }) {
   };
 
   onMount(() => {
-    onCleanup(input.watch());
+    onCleanup(watch());
     window.addEventListener('blur', controller.releaseAll);
     onCleanup(() => {
       window.removeEventListener('blur', controller.releaseAll);

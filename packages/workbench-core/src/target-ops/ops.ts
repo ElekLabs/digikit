@@ -51,8 +51,7 @@ export interface StoreOps {
 export type RunOp = 'pause' | 'resume' | 'reset' | 'restart';
 
 /** What keeps a target from taking input now; a target that is always running has none. */
-export type TargetHold =
-  { kind: 'starting' } | { kind: 'stopped' } | { kind: 'paused' } | { kind: 'busy'; label: string };
+export type TargetHold = { kind: 'starting' } | { kind: 'stopped' } | { kind: 'paused' };
 
 /** Run control of a target. A method is absent when the target cannot do it; `why` says why (null: the operation is there). */
 export interface RunOps {

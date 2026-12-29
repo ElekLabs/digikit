@@ -43,6 +43,11 @@ export class MidiPortTransport implements DkTransport {
     for (const message of messages) await this.send(message);
   }
 
+  /** Every write is asked for at once: the note offs of a page that is going away do not wait for each other. */
+  async endMidi(messages: readonly Uint8Array[]): Promise<void> {
+    await Promise.all(messages.map((message) => this.send(message)));
+  }
+
   /** The next complete message the device sent, or null after `timeoutMs` or when `signal` aborts (the native wait ends too). */
   async recv(timeoutMs: number, signal?: AbortSignal): Promise<Uint8Array | null> {
     if (this.closing || signal?.aborted) return null;

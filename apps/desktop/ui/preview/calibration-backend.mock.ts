@@ -35,7 +35,7 @@ export function createCalibrator(deps: CalibrationDeps): Calibrator {
       })),
     async run(opts) {
       const profile = files.profiles.find((p) => p.name === opts.profile)!;
-      const emulator = !!deps.rpc;
+      const emulator = deps.emulator;
       const captures: { caseId: string; repeat: number; file: string; profile: Record<string, unknown> }[] = [];
       const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
       for (const c of profile.cases.slice(0, 3)) {
