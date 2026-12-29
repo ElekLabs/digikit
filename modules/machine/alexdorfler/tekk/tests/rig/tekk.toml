@@ -1,0 +1,81 @@
+# alexdorfler/tekk on the SHARC-only rig: a kick drum synth — a pitched sine body with a
+# sub octave, a noise punch, drive into a soft clip and a one-pole tone lowpass, all under
+# a per-sample amplitude envelope (env *= exp2(-0.3*DECAY)).
+# Parameter words are raw 0 .. 127 << 8 (UI 64 = 0x4000, UI 127 = 0x7f00).
+# Note for pitch cases: the voice returns DK_DONE once env < 2^-10 and the rig then stops
+# rendering, so a crossing-based pitch check needs a DECAY slow enough that the voice lives
+# for at least four periods (DECAY <= UI 4 keeps ~2300+ samples at note 60).
+
+[[case]]
+name = "Clean kick at C4: pitched sine, finite, decays"
+
+[[case.step]]
+note = 60
+vel = 100
+params = { decay = 0x0100, tone = 0x5000, drive = 0x2800, sub = 0x0, punch = 0x0, level = 0x7f00 }
+blocks = 101
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "pitch-hz"
+note = 60
+cents = 2.0
+
+[[case.check]]
+kind = "peak"
+min = 0.1
+max = 1.5
+
+[[case.check]]
+kind = "decay-time"
+db = -40
+min = 0.0002
+max = 0.08
+
+[[case]]
+name = "Full-mix kick at C2: sub body, punch transient, no clipping"
+
+[[case.step]]
+note = 36
+vel = 127
+params = { decay = 0x0400, tone = 0x6000, drive = 0x5000, sub = 0x6000, punch = 0x5000, level = 0x7f00 }
+blocks = 48
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "no-clip"
+limit = 2.0
+
+[[case.check]]
+kind = "peak"
+min = 0.1
+max = 1.6
+
+[[case.check]]
+kind = "dc"
+max = 0.3
+
+[[case]]
+name = "Soft kick at low velocity: quiet but finite"
+
+[[case.step]]
+note = 60
+vel = 16
+params = { decay = 0x0, tone = 0x4000, drive = 0x0, sub = 0x0, punch = 0x0, level = 0x4000 }
+blocks = 16
+
+[[case.check]]
+kind = "finite"
+
+[[case.check]]
+kind = "no-clip"
+limit = 1.0
+
+[[case.check]]
+kind = "peak"
+min = 0.005
+max = 0.5
