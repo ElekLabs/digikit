@@ -95,7 +95,7 @@ fn index(mut lists: Vec<String>) -> String {
     for f in &lists {
         out += &format!("const dk_story *{f}(unsigned *count);\n");
     }
-    out += "const dk_story *dk_story_list(unsigned *count)\n{\n    enum { DK_STORY_MAX = 512 };\n    static dk_story all[DK_STORY_MAX];\n    static unsigned n;\n    static const dk_stories_list lists[] = {\n";
+    out += "const dk_story *dk_story_list(unsigned *count)\n{\n    enum { DK_STORY_MAX = 1024 };\n    static dk_story all[DK_STORY_MAX];\n    static unsigned n;\n    static const dk_stories_list lists[] = {\n";
     for f in &lists {
         out += &format!("        {f},\n");
     }
