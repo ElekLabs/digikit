@@ -322,8 +322,12 @@ over 2 emulated seconds, median of 3, spread 0.1%, against the profile off):
 | 1024 (`normal`) | +4.5% | +20.0% | 16 |
 | 4096 (`coarse`) | +4.6% | +20.0% | 15 |
 
-The interval hardly changes the cost; the path timing does. With the profile off the daemon retired 22.13 G instructions against 22.07 G before
-the interval was added (+0.3%, not explained; the PGO profile was stale for both).
+The interval hardly changes the cost; the path timing does.
+
+With the profile off the branch that added the interval retired 22.147 G instructions against 22.098 G before it (+0.2%, not
+explained; both plain builds without PGO, DT2 1.17 with the runtime, DSP `link`, a playing pattern, 2 emulated seconds stepped, median
+of 3, spread 0.08%). Keeping the profile in an `Option<Box<CfProf>>` instead of behind a switch gave 22.138 G, within the spread, so it
+was not taken.
 
 ## Instruction spans (ColdFire)
 
