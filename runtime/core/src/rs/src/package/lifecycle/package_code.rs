@@ -167,9 +167,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     fn vacate(&mut self, package: PackageId) {
         // every way a module's rows go passes here, also the take-downs that ask no `can_stop` first (a failed DSP part): a service that holds something of the rows
         // for another task lets go when it is asked whether the module may be detached. The answer changes nothing now.
+        // for a module `can_stop` is that question
         if (package.0 as usize) < dkrt_abi::PROVIDER_BASE {
-            // SAFETY: the UI task, the rows of the loaded services
-            let _ = unsafe { services().can_detach() };
+            let _ = self.can_stop(package);
         }
         if let Some(t) = crate::package::tables::get() {
             // a module's rows are free at once, a service's wait out the table's grace (`PlatformTables::remove_owner`)
