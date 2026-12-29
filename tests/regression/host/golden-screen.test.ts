@@ -52,3 +52,31 @@ test('a letter a row lower, or on the other ground, is not', () => {
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, false, 1))).toHaveLength(1);
   expect(mismatches(lit(OURS, false), lit(FIRMWARE, true))).toHaveLength(1);
 });
+
+/** "NO" in a key cap, in the two fonts: dense letters over the two lit rows of the cap's lower edge, on a dark ground that shows in the columns beside the box. */
+const CAP_OURS = ['##...#.', '#.#.#.#', '#.#.#.#', '#.#.#.#', '#.#..#.'];
+const CAP_FIRMWARE = ['##..###', '#.#.#.#', '#.#.#.#', '#.#.#.#', '#.#.###'];
+
+test('dense letters over a line are lit letters on a dark ground', () => {
+  const cap = (letters: string[]) =>
+    ['.......', ...letters, '#######', '#######'].map((row) => [false, ...[...row].map((p) => p === '#'), false]);
+  const box = { x: 1, y: 0, w: 7, h: 8 };
+  const area = { x: 0, y: 0, w: 9, h: 8 };
+  const of = (golden: string[], device: string[]) =>
+    mismatchesOf(
+      compareToGolden(
+        { width: area.w, height: area.h, pixels: Uint8Array.from(cap(golden).flat(), (on) => (on ? 255 : 0)) },
+        frameOf(cap(device)),
+        area,
+        [[box]],
+      ),
+    );
+  expect(of(CAP_OURS, CAP_FIRMWARE)).toEqual([]);
+  // the line does not hide a text of another width
+  expect(
+    of(
+      CAP_OURS,
+      CAP_OURS.map((row) => `${row.slice(0, 6)}.`),
+    ),
+  ).toHaveLength(1);
+});

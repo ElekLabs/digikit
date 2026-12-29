@@ -4,6 +4,8 @@
  *
  * Use it on a screen that your module draws. Give `dk_hint_strip_draw` the box for the strip and the text. The box is usually the hint strip of `dk_layout_strips`.
  *
+ * For a text at each end, such as `YES: USE` and `NO: CANCEL`, draw two strips with a `rule_step` of 0. Make the box of each strip as wide as its text.
+ *
  * Limits: text that is wider than the box starts at the left edge, and the right edge cuts it.
  */
 #ifndef DK_UI_COMPONENTS_HINT_STRIP_H
@@ -17,7 +19,7 @@ typedef struct dk_hint_strip_style {
     int32_t height; /**< the rows of the strip, from the top of the box; the call clears them */
     int32_t text_y; /**< the top row of the text */
     int32_t
-        rule_step; /**< the columns from one dot of the line to the next; a value below 1 counts as 1 */
+        rule_step; /**< the columns from one dot of the line to the next; a value below 1 draws no line */
 } dk_hint_strip_style;
 
 /**
@@ -47,9 +49,9 @@ static inline void dk_hint_strip_draw(const dk_canvas *c, const char *text,
         stock = dk_hint_strip_style_stock();
         style = &stock;
     }
-    step = style->rule_step < 1 ? 1 : style->rule_step;
+    step = style->rule_step;
     c->fill_rect(c, 0, 0, (int32_t)c->width - 1, style->height - 1, 0);
-    for (int32_t x = 0; x < (int32_t)c->width; x += step)
+    for (int32_t x = 0; step > 0 && x < (int32_t)c->width; x += step)
         c->fill_rect(c, x, 0, x, 0, 1);
     if (!text)
         return;

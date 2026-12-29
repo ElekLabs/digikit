@@ -34,6 +34,13 @@ export const LAYERS = [
     instead: 'the canvas may use the measurements only',
   },
   {
+    name: 'keynames',
+    // which keys there are and what each is called: text a component may draw (key caps). No events, no handling.
+    files: ['sdk/include/dk/shared/{keys,key_labels}.h', 'sdk/include/dk/core/key_names.h'],
+    uses: [],
+    instead: 'keep this header to key numbers and names',
+  },
+  {
     name: 'values',
     // plain types and text helpers with no screen and no key
     files: [
@@ -64,21 +71,21 @@ export const LAYERS = [
     name: 'components',
     // the drawing sources of the system package are the same layer as the component headers; dk/ui/ui.h includes every component
     files: [`${UI}/components/**`, `${UI}/ui.h`, `${PACKAGE}/src/**`],
-    uses: [...DRAWING, 'layout', 'widgets'],
+    uses: [...DRAWING, 'layout', 'widgets', 'keynames'],
     instead:
       'a component handles no keys: take the state as a view struct and leave keys and focus to the controls layer',
   },
   {
     name: 'keys',
-    files: ['sdk/include/dk/platform/input_event.h', 'sdk/include/dk/shared/keys.h', 'sdk/include/dk/input/**'],
-    uses: ['values'],
+    files: ['sdk/include/dk/platform/input_event.h', 'sdk/include/dk/input/**'],
+    uses: ['values', 'keynames'],
     instead: 'keep this header to key names and events',
   },
   {
     name: 'controls',
     // keys and focus; the focus folder of the package joins them to the components
     files: [`${UI}/controls/**`, `${UI}/gen/focus_consts.h`, `${PACKAGE}/focus/**`],
-    uses: [...DRAWING, 'layout', 'widgets', 'components', 'keys', 'system'],
+    uses: [...DRAWING, 'layout', 'widgets', 'components', 'keys', 'keynames', 'system'],
     instead: 'move the shared part down into a component or a widget',
   },
   {

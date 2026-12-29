@@ -36,6 +36,25 @@ static void title_bar_style(const dk_canvas *c)
     dk_title_bar_draw(&rows[1].canvas, "TALL", &style);
 }
 
+/* the plain look: an icon and words at the left, and the step squares in the trailing box */
+static void title_bar_plain(const dk_canvas *c)
+{
+    static const uint32_t frame[5] = {0xf8000000u, 0x88000000u, 0xa8000000u, 0x88000000u,
+                                      0xf8000000u};
+    static const dk_glyph icon = {5, 5, DK_GLYPH_KIND_STATIC, 0, 1, 0, 0, 0, frame, 0, 0};
+    dk_sub_canvas steps =
+        dk_title_bar_plain_draw(c, &icon, "STEP 2", dk_page_dots_steps_width(3), 0);
+    dk_page_dots_steps_draw(&steps.canvas, 1, 3, 0);
+}
+/* the plain look over a page: more rows and a dotted line below; words that reach the trailing box are cut before it */
+static void title_bar_plain_over(const dk_canvas *c)
+{
+    const dk_title_bar_plain_style style = dk_title_bar_plain_style_over_page();
+    dk_sub_canvas steps = dk_title_bar_plain_draw(c, 0, "A LONG LINE OF WORDS BEFORE THE STEPS",
+                                                  dk_page_dots_steps_width(3), &style);
+    dk_page_dots_steps_draw(&steps.canvas, 0, 3, 0);
+}
+
 static const dk_story title_bar_stories[] = {
     {"title-bar-showcase", title_bar_showcase, 0,
      "the stock style: a lit bar with rounded corners and the title in the centre", DK_STORY_PAGE},
@@ -45,6 +64,11 @@ static const dk_story title_bar_stories[] = {
      DK_STORY_PAGE | DK_STORY_CUTS_TEXT},
     {"title-bar-style", title_bar_style, 0,
      "a changed style: text at the left, and a bar with more rows", DK_STORY_PAGE},
+    {"title-bar-plain", title_bar_plain, 0,
+     "the plain look: an unlit line with an icon, words and the step squares", DK_STORY_SCREEN},
+    {"title-bar-plain-over-page", title_bar_plain_over, 0,
+     "over a stock page: a dotted line below, and words cut before the squares",
+     DK_STORY_SCREEN | DK_STORY_CUTS_TEXT},
 };
 
 const dk_story *dk_stories_components_title_bar(unsigned *count)
