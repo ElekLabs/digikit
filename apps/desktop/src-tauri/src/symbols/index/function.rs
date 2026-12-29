@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::{
-    FirmwareIndex, FunctionRef, ParameterRef, Processor,
+    FirmwareIndex, FunctionRef, ParameterRef, Processor, gap,
     pair::Pair,
     parameter_path::{Facts, ParameterPath},
     release_database::ReleaseDatabase,
@@ -12,6 +12,13 @@ use super::{
 
 /// The most callers or callees a page lists; the rest is counted.
 const LINKS: usize = 40;
+
+/// The instructions of one call, or why they are not known.
+#[derive(Debug, Serialize)]
+pub(crate) struct Cost {
+    pub(crate) insns: Option<i64>,
+    pub(crate) note: Option<String>,
+}
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Read {
@@ -59,13 +66,15 @@ pub(crate) struct Function {
     pub(crate) text: Option<String>,
     pub(crate) insns: Option<i64>,
     /// The instructions of one call in its own code, as estimated without running it.
-    pub(crate) cost: Option<i64>,
-    pub(crate) cost_note: Option<String>,
+    /// None where this processor's code has no estimate at all.
+    pub(crate) cost: Option<Cost>,
     pub(crate) path: Option<ParameterPath>,
-    pub(crate) reads: Vec<Read>,
+    /// None where no load of this processor is ever recorded.
+    pub(crate) reads: Option<Vec<Read>>,
     pub(crate) reads_note: Option<String>,
     /// The parameters it was seen to respond to: those it works state out from first.
-    pub(crate) responds: Vec<Response>,
+    /// None where no run records a function of this processor.
+    pub(crate) responds: Option<Vec<Response>>,
     pub(crate) responds_note: Option<String>,
     pub(crate) callers: Links,
     /// Places that call it and lie in no known function.
@@ -114,15 +123,17 @@ fn page(
                 role: row.get(6)?,
                 text: row.get(7)?,
                 insns: row.get(8)?,
-                cost: row.get(9)?,
+                cost: row.get::<_, Option<i64>>(9)?.map(|insns| Cost {
+                    insns: Some(insns),
+                    note: None,
+                }),
                 pair: release
                     .zip(pair_entry)
                     .map(|(release, entry)| Pair::of(release, entry)),
-                cost_note: None,
                 path: None,
-                reads: Vec::new(),
+                reads: None,
                 reads_note: None,
-                responds: Vec::new(),
+                responds: None,
                 responds_note: None,
                 callers: Links::default(),
                 callers_outside: 0,
@@ -139,22 +150,26 @@ fn page(
     else {
         return Ok(None);
     };
-    if page.cost.is_none() {
-        page.cost_note = database
-            .missing("x_function.cost")
-            .or_else(|| Some("a loop count is not a constant".into()));
+    let records = gap::records_runs_and_loads(database.cpu());
+    if page.cost.is_none() && records {
+        page.cost = Some(Cost {
+            insns: None,
+            note: Some(gap::cost(database)),
+        });
     }
     if page.pair.is_none() {
-        page.pair_note = database.missing("x_function.pair_entry");
+        page.pair_note = gap::pair(database);
     }
-    page.reads = reads(db, entry)?;
-    if page.reads.is_empty() {
-        page.reads_note = database.why_no_reads();
+    let reads = reads(db, entry)?;
+    if reads.is_empty() && records {
+        page.reads_note = gap::reads(database);
     }
-    page.responds = responses(db, entry)?;
-    if page.responds.is_empty() {
-        page.responds_note = database.why_no_responses();
+    page.reads = (records || !reads.is_empty()).then_some(reads);
+    let responds = responses(db, entry)?;
+    if responds.is_empty() && records {
+        page.responds_note = gap::responds(database);
     }
+    page.responds = (records || !responds.is_empty()).then_some(responds);
     page.callers = links(
         database,
         db,
@@ -187,9 +202,7 @@ fn page(
          WHERE from_entry = ?1 AND to_entry IS NULL AND to_addr IS NULL AND kind IN ('jump', 'indirect_jump')",
         entry,
     )?;
-    page.calls_note = database
-        .missing("x_edge.unresolved")
-        .or_else(|| database.missing("x_edge.indirect"));
+    page.calls_note = gap::calls(database);
     let mut stmt =
         db.prepare("SELECT kind, text, ref FROM x_evidence WHERE entry = ?1 ORDER BY kind, ref")?;
     page.evidence = stmt
@@ -204,8 +217,14 @@ fn page(
     let related = page
         .reads
         .iter()
+        .flatten()
         .map(|read| &read.parameter)
-        .chain(page.responds.iter().map(|response| &response.parameter));
+        .chain(
+            page.responds
+                .iter()
+                .flatten()
+                .map(|response| &response.parameter),
+        );
     if let Some(parameter) = ParameterPath::choose(via, related).cloned() {
         let facts = Facts::of(database, db, &parameter.id)?;
         page.path = ParameterPath::through(Some(entry), parameter, facts);

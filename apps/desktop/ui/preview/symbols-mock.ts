@@ -20,7 +20,7 @@ const releases = [
 
 /** `withReleases`: the per-release lists of the desktop app (the ColdFire and SHARC databases found, the SHARC catalog's address map missing). */
 export function createPreviewSymbols(withReleases = false, noMain = false): SymbolsHost {
-  return { ...createSymbols(withReleases), explore: createFakeExplore({ noMain }) };
+  return { ...createSymbols(withReleases), explore: createFakeExplore({ noMain, filler: 1500 }) };
 }
 
 function createSymbols(withReleases: boolean): SymbolsHost {

@@ -237,7 +237,7 @@ export function createFirmwareSymbols(storage: KeyValue, files: SymbolFiles): Sy
       releases: async () =>
         ((await files.releases?.()) ?? []).map(({ device, firmware, sha256 }) => ({ device, firmware, sha256 })),
       databases: async (sha256) => index.databases(await indexSource(sha256)),
-      search: async (sha256, query) => index.search(await indexSource(sha256), query),
+      list: async (sha256, query) => index.list(await indexSource(sha256), query),
       function: async (sha256, cpu, entry, via) => index.function(await indexSource(sha256), cpu, entry, via),
       parameter: async (sha256, id) => index.parameter(await indexSource(sha256), id),
     };

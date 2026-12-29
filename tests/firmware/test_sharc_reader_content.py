@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 
 from tools.firmware import add_reader_views
+from tools.firmware import reader_views as rv
+from tools.sharc_dev import sharc_ai_notes as an
 from tools.sharc_dev import sharc_names as sn
 from tools.sharc_dev import sharc_observations as so
 from tools.sharc_dev import sharc_working_names as wn
 from tools.sharc_dev.sharcdb.schema import open_db
 
-NOTE = sn.Name(
-    "biquad step", "carried", "dt2-0 0x1", "O", "One step.", "high", ("dt2-0", 1)
-)
+NAMED = sn.Name("biquad step", "finding", "72", "D", "One step.", ("dt2-0", 1))
 
 
 def observed(case: str, parameter: str, function: int | None, cls: str, ms=0.5):
@@ -46,13 +46,13 @@ def made(
             )
         db.execute("INSERT INTO param_reads VALUES ('img', 16, 2, 17)")
         db.execute(
-            "CREATE TABLE catalog (addr, known_name, name_source, role, name_text, "
-            "pair_addr, name_ref)"
+            "CREATE TABLE catalog (addr, known_name, name_source, name_mark, role, "
+            "name_text, pair_addr, name_ref)"
         )
         for entry, n in names.items():
             db.execute(
-                "INSERT INTO catalog VALUES (?, ?, ?, 'voice', ?, NULL, ?)",
-                (entry, n.name, n.source, n.text, n.ref),
+                "INSERT INTO catalog VALUES (?, ?, ?, ?, 'voice', ?, NULL, ?)",
+                (entry, n.name, n.source, n.mark, n.text, n.ref),
             )
         db.execute("CREATE TABLE function_index_meta (key TEXT, value TEXT)")
         so.write(db, rows)
@@ -63,28 +63,24 @@ def made(
 
 
 def test_names_have_clean_fields(tmp_path: Path) -> None:
-    names = {16: NOTE, 32: sn.Name("filter", "rule", "sharcinv", "O", "")}
+    names = {16: NAMED, 32: sn.Name("filter", "rule", "sharcinv", "O", "")}
     with closing(made(tmp_path / "db.sqlite", [], names)) as db:
         assert db.execute(
             "SELECT name, label, name_source, mark, carried_from_release, "
             "carried_from_entry, text FROM x_function ORDER BY entry"
         ).fetchall() == [
-            ("biquad step", None, "carried", "guess", "dt2-0", 1, "One step."),
+            ("biquad step", None, "finding", "guess", "dt2-0", 1, "One step."),
             (None, "filter", None, None, None, None, None),
         ]
 
 
 def test_a_decoder_label_is_evidence_of_its_own_kind(tmp_path: Path) -> None:
     path = tmp_path / "db.sqlite"
-    names = {16: NOTE, 32: sn.Name("filter", "rule", "sharcinv", "O", "")}
+    names = {16: NAMED, 32: sn.Name("filter", "rule", "sharcinv", "O", "")}
     with closing(made(path, [], names)) as db, db:
         db.execute(
             "CREATE TABLE function_anchors "
             "(function_sw, site_sw, name, mark, description)"
-        )
-        db.execute(
-            "CREATE TABLE function_notes "
-            "(image, function_sw, summary, evidence, author)"
         )
     add_reader_views.add(str(path))
     with closing(sqlite3.connect(path)) as db:
@@ -93,20 +89,39 @@ def test_a_decoder_label_is_evidence_of_its_own_kind(tmp_path: Path) -> None:
         ).fetchall() == [(16, "name"), (32, "label")]
 
 
-@pytest.mark.parametrize("has_origins", [True, False])
-def test_a_carried_name_without_an_origin_says_how_to_fill_it(
-    tmp_path: Path, has_origins: bool
+def test_an_ai_note_is_evidence_of_its_own_kind_and_names_nothing(
+    tmp_path: Path,
 ) -> None:
     path = tmp_path / "db.sqlite"
-    with closing(made(path, [], {16: NOTE})) as db, db:
-        if not has_origins:  # a catalog from before the table
-            db.execute("DROP TABLE name_origins")
+    with closing(made(path, [], {})) as db, db:
+        an.write(db, "img", {16: an.AiNote("mixer", "Adds.", "low", "dt2-0", 1)})
     add_reader_views.add(str(path))
     with closing(sqlite3.connect(path)) as db:
-        meta = dict(db.execute("SELECT key, value FROM x_meta"))
-        for column in ("carried_from_release", "carried_from_entry"):
-            why = meta.get("missing:x_function." + column, "")
-            assert ("fw build -i img" in why) is not has_origins
+        assert db.execute(
+            "SELECT name, text, mark FROM x_function WHERE entry=16"
+        ).fetchone() == (None, None, None)
+        assert db.execute(
+            "SELECT kind, text, ref FROM x_evidence WHERE entry=16"
+        ).fetchall() == [
+            (
+                "ai_note",
+                "mixer: Adds.",
+                "written by AI for dt2-0 0x000001, confidence low",
+            )
+        ]
+        # found by its text, in a row of its own
+        assert db.execute(
+            "SELECT kind, entry FROM x_search WHERE x_search MATCH 'mixer'"
+        ).fetchall() == [("ai_note", 16)]
+
+
+def test_a_catalog_that_names_from_ai_notes_has_to_be_built_again(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "db.sqlite"
+    names = {16: sn.Name("biquad step", "carried", "", "O", "")}
+    with pytest.raises(SystemExit, match="Build it again"):
+        made(path, [], names)
 
 
 def test_responses_are_their_own_view_with_one_answer_on_every_case(
@@ -138,7 +153,7 @@ def test_responses_are_their_own_view_with_one_answer_on_every_case(
 
 def test_a_name_that_wins_and_an_observation_stay_two_facts(tmp_path: Path) -> None:
     rows = [observed("frame+2=1", "Filter:Resonance", 16, "derive")]
-    with closing(made(tmp_path / "db.sqlite", rows, {16: NOTE})) as db:
+    with closing(made(tmp_path / "db.sqlite", rows, {16: NAMED})) as db:
         assert db.execute(
             "SELECT name, text FROM x_function WHERE entry=16"
         ).fetchone() == ("biquad step", "One step.")
@@ -173,5 +188,5 @@ def test_a_version_1_database_is_lifted(tmp_path: Path) -> None:
     add_reader_views.add(str(path))
     with closing(sqlite3.connect(path)) as db:
         meta = dict(db.execute("SELECT key, value FROM x_meta"))
-        assert meta["views_version"] == "2"
+        assert meta["views_version"] == str(rv.VERSION)
         assert db.execute("SELECT * FROM x_responds").fetchall() == []

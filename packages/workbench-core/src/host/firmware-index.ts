@@ -38,28 +38,42 @@ export interface FirmwareParameterRef {
 }
 
 export interface FirmwareQuery {
+  /** Narrows nothing when it is empty. */
   text: string;
   /** Both processors when there is none. */
   cpu?: FirmwareCpu;
   namedOnly: boolean;
-  /** The most results of each group. */
+  /** The number of rows of the list before the page. */
+  offset: number;
   limit: number;
 }
 
-export interface FirmwareHit extends FirmwareFunctionRef {
-  /** The string of the function that was found, when it was not the function itself. */
-  string: string | null;
+export type FirmwareSectionId = 'parameters' | 'dsp' | 'main';
+
+/** One part of the list, with the number of its rows on all pages together. */
+export interface FirmwareSection {
+  id: FirmwareSectionId;
+  count: number;
 }
 
-export interface FirmwareHits {
-  hits: FirmwareHit[];
-  more: boolean;
-}
+export type FirmwareRow =
+  | (FirmwareParameterRef & { kind: 'parameter' })
+  | (FirmwareFunctionRef & {
+      kind: 'function';
+      /** The string of the function that was found, when it was not the function itself. */
+      string: string | null;
+    });
 
-export interface FirmwareResults {
-  parameters: FirmwareParameterRef[];
-  dsp: FirmwareHits;
-  main: FirmwareHits;
+/** One page of the list of a release: its parameters, then the DSP's functions and the main processor's. */
+export interface FirmwarePage {
+  /** Changes when a database was written or replaced: rows of another revision do not fit. */
+  revision: string;
+  /** In the order of the list, also the empty ones. */
+  sections: FirmwareSection[];
+  offset: number;
+  rows: FirmwareRow[];
+  /** The parameter that the text names, when it names exactly one. */
+  via: string | null;
   databases: FirmwareDatabase[];
 }
 
@@ -99,14 +113,18 @@ export interface FirmwareFunction extends FirmwareFunctionRef {
   role: string | null;
   text: string | null;
   insns: number | null;
-  /** The instructions of one call in its own code, as estimated without running it. */
-  cost: number | null;
-  costNote: string | null;
+  /**
+   * The instructions of one call in its own code, as estimated without running it, or why they are not
+   * known. Null where this processor's code has no estimate at all.
+   */
+  cost: { insns: number | null; note: string | null } | null;
   path: FirmwarePath | null;
-  reads: (FirmwareParameterRef & { how: string })[];
+  /** Null where no load of this processor is ever recorded. */
+  reads: (FirmwareParameterRef & { how: string })[] | null;
   readsNote: string | null;
   /** What it was seen to respond to: the parameters it works state out from first. */
-  responds: FirmwareResponse[];
+  /** Null where no run records a function of this processor. */
+  responds: FirmwareResponse[] | null;
   respondsNote: string | null;
   callers: FirmwareLinks;
   callersOutside: number;
@@ -139,7 +157,7 @@ export interface FirmwareParameter extends FirmwareParameterRef {
 /** The questions about one release; `Release` says which databases. */
 export interface FirmwareIndexCalls<Release> {
   databases(release: Release): Promise<FirmwareDatabase[]>;
-  search(release: Release, query: FirmwareQuery): Promise<FirmwareResults>;
+  list(release: Release, query: FirmwareQuery): Promise<FirmwarePage>;
   /** Null when the database has no function at `entry`. `via` is the parameter the person came from. */
   function(release: Release, cpu: FirmwareCpu, entry: number, via?: string): Promise<FirmwareFunction | null>;
   parameter(release: Release, id: string): Promise<FirmwareParameter | null>;

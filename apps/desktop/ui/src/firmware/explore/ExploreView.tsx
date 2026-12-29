@@ -6,7 +6,7 @@ import DatabaseNotices from './DatabaseNotices';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
 import ResultList from './ResultList';
-import { resultItems } from './result-items';
+import { rowItem } from './row-items';
 import type { Exploration } from './exploration';
 import './explore.css';
 
@@ -25,14 +25,19 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
     const error = props.exploration.failure();
     return error ? errorText(error) : '';
   };
+  /** The list on screen, when rows of it did not come. */
+  const rowsFailed = () => {
+    const view = props.exploration.results()?.found;
+    return view?.failure() ? view : undefined;
+  };
   function onKeyDown(event: KeyboardEvent) {
     const results = props.exploration.results();
     if (!results) return;
     if (event.key === 'ArrowDown') {
       list?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
     } else if (event.key === 'Enter') {
-      const first = results.stale ? undefined : resultItems(results.found)[0];
-      if (first) props.exploration.open(first);
+      const first = results.stale ? undefined : results.found.pages.row(0);
+      if (first) props.exploration.open(rowItem(first, results.found.pages.head()!.via));
     } else return;
     event.preventDefault();
   }
@@ -85,16 +90,23 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
       <Show when={failure()}>
         <p class="explore-error" role="alert">
           {failure()}
+          <Show when={rowsFailed()}>
+            {(view) => (
+              <button type="button" class="explore-chip" onClick={() => view().retry()}>
+                Try again
+              </button>
+            )}
+          </Show>
         </p>
       </Show>
       <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />
       <div class="explore-split">
         <div class="explore-results">
-          <Show when={props.exploration.results()}>
-            {(results) => (
+          <Show when={props.exploration.results()?.found} keyed>
+            {(view) => (
               <ResultList
-                results={results().found}
-                stale={results().stale}
+                view={view}
+                stale={!!props.exploration.results()?.stale}
                 cpu={props.exploration.cpu()}
                 open={props.exploration.item()}
                 choose={props.exploration.open}
@@ -122,7 +134,7 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
               <p class="explore-note">This database does not have it.</p>
             </Match>
             <Match when={!props.exploration.item()}>
-              <p class="explore-note">Search for a parameter, a function name or an address.</p>
+              <p class="explore-note">Select a parameter or a function.</p>
             </Match>
           </Switch>
         </article>
