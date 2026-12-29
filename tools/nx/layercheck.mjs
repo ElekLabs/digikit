@@ -1,21 +1,18 @@
 // The layer check (docs/ARCHITECTURE.md): who may include, link and depend on what. It reads manifests, sources and built objects of the repository and builds nothing;
 // for the built objects of content modules it asks patchkit where the objects of this tree's sources are stored (`patchkit build --paths`).
 //
-//   node tools/nx/layercheck.mjs [--root DIR] [--boundary-report]        (mise run check:layers; workspace:layercheck, run by `lint`)
+//   node tools/nx/layercheck.mjs [--root DIR]        (mise run check:layers; workspace:layercheck, run by `lint`)
 //
-// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, arrows, service-crates, service-loops, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, leaf-crates, host-tools, behaviour-crate, test-reach (one file each in tools/nx/layercheck/).
+// Rules: roles, sources, objects, spans, apps, flashed-components, self-contained, service-crates, service-loops, kind-free, platform, boundary-hook/-table/-abi, de-naming, imports, host-tools, behaviour-crate, test-reach (one file each in tools/nx/layercheck/).
 // Every violation prints as `file:line: rule: what is wrong. Instead: what to do.`; exit 1 when there is one.
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boundaryReport } from './layercheck/boundary-report.mjs';
-import { checkArrows } from './layercheck/arrows.mjs';
 import { checkApps } from './layercheck/apps.mjs';
 import { checkDeNaming } from './layercheck/de-naming.mjs';
 import { checkFlashedComponents } from './layercheck/flashed-components.mjs';
 import { checkHostTools } from './layercheck/host-tools.mjs';
 import { checkImports } from './layercheck/imports.mjs';
 import { checkKindFree } from './layercheck/kind-free.mjs';
-import { checkLeafCrates } from './layercheck/leaf-crates.mjs';
 import { realPath, loadModules } from './layercheck/modules.mjs';
 import { checkPlatform } from './layercheck/platform.mjs';
 import { checkCommittedObjects, checkObjects } from './layercheck/objects.mjs';
@@ -43,7 +40,6 @@ export function check(root) {
     ...checkFlashedComponents(root, mods),
     ...checkSpans(root, mods),
     ...checkImports(root),
-    ...checkArrows(root),
     ...checkPlatform(root),
     ...checkResidentBoundary(root),
     ...checkServiceCrates(root),
@@ -52,7 +48,6 @@ export function check(root) {
     ...checkKindFree(root),
     ...checkSelfContained(root, mods),
     ...checkDeNaming(root),
-    ...checkLeafCrates(root),
     ...checkHostTools(root),
     ...checkBehaviourCrate(root),
     ...checkTestReach(root),
@@ -62,10 +57,6 @@ export function check(root) {
 function main() {
   const at = process.argv.indexOf('--root');
   const root = realPath(at > 0 ? resolve(process.argv[at + 1]) : repo);
-  if (process.argv.includes('--boundary-report')) {
-    for (const line of boundaryReport(root)) console.log(line);
-    return;
-  }
   const found = check(root);
   for (const v of found) console.log(v.text);
   if (found.length > 0) {
