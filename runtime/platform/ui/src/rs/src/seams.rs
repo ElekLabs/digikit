@@ -125,6 +125,21 @@ pub unsafe extern "C" fn ui_views_owner(p: *const ViewPool, handle: usize) -> us
     pool(p).map_or(0, |p| p.owner_of(ViewHandle::from_raw(handle)))
 }
 
+/// PROBE: 1 and the owner, `can` word, LED id and value in `out` when the view of `slot` has a probe entry.
+///
+/// # Safety
+/// As [`pool`]; `out` is four writable words.
+#[no_mangle]
+pub unsafe extern "C" fn ui_views_probe_led(p: *const ViewPool, slot: u32, out: *mut u32) -> i32 {
+    match pool(p).and_then(|p| p.probe_led(slot)) {
+        Some((owner, can, id, value)) => {
+            out.cast::<[u32; 4]>().write([owner as u32, can, id, value]);
+            1
+        }
+        None => 0,
+    }
+}
+
 /// The module page on top of the firmware's view stack: 1 and the answer in `*out`, or 0 and `*out` as it was.
 ///
 /// # Safety

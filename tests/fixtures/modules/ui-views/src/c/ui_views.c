@@ -143,10 +143,29 @@ static const dk_ui_view_desc overlay_desc = {.size = sizeof(dk_ui_view_desc),
                                              .draw = draw_overlay,
                                              .closed = closed_overlay_fn};
 
+/* PROBE, lane led-probe only (view LED claim): the NO chord and the entry that claims an LED. The kind 0x7f entry is no chord: `control` is `can`,
+   `group` the firmware LED id, `set` the value byte. */
+static dk_chord probe_chords[2];
+static uint32_t probe_on = 1, probe_can = 1, probe_fault;
+
+static int32_t led_can(void)
+{
+    if (probe_fault)
+        __builtin_trap();
+    return (int32_t)probe_can;
+}
+
+static void claim(dk_ui_view *v)
+{
+    if (v)
+        (void)dk_ui_view_set_chords(v, probe_chords, probe_on ? 2 : 0, 0);
+}
+
 static void open_full(void *arg)
 {
     (void)arg;
     full = dk_ui_view_open(ui, &full_desc);
+    claim(full);
 }
 
 static void open_overlay(void *arg)
@@ -154,6 +173,7 @@ static void open_overlay(void *arg)
     (void)arg;
     if (!overlay)
         overlay = dk_ui_view_open(ui, &overlay_desc);
+    claim(overlay);
 }
 
 static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t len, void *reply)
@@ -166,8 +186,23 @@ static int32_t command(uint32_t cmd, uint32_t seq, const void *request, uint32_t
         close_overlay = 1;
         return 0;
     }
-    if (len != 0)
-        return -50;
+    if (len >= 1) {
+        const uint8_t *b = request;
+        if (len == 3 && b[0] == 2) { /* PROBE: LED id and value */
+            probe_chords[1].group = b[1];
+            probe_chords[1].set = b[2];
+        } else if (len == 2 && b[0] == 3) /* PROBE: the answer of `can` */
+            probe_can = b[1];
+        else if (len == 1 && b[0] == 4) /* PROBE: `can` faults from now on */
+            probe_fault = 1;
+        else if (len == 2 && b[0] == 5) { /* PROBE: the next open declares the entry or not */
+            probe_on = b[1];
+            claim(full);
+            claim(overlay);
+        } else
+            return -50;
+        return 0;
+    }
     dk_bytes_put32(out + 0, (uint32_t)r_row1);
     dk_bytes_put32(out + 4, (uint32_t)r_row2);
     dk_bytes_put32(out + 8, full != 0);
@@ -199,6 +234,9 @@ static int32_t init(dk_module_ctx *ctx)
     int32_t r = dk_ui_open(ctx, &ui);
     if (r != DK_OK)
         return r;
+    probe_chords[0] = (dk_chord){.kind = DK_INPUT_KEY, .control = DK_KEY_NO, .clear = 0};
+    probe_chords[1] =
+        (dk_chord){.kind = 0x7f, .control = (dk_key)(uintptr_t)led_can, .group = 14, .set = 0x71};
     r_row1 = dk_ui_settings_row(ui, "VIEW DEMO", open_full, 0);
     r_row2 = dk_ui_settings_row(ui, "OVERLAY DEMO", open_overlay, 0);
     dk_host_register(0x0f, 1, command);

@@ -13,6 +13,7 @@ mod gone;
 mod key;
 mod open;
 mod poll;
+mod probe_led;
 mod route;
 mod toggle;
 mod top_page;

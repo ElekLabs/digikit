@@ -9,7 +9,8 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "ui-views.device.test.ts"
+          "ui-views.device.test.ts",
+          "view-led.device.test.ts"
         ],
         "devices": { "where": "patch_sets.emulator", "contains": "core/ui" },
         "modules": [

@@ -81,6 +81,9 @@ int32_t ui_views_open(ui_views *p, uintptr_t owner, const dk_ui_view_desc *d, ui
 int32_t ui_views_set_chords(ui_views *p, uintptr_t handle, const void *chords, uint32_t count,
                             uint32_t modal);
 
+/* PROBE: 1 and {owner, can, LED id, value} in `out` when the view of `slot` has a probe entry. */
+int32_t ui_views_probe_led(const ui_views *p, uint32_t slot, uint32_t out[4]);
+
 /* The owner of the view `handle`, 0 for a handle that is no live view. */
 uintptr_t ui_views_owner(const ui_views *p, uintptr_t handle);
 

@@ -16,6 +16,7 @@
 #include "open_refused.h"
 #include "owner_call.h"
 #include "owner_unload.h"
+#include "probe_led_claim.h"
 #include "defer_queue.h"
 #include "poll.h"
 #include "refusals.h"
@@ -28,7 +29,8 @@
 /* A module view is the stock View (the generated struct, size 0x4c: the rule cf.view.struct.View) and one word of ours behind it: its pool slot. */
 #define VIEW_SLOT_AT sizeof(View)
 #define VIEW_ENCODER_AT 4 /* the EncoderHandler sub-object: its vptr is at View + 4 */
-#define VIEW_OBJ_SIZE (sizeof(View) + sizeof(uint32_t))
+#define VIEW_LED_AT (VIEW_SLOT_AT + sizeof(uint32_t)) /* PROBE: the LedHandler part */
+#define VIEW_OBJ_SIZE (VIEW_LED_AT + PROBE_LED_PART_BYTES)
 
 /* Slot 4 of the view vtable: draw(this, Bitmap *). */
 static void mv_draw(uint8_t *view, uint8_t *bitmap)
@@ -119,6 +121,7 @@ static uint32_t fwv_push(void *fw, uint32_t slot, int overlay)
     dk_fw_view_view_ctor(obj, "dkview"); /* the name is kept by pointer: static */
     own_view_vtable(obj);
     own_encoder_vtable(obj);
+    probe_led_claim_attach(obj, VIEW_LED_AT, g_view_vt, g_enc_vt); /* PROBE */
     *(uint32_t *)(obj + VIEW_SLOT_AT) = slot;
     ((View *)obj)->opaque = overlay ? 0 : 1; /* before the push: the push runs the relayout */
     ui_view_on_detach(obj, slot, mv_detached);
