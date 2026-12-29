@@ -2,14 +2,21 @@
 // measurement itself is `LiveRun`'s: this asks it, and keeps only what it said.
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { COST_SETTINGS } from '@digi/workbench-core/live/live-source.ts';
-import type { LiveRun, LiveRunState } from '@digi/workbench-core/live/live-run.ts';
+import { isMeasuring, type LiveRun, type LiveRunState } from '@digi/workbench-core/live/live-run.ts';
 import type { LiveWindow } from '@digi/workbench-core/live/live-window.ts';
 import { RECENT_WINDOWS, liveHighlight, recentFunctions } from './live-highlight';
 
 export type Running = ReturnType<typeof createRunning>;
 
-/** `watched`: the entry of the main processor function whose calls are wanted. */
-export function createRunning(run: LiveRun | undefined, watched: () => number | undefined) {
+/**
+ * `shown`: the release on the page. What is measured is of the release that runs, and counts only while that is the
+ * one shown. `watched`: the entry of the shown release's main processor function whose calls are wanted.
+ */
+export function createRunning(
+  run: LiveRun | undefined,
+  shown: () => string | undefined,
+  watched: () => number | undefined,
+) {
   const [state, setState] = createSignal<LiveRunState>(run?.state() ?? { name: 'idle' });
   const [windows, setWindows] = createSignal<LiveWindow[]>([]);
   /** The windows that still light something, after this state of the measurement. */
@@ -25,28 +32,40 @@ export function createRunning(run: LiveRun | undefined, watched: () => number | 
         setWindows((before) => kept(before, next));
       }),
     );
-  const on = createMemo(() => state().name === 'starting' || state().name === 'measuring');
+  const on = createMemo(() => isMeasuring(state()));
+  /** The measured image is not of the shown release: its release, none when it is not a known one. */
+  const elsewhere = createMemo(() => {
+    const now = state();
+    return now.name === 'measuring' && now.release !== shown() ? { release: now.release } : undefined;
+  });
+  const counted = createMemo(() => (elsewhere() ? [] : windows()));
   const cost = createMemo(() => {
     const now = state();
     return now.name === 'measuring' && !!now.cost;
   });
-  createEffect(() => void run?.watch(watched()));
-  const recent = createMemo(() => recentFunctions(windows()));
-  const highlight = createMemo(() => liveHighlight(windows()));
+  // an entry of another release is another function in the one that runs. A memo: every state the run answers
+  // would otherwise ask it again
+  const toWatch = createMemo(() => (elsewhere() ? undefined : watched()));
+  createEffect(() => void run?.watch(toWatch()));
+  const recent = createMemo(() => recentFunctions(counted()));
+  const highlight = createMemo(() => liveHighlight(counted()));
 
   return {
     available: !!run,
     state,
     on,
+    /** What runs stands in for the list's and the map's own answers. */
+    shows: () => on() && !elsewhere(),
+    elsewhere,
     cost,
-    /** The newest one, while something is measured. */
-    window: () => windows().at(-1),
+    /** The newest one, while something of the shown release is measured. */
+    window: () => counted().at(-1),
     recent,
     highlight,
     // a switch asks the run itself where it is, so that two clicks in a row mean on and off
     toggle() {
-      const now = run?.state().name;
-      void (now === 'starting' || now === 'measuring' ? run?.stop() : run?.start('main'));
+      const now = run?.state();
+      void (now && isMeasuring(now) ? run?.stop() : run?.start('main'));
     },
     toggleCost() {
       const now = run?.state();

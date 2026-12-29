@@ -191,7 +191,7 @@ export function createExploration(deps: ExploreDeps) {
     close,
   });
 
-  const running = createRunning(deps.liveRun, () => {
+  const running = createRunning(deps.liveRun, release, () => {
     const shown = item();
     return shown?.kind === 'function' && shown.cpu === 'coldfire' ? shown.entry : undefined;
   });

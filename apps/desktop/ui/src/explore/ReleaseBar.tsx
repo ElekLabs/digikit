@@ -1,8 +1,8 @@
 // The release the tab looks at, and how old its database is; on the row of the page's tabs.
 import { For, Show, type JSX } from 'solid-js';
-import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import { settled } from '@digi/workbench-core/ui/settled.ts';
 import type { Exploration } from './exploration';
+import { releaseName } from './release-name';
 
 export default function ReleaseBar(props: { exploration: Exploration }): JSX.Element {
   const date = () => {
@@ -17,7 +17,7 @@ export default function ReleaseBar(props: { exploration: Exploration }): JSX.Ele
         <For each={settled(props.exploration.releases)}>
           {(release) => (
             <option value={release.sha256} selected={release.sha256 === props.exploration.release()}>
-              {deviceNameOf(release.device)} · OS {release.firmware}
+              {releaseName(release)}
             </option>
           )}
         </For>

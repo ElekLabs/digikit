@@ -92,3 +92,26 @@ test('the map lights what ran, and a failure says why', async () => {
   const sender = functionKey({ release, cpu: 'coldfire', entry: SENDER });
   await vi.waitFor(() => expect(page.scene()!.highlight!.lights.get(sender)).toMatchObject({ kind: 'ran' }));
 });
+
+test('what runs counts only for its own release: another one keeps its list and offers the way there', async () => {
+  const page = mount();
+  await vi.waitFor(() => expect(page.options().length).toBeGreaterThan(2));
+  const own = page.options();
+  page.live.world.release = FAKE_RELEASES[1].sha256;
+  page.button('Running now')!.click();
+  await vi.waitFor(() => expect(page.live.run.state().name).toBe('measuring'));
+  await page.window([SENDER]);
+  await vi.waitFor(() => expect(page.text()).toContain('The target runs another release than the one shown here.'));
+  expect(page.options()).toEqual(own);
+
+  [...page.root.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+    .find((item) => item.textContent?.includes('Demo sender'))!
+    .click();
+  await vi.waitFor(() => expect(page.text()).toContain('Not known: the target runs another release.'));
+  expect(page.live.world.watched).toBeUndefined();
+
+  const offered = [...page.root.querySelectorAll('button')].find((item) => item.textContent?.startsWith('Show Dig'))!;
+  offered.click();
+  await vi.waitFor(() => expect(page.exploration().release()).toBe(FAKE_RELEASES[1].sha256));
+  await vi.waitFor(() => expect(page.text()).toContain('ran in the last second.'));
+});

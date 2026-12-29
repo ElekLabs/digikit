@@ -7,6 +7,7 @@ import DatabaseNotices from './DatabaseNotices';
 import DetailPage from './DetailPage';
 import RunningSwitches from './live/RunningSwitches';
 import { runningStatus } from './live/running-status';
+import RunningLine from './live/RunningLine';
 import MapPanel from './map/MapPanel';
 import type { CreateCodeMapView } from './map/map-view';
 import ResultList from './ResultList';
@@ -47,10 +48,9 @@ export default function ExploreView(props: {
   };
   /** The list on screen: what runs now, while that is asked for. */
   const listed = () =>
-    props.exploration.running.on()
+    props.exploration.running.shows()
       ? { found: props.exploration.runningList, stale: false }
       : props.exploration.results();
-  const live = () => runningStatus(props.exploration.running.state(), props.exploration.release());
   function onKeyDown(event: KeyboardEvent) {
     const results = listed();
     if (!results || props.exploration.map.mode() === 'map') return;
@@ -130,12 +130,15 @@ export default function ExploreView(props: {
         </p>
       </Show>
       <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />
-      <Show when={props.exploration.map.mode() === 'list' && live()}>
-        {(status) => (
-          <p class="explore-running" classList={{ 'explore-error': status().failed }} role="status">
-            {status().text}
-          </p>
-        )}
+      <Show
+        when={
+          props.exploration.map.mode() === 'list' &&
+          runningStatus(props.exploration.running.state(), props.exploration.release())
+        }
+      >
+        <p class="explore-running">
+          <RunningLine exploration={props.exploration} />
+        </p>
       </Show>
       <Show
         when={props.exploration.map.mode() === 'list'}

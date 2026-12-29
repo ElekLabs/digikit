@@ -18,7 +18,7 @@ import DetailPage from '../DetailPage';
 import type { Exploration } from '../exploration';
 import { processorName } from '../processor-name';
 import RunningSwitches from '../live/RunningSwitches';
-import { runningStatus } from '../live/running-status';
+import RunningLine from '../live/RunningLine';
 import { createCodeMapView } from './code-map-view';
 import { layoutTiles, type Picture, type Size } from './layout-tiles';
 import { cursorItems, isDirection, neighbour } from './map-cursor';
@@ -43,8 +43,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
 
   const running = untrack(() => props.exploration.running);
   /** What lights the map: what runs now while that is measured, else the chosen parameter. */
-  const highlight = () => (running.on() ? running.highlight() : map.highlight());
-  const live = () => runningStatus(running.state(), props.exploration.release());
+  const highlight = () => (running.shows() ? running.highlight() : map.highlight());
   const open = () => !!props.exploration.item();
   /** The size without the page beside it: opening the page squeezes the picture and moves no tile. */
   const fullSize = createMemo<Size>((last) => (open() && last.width ? last : size()), { width: 0, height: 0 });
@@ -192,8 +191,8 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
           class="code-map-parameter"
           aria-label="Parameter that lights the map"
           value={map.parameterId() ?? ''}
-          disabled={running.on()}
-          title={running.on() ? 'Switch Running now off to see what responds to a parameter' : undefined}
+          disabled={running.shows()}
+          title={running.shows() ? 'Switch Running now off to see what responds to a parameter' : undefined}
           onChange={(event) => map.chooseParameter(event.currentTarget.value || undefined)}
         >
           <option value="">No parameter</option>
@@ -208,7 +207,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         <button
           type="button"
           class="explore-chip"
-          disabled={running.on() || !map.highlight()?.lights.size}
+          disabled={running.shows() || !map.highlight()?.lights.size}
           onClick={() => map.replayParameter()}
         >
           Turn the knob
@@ -270,8 +269,8 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         </Show>
       </div>
       <p class="code-map-footer">
-        <span aria-live="polite" classList={{ 'explore-error': live()?.failed }}>
-          {live()?.text ?? (running.on() ? '' : map.highlight()?.summary)}
+        <span>
+          <RunningLine exploration={props.exploration} otherwise={running.shows() ? '' : map.highlight()?.summary} />
         </span>
         <span class="explore-muted">Click: go in · Esc or right click: out · scroll: zoom · drag: move</span>
       </p>

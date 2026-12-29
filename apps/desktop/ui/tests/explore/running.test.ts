@@ -70,6 +70,7 @@ it.each<[string, RunningFilters, number[]]>([
 const measuring = (window?: LiveWindow): LiveRunState => ({
   name: 'measuring',
   processor: 'main',
+  release: window ? window.release : 'demo',
   measures: { share: false, ran: true, calls: true },
   notes: [],
   window,

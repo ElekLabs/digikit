@@ -13,6 +13,8 @@ export type LiveRunState =
   | {
       name: 'measuring';
       processor: LiveProcessor;
+      /** The release of the image that runs, whose code is measured; none when it is not a known one. */
+      release?: string;
       measures: Measures;
       notes: string[];
       /** The last window; none until the first one closes. */
@@ -24,6 +26,9 @@ export type LiveRunState =
     }
   | { name: 'stopping' }
   | { name: 'failed'; reason: string };
+
+/** A measurement is on, or about to be: the target runs with instruments on it. */
+export const isMeasuring = (state: LiveRunState) => state.name === 'starting' || state.name === 'measuring';
 
 export interface LiveRunDeps {
   sources(): Promise<LiveSource[]>;
@@ -78,6 +83,7 @@ export function createLiveRun(deps: LiveRunDeps) {
   const measuring = (window?: LiveWindow): LiveRunState => ({
     name: 'measuring',
     processor: running!.processor,
+    release: running!.names.release,
     measures: running!.session.measures(),
     notes: running!.session.notes(),
     window,

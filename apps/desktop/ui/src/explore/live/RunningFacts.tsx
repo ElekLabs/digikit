@@ -63,7 +63,14 @@ export default function RunningFacts(props: {
           when={props.of.cpu === 'coldfire'}
           fallback={<span class="explore-muted">The DSP is not measured yet.</span>}
         >
-          <Show when={window()} fallback={<span class="explore-muted">Measuring…</span>}>
+          <Show
+            when={window()}
+            fallback={
+              <span class="explore-muted">
+                {props.running.elsewhere() ? 'Not known: the target runs another release.' : 'Measuring…'}
+              </span>
+            }
+          >
             {(found) => <p>{RAN[ranIn(found(), id())]}</p>}
           </Show>
           <Show when={share() !== undefined}>

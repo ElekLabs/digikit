@@ -24,10 +24,10 @@ export function runningStatus(state: LiveRunState, release: string | undefined):
       break;
   }
   const { window, notes } = state;
-  if (!window) return say('Measuring…');
-  if (window.release === undefined)
+  if (state.release === undefined)
     return say('The image that runs is not a known release: its code cannot be placed.', true);
-  if (window.release !== release) return say('The target runs another release than the one shown here.');
+  if (state.release !== release) return say('The target runs another release than the one shown here.');
+  if (!window) return say('Measuring…');
   const { functions, modules, unidentified, measures } = window;
   const ran = functions.length
     ? `${some(functions.length, 'function')} of the main processor ran in the last second.`
