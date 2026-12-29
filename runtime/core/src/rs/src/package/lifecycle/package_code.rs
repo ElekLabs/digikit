@@ -41,6 +41,17 @@ impl<P: PackagePlatform, M: Images, R: Registry> RtPackageCode<P, M, R> {
     }
 }
 
+/// `Provider::let_go` of every service for `package` if it is a module; `Done` for a service, whose rows wait out the tables' grace instead.
+#[inline(never)]
+fn let_go(package: PackageId) -> Step {
+    if (package.0 as usize) < dkrt_abi::PROVIDER_BASE {
+        // SAFETY: the UI task runs the take-down
+        unsafe { services().let_go() }
+    } else {
+        Step::Done
+    }
+}
+
 impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P, M, R> {
     fn start(&mut self, package: PackageId) -> Result<Declarations, Status> {
         unsafe {
@@ -167,9 +178,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
     fn vacate(&mut self, package: PackageId) {
         // every way a module's rows go passes here, also the take-downs that ask no `can_stop` first (a failed DSP part): the services let go of what they hold
         // of them for another task before the rows are vacated; `quiet` waits for that task
-        if (package.0 as usize) < dkrt_abi::PROVIDER_BASE {
-            let _ = unsafe { services().let_go() };
-        }
+        let _ = let_go(package);
         if let Some(t) = crate::package::tables::get() {
             // a module's rows are free at once, a service's wait out the table's grace (`PlatformTables::remove_owner`)
             t.vacate(package, package.0 as usize >= dkrt_abi::REC_CEIL);
@@ -178,9 +187,7 @@ impl<P: PackagePlatform, M: Images, R: Registry> PackageCode for RtPackageCode<P
 
     fn quiet(&mut self, package: PackageId) -> Quiet {
         // another task is still inside a module's rows: the manager's bound holds a take-down that stays here
-        if (package.0 as usize) < dkrt_abi::PROVIDER_BASE
-            && unsafe { services().let_go() }.is_pending()
-        {
+        if let_go(package).is_pending() {
             return Quiet::Wait;
         }
         let Some(t) = crate::package::tables::get() else {
