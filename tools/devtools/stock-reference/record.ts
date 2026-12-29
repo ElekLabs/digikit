@@ -11,7 +11,7 @@ import { deviceProfile } from '../../../tests/regression/runtime/device-data.ts'
 import { Bench, type How, type Recorded } from './bench.ts';
 import { rigCourse, type Course } from './course.ts';
 import { SAMPLE_KNOBS, SYNTH_KNOBS, type Knob } from './knobs.ts';
-import { loadTone, TONE } from './tone.ts';
+import { FIRST_WRAP_MS, loadTone, TONE } from './tone.ts';
 
 const slug = (text: string) => text.replaceAll(/[^A-Za-z0-9]+/g, '-');
 
@@ -32,7 +32,8 @@ async function recordKnob(device: Device, knob: Knob, course: Course, out: strin
       fs.mkdirSync(dir, { recursive: true });
       await bench.rewind(knob);
       if (how === 'midi') await bench.control(knob.cc!, 0);
-      const moved: Recorded = await bench.take(knob, how, course, path.join(dir, 'moving.wav'));
+      const wraps = samples(device) ? [1 + FIRST_WRAP_MS] : [];
+      const moved: Recorded = await bench.take(knob, how, course, path.join(dir, 'moving.wav'), wraps);
       const capture = {
         device: `${device} ${FIRMWARE[device]}`,
         knob: knob.name,

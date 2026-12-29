@@ -173,7 +173,7 @@ export class Bench {
   }
 
   /** One take: the note sounds, the knob moves on the course (or rests), and the master output is captured. */
-  async take(knob: Knob, how: How, course: Course, wav: string): Promise<Recorded> {
+  async take(knob: Knob, how: How, course: Course, wav: string, wraps: number[] = []): Promise<Recorded> {
     const { client } = this.session;
     await this.run(TAIL_MS);
     await this.#mode('paused');
@@ -218,7 +218,9 @@ export class Bench {
     return {
       wav: path.basename(wav),
       positions,
-      triggers: Array.from({ length: strikes }, (_, i) => Math.floor(((1 + i * STRIKE_MS) * PER_MS) / BLOCK)),
+      triggers: [...Array.from({ length: strikes }, (_, i) => 1 + i * STRIKE_MS), ...(knob.struck ? [] : wraps)].map(
+        (at) => Math.floor((at * PER_MS) / BLOCK),
+      ),
     };
   }
 }

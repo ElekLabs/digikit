@@ -17,6 +17,11 @@ const HZ = 375;
 const SLOT_ONE_BYTES = 0x257810 + 0x14 + 8;
 
 export const TONE = 'sine sample 375 Hz';
+/**
+ * A held note has one small step where the sample first wraps, measured on DT2 1.17 in every held capture, whatever knob moves. It
+ * is the source's own, so it is marked like a note start and not judged.
+ */
+export const FIRST_WRAP_MS = 1000;
 
 function wav(): Uint8Array {
   const out = Buffer.alloc(44 + FRAMES * 2);

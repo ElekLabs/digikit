@@ -45,6 +45,8 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         "motion": row.motion,
         "pitch": capture.pitch,
         "struck": capture.struck,
+        // false: the rests are placed by the course, not by the value read back
+        "value_read": !capture.positions.is_empty(),
         "signal_dbfs": rounded(captured.signal_dbfs),
         "change_db": capture.still.as_ref().map(|_| rounded(row.change_db)),
         "unjudged": row.unjudged(),
