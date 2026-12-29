@@ -34,6 +34,8 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
         peaks.held_span = view->held_span;
         peaks.held_cols = view->held_cols;
     }
+    if (view->fade && view->fade->look >= 3)
+        peaks.fade = view->fade;
     dk_peaks_draw(c, &peaks, style->peaks);
     if (view->status == DK_WAVEFORM_NO_DETAIL && c->text && c->text_width) {
         /* the status band: the columns of the text and its pad, cleared over the full height, so no sliver of a peak is left above, below or beside the text */

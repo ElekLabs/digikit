@@ -13,7 +13,8 @@ typedef struct dk_crossfade_view {
     uint32_t in_first, in_end;   /**< the piece that fades in */
     uint32_t out_first, out_end; /**< the piece that fades out */
     int32_t reverse;             /**< 1: the pieces play backwards */
-    int32_t look;                /**< 0 ramps, 1 shade, 2 wedges (prototype only) */
+    int32_t weak; /**< taper, result: what is not heard is 0 a dither, 1 an outline */
+    int32_t look; /**< 0 ramps, 1 shade, 2 wedges, 3 taper, 4 result, 5 ghost (prototype only) */
 } dk_crossfade_view;
 
 /** Draws over the peaks, before the markers: looks 0 and 1. */

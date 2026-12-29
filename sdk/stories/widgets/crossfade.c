@@ -9,7 +9,8 @@ static void crossfade_showcase(const dk_canvas *c)
     const char *look = getenv("XL_VARIANT");
     dk_sub_canvas box = dk_story_waveform_box(c);
     dk_waveform_view v = dk_waveform_view_make();
-    dk_crossfade_view fade = {{0, 48000, 95}, 6000, 14000, 28000, 36000, 0, look ? atoi(look) : 0};
+    dk_crossfade_view fade = {{0, 48000, 95}, 6000, 14000, 28000,
+                              36000,          0,    0,     look ? atoi(look) : 0};
     dk_story_waveform_peaks(peaks, 0);
     v.status = DK_WAVEFORM_READY;
     v.frames = 48000;

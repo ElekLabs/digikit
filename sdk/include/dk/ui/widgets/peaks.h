@@ -10,6 +10,7 @@
 #define DK_UI_WIDGETS_PEAKS_H
 /* For maintainers: the stock look is the Digitakt II slice editor (finding 207 section 6); the numbers are in <dk/ui/metrics/peaks.h>. The drawing is in
    runtime/apps/ui-components/src/peaks.c, in the system package. */
+#include <dk/ui/widgets/crossfade.h>
 #include <dk/platform/canvas.h>
 #include <dk/sample/frame_window.h>
 #include <dk/sample/pool.h>
@@ -34,6 +35,8 @@ typedef struct dk_peaks_view {
     uint32_t held_first; /**< the first frame of the `held` peaks */
     uint32_t held_span;  /**< the number of frames of the `held` peaks */
     uint32_t held_cols;  /**< the number of `held` peaks */
+    const dk_crossfade_view
+        *fade; /**< PROTOTYPE: the loop crossfade that shapes the peaks; NULL for none */
 } dk_peaks_view;
 
 /** The smallest `size` that a `dk_peaks_view` and a `dk_peaks_style` can have. They never change. */

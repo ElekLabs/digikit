@@ -11,9 +11,42 @@ sample_view shot_samples;
 enum { XL_FRAMES = 48000 };
 
 /* a hit with a sharp attack, its decay, a sustained tone and a release, and a second softer hit before the end */
+static int xl_sample_kind(void);
+
+/* sample 1: a clear shape (attack, sustain, three bumps, a silent gap, a second hit); sample 2: a noisy drum loop */
+static int32_t xl_shape(uint32_t f)
+{
+    uint32_t noise = (f * 2654435761u >> 17) % 1000;
+    int32_t a = 500;
+    if (xl_sample_kind() == 1) {
+        static const int32_t at[][2] = {
+            {0, 500},       {2000, 600},    {2500, 31000},  {7000, 17000},  {13000, 12000},
+            {15000, 24000}, {18000, 11000}, {22000, 23000}, {26000, 10000}, {29000, 17000},
+            {30000, 500},   {34000, 500},   {34500, 28000}, {40000, 8000},  {48000, 500}};
+        for (unsigned i = 1; i < sizeof at / sizeof at[0]; i++)
+            if (f < (uint32_t)at[i][0]) {
+                a = at[i - 1][1] +
+                    (int32_t)((int64_t)(at[i][1] - at[i - 1][1]) * (int32_t)(f - at[i - 1][0]) /
+                              (at[i][0] - at[i - 1][0]));
+                break;
+            }
+        return a - a * (int32_t)(noise % 100) / 900;
+    }
+    uint32_t beat = f / 6000, in = f % 6000;
+    int32_t peak = beat % 4 == 0 ? 31000 : beat % 2 == 0 ? 25000 : 17000;
+    a = peak - (int32_t)(in * (beat % 2 ? 6u : 4u));
+    if (in > 3000 && in < 3900) /* a hat between the beats */
+        a = 13000 - (int32_t)(in - 3000) * 12;
+    if (a < 2600)
+        a = 2600;
+    return a - a * (int32_t)noise / 1800;
+}
+
 static int32_t xl_amp(uint32_t f)
 {
     int32_t a;
+    if (xl_sample_kind())
+        return xl_shape(f);
     if (f < 1500)
         a = 500;
     else if (f < 1900)
@@ -37,7 +70,7 @@ static void xl_peaks(dk_sample_peak *out, unsigned columns, uint32_t first, uint
         uint32_t a = first + (uint32_t)((uint64_t)span * k / columns);
         uint32_t b = first + (uint32_t)((uint64_t)span * (k + 1) / columns);
         int32_t top = 0;
-        for (uint32_t f = a; f <= b && f < XL_FRAMES; f += 1 + (b - a) / 64)
+        for (uint32_t f = a; f <= b && f < XL_FRAMES; f += 1 + (b - a) / 256)
             if (xl_amp(f) > top)
                 top = xl_amp(f);
         out[k].min = (int16_t)-top;
@@ -87,6 +120,11 @@ static int xl_env(const char *name, int otherwise)
     return value ? atoi(value) : otherwise;
 }
 
+static int xl_sample_kind(void)
+{
+    return xl_env("XL_SAMPLE", 0);
+}
+
 static void xfade_look_live(const dk_canvas *c)
 {
     dk_page_state f;
@@ -105,6 +143,7 @@ static void xfade_look_live(const dk_canvas *c)
     shot_look_xfd = (uint32_t)xl_env("XL_XFD", 0);
     shot_look_turning = (uint32_t)xl_env("XL_TURN", 0);
     shot_look_variant = xl_env("XL_VARIANT", 0);
+    shot_look_weak = xl_env("XL_WEAK", 0);
     sample_view_init(&shot_samples, (dk_sample_pool *)&shot_samples);
     shot_range_init();
     left_range[0] = 1;

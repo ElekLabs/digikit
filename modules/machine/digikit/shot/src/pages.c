@@ -80,7 +80,7 @@ static unsigned smp_slot(int32_t raw)
 
 /* PROTOTYPE (lane/xfade-look): a fake XFD, set by the story. */
 uint32_t shot_look_xfd, shot_look_turning;
-int32_t shot_look_variant;
+int32_t shot_look_variant, shot_look_weak;
 
 static int look_loop(const dk_page_state *f)
 {
@@ -103,6 +103,7 @@ static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t fr
         return 0;
     out->reverse = reverse;
     out->look = shot_look_variant;
+    out->weak = shot_look_weak;
     out->in_first = reverse ? e : s - n;
     out->in_end = reverse ? e + n : s;
     out->out_first = reverse ? s : e - n;
