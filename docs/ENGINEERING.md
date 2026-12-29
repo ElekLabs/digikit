@@ -75,7 +75,7 @@ The idea of the project is a small flashed core, a small package that is always 
 `config/size-budget.json` holds one number of bytes per item, with the reason for it. The gate command `size-budget` (`workspace:size-budget`, part of `lint`, so of `mise run test` and CI) fails when an item grows, when a new item has no number, and when a number was raised over the merge base without a new reason. A failure names the item, both numbers and the five largest growths by symbol against main's objects. It also prints the ten largest fixed blocks of the package. It reads built objects only: no firmware, no image. What the patcher generates from manifests (registry rows and tables) is not counted; `patchkit size` measures the whole image ([size gate](PATCHING.md#size-gate)).
 
 ```sh
-mise run size:budget                 # builds what is stale (the m68k toolchain, or the objects store), then every number
+mise run size:budget                 # takes the objects from the store (after a source change, build them first), then every number
 mise run size:budget -- --write      # lower the numbers to the sizes now, after something shrank
 ```
 

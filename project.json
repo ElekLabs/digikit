@@ -339,20 +339,18 @@
     "size-budget": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": [
-        "patchkit-tools:cli",
-        {
-          "projects": ["core/*", "core/services/*", "!core/storage-fault-proof", "!core/file-catalog-proof", "!core/dsp-stereo-proof"],
-          "target": "build-objects"
-        }
-      ],
+      "dependsOn": ["patchkit:cli", "patchkit-tools:cli"],
       "inputs": ["{workspaceRoot}/config/size-budget.json"],
       "outputs": [],
       "options": {
-        "command": "dist/patchkit-tools/patchkit-tools --root . size-budget",
+        "commands": [
+          { "command": "dist/patchkit/patchkit --root . objects fetch", "forwardAllArgs": false },
+          "dist/patchkit-tools/patchkit-tools --root . size-budget"
+        ],
+        "parallel": false,
         "cwd": "."
       },
-      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against config/size-budget.json; growth fails. Reads built objects, no firmware; `lint` depends on it; `mise run size:budget` runs it."
+      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against config/size-budget.json; growth fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; `lint` depends on it; `mise run size:budget` runs it."
     },
     "port-users": {
       "executor": "nx:run-commands",
