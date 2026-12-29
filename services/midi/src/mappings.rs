@@ -3,7 +3,6 @@
 //!
 //! Two tasks read it. The MIDI task only reads, and it can preempt the UI task, never the other way round. So every change takes the slot dead with one store (`live`),
 //! writes it, and leaves it dead: the UI tick makes it live again when it has found the knob. The MIDI task sees a whole record or none.
-use crate::stock_call::writable;
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicU16, Ordering};
 use dkrt_abi::binding::TargetId;
@@ -90,7 +89,7 @@ impl Mapping {
     pub fn valid(&self, limits: &TrackLimits) -> bool {
         self.source_kind() == CC
             && matches!(self.target_kind(), STOCK | MODULE)
-            && writable(limits, self.track())
+            && limits.writable(self.track())
             && self.number <= 127
             && (self.from | self.to) <= 127
             && u32::from(self.code) <= MAX_CODE

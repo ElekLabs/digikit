@@ -112,6 +112,12 @@ impl TrackLimits {
         }
         None
     }
+
+    /// Whether `track` may be written at all: a track with a sound, or the FX track.
+    #[inline(always)]
+    pub fn writable(&self, track: u32) -> bool {
+        track < self.sound_tracks || self.fx_track == Some(track)
+    }
 }
 
 static TRACK_LIMITS: [TrackLimits; profiles::ALL.len()] = {

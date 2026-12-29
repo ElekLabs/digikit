@@ -12,12 +12,6 @@ pub fn limits(id: u32) -> Option<&'static TrackLimits> {
     TrackLimits::of(id)
 }
 
-/// Whether `track` may be written at all: a track with a sound, or the FX track. The one check of a track's number, before any call into the firmware.
-#[inline(always)]
-pub fn writable(limits: &TrackLimits, track: u32) -> bool {
-    Set::Sound.admits(limits, track) || Set::Fx.admits(limits, track)
-}
-
 /// The parameter set of a code and track, by the function it sets a knob with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Set {
