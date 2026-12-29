@@ -727,6 +727,9 @@ body {
   row-gap: 2px;
   padding-left: 24px;
 }
+.log-saved {
+  color: var(--ink-3);
+}
 .log-list li:hover {
   background: var(--log-entry-surface);
 }

@@ -13,6 +13,7 @@ import {
   moduleOf,
   runtimeEvent,
   sameFault,
+  savedAddresses,
   type CardLogState,
   type CodeAddress,
   type DkLogEvent,
@@ -192,20 +193,20 @@ export class LogFollower {
     this.lastAnswer = this.o.now();
   }
 
-  private say(text: string, level: 'info' | 'error' = 'info', detail?: string, addresses: CodeAddress[] = []): void {
+  private say(text: string, level: 'info' | 'error' = 'info', detail?: string, addresses?: CodeAddress[]): void {
     this.o.out.push([
       {
         source: this.o.origin,
         level,
         text,
         ...(detail ? { detail } : {}),
-        ...this.inRelease(addresses),
+        ...(addresses?.length ? { addresses } : {}),
         rt: { origin: this.o.origin, module: '' },
       },
     ]);
   }
 
-  /** The `addresses` of an entry, in the firmware the origin runs now. */
+  /** The `addresses` of an entry about this start, in the firmware the origin runs now. */
   private inRelease(addresses: CodeAddress[]): Pick<LogInput, 'addresses'> {
     const release = this.o.names?.imageHash?.();
     return addresses.length ? { addresses: addresses.map((a) => ({ ...a, release })) } : {};
@@ -320,7 +321,10 @@ export class LogFollower {
       level: d.error ? 'error' : 'info',
       text: eventText(d, this.names, this.o.names?.resolve()),
       detail: eventDetail(d),
-      ...this.inRelease(eventAddresses(d, this.o.names?.resolve())),
+      // a crash is found at the start after it: its address is of a saved record
+      ...(ev.kind === LOG_KIND.CRASH_FOUND
+        ? { addresses: savedAddresses(eventAddresses(d)) }
+        : this.inRelease(eventAddresses(d, this.o.names?.resolve()))),
       rt: {
         origin: this.o.origin,
         module: moduleOf(d.source, this.names),
@@ -392,7 +396,7 @@ export class LogFollower {
       `fault: ${faultSummary(f)}`,
       'error',
       faultDetail(f, this.boot, this.names, resolve),
-      faultAddresses(f, this.boot, resolve),
+      savedAddresses(faultAddresses(f, this.boot, resolve)),
     );
   }
 }

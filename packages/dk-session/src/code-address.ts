@@ -16,6 +16,15 @@ export interface CodeAddress {
   module?: string;
   /** What the address is in its record, as `pc` or `a2`. */
   label?: string;
+  /** Read from a record of an earlier start, which does not say what ran then. */
+  saved?: boolean;
 }
 
 export const hexAddress = ({ addr }: Pick<CodeAddress, 'addr'>): string => `0x${addr.toString(16)}`;
+
+/**
+ * The addresses of a crash record as they can be shown: a record is read at a later start and names no image, so what runs
+ * now may be another. Without the release and the name the present maps gave, each is its raw address and links nowhere.
+ */
+export const savedAddresses = (addresses: readonly CodeAddress[]): CodeAddress[] =>
+  addresses.map(({ release: _release, name: _name, ...address }) => ({ ...address, saved: true }));

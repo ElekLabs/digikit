@@ -439,7 +439,7 @@ test('the emulator is asked for LOG only once its main screen is up, never while
   }
 });
 
-test('a crash entry carries its addresses in the firmware that runs', async () => {
+test('the address of a saved crash links nowhere: it is raw, whatever runs now', async () => {
   const d = new Device();
   d.ring = [ev(1, 'BOOT_START'), ev(2, 'CRASH_FOUND', [0x4000_1234, 4, 0, 0, 0], 1)];
   d.faultRecord = fault({ kind: 'cpu', site: 0, stage: 0, step: 0, at: 0x4000_1234, module: 'test/crash' });
@@ -452,7 +452,7 @@ test('a crash entry carries its addresses in the firmware that runs', async () =
     refresh: async () => {},
   });
   await t.follower.tick();
-  const pc = { label: 'pc', cpu: 'cf', addr: 0x4000_1234, name: 'tick+0x4', release };
+  const pc = { label: 'pc', cpu: 'cf', addr: 0x4000_1234, saved: true };
   assert.deepEqual(t.entries.find((e) => e.rt?.event?.kind === 'CRASH_FOUND')!.addresses, [pc]);
   assert.deepEqual(t.entries.find((e) => e.text.startsWith('fault:'))!.addresses, [pc]);
 });

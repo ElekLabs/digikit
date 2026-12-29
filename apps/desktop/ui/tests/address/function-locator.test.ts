@@ -1,3 +1,4 @@
+import { createEffect, createRoot, createSignal } from 'solid-js';
 import { expect, test, vi } from 'vitest';
 import type { CodeAddress } from '@digi/dk-session/code-address';
 import type { FirmwareAddress, FirmwareLocation } from '@digi/workbench-core/host/firmware-index.ts';
@@ -84,4 +85,24 @@ test('a question that fails is asked again, and other database files are asked a
   revision = 2;
   await states(locator, code);
   expect(locate).toHaveBeenCalledTimes(3);
+});
+
+test('who resolves in an effect resolves again after a build or another choice of files', async () => {
+  const locate = index();
+  const [revision, setRevision] = createSignal(1);
+  const locator = createFunctionLocator({ locate, revision });
+  const seen: Resolution['state'][] = [];
+  const dispose = createRoot((done) => {
+    createEffect(() => locator.resolve({ cpu: 'cf', addr: 0x200, release }, ({ state }) => seen.push(state)));
+    return done;
+  });
+  const settle = () => new Promise((done) => setTimeout(done));
+  await settle();
+  locator.forget();
+  await settle();
+  setRevision(2);
+  await settle();
+  expect(locate).toHaveBeenCalledTimes(3);
+  expect(seen).toEqual(['asking', 'found', 'asking', 'found', 'asking', 'found']);
+  dispose();
 });

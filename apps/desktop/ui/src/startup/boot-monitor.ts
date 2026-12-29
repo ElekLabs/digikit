@@ -10,6 +10,7 @@ import {
   stateModule,
   type DkBootReport,
   type CodeAddress,
+  savedAddresses,
   type DkInfoFull,
   type ModuleState,
 } from '@digi/dk-session';
@@ -73,8 +74,6 @@ interface BootMonitorOptions {
   /** The failed modules among the boot's load states, by name and reason. */
   failures(states: ModuleState[]): Promise<BootFailure[]>;
   shown?(): boolean;
-  /** The stock hash of the firmware the target runs, for the address of a saved crash. */
-  release?(source: TargetBinding): Promise<string | undefined>;
 }
 
 /** Observe boots of the selected target over its shared session, independently of Log Follow. */
@@ -168,8 +167,7 @@ export function createBootMonitor(options: BootMonitorOptions) {
               detail += `\nLast saved fault: ${faultSummary(fault)} (raw: 0x${fault.at.toString(16).padStart(8, '0')})`;
               // only a CPU crash keeps an address
               if (fault.kind === 'cpu') {
-                const release = await options.release?.(source).catch(() => undefined);
-                addresses = [{ label: 'pc', cpu: 'cf', addr: fault.at, release }];
+                addresses = savedAddresses([{ label: 'pc', cpu: 'cf', addr: fault.at }]);
               }
             }
           } catch {

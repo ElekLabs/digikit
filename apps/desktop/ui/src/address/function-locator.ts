@@ -1,6 +1,8 @@
 // Which function an address of running code is in, and so which page shows it. The firmware index answers; the
 // FunctionLocator owns the rules that need no question, asks once for the addresses wanted in one turn, and keeps
-// the answers.
+// the answers. Resolving reads its generation and the databases' revision, so that whoever resolves inside an
+// effect resolves again when a database was built or another file chosen.
+import { createSignal } from 'solid-js';
 import type { CodeAddress } from '@digi/dk-session/code-address';
 import type {
   FirmwareAddress,
@@ -31,7 +33,7 @@ const ASKING: Resolution = { state: 'asking' };
 export interface LocatorDeps {
   /** The firmware index of the host; none where it has none. */
   locate?(release: string, addresses: FirmwareAddress[]): Promise<FirmwareLocation[]>;
-  /** Changes when the user chose other database files. */
+  /** Changes when the user chose other database files; reactive. */
   revision?(): number;
 }
 
@@ -55,7 +57,8 @@ function resolution(release: string, answer: FirmwareLocation | undefined): Reso
 export function createFunctionLocator(deps: LocatorDeps) {
   const answers = new Map<string, Promise<Resolution>>();
   const waiting = new Map<string, Question[]>();
-  let revision = deps.revision?.();
+  const [generation, setGeneration] = createSignal(0);
+  let answered = '';
 
   function send(release: string) {
     const questions = waiting.get(release) ?? [];
@@ -87,8 +90,10 @@ export function createFunctionLocator(deps: LocatorDeps) {
       const cpu = DATABASE_CPU[code.cpu];
       const release = code.release;
       if (!deps.locate || !cpu || !release || code.module) return show(NOT_ASKED);
-      if (revision !== deps.revision?.()) {
-        revision = deps.revision?.();
+      // the answers kept are those of one generation of one choice of databases
+      const databases = `${generation()} ${deps.revision?.()}`;
+      if (databases !== answered) {
+        answered = databases;
         answers.clear();
       }
       const address = { cpu, address: code.addr, ret: !!code.ret };
@@ -104,7 +109,7 @@ export function createFunctionLocator(deps: LocatorDeps) {
       show(ASKING);
       void answer.then(show);
     },
-    /** Ask again from now on: a database was built. */
-    forget: () => answers.clear(),
+    /** A database was built: what was answered before no longer holds. */
+    forget: () => void setGeneration((count) => count + 1),
   };
 }

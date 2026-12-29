@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createComponent, createSignal } from 'solid-js';
-import type { Resolution } from '../../src/address/function-locator';
+import { createFunctionLocator, type Resolution } from '../../src/address/function-locator';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { CodeAddress } from '@digi/dk-session/code-address';
@@ -102,4 +102,19 @@ test('an answer about the address shown before is not shown for the next one', (
   asked[0]({ state: 'found', at });
   expect(root.querySelector('.address-open')).toBeNull();
   expect(root.querySelector('.address-text')!.textContent).toBe('0x2000');
+});
+
+test('a link on screen is resolved again once a database was built', async () => {
+  let built = false;
+  const locator = createFunctionLocator({
+    locate: async () => [built ? { state: 'found', ...at.function } : { state: 'no-database' }],
+  });
+  const links: AddressLinks = { resolve: locator.resolve, openFunction: vi.fn() };
+  const root = mount({ address: { cpu: 'cf', addr: 0x100c, release } }, links);
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>('.address-text')?.title).toContain('no firmware database'),
+  );
+  built = true;
+  locator.forget();
+  await vi.waitFor(() => expect(root.querySelector('.address-open')?.textContent).toBe('Demo sender+0xc'));
 });
