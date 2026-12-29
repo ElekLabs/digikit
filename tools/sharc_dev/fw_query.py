@@ -219,12 +219,7 @@ class Sharc:
         row = self.db.execute(
             "SELECT name, label FROM functions WHERE entry_sw=?", (entry,)
         ).fetchone()
-        n = self.note(entry)
-        extra = ""
-        if n:
-            extra = " {%s}" % n[0]
-        elif row and row[1]:
-            extra = " (%s)" % row[1]
+        extra = " (%s)" % row[1] if row and row[1] else ""
         names = [
             name
             for name, pc, _mark, _doc in self.anchors.get(entry, [])
@@ -594,7 +589,7 @@ def cmd_fn(img: Sharc, token: str) -> list[str]:
     ]
     n = img.note(entry)
     if n:
-        out.append("note: %s: %s" % (n[0], clip(n[1] or "", 140)))
+        out.append("AI note, not checked: %s: %s" % (n[0], clip(n[1] or "", 140)))
     callers = img.db.execute(
         "SELECT DISTINCT from_function FROM edges WHERE to_function=? AND from_function IS NOT NULL "
         "AND from_function<>? AND kind IN ('call','jump','indirect')",
@@ -920,7 +915,9 @@ def cmd_atlas(
         if anchors:
             out.append("    anchors: " + anchors)
         if summary:
-            out.append(f"    note [{confidence or '?'}]: {clip(summary, 110)}")
+            out.append(
+                f"    AI note, not checked [{confidence or '?'}]: {clip(summary, 110)}"
+            )
     return out
 
 

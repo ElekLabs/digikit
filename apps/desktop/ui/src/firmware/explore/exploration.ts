@@ -27,6 +27,8 @@ export interface ResultView {
   load(from: number, to: number): void;
   /** Why the latest rows asked for did not come. */
   failure(): unknown;
+  /** Asks again for the rows that did not come. */
+  retry(): void;
   /** Where the list was left. */
   place: { scrollTop: number; cursor: number };
 }
@@ -108,12 +110,13 @@ export function createExploration(deps: ExploreDeps) {
       },
       () => setLoads((count) => count + 1),
     );
-    const [failure, setFailure] = createSignal<unknown>();
     const view: ResultView = {
       pages,
       loads,
-      load: (first, end) => void pages.load(first, end).then(() => setFailure(undefined), setFailure),
-      failure,
+      // the pages keep what failed, so the rejection has nothing to add
+      load: (first, end) => void pages.load(first, end).catch(() => {}),
+      failure: () => (loads(), pages.failure()),
+      retry: () => void pages.retry().catch(() => {}),
       place: { scrollTop: 0, cursor: 0 },
     };
     await pages.load(0, 1);

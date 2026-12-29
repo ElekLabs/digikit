@@ -5,12 +5,12 @@ import { PAGE_ROWS, ResultPages } from '../../src/firmware/explore/result-pages'
 /** A list of `total` parameters; `revision` names the database that answers. */
 function list(total = 1000) {
   const asked: number[] = [];
-  const state = { revision: 'one', held: [] as (() => void)[], hold: false, fail: false };
+  const state = { revision: 'one', held: [] as (() => void)[], hold: false, fail: false, bad: [] as number[] };
   const ask = async (offset: number, limit: number): Promise<FirmwarePage> => {
     asked.push(offset);
     const revision = state.revision;
     if (state.hold) await new Promise<void>((release) => state.held.push(release));
-    if (state.fail) throw new Error('gone');
+    if (state.fail || state.bad.includes(offset)) throw new Error('gone');
     const rows = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
       kind: 'parameter' as const,
       id: `${revision} ${offset + i}`,
@@ -61,6 +61,32 @@ test('a page of a replaced database starts the list again', async () => {
   await pages.load(0, 1);
   expect(id(0)).toBe('two 0');
   expect(asked).toEqual([0, 200, 0]);
+});
+
+test('a page that fails does not hold up what is wanted after it', async () => {
+  const { pages, asked, state, id } = list();
+  state.hold = true;
+  state.bad = [0];
+  const loading = pages.load(0, 1);
+  void pages.load(90, 110);
+  state.hold = false;
+  state.held[0]!();
+  await expect(loading).rejects.toThrow('gone');
+  expect(asked).toEqual([0, PAGE_ROWS]);
+  expect(id(105)).toBe('one 105');
+});
+
+test('the failure stays while a wanted page is missing, until it is asked again', async () => {
+  const { pages, asked, state, id } = list();
+  state.bad = [0];
+  await expect(pages.load(0, 1)).rejects.toThrow('gone');
+  // a small scroll keeps the page wanted
+  await pages.load(0, 10);
+  expect(pages.failure()).toBeInstanceOf(Error);
+  expect(asked).toEqual([0]);
+  state.bad = [];
+  await pages.retry();
+  expect([pages.failure(), id(0)]).toEqual([undefined, 'one 0']);
 });
 
 test('a page that failed is asked again when its rows are wanted anew', async () => {

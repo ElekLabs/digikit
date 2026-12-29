@@ -320,6 +320,9 @@
   user-select: all;
 }
 .explore-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 0 16px;
   color: var(--bad);
 }

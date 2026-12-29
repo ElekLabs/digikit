@@ -617,3 +617,27 @@ def test_build_uses_the_profile_programs_and_legacy_pair(monkeypatch):
         (("dt2-1.17", "dn2-1.12"), {"peer": False}),
         (("dt2-1.17", "dn2-1.12"), {}),
     ]
+
+
+def test_an_ai_note_is_a_line_of_its_own_and_no_part_of_a_name(store_db, monkeypatch):
+    db, path, _, _, _ = store_db
+    image = path.stem
+    monkeypatch.setattr(dsp_query, "port_anchors", lambda _: [])
+    db.execute(
+        "CREATE TABLE function_notes (image TEXT, function_sw INTEGER, role TEXT, "
+        "summary TEXT, reads TEXT, writes TEXT, confidence TEXT, evidence TEXT, "
+        "author TEXT, created TEXT)"
+    )
+    db.execute(
+        "INSERT INTO function_notes(image, function_sw, role, summary) "
+        "VALUES (?, 16, 'made-up mixer', 'adds')",
+        (image,),
+    )
+    db.execute("UPDATE functions SET n_insns=1, is_leaf=0")
+    db.commit()
+    img = fw.Sharc(image)
+    assert "mixer" not in img.label(0x10)
+    lines = dsp_query.cmd_fn(img, "000010")
+    assert [line for line in lines if "mixer" in line] == [
+        "AI note, not checked: made-up mixer: adds"
+    ]

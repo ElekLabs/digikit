@@ -25,6 +25,11 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
     const error = props.exploration.failure();
     return error ? errorText(error) : '';
   };
+  /** The list on screen, when rows of it did not come. */
+  const rowsFailed = () => {
+    const view = props.exploration.results()?.found;
+    return view?.failure() ? view : undefined;
+  };
   function onKeyDown(event: KeyboardEvent) {
     const results = props.exploration.results();
     if (!results) return;
@@ -85,6 +90,13 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
       <Show when={failure()}>
         <p class="explore-error" role="alert">
           {failure()}
+          <Show when={rowsFailed()}>
+            {(view) => (
+              <button type="button" class="explore-chip" onClick={() => view().retry()}>
+                Try again
+              </button>
+            )}
+          </Show>
         </p>
       </Show>
       <DatabaseNotices all={props.exploration.databases()} check={props.exploration.check} />

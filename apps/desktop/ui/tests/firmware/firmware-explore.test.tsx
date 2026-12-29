@@ -113,6 +113,31 @@ test('without a search the whole list is there, and nothing is open', async () =
   expect(page.get('option', 'FUN_a01f30').getAttribute('tabindex')).toBe('0');
 });
 
+test('rows that did not come say why until Try again brings them', async () => {
+  const fake = createFakeExplore({ filler: 500 });
+  let broken = false;
+  const page = mount(
+    {},
+    {
+      list: async (release, query) => {
+        if (broken && query.offset) throw new Error('the database is gone');
+        return fake.list(release, query);
+      },
+    },
+  );
+  await page.explore();
+  await page.find('group', 'DSP 506');
+  broken = true;
+  const first = page.all('option')[0];
+  first.focus();
+  page.key(first, 'End');
+  await vi.waitFor(() => expect(page.get('alert').textContent).toContain('the database is gone'));
+  broken = false;
+  page.get('button', 'Try again').click();
+  await vi.waitFor(() => expect(page.all('alert')).toHaveLength(0));
+  await vi.waitFor(() => expect(page.focused().textContent).toContain('a01f30'));
+});
+
 test('a clicked row takes the tab stop, also where a click gives no focus', async () => {
   const page = mount();
   await page.search('cutoff');
