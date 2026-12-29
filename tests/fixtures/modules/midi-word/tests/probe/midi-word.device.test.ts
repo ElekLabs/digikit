@@ -44,7 +44,7 @@ const BLOCK = 50;
 
 cardRigs(
   'the CC handler word swapped under a MIDI stream',
-  { dsp: 'link', roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true },
+  { dsp: 'link', devices: ['dt2', 'dn2', 'st'], roots: RT, symbols: CARD_SYMBOLS, initial: () => ({}), uploads: true, relaxFs: true },
   (h) => {
     let rt: TestRuntime;
     /** Where the stock handler returns to after a USB dispatch, learned from the first one of this image. */
@@ -240,11 +240,12 @@ cardRigs(
           const counter = await counterAt(after);
           const c0 = await peek(counter);
           await probe();
-          const q = [...Array(8)].map(() => dinNext++ % 128);
-          await send('midi.in', q.flatMap((v) => cc(1, v)), { period: WIRE_PERIOD });
+          // over USB, which lost nothing in any run (DIN can lose a message with the stock word too)
+          const q = [...Array(8)].map(() => usbNext++ % 128);
+          await send('midi.usb.in', q.flatMap((v) => cc(2, v)), { chunk: 63 });
           await delivered(q.length);
           await settled();
-          const quiet = check((await readTrace(rt.session)).hits, { din: q, usb: [] }, [after]);
+          const quiet = check((await readTrace(rt.session)).hits, { din: [], usb: q }, [after]);
           expect(quiet, 'quiet: all delivered through the leaf').toEqual({ through: q.length, lostDin: 0, lostUsb: 0, unwritten: 0 });
           expect((await peek(counter)) - c0, 'the leaf counts every control change').toBe(q.length);
         }

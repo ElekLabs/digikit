@@ -11,6 +11,7 @@
         "files": [
           "midi-word.device.test.ts"
         ],
+        "devices": ["dt2", "dn2", "st"],
         "modules": [
           "digikit/debug",
           "test/midi-word",
