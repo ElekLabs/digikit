@@ -105,12 +105,12 @@ test('what runs counts only for its own release: another one keeps its list and 
   expect(page.options()).toEqual(own);
 
   [...page.root.querySelectorAll<HTMLButtonElement>('[role="option"]')]
-    .find((item) => item.textContent?.includes('Demo sender'))!
+    .find((item) => item.textContent.includes('Demo sender'))!
     .click();
   await vi.waitFor(() => expect(page.text()).toContain('Not known: the target runs another release.'));
   expect(page.live.world.watched).toBeUndefined();
 
-  const offered = [...page.root.querySelectorAll('button')].find((item) => item.textContent?.startsWith('Show Dig'))!;
+  const offered = [...page.root.querySelectorAll('button')].find((item) => item.textContent.startsWith('Show Dig'))!;
   offered.click();
   await vi.waitFor(() => expect(page.exploration().release()).toBe(FAKE_RELEASES[1].sha256));
   await vi.waitFor(() => expect(page.text()).toContain('ran in the last second.'));

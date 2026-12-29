@@ -1,7 +1,7 @@
 // Our code in the running emulator: the ship map of the image (`runtime.maps`), and the load table read from the guest's memory through the
 // controller, so the guest runs nothing for it and needs no debug module. The table is read on every call; the names are built again when it
 // differs.
-import type { AddrMapJson, DkProf } from '@digi/dk-session/dkprof';
+import type { AddrMapJson, DkProf, LoadTableJson } from '@digi/dk-session/dkprof';
 import { readLoadTable, type NameProf, type Peek, type RuntimeMaps } from '@digi/dk-session/log-names';
 import type { EmuRpc } from '../host/host.ts';
 import type { OurNames } from './code-names.ts';
@@ -62,13 +62,13 @@ export function createModuleNames(deps: ModuleNameDeps): () => Promise<OurNames 
     const running = await (image ??= readImage());
     if (!running) return undefined;
     const prof = await deps.prof();
-    let loads;
+    let loads: LoadTableJson | undefined;
     try {
       loads = await readLoadTable(prof, running.ship, running.symbols, peek);
     } catch {
       // the table is not there to read (no system package on the card, the runtime is not up, or a module is being loaded)
     }
-    const table = JSON.stringify(loads) ?? 'no load table';
+    const table = loads ? JSON.stringify(loads) : 'no load table';
     if (built?.table === table) return built;
     const device = (running.ship.key as { device?: string }).device;
     const modules = loads && device ? await deps.moduleMaps(device) : [];
