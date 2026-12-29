@@ -259,26 +259,24 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
     };
     assert_eq!(state(), (DatabaseState::Ready, None));
 
-    for (change, expected) in [
+    for (change, expected, command_is) in [
         (
             "INSERT INTO xr_meta VALUES ('stale', 'changed')",
             DatabaseState::Stale,
+            "tools.firmware.add_reader_views '",
         ),
         (
-            "UPDATE xr_meta SET value = '1' WHERE key = 'views_version'",
+            "UPDATE xr_meta SET value = '2' WHERE key = 'views_version'",
             DatabaseState::OtherVersion,
+            "--core dsp --other dn2-1.12",
         ),
     ] {
         release.change(change);
         let (found, command) = state();
         assert_eq!(found, expected);
-        assert!(
-            command
-                .unwrap()
-                .contains("tools.firmware.add_reader_views '")
-        );
+        assert!(command.unwrap().contains(command_is));
         release.change("DELETE FROM xr_meta WHERE key = 'stale'");
-        release.change("UPDATE xr_meta SET value = '2' WHERE key = 'views_version'");
+        release.change("UPDATE xr_meta SET value = '3' WHERE key = 'views_version'");
     }
 
     release.change("UPDATE xr_meta SET value = 'dn2-1.12' WHERE key = 'release'");

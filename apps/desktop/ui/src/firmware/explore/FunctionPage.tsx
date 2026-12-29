@@ -47,6 +47,9 @@ export default function FunctionPage(props: {
       </Show>
     </ul>
   );
+  // what AI wrote about the function is no source of how we know
+  const aiNotes = () => of().evidence.filter((evidence) => evidence.kind === 'ai_note');
+  const sources = () => of().evidence.filter((evidence) => evidence.kind !== 'ai_note');
   const callersExtra = () =>
     of().callersOutside ? [`${count(of().callersOutside, 'place')} outside known functions`] : [];
   const calleesExtra = () => [
@@ -142,7 +145,7 @@ export default function FunctionPage(props: {
         <dt>How we know</dt>
         <dd>
           <ul class="explore-values explore-evidence">
-            <For each={of().evidence}>
+            <For each={sources()}>
               {(evidence) => (
                 <li>
                   {evidence.text}{' '}
@@ -159,11 +162,28 @@ export default function FunctionPage(props: {
                 </li>
               )}
             </For>
-            <Show when={!of().evidence.length && !of().reads?.length}>
+            <Show when={!sources().length && !of().reads?.length}>
               <li class="explore-muted">No source recorded.</li>
             </Show>
           </ul>
         </dd>
+        <Show when={aiNotes().length}>
+          <dt>AI note</dt>
+          <dd>
+            <details class="explore-more">
+              <summary>Not checked</summary>
+              <ul class="explore-values explore-evidence">
+                <For each={aiNotes()}>
+                  {(note) => (
+                    <li>
+                      {note.text} <span class="explore-muted">{note.ref}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </details>
+          </dd>
+        </Show>
       </dl>
     </>
   );

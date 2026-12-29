@@ -13,8 +13,7 @@ use crate::symbols::index::{FunctionRef, release_database::ReleaseDatabase};
 
 /// The order of the named functions: by where the name comes from, then by name.
 const BY_NAME: &str = "CASE f.name_source WHEN 'declared' THEN 0 WHEN 'finding' THEN 1 \
-     WHEN 'note' THEN 2 WHEN 'observed' THEN 3 WHEN 'carried' THEN 4 WHEN 'symbol' THEN 5 \
-     ELSE 6 END, f.name COLLATE NOCASE, f.entry";
+     WHEN 'observed' THEN 2 WHEN 'carried' THEN 3 WHEN 'symbol' THEN 4 ELSE 5 END, f.name COLLATE NOCASE, f.entry";
 
 pub(super) struct Functions<'a> {
     database: &'a ReleaseDatabase,

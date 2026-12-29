@@ -22,21 +22,26 @@ own tables (tools/coldfire/reader_content.py, tools/sharc_dev/reader_content.py)
     x_evidence   how we know: names, declarations and notes of a function, with where each comes from
     x_string     a string and the function that refers to it
     x_meta       version of these views, release, image hash, build date, each missing part, and `stale`
-    x_search     full-text (trigram) table over functions, parameters and strings. A reader owns the query and
-                 the ranking; a term under three characters needs LIKE, as MATCH cannot find it
+    x_search     full-text (trigram) table over functions, parameters, strings and AI notes (kind `ai_note`: the
+                 note is the body, the title is empty). A reader owns the query and the ranking; a term under three
+                 characters needs LIKE, as MATCH cannot find it
 
 A part that a database does not have is an empty view and a `missing:<view or column>` row in x_meta.
 Addresses are the processor's own: byte addresses on ColdFire, short words on SHARC. `size` is bytes.
 `cost` is a static estimate of the instructions that one call executes in the function's own code, NULL
 when a loop count is not a constant. Values of `x_edge.kind`: call, jump, indirect_call, indirect_jump;
-of `name_source`: declared, finding, note, observed, carried, symbol; of `scope`: track, master.
+of `name_source`: declared, finding, observed, carried, symbol; of `scope`: track, master.
 Values of
-`x_evidence.kind`: name, label (the decoder's guess, no name), declared, note, observed; an `observed` row has
-`entry` NULL when no function differed.
+`x_evidence.kind`: name, label (the decoder's guess, no name), declared, observed, ai_note (written by AI and
+not checked: it names nothing); an `observed` row has `entry` NULL when no function differed.
+`mark` is decided by `mark_of`.
 
 Version 2 adds x_responds, the name source `observed` and the evidence kind `observed`. In x_function, `mark`
 replaces `name_mark`, `label` takes the decoder's guesses out of `name` (the name source `rule` is gone) and
 `carried_from_*` is new. A fact to come, such as "checked by a person", is a new column.
+Version 3 takes the AI notes out of the names: the name source `note` is gone, the evidence kind `note` is
+`ai_note`, x_search has rows of that kind, and `mark` is `sure` only for a symbol of the image and for a declared
+or checked name that is marked V.
 
 `uv run python -m tools.firmware.reader_views` prints the schema of the views as SQL, for a reader's test data;
 with `--check FILE` it fails when a committed copy differs (a check of python-checks).
@@ -60,10 +65,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-VERSION = 2
-SURE_SOURCES = frozenset(
-    {"declared", "finding"}
-)  # the values of name_source that are no guess
+VERSION = 3
 
 VIEWS: dict[str, tuple[tuple[str, str], ...]] = {
     "x_function": (
@@ -126,6 +128,7 @@ INDEXES = {
 SEARCH_COLUMNS = ("kind", "entry", "id", "title", "body")
 # The inner tables that the fillers read, of both kinds of database. `publish` refuses to read another one.
 SOURCES = (
+    "ai_notes",
     "bblocks",
     "catalog",
     "classes",
@@ -137,7 +140,6 @@ SOURCES = (
     "function_anchors",
     "function_index_meta",
     "function_names",
-    "function_notes",
     "functions",
     "indirect_jumps",
     "insn",
@@ -174,9 +176,15 @@ def parameter_id(page: str, name: str, mirror_index: int) -> str:
     return "%s/%s@%d" % (page, name, mirror_index)
 
 
-def mark_of(name_source: str) -> str:
-    """`mark` of a name, on both processors: sure when it is declared or checked, else a guess."""
-    return "sure" if name_source in SURE_SOURCES else "guess"
+def mark_of(name_source: str, entry_mark: str = "") -> str:
+    """`mark` of a name, on both processors. A symbol is in the image, so it is sure; a declared or written down
+    name is sure when its entry is marked V (verified against the image bytes), with or without brackets. Every
+    other name is a guess."""
+    if name_source == "symbol":
+        return "sure"
+    if name_source in ("declared", "finding") and entry_mark.strip("[]") == "V":
+        return "sure"
+    return "guess"
 
 
 def publish(
@@ -324,8 +332,12 @@ def _search_rows(content: Content) -> list[tuple[Any, ...]]:
     responds to."""
     parameters = {p["id"]: p for p in content.rows.get("x_parameter", [])}
     about: dict[int, list[str]] = defaultdict(list)
+    notes: list[dict[str, Any]] = []
     for e in content.rows.get("x_evidence", []):
-        about[e["entry"]].append(e["text"])
+        if e["kind"] == "ai_note":  # a row of its own, so that a reader can rank it
+            notes.append(e)
+        else:
+            about[e["entry"]].append(e["text"])
     for r in [*content.rows.get("x_reads", []), *content.rows.get("x_responds", [])]:
         p = parameters.get(r["parameter_id"])
         if p:
@@ -358,6 +370,7 @@ def _search_rows(content: Content) -> list[tuple[Any, ...]]:
         out.append(
             ("string", s["entry"], None, s["text"], "0x%x" % s["address"]),
         )
+    out.extend(("ai_note", n["entry"], None, "", n["text"]) for n in notes)
     return out
 
 

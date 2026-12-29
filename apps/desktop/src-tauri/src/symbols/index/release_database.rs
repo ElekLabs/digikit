@@ -7,7 +7,7 @@ use super::{FunctionRef, Processor, release::dsp_peer};
 use crate::symbols::{PortFingerprint, database::open_read_only};
 
 /// The `views_version` this reader understands (tools/firmware/reader_views.py `VERSION`).
-const VIEWS_VERSION: &str = "2";
+const VIEWS_VERSION: &str = "3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -234,6 +234,10 @@ fn command(
     match state {
         DatabaseState::Ready | DatabaseState::Unreadable => None,
         DatabaseState::Missing | DatabaseState::WrongRelease => build_command(port, cpu),
+        // a DSP catalog from before these views names functions from AI notes: it is built again
+        DatabaseState::NoViews | DatabaseState::OtherVersion if cpu == Processor::Sharc => {
+            build_command(port, cpu)
+        }
         DatabaseState::NoViews | DatabaseState::OtherVersion | DatabaseState::Stale => {
             Some(format!(
                 "uv run python -m tools.firmware.add_reader_views '{}'",

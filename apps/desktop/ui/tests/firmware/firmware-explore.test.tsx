@@ -153,6 +153,11 @@ test('a function page links onward and counts what is unknown', async () => {
   expect(page.details()).toContain('3 calls with unknown target');
   expect(page.details()).toContain('call to 0x100f00, outside known functions');
   expect(page.details()).toContain('64 instructions per call, in its own code (estimate)');
+  // the AI note is folded away, and says that nothing checked it
+  const note = Array.from(document.querySelectorAll<HTMLDetailsElement>('article details')).find((item) =>
+    item.textContent.startsWith('Not checked'),
+  )!;
+  expect([note.open, note.textContent]).toEqual([false, expect.stringContaining('Not checkeddemo mixer')]);
 
   page.get('button', 'Demo block').click();
   await page.find('heading', 'Demo block');

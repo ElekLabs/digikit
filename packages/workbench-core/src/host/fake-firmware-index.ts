@@ -27,7 +27,7 @@ const ref = (
   name,
   label: null,
   nameSource,
-  mark: nameSource === null ? null : ['declared', 'finding', 'note'].includes(nameSource) ? 'sure' : 'guess',
+  mark: nameSource === null ? null : ['declared', 'finding', 'symbol'].includes(nameSource) ? 'sure' : 'guess',
   carriedFrom: null,
   ...more,
 });
@@ -36,7 +36,7 @@ const block = ref(0x100100, 'Demo block', 'declared');
 const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
 const knob = ref(0x100300, 'Demo knob value', 'observed', { carriedFrom: { device: 'dn2', firmware: '1.12' } });
 const filter = ref(0x100400, 'Demo filter', 'declared');
-const smoothing = ref(0x100500, 'Demo smoothing', 'note');
+const smoothing = ref(0x100500, 'Demo smoothing', 'finding');
 const envelope = ref(0x100600, null, null, { label: 'envelope' });
 const frame = ref(0x900100, 'Demo sender', 'declared');
 const filterPage = ref(0x900200, 'Demo page', 'symbol');
@@ -49,7 +49,7 @@ const filler = (count: number) =>
       i % 3 ? ref(base + i * 16, null, null) : ref(base + i * 16, `Demo step ${i / 3 + 1}`, 'symbol'),
     ),
   );
-const sourceOrder = ['declared', 'finding', 'note', 'observed', 'carried', 'symbol'];
+const sourceOrder = ['declared', 'finding', 'observed', 'carried', 'symbol'];
 /** As the index orders them: the named ones by source and name, then the rest by address. */
 const inOrder = (items: FirmwareFunctionRef[]) => {
   const rank = (item: FirmwareFunctionRef) => (item.name ? sourceOrder.indexOf(item.nameSource!) : sourceOrder.length);
@@ -114,7 +114,12 @@ function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
     pair: of === cutoff ? { device: 'dn2', sha256: FAKE_RELEASES[1]!.sha256, entry: cutoff.entry } : null,
     pairNote: null,
     evidence:
-      of === cutoff ? [{ kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' }] : [],
+      of === cutoff
+        ? [
+            { kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' },
+            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'written by AI, made up' },
+          ]
+        : [],
   };
 }
 

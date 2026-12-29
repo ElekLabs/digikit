@@ -181,15 +181,6 @@
   color: var(--file-data);
   background: color-mix(in srgb, var(--file-data) 14%, transparent);
 }
-.explore-badge[data-source='agent'],
-.explore-badge[data-source='note'] {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-}
-.explore-badge[data-source='checked'] {
-  color: var(--action);
-  background: var(--action-soft);
-}
 .explore-page {
   flex: 1;
   min-width: 0;

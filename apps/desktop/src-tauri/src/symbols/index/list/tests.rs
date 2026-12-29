@@ -44,7 +44,7 @@ fn no_text_lists_everything_parameters_by_page_then_named_functions_by_source() 
             "Filter Frequency",
             "Filter Q",
             "Amp Decay Time",
-            // declared, finding, note, carried, then without a name by address
+            // declared, finding, observed, carried, then without a name by address
             "1000",
             "1100",
             "1200",
@@ -101,6 +101,17 @@ fn a_name_that_has_the_text_comes_before_a_string_that_is_the_text() {
         rows(&ask(&release, typed("knob"))),
         ["1200", "1100", "1400"]
     );
+}
+
+#[test]
+fn an_ai_note_is_found_last_and_shows_no_text_in_the_list() {
+    let release = Release::new();
+    release
+        .change("INSERT INTO x_search VALUES ('function', 0x1000, NULL, 'Voice block', 'buffers')");
+    // 0x1400 has the word only in its AI note
+    let page = ask(&release, typed("buffers"));
+    assert_eq!(rows(&page), ["1000", "1400"]);
+    assert!(matches!(&page.rows[1], Row::Function { string: None, .. }));
 }
 
 #[test]

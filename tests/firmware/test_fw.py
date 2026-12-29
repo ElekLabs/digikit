@@ -547,7 +547,7 @@ def test_sharc_batch_routes_semantic_names_and_keeps_the_db_read_only(
     row = db.execute(
         "SELECT name FROM function_names WHERE entry=?", (0x10,)
     ).fetchone()
-    assert row == (name,)
+    assert row == ("~" + name,)  # the anchor is not marked V: a guess
     assert path.read_bytes() == published
     assert not list(path.parent.glob("*.notes.sqlite"))
 

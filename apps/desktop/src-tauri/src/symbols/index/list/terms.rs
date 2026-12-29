@@ -50,7 +50,8 @@ impl Terms {
 
     /// A SELECT of the matching rows of `x_search` of the kinds `kinds`: `columns`, then `best`, by how
     /// the row was found. A name comes first: 1 when it is what was typed, 2 when it starts with it, 3
-    /// when it has every word of it. Then 4 for the rest of what is said of it, and 5 for a string. The
+    /// when it has every word of it. Then 4 for the rest of what is said of it, 5 for a string, and 6,
+    /// last, for an AI note. The
     /// values of its parameters are added to `values`.
     pub(super) fn select(&self, columns: &str, kinds: &str, values: &mut Vec<Value>) -> String {
         let typed = escape(&self.typed);
@@ -63,7 +64,7 @@ impl Terms {
         );
         values.extend(self.filter_values.iter().cloned());
         format!(
-            "SELECT {columns}, CASE WHEN x_search.kind = 'string' THEN 5 \
+            "SELECT {columns}, CASE WHEN x_search.kind = 'string' THEN 5 WHEN x_search.kind = 'ai_note' THEN 6 \
              WHEN x_search.title LIKE ? ESCAPE '!' THEN 1 \
              WHEN x_search.title LIKE ? ESCAPE '!' THEN 2 \
              WHEN {in_title} THEN 3 ELSE 4 END AS best \

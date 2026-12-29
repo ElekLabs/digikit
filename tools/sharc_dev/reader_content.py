@@ -61,7 +61,7 @@ def _functions(
         catalog = {
             row[0]: row[1:]
             for row in db.execute(
-                "SELECT addr, known_name, name_source, role, name_text, pair_addr "
+                "SELECT addr, known_name, name_source, name_mark, role, name_text, pair_addr "
                 "FROM catalog"
             )
         }
@@ -79,7 +79,7 @@ def _functions(
         "SELECT entry_sw, n_insns FROM functions WHERE image=? ORDER BY entry_sw",
         (image,),
     ).fetchall():
-        name, source, role, text, pair = catalog.get(entry, (None,) * 5)
+        name, source, sure, role, text, pair = catalog.get(entry, (None,) * 6)
         label = None
         if source == "rule":
             name, label, source = None, name, None
@@ -93,7 +93,7 @@ def _functions(
                 "name": name,
                 "label": label,
                 "name_source": source,
-                "mark": reader_views.mark_of(source) if source else None,
+                "mark": reader_views.mark_of(source, sure or "") if source else None,
                 "carried_from_release": origin[0],
                 "carried_from_entry": origin[1],
                 "role": role,
@@ -104,25 +104,6 @@ def _functions(
                 "pair_entry": pair if peer else None,
             }
         )
-    _say_missing_origins(image, peer, content)
-
-
-def _say_missing_origins(
-    image: str, peer: str | None, content: reader_views.Content
-) -> None:
-    """A catalog from before `name_origins` has carried names that do not say where from."""
-    if all(
-        row["carried_from_release"]
-        for row in content.rows["x_function"]
-        if row["name_source"] == "carried"
-    ):
-        return
-    why = "an older catalog: uv run python -m tools.coldfire.fw build -i %s%s" % (
-        image,
-        " --other %s" % peer if peer else "",
-    )
-    for column in ("carried_from_release", "carried_from_entry"):
-        content.missing["x_function." + column] = why
 
 
 def _origins(db: sqlite3.Connection, image: str) -> dict[int, tuple[str, int]]:
@@ -313,6 +294,7 @@ def _evidence(
         {"entry": entry, "kind": kind, "text": text, "ref": ref}
         for entry, kind, text, ref in facts
     )
+    _ai_notes(db, image, content)
     if not _has(db, "function_anchors"):
         content.missing["x_evidence"] = NO_CATALOG
         return
@@ -343,17 +325,26 @@ def _evidence(
                 "ref": "ports/ at 0x%06x, mark %s" % (site, mark),
             }
         )
-    for entry, summary, evidence, author in db.execute(
-        "SELECT function_sw, summary, evidence, author FROM function_notes "
-        "WHERE image=? ORDER BY function_sw",
+
+
+def _ai_notes(
+    db: sqlite3.Connection, image: str, content: reader_views.Content
+) -> None:
+    """What AI wrote about a function, as evidence that says so."""
+    if not _has(db, "ai_notes"):
+        return
+    for entry, role, summary, confidence, release, at in db.execute(
+        "SELECT function_sw, role, summary, confidence, release, release_sw "
+        "FROM ai_notes WHERE image=? ORDER BY function_sw",
         (image,),
     ):
-        out.append(
+        content.rows["x_evidence"].append(
             {
                 "entry": entry,
-                "kind": "note",
-                "text": summary or "",
-                "ref": ", ".join(filter(None, (author, evidence))),
+                "kind": "ai_note",
+                "text": ": ".join(filter(None, (role, summary))),
+                "ref": "written by AI for %s 0x%06x, confidence %s"
+                % (release, at, confidence or "not given"),
             }
         )
 
