@@ -104,6 +104,7 @@ fn severity_is_the_level_of_what_the_movement_adds() {
     // a struck sound ends on its own, and a pitch knob asks for what the measures see
     dropout.struck = true;
     assert!(!dropout.likely());
+    assert!(!row("m", "noise", -2.0, -16.0).likely());
     let mut pitch = row("m", "tune", -20.0, -60.0);
     pitch.pitch = true;
     assert!(!pitch.likely());

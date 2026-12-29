@@ -11,6 +11,9 @@ pub(super) const NO_EFFECT_DB: f64 = -80.0;
 const CLICK_DB: f64 = -50.0;
 const ZIPPER_DB: f64 = -60.0;
 const DIP_DB: f64 = -20.0;
+/// Rests with a residual above these levels are noise or sharp edges that hide the fault; such a row is not listed.
+const HIDES_CLICK_DB: f64 = -20.0;
+const HIDES_ZIPPER_DB: f64 = -30.0;
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Row {
@@ -54,16 +57,20 @@ impl Row {
 
     pub(crate) fn click(&self) -> bool {
         !self.pitch
-            && self
-                .measured()
-                .is_some_and(|f| f.click.added() && f.click.moving_db >= CLICK_DB)
+            && self.measured().is_some_and(|f| {
+                f.click.added()
+                    && f.click.moving_db >= CLICK_DB
+                    && f.click.rest_db <= HIDES_CLICK_DB
+            })
     }
 
     pub(crate) fn zipper(&self) -> bool {
         !self.pitch
-            && self
-                .measured()
-                .is_some_and(|f| f.zipper.added() && f.zipper.moving_db >= ZIPPER_DB)
+            && self.measured().is_some_and(|f| {
+                f.zipper.added()
+                    && f.zipper.moving_db >= ZIPPER_DB
+                    && f.zipper.rest_db <= HIDES_ZIPPER_DB
+            })
     }
 
     pub(crate) fn dropout(&self) -> bool {

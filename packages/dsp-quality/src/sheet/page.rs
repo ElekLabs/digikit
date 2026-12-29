@@ -18,7 +18,7 @@ const METHOD: &str = "<h2>Method</h2><ul>\
 <li>Device path: machine words pass the ColdFire filter (0.97/0.03 each block, 22 ms). Effect knobs and MIX are not filtered; \
 update rate 30 Hz is assumed (not measured for a knob turn).</li>\
 <li>True peak and loudness: ITU-R BS.1770. THD+N, idle noise, channel separation: after AES17. Inharmonic: energy that is no harmonic of the tone.</li>\
-<li>! marks a likely fault: added click from -50 dB, added zipper from -60 dB, dropout from -20 dB (added: 6 dB over rest), clipping, \
+<li>(max): all knobs at maximum. ! marks a likely fault: added click from -50 dB, added zipper from -60 dB, dropout from -20 dB (added: 6 dB over rest), clipping, \
 true peak over 0 dBTP, DC over -50 dBFS, no end of tail in 5 s, idle noise over -80 dBFS, growth over 6 dB, swapped or inverted channels, \
 retrigger step 6 dB over the sound. These marks sort the page. They are not limits.</li></ul>";
 
@@ -42,9 +42,9 @@ const REFERENCE: &str = "<h2>Recording needed for the Elektron reference</h2><ul
 const BLIND: &str = "<h2>Not measured</h2><ul>\
 <li>Knobs named tune, pitch or shift are not counted: a new pitch looks like a fault. Dropout is not counted for struck sounds.</li>\
 <li>DT2: the rig plays the sine sample two octaves down.</li>\
-<li>Noise-like sounds hide clicks and zipper noise (rest click over -20 dB: the row says little).</li>\
+<li>Noise-like sounds hide faults. Not counted: click with a rest over -20 dB, zipper with a rest over -30 dB.</li>\
 <li>The 50 ms after each note onset are not judged in the knob test.</li>\
-<li>A wanted change (pitch, sample start) counts like a fault. A forward and backward prediction cannot separate them: \
+<li>A wanted change (pitch, sample start, a fast timbre or notch change) counts like a fault. A forward and backward prediction cannot separate them: \
 it also removes gain steps.</li>\
 <li>Machines: output before the stock amp envelope, filter and effects.</li>\
 <li>Two knobs at a time, velocity, modulation and p-locks are not tested.</li>\

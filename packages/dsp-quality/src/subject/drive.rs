@@ -17,6 +17,8 @@ pub(crate) struct Drive<'a> {
     /// The moved knob and its value at each block.
     pub(crate) moved: Option<(usize, &'a [f64])>,
     pub(crate) triggers: &'a [usize],
+    /// Release a machine's note 2 blocks before each later trigger, as a sequencer does between two notes.
+    pub(crate) gate: bool,
     /// The notes of the triggers, in turn; the note of the stimulus when empty.
     pub(crate) notes: &'a [u32],
     /// The block at which the input ends: a release for a machine, silence for an effect.

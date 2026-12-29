@@ -26,6 +26,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             blocks: seconds * PER_SECOND,
             settings: &values,
             triggers: &triggers,
+            gate: true,
             ..Drive::default()
         },
     )?;

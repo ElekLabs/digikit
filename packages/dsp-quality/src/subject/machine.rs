@@ -97,7 +97,8 @@ impl Subject for MachineSubject {
                 struck += 1;
                 rig.trigger();
             }
-            if drive.end == Some(k) {
+            let next_note = drive.gate && drive.triggers.binary_search(&(k + 2)).is_ok();
+            if drive.end == Some(k) || next_note {
                 rig.release();
             }
             // a voice that writes no right channel leaves these words as they are set here

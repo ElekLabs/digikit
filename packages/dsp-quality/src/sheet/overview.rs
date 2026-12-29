@@ -39,7 +39,14 @@ fn readings(all: &[Reading], check: Check) -> Option<(String, bool)> {
                 .partial_cmp(&(b.likely, b.rank))
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
-        .map(|r| (r.value.clone(), r.likely))
+        .map(|r| {
+            let max = if r.on.contains("all knobs max") {
+                " (max)"
+            } else {
+                ""
+            };
+            (format!("{}{max}", r.value), r.likely)
+        })
 }
 
 pub(super) fn overview(runs: &[ModuleRun]) -> String {

@@ -74,6 +74,7 @@ fn render(
                 blocks: course.blocks(),
                 moved: Some((knob, values)),
                 triggers: &triggers,
+                gate: true,
                 ..Drive::default()
             },
         )
