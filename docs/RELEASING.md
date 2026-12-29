@@ -25,6 +25,10 @@ writes from it, and nothing in the image manifest. What a bump selects is in [Te
 versions that one identity. SDK contract numbers are a separate internal check.
 Versioning one module or the runtime does not bump dependents or rewrite dependency declarations.
 
+A call of the runtime that was added since the last release has `since = "next"` in `sdk/decl` ([add a call](../sdk/README.md#add-a-call)).
+`nx release version` of the group `runtime` writes the new number in its place. Do this before you release or flash a build with new calls,
+then run `mise run gen:modules`.
+
 ## Choose and preview a version
 
 While experimental at `0.x`, choose minor for breaking changes and patch for features/fixes; `1.0.0`
