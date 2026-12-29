@@ -119,7 +119,7 @@ export function createTransferApp(
       binding.check();
       return sample;
     },
-    changed: () => transferBackend.deviceChanged(),
+    changed: (booted) => transferBackend.deviceChanged(booted),
   });
   /** The header decoder, given to the page's state: the one place that sets it. */
   const headers = async () => {

@@ -13,6 +13,7 @@ function harness() {
     target: 'A',
     visible: true,
     changed: 0,
+    booted: false,
     get paused() {
       return paused();
     },
@@ -38,7 +39,10 @@ function harness() {
       },
     },
     visibility: { visible: () => state.visible, subscribe: () => () => {} },
-    changed: () => void state.changed++,
+    changed: (isBoot) => {
+      state.changed++;
+      state.booted = isBoot;
+    },
   });
   const settle = async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -74,6 +78,7 @@ describe('the watch on the selected target', () => {
     await h.advance(1000);
     expect(h.changes.count()).toBe(1);
     expect(h.state.changed).toBe(1);
+    expect(h.state.booted).toBe(false);
     stop();
   });
 
@@ -84,6 +89,7 @@ describe('the watch on the selected target', () => {
     h.reboot();
     await h.advance(CHANGES_MS);
     expect(h.changes.count()).toBe(1);
+    expect(h.state.booted).toBe(true);
   });
 
   it('asks nothing while paused or hidden, and then sees what changed meanwhile', async () => {

@@ -10,6 +10,7 @@ import { fitsNow } from '../modules/fit.ts';
 import type { CardServiceRef, TransferEvent, TransferRow, TransferView } from '../modules/dktransfer.ts';
 import type { Group } from '../modules/module-path.ts';
 import { conflictText, type Migration } from '../modules/migration.ts';
+import { isOutOfDate } from '../modules/stale-modules.ts';
 import type { ServiceRef, ServiceRefusal } from '../modules/services.ts';
 import {
   GROUPS,
@@ -398,7 +399,15 @@ export interface RowTag {
 export function localTags(r: TransferRow): RowTag[] {
   const out: RowTag[] = [];
   if (r.test) out.push({ text: 'test', tone: 'dim' });
-  if (r.on_card === 'yes') out.push({ text: 'on device', tone: 'ok' });
+  if (isOutOfDate(r))
+    out.push({
+      text: 'out of date',
+      title: r.library_old
+        ? `The file in the Library is old: Install cannot update it. ${r.other_runtime}`
+        : (r.other_runtime ?? 'A different build is on the device; Install replaces it'),
+      tone: 'warn',
+    });
+  else if (r.on_card === 'yes') out.push({ text: 'on device', tone: 'ok' });
   else if (r.on_card === 'other version')
     out.push({ text: 'differs', title: 'A different build is on the device; Install replaces it', tone: 'warn' });
   const sr = r.service_refusal;
@@ -486,11 +495,13 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
     out.push({
       text: r.loaded
         ? 'restart needed'
-        : r.load_state === 'REFUSED'
-          ? 'refused'
-          : r.load_state === 'SKIPPED'
-            ? 'skipped'
-            : 'not loaded',
+        : r.other_runtime
+          ? 'out of date'
+          : r.load_state === 'REFUSED'
+            ? 'refused'
+            : r.load_state === 'SKIPPED'
+              ? 'skipped'
+              : 'not loaded',
       title: r.not_loaded,
       tone: 'warn',
     });
@@ -509,9 +520,21 @@ export function deviceTags(r: TransferRow, cap?: readonly PoolEntry[] | null): R
       tone: 'dim',
     });
   // a file the library lacks sits in the "Not in library" group, whose heading says so: no tag of its own
-  else if (r.id && r.on_card === 'other version')
+  else if (isOutOfDate(r)) {
+    if (!out.some((t) => t.text === 'out of date'))
+      out.push({
+        text: 'out of date',
+        title: r.other_runtime ?? 'Differs from the build in your library',
+        tone: 'warn',
+      });
+  } else if (r.id && r.on_card === 'other version')
     out.push({ text: 'differs', title: 'Differs from the build in your library', tone: 'warn' });
-  if (r.second_copy) out.push({ text: 'second copy', title: 'Another file on the card is this module', tone: 'warn' });
+  if (r.second_copy)
+    out.push({
+      text: 'second copy',
+      title: 'Another file on the card is this module',
+      tone: 'warn',
+    });
   const capacity = capacityTag(r, cap);
   if (capacity) out.push(capacity);
   return out;
@@ -638,7 +661,13 @@ export function applyEvent(p: Progress, e: TransferEvent): Progress {
     }
     case 'upload': {
       const m = mod(e.id);
-      if (m) Object.assign(m, { state: 'upload', path: String(e.path), bytes: Number(e.bytes), sent: 0 });
+      if (m)
+        Object.assign(m, {
+          state: 'upload',
+          path: String(e.path),
+          bytes: Number(e.bytes),
+          sent: 0,
+        });
       break;
     }
     case 'progress': {

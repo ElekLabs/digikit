@@ -1,5 +1,5 @@
 // The layout owner: what is shown around the workbench. The bottom dock (open or closed, its height, one or two sides, the tabs on each and
-// the split between them; Scope, Spectrum, Performance and Log each live on one side) and the inspector (open or folded, its tab and width) are one value,
+// the split between them; Scope, Spectrum, Performance, Log and MIDI each live on one side) and the inspector (open or folded, its tab and width) are one value,
 // `layout()`, that a workspace saves in its own file (workspace-layout.ts) and `apply` takes back. The current layout is kept in the profile's
 // storage, and so is the app default (`digikit.layoutDefault`). The sidebar (folded to icons or open) is the owner's too, but global: one
 // value for the profile, outside `layout()`, so no workspace saves it and Reset Layout leaves it. Pure steps: dock-layout.ts.
