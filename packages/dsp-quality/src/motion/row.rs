@@ -173,6 +173,16 @@ impl Row {
         self.verdict(Measure::Dropout)
     }
 
+    /// The rests are so rough that an added click, or added zipper noise, would hide in them.
+    pub(crate) fn blind(&self) -> (bool, bool) {
+        self.faults.map_or((true, true), |f| {
+            (
+                f.click.rest_db > HIDES_CLICK_DB,
+                f.zipper.rest_db > HIDES_ZIPPER_DB,
+            )
+        })
+    }
+
     pub(crate) fn click(&self) -> bool {
         matches!(self.click_verdict(), Verdict::Fault(_))
     }

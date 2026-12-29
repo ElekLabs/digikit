@@ -188,7 +188,7 @@ pub(crate) fn resample(input: &[f64], src: u32, limit: &WavLimits) -> Result<Vec
     Ok(out)
 }
 /// Parse the RIFF chunks and decode the samples to one `f64` vector per channel at the source rate.
-pub(crate) fn read_wav(bytes: &[u8], limits: &WavLimits) -> Result<(u32, Vec<Vec<f64>>), WavError> {
+pub fn read_wav(bytes: &[u8], limits: &WavLimits) -> Result<(u32, Vec<Vec<f64>>), WavError> {
     if bytes.len() > limits.max_source_bytes {
         return Err(WavError::TooLarge);
     }
