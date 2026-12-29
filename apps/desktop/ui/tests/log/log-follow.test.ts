@@ -42,9 +42,10 @@ class Device implements FollowSession {
   faultRecord: Fault | null = null;
   failWith: Error | null = null;
   cardLog?: () => Promise<null>;
+  imageId: string | null = null;
   async info() {
     if (this.failWith) throw this.failWith;
-    return { caps: this.caps };
+    return { caps: this.caps, image_id: this.imageId };
   }
   async logPage(from: number): Promise<[number, number, DkLogEvent[]]> {
     if (this.failWith) throw this.failWith;
@@ -439,20 +440,45 @@ test('the emulator is asked for LOG only once its main screen is up, never while
   }
 });
 
-test('the address of a saved crash links nowhere: it is raw, whatever runs now', async () => {
+const release = 'c'.repeat(64);
+const names: LogNames = {
+  resolve: () => () => 'tick+0x4',
+  unavailable: () => undefined,
+  inputs: () => undefined,
+  imageHash: () => release,
+  refresh: async () => {},
+};
+const crashed = { kind: 'cpu', site: 0, stage: 0, step: 0, at: 0x4000_1234, module: 'test/crash' } as const;
+const crashBoot = [ev(1, 'BOOT_START'), ev(2, 'CRASH_FOUND', [0x4000_1234, 4, 0, 0, 0], 1)];
+const addresses = (t: ReturnType<typeof setup>) =>
+  t.entries.flatMap((e) => (e.addresses ? [e.addresses[0]!.release ?? 'saved'] : []));
+
+test('a crash found before the watch began links nowhere: its address is raw', async () => {
   const d = new Device();
-  d.ring = [ev(1, 'BOOT_START'), ev(2, 'CRASH_FOUND', [0x4000_1234, 4, 0, 0, 0], 1)];
-  d.faultRecord = fault({ kind: 'cpu', site: 0, stage: 0, step: 0, at: 0x4000_1234, module: 'test/crash' });
-  const release = 'c'.repeat(64);
-  const t = setup(d, 'device', {
-    resolve: () => () => 'tick+0x4',
-    unavailable: () => undefined,
-    inputs: () => undefined,
-    imageHash: () => release,
-    refresh: async () => {},
-  });
+  d.imageId = 'aa11';
+  d.ring = [...crashBoot];
+  d.faultRecord = fault(crashed);
+  const t = setup(d, 'device', names);
   await t.follower.tick();
-  const pc = { label: 'pc', cpu: 'cf', addr: 0x4000_1234, saved: true };
-  assert.deepEqual(t.entries.find((e) => e.rt?.event?.kind === 'CRASH_FOUND')!.addresses, [pc]);
-  assert.deepEqual(t.entries.find((e) => e.text.startsWith('fault:'))!.addresses, [pc]);
+  assert.deepEqual(addresses(t), ['saved', 'saved']);
+  const raw = { label: 'pc', cpu: 'cf', addr: 0x4000_1234, saved: true };
+  assert.deepEqual(t.entries.find((e) => e.text.startsWith('fault:'))!.addresses, [raw]);
+});
+
+test('a crash while the image is watched links into it, and one after a flash does not', async () => {
+  const d = new Device();
+  d.imageId = 'aa11';
+  d.ring = [ev(1, 'MENU'), ev(2, 'MENU'), ev(3, 'MENU')];
+  const t = setup(d, 'device', names);
+  await t.follower.tick();
+  d.ring = [...crashBoot];
+  d.faultRecord = fault(crashed);
+  await t.follower.tick();
+  assert.deepEqual(addresses(t), [release, release]);
+  t.entries.length = 0;
+  d.imageId = 'bb22';
+  d.ring = [ev(1, 'BOOT_START')];
+  d.faultRecord = fault({ ...crashed, at: 0x4000_2000 });
+  await t.follower.tick();
+  assert.deepEqual(addresses(t), ['saved']);
 });

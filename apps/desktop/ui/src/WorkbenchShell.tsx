@@ -400,6 +400,7 @@ export default function WorkbenchShell(
       !flashRunning(flashRun()) &&
       (!isEmulator() || (emulatorLoaded() && !paused() && !emulatorBusy())),
     generation: emulatorGeneration,
+    release: (source) => selectedSymbolImage(props.host, source),
     push: logWriter.logInputs,
     // the card's rows only add the files' runtime versions: without them the line has none
     failures: async (states) => bootFailures(states, await cardRows(app.backend).catch(() => [])),
@@ -849,6 +850,7 @@ export default function WorkbenchShell(
       running: () => emulatorFollowable(status(), paused(), !!booting() || starting() !== undefined),
       session: async () => followSession(await emulatorSession()),
       makeNames: () => createEmulatorNames(props.host, dkprof),
+      start: emulatorGeneration,
     },
     device: props.logSources?.device ?? {
       port: lastMidiPort,
