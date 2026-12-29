@@ -1,7 +1,7 @@
 /* key_text: the text of the keys of a binding, for example FUNC+LEFT and TRK+TRIG 1-16. */
 #ifndef SHORTCUT_KEY_TEXT_H
 #define SHORTCUT_KEY_TEXT_H
-#include "line_text.h"
+#include <dk/core/line_text.h>
 
 /* The longest text of a pair and its NUL: PAGE_TRIG+LEVEL_PUSH and a group of the same length. */
 #define KEY_TEXT_BYTES 24
