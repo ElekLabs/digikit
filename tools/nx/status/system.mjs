@@ -70,9 +70,9 @@ export const parseWorktreeBranches = (text) =>
     .split('\n\n')
     .map((block) => {
       const lines = block.split('\n');
-      const path = lines.find((l) => l.startsWith('worktree '))?.slice(9);
+      const dir = lines.find((l) => l.startsWith('worktree '))?.slice(9);
       const ref = lines.find((l) => l.startsWith('branch '))?.slice(7);
-      return path ? { path, branch: ref?.replace(/^refs\/heads\//, '') } : undefined;
+      return dir ? { path: dir, branch: ref?.replace(/^refs\/heads\//, '') } : undefined;
     })
     .filter(Boolean);
 
