@@ -45,6 +45,10 @@
       "limit": 115712,
       "reason": "2026-12-29: first limits, main of that day"
     },
+    "service/midi": {
+      "limit": 11008,
+      "reason": "2026-12-29: the midi service, step 1 (own code about 4.8 KB, the rest is the service glue)"
+    },
     "service/project": {
       "limit": 100352,
       "reason": "2026-12-29: first limits, main of that day"

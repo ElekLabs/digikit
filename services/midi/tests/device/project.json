@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "core/services/midi-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/services/midi", "core/runtime-package", "dkrt-svc-midi"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["midi-map.device.test.ts"],
+        "devices": ["dt2", "dn2", "st"],
+        "dsp": "link",
+        "firmwareOnly": "the firmware's MIDI task, its CC handler word and its per-knob function: a control change over USB sets the knob in the sound, is locked on the step in live recording and lands while FUNC is held, and a reload of the service under a stream of them leaves them working (the list, the values and the refusals are host tests)",
+        "modules": ["test/midi-user", "test/sine", "core/services/midi", "core/services/machines", "digikit/debug"],
+        "plusdrive": true,
+        "incidental": [
+          { "module": "digikit/debug", "reason": "loaded for its debug service (the log of a failing run)" },
+          { "module": "core/services/machines", "reason": "owns the knob of the module machine; its own behaviour is not asserted here" }
+        ]
+      }
+    ]
+  }
+}

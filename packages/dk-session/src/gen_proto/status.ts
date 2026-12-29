@@ -173,6 +173,7 @@ export const LOAD_STATUS: [number, string, string][] = [
     'E_HELD',
     'a mode key (TRK, FUNC or PAGE) is held, so the knob was not turned; a set or a received value lands',
   ],
+  [-101, 'E_UNMAPPABLE', 'the knob cannot be mapped: it is a Trig or MIDI knob, or no knob'],
 ];
 
 /** The state of a module of the boot selection (LOADS v2): [code, name, text] */

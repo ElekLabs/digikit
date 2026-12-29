@@ -141,7 +141,7 @@ pub const CORE_POOL_MAP_ENTRIES: usize = 10;
 /// The most effects that run on a send bus (`[limits.max] send_slots`): the size of the send arrays of the fx service.
 pub const MAX_SEND_SLOTS: u32 = 2;
 /// The command ranges a module may register, as (first, last).
-pub const RANGES: [(u8, u8); 14] = [
+pub const RANGES: [(u8, u8); 15] = [
     (0x20, 0x22), // debug
     (0x1e, 0x1f), // debug_profile
     (0x1b, 0x1b), // debug_profile_dsp
@@ -149,6 +149,7 @@ pub const RANGES: [(u8, u8); 14] = [
     (0x1c, 0x1d), // entry_demo_test
     (0x24, 0x27), // file_write_test
     (0x28, 0x2b), // file_write_test_b
+    (0x0e, 0x0e), // midi_user_test
     (0x32, 0x35), // probe
     (0x38, 0x3d), // remote
     (0x3e, 0x3f), // remote_state
@@ -164,6 +165,7 @@ pub const RANGE_DEBUG_SETUP: (u8, u8) = (0x0a, 0x0a);
 pub const RANGE_ENTRY_DEMO_TEST: (u8, u8) = (0x1c, 0x1d);
 pub const RANGE_FILE_WRITE_TEST: (u8, u8) = (0x24, 0x27);
 pub const RANGE_FILE_WRITE_TEST_B: (u8, u8) = (0x28, 0x2b);
+pub const RANGE_MIDI_USER_TEST: (u8, u8) = (0x0e, 0x0e);
 pub const RANGE_PROBE: (u8, u8) = (0x32, 0x35);
 pub const RANGE_REMOTE: (u8, u8) = (0x38, 0x3d);
 pub const RANGE_REMOTE_STATE: (u8, u8) = (0x3e, 0x3f);

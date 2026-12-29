@@ -430,6 +430,7 @@ export const SERVICE_NAMES: ReadonlyMap<number, string> = new Map([
   [0x4d22c733, 'fx'],
   [0x5768d068, 'lfo'],
   [0x55408fa7, 'machines'],
+  [0x667abd64, 'midi'],
   [0xf4bd82be, 'project'],
   [0x5c26f3bc, 'samples'],
   [0xf8f165ee, 'sequencer'],
