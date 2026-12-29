@@ -9,7 +9,9 @@
     "runtimeAcceptance": [
       {
         "files": [
-          "midi-word.device.test.ts"
+          "midi-word.device.test.ts",
+          "midi-rewrite.device.test.ts",
+          "midi-sweep.device.test.ts"
         ],
         "devices": ["dt2", "dn2", "st"],
         "modules": [
