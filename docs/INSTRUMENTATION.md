@@ -1110,6 +1110,41 @@ and the 50 ms after each strike are not judged. A knob is treated as a choice (j
 apart) when its word is latched at note-on or its range holds 16 positions or fewer: no
 declaration says so yet.
 
+### Stock reference for knob movements
+
+The same knob measures run on Elektron's own machines and effects, recorded on the emulator with
+the SHARC DSP (DT2 OS 1.17, DN2 OS 1.12). From a checkout with the ready snapshots:
+
+```sh
+pnpm nx:pilot run digi-control:daemons
+pnpm nx:pilot run patchkit:wasm
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+bin="${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion"
+nice node tools/devtools/stock-reference/record.ts --out out/runs/stock-reference/cap --dsp-motion "$bin"
+"$bin" --judge out/runs/stock-reference/cap --out out/runs/stock-reference/judged
+```
+
+`record.ts` prints one line per knob with the range that the value covered on each path, for
+example `record: dt2 sample start: knob 0.00..1.00, midi 0.00..1.00 (231 s)`. `--device dt2,dn2`
+and `--knob NAME,...` narrow a run (names: `tools/devtools/stock-reference/knobs.ts`). Each knob
+starts a fresh emulator; under a loaded host it takes 1 to 4 minutes.
+
+`--judge` writes `reference.json` (numbers only) and `sections/` (a picture and players for the
+roughest motion of each capture). The captures and `sections/` hold sound of the stock firmware:
+keep them under `out/` and never commit them. The stored numbers are
+`packages/dsp-quality/reference/stock-motion.json`.
+
+- The course and the measures are those of the module baseline. `dsp-motion --course` prints the
+  course, the encoder events of a turning hand and the MIDI values.
+- `knob`: encoder events at the panel. `midi`: control changes on MIDI DIN, at most one each
+  millisecond; only where the control change moves the value. A value written straight to the DSP
+  is not possible on stock: the ColdFire writes the DSP words itself.
+- The knob position is read from the sound object in each 32 samples. The values of the send and
+  master effects are not read: their rests are placed by the course.
+- A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
+  silent for long ends.
+- No still take is recorded, so a knob without effect on the sound is not marked.
+
 ### Listen to a send return
 
 The rig can generate two repeatable scenes for an effect. `send/percussion` sends a syncopated hat and
