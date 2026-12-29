@@ -15,10 +15,15 @@ const unnamed: FirmwareFunctionRef = {
 it.each([
   { when: 'a sure name', of: { name: 'Mix', mark: 'sure' as const, nameSource: 'note' }, title: 'Mix', from: 'note' },
   {
-    when: 'a guess from another device',
-    of: { name: 'Mix', mark: 'guess' as const, nameSource: 'carried', carriedFrom: 'dn2' },
+    when: 'a guess from another release',
+    of: {
+      name: 'Mix',
+      mark: 'guess' as const,
+      nameSource: 'carried',
+      carriedFrom: { device: 'dt2', firmware: '1.16' },
+    },
     title: '~Mix',
-    from: 'carried from Digitone II',
+    from: 'carried from Digitakt II OS 1.16',
   },
   { when: 'a label only', of: { label: 'envelope' }, title: '~envelope', from: undefined },
   { when: 'nothing', of: {}, title: 'FUN_1a', from: undefined },

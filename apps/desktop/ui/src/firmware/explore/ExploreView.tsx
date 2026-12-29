@@ -5,7 +5,8 @@ import { errorText } from '@digi/error-text';
 import DatabaseNotices from './DatabaseNotices';
 import FunctionPage from './FunctionPage';
 import ParameterPage from './ParameterPage';
-import ResultList, { resultItems } from './ResultList';
+import ResultList from './ResultList';
+import { resultItems } from './result-items';
 import type { Exploration } from './exploration';
 import './explore.css';
 

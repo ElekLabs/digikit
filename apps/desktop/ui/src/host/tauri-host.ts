@@ -171,8 +171,8 @@ export function createTauriHost(): Host {
       index: {
         databases: (source) => invoke<FirmwareDatabase[]>('firmware_index_databases', { source }),
         search: (source, query) => invoke<FirmwareResults>('firmware_index_search', { source, query }),
-        function: (source, cpu, entry) =>
-          invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry }),
+        function: (source, cpu, entry, via) =>
+          invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry, via }),
         parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),
       },
     }),

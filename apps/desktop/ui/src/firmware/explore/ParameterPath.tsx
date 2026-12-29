@@ -10,8 +10,8 @@ const roles = { reads: 'reads it', derives: 'works it out', signal: 'changes the
 
 export default function ParameterPath(props: {
   path: FirmwarePath;
-  /** The entry of the page's function. */
-  here: number;
+  /** The entry of the page's function, on a function page. */
+  here?: number;
   open(item: ExploreItem): void;
 }): JSX.Element {
   return (
@@ -31,7 +31,9 @@ export default function ParameterPath(props: {
           {(step) => {
             const body = (note: string) => (
               <>
-                <span>{functionTitle(step)}</span>
+                <span class="explore-step-name" title={functionTitle(step)}>
+                  {functionTitle(step)}
+                </span>
                 <small>{note}</small>
                 <FirstSeen ms={step.firstMs} />
               </>
@@ -50,7 +52,9 @@ export default function ParameterPath(props: {
                   <button
                     type="button"
                     class="explore-step"
-                    onClick={() => props.open({ kind: 'function', cpu: step.cpu, entry: step.entry })}
+                    onClick={() =>
+                      props.open({ kind: 'function', cpu: step.cpu, entry: step.entry, via: props.path.parameter.id })
+                    }
                   >
                     {body(roles[step.role])}
                   </button>

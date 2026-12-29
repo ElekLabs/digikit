@@ -13,7 +13,9 @@ import { chosenRelease } from './chosen-release';
 import { LatestAnswer } from './latest-answer';
 import { shownPage, shownResults } from './shown-answer';
 
-export type ExploreItem = { kind: 'function'; cpu: FirmwareCpu; entry: number } | { kind: 'parameter'; id: string };
+/** `via` is the parameter the person came from, whose path the function page draws. */
+export type ExploreItem =
+  { kind: 'function'; cpu: FirmwareCpu; entry: number; via?: string } | { kind: 'parameter'; id: string };
 
 const LIMIT = 30;
 
@@ -103,7 +105,7 @@ export function createExploration(deps: ExploreDeps) {
           const parameter = await from.parameter(sha256, open.id);
           return { sha256, open, parameter, function: null };
         }
-        return { sha256, open, parameter: null, function: await from.function(sha256, open.cpu, open.entry) };
+        return { sha256, open, parameter: null, function: await from.function(sha256, open.cpu, open.entry, open.via) };
       } catch (error) {
         // a database that is gone or changed says so in its banner
         await askDatabases(from, sha256).catch(() => {});

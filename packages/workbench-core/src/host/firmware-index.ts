@@ -25,8 +25,8 @@ export interface FirmwareFunctionRef {
   label: string | null;
   nameSource: string | null;
   mark: 'sure' | 'guess' | null;
-  /** The device of the image that the name was taken from. */
-  carriedFrom: string | null;
+  /** The release of the image that the name was taken from. */
+  carriedFrom: { device: string; firmware: string } | null;
 }
 
 export interface FirmwareParameterRef {
@@ -133,14 +133,15 @@ export interface FirmwareParameter extends FirmwareParameterRef {
   signal: FirmwareResponder[];
   /** Why nothing could be looked at, when both lists are empty for that reason. */
   respondsNote: string | null;
+  path: FirmwarePath | null;
 }
 
 /** The questions about one release; `Release` says which databases. */
 export interface FirmwareIndexCalls<Release> {
   databases(release: Release): Promise<FirmwareDatabase[]>;
   search(release: Release, query: FirmwareQuery): Promise<FirmwareResults>;
-  /** Null when the database has no function at `entry`. */
-  function(release: Release, cpu: FirmwareCpu, entry: number): Promise<FirmwareFunction | null>;
+  /** Null when the database has no function at `entry`. `via` is the parameter the person came from. */
+  function(release: Release, cpu: FirmwareCpu, entry: number, via?: string): Promise<FirmwareFunction | null>;
   parameter(release: Release, id: string): Promise<FirmwareParameter | null>;
 }
 

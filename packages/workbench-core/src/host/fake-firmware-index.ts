@@ -7,6 +7,7 @@ import type {
   FirmwareHit,
   FirmwareHow,
   FirmwareParameter,
+  FirmwarePath,
 } from './firmware-index.ts';
 
 export const FAKE_RELEASES = [
@@ -32,7 +33,7 @@ const ref = (
 
 const block = ref(0x100100, 'Demo block', 'declared');
 const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
-const knob = ref(0x100300, 'Demo knob value', 'observed', { carriedFrom: 'dn2' });
+const knob = ref(0x100300, 'Demo knob value', 'observed', { carriedFrom: { device: 'dn2', firmware: '1.12' } });
 const filter = ref(0x100400, 'Demo filter', 'declared');
 const smoothing = ref(0x100500, 'Demo smoothing', 'note');
 const envelope = ref(0x100600, null, null, { label: 'envelope' });
@@ -58,18 +59,25 @@ const responders = (id: string, how: FirmwareHow) =>
     .filter(([, parameter, as]) => parameter.id === id && as === how)
     .map(([of, , , firstMs]) => ({ ...of, firstMs }));
 
-function page(of: FirmwareFunctionRef): FirmwareFunction {
+function pathOf(id: string, focus?: FirmwareFunctionRef): FirmwarePath | null {
+  if (id !== amount.id) return null;
+  const steps = [
+    { ...cutoff, role: 'reads' as const, firstMs: null },
+    { ...knob, role: 'derives' as const, firstMs: 2.4 },
+    { ...filter, role: 'derives' as const, firstMs: 5 },
+    ...(focus === smoothing ? [{ ...smoothing, role: 'signal' as const, firstMs: 8 }] : []),
+  ];
+  return { parameter: amount, steps, more: 0, sound: true, tests: 1 };
+}
+
+function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
   const sharc = of.cpu === 'sharc';
   const reads = of === cutoff ? [{ ...amount, how: 'direct load of its frame word' }] : [];
   const responds = observed
     .filter(([item]) => item === of)
     .map(([, parameter, how, firstMs]) => ({ ...parameter, how, firstMs }));
-  const steps = [
-    { ...cutoff, role: 'reads' as const, firstMs: null },
-    { ...knob, role: 'derives' as const, firstMs: 2.4 },
-    { ...filter, role: 'derives' as const, firstMs: 5 },
-    ...(of === smoothing ? [{ ...smoothing, role: 'signal' as const, firstMs: 8 }] : []),
-  ];
+  const related = [...new Set([...reads, ...responds].map((parameter) => parameter.id))];
+  const chosen = related.find((id) => id === via) ?? (related.length === 1 ? related[0] : undefined);
   return {
     ...of,
     role: null,
@@ -77,11 +85,9 @@ function page(of: FirmwareFunctionRef): FirmwareFunction {
     insns: 64,
     cost: sharc ? 64 : null,
     costNote: sharc ? null : 'no static estimate for ColdFire code',
-    path: steps.some((step) => step.entry === of.entry)
-      ? { parameter: amount, steps, more: 0, sound: true, tests: 1 }
-      : null,
+    path: chosen ? pathOf(chosen, of) : null,
     reads,
-    readsNote: sharc ? null : 'no ColdFire analysis records who reads a parameter',
+    readsNote: sharc ? null : 'The analysis of the main processor does not record loads.',
     responds,
     respondsNote: null,
     callers: { functions: of === cutoff ? [{ ...block, sites: 1 }] : [], more: 0 },
@@ -110,6 +116,7 @@ function parameterPage(id: string): FirmwareParameter | null {
     derives: responders(id, 'derives'),
     signal: responders(id, 'signal'),
     respondsNote: null,
+    path: pathOf(id),
   };
 }
 
@@ -157,9 +164,9 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
         databases: databases(sha256),
       };
     },
-    async function(_sha256, cpu, entry) {
+    async function(_sha256, cpu, entry, via) {
       const found = functions.find((item) => item.cpu === cpu && item.entry === entry);
-      return found ? page(found) : null;
+      return found ? page(found, via) : null;
     },
     async parameter(_sha256, id) {
       return parameterPage(id);

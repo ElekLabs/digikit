@@ -10,21 +10,10 @@ import type {
 } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import { SourceBadge, functionTitle } from './function-name';
+import { hitItem, resultItems } from './result-items';
 
 const keyOf = (item: ExploreItem) =>
   item.kind === 'parameter' ? `p:${item.id}` : `f:${item.cpu}:${item.entry.toString(16)}`;
-
-/** The results in the order the list shows them. */
-export function resultItems(results: FirmwareResults): ExploreItem[] {
-  return [
-    ...results.parameters.map((found): ExploreItem => ({ kind: 'parameter', id: found.id })),
-    ...[...results.dsp.hits, ...results.main.hits].map((hit): ExploreItem => ({
-      kind: 'function',
-      cpu: hit.cpu,
-      entry: hit.entry,
-    })),
-  ];
-}
 
 function Option(props: {
   selected: boolean;
@@ -113,7 +102,7 @@ export default function ResultList(props: {
           </div>
           <For each={group.hits.hits}>
             {(hit: FirmwareHit) => (
-              <Option {...option({ kind: 'function', cpu: hit.cpu, entry: hit.entry })} aside={hit.entry.toString(16)}>
+              <Option {...option(hitItem(props.results, hit))} aside={hit.entry.toString(16)}>
                 <span>{functionTitle(hit)}</span>
                 <SourceBadge of={hit} />
                 <Show when={hit.string}>

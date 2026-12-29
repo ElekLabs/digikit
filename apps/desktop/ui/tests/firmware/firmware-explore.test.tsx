@@ -118,7 +118,7 @@ test('a function page links onward and counts what is unknown', async () => {
 
   page.get('button', 'Demo block').click();
   await page.find('heading', 'Demo block');
-  expect(page.details()).toContain('none found');
+  expect(page.details()).toContain('No caller found.');
 
   (await page.find('option', 'Demo cutoff')).click();
   await page.find('heading', 'Demo cutoff');
@@ -166,6 +166,11 @@ test('observed responses stand beside loads, and draw the path to the sound', as
   page.all('button', 'Demo · Amount')[0].click();
   await page.find('heading', 'Demo · Amount');
   expect(page.details()).toMatch(/Read by.*Demo cutoff.*Works it out.*1\.5 ms.*Demo filter.*Changes the sound/);
+  // the parameter has its own path, and a function opened from it draws the same one
+  expect(page.get('list', 'Path from the parameter').textContent).toMatch(/Demo page.*the sound/);
+  page.all('button', 'Demo filter')[0].click();
+  await page.find('heading', 'Demo filter');
+  expect(page.get('list', 'Path from the parameter').textContent).toContain('this function');
 });
 
 test('results of an earlier query or release open nothing', async () => {

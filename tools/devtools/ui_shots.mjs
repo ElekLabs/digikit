@@ -288,7 +288,7 @@ const SCENES = [
     steps: async (p) => {
       await explore(p, 'cutoff');
       await p.click(/^Demo · Amount/, '[role=option]');
-      await p.until("document.querySelector('.explore-facts .explore-more')", 'No parameter page');
+      await p.until("document.querySelector('.explore-page .explore-path')", 'No parameter page');
     },
   },
   {

@@ -12,7 +12,8 @@ export function functionTitle(of: FirmwareFunctionRef): string {
 /** Where the name comes from, and from which device when it was taken from another image. */
 export function sourceText(of: FirmwareFunctionRef): string | undefined {
   if (!of.nameSource) return;
-  return of.carriedFrom ? `${of.nameSource} from ${deviceNameOf(of.carriedFrom)}` : of.nameSource;
+  const from = of.carriedFrom;
+  return from ? `${of.nameSource} from ${deviceNameOf(from.device)} OS ${from.firmware}` : of.nameSource;
 }
 
 export function SourceBadge(props: { of: FirmwareFunctionRef }): JSX.Element {

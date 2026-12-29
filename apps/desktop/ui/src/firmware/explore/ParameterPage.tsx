@@ -1,31 +1,30 @@
-import { For, Show, type JSX } from 'solid-js';
+// One parameter: how it reaches the sound, who loads it, who works it out and who changes the sound with it.
+import { Show, type JSX } from 'solid-js';
 import type { FirmwareFunctionRef, FirmwareParameter } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import FirstSeen from './FirstSeen';
+import FoldedList from './FoldedList';
+import ParameterPath from './ParameterPath';
 import { SourceBadge, functionTitle } from './function-name';
 
 export default function ParameterPage(props: { of: FirmwareParameter; open(item: ExploreItem): void }): JSX.Element {
-  const unobserved = () => props.of.respondsNote ?? 'nothing observed';
-  const Functions = (functions: { list: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (
-    <ul class="explore-values">
-      <For each={functions.list}>
+  const Functions = (list: { found: (FirmwareFunctionRef & { firstMs?: number | null })[]; none: string }) => (
+    <Show when={list.found.length} fallback={<span class="explore-muted">{list.none}</span>}>
+      <FoldedList items={list.found}>
         {(found) => (
-          <li>
+          <>
             <button
               type="button"
               class="explore-link"
-              onClick={() => props.open({ kind: 'function', cpu: found.cpu, entry: found.entry })}
+              onClick={() => props.open({ kind: 'function', cpu: found.cpu, entry: found.entry, via: props.of.id })}
             >
               {functionTitle(found)}
             </button>{' '}
             <SourceBadge of={found} /> <FirstSeen ms={found.firstMs ?? null} />
-          </li>
+          </>
         )}
-      </For>
-      <Show when={!functions.list.length}>
-        <li class="explore-muted">{functions.none}</li>
-      </Show>
-    </ul>
+      </FoldedList>
+    </Show>
   );
   return (
     <>
@@ -37,25 +36,25 @@ export default function ParameterPage(props: { of: FirmwareParameter; open(item:
           {['Parameter', `per ${props.of.scope}`, props.of.short, props.of.alias].filter(Boolean).join(' · ')}
         </p>
       </header>
+      <Show when={props.of.path}>{(path) => <ParameterPath path={path()} open={props.open} />}</Show>
       <dl class="explore-facts">
         <dt>Read by</dt>
         <dd>
-          <Functions list={props.of.readers} none={props.of.readersNote ?? 'no function found'} />
+          <Functions found={props.of.readers} none={props.of.readersNote ?? 'No function loads this value directly.'} />
         </dd>
         <dt>Works it out</dt>
         <dd>
-          <Functions list={props.of.derives} none={unobserved()} />
+          <Functions
+            found={props.of.derives}
+            none={props.of.respondsNote ?? 'No recorded run shows a function that works it out.'}
+          />
         </dd>
         <dt>Changes the sound</dt>
         <dd>
-          <Show when={props.of.signal.length} fallback={<span class="explore-muted">{unobserved()}</span>}>
-            <details class="explore-more">
-              <summary>
-                {props.of.signal.length} {props.of.signal.length === 1 ? 'function' : 'functions'}
-              </summary>
-              <Functions list={props.of.signal} none="" />
-            </details>
-          </Show>
+          <Functions
+            found={props.of.signal}
+            none={props.of.respondsNote ?? 'No recorded run shows a change in the sound.'}
+          />
         </dd>
       </dl>
     </>

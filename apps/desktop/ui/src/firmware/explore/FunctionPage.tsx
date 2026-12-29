@@ -1,13 +1,9 @@
 // One function: what leads to it, what it reads and calls, what it costs and how we know. Unknown stays visible.
 import { For, Show, type JSX } from 'solid-js';
-import type {
-  FirmwareFunction,
-  FirmwareFunctionRef,
-  FirmwareLinks,
-  FirmwareParameterRef,
-} from '@digi/workbench-core/host/firmware-index.ts';
+import type { FirmwareFunction, FirmwareFunctionRef, FirmwareLinks } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { ExploreItem } from './exploration';
+import ParameterList from './ParameterList';
 import ParameterPath from './ParameterPath';
 import Responses from './Responses';
 import { SourceBadge, functionTitle } from './function-name';
@@ -32,13 +28,8 @@ export default function FunctionPage(props: {
       {link.places ? `, ${count(link.places, 'place')}` : ''}
     </button>
   );
-  const ParameterLink = (link: { to: FirmwareParameterRef }) => (
-    <button type="button" class="explore-link" onClick={() => props.open({ kind: 'parameter', id: link.to.id })}>
-      {link.to.page} · {link.to.name}
-    </button>
-  );
   /** `places`: from how many places on a link says so. */
-  const Linked = (list: { links: FirmwareLinks; extra: string[]; places: number }) => (
+  const Linked = (list: { links: FirmwareLinks; extra: string[]; places: number; none: string }) => (
     <ul class="explore-values">
       <For each={list.links.functions}>
         {(link) => (
@@ -52,7 +43,7 @@ export default function FunctionPage(props: {
       </Show>
       <For each={list.extra}>{(line) => <li class="explore-unknown">{line}</li>}</For>
       <Show when={!list.links.functions.length && !list.extra.length}>
-        <li class="explore-muted">none found</li>
+        <li class="explore-muted">{list.none}</li>
       </Show>
     </ul>
   );
@@ -85,18 +76,14 @@ export default function FunctionPage(props: {
       <dl class="explore-facts">
         <dt>Reads</dt>
         <dd>
-          <ul class="explore-values">
-            <For each={of().reads}>
-              {(read) => (
-                <li>
-                  <ParameterLink to={read} />
-                </li>
-              )}
-            </For>
-            <Show when={!of().reads.length}>
-              <li class="explore-muted">{of().readsNote ?? 'no parameter found'}</li>
-            </Show>
-          </ul>
+          <Show
+            when={of().reads.length}
+            fallback={
+              <span class="explore-muted">{of().readsNote ?? 'The function loads no parameter directly.'}</span>
+            }
+          >
+            <ParameterList parameters={of().reads} open={props.open} />
+          </Show>
         </dd>
         <dt>Responds to</dt>
         <dd>
@@ -104,18 +91,21 @@ export default function FunctionPage(props: {
         </dd>
         <dt>Called by</dt>
         <dd>
-          <Linked links={of().callers} extra={callersExtra()} places={1} />
+          <Linked links={of().callers} extra={callersExtra()} places={1} none="No caller found." />
         </dd>
         <dt>Calls</dt>
         <dd>
-          <Linked links={of().callees} extra={calleesExtra()} places={2} />
+          <Linked links={of().callees} extra={calleesExtra()} places={2} none="No call found." />
           <Show when={of().callsNote}>
             <p class="explore-muted">{of().callsNote}</p>
           </Show>
         </dd>
         <dt>Cost</dt>
         <dd>
-          <Show when={of().cost !== null} fallback={<span class="explore-muted">not known: {of().costNote}</span>}>
+          <Show
+            when={of().cost !== null}
+            fallback={<span class="explore-muted">The cost is not known: {of().costNote}</span>}
+          >
             {count(of().cost!, 'instruction')} per call, in its own code (estimate)
           </Show>
         </dd>
@@ -123,7 +113,7 @@ export default function FunctionPage(props: {
         <dd>
           <Show
             when={of().pair}
-            fallback={<span class="explore-muted">{of().pairNote ?? 'no paired function found'}</span>}
+            fallback={<span class="explore-muted">{of().pairNote ?? 'No paired function found.'}</span>}
           >
             {(pair) => (
               <Show when={props.openPair} fallback={`0x${pair().entry.toString(16)} on ${deviceNameOf(pair().device)}`}>
@@ -155,7 +145,7 @@ export default function FunctionPage(props: {
               )}
             </For>
             <Show when={!of().evidence.length && !of().reads.length}>
-              <li class="explore-muted">nothing recorded</li>
+              <li class="explore-muted">No source recorded.</li>
             </Show>
           </ul>
         </dd>
