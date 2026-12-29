@@ -25,6 +25,8 @@ export interface ResultView {
   /** Counts the pages that came; read it to see new rows. */
   loads(): number;
   load(from: number, to: number): void;
+  /** Why the latest rows asked for did not come. */
+  failure(): unknown;
   /** Where the list was left. */
   place: { scrollTop: number; cursor: number };
 }
@@ -94,8 +96,6 @@ export function createExploration(deps: ExploreDeps) {
     const query = { text: text(), cpu: cpu(), namedOnly: namedOnly() };
     return { host, sha256, query, check: checks() };
   });
-  /** Why a later page of the latest list has no answer. */
-  const [pageFailure, setPageFailure] = createSignal<unknown>();
   /** The pages of one question, each asked of the host as its rows come into view. */
   async function listView(from: FirmwareExploreHost, sha256: string, query: Omit<FirmwareQuery, 'offset' | 'limit'>) {
     const [loads, setLoads] = createSignal(0);
@@ -108,11 +108,12 @@ export function createExploration(deps: ExploreDeps) {
       },
       () => setLoads((count) => count + 1),
     );
-    setPageFailure(undefined);
+    const [failure, setFailure] = createSignal<unknown>();
     const view: ResultView = {
       pages,
       loads,
-      load: (first, end) => void pages.load(first, end).catch(setPageFailure),
+      load: (first, end) => void pages.load(first, end).then(() => setFailure(undefined), setFailure),
+      failure,
       place: { scrollTop: 0, cursor: 0 },
     };
     await pages.load(0, 1);
@@ -147,7 +148,8 @@ export function createExploration(deps: ExploreDeps) {
   );
 
   /** Why the latest question has no answer. */
-  const failure = (): unknown => releases.error ?? opened.error ?? answer.error ?? pageFailure() ?? pageAnswer.error;
+  const failure = (): unknown =>
+    releases.error ?? opened.error ?? answer.error ?? results()?.found.failure() ?? pageAnswer.error;
 
   const page = () => shownPage(pageAnswer.error ? undefined : settled(pageAnswer), item(), release());
 

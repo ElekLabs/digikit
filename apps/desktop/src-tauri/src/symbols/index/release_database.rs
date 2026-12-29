@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
-use super::{FunctionRef, Processor};
+use super::{FunctionRef, Processor, release::dsp_peer};
 use crate::symbols::{PortFingerprint, database::open_read_only};
 
 /// The `views_version` this reader understands (tools/firmware/reader_views.py `VERSION`).
@@ -233,16 +233,7 @@ fn command(
 ) -> Option<String> {
     match state {
         DatabaseState::Ready | DatabaseState::Unreadable => None,
-        DatabaseState::Missing | DatabaseState::WrongRelease => {
-            let core = match cpu {
-                Processor::Sharc => "dsp",
-                Processor::Coldfire => "main",
-            };
-            Some(format!(
-                "uv run python -m tools.coldfire.fw build --device {} --firmware {} --core {core}",
-                port.device, port.firmware
-            ))
-        }
+        DatabaseState::Missing | DatabaseState::WrongRelease => build_command(port, cpu),
         DatabaseState::NoViews | DatabaseState::OtherVersion | DatabaseState::Stale => {
             Some(format!(
                 "uv run python -m tools.firmware.add_reader_views '{}'",
@@ -250,4 +241,15 @@ fn command(
             ))
         }
     }
+}
+
+fn build_command(port: &PortFingerprint, cpu: Processor) -> Option<String> {
+    let core = match cpu {
+        Processor::Sharc => format!("dsp --other {}", dsp_peer(port)?),
+        Processor::Coldfire => "main".into(),
+    };
+    Some(format!(
+        "uv run python -m tools.coldfire.fw build --device {} --firmware {} --core {core}",
+        port.device, port.firmware
+    ))
 }

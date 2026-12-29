@@ -113,6 +113,14 @@ test('without a search the whole list is there, and nothing is open', async () =
   expect(page.get('option', 'FUN_a01f30').getAttribute('tabindex')).toBe('0');
 });
 
+test('a clicked row takes the tab stop, also where a click gives no focus', async () => {
+  const page = mount();
+  await page.search('cutoff');
+  (await page.find('option', 'Demo cutoff')).click();
+  await vi.waitFor(() => expect(page.get('option', 'Demo cutoff').getAttribute('tabindex')).toBe('0'));
+  expect(page.all('option').filter((option) => option.getAttribute('tabindex') === '0')).toHaveLength(1);
+});
+
 test('results are grouped, and the keyboard moves through them and opens one', async () => {
   const page = mount();
   const field = await page.search('cutoff');

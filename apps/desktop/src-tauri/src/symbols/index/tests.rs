@@ -286,7 +286,7 @@ fn says_why_a_database_cannot_be_read_and_which_command_fixes_it() {
     assert_eq!(found, DatabaseState::WrongRelease);
     assert_eq!(
         command.unwrap(),
-        "uv run python -m tools.coldfire.fw build --device dt2 --firmware 1.17 --core dsp"
+        "uv run python -m tools.coldfire.fw build --device dt2 --firmware 1.17 --core dsp --other dn2-1.12"
     );
 
     let message = release.index().databases().swap_remove(0).message.unwrap();

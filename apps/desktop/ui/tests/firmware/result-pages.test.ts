@@ -3,13 +3,14 @@ import type { FirmwarePage } from '@digi/workbench-core/host/firmware-index.ts';
 import { PAGE_ROWS, ResultPages } from '../../src/firmware/explore/result-pages';
 
 /** A list of `total` parameters; `revision` names the database that answers. */
-function list(total = 250) {
+function list(total = 1000) {
   const asked: number[] = [];
-  const state = { revision: 'one', held: [] as (() => void)[], hold: false };
+  const state = { revision: 'one', held: [] as (() => void)[], hold: false, fail: false };
   const ask = async (offset: number, limit: number): Promise<FirmwarePage> => {
     asked.push(offset);
     const revision = state.revision;
     if (state.hold) await new Promise<void>((release) => state.held.push(release));
+    if (state.fail) throw new Error('gone');
     const rows = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
       kind: 'parameter' as const,
       id: `${revision} ${offset + i}`,
@@ -36,6 +37,21 @@ test('asks once for each page of the rows that are wanted', async () => {
   expect([id(0), id(105), id(200)]).toEqual(['one 0', 'one 105', undefined]);
 });
 
+test('one request is out at a time, and after it only what is wanted by then', async () => {
+  const { pages, asked, state, id } = list();
+  state.hold = true;
+  const all = pages.load(0, 1);
+  void pages.load(300, 310);
+  void pages.load(600, 610);
+  void pages.load(900, 910);
+  expect(asked).toEqual([0]);
+  state.hold = false;
+  state.held[0]!();
+  await all;
+  expect(asked).toEqual([0, 900]);
+  expect([id(300), id(900)]).toEqual([undefined, 'one 900']);
+});
+
 test('a page of a replaced database starts the list again', async () => {
   const { pages, asked, state, id } = list();
   await pages.load(0, 1);
@@ -47,16 +63,16 @@ test('a page of a replaced database starts the list again', async () => {
   expect(asked).toEqual([0, 200, 0]);
 });
 
-test('an answer from before the restart is dropped', async () => {
-  const { pages, state, id } = list();
+test('a page that failed is asked again when its rows are wanted anew', async () => {
+  const { pages, asked, state, id } = list();
+  state.fail = true;
+  await expect(pages.load(0, 1)).rejects.toThrow('gone');
+  state.fail = false;
+  // still on screen: not in a loop
   await pages.load(0, 1);
-  state.hold = true;
-  const old = pages.load(100, 101);
-  state.revision = 'two';
-  const next = pages.load(200, 201);
-  state.held[1]!();
-  await next;
-  state.held[0]!();
-  await old;
-  expect([pages.head()?.revision, id(100), id(200)]).toEqual(['two', undefined, 'two 200']);
+  expect(asked).toEqual([0]);
+  await pages.load(500, 501);
+  await pages.load(0, 1);
+  expect(asked).toEqual([0, 500, 0]);
+  expect(id(0)).toBe('one 0');
 });

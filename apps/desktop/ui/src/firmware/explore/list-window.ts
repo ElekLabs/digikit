@@ -46,6 +46,17 @@ export function drawnRows(block: Block, scrollTop: number, viewport: number): [f
   return visible ? [block.first + from, block.first + to] : [block.first, block.first];
 }
 
+/** The rows of the block to put in the document: those on screen, and the one in the tab order, which keeps the focus. */
+export function rowsToDraw(block: Block, scrollTop: number, viewport: number, tabRow: number): number[] {
+  const [from, to] = drawnRows(block, scrollTop, viewport);
+  const rows = Array.from({ length: to - from }, (_, i) => from + i);
+  if (tabRow >= block.first && tabRow < block.first + block.count) {
+    if (tabRow < from) rows.unshift(tabRow);
+    else if (tabRow >= to) rows.push(tabRow);
+  }
+  return rows;
+}
+
 /** The first and one past the last index that is on screen, with the rows beyond the edges. */
 export function drawnRange(layout: Layout, scrollTop: number, viewport: number): [from: number, to: number] {
   const ranges = layout.blocks.map((block) => drawnRows(block, scrollTop, viewport)).filter(([a, b]) => b > a);

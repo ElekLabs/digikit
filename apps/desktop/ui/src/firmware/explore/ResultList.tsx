@@ -8,10 +8,10 @@ import {
   HEADING_HEIGHT,
   ROW_HEIGHT,
   drawnRange,
-  drawnRows,
   layoutOf,
   moveCursor,
   rowsPerView,
+  rowsToDraw,
   scrollToShow,
   type Block,
 } from './list-window';
@@ -121,7 +121,11 @@ export default function ResultList(props: {
         aria-setsize={option.block.count}
         tabindex={option.index === tabRow() ? 0 : -1}
         onFocus={() => moveTo(option.index)}
-        onClick={() => choose(option.index)}
+        onClick={() => {
+          // not every engine focuses a clicked button
+          moveTo(option.index);
+          choose(option.index);
+        }}
       >
         <Show when={found()} fallback={<span class="explore-muted">…</span>}>
           {(item) => <RowText row={item()} />}
@@ -134,17 +138,7 @@ export default function ResultList(props: {
     // a section that goes away keeps its last place until it is removed
     const block = createMemo<Block>((last) => layout().blocks.find((item) => item.id === section.id) ?? last!);
     const title = () => `${titles[section.id]} ${block().count.toLocaleString('en-US')}`;
-    const drawn = createMemo(() => {
-      const [from, to] = drawnRows(block(), scrollTop(), viewport());
-      const rows = Array.from({ length: to - from }, (_, i) => from + i);
-      // the row in the tab order stays, so that it keeps the focus
-      const tab = tabRow();
-      if (tab >= block().first && tab < block().first + block().count && (tab < from || tab >= to)) {
-        if (tab < from) rows.unshift(tab);
-        else rows.push(tab);
-      }
-      return rows;
-    });
+    const drawn = createMemo(() => rowsToDraw(block(), scrollTop(), viewport(), tabRow()));
     return (
       <div
         role="group"

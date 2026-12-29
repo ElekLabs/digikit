@@ -30,6 +30,16 @@ pub(super) fn port_of(release: &str) -> Option<&'static PortFingerprint> {
     PORTS.iter().find(|port| port.id == release)
 }
 
+/// The release of another device that a DSP database of `port` is built beside: its functions are
+/// paired with those of that one. The newest one that has a DSP image.
+pub(super) fn dsp_peer(port: &PortFingerprint) -> Option<&'static str> {
+    PORTS
+        .iter()
+        .filter(|other| other.device != port.device && other.dsp.is_some())
+        .max_by_key(|other| other.firmware)
+        .map(|other| other.id)
+}
+
 /// The device of a release, also of an old one that no port describes; the release itself when no port
 /// knows the device.
 pub(super) fn device_of(release: &str) -> String {

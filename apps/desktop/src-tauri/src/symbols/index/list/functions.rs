@@ -1,5 +1,6 @@
-//! The functions of one processor that a query leaves, in the order of the list: what was typed first
-//! as a title, then the named ones by where the name comes from and by name, then the rest by address.
+//! The functions of one processor that a query leaves, in the order of the list: with a text, those whose
+//! name it finds first (terms.rs); then the named ones by where the name comes from and by name, then
+//! the rest by address.
 
 use rusqlite::{Connection, params_from_iter, types::Value};
 
@@ -43,10 +44,11 @@ impl<'a> Functions<'a> {
                     found.push_str(" UNION ALL SELECT ?, 'function', NULL, 0");
                     values.push(Value::Integer(address));
                 }
-                // 'function' sorts before 'string': the string shows only when nothing else matched
+                // the string shows only when nothing else matched
                 let with = format!(
                     "WITH hit AS (SELECT entry, min(best) AS best, \
-                     CASE WHEN min(kind) = 'string' THEN min(title) END AS string \
+                     CASE WHEN min(best) = 5 \
+                     THEN min(CASE WHEN kind = 'string' THEN title END) END AS string \
                      FROM ({found}) GROUP BY entry) "
                 );
                 (with, "JOIN hit ON hit.entry = f.entry")

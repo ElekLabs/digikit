@@ -10,6 +10,7 @@ pub(super) struct Terms {
     filter: String,
     filter_values: Vec<Value>,
     typed: String,
+    words: Vec<String>,
     address: Option<i64>,
 }
 
@@ -42,20 +43,30 @@ impl Terms {
             filter: filter.join(" AND "),
             filter_values: values,
             typed: terms.join(" "),
+            words: terms.iter().map(|term| term.to_string()).collect(),
             address: address(&terms),
         })
     }
 
-    /// A SELECT of the matching rows of `x_search` of the kinds `kinds`: `columns`, then `best`, which
-    /// is 1 when the title is what was typed, 2 when it starts with it, else 3. The values of its
-    /// parameters are added to `values`.
+    /// A SELECT of the matching rows of `x_search` of the kinds `kinds`: `columns`, then `best`, by how
+    /// the row was found. A name comes first: 1 when it is what was typed, 2 when it starts with it, 3
+    /// when it has every word of it. Then 4 for the rest of what is said of it, and 5 for a string. The
+    /// values of its parameters are added to `values`.
     pub(super) fn select(&self, columns: &str, kinds: &str, values: &mut Vec<Value>) -> String {
         let typed = escape(&self.typed);
         values.extend([Value::Text(typed.clone()), Value::Text(format!("{typed}%"))]);
+        let in_title = vec!["x_search.title LIKE ? ESCAPE '!'"; self.words.len()].join(" AND ");
+        values.extend(
+            self.words
+                .iter()
+                .map(|word| Value::Text(format!("%{}%", escape(word)))),
+        );
         values.extend(self.filter_values.iter().cloned());
         format!(
-            "SELECT {columns}, CASE WHEN x_search.title LIKE ? ESCAPE '!' THEN 1 \
-             WHEN x_search.title LIKE ? ESCAPE '!' THEN 2 ELSE 3 END AS best \
+            "SELECT {columns}, CASE WHEN x_search.kind = 'string' THEN 5 \
+             WHEN x_search.title LIKE ? ESCAPE '!' THEN 1 \
+             WHEN x_search.title LIKE ? ESCAPE '!' THEN 2 \
+             WHEN {in_title} THEN 3 ELSE 4 END AS best \
              FROM x_search WHERE x_search.kind {kinds} AND {}",
             self.filter
         )

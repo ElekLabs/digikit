@@ -6,6 +6,7 @@ import {
   layoutOf,
   moveCursor,
   rowsPerView,
+  rowsToDraw,
   scrollToShow,
 } from '../../src/firmware/explore/list-window';
 
@@ -35,6 +36,14 @@ describe('list window', () => {
     expect(drawnRange(layout, 0, 10 * ROW)[0]).toBe(0);
     expect(drawnRange(layout, layout.height - 10 * ROW, 10 * ROW)[1]).toBe(10_003);
     expect(drawnRange(layoutOf([]), 0, 600)).toEqual([0, 0]);
+  });
+
+  test('the row in the tab order stays in the document off screen', () => {
+    const at = main.top + HEAD + 500 * ROW;
+    const near = rowsToDraw(main, at, 10 * ROW, main.first + 505);
+    expect(rowsToDraw(main, at, 10 * ROW, 0)).toEqual(near);
+    expect(rowsToDraw(main, at, 10 * ROW, main.first)).toEqual([main.first, ...near]);
+    expect(rowsToDraw(main, at, 10 * ROW, main.first + 9000)).toEqual([...near, main.first + 9000]);
   });
 
   test('a row scrolls into view below the heading', () => {

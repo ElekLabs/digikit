@@ -89,6 +89,21 @@ fn a_text_narrows_the_same_list_and_puts_what_was_typed_first() {
 }
 
 #[test]
+fn a_name_that_has_the_text_comes_before_a_string_that_is_the_text() {
+    let release = Release::new();
+    release.change(
+        "INSERT INTO x_search VALUES ('string', 0x1400, NULL, 'knob', '0x9000'), \
+         ('function', 0x1400, NULL, 'FUN_1400', 'knob')",
+    );
+    release.change("DELETE FROM x_search WHERE entry = 0x1400 AND body = 'knob'");
+    // 0x1200 'Convert knob value' has it in its name, 0x1400 only as a string, 0x1100 in its text
+    assert_eq!(
+        rows(&ask(&release, typed("knob"))),
+        ["1200", "1100", "1400"]
+    );
+}
+
+#[test]
 fn names_the_parameter_that_alone_was_found() {
     let release = Release::new();
     let found = ask(&release, typed("cutoff"));
