@@ -81,6 +81,11 @@ const SHARED_READS = [
   // synth.ts reads the machine types and the constants of the boot info
   { file: 'runtime/platform/rows/types.toml', readers: ['tests/regression/runtime/synth.ts'] },
   { file: 'runtime/core/abi.toml', readers: ['tests/regression/runtime/synth.ts'] },
+  // the Workbench's facts of the project menus (project-slots.ts reads the firmware's project table with them)
+  {
+    file: 'packages/workbench-core/src/data/device-facts/*.toml',
+    readers: ['packages/workbench-core/src/node/workbench-devices.ts'],
+  },
   // the layout of the runtime's memory cell, read by the guest memory readers
   { file: 'runtime/core/memory.toml', readers: ['packages/test-support/src/guest/memory-cell.ts'] },
 ];

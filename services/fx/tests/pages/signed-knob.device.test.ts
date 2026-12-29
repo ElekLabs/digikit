@@ -5,6 +5,7 @@ import { createFxKitUi } from '@digi/regression/runtime/fx-kit-ui.ts';
 import { bits, mainPage, masterEffectPage, pageKit } from '@digi/regression/runtime/fx-pages-ui.ts';
 import { inspectFxBoot, shot, withPreparedFxSession } from '@digi/regression/runtime/fx-session.ts';
 import { record } from '@digi/regression/runtime/artifacts.ts';
+import { rootsOf } from '@digi/regression/runtime/image-roots.ts';
 import { DEVICES, FIRMWARE } from '@digi/regression/runtime/devices.ts';
 // The effect pages' reaction in the firmware's kit path for the signed knob of test/dyn-fx-gain-bipolar: the row words after a turn, the MIX endpoints, kit save and load, all on the link responder. The DSP's PCM and its per-block fault count are the rig's (the conformance suite, packages/sharc-rig-kit/src/checks.ts).
 // The host proves the rest: the page row, the strings and the parameter records, the signed knob's raw range with its default in the middle (services/fx/tests/contract.rs), the send amounts (fx-track-route and sends/tests.rs), and the gain law of the bias and of MIX (the rig of
@@ -24,7 +25,7 @@ for (const device of DEVICES) {
     const context = withPreparedFxSession(device, 'FX contract bipolar row words', {
       image: {
         name: 'fx-bipolar',
-        modules: ['core/runtime', 'core/rows', 'core/dyndsp', 'core/dynfx'],
+        modules: rootsOf('rt-dynfx'),
         inventory: [BIPOLAR],
         symbols: ['DKRT_BOOT', 'fx.rows', 'params.fp0.index', 'pf_table'],
         // The kit library and the runtime settings are written, as in the route and kit tests.
