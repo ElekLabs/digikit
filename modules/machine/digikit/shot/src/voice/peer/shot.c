@@ -6,6 +6,7 @@
    The pool rule (<dk/sample/pool.h>): `ready` and `token` of the record are read again in every block before the PCM is read, and the base is
    never kept from an earlier block. A record that is not ready or has another token than at note-on gives a silent block and DK_DONE. */
 #include "voice/shot_voice.h"
+#include "shot_piece.h"
 
 #define INLINE static inline __attribute__((always_inline)) SHOT_TEXT
 
@@ -69,23 +70,12 @@ INLINE uint32_t frame_of(int32_t word, uint32_t frames)
     return f > frames ? frames : f;
 }
 
-/* The frames a note plays, [start, end). An END at or before START gives the shortest piece from START: as many frames as SHOT_MIN_GAP_RAW words
-   (the closest the knobs go), at least 2, at most the sample; at the end of the sample the piece moves back to lie inside it. */
+/* The frames a note plays, [start, end) (src/shot_piece.h). */
 INLINE void region_of(const int32_t *params, uint32_t frames, uint32_t *start, uint32_t *end)
 {
-    uint32_t a = frame_of(params[SHOT_P_START], frames);
-    uint32_t b = frame_of(params[SHOT_P_END], frames);
-    if (b <= a) {
-        /* frame_of(SHOT_MIN_GAP_RAW, frames) with one division: smaller code */
-        const uint32_t per_frame = SHOT_WORD_SPAN / SHOT_MIN_GAP_RAW;
-        uint32_t least = (frames + per_frame / 2) / per_frame;
-        least = least < 2 ? 2 : least;
-        least = least > frames ? frames : least;
-        b = frames - a > least ? a + least : frames;
-        a = b - least;
-    }
-    *start = a;
-    *end = b;
+    *start = frame_of(params[SHOT_P_START], frames);
+    *end = frame_of(params[SHOT_P_END], frames);
+    shot_piece(start, end, frames);
 }
 
 /* The cursor rate magnitude, Q16.16: srcrate / 48000 * 2^x with x in octaves = (semitones * 2048) / 24576. */

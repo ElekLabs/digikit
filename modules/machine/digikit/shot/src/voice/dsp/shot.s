@@ -15,8 +15,9 @@
 //   SMP          pool index 0 .. 15 (the word is index << 8). A word above 15 << 8 (a modulated SMP) selects slot 15. An empty entry plays the nearest
 //                published one below it, else above; with none published, or a closed or unplayable entry, the voice ends.
 //   START, END   frame = round(frames * word / 0x7f00), clamped to 0 .. frames: 0 .. 127 spread over the sample. An END at or before START gives the
-//                shortest piece from START: as many frames as SHOT_MIN_GAP_RAW words (the closest the knobs go), at least 2, at most the sample;
-//                at the end of the sample the piece moves back to lie inside it.
+//                piece between them, from END to START (PLAY still decides the direction), never shorter than as many frames as SHOT_MIN_GAP_RAW
+//                words (the closest the knobs go), at least 2, at most the sample; at the end of the sample it moves back to lie inside it
+//                (the rule of src/shot_piece.h). An END one frame after START counts as that close too.
 //                FWD reads [0, END) from the cursor, so START only sets the first frame; REV reads [START, END).
 //                A cursor outside the range (END moved behind it, or START above it in REV) ends the voice in that block with the end ramp.
 //   PLAY         mode = word >> 8, 0 .. 3: 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock order). REV and REV.L play backwards from END - 1 down to START.
@@ -75,7 +76,8 @@
 
 // Start and end frame from the START and END parameter words, frames in R0: R2 = start frame, R3 = end frame, 0 .. frames.
 // Clobbers R1, R9, R10, F2, F3, F11. The mapping is frames * word / 32512 (0x38010204 = 1 / 32512).
-// An END at or before START: R3 = start + the shortest piece (R9), at most frames, and R2 = R3 - R9. DONE labels the instruction after the macro.
+// An END less than 2 frames after START: R2 = the smaller, R3 = the larger, both at least 0; then R3 is at least R2 + the shortest piece (R9), at most frames,
+// and R2 at most R3 - R9. DONE labels the instruction after the macro.
 #define SHOT_START_END_FRAMES(DONE) \
     R9 = DM(SHOT_P_START, I4); \
     R10 = DM(SHOT_P_END, I4); \
@@ -91,7 +93,8 @@
     F3 = F3 * F1; \
     R3 = FIX F3; \
     R3 = MIN(R3, R0); \
-    COMP(R3, R2); \
+    R10 = R2 + 1; \
+    COMP(R3, R10); \
     IF GT JUMP DONE; \
     R9 = SHOT_MIN_GAP_RAW; \
     F9 = FLOAT R9; \
@@ -101,9 +104,17 @@
     R10 = 2; \
     R9 = MAX(R9, R10); \
     R9 = MIN(R9, R0); \
-    R3 = R2 + R9; \
+    R10 = 0; \
+    R2 = MAX(R2, R10); \
+    R3 = MAX(R3, R10); \
+    R10 = MIN(R2, R3); \
+    R3 = MAX(R2, R3); \
+    R2 = PASS R10; \
+    R10 = R2 + R9; \
+    R3 = MAX(R3, R10); \
     R3 = MIN(R3, R0); \
-    R2 = R3 - R9
+    R10 = R3 - R9; \
+    R2 = MIN(R2, R10)
 
 // I5 = the record and I1 = the control set of the track in R0 (normal-word addresses); the DAG registers are ready 3 instructions later.
 // Clobbers R1, R2.

@@ -8,7 +8,7 @@ picks the entry. The picker adds PCM16 files (mono or stereo) to the pool throug
 | --- | --- | --- | --- | --- |
 | 0 | SMP | D | 0 to 15, default 0 | pool entry that plays; turning steps through the pool, p-lockable; a modulated value above 15 selects 15; an empty entry plays the nearest published entry below it, else above, and is silent only when none is published |
 | 1 | START | E | 0 to 127, default 0 | first frame, spread over the whole sample: frame = round(frames * v / 127) |
-| 2 | END | H | 0 to 127, default 127 | end frame (exclusive) the same way; a knob turn never crosses START and END, but a value set another way (p-lock, LFO, CC, an old project) can put END at or before START, and SHOT then plays the shortest piece from START: the knobs' closest gap (about 0.5 ms of a 1 s sample, 15 ms of a 30 s one, at least 2 frames), inside the sample |
+| 2 | END | H | 0 to 127, default 127 | end frame (exclusive) the same way; a knob turn never crosses START and END, but a value set another way (p-lock, LFO, CC, an old project) can put END at or before START, and SHOT then plays the piece between them (START 70, END 40 plays 40 to 70, in the direction of PLAY), never shorter than the knobs' closest gap (about 0.5 ms of a 1 s sample, 15 ms of a 30 s one, at least 2 frames), also with END one frame after START; the wave page marks that piece |
 | 3 | PLAY | B | 0 to 3, default 3 | 0 REV, 1 REV.L, 2 FWD.L, 3 FWD (the stock PLAY modes); .L loops the region START to END |
 | 4 | TUNE | A | 0 to 127, default 64 | 64 is the played note unchanged; each unit is 3/8 semitone, so -24 to +23.6 semitones |
 

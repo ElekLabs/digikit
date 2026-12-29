@@ -174,13 +174,15 @@ def frames_of(word, frames):
 
 
 def region(start_word, end_word, frames):
-    """The frames a note plays. An END at or before START gives the shortest piece from START (the frames of the knobs' closest gap of 16 words, at least
-    2, at most the sample), moved back at the end of the sample."""
+    """The frames a note plays (src/shot_piece.h). An END at or before START gives the piece between them, never shorter than the frames of the knobs'
+    closest gap of 16 words (at least 2, at most the sample), moved back at the end of the sample."""
     start, end = frames_of(start_word, frames), frames_of(end_word, frames)
-    if end <= start:
+    if end <= start + 1:
         least = min(max(frames_of(16, frames), 2), frames)
-        end = min(start + least, frames)
-        start = end - least
+        start, end = min(start, end), max(start, end)
+        if end - start < least:
+            end = min(start + least, frames)
+            start = end - least
     return start, end
 
 

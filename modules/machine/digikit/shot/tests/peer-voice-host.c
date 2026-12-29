@@ -139,7 +139,7 @@ static void reset(void)
 
 /* A packed voice (peer/payload.h) of `code_bytes` bytes of code; its header is the only description of the voice. */
 typedef struct Voice {
-    uint8_t bytes[PEER_VOICE_HEADER_BYTES + 2048];
+    uint8_t bytes[PEER_VOICE_HEADER_BYTES + PA_VOICE_CODE_BYTES];
     dk_voice_install req;
 } Voice;
 
