@@ -57,7 +57,7 @@ export function writeFailure(out: QueryOutcome<WriteReply>): string {
 /** The step of LEARN and the result of the last press or control, one sentence each; none while it is off. */
 export function learnText(learn: LearnReply): string[] {
   if (learn.stage === Stage.OFF) return [];
-  const knob = [learn.owner, learn.name].filter(Boolean).join(' ');
+  const knob = learn.name;
   const lines =
     learn.stage === Stage.CONTROL
       ? [`Step 2 of 2: move a control on your controller. Knob: ${knob}, ${trackName(learn.track)}.`]

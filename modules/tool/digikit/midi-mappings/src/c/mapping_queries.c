@@ -66,7 +66,6 @@ int32_t mappings_list(dk_module_ctx *ctx, const mappings_ListRequest *request,
         out->knob.item = m->param.item;
         out->track = dk_midi_track(m);
         out->name_len = text(out->name, sizeof out->name, info.name);
-        out->owner_len = text(out->owner, sizeof out->owner, info.owner);
         out->state = (int32_t)info.state;
         out->number = m->number;
         out->channel = dk_midi_channel(m);
@@ -168,7 +167,6 @@ int32_t mappings_learn(dk_module_ctx *ctx, const mappings_LearnRequest *request,
         mapping_info info;
         mapping_info_name(&state.mapping, &info);
         reply->name_len = text(reply->name, sizeof reply->name, info.name);
-        reply->owner_len = text(reply->owner, sizeof reply->owner, info.owner);
     }
     return 0;
 }

@@ -195,7 +195,7 @@ static const dk_story mm_stories[] = {
      DK_STORY_SCREEN},
     {"mappings-list-only", mm_only, 0, "narrowed to one group", DK_STORY_SCREEN},
     {"mappings-menu", mm_menu, 0, "RIGHT: the menu", DK_STORY_SCREEN},
-    {"mappings-list-empty", mm_empty, 0, "no mappings", DK_STORY_SCREEN},
+    {"mappings-list-empty", mm_empty, 0, "no mappings", DK_STORY_SCREEN | DK_STORY_BOXES},
     {"mappings-list-empty-menu", mm_empty_menu, 0, "RIGHT with no mappings", DK_STORY_SCREEN},
     {"mappings-keys-1-moved", mm_keys_moved, 0, "four times DOWN, over a heading", DK_STORY_SCREEN},
     {"mappings-keys-2-filter", mm_keys_filter, 0, "LEFT, DOWN twice", DK_STORY_SCREEN},

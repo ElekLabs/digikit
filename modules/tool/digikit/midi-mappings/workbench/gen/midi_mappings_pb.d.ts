@@ -76,40 +76,33 @@ export declare type Mapping = Message<"mappings.Mapping"> & {
   name: string;
 
   /**
-   * What a knob of the firmware is part of; else empty.
-   *
-   * @generated from field: string owner = 5;
-   */
-  owner: string;
-
-  /**
-   * @generated from field: mappings.State state = 6;
+   * @generated from field: mappings.State state = 5;
    */
   state: State;
 
   /**
    * The CC number.
    *
-   * @generated from field: uint32 number = 7;
+   * @generated from field: uint32 number = 6;
    */
   number: number;
 
   /**
    * The MIDI channel, from 0.
    *
-   * @generated from field: uint32 channel = 8;
+   * @generated from field: uint32 channel = 7;
    */
   channel: number;
 
   /**
    * The knob's value at CC value 0 and at CC value 127.
    *
-   * @generated from field: uint32 from = 9;
+   * @generated from field: uint32 from = 8;
    */
   from: number;
 
   /**
-   * @generated from field: uint32 to = 10;
+   * @generated from field: uint32 to = 9;
    */
   to: number;
 };
@@ -298,12 +291,7 @@ export declare type LearnReply = Message<"mappings.LearnReply"> & {
   name: string;
 
   /**
-   * @generated from field: string owner = 6;
-   */
-  owner: string;
-
-  /**
-   * @generated from field: uint32 track = 7;
+   * @generated from field: uint32 track = 6;
    */
   track: number;
 };
@@ -470,7 +458,7 @@ export declare const StageSchema: GenEnum<Stage>;
  */
 export declare const Mappings: GenService<{
   /**
-   * The mappings from the slot `first` on, 5 at most; next is the first slot of the next page, 0 when there are
+   * The mappings from the slot `first` on, 7 at most; next is the first slot of the next page, 0 when there are
    * no more. revision changes when the list can be different. A page that gets two revisions reads the list
    * again from the start.
    *

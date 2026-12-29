@@ -56,14 +56,14 @@ static void the_list_comes_in_pages(void)
 {
     midi_fake_sample();
     mappings_ListReply reply = list(0);
-    assert(reply.mappings_count == 5 && reply.next == 5 && reply.revision == midi_fake.revision);
+    assert(reply.mappings_count == 7 && reply.next == 7 && reply.revision == midi_fake.revision);
     const mappings_Mapping *m = &reply.mappings[0];
-    assert(!strcmp(m->name, "CUTOFF") && !strcmp(m->owner, "FILTER") && m->number == 74 &&
-           m->channel == 0 && m->to == 127 && m->track == 0);
+    assert(!strcmp(m->name, "CUTOFF") && m->number == 74 && m->channel == 0 && m->to == 127 &&
+           m->track == 0);
     assert(reply.mappings[4].state == MAPPINGS_State_STATE_MODULE_NOT_LOADED ||
            reply.mappings[4].state == MAPPINGS_State_STATE_OTHER_MACHINE);
     reply = list(reply.next);
-    assert(reply.mappings_count == 3 && reply.next == 0 && reply.mappings[2].track == 16);
+    assert(reply.mappings_count == 1 && reply.next == 0 && reply.mappings[0].track == 16);
     assert(list(64).mappings_count == 0);
 }
 

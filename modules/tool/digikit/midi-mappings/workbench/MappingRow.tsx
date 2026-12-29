@@ -30,7 +30,7 @@ export default function MappingRow(props: MappingRowProps) {
   });
 
   const usable = () => props.mapping.state !== State.UNUSABLE;
-  const name = () => [props.mapping.owner, props.mapping.name].filter(Boolean).join(' ');
+  const name = () => props.mapping.name;
   /** The mapping as the page saw it: the device refuses a change of a slot that holds a different knob now. */
   const seen = () => ({ slot: props.mapping.slot, knob: props.mapping.knob });
   const valid = () => FIELDS.every(({ name: field, max }) => Number.isInteger(draft()![field]) && draft()![field] >= 0 && draft()![field] <= max);

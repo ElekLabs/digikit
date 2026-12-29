@@ -87,8 +87,13 @@ int main(void)
     midi_fake_stock(1, FAKE_CUTOFF, 74, 0, 0);
     midi_fake.row[1].state = DK_MIDI_ABSENT;
     mapping_info_read(&midi_fake.row[1], &info);
-    is(info.owner, "FILTER");
+    is(info.name, "CUTOFF");
     assert(info.state == MAPPING_OTHER_MACHINE);
+
+    /* a knob of the firmware reads as what it is part of and its short name */
+    midi_fake_stock(2, FAKE_PAN, 10, 0, 0);
+    mapping_info_read(&midi_fake.row[2], &info);
+    is(info.name, "FILTER PAN");
 
     /* reasons */
     assert(mapping_refusal_of(0) == MAPPING_REFUSAL_NONE &&

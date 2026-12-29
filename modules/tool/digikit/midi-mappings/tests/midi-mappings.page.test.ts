@@ -41,8 +41,8 @@ describe('the MIDI mappings page', () => {
     const host = open(sample());
     await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
     expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Learn', 'Track 1', 'Track 2', 'FX', 'Unknown']);
-    expect(row(host, 'Filter Frequency')?.textContent).toContain('CC 74, channel 1, 0 to 127');
-    expect(row(host, 'Unknown knob')?.textContent).toContain('Module not loaded');
+    expect(row(host, 'FILTER FREQUENCY')?.textContent).toContain('CC 74, channel 1, 0 to 127');
+    expect(row(host, 'UNKNOWN KNOB')?.textContent).toContain('Module not loaded');
     expect(button(rows(host).at(-1), 'Edit')).toBeUndefined();
   });
 
@@ -50,13 +50,13 @@ describe('the MIDI mappings page', () => {
     const device = sample();
     const host = open(device);
     await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
-    button(row(host, 'Frequency'), 'Edit')!.click();
-    type(row(host, 'Frequency'), 'to', 90);
-    type(row(host, 'Frequency'), 'number', 20);
-    row(host, 'Frequency')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
-    await vi.waitFor(() => expect(row(host, 'Frequency')?.textContent).toContain('CC 20, channel 1, 0 to 90'));
+    button(row(host, 'FREQUENCY'), 'Edit')!.click();
+    type(row(host, 'FREQUENCY'), 'to', 90);
+    type(row(host, 'FREQUENCY'), 'number', 20);
+    row(host, 'FREQUENCY')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await vi.waitFor(() => expect(row(host, 'FREQUENCY')?.textContent).toContain('CC 20, channel 1, 0 to 90'));
     expect(device.mapping(0)).toMatchObject({ number: 20, to: 90 });
-    button(row(host, 'Resonance'), 'Delete')!.click();
+    button(row(host, 'RESONANCE'), 'Delete')!.click();
     await vi.waitFor(() => expect(rows(host)).toHaveLength(7));
     expect(device.mapping(1)).toBeUndefined();
   });
@@ -65,10 +65,10 @@ describe('the MIDI mappings page', () => {
     const device = sample();
     const host = open(device);
     await vi.waitFor(() => expect(rows(host)).toHaveLength(8));
-    button(row(host, 'Frequency'), 'Edit')!.click();
-    type(row(host, 'Frequency'), 'to', 90);
+    button(row(host, 'FREQUENCY'), 'Edit')!.click();
+    type(row(host, 'FREQUENCY'), 'to', 90);
     device.refuse = Refusal.CHANGED;
-    row(host, 'Frequency')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    row(host, 'FREQUENCY')!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
     await vi.waitFor(() => expect(host.textContent).toContain('Nothing was saved.'));
     expect(device.mapping(0)).toMatchObject({ to: 127 });
   });
@@ -79,9 +79,9 @@ describe('the MIDI mappings page', () => {
     await vi.waitFor(() => expect(button(host, 'Learn')?.disabled).toBe(false));
     button(host, 'Learn')!.click();
     await vi.waitFor(() => expect(host.textContent).toContain('Step 1 of 2'));
-    device.learn = { ...device.learn, stage: Stage.CONTROL, owner: 'Filter', name: 'Frequency' };
+    device.learn = { ...device.learn, stage: Stage.CONTROL, name: 'FILTER FREQUENCY' };
     await vi.waitFor(() => expect(host.textContent).toContain('Step 2 of 2'), { timeout: 5000 });
-    expect(host.textContent).toContain('Filter Frequency, Track 1');
+    expect(host.textContent).toContain('FILTER FREQUENCY, Track 1');
     button(host, 'Stop')!.click();
     await vi.waitFor(() => expect(device.learn.stage).toBe(Stage.OFF));
   });

@@ -35,7 +35,7 @@ typedef struct {
 } mappings_Knob;
 
 /* Mapping */
-#define mappings_Mapping_MAX_SIZE 139u
+#define mappings_Mapping_MAX_SIZE 106u
 typedef struct {
     uint32_t slot;
     mappings_Knob knob;
@@ -43,8 +43,6 @@ typedef struct {
     uint32_t track;
     char name[32];
     uint32_t name_len;
-    char owner[32];
-    uint32_t owner_len;
     int32_t state;
     uint32_t number;
     uint32_t channel;
@@ -59,10 +57,10 @@ typedef struct {
 } mappings_ListRequest;
 
 /* ListReply */
-#define mappings_ListReply_MAX_SIZE 722u
+#define mappings_ListReply_MAX_SIZE 768u
 typedef struct {
     uint32_t revision;
-    mappings_Mapping mappings[5];
+    mappings_Mapping mappings[7];
     uint32_t mappings_count;
     uint32_t next;
 } mappings_ListReply;
@@ -103,7 +101,7 @@ typedef struct {
 } mappings_LearnRequest;
 
 /* LearnReply */
-#define mappings_LearnReply_MAX_SIZE 102u
+#define mappings_LearnReply_MAX_SIZE 69u
 typedef struct {
     int32_t stage;
     int32_t refusal;
@@ -111,8 +109,6 @@ typedef struct {
     uint32_t number;
     char name[32];
     uint32_t name_len;
-    char owner[32];
-    uint32_t owner_len;
     uint32_t track;
 } mappings_LearnReply;
 

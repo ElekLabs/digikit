@@ -9,13 +9,14 @@
 
 midi_fake_service midi_fake;
 
+/* what a knob is part of, and its short name, as dk_midi_names gives them */
 static const struct {
-    const char *name, *owner;
+    const char *owner, *name;
 } knob_names[FAKE_STOCK_KNOBS] = {
-    [FAKE_CUTOFF] = {"CUTOFF", "FILTER"},        [FAKE_DECAY] = {"DECAY", "AMP"},
-    [FAKE_LONG] = {"GRAIN SPRAY AMT", "SOURCE"}, [FAKE_START] = {"SHOT START", "SOURCE"},
-    [FAKE_PAN] = {"FILTER PAN", "FILTER"},       [FAKE_ENV] = {"FILTER ENV", "FILTER"},
-    [FAKE_TIME] = {"DELAY TIME", "DELAY"},
+    [FAKE_CUTOFF] = {"", "Cutoff"},        [FAKE_DECAY] = {"", "Decay"},
+    [FAKE_LONG] = {"", "Grain Spray Amt"}, [FAKE_START] = {"", "Shot Start"},
+    [FAKE_PAN] = {"Filter", "Pan"},        [FAKE_ENV] = {"Filter", "Env"},
+    [FAKE_TIME] = {"Delay", "Time"},
 };
 
 uint32_t dk_midi_revision(void)

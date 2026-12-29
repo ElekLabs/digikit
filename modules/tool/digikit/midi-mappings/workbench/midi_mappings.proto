@@ -7,7 +7,7 @@ import "dk/options.proto";
 // The Workbench page of digikit/midi-mappings. The midi service owns the mappings and LEARN; these methods show
 // them and ask for a change. They have no rule of their own.
 service Mappings {
-  // The mappings from the slot `first` on, 5 at most; next is the first slot of the next page, 0 when there are
+  // The mappings from the slot `first` on, 7 at most; next is the first slot of the next page, 0 when there are
   // no more. revision changes when the list can be different. A page that gets two revisions reads the list
   // again from the start.
   rpc List(ListRequest) returns (ListReply);
@@ -82,16 +82,14 @@ message Mapping {
   // From 0; 16 is the FX track.
   uint32 track = 3;
   string name = 4 [(dk.max_len) = 31];
-  // What a knob of the firmware is part of; else empty.
-  string owner = 5 [(dk.max_len) = 31];
-  State state = 6;
+  State state = 5;
   // The CC number.
-  uint32 number = 7;
+  uint32 number = 6;
   // The MIDI channel, from 0.
-  uint32 channel = 8;
+  uint32 channel = 7;
   // The knob's value at CC value 0 and at CC value 127.
-  uint32 from = 9;
-  uint32 to = 10;
+  uint32 from = 8;
+  uint32 to = 9;
 }
 
 message ListRequest {
@@ -100,7 +98,7 @@ message ListRequest {
 
 message ListReply {
   uint32 revision = 1;
-  repeated Mapping mappings = 2 [(dk.max_count) = 5];
+  repeated Mapping mappings = 2 [(dk.max_count) = 7];
   uint32 next = 3;
 }
 
@@ -137,8 +135,7 @@ message LearnReply {
   uint32 number = 4;
   // The name of the selected knob or of the last saved one; empty when there is none.
   string name = 5 [(dk.max_len) = 31];
-  string owner = 6 [(dk.max_len) = 31];
-  uint32 track = 7;
+  uint32 track = 6;
 }
 
 message WriteReply {

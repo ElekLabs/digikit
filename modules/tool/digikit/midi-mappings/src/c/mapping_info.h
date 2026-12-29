@@ -1,5 +1,6 @@
 /* mapping_info: what one mapping is about, for a screen or a query: the name of its knob and its state. The names are asked here and nowhere else: the firmware's own for a
- * knob of the firmware (dk_midi_names), the module's for a knob of a module (dk_param_info), which has one only while the module is loaded. It keeps nothing. */
+ * knob of the firmware (dk_midi_names: what it is part of and its short name, such as FILTER FREQ), the module's for a knob of a module (dk_param_info), which has one
+ * only while the module is loaded. It keeps nothing. */
 #ifndef MIDI_MAPPING_INFO_H
 #define MIDI_MAPPING_INFO_H
 #include <dk/platform/midi.h>
@@ -15,8 +16,7 @@ typedef enum mapping_state {
 } mapping_state;
 
 typedef struct mapping_info {
-    char name[MAPPING_NAME_BYTES];  /* the knob's name; never empty */
-    char owner[MAPPING_NAME_BYTES]; /* what a knob of the firmware is part of; else empty */
+    char name[MAPPING_NAME_BYTES]; /* the knob's name in capitals; never empty */
     mapping_state state;
 } mapping_info;
 
