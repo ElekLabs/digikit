@@ -1,6 +1,6 @@
 // The record of one gate selection (`selection.json` in the gate run's trace dir): what the changed files selected and by which rule.
 // test-subset.mjs decides (the `why` of each test, `selectedPairs`); this file only turns that data into the
-// record and writes it. The report (gate-history/selection.mjs) reads it with the run's slot and task times; docs/TESTING.md "Selection record".
+// record and writes it. docs/TESTING.md "Selection record".
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -52,7 +52,7 @@ export const selectionRecord = ({ meta, selection, picked, ran }) => ({
   deviceRuns: deviceRunsOf({ tests: selection.tests, picked, ran }),
 });
 
-/** The record of a run with no ownership selection: `scope` is `affected` (Nx affected) or `all` (every target); no per-device run list. */
+/** The record of a run with no ownership selection: `scope` is `all` (every target); no per-device run list. */
 export const wholeRecord = ({ meta, scope }) => ({
   schema: 2,
   scope,
