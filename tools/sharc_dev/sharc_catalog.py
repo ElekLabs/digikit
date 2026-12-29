@@ -23,8 +23,8 @@ import re
 import sqlite3
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import closing
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
@@ -41,6 +41,8 @@ from tools.firmware.query_db import (
     FUNCTION_NAMES_SQL,
     ROOT,
     SHARC_DIR,
+    _has,
+    open_ro,
     short_image,
 )
 from tools.sharc_dev import (
@@ -54,6 +56,7 @@ from tools.sharc_dev import (
 )
 from tools.sharc_dev.fw_query import Sharc, port_anchors
 from tools.sharc_dev.fw_query import anchor_sw as anchor_sw
+from tools.sharc_dev.sharcdb.release import ReleaseDatabase
 
 # The DSP image did not change 1.16 -> 1.17 or 1.11 -> 1.12 (finding 53), so compare with the release before.
 DSP_OLD = {"dt2-1.17": "dt2-1.15C", "dn2-1.12": "dn2-1.10E"}
@@ -221,15 +224,28 @@ def call_edges(
     return [(f, t) for _sw, f, t in sorted(found, key=lambda x: x[0])]
 
 
-def collect_dsp(image: str, jumps: Sequence[sharc_jumps.Site] = ()) -> DspImg:
-    """Read the sharcdb of `image` and its port file; `jumps` adds the targets read from tables."""
+def blob_path(image: str) -> str:
+    return os.path.join(ROOT, "out", "sections", image, "section_7_BLOB.bin")
+
+
+def open_image(image: str, database: str | None):
+    """`database` as it is, or the current analysis of `image`."""
     from tools.sharc_dev import sharc
 
-    im = sharc.load(
-        image,
-        sections_dir=os.path.join(ROOT, "out", "sections"),
-        db_dir=SHARC_DIR,
+    if database is not None:
+        return sharc.Image(image, database, blob_path(image))
+    return sharc.load(
+        image, sections_dir=os.path.join(ROOT, "out", "sections"), db_dir=SHARC_DIR
     )
+
+
+def collect_dsp(
+    image: str,
+    jumps: Sequence[sharc_jumps.Site] = (),
+    database: str | None = None,
+) -> DspImg:
+    """Read the sharcdb of `image` and its port file; `jumps` adds the targets read from tables."""
+    im = open_image(image, database)
     db = im.db
     d = DspImg()
     d.fn = {
@@ -461,12 +477,13 @@ def observed_rows(
     d: DspImg,
     params: Sequence[sharc_params.Param] | None,
     report: Callable[[str], None] = print,
+    database: str | None = None,
 ) -> list[sharc_observations.Observation]:
     """The observations of `image` from its local files; none when it has no files."""
     directory = FirmwareArtifacts(image, "sharc").observed
     if not directory.is_dir():
         return []
-    with closing(Sharc(image)) as src:
+    with closing(Sharc(image, database)) as src:
         sha = src.meta.get("image_sha256", "")
     images = sharc_observations.accepted_images(image, sha)
     known = None
@@ -478,10 +495,13 @@ def observed_rows(
 
 
 def dsp_names(
-    image: str, d: DspImg, more: Sequence[dict[int, sharc_names.Name]] = ()
+    image: str,
+    d: DspImg,
+    more: Sequence[dict[int, sharc_names.Name]] = (),
+    database: str | None = None,
 ) -> dict[int, sharc_names.Name]:
     """The known name of each function of `image` that has one. `more` are candidates of other sources."""
-    with closing(Sharc(image)) as src:
+    with closing(Sharc(image, database)) as src:
         anchors, notes = src.declared_anchors(), src.note_records()
     findings = sharc_names.finding_names(image)
     # The file is written by hand, so a wrong address in it is an error.
@@ -532,14 +552,14 @@ def frame_table_or_none(
         return None
 
 
-def analyse(image: str, report: Callable[[str], None] = print) -> Analysis:
+def analyse(
+    image: str,
+    report: Callable[[str], None] = print,
+    database: str | None = None,
+) -> Analysis:
     """Walk the functions once: the frame words each reads, and what its indirect jumps are."""
-    from tools.sharc_dev import sharc
-
     table = frame_table_or_none(image, report)
-    im = sharc.load(
-        image, sections_dir=os.path.join(ROOT, "out", "sections"), db_dir=SHARC_DIR
-    )
+    im = open_image(image, database)
     memory = im._mem()
     before: dict[int, Any] = {}
     accesses: list[tuple[int, int, Any, int]] = []
@@ -690,11 +710,12 @@ def write_function_index(
     pair: dict[int, tuple[int, str]],
     db: sqlite3.Connection,
     names: dict[int, sharc_names.Name] | None = None,
+    database: str | None = None,
 ) -> None:
     """Publish the full inventory and annotations in the SHARC database."""
     depth = dsp_depths(image, d)
-    names = dsp_names(image, d) if names is None else names
-    with closing(Sharc(image)) as src:
+    names = dsp_names(image, d, database=database) if names is None else names
+    with closing(Sharc(image, database)) as src:
         anchors_by_entry = src.declared_anchors()
         notes = src.note_records()
         db.execute(FUNCTION_NAMES_SQL)
@@ -788,13 +809,77 @@ def catalog(
         if n not in DSP_ROOTS:
             report("no DSP roots for %s: add it to DSP_ROOTS" % n)
             return 2
-        if not os.path.exists(database_path(n, "sharc", SHARC_DIR)):
-            report("no sharcdb for %s: run sharc.load(%r) first" % (n, n))
+        if not os.path.isfile(blob_path(n)) and not os.path.exists(
+            database_path(n, "sharc", SHARC_DIR)
+        ):
+            report("no sharcdb and no SHARC blob for %s: %s" % (n, blob_path(n)))
             return 2
-    analyses = {name: analyse(name, report) for name in names}
-    images = {name: collect_dsp(name, analyses[name].jumps) for name in names}
+    if other_image is None:
+        peer = paired_image(database_path(names[0], "sharc", SHARC_DIR))
+        if peer:
+            report("%s is paired with %s: name it too" % (names[0], peer))
+            return 2
+    # Databases and export files are replaced only after those of every image are complete.
+    with ExitStack() as swaps:
+        databases, exports = {}, {}
+        for n in names:
+            # Without the blob nothing can be built, so the database that exists is completed.
+            target = (
+                str(FirmwareArtifacts(n, "sharc").database)
+                if os.path.isfile(blob_path(n))
+                else database_path(n, "sharc", SHARC_DIR)
+            )
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            exports[n] = swaps.enter_context(
+                staged_exports(FirmwareArtifacts(n, "sharc").catalog_exports(out_dir))
+            )
+            databases[n] = swaps.enter_context(
+                ReleaseDatabase(target).replacement(blob_path(n), name=n)
+            )
+        _catalog(databases, exports, profiles, report)
+    return 0
+
+
+@contextmanager
+def staged_exports(final: CatalogExports) -> Iterator[CatalogExports]:
+    """Paths to write the export files to; they move over `final` when the block ends without an error."""
+    final.catalog.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
+        staged = CatalogExports(*(Path(staging) / path.name for path in final))
+        yield staged
+        for source, target in zip(staged, final, strict=True):
+            os.replace(source, target)
+
+
+def paired_image(database: str) -> str:
+    """The peer in the catalog of `database`, or ""."""
+    if not os.path.exists(database):
+        return ""
+    with closing(open_ro(database)) as db:
+        if not _has(db, "function_index_meta"):
+            return ""
+        row = db.execute(
+            "SELECT value FROM function_index_meta WHERE key='pair_image'"
+        ).fetchone()
+    return row[0] if row else ""
+
+
+def _catalog(
+    databases: dict[str, str],
+    exports: dict[str, CatalogExports],
+    profiles: dict[str, str] | None,
+    report: Callable[[str], None],
+) -> None:
+    """Write the catalog of each image into its database."""
+    names = list(databases)
+    analyses = {name: analyse(name, report, databases[name]) for name in names}
+    images = {
+        name: collect_dsp(name, analyses[name].jumps, databases[name]) for name in names
+    }
     observed = {
-        name: observed_rows(name, images[name], analyses[name].params, report)
+        name: observed_rows(
+            name, images[name], analyses[name].params, report, databases[name]
+        )
         for name in names
     }
     seen = {name: sharc_working_names.working_names(observed[name]) for name in names}
@@ -808,11 +893,21 @@ def catalog(
         paired = sharc_names.observed_on_peer(
             pair, seen.get(peer or "", {}), peer or ""
         )
-        known = dsp_names(n, d, [seen[n], paired])
+        known = dsp_names(n, d, [seen[n], paired], databases[n])
         rows = dsp_rows(n, d, o, pair, old_groups(n), prof, known, a.read_labels())
         working = {**paired, **seen[n]}
         n_groups = publish(
-            n, peer, d, pair, rows, known, a, out_dir, observed[n], working
+            n,
+            peer,
+            d,
+            pair,
+            rows,
+            known,
+            a,
+            exports[n],
+            observed[n],
+            working,
+            database=databases[n],
         )
         counts: dict[str, int] = {}
         for r in rows:
@@ -830,7 +925,6 @@ def catalog(
             )
         )
         report(summary(n, rows, a))
-    return 0
 
 
 def publish(
@@ -841,30 +935,24 @@ def publish(
     rows: list[dict[str, Any]],
     names: dict[int, sharc_names.Name],
     analysis: Analysis,
-    out_dir: str | None,
+    exports: CatalogExports,
     observed: Sequence[sharc_observations.Observation] = (),
     working: Mapping[int, sharc_names.Name] | None = None,
+    *,
+    database: str | None = None,
 ) -> int:
-    """Everything of one image in one transaction; the export files move in after it. Returns the group count."""
-    final = FirmwareArtifacts(image, "sharc").catalog_exports(out_dir)
-    final.catalog.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=final.catalog.parent) as staging:
-        staged = CatalogExports(*(Path(staging) / path.name for path in final))
-        path = database_path(image, "sharc", SHARC_DIR)
-        with closing(sqlite3.connect(path)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            sharc_jumps.write(db, image, analysis.jumps)
-            groups = write_dsp_catalog(image, rows, d, staged, db)
-            write_function_index(image, peer, d, pair, db, names)
-            sharc_params.write(
-                db, image, analysis.params, analysis.base, analysis.reads
-            )
-            sharc_observations.write(db, observed)
-            sharc_working_names.write(db, image, working or {})
-            sharc_names.write_origins(db, image, names)
-            reader_content.publish(db)
-        for source, target in zip(staged, final, strict=True):
-            os.replace(source, target)
+    """Everything of one image in one transaction, and its export files. Returns the group count."""
+    path = database or database_path(image, "sharc", SHARC_DIR)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        sharc_jumps.write(db, image, analysis.jumps)
+        groups = write_dsp_catalog(image, rows, d, exports, db)
+        write_function_index(image, peer, d, pair, db, names, path)
+        sharc_params.write(db, image, analysis.params, analysis.base, analysis.reads)
+        sharc_observations.write(db, observed)
+        sharc_working_names.write(db, image, working or {})
+        sharc_names.write_origins(db, image, names)
+        reader_content.publish(db)
     return groups
 
 

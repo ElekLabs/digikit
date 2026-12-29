@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+from pathlib import Path
 
 from tools.sharc_dev import sharcinv
 
@@ -570,6 +571,29 @@ def open_db(path):
     db = sqlite3.connect(path)
     db.executescript(SCHEMA)
     return db
+
+
+def layers(path):
+    """-> the tables of `path` that the analysis build does not make: what a later step added on top
+    (the catalog). Empty when the file is absent or is no database."""
+    if not os.path.exists(path):
+        return set()
+    own = sqlite3.connect(":memory:")
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    tables = "SELECT name FROM sqlite_master WHERE type='table'"
+    try:
+        own.executescript(SCHEMA)
+        analysis = {row[0] for row in own.execute(tables)}
+        found = {row[0] for row in db.execute(tables)}
+    except sqlite3.OperationalError:
+        raise  # locked or unreadable is not empty
+    except sqlite3.DatabaseError:
+        return set()
+    finally:
+        own.close()
+        db.close()
+    # x_* and xr_*: the reader views, which the analysis build makes too.
+    return {t for t in found - analysis if not t.startswith(("x_", "xr_", "sqlite_"))}
 
 
 def read_meta(path):
