@@ -34,7 +34,7 @@ import { graphNodes } from '../graph-build.mjs';
 export const createNodesV2 = graphNodes('**/{module.toml,project.json}', (matched, _opts, ctx) => {
   // Lazy for manifests without device targets (including small plugin fixtures).
   let imports;
-  const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot, { whole: true }))(files);
+  const importInputs = (files) => (imports ??= testImportInputs(ctx.workspaceRoot))(files);
   // the files more than `fanOutLimit` device tests import: no device run holds them, the checks of the gate do (foundations.mjs)
   let hubs;
   const foundations = () => (hubs ??= foundationFiles(ctx.workspaceRoot, importInputs));

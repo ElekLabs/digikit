@@ -21,9 +21,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from './gate.mjs';
-import { explainedTasks } from './explain.mjs';
+import { DEVICE_AFFECTED_TARGETS, explainedTasks } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
-import { DEVICE_AFFECTED_TARGETS } from './test-subset.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 

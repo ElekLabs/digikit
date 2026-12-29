@@ -375,12 +375,11 @@
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["patchkit:cli"],
       "options": {
         "command": "node tools/nx/check-port-users.mjs",
         "cwd": "."
       },
-      "description": "Every ports/fw declaration is named by an object, a manifest or a file; an entry nothing names is in tools/nx/port-uses.baseline.json. Not cached: the index reads every tracked file."
+      "description": "Every service that names a firmware entry in [object.externs] is in that entry's users in ports/fw, else the device refuses the service at load."
     },
     "runtime-areas": {
       "executor": "nx:run-commands",
@@ -401,7 +400,7 @@
         "command": "node tools/nx/check-areas.mjs",
         "cwd": "."
       },
-      "description": "Every tracked runtime file is in an area of tools/nx/runtime-areas.json or host-proven, and every test the map names exists in the project graph."
+      "description": "Every tracked file of runtime/core is in an area of tools/nx/runtime-areas.json or host-proven, and every test the map names exists in the project graph."
     },
     "test-host": {
       "executor": "nx:run-commands",

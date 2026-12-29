@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { DEVICE_RUN_LIMIT } from './device-ready.mjs';
 import { configsOf, preflight, problemLine, workspaceFacts } from './rig-preflight.mjs';
 import { deviceOfLeaf, primaryDevice } from './primary-device.mjs';
-import { stopOnGateError } from './gate-context.mjs';
 import { LEVELS } from './gate.mjs';
 import { BY_FOLDER } from './local-tests.mjs';
 import { readExplain } from './explain.mjs';
@@ -219,8 +218,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   for (const line of commitReport(ahead, lint.status ?? 1, `${lint.stdout}\n${lint.stderr}`)) console.log(line);
   const projects = loadProjects(root);
   const plans = quiet(() => {
-    const { selection } = stopOnGateError(() => baseSelection(root, projects, { base }));
-    return selectedPairs(projects, selection, { base }).pairs;
+    const { selection } = baseSelection(root, projects, { base });
+    return selectedPairs(projects, selection).pairs;
   });
   const plan = devicePlan({
     pairs: plans,

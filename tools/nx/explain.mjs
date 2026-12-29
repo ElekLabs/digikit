@@ -14,6 +14,17 @@
 //   - any other reason (a lockfile moving the ecosystem, external dependencies) is live.
 
 import { readFileSync } from 'node:fs';
+import { HARNESS_GROUPS } from './device-owners.mjs';
+
+// The device and check targets whose affected tasks `test:fanout` and the gate plans (test-plans.mjs) record.
+export const DEVICE_AFFECTED_TARGETS = [
+  'test-device',
+  'test-conformance',
+  'smoke',
+  'pins',
+  'device',
+  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
+].join(',');
 
 export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.(prov\.)?json$/;
 
@@ -37,10 +48,6 @@ export const readExplain = (file) => {
 /** task id -> reasons, over `affected` and `upstream`. */
 export const reasonsOf = (explain) => new Map(Object.entries({ ...explain.upstream, ...explain.affected }));
 
-/** The changed files Nx names as the reason of some task: an input file, a project.json, a lockfile (every reason but `dependent-output`). */
-export const reasonFiles = (reasons) =>
-  new Set([...reasons.values()].flatMap((rs) => rs.filter((r) => r.file).map((r) => r.file)));
-
 // The declared outputs of task `id` as repository paths, or undefined for a task that produces no artifact (a test task, a check).
 const outputsOf = (id, byName) => {
   const at = id.indexOf(':');
@@ -49,68 +56,6 @@ const outputsOf = (id, byName) => {
   const outputs = project?.config?.[target]?.outputs;
   if (!outputs?.length || target.startsWith('test-')) return undefined;
   return outputs.map((o) => o.replace('{workspaceRoot}/', '').replace('{projectRoot}/', `${project.root}/`));
-};
-
-/** The changed files that the import closure of task `id` holds: the `input-file` reasons of the task itself and of the `device-js` strip tasks it
- * waits for (device-tests.mjs: the key holds the closure as the stripped build). The device-test plugin generates these inputs, the one walk of the closure. */
-export const closureInputs = (reasons, id) => {
-  const files = new Set();
-  const seen = new Set();
-  const visit = (task) => {
-    if (seen.has(task)) return;
-    seen.add(task);
-    for (const r of reasons.get(task) ?? []) {
-      // the strip task holds the sources; the run itself holds the test files of the closure (`isStripped` leaves them out), and other files it reads by path
-      if (r.kind === 'input-file' && (task !== id || /\.test\.[cm]?tsx?$/.test(r.file))) files.add(r.file);
-      else if (r.kind === 'dependent-output' && /:device-js(--|$)/.test(r.producer)) visit(r.producer);
-    }
-  };
-  visit(id);
-  return files;
-};
-
-/** `feeds(file)`: `{ objects, artifact }` for a changed file that is an input of a task with outputs: the committed objects of the tasks it
- * feeds, and whether it also feeds an uncommitted artifact (a pack, a daemon, a CLI). Undefined when the file feeds no such task. */
-export const fileFeeds = (reasons, projects) => {
-  const byName = new Map(projects.map((p) => [p.name, p]));
-  const table = new Map();
-  for (const [id, rs] of reasons) {
-    const outputs = outputsOf(id, byName);
-    if (!outputs) continue;
-    const objects = outputs.filter((o) => COMMITTED_OBJECT.test(o));
-    for (const r of rs) {
-      if (r.kind !== 'input-file') continue;
-      const entry = table.get(r.file) ?? { objects: [], artifact: false };
-      table.set(r.file, entry);
-      for (const o of objects) if (!entry.objects.includes(o)) entry.objects.push(o);
-      if (objects.length < outputs.length) entry.artifact = true;
-    }
-  }
-  return (file) => table.get(file);
-};
-
-/**
- * The changed files the object-gated rule may drop. A device test file is never one: the objects it feeds say nothing about the assertions it holds.
- * `isDocumentation(file)` marks a file that selects nothing at all.
- */
-export const objectGateCandidates = (files, isDocumentation) =>
-  files.filter((f) => !f.endsWith('.dko.json') && !isDocumentation(f) && !f.endsWith('.device.test.ts'));
-
-/**
- * Splits the changed files by the object-gated rule: a file that feeds only committed objects, none of which differs from the base, selects
- * nothing. Pure. `feeds`: fileFeeds' result. `differs`: the changed files (a new or removed object counts).
- * Returns `{ unchanged: [{ file, objects }], kept }`.
- */
-export const objectGated = (files, feeds, differs) => {
-  const unchanged = [];
-  const kept = [];
-  for (const file of files) {
-    const f = feeds(file);
-    if (f?.objects.length && !f.artifact && !f.objects.some((o) => differs.has(o)))
-      unchanged.push({ file, objects: f.objects });
-    else kept.push(file);
-  }
-  return { unchanged, kept };
 };
 
 /**
