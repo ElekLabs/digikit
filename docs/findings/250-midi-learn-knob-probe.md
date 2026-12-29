@@ -1,6 +1,6 @@
 # MIDI learn: which knob, its name, and the NO LED (DT2 1.17, DN2 1.12, Syntakt 1.42)
 
-Marks: **[D]** measured or read once, **[O]** open. Emulator only, DSP mode `link`, one run each; no hardware. Probe code is on branch `lane/learn-probe` only (`services/midi/dks/src/learn.rs`), never merged.
+Marks: **[D]** measured or read once, **[O]** open. Emulator only, DSP mode `link`, one run each; no hardware. Probe code is not committed (a commit hook refuses its raw firmware addresses): it is in the worktree `lanes/learn-probe` (`services/midi/dks/src/learn.rs`).
 
 ## Result
 
