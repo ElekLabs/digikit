@@ -1,3 +1,4 @@
+import { C_SANITIZE_FLAGS } from '@digi/test-support/c-harness';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,6 +19,7 @@ function run(sources: readonly string[], generated: Readonly<Record<string, stri
       '-Wextra',
       '-Werror',
       '-Wno-unknown-pragmas',
+      ...C_SANITIZE_FLAGS,
       '-I',
       path.join(here, '../../../../../sdk/include'),
       '-I',
