@@ -2,6 +2,8 @@
 
 Status: proposed, no code. A view declares once what its keys do and when; key handling, the exclusion from shortcuts, the lit key and later the text of a hint follow from that list. The first user is MIDI learn (NO is lit while learn is on). It extends sections 15 to 17 of [the design system](design-system.md).
 
+**Result of the probe (2026-12-29, emulator; finding 247 in lane led-probe).** The claim works on DT2 and DN2: only NO is lit, the keys of a stock menu stay as stock, the light is off within a frame of the close and after an unload. Three things differ from this design. (1) The view may claim only while it is the TOP view; else NO stays lit under a stock menu. (2) A fault in `can` is not contained: the device stops with the key lit. (3) It costs about 900 flashed bytes, not 300 to 450, and about 550 instructions in each LED frame. On the Syntakt the mechanism works, but an LED of the NO key is not proven. Proposed: learn starts with the timed light of the firmware (`led_pulse`), called from the card by the part that owns learn, only while no other view is on top; no flash. The pattern below is built when it has a second user, best after `core/ui` has moved to the card.
+
 **Rules added in the check against the design system (2026-12-29); they win over the text below.**
 
 1. **Order:** a modal component (a confirm that is open), then the view's own commands that are possible now, then the focused component, then `key_default`. An own command on a chord that the focused component uses must have a `can`; the pool refuses it otherwise and logs it, with a contract case. A release goes to whoever took the press, also when `can` changed in between.
