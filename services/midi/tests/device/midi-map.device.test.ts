@@ -95,7 +95,7 @@ cardRigs(
 
     // one boot for the whole of the stock knob: the boots are what the run costs
     test('a CC over USB sets the stock knob in the range of its mapping: with FUNC held, as a step lock in live recording, under a reload of the service and after a restart', async () => {
-      let rt = await run.load('midi-stock', spec());
+      let rt: TestRuntime = await run.load('midi-stock', spec());
       const { cc, code, place } = STOCK[device()];
       const slot = await save(rt, { cc, target: 'stock', from: FROM, to: TO, code });
       await live(rt, slot);

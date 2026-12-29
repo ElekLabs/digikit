@@ -32,18 +32,14 @@ impl<H: Host> Midi<H> {
         out: &mut [Mapping],
     ) -> Result<u32, Status> {
         let mappings = self.open(core)?;
+        let count = (SLOTS as u32).saturating_sub(first).min(out.len() as u32);
         let mut slot = first as usize;
-        let mut count = 0;
-        for to in out {
-            if slot >= SLOTS {
-                break;
-            }
+        for to in out.iter_mut().take(count as usize) {
             *to = *mappings.record(slot);
             if mappings.live(slot) != 0 {
                 to.target |= LIVE;
             }
-            slot += 1;
-            count += 1;
+            slot = slot.wrapping_add(1);
         }
         Ok(count)
     }
