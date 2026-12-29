@@ -1,6 +1,6 @@
 # A computer asks a service something
 
-Status: design, waits for Em's OK (2026-12-29). Read in the code of `main`, nothing built or run.
+Status: **withdrawn** (Em, 2026-12-29), nothing built. What it wanted exists: a module with a Workbench page answers typed queries from its `.proto`, and its handlers call the service through `[[service_import]]`, as `digikit/shortcut-manager` does. The MIDI mappings get their page that way, and so does the profiler. What is left of this design is the trap below: `dk_host_register` should refuse a service.
 
 **The need.** Two services have something to say to the Workbench: `midi` (list, change and delete mappings) and the profiler (`start`, `stop`, `state`, `read`). A module can already be asked; a service cannot.
 
