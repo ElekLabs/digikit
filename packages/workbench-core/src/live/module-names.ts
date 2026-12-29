@@ -6,14 +6,27 @@ import { readLoadTable, type NameProf, type Peek, type RuntimeMaps } from '@digi
 import type { EmuRpc } from '../host/host.ts';
 import type { OurNames } from './code-names.ts';
 
-/** `mem.cf.peek` as bytes: one big-endian longword a call. */
+/** The most longwords one `mem.cf.peek` reads. */
+const PEEK_WORDS = 4096;
+
+/**
+ * `mem.cf.peek` as bytes, big-endian, a range in one call: a running emulator answers a call between two run chunks, so
+ * a call a longword waits a chunk for each.
+ */
 export function guestPeek(rpc: EmuRpc): Peek {
   return async (addr, len) => {
-    const bytes = new DataView(new ArrayBuffer(Math.ceil(len / 4) * 4));
-    for (let at = 0; at < len; at += 4) {
-      const { value } = await rpc.call<{ value: number | string | null }>('mem.cf.peek', { addr: addr + at });
-      if (value === null) throw new Error(`no memory at ${addr + at}`);
-      bytes.setUint32(at, Number(value));
+    const words = Math.ceil(len / 4);
+    const bytes = new DataView(new ArrayBuffer(words * 4));
+    for (let done = 0; done < words; done += PEEK_WORDS) {
+      const at = addr + 4 * done;
+      const { values } = await rpc.call<{ values: (number | string | null)[] }>('mem.cf.peek', {
+        addr: at,
+        words: Math.min(PEEK_WORDS, words - done),
+      });
+      values.forEach((value, word) => {
+        if (value === null) throw new Error(`no memory at ${at + 4 * word}`);
+        bytes.setUint32(4 * (done + word), Number(value));
+      });
     }
     return new Uint8Array(bytes.buffer, 0, len);
   };

@@ -14,7 +14,8 @@ function emulator({ matches = true } = {}) {
         const ship = JSON.stringify({ key: { device: 'dt2' } });
         return { matches, ship, symbols: { TABLE: SYMBOL } } as T;
       }
-      return { value: memory.get(params.addr as number) ?? null } as T;
+      const at = (word: number) => memory.get((params.addr as number) + 4 * word) ?? null;
+      return { values: Array.from({ length: params.words as number }, (_, word) => at(word)) } as T;
     },
   };
   // the fake table is the longword at the symbol; its module is named after it

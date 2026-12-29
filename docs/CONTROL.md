@@ -77,7 +77,7 @@ Wrapper is the `Emu` method in `tools/control/digi_client.py`. `hello` reports a
 | `inputs.recorded` | `recorded` | `call` |
 | `framebuffer.get` | `frame`, `frame_png`, `frame_hash` | `frame` |
 | `leds.get` | `leds` | `call` |
-| `mem.cf.peek`, `mem.cf.poke` | `peek32`, `poke32` | `call` |
+| `mem.cf.peek {addr, words?}`, `mem.cf.poke` | `peek32`, `poke32` | `call`; with `words` (1 to 4096) the answer is `{addr, values}`, the longwords from `addr` on |
 | `mem.cf.write {addr, hex}` | | `call` |
 | `mem.cf.sample {addrs, every, count}` | `memSample` (control-client) | `call`; a job: `count` reads of the longwords at `addrs`, one every `every` base-rate instructions (132000 a ms) from now, answered as `{addrs, samples: [{at, values}]}` |
 | `dev.reload {modules_dir?, swap_modules?, auto_no?, build?}` | | `call`; `mise run dk:dev` |

@@ -311,6 +311,8 @@ The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are
 has is left alone (`coverage.dump` has `ranges`, `cf.profile` has `owner`), and a Profile recording takes `cf.profile` back. An instrument that
 a measurement left on when the app went away is known as ours by the same and taken back by the next one. Addresses are named by the image's ship map and its load table (our modules, read with `mem.cf.peek`, again for each window) and by
 the firmware index (functions). While it measures, the requests wake a guest that the idle gate holds.
+A request is answered between two run chunks (about 5 ms each on a free-running guest), so a range of memory is read in one
+`mem.cf.peek`. A window closes in about 1.2 s and the first one in about 1.5 s (DT2 1.17, DSP `link`, a playing pattern).
 
 `cf.profile` cost on the emulator, one run (DT2 1.17 with the runtime, DSP `link`, a playing pattern; host instructions retired by the daemon
 over 2 emulated seconds, median of 3, spread 0.1%, against the profile off):
