@@ -6,7 +6,7 @@
 mod calls;
 mod firmware;
 
-pub(crate) use calls::flush;
+pub(crate) use calls::{code_of, flush};
 pub use calls::{
     dk_param_find, dk_param_get, dk_param_info, dk_param_next, dk_param_receive, dk_param_set,
     dk_param_turn,
