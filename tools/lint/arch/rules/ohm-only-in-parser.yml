@@ -1,0 +1,31 @@
+# The generator language reads text in one place: its parser. The tree it returns is what the rest of the compiler and the editor see, so
+# Ohm can be replaced by changing one file (docs/plans/generator-language.md).
+id: ohm-only-in-parser
+language: TypeScript
+severity: error
+message: Only packages/script-lang/src/parser.ts imports ohm-js; use its parse().
+files:
+  - '**/*.ts'
+ignores:
+  - 'packages/script-lang/src/parser.ts'
+  - '**/node_modules/**'
+  - 'dist/**'
+  - 'out/**'
+rule:
+  kind: string_fragment
+  regex: '^ohm-js(/.*)?$'
+  inside:
+    kind: string
+    stopBy: end
+    any:
+      - inside:
+          kind: import_statement
+      - inside:
+          kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            any:
+              - pattern: import($$$)
+              - pattern: require($$$)

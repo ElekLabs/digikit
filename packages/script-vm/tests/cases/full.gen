@@ -1,0 +1,5 @@
+// Sixteen lists of 128 items: more than the list memory of a run.
+fn generate(ctx: ctx) -> bools {
+  for i in 0..16 { let list = ints(128); }
+  return ctx.none();
+}
