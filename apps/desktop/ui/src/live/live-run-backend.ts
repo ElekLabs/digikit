@@ -2,10 +2,11 @@
 // (our modules) and the FunctionLocator (the firmware index). No UI: a view subscribes to the run and asks it to start and stop.
 import type { CodeAddress } from '@digi/dk-session/code-address';
 import type { DkProf } from '@digi/dk-session/dkprof';
+import { samplerClient } from '@digi/dk-session/sampler';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import { createCodeNames, type CodeNames, type CodeNameSources } from '@digi/workbench-core/live/code-names.ts';
 import { createLiveRun, type LiveRun } from '@digi/workbench-core/live/live-run.ts';
-import { emulatorLiveSources } from '@digi/workbench-core/live/live-sources.ts';
+import { liveSources } from '@digi/workbench-core/live/live-sources.ts';
 import { createModuleNames } from '@digi/workbench-core/live/module-names.ts';
 import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 import type { TargetBinding } from '@digi/workbench-core/transfer/target.ts';
@@ -39,25 +40,32 @@ function functionsOf(locator: Pick<FunctionLocator, 'resolve'>): CodeNameSources
   };
 }
 
-async function emulatorCodeNames(deps: LiveRunBackendDeps): Promise<CodeNames> {
+/** The names of the running image's code. Those of our own modules are read through the emulator's controller: a device has none yet. */
+async function codeNames(deps: LiveRunBackendDeps, onEmulator: boolean): Promise<CodeNames> {
   const { host } = deps;
   return createCodeNames({
     release: await selectedSymbolImage(host, deps.target()).catch(() => undefined),
-    ours: createModuleNames({
-      rpc: host.rpc,
-      prof: deps.prof,
-      moduleMaps: async (device) => (await host.library.readMaps(device)).modules.map((m) => m.json),
-    }),
+    ours: onEmulator
+      ? createModuleNames({
+          rpc: host.rpc,
+          prof: deps.prof,
+          moduleMaps: async (device) => (await host.library.readMaps(device)).modules.map((m) => m.json),
+        })
+      : undefined,
     functions: host.symbols?.explore?.locate && functionsOf(deps.locator),
   });
 }
 
-/** A device has no source yet: the debug module's comes here, and nothing above changes. */
+/** Every target is measured by the sampler of its debug module; an emulator is also seen from outside. */
 export function createWorkbenchLiveRun(deps: LiveRunBackendDeps): LiveRun {
   const onEmulator = () => deps.target().target.kind === 'emulator';
   return createLiveRun({
-    sources: async () => (onEmulator() ? emulatorLiveSources(deps.host.rpc, deps.profiler) : []),
-    names: () => emulatorCodeNames(deps),
+    sources: async () =>
+      liveSources({
+        sampler: async () => samplerClient(await deps.target().session()),
+        emulator: onEmulator() ? { rpc: deps.host.rpc, profiler: deps.profiler } : undefined,
+      }),
+    names: () => codeNames(deps, onEmulator()),
     subject: () => {
       const { kind } = deps.target().target;
       if (kind === 'none') return undefined;

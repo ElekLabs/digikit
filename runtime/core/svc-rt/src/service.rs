@@ -101,6 +101,8 @@ macro_rules! service {
             $crate::dkrt_abi::provider::LifecycleV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         static DK_SVC_LEAVE: $crate::dkrt_abi::provider::LeaveV1 =
             $crate::dkrt_abi::provider::LeaveV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LET_GO: $crate::dkrt_abi::provider::LetGoV1 =
+            $crate::dkrt_abi::provider::LetGoV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         $($crate::service!(@part_table $part, $svc, DK_SVC_KINDS);)*
 
         static DK_SVC_PARTS: &[$crate::dkrt_abi::provider::PartRef] = &$crate::service!(@part_refs [
@@ -113,6 +115,11 @@ macro_rules! service {
                 $crate::dkrt_abi::provider::PART_LEAVE,
                 $crate::dkrt_abi::provider::LEAVE_NEWEST,
                 &DK_SVC_LEAVE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LET_GO,
+                $crate::dkrt_abi::provider::LET_GO_NEWEST,
+                &DK_SVC_LET_GO as *const _ as *const (),
             ),
         ] [$($part),*]);
         static DK_SVC_ROW: $crate::dkrt_abi::provider::ProviderRow =

@@ -120,7 +120,7 @@ fn a_failed_check_reaches_the_handler_with_its_site_on_the_stack() {
     let manifest = crate_in(dir.path(), &format!("{HANDLER}{CHECKS}"));
     let (canonical, _, info) = rust::object_proto(&env, &manifest, &[]).unwrap();
     let proto = canonical.proto;
-    let object = cf::dko_from_proto(&proto, info).unwrap();
+    let object = cf::dko_from_proto(&proto, info, None).unwrap();
     let linked = patchkit::link::link(&object, u64::from(LOAD), &Default::default()).unwrap();
     // the argument that fails each check
     for (entry, argument) in [("index", 4), ("expect", 1), ("equal", 1), ("copy", 5)] {

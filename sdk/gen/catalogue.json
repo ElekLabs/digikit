@@ -536,6 +536,14 @@
       "version": "0.15.0"
     },
     {
+      "hash": "0x667abd64",
+      "manifest": "services/midi/dks/module.toml",
+      "pools": [],
+      "records": [],
+      "service": "midi",
+      "version": "0.1.0"
+    },
+    {
       "hash": "0xf4bd82be",
       "manifest": "services/project/dks/module.toml",
       "pools": [],

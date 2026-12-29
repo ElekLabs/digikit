@@ -8,6 +8,7 @@ use crate::package::declarations;
 use crate::package::registry;
 use crate::package::resident::{dlog, worker};
 use crate::package::settings::settings;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::{ItemsTooSmall, ResourceId};
 use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
@@ -351,6 +352,9 @@ impl CoreApi for RealCore {
     }
     fn declared_page(&self, owner: u8, index: u32, out: &mut DeclaredPage) -> i32 {
         declarations::entry(owner, index, Wanted::Page(out))
+    }
+    fn parameter_code(&self, target: TargetId, track: u32) -> i32 {
+        crate::package::parameters::code_of(target, track)
     }
     fn track_type(&self, track: u32) -> i32 {
         // the firmware read of the resident core, through its row: the package links no firmware

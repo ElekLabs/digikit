@@ -9,6 +9,7 @@ fn options(identity: Option<Identity>) -> Options {
         payloads: vec![],
         identity,
         display_name: identity.and(DisplayName::new("Frequency shifter")),
+        interrupt: None,
         name: "test/identity".into(),
         version: 0x0001_0203,
         trace: false,

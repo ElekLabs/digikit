@@ -1,4 +1,5 @@
 //! `ImportCore`: a zero-size `CoreApi` over the `dkc_*` imports of `dkrt_abi::core_imports`, and `sys`, the `extern "C"` block of those names.
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::{CoreApi, ItemsTooSmall, ResourceId, ITEMS_TOO_SMALL};
 use dkrt_abi::declared::{kind, DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 use dkrt_abi::dsp::DspState;
@@ -296,6 +297,9 @@ impl CoreApi for ImportCore {
     }
     fn track_type(&self, track: u32) -> i32 {
         unsafe { dkc_track_type(track) }
+    }
+    fn parameter_code(&self, target: TargetId, track: u32) -> i32 {
+        unsafe { dkc_parameter_code(target.module.0, target.item.0, track) }
     }
     fn dsp(&self) -> &'static mut DspState {
         unsafe { &mut *dkc_dsp() }

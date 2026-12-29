@@ -3,14 +3,17 @@
 //! instance that is a leaked block of bytes), so a test that watches calls names its own static log.
 use crate::package::core_api::{RealCore, REAL_CORE};
 use crate::package::provider_rows::RowSource;
+use core::sync::atomic::{AtomicU32, Ordering};
+use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::{
-    name_hash, Describe, DescribeV1, DspPart, DspV1, LeaveV1, LifecycleV1, PartRef, Payloads,
-    PayloadsV1, Provider, ProviderHandle, ProviderRow, Records, RecordsV2, TickV1, Ticker,
-    DESCRIBE_NEWEST, DSP_NEWEST, LEAVE_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
+    name_hash, Describe, DescribeV1, DspPart, DspV1, LeaveV1, LetGoV1, LifecycleV1, PartRef,
+    Payloads, PayloadsV1, Provider, ProviderHandle, ProviderRow, Records, RecordsV2, Step, TickV1,
+    Ticker, DESCRIBE_NEWEST, DSP_NEWEST, LEAVE_NEWEST, LIFECYCLE_NEWEST, PART_DESCRIBE, PART_DSP,
     PART_LEAVE, PART_LIFECYCLE, PART_PAYLOADS, PART_RECORDS, PART_TICK, PAYLOADS_NEWEST,
     RECORDS_NEWEST, TICK_NEWEST,
 };
 use dkrt_abi::provider::{ParameterStore, ParameterStoreV1, PARAMETERS_NEWEST, PART_PARAMETERS};
+use dkrt_abi::provider::{LET_GO_NEWEST, PART_LET_GO};
 use std::boxed::Box;
 use std::vec::Vec;
 
@@ -21,10 +24,11 @@ pub(crate) struct Fixture {
 }
 
 impl Fixture {
-    /// A service called `name` over owner type `P` with the lifecycle and leave parts, the ones every file has.
+    /// A service called `name` over owner type `P` with the lifecycle, leave and let-go parts, the ones every file has.
     pub(crate) fn of<P: Provider<RealCore>>(name: &'static str) -> Fixture {
         let life: &'static LifecycleV1 = Box::leak(Box::new(LifecycleV1::of::<P, RealCore>()));
         let leave: &'static LeaveV1 = Box::leak(Box::new(LeaveV1::of::<P, RealCore>()));
+        let let_go: &'static LetGoV1 = Box::leak(Box::new(LetGoV1::of::<P, RealCore>()));
         Fixture {
             name,
             parts: std::vec![
@@ -34,6 +38,7 @@ impl Fixture {
                     life as *const _ as *const ()
                 ),
                 PartRef::new(PART_LEAVE, LEAVE_NEWEST, leave as *const _ as *const ()),
+                PartRef::new(PART_LET_GO, LET_GO_NEWEST, let_go as *const _ as *const ()),
             ],
         }
     }
@@ -195,5 +200,27 @@ impl Nothing {
     /// A service `name` that owns `kinds` and does nothing with them.
     pub(crate) fn owning(name: &'static str, kinds: &'static [(u32, u32)]) -> Fixture {
         Fixture::of::<Nothing>(name).records::<Nothing>(kinds)
+    }
+}
+
+/// A service whose other task is inside a module's rows for the next [`INSIDE`] asks; [`LET_GO`] counts them.
+pub(crate) struct Inside;
+pub(crate) static INSIDE: AtomicU32 = AtomicU32::new(0);
+pub(crate) static LET_GO: AtomicU32 = AtomicU32::new(0);
+
+impl<C: CoreApi> Provider<C> for Inside {
+    fn start_in(_: &C, slot: &mut core::mem::MaybeUninit<Inside>) -> Result<(), i32> {
+        slot.write(Inside);
+        Ok(())
+    }
+
+    fn let_go(&mut self, _: &C) -> Step {
+        LET_GO.fetch_add(1, Ordering::Relaxed);
+        let left = INSIDE.load(Ordering::Relaxed);
+        if left == 0 {
+            return Step::Done;
+        }
+        INSIDE.store(left - 1, Ordering::Relaxed);
+        Step::Pending
     }
 }

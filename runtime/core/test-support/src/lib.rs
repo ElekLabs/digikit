@@ -10,6 +10,7 @@ pub mod contract;
 mod declared_fake;
 pub mod declared_modules;
 pub use declared_fake::DeclaredFake;
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::declared::{DeclaredEffect, DeclaredMachine, DeclaredPage, DeclaredParameter};
 mod driver;
 pub mod hook_context;
@@ -217,6 +218,8 @@ pub struct FakeCore {
     pub source: Cell<u8>,
     /// What `track_type` answers, by track; -1 for a track a test set none of.
     pub track_types: RefCell<std::collections::BTreeMap<u32, i32>>,
+    /// What `parameter_code` answers, by (module, parameter, track); `E_NOT_FOUND` for one a test set none of.
+    pub parameter_codes: RefCell<std::collections::BTreeMap<(u32, u32, u32), i32>>,
     /// The test runs on another task than the UI task: the binding reads are refused.
     pub other_task: Cell<bool>,
     /// The module `CoreApi::module_of` names for any context: record index + 1 of the code that runs (0: none).
@@ -508,6 +511,7 @@ impl FakeCore {
             journal: RefCell::new(None),
             source: Cell::new(0),
             track_types: Default::default(),
+            parameter_codes: Default::default(),
             other_task: Cell::new(false),
             running: Cell::new(0),
             boot_index: Cell::new(u32::MAX),
@@ -1205,6 +1209,13 @@ impl CoreApi for FakeCore {
     }
     fn track_type(&self, track: u32) -> i32 {
         self.track_types.borrow().get(&track).copied().unwrap_or(-1)
+    }
+    fn parameter_code(&self, target: TargetId, track: u32) -> i32 {
+        self.parameter_codes
+            .borrow()
+            .get(&(target.module.0, target.item.0, track))
+            .copied()
+            .unwrap_or(dkrt_sdk::E_NOT_FOUND)
     }
     fn load_generation(&self, owner: u8) -> u16 {
         let at = usize::from(owner).wrapping_sub(1);

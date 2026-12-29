@@ -116,3 +116,4 @@ pub const L_E_CLAIMED: i16 = -94;
 pub const L_E_PEER_NOT_READY: i16 = -95;
 pub const L_E_NO_EXECUTOR: i16 = -96;
 pub const L_E_HELD: i16 = -99;
+pub const L_E_UNMAPPABLE: i16 = -101;

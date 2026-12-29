@@ -38,6 +38,8 @@ pub const PART_COMMAND: u32 = 10;
 pub const PART_PARAMETERS: u32 = 11;
 /// Whether the service may go when nothing needs it (`Provider::can_leave`, `LeaveV1`).
 pub const PART_LEAVE: u32 = 12;
+/// What a service holds of a module's rows for another task (`Provider::let_go`, `LetGoV1`).
+pub const PART_LET_GO: u32 = 13;
 
 /// One part of a service: its tag, its version (a new callback is a new version of one part) and its function table.
 ///
