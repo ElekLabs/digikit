@@ -1,0 +1,6 @@
+// Reads one past the end of the list.
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  play[0] = ctx.previous[ctx.length];
+  return play;
+}

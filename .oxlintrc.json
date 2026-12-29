@@ -173,6 +173,26 @@
       }
     },
     {
+      "files": ["packages/script-lang/src/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/apps/**", "@digi/web", "@digi/desktop"],
+                "message": "Code below the apps imports no app (apps/ is the top layer)."
+              },
+              {
+                "group": ["node:*", "node:*/**"],
+                "message": "The compiler also runs in a browser: nothing of node here; what needs files is in scripts/generate.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["apps/desktop/ui/src/host/tauri-host.ts"],
       "rules": {
         "eslint/no-restricted-imports": [

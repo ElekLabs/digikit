@@ -1,0 +1,6 @@
+// Every third step, shifted by one each pass.
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  for s in 0..ctx.length { play[s] = (s + 3 - ctx.pass % 3) % 3 == 0; }
+  return play;
+}

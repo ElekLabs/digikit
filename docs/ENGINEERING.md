@@ -115,6 +115,8 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | No call into module code around the core, in services | ast-grep `no-module-call-pointer` (the firmware calls of `services/*/dks` are left out) | 11 |
 | No `_for_test` function in product code | ast-grep `no-for-test-in-product` | 12 |
 | No `utils`, `types`, `common`, `helpers` or `misc` file | ast-grep `no-grab-bag-file` | 1 |
+| Only the generator language's parser imports `ohm-js` | ast-grep `ohm-only-in-parser` | 0 |
+| The generator language's compiler (`packages/script-lang/src`) imports nothing of node: it also runs in a browser | oxlint `no-restricted-imports` in `.oxlintrc.json` | none allowed |
 | A device test sits beside the code it proves | ast-grep `device-test-beside-its-code` (the allowed folders are its `ignores`) | 37 |
 | At most 6 arguments (TypeScript) | oxlint `max-params` in `tools/lint/arch/oxlintrc.json` | 19 |
 | At most 800 lines of code in a file (TypeScript) | oxlint `max-lines`, same file | 5 |
