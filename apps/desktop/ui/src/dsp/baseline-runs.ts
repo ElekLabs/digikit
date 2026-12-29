@@ -17,6 +17,8 @@ export interface ShownResult {
   /** The file it came as, which an export writes out again. */
   json: string;
   outdated: boolean;
+  /** A file the user opened: the stored result does not replace it. */
+  file?: boolean;
 }
 
 export type ExportFormat = 'html' | 'json';
@@ -69,14 +71,19 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
     },
     select: (module: string, outcome: Outcome) => setOpen({ module, outcome }),
 
-    /** Reads the stored result of a module that shows none. */
+    /** Reads the stored result of a module, and whether the module changed since it. */
     async load(module: string) {
       setNotice('');
-      if (results().has(module)) return;
+      if (results().get(module)?.file) return;
       try {
         const stored = await port.load(module);
-        if (stored && !results().has(module))
+        if (!stored) return;
+        const shown = results().get(module);
+        if (shown?.json !== stored.json)
           keep(module, { report: parseResult(stored.json, module), json: stored.json, outdated: stored.outdated });
+        // the same result keeps its report, and with it the open failure
+        else if (shown.outdated !== stored.outdated)
+          setResults((held) => new Map(held).set(module, { ...shown, outdated: stored.outdated }));
       } catch (cause) {
         failed('The stored result did not open', cause);
       }
@@ -113,7 +120,7 @@ export function createBaselineRuns(port: DspBaselineHost, look: () => { theme: s
         if (json === null) return;
         const report = parseResult(json);
         module = report.module;
-        keep(module, { report, json, outdated: false });
+        keep(module, { report, json, outdated: false, file: true });
       });
       return module;
     },
