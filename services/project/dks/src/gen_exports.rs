@@ -18,47 +18,47 @@ const _: api::DkProjectPartReserveFn = crate::glue::dk_project_part_reserve;
 pub fn exports() -> [(u32, *const u8); 11] {
     [
         (
-            dkrt_svc_rt::name_hash("dk_project_current"),
+            const { dkrt_svc_rt::name_hash("dk_project_current") },
             crate::glue::dk_project_current as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_status"),
+            const { dkrt_svc_rt::name_hash("dk_project_status") },
             crate::glue::dk_project_status as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_list"),
+            const { dkrt_svc_rt::name_hash("dk_project_list") },
             crate::glue::dk_project_list as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_get"),
+            const { dkrt_svc_rt::name_hash("dk_project_get") },
             crate::glue::dk_project_get as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_modules"),
+            const { dkrt_svc_rt::name_hash("dk_project_modules") },
             crate::glue::dk_project_modules as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_settings"),
+            const { dkrt_svc_rt::name_hash("dk_project_settings") },
             crate::glue::dk_project_settings as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_read"),
+            const { dkrt_svc_rt::name_hash("dk_project_read") },
             crate::glue::dk_project_read as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_part_register"),
+            const { dkrt_svc_rt::name_hash("dk_project_part_register") },
             crate::glue::dk_project_part_register as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_part_bytes"),
+            const { dkrt_svc_rt::name_hash("dk_project_part_bytes") },
             crate::glue::dk_project_part_bytes as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_part_splice"),
+            const { dkrt_svc_rt::name_hash("dk_project_part_splice") },
             crate::glue::dk_project_part_splice as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("dk_project_part_reserve"),
+            const { dkrt_svc_rt::name_hash("dk_project_part_reserve") },
             crate::glue::dk_project_part_reserve as *const u8,
         ),
     ]
