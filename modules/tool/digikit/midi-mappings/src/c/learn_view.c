@@ -1,0 +1,81 @@
+/* learn_view: see learn_view.h. The module's state of the overlay is `g`. */
+#include "learn_view.h"
+
+#include <dk/core/time.h>
+#include <dk/platform/midi.h>
+#include <dk/shared/keys.h>
+
+#include "learn_screen.h"
+
+#define VIEW_ID "learn"
+#define TICK_MS 50
+
+static struct {
+    dk_ui *ui;
+    uint32_t device;
+    dk_ui_view *view; /* the header, or 0 */
+    learn_steps steps;
+    learn_header header;
+    int shows;
+} g;
+
+/* The header of the service's state now. A state that cannot be read leaves it as it was. */
+static void read_state(void)
+{
+    dk_midi_learn state;
+    if (dk_midi_learn_state(&state) == 0)
+        g.shows = learn_steps_show(&g.steps, &state, dk_time_blocks(),
+                                   dk_key_has_light(g.device, DK_KEY_NO), &g.header);
+}
+
+static void draw(void *arg, const dk_canvas *canvas)
+{
+    (void)arg;
+    if (g.shows)
+        learn_screen_draw(canvas, &g.header);
+}
+
+static void tick(void *arg)
+{
+    (void)arg;
+    read_state();
+    if (!g.shows)
+        dk_ui_view_close(g.view);
+}
+
+static void closed(void *arg)
+{
+    (void)arg;
+    g.view = 0;
+}
+
+void learn_view_init(dk_ui *ui, uint32_t device)
+{
+    g.ui = ui;
+    g.device = device;
+    g.view = 0;
+}
+
+int32_t learn_view_start(void)
+{
+    const int32_t status = dk_midi_learn_start();
+    if (status != 0 || g.view)
+        return status;
+    learn_steps_reset(&g.steps);
+    g.shows = 0;
+    read_state();
+    const dk_ui_view_desc desc = {.size = sizeof desc,
+                                  .id = VIEW_ID,
+                                  .flags = DK_UI_VIEW_OVERLAY,
+                                  .draw = draw,
+                                  .closed = closed,
+                                  .tick = tick,
+                                  .tick_ms = TICK_MS};
+    g.view = dk_ui_view_open(g.ui, &desc);
+    return 0;
+}
+
+int32_t learn_view_stop(void)
+{
+    return dk_midi_learn_stop();
+}

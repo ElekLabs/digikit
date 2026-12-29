@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/midi-mappings",
+  "implicitDependencies": [
+    "core/services/midi",
+    "dkrt-svc-midi"
+  ]
+}
