@@ -1,12 +1,15 @@
-// One Pixi canvas in one element: its start and end, its size, the loss of the graphics context, and one paint
-// per frame however often it is asked for.
+// One Pixi canvas in one element: its start and end, its size, the theme, the loss of the graphics context, and
+// one paint per frame however often it is asked for.
 import { Application } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { errorText } from '@digi/error-text';
+import { watchTheme } from './theme-watch';
 
 export interface PixiPainter {
   /** Once, when the canvas is there. */
   start(app: Application): void;
+  /** The colours changed: what was drawn with them is drawn again at the next paint. */
+  themed(): void;
   /** Draws; true asks for the next frame. */
   paint(app: Application, width: number, height: number, now: number): boolean;
   /** Why nothing is drawn; '' when it is drawn again. */
@@ -80,7 +83,12 @@ export function openPixiSurface(element: HTMLElement, painter: PixiPainter): Pix
     canvas.addEventListener('webglcontextrestored', onRestored);
     const resize = new ResizeObserver(() => request());
     resize.observe(element);
+    const unwatch = watchTheme(() => {
+      painter.themed();
+      request();
+    });
     release = () => {
+      unwatch();
       resize.disconnect();
       cancelAnimationFrame(frame);
       canvas.removeEventListener('webglcontextlost', onLost);

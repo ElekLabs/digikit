@@ -2,6 +2,7 @@ import { createEffect, on, onCleanup, onMount } from 'solid-js';
 import { Application, Graphics } from 'pixi.js';
 import 'pixi.js/unsafe-eval';
 import { SPECTRUM_FLOOR, type AnalyzerFrame, type EnvelopeFrame } from './frame';
+import { watchTheme } from '../graphics/theme-watch';
 import { errorText } from '@digi/error-text';
 
 export type AnalyzerMode = 'Scope' | 'Spectrum';
@@ -128,14 +129,13 @@ export default function AnalyzerPlot(props: PlotProps) {
       paint?.();
     });
     resize.observe(surface);
-    const theme = new MutationObserver(() => {
+    const unwatch = watchTheme(() => {
       palette = readPalette();
       paint?.();
     });
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
     release = () => {
       if (animation) cancelAnimationFrame(animation);
-      theme.disconnect();
+      unwatch();
       resize.disconnect();
       app.destroy({ removeView: true }, { children: true });
     };

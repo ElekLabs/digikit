@@ -102,8 +102,16 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
   world.addChild(frames, tiles);
 
   const now = () => performance.now();
+  /** The theme's colours, read once for each theme. */
+  let theme: Palette | undefined;
+  /** While the tiles are on their way, what is under the pointer is not what is seen there. */
+  const settling = () => !!scene?.motion && now() - glideAt < GLIDE_MS;
   const surface = openPixiSurface(element, {
     start: (app: Application) => app.stage.addChild(world, marks, words),
+    themed: () => {
+      theme = undefined;
+      tilesStale = framesStale = labelsStale = true;
+    },
     paint,
     failed: (message) => events.failed(message),
   });
@@ -114,12 +122,14 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
       tilesStale = labelsStale = true;
       events.resized(size);
     }
+    world.visible = marks.visible = words.visible = !!scene;
     if (!scene) return false;
     const { picture, motion } = scene;
     const map = projection(camera, picture, size);
     world.position.set(map.x, map.y);
     world.scale.set(map.sx, map.sy);
-    const palette = paletteOf(element);
+    theme ??= paletteOf(element);
+    const colors = theme;
 
     const gliding = motion && time - glideAt < GLIDE_MS;
     const part = gliding ? eased((time - glideAt) / GLIDE_MS) : 1;
@@ -131,23 +141,23 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
 
     // a zoom moves the tiles that are there; they are made again only when the gaps would show
     if (tilesStale || gliding || revealing || !near(map.sx, built.sx) || !near(map.sy, built.sy)) {
-      drawTiles(picture, map, palette, part, since);
+      drawTiles(picture, map, colors, part, since);
       // after a glide or a reveal, one more time at its end
       tilesStale = gliding || revealing;
       built = map;
     }
     if (framesStale) {
-      drawFrames(picture, palette);
+      drawFrames(picture, colors);
       framesStale = false;
     }
     frames.alpha = part;
-    drawMarks(map, palette, since, gliding);
+    drawMarks(map, colors, since, gliding);
     words.visible = !gliding;
     if (!gliding) {
       // placed anew only when something moved them
       const key = `${map.sx} ${map.sy} ${map.x} ${map.y}`;
       if (labelsStale || revealing || key !== wordsAt) {
-        drawLabels(picture, map, palette, since);
+        drawLabels(picture, map, colors, since);
         wordsAt = key;
         labelsStale = revealing;
       }
@@ -288,7 +298,7 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
     surface.request();
   };
   const hit = (x: number, y: number) => {
-    if (!scene) return;
+    if (!scene || settling()) return;
     const point = toPicture(projection(camera, scene.picture, size), x, y);
     return hitAt(scene.picture, point.x, point.y);
   };
@@ -316,6 +326,12 @@ export function createCodeMapView(element: HTMLElement, events: MapViewEvents): 
 
   return {
     show(next) {
+      if (!next) {
+        scene = shownPicture = undefined;
+        element.style.cursor = 'default';
+        surface.request();
+        return;
+      }
       const picture = next.picture;
       if (picture !== shownPicture) {
         starts = startsOf(shownPicture, picture);

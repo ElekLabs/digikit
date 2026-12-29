@@ -96,7 +96,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
   });
   createEffect(() => {
     const next = scene();
-    if (ready() && next) view!.show(next);
+    if (ready()) view!.show(next);
   });
   // the keyboard starts at the first item of a place
   createEffect(() => {

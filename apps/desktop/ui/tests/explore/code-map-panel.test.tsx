@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-// The map of the Explore tab over the fake index, with a view that keeps the scene instead of drawing it.
+// The map of the Explore page over the fake index, with a view that keeps the scene instead of drawing it.
 import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createFakeExplore, FAKE_RELEASES } from '@digi/workbench-core/host/fake-firmware-index.ts';
 import ExploreView from '../../src/explore/ExploreView';
 import { createExploration, type Exploration } from '../../src/explore/exploration';
+import type { FirmwareExploreHost } from '@digi/workbench-core/host/firmware-index.ts';
 import type { MapViewEvents } from '../../src/explore/map/map-view';
 import type { MapScene } from '../../src/explore/map/map-scene';
 
@@ -14,7 +15,7 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-async function mount(filler = 100) {
+async function mount(filler = 100, host: FirmwareExploreHost = createFakeExplore({ filler })) {
   let scene: MapScene | undefined;
   let events!: MapViewEvents;
   const destroy = vi.fn();
@@ -22,7 +23,7 @@ async function mount(filler = 100) {
   const root = document.createElement('div');
   document.body.append(root);
   const dispose = render(() => {
-    exploration = createExploration({ host: createFakeExplore({ filler }), imageFor: async () => undefined });
+    exploration = createExploration({ host, imageFor: async () => undefined });
     return createComponent(ExploreView, {
       exploration,
       createMapView: (_surface, given) => {
@@ -54,6 +55,8 @@ async function mount(filler = 100) {
   const tile = (title: string) => scene!.picture.tiles.find((item) => item.of.title === title)!;
   return {
     root,
+    hasScene: () => !!scene,
+    exploration: () => exploration,
     button,
     surface,
     crumbs,
@@ -129,4 +132,41 @@ test('a parameter lights what responded to it, and search and chips dim the rest
   field.value = 'filter';
   field.dispatchEvent(new InputEvent('input', { bubbles: true }));
   await vi.waitFor(() => expect(map.scene().dim(map.tile('~Demo knob value').of)).toBe(true));
+});
+
+test('the list and back keep the parameter chosen on the map, and the map is asked for once', async () => {
+  const fake = createFakeExplore({ filler: 100 });
+  const codeMap = vi.fn(fake.codeMap);
+  const map = await mount(100, { ...fake, codeMap });
+  const picker = () => map.root.querySelector('select')!;
+  await vi.waitFor(() => expect(picker().options.length).toBeGreaterThan(1));
+  const choose = (id: string) => {
+    picker().value = id;
+    picker().dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  // a parameter page is open, then another parameter is chosen on the map
+  map.exploration().open({ kind: 'parameter', id: 'Demo/Amount@1' });
+  await vi.waitFor(() => expect(picker().value).toBe('Demo/Amount@1'));
+  choose('Demo/Depth@1');
+  map.button('List').click();
+  map.button('Map').click();
+  await vi.waitFor(() => expect(picker().value).toBe('Demo/Depth@1'));
+  expect(codeMap).toHaveBeenCalledTimes(2);
+});
+
+test('a database that is gone takes its map away', async () => {
+  const fake = createFakeExplore({ filler: 100 });
+  let gone = false;
+  const databases = async (release: string) =>
+    (await fake.databases(release)).map((found) => (gone ? { ...found, state: 'missing' as const } : found));
+  // a page of the list says what the databases are, too
+  const list: typeof fake.list = async (release, query) => ({
+    ...(await fake.list(release, query)),
+    databases: await databases(release),
+  });
+  const map = await mount(100, { ...fake, databases, list });
+  gone = true;
+  map.exploration().check();
+  await vi.waitFor(() => expect(map.root.textContent).toContain('No database of this release is ready.'));
+  expect(map.hasScene()).toBe(false);
 });

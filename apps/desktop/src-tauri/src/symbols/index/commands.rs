@@ -1,4 +1,4 @@
-//! The Firmware page's Explore tab. Each call opens the databases again, so a rebuild shows at once.
+//! The Explore page. Each call opens the databases again, so a rebuild shows at once.
 
 use std::path::{Path, PathBuf};
 

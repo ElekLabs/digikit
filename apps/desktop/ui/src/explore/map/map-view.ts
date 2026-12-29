@@ -15,7 +15,8 @@ export interface MapViewEvents {
 }
 
 export interface CodeMapView {
-  show(scene: MapScene): void;
+  /** Nothing: there is no map to draw or to click. */
+  show(scene: MapScene | undefined): void;
   /** Zooms about the middle; 0 goes back to the whole picture. */
   zoom(factor: number): void;
   destroy(): void;

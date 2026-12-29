@@ -33,32 +33,37 @@ export function createMapExploration(deps: MapExplorationDeps) {
   const [parameterId, setParameterId] = createSignal<string>();
   const [replay, setReplay] = createSignal(0);
 
-  /** The processors whose database can be asked, as one value that changes only when they do. */
-  const ready = createMemo(() =>
-    deps
-      .databases()
-      .filter((database) => database.state === 'ready')
-      .map((database) => database.cpu)
-      .join(' '),
-  );
-  const asked = createMemo(() => {
+  /** The databases that can be asked, as built: another value is another map. */
+  const built = createMemo(() => {
+    const ready = deps.databases().filter((database) => database.state === 'ready');
+    const sha256 = deps.release();
+    if (!sha256 || !ready.length) return '';
+    const files = ready.map((database) => `${database.cpu} ${database.path} ${database.buildDate}`);
+    return JSON.stringify([sha256, deps.checks(), ...files]);
+  });
+  type Request = { key: string; host: FirmwareExploreHost; sha256: string; cpus: FirmwareCpu[] };
+  /** Asked for once the map is on screen, and again only for other databases: the list keeps the map. */
+  const asked = createMemo<Request | undefined>((last) => {
     const host = deps.host();
     const sha256 = deps.release();
-    const cpus = ready();
-    return mode() === 'map' && host && sha256 && cpus ? { host, sha256, cpus, check: deps.checks() } : false;
+    const key = built();
+    if (mode() !== 'map' || !host || !sha256 || !key || last?.key === key) return last;
+    const cpus = deps
+      .databases()
+      .filter((database) => database.state === 'ready')
+      .map((database) => database.cpu);
+    return { key, host, sha256, cpus };
   });
   const [maps] = createResource(asked, async (request) => ({
-    sha256: request.sha256,
+    key: request.key,
     atlas: codeAtlas(
       request.sha256,
-      await Promise.all(
-        (request.cpus.split(' ') as FirmwareCpu[]).map((cpu) => request.host.codeMap(request.sha256, cpu)),
-      ),
+      await Promise.all(request.cpus.map((cpu) => request.host.codeMap(request.sha256, cpu))),
     ),
   }));
   const atlas = createMemo(() => {
     const found = maps.error ? undefined : settled(maps);
-    return found && found.sha256 === deps.release() ? found.atlas : undefined;
+    return found && found.key === built() ? found.atlas : undefined;
   });
 
   const [run] = createResource(
@@ -104,12 +109,17 @@ export function createMapExploration(deps: MapExplorationDeps) {
     ),
   );
   // the selection of the list, or of a link on a page, is where the map is
+  /** The parameter page that last chose what lights the map: the same page does not choose again. */
+  let chose: ExploreItem | undefined;
   createEffect(
     on([() => deps.item(), atlas], ([item, known]) => {
       if (!known) return;
       const at = untrack(focus);
       if (item?.kind === 'parameter') {
-        if (known.measured.some((parameter) => parameter.id === item.id)) setParameterId(item.id);
+        if (item !== chose && known.measured.some((parameter) => parameter.id === item.id)) {
+          chose = item;
+          setParameterId(item.id);
+        }
         setFocus(withinAtlas(at, known));
         return;
       }
