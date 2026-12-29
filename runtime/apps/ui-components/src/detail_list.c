@@ -120,7 +120,10 @@ uint32_t dk_detail_list_draw(const dk_canvas *c, const dk_detail_list_view *view
     for (uint32_t i = cursor + 1; i < view->count && y <= DK_DETAIL_ROW_LAST_Y; i++) {
         it = item_at(view, i);
         if (it.header) {
-            /* a heading only where its first row fits under it */
+            /* a heading only when a row of its group follows, and fits under it */
+            if (i + 1 >= view->count || item_at(view, i + 1).header)
+                continue;
+            it = item_at(view, i); /* the call above may have reused the texts */
             y += DK_DETAIL_GROUP_GAP;
             if (y + DK_DETAIL_ROW_PITCH > DK_DETAIL_ROW_LAST_Y)
                 break;

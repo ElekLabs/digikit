@@ -109,7 +109,7 @@ static inline dk_title_bar_plain_style dk_title_bar_plain_style_over_page(void)
  * @param c the box, usually the screen; NULL or a canvas without a `fill_rect` or `text` call draws nothing, and the trailing box is then empty
  * @param icon a glyph before the words; NULL for none
  * @param text the words; NULL for none
- * @param trailing_w the width of the trailing box at the right; 0 for none. The words are cut before it
+ * @param trailing_w the width of the trailing box at the right; 0 for none. The words are cut a few columns before it
  * @param style the measurements; NULL for the style of a screen
  * @return the trailing box, in which you draw the trailing part
  */

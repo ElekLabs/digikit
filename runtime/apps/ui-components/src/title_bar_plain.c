@@ -19,7 +19,8 @@ dk_sub_canvas dk_title_bar_plain_draw(const dk_canvas *c, const dk_glyph *icon, 
     }
     end = trailing_w > 0 ? width - style->trailing_end - trailing_w : width;
     if (text) {
-        dk_sub_canvas words = dk_canvas_sub(c, x, 0, end - x, style->height);
+        dk_sub_canvas words = dk_canvas_sub(
+            c, x, 0, end - x - (trailing_w > 0 ? DK_STRIP_PLAIN_TRAILING_GAP : 0), style->height);
         words.canvas.text(&words.canvas, 0, style->text_y, text);
     }
     if (style->rule_step > 0)
