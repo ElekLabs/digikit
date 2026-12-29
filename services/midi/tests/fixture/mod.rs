@@ -8,7 +8,7 @@ use dkrt_service_suite::{
     subject, Changed, Dsp, FakeCore, Init, KeysCopy, Module, Modules, ServiceFixture, Work,
 };
 use dkrt_svc_midi::{Mapping, Row};
-use dkrt_tables::{Readers, TableDesc};
+use dkrt_test_support::{Readers, TableDesc};
 
 // the service file's source: its `service!` call is the one place that lists the parts
 dkrt_service_suite::service_file!();

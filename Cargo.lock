@@ -1518,7 +1518,6 @@ dependencies = [
  "dkrt-service-suite",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
- "dkrt-tables",
  "dkrt-test-support",
 ]
 

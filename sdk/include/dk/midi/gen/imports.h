@@ -26,7 +26,7 @@ int32_t dk_midi_delete(uint32_t slot);
  *
  * @return 0, or a negative error. DK_E_CONTEXT: not the UI task. DK_E_BUSY: the service is busy, so
  * call again. DK_E_RUNTIME: the card has mappings of a newer digikit.
- * @since midi 0.1.0
+ * @since midi 0.1.1
  * @note Context: ui.
  */
 int32_t dk_midi_learn_start(void);
@@ -37,7 +37,7 @@ int32_t dk_midi_learn_start(void);
  * @param out receives a `dk_midi_learn` (\<dk/platform/midi.h\>)
  * @return 0, or a negative error. DK_E_RANGE: `out` is NULL. DK_E_CONTEXT and DK_E_BUSY: as
  * `dk_midi_learn_start`.
- * @since midi 0.1.0
+ * @since midi 0.1.1
  * @note Context: ui.
  */
 int32_t dk_midi_learn_state(void *out);
@@ -46,7 +46,7 @@ int32_t dk_midi_learn_state(void *out);
  * Stops LEARN. While LEARN is off, this call changes nothing.
  *
  * @return 0, or a negative error: DK_E_CONTEXT or DK_E_BUSY, as `dk_midi_learn_start`.
- * @since midi 0.1.0
+ * @since midi 0.1.1
  * @note Context: ui.
  */
 int32_t dk_midi_learn_stop(void);
@@ -75,7 +75,7 @@ int32_t dk_midi_list(uint32_t first, void *out, uint32_t max);
  * @return 0, or a negative error. DK_E_CONTRACT: the target is not a knob of the firmware.
  * DK_E_UNMAPPABLE: there is no such knob, or `param` names another knob. DK_E_RANGE: a pointer is
  * NULL. DK_E_CONTEXT: not the UI task.
- * @since midi 0.1.0
+ * @since midi 0.1.1
  * @note Context: ui.
  */
 int32_t dk_midi_names(const void *mapping, void *out);
