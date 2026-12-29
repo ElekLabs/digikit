@@ -174,6 +174,12 @@ links for older tools. Existing files at the old paths are preserved.
 `out/sections/` holds extracted inputs and `out/ghidra/` holds analysis dumps.
 Firmware and generated output are local to the checkout.
 
+A release's DSP database is replaced only by one that is at least as complete, because linked worktrees
+share `out/`. A step that needs only the analysis tables never removes the catalog: when the database
+has a catalog and was built from other analysis sources, the step keeps it, builds its own copy in
+`dist/sharcdb/` and prints both paths. `uv run python -m tools.coldfire.fw build -i dt2-1.17
+--core dsp --other dn2-1.12` renews the shared pair; it replaces neither database unless both are complete.
+
 ## Reader views
 
 Both kinds of `firmware.sqlite` offer the same read-only views, so that a program never reads an inner
