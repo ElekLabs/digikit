@@ -22,10 +22,10 @@ interface Run {
 function run(data: Uint8Array): Run {
   const result = spawnSync(binary, { input: data, timeout: 120_000, maxBuffer: 12 + 300 * 1028 });
   expect(result.error).toBeUndefined();
+  // A memory error exits with status 1, as a refused file does, and prints a report.
+  expect(result.stderr.toString(), 'no memory error').toBe('');
   const out = result.stdout;
   if (result.status !== 0) {
-    // A memory error also exits with status 1, and prints a report.
-    expect(result.stderr.toString(), 'no memory error').toBe('');
     expect(out.length, 'a refused file gives no frame').toBe(0);
     return { status: result.status, records: 0, ticks: 0, decoded: 0, frames: [] };
   }
