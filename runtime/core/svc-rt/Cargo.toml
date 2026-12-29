@@ -5,6 +5,10 @@ edition = "2021"
 publish = false
 description = "The support crate of a service file (.dks): ImportCore (CoreApi over the dkc_* imports), the service! macro (dk_module, dk_svc_abi, the panic handler)"
 
+# `service!` makes a panic handler that reads nothing of the `PanicInfo`, so a service object carries no panic messages (patchkit `quiet_panics`).
+[package.metadata.patchkit]
+panic-info-unused = true
+
 [lib]
 path = "src/lib.rs"
 
