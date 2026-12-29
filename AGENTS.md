@@ -111,11 +111,11 @@ The per-work targets for a single project are in [testing](docs/TESTING.md) "Whi
 
 Rules:
 
-- Name at most 9 device tests; no `test:all` while iterating, no test directories, no `--all-affected`, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/hooks/agent-guard.mjs` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
+- Name at most 9 device tests; no `test:all` while iterating, no test directories, no `--skip-nx-cache` to rerun a failure. When a selection is wider than the change can reach, fix the project inputs and edges instead. `tools/devtools/hooks/agent-guard.mjs` blocks the common mistakes. A run of more device test files than `fanOutLimit` (25) needs Em: `--wide` asks Em for a click in every session. Before you ask, narrow the shared input that the gate names; a selection wider than the change can reach is a bug.
 - While another session or an audit has the machine (`out/device-window` exists), run only `node tools/nx/gate.mjs --level test`.
 - Do not repeat passed checks without a new change or an unresolved concern.
 - An "undeclared artifact" error means fix the test's record (modules, aliases, sources), never the test.
-- Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). A change to targets or gate rules also replays `mise run test:plans` and diffs ([testing](docs/TESTING.md) "Test ledger").
+- Code moves and renames merge on static proof: the moved-lines check (`node tools/nx/moved-lines.mjs --strict`) plus the ledger (`mise run test:ledger` before and after, then `--diff`). ([testing](docs/TESTING.md) "Test ledger").
 - Before/after device proof of a refactor records `DIGI_TRACE=<dir>/` on both sides and compares with `node tools/devtools/trace_compare.mjs BEFORE_DIR AFTER_DIR`.
 - Each assertion sits at the lowest level that can see it. A device test asserts only what the firmware or hardware shows, and its record names that reason.
 - A device-test wait ends on a firmware event or an authoritative readback of the exact state; never on a settle, a proxy or a duration ([testing](docs/TESTING.md) "Rules for tests and the gate"). A flaky test is fixed to wait on an event, never given a longer timeout or a retry.

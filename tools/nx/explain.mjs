@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { HARNESS_GROUPS } from './device-owners.mjs';
 
-// The device and check targets whose affected tasks `test:fanout` and the gate plans (test-plans.mjs) record.
+// The device and check targets whose affected tasks `test:fanout` records.
 export const DEVICE_AFFECTED_TARGETS = [
   'test-device',
   'test-conformance',
@@ -27,12 +27,6 @@ export const DEVICE_AFFECTED_TARGETS = [
 ].join(',');
 
 export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.(prov\.)?json$/;
-
-/** The task ids of an explain file: the requested tasks and their affected dependencies (the device runs). */
-export const explainedTasks = (explain) => [
-  ...Object.keys(explain.affected ?? {}),
-  ...Object.keys(explain.upstream ?? {}),
-];
 
 /** The parsed explain file at `file`. `{}` when Nx wrote none (ENOENT: nothing is affected); an unreadable or malformed file throws,
  * it must not read as "nothing reached". */

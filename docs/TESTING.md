@@ -56,7 +56,7 @@ A mocked UI test, a preview or a daemon scenario is not app E2E coverage.
 | Empty-store menu fixture | `core/digikit-menu-zero-tests:test-device` checks common menu navigation on both devices with zero DSP; `core/digikit-menu:test-device` keeps the coupled capacity checks |
 | SDK UI fixture | `ui-demo-tests:test-device` exercises the `test/ui-demo` SDK UI controls on both devices with zero DSP |
 | Public SDK headers | `sdk:test-host` and `ui-demo-tests:test-device`; add the runtime loader fixtures when load or ABI behaviour is affected |
-| Framework module, runtime | `core/runtime:rust-tests` and `core/runtime:test-assembly`, then an acceptance owner's `test-device`; `test:plan` lists the affected consumers. The merge gate runs the device tests of the changed areas, the basic device check and `test-conformance` of every affected module. Every affected `test-device` (`-- --all-affected`) belongs to the full tier, at milestone merges on request |
+| Framework module, runtime | `core/runtime:rust-tests` and `core/runtime:test-assembly`, then an acceptance owner's `test-device`; `test:plan` lists the affected consumers. The merge gate runs the device tests of the changed areas, the basic device check and `test-conformance` of every affected module. Every device test belongs to the full tier, at milestone merges on request |
 | SHARC core or transpiler | regenerate the cores, then `test` |
 | Emulator crates | `test`; the crates' Rust tests |
 | PCM pins (`tests/scenarios/*.json`, device-test `<case>.pcm.json` pins, rig pins and fingerprints) | from the signal report ([PCM pins](#pcm-pins)); a change in how a module sounds goes to Em |
@@ -114,7 +114,7 @@ A commit already in `origin/main` needs only condition 1. Fewer than 10 always s
 
 So the order is: iterate with `mise run test:changed` and at most 9 named device tests; finish the code, merge main, push, wait for green CI; run the device gate once; after a failure rerun the failed tests, fix, then run one last gate.
 
-The launcher (`tools/nx/nx.mjs`) counts from the invocation, without reading the task graph: a `test-device--<file>--<dev>` target is one run and a `test-device--<dev>` target one per project in `-p`. It counts as many whatever the names do not say: no `-p`, a project pattern, a bare `test-device` or a `*-device-check` group. Cached replays count too. `mise run test:all` checks its own selection before the host checks; the full tier and `--all-affected` are refused when Nx is about to start the command that holds the device tests. `dk:dev --test` runs one file through Vitest and is not counted.
+The launcher (`tools/nx/nx.mjs`) counts from the invocation, without reading the task graph: a `test-device--<file>--<dev>` target is one run and a `test-device--<dev>` target one per project in `-p`. It counts as many whatever the names do not say: no `-p`, a project pattern, a bare `test-device` or a `*-device-check` group. Cached replays count too. `mise run test:all` checks its own selection before the host checks; the full tier is refused when Nx is about to start the command that holds the device tests. `dk:dev --test` runs one file through Vitest and is not counted.
 
 The hook (`tools/devtools/hooks/agent-guard.mjs`) asks Em before a command that sets `DIGI_DEVICE_RUN_OK` or starts Nx itself (`pnpm exec nx`, `npx nx`, `node_modules/.bin/nx`) with a test-device target.
 
@@ -122,7 +122,7 @@ Only Em gives an exception: `DIGI_DEVICE_RUN_OK="<reason>"` lets the run start a
 
 ### Device window
 
-While a device run or an audit holds the machine, the file `out/device-window` exists (create it with `touch out/device-window`, remove it when done; a worktree also sees the one in the main checkout). Then run only `node tools/nx/gate.mjs --level test`: `tools/devtools/hooks/agent-guard.mjs` blocks `mise run test:all` and `gate.mjs --level all` until the file is gone. The guard also blocks `--all-affected`, `run-many` or `affected` with a `test-device` target and no `-p` projects, and pytest on a directory.
+While a device run or an audit holds the machine, the file `out/device-window` exists (create it with `touch out/device-window`, remove it when done; a worktree also sees the one in the main checkout). Then run only `node tools/nx/gate.mjs --level test`: `tools/devtools/hooks/agent-guard.mjs` blocks `mise run test:all` and `gate.mjs --level all` until the file is gone. The guard also blocks `run-many` or `affected` with a `test-device` target and no `-p` projects, and pytest on a directory.
 
 ## Rules for tests and the gate
 
@@ -225,7 +225,7 @@ A `runtimeAcceptance` record of a device test of the runtime loading and lifecyc
 
 ### Nx gate
 
-- `mise run test:all` runs the gate targets against `DIGI_GATE_BASE` (default `origin/main`) through `node tools/nx/gate.mjs --tier merge`; the Nx launcher runs at nice 10 and holds no benchlock slot (the tasks that need one take it, see "Benchlock slots"). `nx affected` selects every target but `test-device` (lint, types, host and Rust tests, packs, `smoke`, `pins`, ...); the device tests and conformance are selected by folder (below). `mise run test:all -- --all-affected` puts `test-device` and `test-conformance` back into `affected` (every device test whose key changed); it belongs to the full tier, at milestone merges on request, never while iterating.
+- `mise run test:all` runs the gate targets against `DIGI_GATE_BASE` (default `origin/main`) through `node tools/nx/gate.mjs --tier merge`; the Nx launcher runs at nice 10 and holds no benchlock slot (the tasks that need one take it, see "Benchlock slots"). `nx affected` selects every target but `test-device` (lint, types, host and Rust tests, packs, `smoke`, `pins`, ...); the device tests and conformance are selected by folder (below).
 **Primary device.** A device test that a folder or an area picks runs on its primary device only (`primaryDevice` in `config/gate.json`, today DN2). It runs on every device it has when the test file itself changed, when the test does not run on the primary device, or when its record sets `everyDevice: true` (it asserts behaviour that differs between devices). `gate-device-check-basic` keeps all its devices. `--all-devices` (`mise run test:all -- --all-devices`) restores every device run; `test:full` and the full-input targets keep every device.
 
 The gate selects by the diff, so it refuses an argument it would not honour (a verb such as `run-many` without a level, or `-p`/`--projects` outside a `run-many` tier) and prints the command that runs the named tasks: `node tools/nx/nx.mjs run-many -t lint -p patchkit`.
@@ -315,11 +315,11 @@ The dashboard finds running tasks from the process table: each task process has 
 
 A gate ends with one `WARNING: ... runs the real DSP and never uses it` line for each such file of its own run; it fails nothing. Drop the file's `dsp` option (`link` is the default), or, when the use cannot be seen in the calls (a word that DSP code writes and the ColdFire reads, a fault, the timing of DSP code), say so once at the top of the file: `usesRealDspFor('the line follows the playhead word of the peer program')` (`@digi/test-support/device`).
 
-#### Selection record and report
+#### Selection record
 
 Every gate run that selects device tests writes `selection.json` into the trace dir of its device command (`out/runs/gate/<stamp>-device/`, or `<stamp>/` with `DIGI_GATE_SERIAL=1`); `test-subset.mjs --run` writes it (the gate passes `--level`) and a rerun into the same dir overwrites it. `tools/nx/selection-record.mjs` turns the selection into the record and decides nothing again. Fields:
 
-- `schema` (2), `scope` (`owned`: the record lists its device runs; `affected` or `all`: the full tier ran Nx over every device target and the record has no device runs), `lane` (worktree name), `commit`, `base`, `level`, `wide`, `allDevices`, `at`.
+- `schema` (2), `scope` (`owned`: the record lists its device runs; `all`: the full tier or `e2e --all` ran every device target and the record has no device runs), `lane` (worktree name), `commit`, `base`, `level`, `wide`, `allDevices`, `at`.
 - `changed`: the changed files.
 - `deviceRuns`: `[{ id: project:target, rule, why: [{ rule, file }] }]`, every device run that ran, the basic device check expanded. `rule` is the strongest reason (order in `RULES`): `named`, `test`, `folder`, `owner`, `area`, `basic-check`, `conformance`, `affected`, `all`.
 
@@ -712,8 +712,7 @@ A `*.device.test.ts` is held tighter: it sits beside the code it proves, and of 
 3. `mise run test:ledger -- --after`.
 4. `mise run test:ledger -- --diff --map FILE`: no error, and the printed counts match the PR. Commit the map in the PR; delete it after the merge.
 5. `node tools/nx/moved-lines.mjs --strict`.
-6. `mise run test:plans`, then diff against the base plans (`--diff OLD_DIR NEW_DIR`): the PR lists the expected selection differences (a moved test selected by its new owner).
-7. `node tools/lint/arch-rules.mjs` and `node tools/nx/test-names.mjs` pass (the name and owner rules have no baseline).
+6. `node tools/lint/arch-rules.mjs` and `node tools/nx/test-names.mjs` pass (the name and owner rules have no baseline).
 
 **Pins and renames.** A pin is keyed by its own name, not by the test file's name:
 
@@ -871,9 +870,6 @@ mise run test:ledger                                          # writes dist/test
 mise run test:ledger -- --after                               # writes dist/test-ledger/after.json
 mise run test:ledger -- --diff [--allow FILE]                 # before.json against after.json
 mise run test:ledger -- --compiled                            # the exact listing: about 5 to 15 minutes; one cargo list at a time
-mise run test:plans                                           # gate plans of the last 8 merges of origin/main
-mise run test:plans -- --level test --ref SHA --count 1       # replay one level (all, test, integration, e2e) instead of the merge tier
-mise run test:plans -- --diff OLD_DIR NEW_DIR                 # compare two plan directories
 ```
 
 Levels come from `tools/nx/test-levels.mjs` (one table of the current target names): `test` (no firmware, no emulator),
@@ -899,11 +895,6 @@ addition; the map (committed in the PR, deleted after the merge) says which pair
 names kept. It prints the counts of renames, drops, level moves and added cases no line explains, and exits 1 when a removed id is
 neither mapped nor allowed, a target or covering id is absent from NEW, an attribute changed without its marker, or a line names an
 id that was not removed (stale). Pins are checked by folder (the rig key and a device pin's name are not in the ledger): every `rig/fingerprint/*.json` and `pins/*.pcm.json` under the old tests folder of a mapped case must exist at the same place under the new folder and be gone from the old one; a pin renamed with its case title is declared `pin OLD_PATH -> NEW_PATH`. A rig case renamed in place is checked with the rig kit's `rigKey`: the fingerprint of the old slug must be gone and the new slug's present. A rig run with no fingerprint writes none: the case falls back to the exact `sha256` of its TOML case and fails on any bit difference, so an orphaned tolerant pin silently loses its tolerances. The logic is `tools/nx/test-ledger-map.mjs`.
-
-`test:plans` runs the gate in explain mode (`node tools/nx/gate.mjs --tier merge --explain`, `DIGI_GATE_BASE` set to the first parent) in a
-detached worktree of each of the last merge commits and writes the sorted selected tasks to `dist/test-ledger/plans/<sha>.txt` (per worktree): the
-affected tasks from `nx affected --explain=FILE` and the device runs of the folder selection. A later change to targets or
-selection replays the samples into another directory and compares with `--diff`.
 
 ## The gate
 
