@@ -7,7 +7,7 @@ use crate::{
     audio::wav,
     health::{Check, Reading},
     measure::{rms, without},
-    motion::{ParameterPath, Row, Take},
+    motion::{Row, Take},
     output::publish,
 };
 
@@ -24,13 +24,13 @@ pub(super) fn knob(
     out: &Path,
     index: usize,
     row: &Row,
-    path: ParameterPath,
+    path: &str,
     take: &Take,
 ) -> Result<String, String> {
     let recording = &take.recording;
     let signal = &recording.channels[row.channel];
     let left = &take.residuals[row.channel];
-    let still = &take.still[row.channel];
+    let still = take.still.get(row.channel);
     let motion = recording.motion(row.kind);
     let faults = row.faults.ok_or("an example without measures")?;
     let check = if row.dropout() {
@@ -71,18 +71,21 @@ pub(super) fn knob(
     );
     let loud: Vec<f32> = left.iter().map(|v| v * 10.0).collect();
     let mut players = String::new();
-    for (name, label, samples) in [
-        ("still", "Knob held", still),
-        ("moving", "Knob moving", signal),
-        ("residual", "Residual +20 dB", &loud),
-    ] {
+    let takes = still
+        .map(|still| ("still", "Knob held", still.as_slice()))
+        .into_iter()
+        .chain([
+            ("moving", "Knob moving", signal.as_slice()),
+            ("residual", "Residual +20 dB", loud.as_slice()),
+        ]);
+    for (name, label, samples) in takes {
         let file = out.join("wav").join(format!("{slug}-{name}.wav"));
         publish(&file, &wav(samples, 1)).map_err(|e| format!("{}: {e}", file.display()))?;
         player(&mut players, label, &[&samples[part.clone()]]);
     }
     let mut text = format!(
         "{}. {}, {}, {}{}. ",
-        path.label(),
+        path,
         row.motion,
         row.device,
         row.stimulus,

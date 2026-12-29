@@ -1756,6 +1756,7 @@ version = "0.0.1"
 dependencies = [
  "device-profile",
  "dkprof",
+ "dksample",
  "patchkit-build",
  "patchkit-firmware",
  "patchkit-gen",

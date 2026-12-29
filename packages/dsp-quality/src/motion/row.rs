@@ -55,6 +55,16 @@ impl Row {
         self.faults.filter(|_| self.unjudged().is_none())
     }
 
+    /// The rests are so rough that an added click, or added zipper noise, would hide in them.
+    pub(crate) fn blind(&self) -> (bool, bool) {
+        self.faults.map_or((true, true), |f| {
+            (
+                f.click.rest_db > HIDES_CLICK_DB,
+                f.zipper.rest_db > HIDES_ZIPPER_DB,
+            )
+        })
+    }
+
     pub(crate) fn click(&self) -> bool {
         !self.pitch
             && self.measured().is_some_and(|f| {

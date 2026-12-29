@@ -143,11 +143,18 @@ pub(super) fn take(
     worst: usize,
 ) -> String {
     let recording = &take.recording;
-    let (moving, still) = (&recording.channels[channel], &take.still[channel]);
+    let moving = &recording.channels[channel];
+    // a capture of another target may have no still take
+    let still = take.still.get(channel).unwrap_or(moving);
     let residual = &take.residuals[channel];
     let n = moving.len();
     let x = |sample: usize| LEFT as f64 + (sample as f64 / n as f64) * WIDTH as f64;
-    let lanes = ["knob", "output", "minus held", "residual"];
+    let minus = if take.still.is_empty() {
+        ""
+    } else {
+        "minus held"
+    };
+    let lanes = ["knob", "output", minus, "residual"];
     let top = |lane: usize| 8 + lane * (LANE + GAP);
     let zoom_top = top(lanes.len()) + 20;
     let mut svg = open(zoom_top + 2 * LANE + GAP + 8);

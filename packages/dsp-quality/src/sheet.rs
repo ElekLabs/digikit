@@ -1,6 +1,7 @@
 //! The page of a baseline run over modules: an overview of module by check, the likely faults with picture and sound, and the
 //! tables of all values.
 
+mod captured;
 mod example;
 mod find;
 mod media;
@@ -18,6 +19,7 @@ use std::{
 use serde_json::json;
 
 use crate::{motion::ParameterPath, output::publish, parallel::in_order};
+pub use captured::write_captured;
 
 /// How a run is made.
 #[derive(Clone, Copy, Debug)]
