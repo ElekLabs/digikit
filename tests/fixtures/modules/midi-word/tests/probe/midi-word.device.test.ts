@@ -145,12 +145,19 @@ cardRigs(
         // the values written for the knob. A module unload or load writes values of its own between them (with the stock word too),
         // so the writes are matched in order against the sent values and the rest are counted; the quiet check requires none
         const got = sets.filter((x) => x.stack[2] === track).map((x) => (x.stack[4]! & 0xffff) >>> 8);
-        let k = 0;
-        for (const v of want) if (got[k] === v) k++;
-        rewritten += got.length - k;
+        // each write takes the next equal sent value within the next 40 (the values repeat every 128)
+        let from = 0;
+        let matched = 0;
+        for (const v of got) {
+          const j = want.indexOf(v, from);
+          if (j < 0 || j - from >= 40) continue;
+          matched++;
+          from = j + 1;
+        }
+        rewritten += got.length - matched;
         expect(reached, `no control change reaches the stock handler twice (track ${track + 1})`).toBeLessThanOrEqual(now.length + owed.count);
         // reached the stock handler, but stock wrote no value for this parameter (the control run shows the same with the stock word)
-        unwritten += reached - k;
+        unwritten += reached - matched;
         return now.length - reached;
       });
       return { through, lostDin: lost[0]!, lostUsb: lost[1]!, unwritten, rewritten };
@@ -175,7 +182,7 @@ cardRigs(
      * `cycles` cycles of jobs under both streams. With the service, every cycle reloads it; without (the control: the word is stock and is never written), the same streams and the
      * same unloads and loads of the other module run. Returns the totals.
      */
-    const run = async (withService: boolean, cycles: number) => {
+    const run = async (withService: boolean, cycles: number, first = 0) => {
       let dinNext = 0;
       let usbNext = 0;
       const seen = { cycles: 0, din: 0, usb: 0, lostDin: 0, lostUsb: 0, unwritten: 0, rewritten: 0, lossyCycles: {} as Record<string, number>, stockAtDispatch: 0, throughLeaf: 0, leafMoves: 0, jobs: 0 };
@@ -207,9 +214,9 @@ cardRigs(
         };
         // the DIN stream runs at the wire rate across the whole cycle; the phase of the job against it moves with the cycle number
         await din(150);
-        await rt.session.client.step(20_000 + ((i * 7919) % 400_000));
+        await rt.session.client.step(20_000 + (((first + i) * 7919) % 400_000));
         // cycle 0 is the baseline: the same streams with no job
-        const moves = (['none', 'user', 'other'] as const)[i % 3]!;
+        const moves = (['none', 'user', 'other'] as const)[(first + i) % 3]!;
         const job = i === 0 ? 'none' : !withService && moves === 'user' ? 'other' : moves;
         await h.usb(rt, async (dk) => {
           if (job !== 'none') {
@@ -279,7 +286,7 @@ cardRigs(
     for (let block = 0; block < Math.ceil((total || CYCLES[h.device as 'dt2' | 'dn2' | 'st']) / BLOCK); block++) {
       test(`block ${block + 1}: reload and unload cycles under a DIN and USB control change stream lose nothing to the swap and never see a freed address`, async () => {
         await load();
-        const seen = await run(true, Math.min(BLOCK, cyclesOf() - block * BLOCK));
+        const seen = await run(true, Math.min(BLOCK, cyclesOf() - block * BLOCK), block * BLOCK);
         expect(seen.lostUsb, 'USB control changes lost').toBe(0);
       });
     }
