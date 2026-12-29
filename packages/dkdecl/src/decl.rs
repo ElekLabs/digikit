@@ -171,12 +171,13 @@ impl Decl {
         Ok(out)
     }
 
-    /// The text of `imports/order.toml` with the optional imports it does not list appended, when there are any: `patchkit gen` writes it, so
-    /// the position of an optional import is recorded and stays.
-    pub fn recorded_order(&self) -> Result<Option<String>> {
-        let imports: Vec<_> = self.chunks().filter(|(_, c)| c.top() == "import").collect();
-        let order = self.order_of(&imports)?;
-        order.recorded(self.order_text()?)
+    /// The optional imports that `imports/order.toml` does not list: `patchkit gen` refuses them.
+    pub fn unrecorded_optional(&self) -> Result<Vec<String>> {
+        let imports: Vec<_> = self
+            .chunks()
+            .filter(|(_, c)| c.top() == "import")
+            .collect();
+        Ok(self.order_of(&imports)?.unrecorded_optional().to_vec())
     }
 
     /// The tables of every file but the import order, in path order.

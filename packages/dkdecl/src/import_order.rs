@@ -2,7 +2,8 @@
 //!
 //! A module names its imports in its header and the loader binds them by name, so for most imports the place is free: a new one needs no line
 //! in `order.toml`, and two branches that each add one merge without a conflict. The exception is an optional import (`requires`): the
-//! resident core gives these to the system package by position, so `patchkit gen` records each new one at the end of the list.
+//! resident core gives these to the system package by position, and their number is part of its table's layout. So a new one is a new
+//! `RESIDENT_MAJOR`, its name goes into `order.toml` by hand, and `patchkit gen` refuses one that is not there.
 
 use crate::decl::{DIR, IMPORT_ORDER};
 
@@ -52,20 +53,9 @@ impl ImportOrder {
         &self.names
     }
 
-    /// `text` (of `order.toml`) with the unrecorded optional imports appended to its list; None when every optional import is listed.
-    pub fn recorded(&self, text: &str) -> Result<Option<String>, String> {
-        if self.unrecorded.is_empty() {
-            return Ok(None);
-        }
-        let end = text
-            .rfind(']')
-            .ok_or_else(|| format!("{DIR}/{IMPORT_ORDER}: the list has no end"))?;
-        let added: String = self
-            .unrecorded
-            .iter()
-            .map(|n| format!("    {n:?},\n"))
-            .collect();
-        Ok(Some(format!("{}{added}{}", &text[..end], &text[end..])))
+    /// The optional imports that `order.toml` does not list, by name.
+    pub fn unrecorded_optional(&self) -> &[String] {
+        &self.unrecorded
     }
 }
 

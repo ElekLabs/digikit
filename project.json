@@ -189,6 +189,7 @@
         "{workspaceRoot}/packages/runtime-abi/src/import-order.ts",
         "{workspaceRoot}/packages/runtime-abi/src/sdk-decl.ts",
         "{workspaceRoot}/sdk/decl/**/*.toml",
+        "{workspaceRoot}/runtime/core/abi/src/resident/table.rs",
         { "runtime": "git merge-base HEAD origin/main" },
         { "externalDependencies": ["smol-toml"] }
       ],
@@ -197,7 +198,7 @@
         "command": "node tools/nx/import-order.mjs",
         "cwd": "."
       },
-      "description": "The optional imports keep their places against the merge base with origin/main, and sdk/decl/imports/order.toml only grows at its end; a new runtime MINOR frees both (`lint` depends on it)."
+      "description": "The optional imports keep their places against the merge base with origin/main, and sdk/decl/imports/order.toml only grows at its end; only a new RESIDENT_MAJOR frees both (`lint` depends on it)."
     },
     "service-versions": {
       "executor": "nx:run-commands",

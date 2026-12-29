@@ -98,6 +98,22 @@ fn a_failed_commit_undoes_the_load() {
     }
 }
 
+/// A call added since the last release (`since = "next"`) is packed as the version of the tree, which a runtime from before the call has too: the
+/// version passes and the load is refused by the name, with no module named as missing.
+#[test]
+fn a_call_that_a_runtime_of_the_same_version_lacks_is_refused_as_an_import() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        let mut f = module_file_with(&[(12, 1 << 24)], &[b"dk_not_yet"]);
+        put(&mut f, dkheader::H_RUNTIME, dkrt_sdk::RUNTIME_VERSION);
+        seal(&mut f);
+        let mut l = loader_of(Init::Ok, f);
+        assert_eq!(l.load(PATH.as_ptr()), E_IMPORT);
+        assert_eq!(l.m.allocs, 0);
+        assert_eq!(l.missing()[0], 0);
+    }
+}
+
 #[test]
 fn a_need_of_init_is_returned_as_the_missing_service() {
     let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());

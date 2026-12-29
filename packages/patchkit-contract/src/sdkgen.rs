@@ -3868,6 +3868,14 @@ fn service_constants(
 /// The outputs, reading `sdk/decl` and the runtime's `abi.toml` under the repository root.
 pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
     let decl = decl::Decl::read(root)?;
+    // an optional import is a change of the resident table's layout: never recorded without the author knowing it
+    if let Some(name) = decl.unrecorded_optional()?.first() {
+        return Err(err!(
+            "{}/{}: the optional import {name} has no place. An optional call changes the layout of the resident table: raise RESIDENT_MAJOR (runtime/core/abi/src/resident/table.rs), which needs a flash, then add the name at the end of the list (sdk/README.md \"Add a call\")",
+            decl::DIR,
+            decl::IMPORT_ORDER
+        ));
+    }
     let text = decl.text()?;
     let services = crate::service_catalogue::read(root)?;
     let text = with_generated_service_rows(&text, &services)?;
@@ -3883,9 +3891,6 @@ pub fn generate(root: &std::path::Path) -> Result<Vec<(String, String)>> {
         std::fs::read_to_string(&abi_path).map_err(|e| err!("{}: {e}", abi_path.display()))?;
     files.extend(crate::abigen::render(&abi, &abi_inputs(&text)?)?);
     files.push(import_table::file(&parse(&text)?)?);
-    if let Some(order) = decl.recorded_order()? {
-        files.push((format!("{}/{}", decl::DIR, decl::IMPORT_ORDER), order));
-    }
     let core_tables = core_tables_rs(&parse(&text)?);
     files.push((
         SVC_ABI_OUT.to_string(),

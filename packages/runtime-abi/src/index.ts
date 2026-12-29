@@ -6,5 +6,5 @@ export { classifyService, surfaceOf } from './service-surface.ts';
 export type { Surface } from './service-surface.ts';
 export { checkAbi } from './check.ts';
 export type { AbiCheck, Source } from './check.ts';
-export { orderRefusals, readImportOrder } from './import-order.ts';
+export { orderRefusals, readImportOrder, residentMajor, RESIDENT_TABLE } from './import-order.ts';
 export type { ImportOrder } from './import-order.ts';

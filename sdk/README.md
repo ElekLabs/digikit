@@ -103,7 +103,15 @@ What the declaration also needs depends on where the function is:
 
 `since = "next"` means that the call is not in a release. It counts as the version in `version.toml`, so you do not edit that file. `nx release version` of the group `runtime` writes the new number in its place ([releasing](../docs/RELEASING.md)). A runtime or a service file without the call refuses a module that uses it, with `E_IMPORT` and the name of the call. A new call of a service also needs a new version of the service: `node tools/nx/service-versions.mjs` says which.
 
-Do not add the name to `imports/order.toml`. A module binds a call by its name, so the place of the name has no effect on a module. Thus two branches that each add a call merge without a conflict. There is one exception: an optional call (`requires`) has a fixed place, because the resident core gives these calls to the system package by position. `patchkit gen` adds it at the end of `order.toml`; commit that line. It also needs its name in the `optional` list of `runtime/core/module.toml`. The check `import-order` (part of `lint`) refuses a change of these places.
+Do not add the name to `imports/order.toml`. A module binds a call by its name, so the place of the name has no effect on a module. Thus two branches that each add a call merge without a conflict. ### Optional calls
+
+An optional call (`requires`) is not a two-place change, and you cannot add one safely with only an upload. The resident core gives these calls to the system package by position, in an array at the start of `LinkRows`. One more entry moves all the fields after it: an older package on a newer core passes the version checks and reads wrong addresses. So an added, removed or moved optional call needs:
+
+1. a new `RESIDENT_MAJOR` in `runtime/core/abi/src/resident/table.rs`, and thus a flash;
+2. its name at the end of `order` in `sdk/decl/imports/order.toml`, by hand (`patchkit gen` stops until it is there);
+3. its name in the `optional` list of `runtime/core/module.toml`.
+
+The check `import-order` (part of `lint`) compares the number and order of the optional calls with the merge base and refuses a change without a new `RESIDENT_MAJOR`.
 
 Two branches that each add a call can still get a conflict in the generated files, and in the function files when both add at one place. Do not solve a conflict in a generated file by hand: take one side of the file, then run `mise run gen:modules`, which writes it again.
 
