@@ -18,8 +18,6 @@ use crate::measure::{
 const NO_EFFECT_DB: f64 = -80.0;
 /// What a movement must add before its level counts for the order of the table. It is no limit.
 const NEW_DB: f64 = 6.0;
-/// A held note lasts a whole take when its level at the end of one is within 20 dB of its level early.
-
 /// One knob, one sound, one motion.
 #[derive(Clone, Serialize)]
 pub(super) struct Row {
@@ -87,7 +85,8 @@ pub(super) struct Take {
     pub(super) residual: Vec<f32>,
 }
 
-/// Whether the sound must be struck again to keep sounding.
+/// Whether the sound must be struck again to keep sounding: a held note lasts a whole take when its level at the end of one is
+/// within 20 dB of its level early.
 fn dies(subject: &dyn Subject, stimulus: Stimulus) -> Result<bool, String> {
     let blocks = Course::continuous().blocks();
     let out = subject.render(
