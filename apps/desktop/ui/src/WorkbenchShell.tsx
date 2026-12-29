@@ -129,6 +129,7 @@ import { bindQuit } from './workspace/workspace-quit';
 import { holds } from './session/holds';
 import { bindAppLog } from './log/app-log';
 import Navigation from './shell/Navigation';
+import MeasuringStatus from './live/MeasuringStatus';
 import StatusBar from './shell/StatusBar';
 import { isStopped } from './target/target-menu-items';
 import StartEmulatorButton from './emulator/StartEmulatorButton';
@@ -1336,6 +1337,7 @@ export default function WorkbenchShell(
         inactive={isEmulator() ? paused() || !emulatorLoaded() || !!booting() : connection().state !== 'connected'}
         label={statusLabel()}
         remoteAudio={<Show when={remoteAudio}>{(audio) => <RemoteAudio audio={audio()} source={selected} />}</Show>}
+        measuring={<MeasuringStatus run={liveRun} />}
         outputDevice={audio()?.output_device}
         dspOff={isEmulator() && emulatorLoaded() && dspHere() && info()?.dsp?.enabled === false}
         rate={rate()}

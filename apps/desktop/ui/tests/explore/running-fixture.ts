@@ -13,6 +13,7 @@ export function fakeRunning(release: string) {
     ran: [] as { entry: number; samples: number }[],
     costs: false,
     watched: undefined as number | undefined,
+    subject: 'made-up target',
   };
   let due: (() => void) | undefined;
   const source: LiveSource = {
@@ -52,7 +53,7 @@ export function fakeRunning(release: string) {
       refresh: async () => false,
       identify: (_processor, addresses) => Promise.all(addresses.map(unit)),
     }),
-    subject: () => 'made-up target',
+    subject: () => world.subject,
     after: (_ms, work) => {
       due = work;
       return () => void (due = undefined);
