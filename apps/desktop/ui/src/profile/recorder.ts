@@ -37,6 +37,7 @@ import type { FrozenTrace } from './span-recording';
 import { sampledPcs, type Hotspot } from './hotspots';
 import { createCaptureCapabilities, type CaptureCapabilities } from './capabilities';
 import { errorText } from '@digi/error-text';
+import type { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
 
 /** The part of the session the pane uses. */
 export type ProfileSession = Pick<
@@ -148,6 +149,8 @@ export interface ProfileDeps {
   sessionContext?: () => SessionCaptureContext | undefined;
   /** The controller's rpc: set when the target is the emulator (Start then also starts `cf.profile` and `sharc.profile`). */
   rpc?: EmuRpc;
+  /** Who else has `cf.profile` in the app (a live measurement): a recording takes it back before it clears the counters. */
+  profiler?: ProfilerLoan;
   loadLibrary: (device: string) => Promise<LibraryModule[]>;
   prof?: () => Promise<DkProf>;
   /** The maps and load table of the running image (the emulator's names), to name the DSP counters. */
@@ -591,7 +594,10 @@ export function createRecorder(deps: ProfileDeps): Recorder {
       active = {};
       const faults: ProfileFaults = { without: [], other: [] };
       const wanted: [keyof typeof active, string, Source<Part>][] = [];
-      if (capabilities.mainHotspots === true) wanted.push(['cf', 'cf.profile', cfSource()]);
+      if (capabilities.mainHotspots === true) {
+        await deps.profiler?.reclaim();
+        wanted.push(['cf', 'cf.profile', cfSource()]);
+      }
       if (dspHotspotsRequested) wanted.push(['sharc', 'sharc.profile', sharcSource()]);
       else if (withDspHotspots && capabilities.dspHotspots !== true) faults.other.push(capabilities.dspHotspots);
       for (const [key, method, src] of wanted) {

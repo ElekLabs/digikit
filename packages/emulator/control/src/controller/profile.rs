@@ -1,6 +1,32 @@
 //! The CF and SHARC profilers: which core a request names and the peer it needs.
 
 use super::*;
+#[cfg(feature = "cf-profile")]
+use elektron_native_boot::cfprof::{MAX_INTERVAL, Sampling};
+
+/// The `interval` and `timing` of a `cf.profile` start, over the core's default.
+#[cfg(feature = "cf-profile")]
+fn sampling(
+    default: Sampling,
+    interval: Option<u64>,
+    timing: Option<bool>,
+) -> Result<Sampling, RpcError> {
+    let interval = match interval {
+        None => default.interval,
+        Some(n) => u32::try_from(n)
+            .ok()
+            .filter(|n| (1..=MAX_INTERVAL).contains(n))
+            .ok_or_else(|| {
+                RpcError::bad_params(format!(
+                    "interval is 1 to {MAX_INTERVAL} instructions, not {n}"
+                ))
+            })?,
+    };
+    Ok(Sampling {
+        interval,
+        timing: timing.unwrap_or(default.timing),
+    })
+}
 
 /// The ColdFire core a `cf.profile` call addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,8 +70,9 @@ impl Controller {
         self.profiling.lock().expect("profiling")
     }
 
-    /// `cf.profile {enable?, core?}`: true starts the ColdFire profile of the core and clears it, false stops and clears, no `enable`
-    /// reads the counters since the start (like `sharc.profile`). `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
+    /// `cf.profile {enable?, core?, interval?, timing?}`: true starts the ColdFire profile of the core and clears it, false stops and
+    /// clears, no `enable` reads the counters since the start (like `sharc.profile`). `interval` is the instructions per PC sample
+    /// (64 on the main core, 1 on the peer), `timing: false` leaves out the path times and `run_fast` exit counts. `core` is `"main"` (default) or `"peer"` (the second ColdFire of a
     /// two-CPU board; refused where the runtime has none). The cores are independent.
     pub(super) fn rpc_cf_profile(&mut self, p: &Params) -> RpcResult {
         #[cfg(feature = "cf-profile")]
@@ -53,19 +80,27 @@ impl Controller {
             let enable = p.opt_bool("enable")?;
             let core = CfCore::parse(p.opt_str("core")?)?;
             if core == CfCore::Peer {
-                return self.rpc_cf_profile_peer(enable);
+                return self.rpc_cf_profile_peer(p, enable);
             }
             let restarts = self.profiling().cf_restarts();
-            // Set before the runtime call: a stop always clears the flag, a start is kept until a runtime arms it.
             if let Some(on) = enable {
-                self.profiling().want_cf(on);
-            }
-            if let Some(on) = enable {
-                self.engine.set_cf_profile(on)?;
+                let sampling = if on {
+                    Some(sampling(
+                        Sampling::main(),
+                        p.opt_u64("interval")?,
+                        p.opt_bool("timing")?,
+                    )?)
+                } else {
+                    None
+                };
+                // Set before the runtime call: a stop always clears it, a start is kept until a runtime arms it.
+                self.profiling().want_cf(sampling);
+                self.engine.set_cf_profile(sampling)?;
                 return Ok(json!({"enabled": on, "core": "main"}));
             }
             let mut v = self.engine.cf_profile()?;
             v["core"] = "main".into();
+            v["enabled"] = self.profiling().cf_wanted().is_some().into();
             v["controller_cpu_ns"] = elektron_native_boot::thread_cpu_ns().into();
             v["restarts"] = restarts.into();
             Ok(v)
@@ -82,15 +117,25 @@ impl Controller {
 
     /// The `core: "peer"` half of `cf.profile`.
     #[cfg(feature = "cf-profile")]
-    fn rpc_cf_profile_peer(&mut self, enable: Option<bool>) -> RpcResult {
+    fn rpc_cf_profile_peer(&mut self, p: &Params, enable: Option<bool>) -> RpcResult {
         let restarts = self.profiling().peer_restarts();
         require_peer(self.engine.has_peer_cpu()?)?;
         if let Some(on) = enable {
-            self.profiling().want_peer(on);
-            self.engine.set_peer_profile(on)?;
+            let sampling = if on {
+                Some(sampling(
+                    Sampling::peer(),
+                    p.opt_u64("interval")?,
+                    p.opt_bool("timing")?,
+                )?)
+            } else {
+                None
+            };
+            self.profiling().want_peer(sampling);
+            self.engine.set_peer_profile(sampling)?;
             return Ok(json!({"enabled": on, "core": "peer"}));
         }
         let mut v = self.engine.peer_profile()?;
+        v["enabled"] = self.profiling().peer_wanted().is_some().into();
         v["restarts"] = restarts.into();
         Ok(v)
     }

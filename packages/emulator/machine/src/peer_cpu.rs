@@ -615,10 +615,10 @@ impl PeerCpu {
         }
     }
 
-    /// Starts (`true`) or stops (`false`) the profile and clears its counters. Every instruction is sampled once, so the counts are exact.
+    /// Starts (`Some`) or stops (`None`) the profile and clears its counters. The core keeps no host clock: `timing` changes nothing.
     #[cfg(feature = "cf-profile")]
-    pub fn set_profile(&mut self, on: bool) {
-        self.prof = on.then(Default::default);
+    pub fn set_profile(&mut self, sampling: Option<crate::cfprof::Sampling>) {
+        self.prof = sampling.map(|s| Box::new(crate::cfprof::CfProf::new(s)));
         self.prof_base = [
             self.cpu.icount,
             self.frames_raised,
@@ -800,7 +800,7 @@ impl PeerCpu {
             #[cfg(feature = "cf-profile")]
             if let Some(prof) = self.prof.as_mut() {
                 prof.add(2, 0, 1);
-                prof.sample(self.cpu.pc, 1);
+                prof.tick(self.cpu.pc, 1);
             }
             let mut bus = PeerBus {
                 mem: &mut self.mem,
@@ -944,7 +944,7 @@ mod tests {
         let mut window = vec![0u8; WINDOW_BYTES as usize];
         assert!(peer.profile().is_none(), "off by default");
         peer.run(&mut window, 10).unwrap();
-        peer.set_profile(true);
+        peer.set_profile(Some(crate::cfprof::Sampling::peer()));
         peer.run(&mut window, 100).unwrap();
         let v = peer.profile().unwrap();
         assert_eq!(v["core"], "peer");
@@ -957,7 +957,7 @@ mod tests {
             .find(|p| p["path"] == "step_once")
             .unwrap();
         assert_eq!(step["instructions"], 100);
-        peer.set_profile(false);
+        peer.set_profile(None);
         assert!(peer.profile().is_none());
     }
 

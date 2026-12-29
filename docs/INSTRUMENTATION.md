@@ -294,6 +294,37 @@ not scenario events, so check 1 has the MIDI DIN note and the card of the boot o
 Check 2 uses FUNC+SRC for the machine list and FUNC+FX for the FX view (the FX key alone does not open it on DN2); on a device where that is not the list, the SRC page and the hooks of the list
 still fire from the page, and the report shows which probes had no hit.
 
+## Running now (live measurement)
+
+Which functions of the running emulator's main processor run, how often and called by whom, for the Workbench's Firmware page. One owner,
+`LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
+from a `LiveSource` and ends by itself when the emulator stops, reloads or restores, or the target changes. Nothing is on until it starts.
+
+| measure | turned on by | instrument | how |
+|---|---|---|---|
+| a function ran in the window, or did not | `start` | `coverage.start/dump` | counted: every executed instruction |
+| its share of the window's instructions (not of what it calls) | `showCost(setting)` | `cf.profile {interval, timing: false}` | sampled |
+| calls of one chosen function, callers of the first 256 of a window | `watch(entry)` | `pc.probe.set/report` | counted |
+
+The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are also what says which code runs. An instrument that another tool
+has is left alone (`coverage.dump` has `ranges`, `cf.profile` has `enabled`), and a Profile recording takes `cf.profile` back. A `cf.profile` or
+coverage that a measurement left on when the app went away is taken back only where it can be known as ours (coverage and the probe, not
+`cf.profile`). Addresses are named by the image's ship map and its load table (our modules, read with `mem.cf.peek`, again for each window) and by
+the firmware index (functions). While it measures, the requests wake a guest that the idle gate holds.
+
+`cf.profile` cost on the emulator, one run (DT2 1.17 with the runtime, DSP `link`, a playing pattern; host instructions retired by the daemon
+over 2 emulated seconds, median of 3, spread 0.1%, against the profile off):
+
+| interval (instructions per sample) | `timing: false` | with path timing | of the 20 heaviest functions at 64, still in the top 20 |
+|---|---|---|---|
+| 64 (`fine`) | +5.2% | +20.6% | 20 (same setting again) |
+| 256 | +4.7% | +20.2% | 20 |
+| 1024 (`normal`) | +4.5% | +20.0% | 16 |
+| 4096 (`coarse`) | +4.6% | +20.0% | 15 |
+
+The interval hardly changes the cost; the path timing does. With the profile off the daemon retired 22.13 G instructions against 22.07 G before
+the interval was added (+0.3%, not explained; the PGO profile was stale for both).
+
 ## Instruction spans (ColdFire)
 
 `coupled-run --span NAME=ENTRY:EXIT` (repeatable) counts the ColdFire instructions from the PC ENTRY to the PC EXIT on each pass.

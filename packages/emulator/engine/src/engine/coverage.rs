@@ -16,6 +16,8 @@ use super::*;
 pub struct CoverageDump {
     /// The generation of the running runtime (the number of installs before it).
     pub generation: u64,
+    /// The ranges being recorded; empty when the recording is off. A client reads it to leave another's recording alone.
+    pub ranges: Vec<(u32, u32)>,
     /// The start addresses the running runtime ran, ascending.
     pub hits: Vec<u32>,
     /// `(generation, hits)` of each replaced runtime that ran something in the ranges, oldest first.
@@ -61,6 +63,7 @@ impl Recording {
         };
         CoverageDump {
             generation: self.generation,
+            ranges: self.ranges.clone(),
             hits,
             retired: retired
                 .into_iter()

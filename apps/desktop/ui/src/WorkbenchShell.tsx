@@ -85,6 +85,8 @@ import { syncAppIcon } from './app-icon';
 import { createLogFollow, followSession, type FollowEnv } from './log/log-follow';
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log/log-names-backend';
+import { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
+import { createWorkbenchLiveRun } from './live/live-run-backend';
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
 import InstrumentDock from './layout/InstrumentDock';
@@ -380,6 +382,24 @@ export default function WorkbenchShell(
     locate: hostSymbols?.explore?.locate,
     revision: hostSymbols?.revision,
   });
+  // what runs now in the emulator; nothing is measured until a view starts it
+  const profiler = new ProfilerLoan();
+  const liveRun = createWorkbenchLiveRun({
+    host: untrack(() => props.host),
+    profiler,
+    locator: functionLocator,
+    target: selected,
+    emulatorStart: () => (emulatorLoaded() ? emulatorGeneration() : undefined),
+    prof: () => dkprof(),
+  });
+  createEffect(() => {
+    selected();
+    emulatorGeneration();
+    emulatorLoaded();
+    void liveRun.subjectChanged();
+  });
+  onCleanup(untrack(() => fw.env.onPageLeave)({ left: () => void liveRun.stop() }));
+  onCleanup(() => void liveRun.stop());
   const addressLinks: AddressLinks = {
     resolve: functionLocator.resolve,
     openFunction: ({ release, function: found }, from) =>
@@ -1238,6 +1258,7 @@ export default function WorkbenchShell(
                 <SidePanels
                   dock={layout}
                   host={props.host}
+                  profiler={profiler}
                   stageFiles={stageFiles}
                   visible={workspacePage()}
                   liveDsp={performanceOpen() && performanceView() === 'DSP blocks' && !savedPerformance.current()}

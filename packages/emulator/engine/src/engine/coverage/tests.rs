@@ -17,6 +17,7 @@ fn replaced_runtimes_keep_their_hits_apart_by_generation() {
     r.retire(Vec::new());
     let dump = r.dump(vec![0x2000], false);
     assert_eq!(dump.generation, 3);
+    assert_eq!(dump.ranges, RANGE);
     assert_eq!(dump.hits, vec![0x2000]);
     assert_eq!(
         dump.retired,
@@ -41,5 +42,10 @@ fn start_and_stop_drop_every_carried_hit() {
     assert!(r.dump(Vec::new(), false).retired.is_empty());
     r.retire(vec![0x3000]);
     r.start(&[]);
-    assert!(r.dump(Vec::new(), false).retired.is_empty());
+    let off = r.dump(Vec::new(), false);
+    assert!(off.retired.is_empty());
+    assert!(
+        off.ranges.is_empty(),
+        "a client reads this to see it is off"
+    );
 }
