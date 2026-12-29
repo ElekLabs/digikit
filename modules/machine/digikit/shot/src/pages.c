@@ -1,4 +1,5 @@
 #include "shot.h"
+#include "shot_piece.h"
 #include <dk_glyphs.h>
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
@@ -242,9 +243,12 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
                       : DK_WAVEFORM_READY;
     wave.frames = frames;
     wave.window = view.window;
+    /* The markers frame the piece that plays: an END before START swaps them, and the knob that turns then moves the other line. */
+    int crossed = end_frame < start_frame;
+    shot_piece(&start_frame, &end_frame, frames);
     wave.start_frame = start_frame;
     wave.end_frame = end_frame;
-    wave.active = view.end_active ? DK_RANGE_END : DK_RANGE_START;
+    wave.active = (view.end_active != 0) != crossed ? DK_RANGE_END : DK_RANGE_START;
     wave.overview = peaks;
     wave.bins = bins;
     wave.exact = window;
