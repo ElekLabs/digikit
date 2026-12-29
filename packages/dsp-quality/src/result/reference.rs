@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const STORED: &str = include_str!("../../reference/stock-motion.json");
+/// Stock knobs whose movement asks for new sound, which counts like a fault: the position in the sample, more echoes, more
+/// crush. A pitch knob is marked as such in the stored rows.
+const NEW_SOUND: [&str; 3] = ["sample start", "delay feedback", "bit reduction"];
 
 /// By expectation id.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -17,7 +20,7 @@ impl Reference {
         serde_json::from_str::<Value>(STORED).map_or_else(|_| Self::default(), |v| Self::of(&v))
     }
 
-    /// The loudest fault that a stock knob adds. Knobs that ask for new sound are left out: a pitch knob and the sample start.
+    /// The loudest fault that a stock knob adds, without the knobs that ask for new sound.
     pub(crate) fn of(stored: &Value) -> Self {
         let worst = |name: &str| {
             stored["rows"]
@@ -26,7 +29,7 @@ impl Reference {
                 .flatten()
                 .filter(|row| {
                     row["pitch"] != true
-                        && row["knob"] != "sample start"
+                        && !NEW_SOUND.iter().any(|&knob| row["knob"] == knob)
                         && row["unjudged"].is_null()
                         && row[format!("{name}_blind")] != true
                 })
