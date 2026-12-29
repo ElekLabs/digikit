@@ -1144,6 +1144,7 @@ keep them under `out/` and never commit them. The stored numbers are
 - A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
   silent for long ends.
 - No still take is recorded, so a knob without effect on the sound is not marked.
+- The looped DT2 sample has one small step where it first wraps, 1 s after the note. It is not judged.
 
 ### Listen to a send return
 
