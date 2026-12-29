@@ -1,0 +1,27 @@
+[module]
+id = "test/midi-word-user"
+version = "0.1.0"
+name = "MIDI word client"
+category = "test"
+type = "raw"
+author = "digikit"
+status = "experimental"
+summary = "Probe fixture: a module with a hard need on the MIDI word patch service, so the card loads it"
+ports = ["dt2-1.17", "dn2-1.12", "st-1.42"]
+requires = []
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+"dn2-1.12" = "experimental"
+"st-1.42" = "experimental"
+
+[[service_import]]
+service = "midi-word"
+min_version = "0.1.0"
+names = ["midi_word_value"]
+
+[[object]]
+path = "build/midi-word-user.dko.json"
+sources = ["src/c/user.c"]
+place = "cf.expansion"
