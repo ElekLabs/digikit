@@ -65,9 +65,9 @@ class Sharc:
     cpu = "sharc"
     address_width = 6
 
-    def __init__(self, image: str):
+    def __init__(self, image: str, path: str | None = None):
         self.image = short_image(image)
-        self.path = database_path(image, "sharc", SHARC_DIR)
+        self.path = path or database_path(image, "sharc", SHARC_DIR)
         self.db = open_ro(self.path)
         self.meta = (
             dict(self.db.execute("SELECT key, value FROM meta").fetchall())
@@ -983,14 +983,14 @@ def cmd_search(img: Sharc, term: str, where: str | None, cap: int) -> list[str]:
 def build_images(
     image: str, other: str | None, *, report: Callable[[str], None] = print
 ) -> None:
-    from tools.sharc_dev import sharc_catalog, sharcdb
+    from tools.sharc_dev import sharc_catalog
 
-    for name in filter(None, (image, other)):
+    names = [name for name in (image, other) if name]
+    for name in names:
         blob = os.path.join(ROOT, "out", "sections", name, "section_7_BLOB.bin")
         if not os.path.isfile(blob):
             raise FwError(f"no SHARC blob for {name}: expected {blob}")
-        artifacts = FirmwareArtifacts(name, "sharc")
-        sharcdb.build_database(blob, str(artifacts.database), name=name)
-        artifacts.publish_legacy_alias()
     if sharc_catalog.catalog(image, other, report=report):
         raise FwError("SHARC catalog build failed")
+    for name in names:
+        FirmwareArtifacts(name, "sharc").publish_legacy_alias()
