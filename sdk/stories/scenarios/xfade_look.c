@@ -99,8 +99,8 @@ int32_t dk_machine_page_set_turn_scale(uint32_t slot, uint32_t raw_per_step)
     return 0;
 }
 
-/* page 1: the stock grid with SHOT's knob pictures and XFD on F, then SHOT's own overlay over A, B and D */
-static void xl_page_one(const dk_canvas *c, const dk_page_state *f, int xfd, int turning)
+/* page 1: the stock grid with SHOT's knob pictures (bottom row START, LOOP, XFD, END), then SHOT's own overlay over A, B and D */
+static void xl_page_one(const dk_canvas *c, const dk_page_state *f, int turning)
 {
     static char value[8];
     dk_param_cell cells[8];
@@ -110,15 +110,18 @@ static void xl_page_one(const dk_canvas *c, const dk_page_state *f, int xfd, int
     cells[3] = dk_param_cell_make("SMP", dk_story_glyph("widget/knob"), 0, 0, 127);
     cells[4] = dk_param_cell_make("START", dk_story_glyph("play/start-knob"),
                                   f->word_values[SHOT_P_START] >> 8, 0, 127);
-    cells[5] = dk_param_cell_make("XFD", dk_story_glyph("play/crossfade"), xfd, 0, 127);
-    cells[6] = dk_param_cell_make(0, 0, 0, 0, 127);
+    cells[5] =
+        dk_param_cell_make("LOOP", dk_story_glyph("play/loop-knob"), (int)shot_look_loop, 0, 127);
+    cells[6] =
+        dk_param_cell_make("XFD", dk_story_glyph("play/crossfade"), (int)shot_look_xfd, 0, 127);
     cells[7] = dk_param_cell_make("END", dk_story_glyph("play/end-knob"),
                                   f->word_values[SHOT_P_END] >> 8, 0, 127);
-    cells[2].state = cells[6].state = DK_CELL_EMPTY;
-    if (turning) {
-        dk_story_number_text(value, xfd);
-        cells[5].value_text = value;
-        cells[5].selected = 1;
+    cells[2].state = DK_CELL_EMPTY;
+    if (turning) { /* 1: XFD, 2: LOOP */
+        int k = turning == 2 ? 5 : 6;
+        dk_story_number_text(value, cells[k].value);
+        cells[k].value_text = value;
+        cells[k].selected = 1;
     }
     dk_param_page_draw(c, cells, 8, dk_story_glyph("widget/knob"), 0, 0);
     shot_controls_draw(c, f);
@@ -128,7 +131,7 @@ static void xfade_look_live(const dk_canvas *c)
 {
     dk_page_state f;
     int32_t words[SHOT_P_COUNT] = {0};
-    int start = xl_env("XL_START", 40), end = xl_env("XL_END", 96), zoom = xl_env("XL_ZOOM", 0);
+    int start = xl_env("XL_START", 30), end = xl_env("XL_END", 100), zoom = xl_env("XL_ZOOM", 0);
     int at_end = xl_env("XL_AT_END", 0);
     memset(&f, 0, sizeof f);
     f.version = 1;
@@ -141,10 +144,12 @@ static void xfade_look_live(const dk_canvas *c)
     memcpy(f.word_values, words, sizeof words);
     shot_look_xfd = (uint32_t)xl_env("XL_XFD", 0);
     shot_look_turning = (uint32_t)xl_env("XL_TURN", 0);
+    shot_look_loop = (uint32_t)xl_env("XL_LOOP", 58);
+    shot_look_loop_turned = (uint32_t)xl_env("XL_LOOPTURN", 0);
     sample_view_init(&shot_samples, (dk_sample_pool *)&shot_samples);
     shot_range_init();
     if (xl_env("XL_PAGE", 2) == 1) {
-        xl_page_one(c, &f, (int)shot_look_xfd, (int)shot_look_turning);
+        xl_page_one(c, &f, (int)(shot_look_loop_turned ? 2 : shot_look_turning));
         return;
     }
     left_range[0] = 1;

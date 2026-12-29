@@ -18,7 +18,8 @@
 /** The two markers. */
 typedef enum dk_range_mark {
     DK_RANGE_START = 0, /**< the START marker: its flag is at the top */
-    DK_RANGE_END = 1    /**< the END marker: its flag is at the bottom */
+    DK_RANGE_END = 1,   /**< the END marker: its flag is at the bottom */
+    DK_RANGE_LOOP = 2   /**< PROTOTYPE: the LOOP START marker: its flag is at the bottom */
 } dk_range_mark;
 
 /** What the markers show. Make it with `dk_range_markers_view_make`. */
@@ -30,6 +31,8 @@ typedef struct dk_range_markers_view {
     uint32_t end_frame;     /**< the frame of the END marker */
     int32_t
         active; /**< the marker that the knob moves, a `dk_range_mark`: its line is solid, the other is dotted */
+    const uint32_t
+        *loop; /**< PROTOTYPE: the frame where the loop starts, between the two; NULL for none */
 } dk_range_markers_view;
 
 /** The smallest `size` that a `dk_range_markers_view` and a `dk_range_markers_style` can have. They never change. */
@@ -57,6 +60,8 @@ typedef struct dk_range_markers_style {
     int32_t halo;      /**< the clear pixels around each mark */
     /** the width and height of the arrow of a marker outside the window */
     int32_t arrow_w, arrow_h;
+    /** PROTOTYPE: not 0: the flag is a box with a window; 0: a small triangle that points into the loop */
+    int32_t boxed;
 } dk_range_markers_style;
 
 /**
@@ -73,7 +78,8 @@ static inline dk_range_markers_style dk_range_markers_style_stock(void)
                                     DK_RANGE_DOT_PITCH,
                                     DK_RANGE_HALO,
                                     DK_RANGE_ARROW_W,
-                                    DK_RANGE_ARROW_H};
+                                    DK_RANGE_ARROW_H,
+                                    0};
 }
 
 /**

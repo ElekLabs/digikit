@@ -50,7 +50,8 @@ typedef struct dk_waveform_view {
     uint32_t held_cols;  /**< the number of `held` peaks */
     const uint32_t *
         playhead; /**< the frame of the playhead; NULL for no playhead. It is drawn only inside the window */
-    const dk_peaks_fade *fade; /**< PROTOTYPE: the loop crossfade; NULL for none */
+    const dk_peaks_fade *fade;  /**< PROTOTYPE: the loop crossfade; NULL for none */
+    const uint32_t *loop_frame; /**< PROTOTYPE: the frame of the LOOP START marker; NULL for none */
 } dk_waveform_view;
 
 /** The smallest `size` that a `dk_waveform_view` can have. It never changes. */

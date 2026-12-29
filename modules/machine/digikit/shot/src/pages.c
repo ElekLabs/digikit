@@ -3,7 +3,6 @@
 #include <dk_glyphs.h>
 #include <dk/ui/layout/inset.h>
 #include <dk/ui/layout/knob_grid.h>
-#include <dk/ui/layout/split.h>
 #include <dk/ui/components/waveform.h>
 #include <dk/ui/controls/sample_viewport.h>
 #include <dk/platform/playhead.h>
@@ -12,13 +11,13 @@
    zoom consumes its own turn and never writes a parameter or sample epoch. */
 #define PLOT_WIDTH 95u
 enum {
-    PLOT_TOP = 6, /* the plot box: 95 x 31 from row 6 (the waveform component draws only in it) */
+    PLOT_TOP =
+        9, /* the plot box: 95 x 31 from row 9, under the zoom readout; was from row 6 (the waveform component draws only in it) */
     PLOT_H = 31,
     LABEL_ROW =
         47, /* page 1's label row (the 6-row text box at y 47 covers rows 47..52): page 2's plot and zoom strip end just above it */
     PLOT_GAP = 1,
     ZOOM_ROWS = 9,
-    PLOT_ROWS = LABEL_ROW - ZOOM_ROWS - PLOT_GAP, /* the plot's rows (6 above it free) */
     ZOOM_CENTRE_X =
         67, /* the zoom readout is an odd box centred on this column of the canvas (the stock rounding of the centred pair) */
     ZOOM_W = 49,
@@ -78,8 +77,16 @@ static unsigned smp_slot(int32_t raw)
     return value > 15 ? 15 : value;
 }
 
+/* The stored word, 0 to 0x7f00 (the voices clamp a modulated one above it). */
+static uint32_t word_of(int32_t raw)
+{
+    return raw <= 0 ? 0 : raw > 0x7f00 ? 0x7f00 : (uint32_t)raw;
+}
+
 /* PROTOTYPE (lane/xfade-look): a fake XFD, set by the story. */
 uint32_t shot_look_xfd, shot_look_turning;
+/* the LOOP START knob (units) and whether it was the last marker knob turned */
+uint32_t shot_look_loop, shot_look_loop_turned;
 
 static int look_loop(const dk_page_state *f)
 {
@@ -88,6 +95,16 @@ static int look_loop(const dk_page_state *f)
 }
 
 /* The pieces of the crossfade of the loop [s, e): at most half of it, and no more than lies outside it. 0 when there is none. */
+/* The frame the loop goes back to: LOOP START when it lies after START, else START. */
+static uint32_t look_loop_frame(uint32_t s, uint32_t e, uint32_t frames)
+{
+    uint32_t l = dk_frame_window_frame_of_word(frames, word_of((int32_t)shot_look_loop << 8));
+    if (l <= s)
+        return s;
+    return l + 2 > e ? e - 2 : l;
+}
+
+/* The fade of the loop [s, e), where s is the loop start. */
 static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t frames,
                      dk_peaks_fade *out)
 {
@@ -108,20 +125,22 @@ static int look_fade(const dk_page_state *f, uint32_t s, uint32_t e, uint32_t fr
     return 1;
 }
 
-static void region_values(const dk_canvas *c, const dk_page_state *f, int end_active)
+static void region_values(const dk_canvas *c, const dk_page_state *f, int active)
 {
-    int xfd = look_loop(f) && (shot_look_xfd || shot_look_turning);
-    int under = !(xfd && shot_look_turning);
-    /* Names sit on page 1's label row; values one row above, centred on the names.
-       The active marker's value is underlined. */
-    c->text(c, 5, 47, "START");
-    c->text(c, 87, 47, "END");
-    page_number(c, 31, 41, unit(f->word_values[SHOT_P_START]), !end_active && under);
-    page_number(c, 187, 41, unit(f->word_values[SHOT_P_END]), end_active && under);
-    if (xfd) {
-        c->text(c, 33, 47, "XFD");
-        page_number(c, 78, 41, shot_look_xfd, shot_look_turning);
+    int loop = look_loop(f);
+    int turning = loop && shot_look_turning;
+    /* four columns under the knobs E, F, G, H: the name on page 1's label row, the value one row above, the turned one underlined */
+    text_centered(c, 27, 47, "START");
+    page_number(c, 27, 41, unit(f->word_values[SHOT_P_START]),
+                !turning && active == DK_RANGE_START);
+    if (loop) {
+        text_centered(c, 79, 47, "LOOP");
+        page_number(c, 79, 41, shot_look_loop, !turning && active == DK_RANGE_LOOP);
+        text_centered(c, 131, 47, "XFD");
+        page_number(c, 131, 41, shot_look_xfd, turning);
     }
+    text_centered(c, 185, 47, "END");
+    page_number(c, 185, 41, unit(f->word_values[SHOT_P_END]), !turning && active == DK_RANGE_END);
 }
 
 static dk_slot_state sample_visual(int ready, int status)
@@ -207,12 +226,6 @@ void shot_controls_draw(const dk_canvas *c, const dk_page_state *f)
     }
 }
 
-/* The stored word, 0 to 0x7f00 (the voices clamp a modulated one above it). */
-static uint32_t word_of(int32_t raw)
-{
-    return raw <= 0 ? 0 : raw > 0x7f00 ? 0x7f00 : (uint32_t)raw;
-}
-
 void shot_range_init(void)
 {
     for (unsigned track = 0; track < 16; track++)
@@ -241,13 +254,17 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
         .start_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_START])),
         .end_frame = dk_frame_window_frame_of_word(frames, word_of(f->word_values[SHOT_P_END]))};
     dk_sample_viewport_out view;
+    /* the viewport knows two markers: while LOOP is the turned one it stands in for START, so that zooming centres on it */
+    uint32_t play_start = in.start_frame;
+    if (look_loop(f) && shot_look_loop_turned)
+        in.start_frame = look_loop_frame(play_start, in.end_frame, frames);
     if (left_range[f->track]) {
         left_range[f->track] = 0;
         dk_sample_viewport_enter(&viewport[f->track], &in);
     }
     /* A refusal (a state that was not initialised) is logged once by the runtime and leaves a zero view: the page draws the whole sample. */
     dk_sample_viewport_sync(&viewport[f->track], &in, &view);
-    uint32_t start_frame = in.start_frame, end_frame = in.end_frame;
+    uint32_t start_frame = play_start, end_frame = in.end_frame;
     unsigned ratio = view.ratio_q8;
     /* The knob of each marker steps about one column of the plot (never more than a whole unit, never less than one raw word), so zoomed in a click moves the line by about a column. The
        page sets it on every draw: the machines service forgets it with the page. The first page sets none and keeps whole units. */
@@ -299,17 +316,20 @@ void shot_range_draw(const dk_canvas *c, const dk_page_state *f)
     if (dk_playhead_position(f->track, &sounding_at, &sounding_slot) == 1 &&
         sounding_slot == slot && sounding_at >= start_frame && sounding_at <= end_frame)
         wave.playhead = &sounding_at;
+    uint32_t loop_frame =
+        look_loop(f) ? look_loop_frame(start_frame, end_frame, frames) : start_frame;
+    if (loop_frame > start_frame)
+        wave.loop_frame = &loop_frame;
+    if (look_loop(f) && shot_look_loop_turned && wave.active == DK_RANGE_START)
+        wave.active = DK_RANGE_LOOP;
     dk_peaks_fade fade;
-    if (look_fade(f, start_frame, end_frame, frames, &fade))
+    if (look_fade(f, loop_frame, end_frame, frames, &fade))
         wave.fade = &fade;
     dk_waveform_draw(&plot.canvas, &wave, 0);
-    region_values(c, f, view.end_active);
+    region_values(c, f, wave.active);
     {
-        /* the strip under the plot holds the zoom readout; an odd box centred on column 67 keeps the stock rounding of the centred pair */
-        const int32_t sizes[2] = {PLOT_ROWS, ZOOM_ROWS};
-        dk_sub_canvas part[2];
-        dk_layout_rows_sized(c, 2, PLOT_GAP, sizes, part);
-        dk_sub_canvas zoom_box = dk_canvas_sub(&part[1].canvas, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS);
+        /* PROTOTYPE: the zoom readout stands at the top, under knob C */
+        dk_sub_canvas zoom_box = dk_canvas_sub(c, ZOOM_X, 0, ZOOM_W, ZOOM_ROWS - 1);
         dk_zoom_draw(&zoom_box.canvas, DK_PLACE_CENTER, &dk_glyph_play_zoom, ratio, 0);
     }
 }

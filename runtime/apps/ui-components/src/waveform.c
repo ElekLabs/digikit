@@ -46,6 +46,7 @@ void dk_waveform_draw(const dk_canvas *c, const dk_waveform_view *given,
     markers.start_frame = view->start_frame;
     markers.end_frame = view->end_frame;
     markers.active = view->active;
+    markers.loop = view->loop_frame;
     dk_range_markers_draw(c, &markers, style->markers);
     if (view->playhead)
         dk_playhead_draw(c, &view->window, *view->playhead, style->playhead);
