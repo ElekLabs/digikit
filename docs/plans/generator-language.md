@@ -1,6 +1,6 @@
 # Generator language: our own small language for mantra generators
 
-Status (2026-12-29): the route is decided by Em (2026-12-22 and 2026-12-23); nothing is built. Each step starts with a design that Em agrees to. Evidence: findings [246](../findings/246-berry-spike.md) (Berry) and [247](../findings/247-gen-lang-spike.md) (our own language). Both are emulator spikes; the spike code is not merged and stays out of the tree. This plan supersedes the nanoexpr direction of [sequencer change](sequencer-change.md) 12.6. Marks as in the findings: **[D]** measured once, **[O]** open.
+Status (2026-12-29): the route is decided by Em (2026-12-22 and 2026-12-23). Step 1 is proven by a spike ([248](../findings/248-script-vm-in-mantra.md), code not merged); step 2 is built on the host (`packages/script-lang`, `packages/script-vm`), nothing on a device. Each step starts with a design that Em agrees to. Evidence: findings [246](../findings/246-berry-spike.md) (Berry) and [247](../findings/247-gen-lang-spike.md) (our own language), both emulator spikes whose code is not merged. This plan supersedes the nanoexpr direction of [sequencer change](sequencer-change.md) 12.6. Marks as in the findings: **[D]** measured once, **[O]** open.
 
 ## 1. Goal and decisions
 
@@ -42,7 +42,7 @@ fn generate(ctx: ctx) -> bools {
   let n = ctx.length;
   let phase = loop > 0 ? ctx.pass % loop : ctx.pass;
   let rng = ctx.random(phase);
-  let play = phase == 0 ? ctx.none() : ctx.previous;
+  let play = phase == 0 ? ctx.none() : ctx.previous.copy();
   if phase == 0 {
     for k in 0..density { add_one(play, rng, n, accent); }
   } else {
@@ -54,33 +54,31 @@ fn generate(ctx: ctx) -> bools {
 
 `param` lines become the controls (the same idea as 12.9's `[[param]]`: name, range, default). `generate` is the standard entry. `ctx.previous` is the list the last pass returned: the only state across passes. `PreviousPass` owns it (section 3).
 
-### 2.2 Grammar (starting spec)
+### 2.2 Language rules (as built in step 2)
 
-The spike's 64-line Ohm grammar (`gen.ohm`) is the first spec; it moves into the compiler package unchanged, and the language is whatever that file and the checker accept.
+The grammar (`packages/script-lang/src/grammar.ohm`) and the checker are the language.
 
-- Items: `param NAME MIN..MAX = DEFAULT;` and `fn NAME(a: T, ...) -> T { ... }`.
-- Statements: `let`, assignment (`=`, `+=`, `-=`, `*=`), list element assignment, `if`/`else`, `for i in a..b` (half-open, counter read-only), `return`, a call as a statement.
-- Expressions: integers, `true`, `false`, `+ - * / %`, comparisons, `&& || !`, unary `-`, `c ? a : b`, calls, `list[i]`, `obj.field`, `obj.method(args)`. Comments `//`.
-- Types, written on arguments and results: `int`, `bool`, `bools`, `ints` (fixed-capacity lists, at most 128), `rng`, `ctx`.
-- Names resolve at compile time: locals and loop counters to registers, params to indexes, functions to numbers, built-ins to instructions. No name exists at run time.
-- The checker reports at `line:col`: unknown name, wrong argument count, a list used as a number, a loop counter assigned, a missing return, duplicates, a reversed `param` range, no `generate`.
+- Items: `param NAME MIN..MAX = DEFAULT;` and `fn NAME(a: T, ...) -> T { ... }`. The entry is `fn generate(ctx: ctx) -> bools`.
+- Statements: `let`, assignment (`=`, `+=`, `-=`, `*=`), list element assignment, `if`/`else`, `for i in a..b` (half-open, counter read-only), `return`, a call as a statement. **No `while`** (the word is reserved, so it fails where it stands).
+- Expressions: integers, `true`, `false`, `+ - * / %`, comparisons, `&& || !`, unary `-`, `c ? a : b`, calls, `list[i]`, `obj.field`, `obj.method(args)`, list literals `[0, 8, 4, 12]` and `[true, false]` (an `ints` or a `bools` of 1 to 128 elements of one type, each any expression of it; a literal is full, and an empty list stays `ints(n)` or `ctx.none()`). Comments `//`. 32-bit signed integers that wrap. No quoted text.
+- Types: `int`, `bool`, `bools`, `ints` (at most 128), `rng`, `ctx`.
+- **No recursion**, direct or through others.
+- **Every `for` has a known maximum**, from the ranges of both bounds: a number, a param, `ctx.length` (1 to 128), a `len()` (0 to 128), `rng.int(n)`, a `let` that is never assigned again, a loop counter, `min`, `max`, `abs` and `+ - * / %` of these. A function argument has the range of everything its callers pass. `ctx.pass`, `ctx.track`, a list element and a function result have no upper bound: bound them with `min(x, N)`. The error says how to bound it.
+- At most four `param`s. A name has at most 24 bytes (the name and label limits of a `generator.toml`, read from patchkit; the language has no label of its own) and a bound at most 32767. Bounds are not negative.
+- A run has limits: 20,000 loop turns and calls (a loop costs one for each turn after its first), calls 32 deep, 512 registers for the functions that call each other, and 1,024 words of lists (a list takes its capacity and 2, a random generator 1). A run that passes one has no result, and the pass in force stays. `compile` works out the worst case of each from the source (both sides of an `if`, every loop at its maximum). Calls too deep or too many registers are **errors**. Too many turns or list words are **warnings**, as the worst case may never happen; they name the shortest track on which it can.
+- `compile` also warns when the worst-case instruction count is over a budget that its caller passes. No budget is set: the hardware cost is not measured (step 3c).
+- `ctx.previous` and `ctx.trigs` are **read-only**: they are the inputs of the run. `list.copy()` gives a list to change. A write is a compile error: direct, through a variable, through `?:`, through a function that returns the list, or through a function that writes to that argument. A variable counts as read-only if it is ever given such a list, wherever that is in its function. The interpreter refuses the write too, for a hand-made file.
 
-### 2.3 Built-ins: one declaration file
+### 2.3 Built-ins: the declaration files
 
-**One declaration file** lists every built-in: its name, owner type (`ctx`, `rng`, `ints`, or free), argument and result types, a one-line help text, the instruction it compiles to, and its cost class. Recommendation: `modules/tool/digikit/mantra/language/builtins.toml`, with a small generator (patchkit style, as for `generator.toml`) that writes from it:
+`packages/script-lang/decl/builtins.toml` lists every built-in: name, owner type (`ctx`, `rng`, `bools`, `ints` or free), argument and result types, one line of help, and the instruction it compiles to. `decl/isa.toml` lists the instructions and limits. `scripts/generate.ts` writes the TypeScript tables and the Rust constants from them, and `check-generated` (part of `lint`) fails when one is stale. The files sit beside the compiler, not in mantra's folder as first planned: the interpreter and the tests use them and mantra does not yet. At a second host module, move them to `sdk/decl`.
 
-- a TypeScript table for the checker, the code generator, auto-complete and hover help;
-- the opcode constants and the dispatch table for the Rust interpreter (no hand-copied numbers; the spike's `gen-opcodes` did this for opcodes already).
+Built-ins: `ctx.length`, `ctx.pass`, `ctx.track`, `ctx.previous` (what the last pass returned), `ctx.trigs` (the programmed trigs), `ctx.random(seed)`, `ctx.none()`, `rng.int(n)`, `list.len()`, `list.copy()`, `ints(cap)`, `ints.push(x)`, `min`, `max`, `abs`. Still to come: `tempo`.
 
-The device reads only the generated opcode constants, never the file. Why mantra's folder and not `sdk/decl`: the context (`ctx.length`, `ctx.pass`, `tempo`) is mantra's. Generalise at the second user (a lane or a second host module): then the file moves to `sdk/decl/language.toml`, one loader per language, as the module contract does. Why one file: the checker, the editor and the interpreter must agree, and a table in three places would drift (principles: one implementation per format and rule).
+### 2.4 What is out, and what may come
 
-First built-ins (spike): `ctx.length`, `ctx.pass`, `ctx.previous`, `ctx.random(seed)`, `ctx.none()`, `rng.int(n)`, `list.len()`, `ints(cap)`, `ints.push(x)`. Added early: `min`, `max`, `abs`, `tempo`, list copy, `ctx.track`.
-
-### 2.4 What is out
-
-- Unbounded loops. The spike had `while` only to prove the budget; **[O]** whether the product keeps it. Recommendation: drop `while`; `for` over a bounded range covers the use.
-- Strings, floats, dynamic allocation, recursion beyond the call-depth limit, anything that reaches outside the context (no device calls, no clock, no I/O).
-- Closures, objects defined by the user, imports.
+- Out: unbounded loops, recursion, strings, floats, dynamic allocation, anything that reaches outside the context (no device calls, no clock, no I/O), closures, user objects, imports.
+- Later additions, not built: a rhythm notation such as `pattern("x(3,8)")` (it needs quoted text); a shift or unsigned division (spiral spells out the top 16 bits of a turn); a choice kind of `param` (gravity's map is a number from 0 to 2).
 
 ## 3. Owners and where the code lives
 
@@ -88,28 +86,22 @@ One file per concept. State private, verbs as methods. Runtime failure leaves th
 
 | Owner | Where | State | Verbs |
 | --- | --- | --- | --- |
-| `Grammar` | `packages/gen-lang/src/gen.ohm` | none (the spec) | read by `Parser` |
-| `Parser` | `parser.ts` (TypeScript, Ohm) | none | `parse(text)`: tree with source spans, or short errors in our words |
-| `Checker` | `checker.ts` | symbol table per run | `check(tree, builtins)`: resolves names to slots; errors and lint warnings at `line:col` |
-| `Builtins` | generated `builtins.ts` from `builtins.toml` | none | `lookup(name)`, `complete(prefix, type)`, `help(name)` |
-| `CodeGen` | `codegen.ts` | one function's registers | `emit(checked)`: bytes |
-| `Bytecode` (the format) | writer `format.ts` (TypeScript), reader `program.rs` (Rust) | none | `write`, `read`, `verify`; one format, one version byte |
-| `Program` (verifier) | `program.rs` on the device | the loaded, verified program | `load(bytes)`: refuses bad bytecode (registers, constants, indexes, jumps inside the function, conditional jumps forward only, no running off a function's end); `entry()` |
-| `Interpreter` | `vm.rs` (`no_std`, no `alloc`) | fixed register stack, list arena, call stack, budget counter | `run(program, ctx)`: result or a refusal (budget, depth, arena) |
+| Parser | `packages/script-lang/src/parser.ts` (Ohm, `grammar.ohm`) | none | `parse(text)`: tree with source spans, or one short error in our words |
+| Checker | `src/checker/` | tables of one run | `check(tree)`: names to slots, types, recursion, writes to the inputs, loop maxima and list capacities; the first error with its place |
+| Emitter and file writer | `src/emitter/`, `src/file-writer.ts` | one function's registers | checked tree to words; words to the file |
+| Worst case | `src/worst-case.ts` | none | from the emitted words and the maxima: instructions, loop turns and calls, call depth, register words, list words |
+| Run limits | `src/run-limits.ts` | none | which of them is an error, which a warning, and from which track length |
+| Compiler entry | `src/compile.ts` | none | `compile(source)`: bytes, or diagnostics |
+| `Program` (verifier) | `packages/script-vm/src/program.rs` | none | refuses a bad file (header, sizes, params, registers, constants, jumps forward only except `FORNEXT`, no running off a function's end) |
+| `ScriptVm`, `Interpreter` | `packages/script-vm/src/` | the loaded script; the memory of a run | `load(bytes)`, `run(inputs)`; a refusal changes nothing |
 | `PreviousPass` | `mantra` (C), one per driven track | the lists of the pass in force and of the next pass | `of(pass)`, `commit(pass, list)`, `clear()` |
 | `PassScheduler` | `mantra` (C) | which track is next, per track which pass is ready | `on_ui_pass()`: runs one track's next pass; `ready(track)` |
 | `ScriptStore` | `mantra` (C) | the loaded scripts by hash | `find(hash)`, `load(blob)`, `remove(hash)` |
 | `Editor` | `modules/tool/digikit/mantra/workbench/` (TypeScript) | the text, the last check result | `edit`, `compile`, `send`, `preview` |
 
-**Format: one implementation.** The format is read in Rust on the device and written in TypeScript in the workbench. A test pair holds them equal: the TypeScript writer's output is the Rust reader's fixture (the opcode and header table is written once and generated for both sides, as the spike's `gen-opcodes` did). Header: magic, a **version byte**, counts, entry; the spike's file is 16-byte header, function table, params, constants, code, then parameter names for the workbench (598 bytes for "wander") **[D]**. The device **verifier** is mandatory: a bytecode with out-of-range operands never runs. Berry had none (finding 246).
+**Format: one implementation.** The format is read in Rust and written in TypeScript. The seam contract `script-vm` (`packages/script-vm/tests/script-vm.contract.test.json`) holds them equal: the bytes of its cases are written by the emitter, checked for freshness, and run by the host and wasm builds; the device joins in step 3. The file is a 16-byte header (magic, a **version byte**, counts, entry), the function table, params, constants, code and the parameter names for the workbench; the spike's file of "wander" was 598 bytes **[D]**. The device **verifier** is mandatory: a bytecode with out-of-range operands never runs. Berry had none (finding 246).
 
-**Interpreter and how it gets into mantra.** The interpreter is `no_std` Rust, no allocation: fixed register stack, list arena (1024 words), call-depth limit (32), and one **budget unit per backward jump, loop turn and call**, so a runaway needs no per-instruction counter **[D]**. **[O]** The spike did not link the Rust interpreter into a C content module. A Rust crate must be the only source of its own `[[object]]` (finding 26), but a module may list several objects, as the machines service does; whether C in one object can call Rust in another is not tried. The spike ran a C port, equal to the Rust to the instruction. Options:
-
-1. A Rust object linked into mantra's C module, with C glue. Needs the Rust-on-ColdFire path for a content module to work: a named step (1a), small if the existing path suffices.
-2. A pure-Rust service (`.dks`) hosting the interpreter, called from mantra through an SDK function. Fits "platform logic in Rust"; larger, and a service is a public contract.
-3. Keep the C port, generated or checked against the Rust. Two implementations: only as a fallback, and only with a test that holds them equal.
-
-Recommendation: try 1 first (a day, step 1a); fall back to 2. Not 3.
+**Interpreter and how it gets into mantra.** The interpreter is `no_std` Rust, no allocation: fixed register stack, list arena (1024 words), call-depth limit (32), and one **budget unit per backward jump, loop turn and call**, so a runaway needs no per-instruction counter **[D]**. The Rust crate is joined into mantra's one C object at build time, and the C calls it (proven in the emulator, finding 248; the packer takes no second object). That needs a change of about 50 lines in `packages/patchkit-build`, which comes with step 3 and its own test. If it had failed, a pure-Rust service was the fallback; a C port beside the Rust was ruled out as a second implementation.
 
 **State across passes.** A built-in C generator stays a pure function of its values, the pass, the length and the track. A script also reads `ctx.previous`, so its rules are fixed here:
 
@@ -125,7 +117,7 @@ Recommendation: try 1 first (a day, step 1a); fall back to 2. Not 3.
 
 **Storage.** Mantra's per-track settings are capped at 128 bytes (one key `t<N>`); a program is 0.6 KB or more, so it needs another place. Options:
 
-1. **A file per script on the card**, in mantra's own folder `data/digikit/mantra/` (`dk_data_path`, [module authoring](../MODULE-AUTHORING.md) 5.9), written by the workbench; the track's setting holds the script's hash (4 bytes, like a generator name hash today). It survives a restart and a project change. **[O]** `dk_files_read` works only in `init`, so a script sent while mantra runs needs a second route: a query that carries the bytes to `ScriptStore`, with the file read at the next start. Step 1b settles this.
+1. **A file per script on the card**, in mantra's own folder `data/digikit/mantra/` (`dk_data_path`, [module authoring](../MODULE-AUTHORING.md) 5.9), written by the workbench; the track's setting holds the script's hash (4 bytes, like a generator name hash today). It survives a restart and a project change. **[O]** `dk_files_read` works only in `init`, so a script sent while mantra runs needs a second route: a query that carries the bytes to `ScriptStore`, with the file read at the next start. Step 1b proved the query route (finding 248).
 2. A record in a module-owned store (settings key per script). Limited by key size; fragmenting.
 3. Inside the module image. Needs a rebuild per change: defeats the point.
 4. In the project. The firmware owns it; no.
@@ -138,8 +130,8 @@ Recommendation: try 1 first (a day, step 1a); fall back to 2. Not 3.
 
 Each step lists payoff, confidence, size (agent time) and its tests by level: unit first, integration at seams, device last. Device runs are batched, named change to test; in step 1 one by-eye proof in the emulator, then none until step 3.
 
-1. **Prove the two untried parts** with the spike's interpreter and one fixed script. 1a: the Rust interpreter linked into mantra (section 3). 1b: a new script sent while mantra runs (section 3, Storage). Payoff: either answer can change the owners and the format, so it comes before the clean version. Confidence: medium. Size: one to two days. The code is thrown away; the result is a finding. Proof: the script's masks on DT2 in the emulator equal finding 247's, and a second script takes effect with no restart.
-2. **Compiler, bytecode format and interpreter on the host, with parity tests.** Package `packages/gen-lang` (TypeScript) and a Rust crate for the interpreter and verifier. Port the spike's grammar and checker with our own short error messages; write `builtins.toml` and its generator; version byte. Payoff: the whole language provable without a device. Confidence: high (the spike did it in a day; this is the clean version). Size: 3 to 4 days. Tests: unit (parser, checker errors, codegen, format round trip, verifier refuses damaged bytes without a panic, budget and depth stops); **parity**: the spike's "wander" script gives the checksums of finding 247 for lengths 16, 64 and 128 (it uses `ctx.previous`), and spiral and gravity written in the language give the masks of their C versions; Rust reader against the TypeScript writer's fixtures. No device. `ctx.trigs`, the track's programmed trigs, joins the first built-ins.
+1. **Prove the two untried parts. Done, emulator only** ([248](../findings/248-script-vm-in-mantra.md): a C object can call Rust when both are joined into one object, which needs a small patchkit change that is not merged; a script sent while mantra runs replaces the masks). The plan was to prove them with the spike's interpreter and one fixed script. 1a: the Rust interpreter linked into mantra (section 3). 1b: a new script sent while mantra runs (section 3, Storage). Payoff: either answer can change the owners and the format, so it comes before the clean version. Confidence: medium. Size: one to two days. The code is thrown away; the result is a finding. Proof: the script's masks on DT2 in the emulator equal finding 247's, and a second script takes effect with no restart.
+2. **Compiler, bytecode format and interpreter on the host, with parity tests. Done** (`packages/script-lang`, `packages/script-vm`; spiral and gravity as scripts are in `modules/tool/digikit/mantra/tests/scripts/`, wander is `packages/script-vm/tests/cases/wander.gen` with `gap` fixed at 3 to fit four params). Payoff: the whole language provable without a device. Confidence: high (the spike did it in a day; this is the clean version). Size: 3 to 4 days. Tests: unit (parser, checker errors, codegen, format round trip, verifier refuses damaged bytes without a panic, budget and depth stops); **parity**: the spike's "wander" script gives the checksums of finding 247 for lengths 16, 64 and 128 (it uses `ctx.previous`), and spiral and gravity written in the language give the masks of their C versions; Rust reader against the TypeScript writer's fixtures. No device. `ctx.trigs`, the track's programmed trigs, joins the first built-ins.
 3. **Interpreter in mantra, with scheduler and storage; `play` only** (a generator returns the steps to play; no lanes). 3a: `PassScheduler`, `PreviousPass`, `ScriptStore`, the card file and the hash in the track setting, transfer from the workbench, and the track's trigs as an input: a track is due again when they change. 3b: **"wander", the first script we ship** (probability, the first piece of #1266): it picks which programmed trigs play, with the parameters Hits (exactly how many a pass), Change (how much of the choice moves each pass), Loop (off, or the sequence repeats every 2, 4, 8 or 16 passes) and Variation (which random sequence). 3c: **hardware timing check** on a real Digitakt II: guest cost per pass with interrupts unmasked, one track per UI pass, 16 tracks x 128 steps, against the UI task budget; also the emulator figure for the record. Payoff: scripts play, and better probability than stock is on the device. Confidence: medium (the timing is an estimate). **[O]** The first pass after a pattern change may still use the old pattern's trigs; check early. Size: 3 to 5 days plus one hardware session. Tests: unit (scheduler cursor, a late track keeps its mask, a damaged script file means off); integration (assembly tier: the module loads a script and publishes masks equal to step 2's); device: mantra test on DT2, DN2 and Syntakt with a compiled script, one batched run, then Em's hardware check.
 4. **Workbench editor and preview.** CodeMirror 6, Lezer grammar, completion, errors and lint from the compiler package, send to the device, preview running the same bytecode through the wasm interpreter. Payoff: the user-facing feature. Confidence: high. Size: 3 to 4 days. Tests: unit (completion from the table, error positions, the app takes fakes per AGENTS.md); integration (preview masks equal the interpreter's for the fixtures). The editor itself by eye in the workbench; no device.
 5. **Spiral and gravity as scripts.** The scripts give the C versions' masks (step 2 proves it on the host); when their timing on hardware is good enough, the C generators and their build path go. Until then they stay. Payoff: one way to make a generator. Confidence: medium (depends on 3c). Size: one to two days. Tests: the parity tests of step 2; a stored track setting with spiral or gravity keeps its values.
@@ -156,7 +148,6 @@ Order: 1 first; 2 after it; 3 after 2; 4 after 2 (it can start beside 3); 5 afte
 - **Ohm's syntax errors are noisy** (it lists every expected token). We write one short message per rule; a Chevrotain parser with recovery is the fallback (not tried).
 - **Bytecode compatibility across versions:** a version byte, a verifier that refuses what it does not know, and the workbench recompiles from source after an update. Is "refuse and show off" right, or must old bytecode keep running?
 - **The budget per UI pass on real hardware** is an estimate (176 or 88 M instructions/s, not measured). Step 3c settles it; steps 5 and 6 depend on it.
-- **Where the built-in table lives:** mantra's folder now, `sdk/decl` at the second user (recommendation in 2.3). Is that the right moment?
-- **Rust object into a C content module** is open (1a); the fallback is a service.
+- **Where the built-in table lives:** beside the compiler now (2.3), `sdk/decl` at the second host module. Is that the right moment?
 - **Sharing user generators** (export and import of a source file, a gallery) is later; the source text plus a version line is enough to start.
-- **`while` in the language**: recommendation is no (2.4).
+

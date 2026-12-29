@@ -1,0 +1,14 @@
+// min, max, abs and the wrapping arithmetic of int: step s plays when the case below says so.
+fn low(a: int, b: int) -> int { return min(a, b) + max(a, b) * 0; }
+
+fn generate(ctx: ctx) -> bools {
+  let play = ctx.none();
+  let big = 2147483647;
+  for s in 0..ctx.length {
+    if s == 0 { play[s] = low(3, -3) == -3 && max(3, -3) == 3 && abs(-3) == 3; }
+    if s == 1 { play[s] = big + 1 < 0 && abs(big + 1) < 0; }
+    if s == 2 { play[s] = -7 / 2 == -3 && -7 % 2 == -1; }
+    if s == 3 { play[s] = 100000 * 100000 == 1410065408; }
+  }
+  return play;
+}

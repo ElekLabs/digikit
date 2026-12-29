@@ -1,0 +1,6 @@
+{
+  "name": "script-lang",
+  "dir": "packages/script-lang",
+  "include": "tests/*.test.ts",
+  "exclude": ["tests/*.wasm.test.ts"]
+}

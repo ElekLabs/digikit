@@ -373,6 +373,7 @@ const NO_TESTS = new Set([
   'dkstories', // its checks are the story goldens (test-host)
   'dkrt-focus-host', // a test host: its users' tests are its tests
   'dkrt-ui-views', // its tests are host/tests/views.rs of dkui-host, which runs the pool through the C harness
+  'script-vm-wasm', // the contract runs its binary (packages/script-lang/tests/script-vm.wasm.test.ts)
 ]);
 
 // The shared fixtures (`tests/fixtures/modules`) whose `init` the contract suite of a service crate mirrors with a call list (`tests/contract.rs`): a change of a
@@ -443,6 +444,7 @@ export const HERMETIC = {
   'emmc-card': [],
   dkaddrmap: [],
   dkports: [],
+  'script-vm': [],
   dkpatchrecord: [],
   dkprof: [],
   dkheader: [],

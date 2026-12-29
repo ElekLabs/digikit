@@ -1,0 +1,35 @@
+/* shot_piece.h: the frames a note plays, from the frames of START and END. The peer voice and the waveform page use it; the SHARC voice
+   (src/voice/dsp/shot.s, SHOT_START_END_FRAMES) writes the same rule. An END 2 or more frames after START is used as it is. An END at or before START gives the
+   piece between them, from END to START (the PLAY mode still decides the direction). That piece is never shorter than the closest the knobs go:
+   the frames of SHOT_MIN_GAP_RAW words, at least 2, at most the sample; at the end of the sample it moves back to lie inside it.
+   An END one frame after START counts as that close too: one frame cannot loop, and a modulation that crosses passes it. */
+#ifndef SHOT_PIECE_H
+#define SHOT_PIECE_H
+#include <stdint.h>
+#include "shot_params.h"
+
+/* `start` and `end` are frames, at most `frames`; on return they are the first frame and the end frame (exclusive) of the piece. */
+static inline __attribute__((always_inline)) void shot_piece(uint32_t *start, uint32_t *end,
+                                                             uint32_t frames)
+{
+    uint32_t a = *start, b = *end;
+    if (b > a + 1)
+        return;
+    /* the frames of SHOT_MIN_GAP_RAW of the 0x7f00 words of the sample; a tie rounds to even, as the SHARC voice's FIX does */
+    const uint32_t per_frame = 0x7f00u / SHOT_MIN_GAP_RAW;
+    uint32_t least = frames / per_frame, rest = frames % per_frame;
+    least += rest > per_frame / 2 || (rest == per_frame / 2 && (least & 1));
+    least = least < 2 ? 2 : least;
+    least = least > frames ? frames : least;
+    if (*end < a) {
+        b = a;
+        a = *end;
+    }
+    if (b - a < least) {
+        b = frames - a > least ? a + least : frames;
+        a = b - least;
+    }
+    *start = a;
+    *end = b;
+}
+#endif

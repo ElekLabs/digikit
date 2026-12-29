@@ -321,6 +321,23 @@ static void check_playhead(const dk_canvas *canvas)
     play_frame = 6000;
     shot_range_draw(canvas, &f);
     assert(differing(quiet, &x0) == 1);
+    /* END before START: the rail (the plot's last row) and the playhead cover the piece between them, which the voice plays */
+    play_state = 0;
+    shot_range_draw(canvas, &f);
+    unsigned char rail[95];
+    memcpy(rail, bitmap[36], sizeof(rail));
+    f.word_values[SHOT_P_START] = 64 << 8;
+    f.word_values[SHOT_P_END] = 0;
+    shot_range_draw(canvas, &f);
+    assert(rail[20] == 1 && memcmp(rail, bitmap[36], sizeof(rail)) == 0);
+    memcpy(quiet, bitmap, sizeof(quiet));
+    play_state = 1;
+    play_frame = 36000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 0);
+    play_frame = 6000;
+    shot_range_draw(canvas, &f);
+    assert(differing(quiet, &x0) == 1);
     play_state = 0;
 }
 
