@@ -1,11 +1,13 @@
 // The MIDI of the app's selected target, for a player (the desktop's MIDI Controller): channel messages on the link that the target's
 // session already has, so no second port is opened. This is the one owner that says when the target takes them, and it ends the notes that
 // sound. What a link does with a message is the transport's matter (`DkTransport.sendMidi`): nothing here asks what kind of target it is.
-// It takes them only from a target that has answered on this connection (connection-state.ts, `owed`); while a player wants it, this asks.
+// It takes them only from a target that has answered on this connection (connection-state.ts, `owed`). Nothing here asks on its own: the
+// workbench's own reads clear what is owed, and `check` is the user's asking.
 // It stands beside target.ts because what closes the MIDI is the app's: its target switch, its jobs and its connection.
 // Host tests: tests/target-midi.test.ts.
-import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from 'solid-js';
-import { RPC_PING, type DkSession } from '@digi/dk-session';
+import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from 'solid-js';
+import { identifyDevice, type DkSession } from '@digi/dk-session';
+import { registry } from '../data/device-profiles.ts';
 import type { OnPageLeave } from '../host/page-leave.ts';
 import { holdsTarget } from '../jobs/jobs-core.ts';
 import type { JobsApp } from '../jobs/jobs.ts';
@@ -15,15 +17,12 @@ import { targetLabel, type TargetApp, type TargetBinding } from './target.ts';
 
 /** How long the way out of the app waits for the note offs. */
 const LEAVE_MS = 300;
-/** The wait for one Ping, and between two. */
-const PING_MS = 1500;
-const ASK_MS = 1000;
 
 const OWED: Record<AnswerOwed, (name: string) => string> = {
   first: (name) => `Waiting for ${name} to answer.`,
   lost: (name) => `${name} is not connected.`,
-  update: (name) => `${name} has not answered since the update.`,
-  failed: (name) => `${name} has not answered since the last task failed.`,
+  update: () => 'The device has not answered since the update.',
+  failed: () => 'The device has not answered since the last task failed.',
 };
 
 /** Why the target takes no MIDI now; '' when it does. The list is the same for every target. */
@@ -71,14 +70,14 @@ interface Link {
 }
 
 export function createTargetMidi(options: {
-  target: Pick<TargetApp, 'target' | 'switching' | 'bindSession' | 'openPort'>;
+  target: Pick<TargetApp, 'target' | 'switching' | 'bindSession' | 'openPort' | 'reconnect'>;
   jobs: Pick<JobsApp, 'jobs'>;
-  connection: Pick<ConnectionApp, 'owed' | 'heard' | 'doubt'>;
+  connection: Pick<ConnectionApp, 'owed' | 'identified' | 'doubt'>;
   hold: Accessor<TargetHold | undefined>;
   onPageLeave: OnPageLeave;
 }) {
-  const { target, switching, bindSession, openPort } = options.target;
-  const { owed, heard, doubt } = options.connection;
+  const { target, switching, bindSession, openPort, reconnect } = options.target;
+  const { owed, identified, doubt } = options.connection;
   const port = createMemo(() => {
     const t = target();
     return t.kind === 'midi' ? t.port : undefined;
@@ -130,34 +129,6 @@ export function createTargetMidi(options: {
   onCleanup(options.onPageLeave({ left: () => void release() }));
   onCleanup(() => void release());
 
-  /** How many players want the target's MIDI: only then is it asked for an answer, as the Ping opens its port. */
-  const [wanted, setWanted] = createSignal(0);
-  const asking = createMemo(() => wanted() > 0 && !!owed() && !blocked());
-  createEffect(() => {
-    if (!asking()) return;
-    target(); // another target is asked anew
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = async () => {
-      try {
-        const binding = bindSession();
-        const session = await binding.session();
-        // the stock identify request: a device without the runtime answers it too
-        await session.rpc(RPC_PING, undefined, PING_MS);
-        binding.check();
-        if (live) return heard();
-      } catch {
-        // no answer yet
-      }
-      if (live) timer = setTimeout(() => void ask(), ASK_MS);
-    };
-    void untrack(ask);
-    onCleanup(() => {
-      live = false;
-      clearTimeout(timer);
-    });
-  });
-
   return {
     name,
     /** The MIDI port of the selected target. */
@@ -169,10 +140,15 @@ export function createTargetMidi(options: {
     /** For the ways out of the app: `release`, waited for a short time only. */
     leave: (): Promise<void> =>
       Promise.race([release(), new Promise<void>((resolve) => setTimeout(resolve, LEAVE_MS))]),
-    /** Ask the target for the answer it owes, until the returned call. */
-    want(): () => void {
-      setWanted((n) => n + 1);
-      return () => void setWanted((n) => n - 1);
+    /** MIDI is off only because the target owes an answer: `check` can ask for it. */
+    owes: (): boolean => !!owed() && !blocked(),
+    /** The user's "Check device": the link recovered, then the identify the Remote page does. It fails where the device does not answer. */
+    async check(): Promise<void> {
+      const binding = bindSession();
+      await reconnect();
+      const identity = await identifyDevice(await binding.session(), registry, { preferRuntimeInfo: true });
+      binding.check();
+      identified(identity);
     },
     /**
      * Work of `label` has the target to itself (an audition records it): what sounds ends now and nothing more is taken, until the returned

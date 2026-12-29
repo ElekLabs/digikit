@@ -28,7 +28,8 @@ function mount() {
     port: () => undefined,
     openPort: () => undefined,
     off: () => '',
-    want: () => () => {},
+    owes: () => false,
+    check: async () => {},
     send: async (messages: readonly Uint8Array[]) => (await session.sendMidi(messages), true),
   };
   const { panel, dispose } = createRoot((stop) => ({

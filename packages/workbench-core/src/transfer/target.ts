@@ -43,7 +43,7 @@ export interface TargetDeps {
   env: Pick<TransferEnv, 'targets'>;
   storage: KeyValue;
   sessions: SessionHub;
-  connection: Pick<ConnectionApp, 'noteConnection' | 'noteReply' | 'connection'>;
+  connection: Pick<ConnectionApp, 'noteConnection' | 'noteReply' | 'connection' | 'owed'>;
 }
 
 /** The target state of one app: the selected target, the sessions of the targets in use, and the transports under them. */
@@ -221,7 +221,8 @@ export function createTarget({ env, storage, sessions, connection }: TargetDeps)
       }
       const state = connection.connection().state;
       // noteReply asks INFO on the same session: its own reply must not start another one
-      if (noting || !made || state === 'connected' || state === 'noruntime') return;
+      // a target that owes an answer is asked for INFO again, whatever the indicator still shows
+      if (noting || !made || ((state === 'connected' || state === 'noruntime') && !connection.owed())) return;
       noting = true;
       void connection.noteReply(made, () => sameTarget(t, target())).finally(() => (noting = false));
     };

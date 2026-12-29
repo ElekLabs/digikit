@@ -75,7 +75,7 @@ export function createConnection(
    * show the device, ask INFO once (short, no retries) so it does. A failure is left to the page's own error line. `still` tells whether the
    * target is the one asked: an answer of another target is dropped. */
   async function noteReply(s: DkSession, still: () => boolean): Promise<void> {
-    if (connection().state === 'connected') return;
+    if (connection().state === 'connected' && !owed()) return;
     try {
       const info = await s.info(true);
       const name = await env.deviceName(info.port);
@@ -97,9 +97,19 @@ export function createConnection(
 
   /** The target may not be listening (it was flashed, or work on it failed): it owes an answer again. */
   const doubt = (why: 'update' | 'failed'): void => void setOwed(why);
-  /** The target answered an identify or info request. */
-  const heard = (): void => void setOwed(undefined);
+  /**
+   * A successful identify of the target, read now (`identifyDevice`): the one thing beside an INFO answer (`answered`) that clears what it
+   * owes, as a device without the runtime answers no INFO.
+   */
+  const identified = (d: { id: string; name: string; os?: string | undefined; runtime?: string | null }): void => {
+    noteConnection(
+      d.runtime
+        ? { type: 'answered', device: { id: d.id, name: d.name, runtime: d.runtime, ...(d.os ? { os: d.os } : {}) } }
+        : { type: 'noruntime', reason: 'Stock firmware', ...(d.os ? { os: d.os } : {}) },
+    );
+    setOwed(undefined);
+  };
 
-  return { connection, setConnection, noteConnection, asked, noteReply, owed, doubt, heard, dispose };
+  return { connection, setConnection, noteConnection, asked, noteReply, owed, doubt, identified, dispose };
 }
 export type ConnectionApp = ReturnType<typeof createConnection>;

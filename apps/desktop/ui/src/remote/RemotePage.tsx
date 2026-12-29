@@ -130,7 +130,7 @@ export default function RemotePage(props: { source: TargetBinding }): JSX.Elemen
           stock = !identity.info;
           stockOs = identity.os;
           if (stock) {
-            noteConnection({ type: 'noruntime', reason: 'Stock firmware', os: identity.os });
+            app.connection.identified(identity);
             setStateError('Remote keys need the digikit runtime.');
           }
         }

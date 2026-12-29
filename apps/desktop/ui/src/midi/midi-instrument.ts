@@ -1,7 +1,7 @@
 // The MIDI Controller instrument as one object for the shell: its settings, its stream to the selected target (the target's MIDI,
 // workbench-core's transfer/target-midi.ts), its controls and its input. It lives as long as the shell, so a chosen input stays forwarded
 // while another instrument shows. It knows one thing of the target: its MIDI.
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
+import { createSignal, onCleanup, type Accessor } from 'solid-js';
 import type { Host } from '@digi/workbench-core/host/host.ts';
 import type { KeyValue } from '@digi/workbench-core/storage.ts';
 import { createMidiStream } from '@digi/workbench-core/midi/midi-stream.ts';
@@ -16,7 +16,7 @@ export function createMidiInstrument(options: {
   host: Pick<Host, 'ports'>;
   storage: KeyValue;
   workspaceId: Accessor<string | undefined>;
-  target: Pick<TargetMidi, 'name' | 'port' | 'openPort' | 'off' | 'send' | 'want'>;
+  target: Pick<TargetMidi, 'name' | 'port' | 'openPort' | 'off' | 'send' | 'owes' | 'check'>;
 }) {
   const { host, target } = options;
   const { off } = target;
@@ -44,17 +44,24 @@ export function createMidiInstrument(options: {
     refuse,
     deliver: (bytes) => stream.push({ kind: 'raw', bytes }),
   });
-  const chosen = createMemo(() => settings.value().input !== undefined);
-  createEffect(() => {
-    if (chosen()) onCleanup(target.want());
-  });
   onCleanup(controller.releaseAll);
-  /** While the panel shows: the list of inputs is kept fresh and the target is asked for an answer it owes. */
-  const watch = () => {
-    const stops = [input.watch(), target.want()];
-    return () => stops.forEach((stop) => stop());
+  const [checking, setChecking] = createSignal(false);
+  const [unanswered, setUnanswered] = createSignal('');
+  /** "Check device": one at a time; its failure shows until the next one or until the target answers. */
+  const check = async () => {
+    if (checking()) return;
+    setChecking(true);
+    setUnanswered('');
+    try {
+      await target.check();
+    } catch (cause) {
+      setUnanswered(errorText(cause));
+    } finally {
+      setChecking(false);
+    }
   };
-  return { settings, controller, input, off, player: target.name, last, error, watch };
+  const device = { owes: target.owes, checking, unanswered, check };
+  return { settings, controller, input, off, player: target.name, last, error, device };
 }
 
 export type MidiInstrument = ReturnType<typeof createMidiInstrument>;

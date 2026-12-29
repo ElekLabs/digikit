@@ -1,12 +1,25 @@
 // A target's MIDI (src/transfer/target-midi.ts): one contract, run over the emulator's transport (on a fake daemon) and over the MIDI port
-// transport (on a fake port), with the real target owner, sessions, jobs and connection. The fake device answers Ping, or nothing.
+// transport (on a fake port), with the real target owner, sessions, jobs and connection. The fake device is a stock one:
+// it answers Ping and SoftwareVersion, or nothing.
 import { createRoot } from 'solid-js';
 import { describe, expect, test, vi } from 'vitest';
-import { DkSession, EmuUsbTransport, parseRpcReply, RPC_PING } from '@digi/dk-session';
+import {
+  DkSession,
+  EmuUsbTransport,
+  parseRpcReply,
+  RPC_PING,
+  RPC_SOFTWARE_VERSION,
+  rpcRequest,
+} from '@digi/dk-session';
 import { MidiPortTransport } from '../src/host/midi-transport.ts';
 import type { MidiHost } from '../src/host/host.ts';
-import { createFakeTransferApp, type FakeSessions } from '../src/transfer/fake-app.ts';
-import { createSessionHub } from '../src/transfer/session-core.ts';
+import {
+  createFakeSessions,
+  createFakeTransferApp,
+  emptyDeviceSession,
+  type FakeSessions,
+} from '../src/transfer/fake-app.ts';
+import { createSessionHub, type SessionHubOptions } from '../src/transfer/session-core.ts';
 import { createTargetMidi, midiOffReason } from '../src/transfer/target-midi.ts';
 import type { Target } from '../src/transfer/target.ts';
 import { settle } from './fake-clock.ts';
@@ -29,19 +42,29 @@ function links(kind: 'emulator' | 'port') {
   let mute = false;
   /** A write never ends: the page or the port is going. */
   let stuck = false;
-  /** The Ping replies on their way (a MidiRpc request reads as its own reply). */
+  /** The port handle no longer works (the device restarted) until the port is opened again. */
+  let stale = false;
+  /** The replies on their way. */
   const replies: number[][] = [];
+  const answer = (type: number, text: string) => replies.push([...rpcRequest(type, 0, new TextEncoder().encode(text))]);
   const write = (to: string, bytes: number[]) => {
     if (gone) throw new Error('unplugged');
     wire.push({ to, bytes });
     events.push(`write ${to}`);
-    if (!mute && parseRpcReply(Uint8Array.from(bytes))?.[0] === RPC_PING) replies.push(bytes);
+    const type = parseRpcReply(Uint8Array.from(bytes))?.[0];
+    if (mute) return;
+    if (type === RPC_PING) answer(type, '\0Digitakt II\0');
+    if (type === RPC_SOFTWARE_VERSION) answer(type, '1.17\0');
   };
   const portHost = (name: string): MidiHost => ({
     ports: async () => [name],
-    open: async () => void events.push(`open ${name}`),
+    open: async () => {
+      stale = false;
+      events.push(`open ${name}`);
+    },
     close: async () => void events.push(`close ${name}`),
     send: async (message) => {
+      if (stale) throw new Error('the port is stale');
       write(name, [...message]);
       if (stuck) await new Promise(() => {});
     },
@@ -75,6 +98,7 @@ function links(kind: 'emulator' | 'port') {
     second,
     unplug: (on: boolean) => (gone = on),
     silence: (on: boolean) => (mute = on),
+    restart: () => (stale = true),
     stall: () => (stuck = true),
   };
 }
@@ -98,8 +122,9 @@ async function rig(kind: 'emulator' | 'port') {
       onPageLeave: ({ left }) => (leaving.push(left!), () => {}),
     }),
   }));
-  /** Until the target has answered and MIDI is taken. */
-  const answers = () => vi.waitFor(() => expect(made.midi.off()).toBe(''), { timeout: 3000 });
+  /** The workbench's own read of the target: an INFO answer. */
+  const answers = () =>
+    app.connection.noteConnection({ type: 'answered', device: { id: 'fake', name: 'Fake', runtime: '1' } });
   /** The bytes of each write to the first target, SysEx and channel messages. */
   const written = () => fake.wire.filter((w) => w.to !== 'Port B').map((w) => w.bytes);
   /** The writes of the MIDI alone (the app asks the target on its own, over SysEx). */
@@ -108,24 +133,20 @@ async function rig(kind: 'emulator' | 'port') {
   return { ...fake, app, ...made, written, midiWrites, flat, answers, leave: () => leaving.forEach((left) => left()) };
 }
 
-/** A rig whose target has answered, with a player that wants it. */
+/** A rig whose target has answered. */
 async function playing(kind: 'emulator' | 'port') {
   const r = await rig(kind);
-  r.midi.want();
-  await r.answers();
+  r.answers();
   return r;
 }
 
 describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s transport', (kind) => {
-  test('nothing goes out before the target answered, and it is asked only while a player wants it', async () => {
+  test('nothing goes out before the target answered, and it is not asked on its own', async () => {
     const r = await rig(kind);
     expect(r.midi.off()).toMatch(/^Waiting for .* to answer\.$/);
     expect(await r.midi.send([note(60)])).toBe(false);
     await settle();
     expect(r.written()).toEqual([]);
-    r.midi.want();
-    await r.answers();
-    expect(r.midiWrites()).toEqual([]);
     r.dispose();
   });
 
@@ -171,7 +192,7 @@ describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s t
     const r = await playing(kind);
     await r.midi.send([note(60)]);
     await r.app.target.selectTarget(r.second);
-    await r.answers();
+    r.answers();
     expect(r.flat()).toEqual([...note(60), ...off(60)]);
     // the emulator's link stays open; a port is closed, after the last write to it
     const closed = r.events.indexOf('close Port A');
@@ -191,8 +212,8 @@ describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s t
     await r.midi.release();
     expect(await r.midi.send([note(61)])).toBe(false);
     r.unplug(false);
-    // back by itself
-    await r.answers();
+    // the workbench's read after it
+    r.answers();
     const before = r.midiWrites().length;
     await r.midi.send([note(62)]);
     expect(r.midiWrites().slice(before)).toEqual([[...note(62)]]);
@@ -237,12 +258,18 @@ describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s t
         r.app.jobs.currentJob()!.cancel!();
       }
       await flash.catch(() => {});
-      expect(r.midi.off()).toMatch(/has not answered since the update\.$/);
+      expect(r.midi.off()).toBe('The device has not answered since the update.');
       expect(await r.midi.send([note(60)])).toBe(false);
+      const wrote = r.written().length;
       await settle();
-      expect(r.midiWrites()).toEqual([]);
+      expect(r.written().length).toBe(wrote);
+      // a reply to a stock request is no proof
       r.silence(false);
-      await r.answers();
+      await (await r.app.target.session()).rpc(RPC_PING);
+      expect(r.midi.owes()).toBe(true);
+      expect(r.midiWrites().filter((bytes) => bytes[0] !== 0xf0)).toEqual([]);
+      r.app.connection.identified({ id: 'dt2', name: 'Fake', runtime: null });
+      expect(r.midi.off()).toBe('');
       await r.midi.send([note(61)]);
       expect(r.midiWrites()).toEqual([[...note(61)]]);
       r.dispose();
@@ -257,7 +284,7 @@ describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s t
       .catch(() => {});
     expect(r.midi.off()).toMatch(/since the last task failed\.$/);
     r.silence(false);
-    await r.answers();
+    r.answers();
 
     await r.midi.send([note(60)]);
     const done = r.midi.claim('The audition');
@@ -290,6 +317,36 @@ describe.each(['emulator', 'port'] as const)('the MIDI of a target over the %s t
     expect(r.flat()).toEqual([]);
     r.dispose();
   });
+});
+
+test('Check device opens a stale port again, and fails where the device does not answer', async () => {
+  const r = await playing('port');
+  await r.app.target.session();
+  await r.midi.send([note(60)]);
+  r.app.connection.doubt('update');
+  r.restart();
+  r.silence(true);
+  await expect(r.midi.check()).rejects.toThrow();
+  expect(r.midi.owes()).toBe(true);
+  r.restart();
+  r.silence(false);
+  await r.midi.check();
+  expect(r.midi.off()).toBe('');
+  r.dispose();
+});
+
+test('after work on a target that shows as connected, the next reply on its session asks INFO, which clears it', async () => {
+  let link: SessionHubOptions['onLink'];
+  const sessions = createFakeSessions((_key, _transport, opts) => {
+    link = opts.onLink;
+    return emptyDeviceSession();
+  });
+  const app = createFakeTransferApp({ sessions });
+  await app.target.session();
+  app.connection.noteConnection({ type: 'answered', device: { id: 'fake', name: 'Fake' } });
+  app.connection.doubt('update');
+  link!(true);
+  await vi.waitFor(() => expect(app.connection.owed()).toBeUndefined());
 });
 
 test('a page that goes away asks for every note off at once, and the way out does not wait for a port that hangs', async () => {
@@ -337,7 +394,7 @@ test('why a target takes no MIDI, the first of its reasons', () => {
     'Flash is running. MIDI starts again when it ends.',
     'Emulator is not connected.',
     'Emulator is not connected.',
-    'Emulator has not answered since the update.',
+    'The device has not answered since the update.',
     'Emulator is paused.',
   ]);
 });
