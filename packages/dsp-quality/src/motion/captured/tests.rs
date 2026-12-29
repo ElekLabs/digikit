@@ -12,7 +12,6 @@ fn capture(name: &str, positions: &[f64], change: impl Fn(usize, f32) -> f32) ->
     let stereo = |f: &dyn Fn(usize) -> f32| -> Vec<f32> {
         (0..samples).flat_map(|n| [f(n), f(n)]).collect()
     };
-    fs::write(dir.join("still.wav"), wav(&stereo(&sine), 2)).unwrap();
     fs::write(
         dir.join("moving.wav"),
         wav(&stereo(&|n| change(n, sine(n))), 2),
@@ -20,7 +19,7 @@ fn capture(name: &str, positions: &[f64], change: impl Fn(usize, f32) -> f32) ->
     .unwrap();
     let manifest = serde_json::json!({
         "device": "dt2 1.17", "knob": "level", "how": "midi", "stimulus": "sine", "pitch": false, "struck": false,
-        "wav": "moving.wav", "still": "still.wav", "positions": positions, "triggers": [0],
+        "wav": "moving.wav", "positions": positions, "triggers": [0],
     });
     let path = dir.join("manifest.json");
     fs::write(&path, manifest.to_string()).unwrap();
@@ -81,13 +80,6 @@ fn a_knob_that_was_not_read_and_changed_nothing_is_not_judged() {
 }
 
 #[test]
-fn a_clear_change_of_the_sound_proves_a_knob_that_cannot_be_read() {
-    let path = capture("heard", &[], |n, v| if n > 100_000 { v * 0.5 } else { v });
-    assert_eq!(refusals(&path), vec![None; 3]);
-    remove(&path);
-}
-
-#[test]
 fn a_held_note_that_ends_proves_nothing() {
     let path = capture(
         "ended",
@@ -115,5 +107,66 @@ fn a_recording_that_ends_early_has_no_click_at_its_end() {
         let click = row.faults.unwrap().click;
         assert!(click.rest_db < -60.0, "{}: {}", row.motion, click.rest_db);
     }
+    remove(&path);
+}
+
+/// A take whose note is struck every 250 ms.
+fn struck(name: &str, change: impl Fn(usize, f32) -> f32) -> PathBuf {
+    let path = capture(name, &read_back(), change);
+    let blocks = Course::continuous(true).blocks();
+    let triggers: Vec<usize> = (1..blocks).step_by(375).collect();
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    manifest["struck"] = true.into();
+    manifest["triggers"] = triggers.into();
+    fs::write(&path, manifest.to_string()).unwrap();
+    path
+}
+
+#[test]
+fn a_held_note_that_ends_in_a_movement_is_neither_clean_nor_a_click() {
+    let sweep = Course::continuous(true).motions[0].1.clone();
+    let at = sweep.start + 24_000;
+    let path = capture("ends", &read_back(), |n, v| if n >= at { 0.0 } else { v });
+    assert_eq!(refusals(&path), vec![Some("the note ended"); 3]);
+    remove(&path);
+}
+
+#[test]
+fn struck_notes_that_are_only_a_blip_are_not_judged() {
+    let sweep = Course::continuous(true).motions[0].1.clone();
+    // from early in the sweep on, each note is 20 ms long
+    let blip = move |n: usize, v: f32| {
+        if n >= sweep.start && (n + 12_000 - BLOCK) % 12_000 >= 960 {
+            0.0
+        } else {
+            v
+        }
+    };
+    let path = struck("blip", blip);
+    assert_eq!(
+        refusals(&path),
+        vec![Some("the note does not sound through the movement"); 3]
+    );
+    remove(&path);
+}
+
+#[test]
+fn a_struck_note_that_ends_once_is_left_out_and_its_step_is_no_click() {
+    let sweep = Course::continuous(true).motions[0].1.clone();
+    // one note of the sweep stops in its middle
+    let note = (sweep.start / 12_000 + 2) * 12_000 + BLOCK;
+    let path = struck("once", |n, v| {
+        if (note + 6_000..note + 12_000).contains(&n) {
+            0.0
+        } else {
+            v
+        }
+    });
+    let captured = Captured::read(&path).unwrap();
+    let row = &captured.rows[0];
+    assert_eq!(row.unjudged(), None);
+    assert!(!row.faults.unwrap().click.added());
+    assert!(captured.heard[0].1 < 1.0);
     remove(&path);
 }

@@ -1146,8 +1146,11 @@ keep them under `out/` and never commit them. The stored numbers are
   effects, from the kit after it. `reached` holds the lowest and highest position read.
 - A knob whose start is silent (filter closed, volume 0) is struck every 0.25 s: a voice that is
   silent for long ends.
-- No still take is recorded. A row is `unjudged` when nothing proves that the knob moved (read
-  over 90 % of its range, or a clear change against a still take) or when a held note ended.
+- A row is `unjudged` when the knob was not read over 90 % of its range, when a held note ended,
+  or when less than half of the movement holds a sounding note.
+- Struck notes: 50 ms before and after each start is not judged. An interval between two starts in
+  which the note does not sound through is not judged. `heard` is the share of the movement that
+  is left.
 - A recording that ends early is judged up to its end. It is not filled with silence.
 
 A limit is taken from these rows with one rule, applied by `--judge`:

@@ -52,7 +52,8 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         // null: no value read back, the rests are placed by the course
         "reached": captured.reached.map(|(lo, hi)| [rounded(lo), rounded(hi)]),
         "signal_dbfs": rounded(captured.signal_dbfs),
-        "change_db": row.change_db.map(rounded),
+        // the share of the movement on a sounding note; the rest is left out
+        "heard": (captured.heard[row.kind as usize].1 * 100.0).round() / 100.0,
         "unjudged": row.unjudged(),
         "click_blind": click_blind,
         "zipper_blind": zipper_blind,

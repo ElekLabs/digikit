@@ -4,6 +4,7 @@
 mod capture;
 mod judge;
 mod limit;
+mod notes;
 mod proof;
 
 pub(crate) use judge::Captured;

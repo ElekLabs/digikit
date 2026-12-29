@@ -19,9 +19,6 @@ pub(crate) struct Capture {
     pub(crate) struck: bool,
     /// A stereo WAV file beside the manifest, with the knob moving.
     pub(crate) wav: String,
-    /// The same with the knob left at its start, when recorded: without it nothing says that a knob has no effect.
-    #[serde(default)]
-    pub(crate) still: Option<String>,
     /// The knob position (0 to 1) read back in each 32 samples; empty when it cannot be read.
     pub(crate) positions: Vec<f64>,
     /// The blocks in which a note starts.
