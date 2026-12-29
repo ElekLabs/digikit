@@ -48,7 +48,6 @@ impl Captured {
         };
         let take = Take {
             residuals: recording.residuals(),
-            values: recording.positions.clone(),
             still: match &capture.still {
                 Some(file) => channels(dir, file, blocks)?,
                 None => Vec::new(),

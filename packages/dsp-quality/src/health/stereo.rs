@@ -25,7 +25,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
     };
     let alike = |y: &[Vec<f32>]| correlation(&y[0][FROM..], &y[1][FROM..]);
     let reading = |on: &str, value: String, rank: f64| {
-        Reading::new(plan, kind, Check::Stereo, on.into(), value, rank)
+        Reading::new(plan, Check::Stereo, on.into(), value, rank)
     };
     if kind == Kind::Machine {
         let y = render(subject.stimuli()[0], Feed::Both)?;
@@ -37,7 +37,7 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         };
         let inverted = y.len() == 2 && alike(&y).is_some_and(|c| c < -0.5);
         return Ok(vec![
-            reading("defaults", value, 0.0).likely_when(inverted, &y, FROM),
+            reading("defaults", value, f64::from(u8::from(inverted))).heard_at(&y, FROM),
         ]);
     }
     let tone = Stimulus::Sine(997.0, -12.0);
@@ -53,14 +53,14 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
         reading(
             "997 Hz on one input, defaults",
             format!("L to R {to_right:.0} dB, R to L {to_left:.0} dB"),
-            to_right.max(to_left),
+            f64::from(u8::from(swapped)),
         )
-        .likely_when(swapped, &left, FROM),
+        .heard_at(&left, FROM),
         reading(
             "chord on both inputs, defaults",
             c.map_or_else(|| "silent".into(), |c| format!("correlation {c:.2}")),
-            -100.0 - c.unwrap_or(1.0),
+            f64::from(u8::from(c.is_some_and(|c| c < -0.5))),
         )
-        .likely_when(c.is_some_and(|c| c < -0.5), &mono, FROM),
+        .heard_at(&mono, FROM),
     ])
 }

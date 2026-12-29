@@ -92,7 +92,6 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
             };
             out.push(Reading::new(
                 plan,
-                kind,
                 Check::Aliasing,
                 format!("{}, {setting}{moved}", stimulus.name()),
                 format!("{level:.0} dB"),
@@ -109,7 +108,6 @@ pub(super) fn check(subject: &dyn Subject, plan: &Plan) -> Result<Vec<Reading>, 
                 };
                 out.push(Reading::new(
                     plan,
-                    kind,
                     Check::Thd,
                     format!("{}, {setting}", stimulus.name()),
                     format!("{level:.0} dB"),
