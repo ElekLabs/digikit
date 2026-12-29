@@ -1,4 +1,4 @@
-/* What the host drivers put in place of the device: the shortcuts service and the binding list over made-up data (fake_service.c) and the list of a focus (fake_focus.c). */
+/* What the host drivers put in place of the device: the shortcuts service and the binding list over made-up data (fake_service.c) and the list of a focus (sdk/tests/host/fake_focus.c). */
 #ifndef SHORTCUT_FAKE_H
 #define SHORTCUT_FAKE_H
 #include <dk/platform/bindings.h>
