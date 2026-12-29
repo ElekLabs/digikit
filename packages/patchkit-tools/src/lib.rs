@@ -14,6 +14,8 @@ pub mod coverage_cli;
 pub mod flash_cli;
 pub mod record_rules;
 pub mod records_check;
+pub mod resident;
+pub mod size_budget;
 pub mod size_cli;
 pub mod storedump;
 pub mod svccheck;

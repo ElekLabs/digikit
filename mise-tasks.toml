@@ -357,6 +357,10 @@ run = [
 ]
 description = "Slow pytest runs and the ignored Rust gates that have private fixtures (coupled_ready_exactness)"
 
+["size:budget"]
+run = "pnpm nx:pilot run workspace:size-budget"
+description = "The size budget (docs/ENGINEERING.md Size budget): flashed part per device, system package and each service file against config/size-budget.json; `-- --write` lowers the numbers"
+
 # --- lint ---
 
 ["lint:py"]

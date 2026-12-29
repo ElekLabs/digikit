@@ -62,6 +62,25 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Leave the stock path working.** With no module loaded, or after one fails, the firmware should behave as it did before.
 
+## Size budget
+
+The idea of the project is a small flashed core, a small package that is always loaded, and everything else in modules and services that the user chooses. A small footprint is also a small blast radius. Code goes into the outermost layer that can hold it:
+
+| Layer | Entry question | Numbers |
+| --- | --- | --- |
+| Flashed | Must it work without the card, or repair the card (boot-loop protection, load and unload, crash handling, Transfer)? | `flashed/DEVICE/image`, `flashed/DEVICE/bss`: the objects of the `device` patch set and what it requires |
+| System package, always loaded | Does mostly everything share it? | `package/image`, `package/bss`: as stage 1 places it |
+| Modules and their services | Would a user choose to load it? | `service/DEVICE/NAME`: each `.dks` file |
+
+`config/size-budget.json` holds one number of bytes per item, with the reason for it. The gate command `size-budget` (`workspace:size-budget`, part of `lint`, so of `mise run test` and CI) fails when an item grows, when a new item has no number, and when a number was raised over the merge base without a new reason. A failure names the item, both numbers and the five largest growths by symbol against main's objects. It also prints the ten largest fixed blocks of the package. It reads built objects only: no firmware, no image. What the patcher generates from manifests (registry rows and tables) is not counted; `patchkit size` measures the whole image ([size gate](PATCHING.md#size-gate)).
+
+```sh
+mise run size:budget                 # builds what is stale (the m68k toolchain, or the objects store), then every number
+mise run size:budget -- --write      # lower the numbers to the sizes now, after something shrank
+```
+
+It prints one line per item and ends with `size budget: N items within their numbers`. To raise a number, first try to make the change smaller or move it one layer out. Else edit the item by hand: the new `max` and a new `reason`, `"YYYY-MM-DD: one sentence"`, so that a reviewer sees it. `--write` never raises or adds a number.
+
 ## Working with AI
 
 **A person stays accountable.** Whoever merges a change should be able to explain what it does and why it is designed that way.
@@ -122,6 +141,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | The level in a test file name is a known one | ast-grep `test-name-level` | 0 |
 | No device id or name in a test file name | ast-grep `test-name-no-device` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
+| The flashed part, the system package and each service file only grow with a dated reason | `size-budget` ([Size budget](#size-budget)) | the numbers of `config/size-budget.json` |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
 

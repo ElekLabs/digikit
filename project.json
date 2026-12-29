@@ -336,6 +336,24 @@
       },
       "description": "No device-level target or test-dsp target (by the level of its name) hashes a file of an app or a whole general settings file (reads the resolved inputs that Nx plans)."
     },
+    "size-budget": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        "patchkit-tools:cli",
+        {
+          "projects": ["core/*", "core/services/*", "!core/storage-fault-proof", "!core/file-catalog-proof", "!core/dsp-stereo-proof"],
+          "target": "build-objects"
+        }
+      ],
+      "inputs": ["{workspaceRoot}/config/size-budget.json"],
+      "outputs": [],
+      "options": {
+        "command": "dist/patchkit-tools/patchkit-tools --root . size-budget",
+        "cwd": "."
+      },
+      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against config/size-budget.json; growth fails. Reads built objects, no firmware; `lint` depends on it; `mise run size:budget` runs it."
+    },
     "port-users": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -388,7 +406,7 @@
       "description": "Every `*.contract.test.ts` of the repository (vitest.host/contract.json: a contract test sits beside its helper anywhere and runs here once). The tests of tools/nx run in tools:test-host."
     },
     "lint": {
-      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", { "projects": ["@digi/web"], "target": "sync" }],
+      "dependsOn": ["test-names", "project-flow-ports", "env-registry", "fixed-waits", "test-contract", "arch-rules", "feature-gated-tests", "contract-pins", "service-versions", "key-slots", "test-source", "vitest-host", "test-levels", "device-keys", "device-settings", "runtime-areas", "port-users", "windows-paths", "layercheck", "ui-layers", "size-budget", { "projects": ["@digi/web"], "target": "sync" }],
       "executor": "nx:run-commands",
       "cache": true,
       "outputs": [],

@@ -1,0 +1,113 @@
+{
+  "_comment": "The size budget: bytes each item may have (patchkit-tools size-budget; docs/ENGINEERING.md \"Size budget\"). Lower a number with `mise run size:budget -- --write`. Raise one by hand: the new \"max\" and a new \"reason\", \"YYYY-MM-DD: one sentence\".",
+  "items": {
+    "flashed/dn2/bss": {
+      "max": 579570,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "flashed/dn2/image": {
+      "max": 232292,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "flashed/dt2/bss": {
+      "max": 825757,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "flashed/dt2/image": {
+      "max": 210410,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "flashed/st/bss": {
+      "max": 317951,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "flashed/st/image": {
+      "max": 207546,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "package/bss": {
+      "max": 217816,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "package/image": {
+      "max": 529872,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/fx": {
+      "max": 98428,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/lfo": {
+      "max": 25400,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/machines": {
+      "max": 116444,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/project": {
+      "max": 102560,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/samples": {
+      "max": 63024,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/sequencer": {
+      "max": 35360,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dn2/shortcuts": {
+      "max": 34356,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/fx": {
+      "max": 97756,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/lfo": {
+      "max": 25400,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/machines": {
+      "max": 118716,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/project": {
+      "max": 102560,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/samples": {
+      "max": 63024,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/sequencer": {
+      "max": 35360,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/dt2/shortcuts": {
+      "max": 34356,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/st/machines": {
+      "max": 108556,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/st/project": {
+      "max": 102560,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/st/samples": {
+      "max": 63024,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/st/sequencer": {
+      "max": 35360,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    },
+    "service/st/shortcuts": {
+      "max": 34356,
+      "reason": "2026-12-29: first baseline, main at 454529fc6c"
+    }
+  }
+}
