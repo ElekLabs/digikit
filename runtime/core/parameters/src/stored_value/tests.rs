@@ -11,7 +11,7 @@ fn admitted(track: u32) -> AdmittedTrack {
         scope: SCOPE_TRACK,
         ..ParameterInfo::EMPTY
     };
-    WriteGate::judge(&moment, &info, Track(track), false).unwrap()
+    WriteGate::judge(&moment, &info, Track(track), None).unwrap()
 }
 
 #[test]
@@ -26,6 +26,20 @@ fn a_base_write_records_no_step_lock_and_sends_no_midi_and_a_turn_does_both() {
             Call::ObjectOf(7, 2),
             Call::Set(0x1002, 7, 0x4000, 2, [0, 0, 1]),
             Call::Set(0x1002, 7, 0x4100, 2, [1, 1, 1])
+        ]
+    );
+}
+
+#[test]
+fn a_received_value_is_recorded_as_a_step_lock_and_not_sent_back_over_midi() {
+    let firmware = FakeFirmware::default();
+    let value = StoredValue::at(&firmware, RowCode(7), admitted(2)).unwrap();
+    value.write(0x4000, Write::Received);
+    assert_eq!(
+        firmware.calls(),
+        [
+            Call::ObjectOf(7, 2),
+            Call::Set(0x1002, 7, 0x4000, 2, [1, 0, 1])
         ]
     );
 }

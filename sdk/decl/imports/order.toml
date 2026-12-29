@@ -249,4 +249,5 @@ order = [
     "dk_focus_list_shown",
     "dk_focus_list_top",
     "dk_shortcuts_check",
+    "dk_param_receive",
 ]
