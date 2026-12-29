@@ -1298,10 +1298,6 @@ empty cache runs it, unless the remote cache holds it.
 Each Vitest project is one file, `vitest.host/NAME.json`, which `vitest.host.config.ts` reads. A project's Nx target lists its own
 file as an input (`hostTests` does not hold them), so adding a project or editing an entry re-keys only that project's tests;
 `vitest.host.config.ts` is an input of all host tests. To add a project, add its file and name it in the target's inputs: no shared file changes.
-`node tools/nx/check-vitest-host.mjs` (the Nx target `workspace:vitest-host`, a dependency of `lint`) reads the resolved project graph,
-so targets that `tools/nx/*.mjs` generate count too, and fails when a target that runs `--project NAME` lacks
-`{workspaceRoot}/vitest.host/NAME.json`, lists another project's file, or when a file has no target.
-
 ### What a DSP test's cache key contains
 
 A cached SHARC rig target (`test-dsp`, `test-dsp-conformance`; `tools/nx/rig-tests.mjs`) keys on what decides the run's result, not on the trees that reach the DSP code:
