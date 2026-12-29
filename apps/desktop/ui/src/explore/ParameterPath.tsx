@@ -5,8 +5,10 @@ import type { FirmwarePath } from '@digi/workbench-core/host/firmware-index.ts';
 import type { ExploreItem } from './exploration';
 import FirstSeen from './FirstSeen';
 import { fullTitle, functionTitle } from './function-name';
+import { RESPONSE } from './parameter-text';
+import { processorName } from './processor-name';
 
-const roles = { reads: 'reads it', derives: 'works it out', signal: 'changes the sound' };
+const roles = { reads: 'Reads', ...RESPONSE };
 
 export default function ParameterPath(props: {
   path: FirmwarePath;
@@ -16,7 +18,7 @@ export default function ParameterPath(props: {
 }): JSX.Element {
   return (
     <>
-      <ol class="explore-path" aria-label="Path from the parameter">
+      <ol class="explore-path" aria-label="Parameter path">
         <li>
           <button
             type="button"
@@ -24,7 +26,7 @@ export default function ParameterPath(props: {
             onClick={() => props.open({ kind: 'parameter', id: props.path.parameter.id })}
           >
             <span>{props.path.parameter.page} page</span>
-            <small>main processor</small>
+            <small>{processorName.coldfire}</small>
           </button>
         </li>
         <For each={props.path.steps}>
@@ -71,12 +73,12 @@ export default function ParameterPath(props: {
         <Show when={props.path.sound}>
           <li>
             <span class="explore-arrow">→</span>
-            <span class="explore-step">the sound</span>
+            <span class="explore-step">Sound</span>
           </li>
         </Show>
       </ol>
       <Show when={props.path.tests}>
-        <p class="explore-muted">{props.path.tests === 1 ? 'seen in one test' : `seen in ${props.path.tests} tests`}</p>
+        <p class="explore-muted">{props.path.tests === 1 ? '1 emulator test' : `${props.path.tests} emulator tests`}</p>
       </Show>
     </>
   );

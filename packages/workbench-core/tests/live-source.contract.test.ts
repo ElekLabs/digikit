@@ -54,7 +54,7 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
     const session = await source.open().catch((error: Error) => error);
     if (!(session instanceof Error)) await session.cost({ interval: 64 });
     const got = session instanceof Error ? session.message : [session.measures().share, ...session.notes()].join(' ');
-    expect(got).toMatch(/^(false )?Cost is not measured: the emulator’s profiler is in use by another tool/);
+    expect(got).toMatch(/^(false )?Instruction share not measured: profiler in use/);
     expect(session instanceof Error).toBe(!goesOn);
     if (!(session instanceof Error)) await session.close();
     expect(emulator.on()).toEqual([`cf.profile ${core}`]);
@@ -65,7 +65,7 @@ describe.each(ADAPTERS)('$name', ({ create, core, goesOn }) => {
     const session = await source.open();
     await session.cost({ interval: 64 });
     emulator.reload();
-    expect(await session.read()).toEqual({ lost: 'the firmware was reloaded' });
+    expect(await session.read()).toEqual({ lost: 'firmware reloaded' });
     await session.close();
     expect(emulator.on()).toEqual([]);
   });

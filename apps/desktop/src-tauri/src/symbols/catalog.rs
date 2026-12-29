@@ -85,7 +85,8 @@ fn with_entry(path: &str, sha256: &str, entry: Option<u64>) -> Result<VerifiedRe
                 && entry.is_none_or(|address| page.index.entries.contains(&address))
         })
         .ok_or_else(|| {
-            "Firmware catalog or function is unavailable. Regenerate the catalog and refresh Firmware settings.".into()
+            "No catalog or function. Build the catalog again, then refresh Firmware settings."
+                .into()
         })
 }
 

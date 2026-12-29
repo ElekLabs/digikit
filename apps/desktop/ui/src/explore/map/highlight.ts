@@ -2,6 +2,7 @@
 // parameter's recorded runs make one here, and a window of a live measurement makes the same type.
 import type { FirmwareCpu, FirmwareParameter, FirmwareResponder } from '@digi/workbench-core/host/firmware-index.ts';
 import { functionKey } from '@digi/workbench-core/function-id.ts';
+import { NO_RESPONSE, RESPONSE } from '../parameter-text';
 
 /** `state`: it works state out. `signal`: the values it makes keep changing. `ran`: it ran. */
 export type LightKind = 'state' | 'signal' | 'ran';
@@ -33,7 +34,7 @@ export interface Highlight {
 export const unmeasured = (highlight: Highlight | undefined, cpu: FirmwareCpu) =>
   !!highlight?.cpus && !highlight.cpus.includes(cpu);
 
-const LABELS = { state: 'works it out', signal: 'its sound changes' };
+const LABELS = { state: RESPONSE.derives, signal: RESPONSE.signal };
 const count = (n: number) => `${n} ${n === 1 ? 'function' : 'functions'}`;
 const after = (ms: number | null) => (ms === null ? '' : `, first after ${Number(ms.toPrecision(3))} ms`);
 
@@ -59,11 +60,11 @@ export function runHighlight(parameter: FirmwareParameter, release: string): Hig
   const states = ordered.filter(([, { kind }]) => kind === 'state').length;
   const name = `${parameter.page} · ${parameter.name}`;
   const summary = lights.size
-    ? `${name}: ${count(states)} work${states === 1 ? 's' : ''} it out, ${lights.size - states} change${
+    ? `${name}: ${count(states)} calculate${states === 1 ? 's' : ''}, ${lights.size - states} change${
         lights.size - states === 1 ? 's' : ''
-      } the sound. Seen in recorded emulator runs that changed this parameter.`
-    : `${name}: ${parameter.respondsNote ?? 'no recorded run shows a response.'}`;
-  return { lights, labels: LABELS, unlit: 'no response seen', summary };
+      } signal (emulator tests)`
+    : `${name}: ${parameter.respondsNote ?? NO_RESPONSE}`;
+  return { lights, labels: LABELS, unlit: 'No response', summary };
 }
 
 /** A replay shows the lights one after another, all of them within this time. */

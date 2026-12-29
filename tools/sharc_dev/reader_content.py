@@ -233,7 +233,7 @@ def _parameters(
             {
                 "entry": entry,
                 "parameter_id": key,
-                "how": "direct load of its frame word",
+                "how": "direct load",
             }
         )
     _responds(db, parameters, at_offset, content)
@@ -343,7 +343,7 @@ def _ai_notes(
                 "entry": entry,
                 "kind": "ai_note",
                 "text": ": ".join(filter(None, (role, summary))),
-                "ref": "written by AI for %s 0x%06x, confidence %s"
+                "ref": "AI, %s 0x%06x, confidence %s"
                 % (release, at, confidence or "not given"),
             }
         )

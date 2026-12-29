@@ -1,10 +1,11 @@
-// One function: what leads to it, what it reads and calls, what it costs and how we know. Unknown stays visible.
+// One function: what leads to it, what it reads and calls, its instructions per call and its sources. Unknown stays visible.
 import { For, Show, type JSX } from 'solid-js';
 import type { FirmwareFunction, FirmwareFunctionRef, FirmwareLinks } from '@digi/workbench-core/host/firmware-index.ts';
 import { deviceNameOf } from '@digi/workbench-core/data/device-profiles.ts';
 import type { ExploreItem } from './exploration';
 import ParameterList from './ParameterList';
 import ParameterPath from './ParameterPath';
+import { NO_LOAD } from './parameter-text';
 import Responses from './Responses';
 import { SourceBadge, fullTitle, functionTitle } from './function-name';
 import { processorName } from './processor-name';
@@ -50,7 +51,7 @@ export default function FunctionPage(props: {
       </Show>
     </ul>
   );
-  // what AI wrote about the function is no source of how we know
+  // what AI wrote about the function is no source
   const aiNotes = () => of().evidence.filter((evidence) => evidence.kind === 'ai_note');
   const sources = () => of().evidence.filter((evidence) => evidence.kind !== 'ai_note');
   const callersExtra = () =>
@@ -86,12 +87,7 @@ export default function FunctionPage(props: {
             <>
               <dt>Reads</dt>
               <dd>
-                <Show
-                  when={reads().length}
-                  fallback={
-                    <span class="explore-muted">{of().readsNote ?? 'The function loads no parameter directly.'}</span>
-                  }
-                >
+                <Show when={reads().length} fallback={<span class="explore-muted">{of().readsNote ?? NO_LOAD}</span>}>
                   <ParameterList parameters={reads()} open={props.open} />
                 </Show>
               </dd>
@@ -110,11 +106,11 @@ export default function FunctionPage(props: {
         </Show>
         <dt>Called by</dt>
         <dd>
-          <Linked links={of().callers} extra={callersExtra()} places={1} none="No caller found." />
+          <Linked links={of().callers} extra={callersExtra()} places={1} none="None found" />
         </dd>
         <dt>Calls</dt>
         <dd>
-          <Linked links={of().callees} extra={calleesExtra()} places={2} none="No call found." />
+          <Linked links={of().callees} extra={calleesExtra()} places={2} none="None found" />
           <Show when={of().callsNote}>
             <p class="explore-muted">{of().callsNote}</p>
           </Show>
@@ -122,10 +118,10 @@ export default function FunctionPage(props: {
         <Show when={of().cost}>
           {(cost) => (
             <>
-              <dt>Cost</dt>
+              <dt>Instructions per call</dt>
               <dd>
                 <Show when={cost().insns !== null} fallback={<span class="explore-muted">{cost().note}</span>}>
-                  {count(cost().insns!, 'instruction')} per call, in its own code (estimate)
+                  {cost().insns} (estimate, own code)
                 </Show>
               </dd>
             </>
@@ -133,20 +129,17 @@ export default function FunctionPage(props: {
         </Show>
         <dt>{of().pair ? deviceNameOf(of().pair!.device) : 'Other device'}</dt>
         <dd>
-          <Show
-            when={of().pair}
-            fallback={<span class="explore-muted">{of().pairNote ?? 'No paired function found.'}</span>}
-          >
+          <Show when={of().pair} fallback={<span class="explore-muted">{of().pairNote ?? 'No match found'}</span>}>
             {(pair) => (
               <Show when={props.openPair} fallback={`0x${pair().entry.toString(16)} on ${deviceNameOf(pair().device)}`}>
                 <button type="button" class="explore-link" onClick={() => props.openPair?.()}>
-                  matching function →
+                  Matching function →
                 </button>
               </Show>
             )}
           </Show>
         </dd>
-        <dt>How we know</dt>
+        <dt>Source</dt>
         <dd>
           <ul class="explore-values explore-evidence">
             <For each={sources()}>
@@ -167,7 +160,7 @@ export default function FunctionPage(props: {
               )}
             </For>
             <Show when={!sources().length && !of().reads?.length}>
-              <li class="explore-muted">No source recorded.</li>
+              <li class="explore-muted">None recorded</li>
             </Show>
           </ul>
         </dd>
@@ -175,7 +168,7 @@ export default function FunctionPage(props: {
           <dt>AI note</dt>
           <dd>
             <details class="explore-more">
-              <summary>Not checked</summary>
+              <summary>Unverified</summary>
               <ul class="explore-values explore-evidence">
                 <For each={aiNotes()}>
                   {(note) => (

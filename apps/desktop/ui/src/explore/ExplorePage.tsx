@@ -1,4 +1,4 @@
-// The Explore page: what is in a firmware release, as a list or a map, and the older catalog view behind a link.
+// The Explore page: what is in a firmware release, as a list or a map, and the catalog view behind a link.
 // It owns what is searched and open (the exploration) and which of the two views is up, for as long as the app runs.
 import { Show, createComputed, createSignal, on, type JSX } from 'solid-js';
 import type { FirmwareCpu } from '@digi/workbench-core/host/firmware-index.ts';
@@ -15,11 +15,9 @@ import './explore.css';
 export type ExploreRequest =
   { view: 'function'; sha256: string; cpu: FirmwareCpu; entry: number } | ({ view: 'catalog' } & CatalogSelection);
 
-export const exploreUnavailable = (host: Host) =>
-  host.symbols?.explore ? undefined : 'Explore needs the desktop app.';
+export const exploreUnavailable = (host: Host) => (host.symbols?.explore ? undefined : 'Desktop app only');
 
-export const catalogUnavailable = (host: Host) =>
-  host.symbols?.catalogFrame ? undefined : 'The catalog needs the desktop app.';
+export const catalogUnavailable = (host: Host) => (host.symbols?.catalogFrame ? undefined : 'Desktop app only');
 
 export default function ExplorePage(props: {
   shown: boolean;
@@ -104,7 +102,7 @@ export default function ExplorePage(props: {
             <ReleaseBar exploration={exploration} />
             <Show when={!catalogUnavailable(props.host)}>
               <button type="button" class="explore-link" onClick={openCatalog}>
-                Open the old catalog
+                Catalog
               </button>
             </Show>
           </div>

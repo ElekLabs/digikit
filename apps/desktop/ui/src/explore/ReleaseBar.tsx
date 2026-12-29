@@ -23,7 +23,7 @@ export default function ReleaseBar(props: { exploration: Exploration }): JSX.Ele
         </For>
       </select>
       <Show when={date()}>
-        <span class="explore-muted">database of {date()}</span>
+        <span class="explore-muted">Database: {date()}</span>
       </Show>
     </div>
   );

@@ -28,6 +28,8 @@ import { dimmedBy, linksOf, type MapScene } from './map-scene';
 import type { CodeMapView, CreateCodeMapView } from './map-view';
 import './code-map.css';
 
+const NOT_MEASURED = 'Not measured';
+
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function MapPanel(props: { exploration: Exploration; createView?: CreateCodeMapView }): JSX.Element {
@@ -137,20 +139,20 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
   const waiting = () => {
     if (map.failure()) return errorText(map.failure());
     if (map.atlas()) return '';
-    return map.loading() ? 'Drawing the map…' : 'No database of this release is ready.';
+    return map.loading() ? 'Loading map…' : 'No database ready for this release';
   };
   const tip = createMemo(() => {
     const found = hovered();
     const atlas = map.atlas();
     if (!found || !atlas) return;
     const { target } = found;
-    if (target.kind === 'processor') return { ...found, title: processorName[target.cpu], detail: 'Click to go in' };
+    if (target.kind === 'processor') return { ...found, title: processorName[target.cpu], detail: 'Click: zoom in' };
     if (target.kind === 'block') {
       const block = atlas.block(target.cpu, target.block);
-      return block && { ...found, title: block.name, detail: `${block.functions.length} functions: click to go in` };
+      return block && { ...found, title: block.name, detail: `${block.functions.length} functions · click: zoom in` };
     }
     const light = highlight()?.lights.get(target.of.key);
-    const note = unmeasured(highlight(), target.of.cpu) ? 'not measured' : light?.note;
+    const note = unmeasured(highlight(), target.of.cpu) ? NOT_MEASURED : light?.note;
     const block = atlas.block(target.of.cpu, target.of.block);
     return {
       ...found,
@@ -166,13 +168,13 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         <button
           type="button"
           class="explore-chip"
-          aria-label="Back out of the map"
+          aria-label="Back"
           disabled={way().length < 2 && !open()}
           onClick={() => map.goOut()}
         >
           ←
         </button>
-        <nav aria-label="Place on the map">
+        <nav aria-label="Map path">
           <ol class="code-map-crumbs">
             <For each={way()}>
               {(crumb, i) => (
@@ -189,10 +191,10 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         </nav>
         <select
           class="code-map-parameter"
-          aria-label="Parameter that lights the map"
+          aria-label="Highlighted parameter"
           value={map.parameterId() ?? ''}
           disabled={running.shows()}
-          title={running.shows() ? 'Switch Running now off to see what responds to a parameter' : undefined}
+          title={running.shows() ? 'Turn off Running now to select a parameter' : undefined}
           onChange={(event) => map.chooseParameter(event.currentTarget.value || undefined)}
         >
           <option value="">No parameter</option>
@@ -210,7 +212,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
           disabled={running.shows() || !map.highlight()?.lights.size}
           onClick={() => map.replayParameter()}
         >
-          Turn the knob
+          Replay
         </button>
         <RunningSwitches running={running} />
         <Show when={highlight()}>
@@ -219,7 +221,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
               <For each={Object.entries(shown().labels)}>{([kind, label]) => <li class={kind}>{label}</li>}</For>
               <li class="none">{shown().unlit}</li>
               <Show when={map.atlas()?.processors.some((processor) => unmeasured(shown(), processor.cpu))}>
-                <li class="unmeasured">not measured</li>
+                <li class="unmeasured">{NOT_MEASURED}</li>
               </Show>
             </ul>
           )}
@@ -240,7 +242,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
             onBlur={() => setKeyboard(false)}
           />
           <span id={help} class="code-map-spoken">
-            Arrows move, Enter goes in, Escape goes out, plus and minus zoom. The list shows the same functions.
+            Arrow keys: move. Enter: zoom in. Escape: back. Plus, minus: zoom.
           </span>
           <Show when={tip()}>
             {(shown) => (
@@ -258,7 +260,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
           </Show>
           <Show when={waiting() || drawError()}>
             <p class="code-map-status" role="status">
-              {waiting() || `The map cannot be drawn: ${drawError()}. The list still works.`}
+              {waiting() || `Map failed: ${drawError()}`}
             </p>
           </Show>
         </div>
@@ -275,7 +277,7 @@ export default function MapPanel(props: { exploration: Exploration; createView?:
         <span>
           <RunningLine exploration={props.exploration} otherwise={running.shows() ? '' : map.highlight()?.summary} />
         </span>
-        <span class="explore-muted">Click: go in · Esc or right click: out · scroll: zoom · drag: move</span>
+        <span class="explore-muted">Click: zoom in · Esc or right-click: back · Scroll: zoom · Drag: move</span>
       </p>
       <p class="code-map-spoken" aria-live="polite">
         {spoken()}
