@@ -123,7 +123,7 @@ context = "init"
 sig = "i32 (u32 first, u32 count, host_cmd_fn fn)"
 doc = "Registers the SysEx commands `first` to `first + count - 1` of your module. They are free again when your module is unloaded. See <dk/platform/host.h>."
 params = { first = "the first command number", count = "the number of commands", fn = "the function that handles the commands" }
-returns = "0, or DK_E_CMD_RANGE when `fn` is NULL, the commands are not in a range for modules, they overlap other commands or no entry is free"
+returns = "0, or DK_E_CMD_RANGE when `fn` is NULL, the commands are not in a range for modules, they overlap other commands or no entry is free; DK_E_CONTEXT when a service calls it"
 
 [[import]]
 name = "dk_module_ctx_device"

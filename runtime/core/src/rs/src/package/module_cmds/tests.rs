@@ -678,3 +678,19 @@ fn a_range_that_is_empty_unreserved_or_taken_is_refused_and_the_handlers_status_
         release_cmds(1);
     }
 }
+
+/// A service has a record past the module records, where no count of commands in flight is.
+#[test]
+fn a_service_cannot_register_a_command() {
+    let _g = LOCK.lock_with_package().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        crate::package::resident::state::st().magic = dkrt_abi::runtime_state::STATE_MAGIC;
+        ModuleScope::run(dkrt_abi::PROVIDER_BASE, dlog::PHASE_CALLBACK, || {
+            assert_eq!(
+                host_register(0x38, 1, Some(answers_ok)),
+                dkrt_sdk::E_CONTEXT
+            );
+        });
+        assert_eq!(ask(0x38), E_PROTO, "nothing was registered");
+    }
+}

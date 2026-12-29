@@ -8,6 +8,7 @@ RANGES: dict[str, tuple[int, int]] = {
     "entry_demo_test": (0x1C, 0x1D),
     "file_write_test": (0x24, 0x27),
     "file_write_test_b": (0x28, 0x2B),
+    "midi_user_test": (0x0E, 0x0E),
     "probe": (0x32, 0x35),
     "remote": (0x38, 0x3D),
     "remote_state": (0x3E, 0x3F),

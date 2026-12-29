@@ -373,7 +373,7 @@ pub(crate) fn service_of(cmd: u8) -> Option<&'static Svc> {
 }
 
 /// `dk_host_register`: `E_CMD_RANGE` when the range is empty, outside every reserved range, over a registered one, or there is no free
-/// slot; else 0.
+/// slot; `E_CONTEXT` when a service calls it (a command's owner is a module record); else 0.
 pub unsafe fn host_register(first: u32, count: u32, handler: Option<dkrt_sdk::HostCmdFn>) -> i32 {
     if handler.is_none()
         || count == 0
@@ -412,6 +412,10 @@ pub unsafe fn host_register(first: u32, count: u32, handler: Option<dkrt_sdk::Ho
     }
     // a registration outside a module's init (owner 0) is kept under owner 255: nothing releases it
     let owner = dlog::current_source();
+    // a service's record is past the counts of commands in flight (`IN_FLIGHT`)
+    if owner != 255 && owner as usize > dkrt_abi::REC_CEIL {
+        return dkrt_sdk::E_CONTEXT;
+    }
     t[free] = Svc {
         first: lo,
         last: hi,

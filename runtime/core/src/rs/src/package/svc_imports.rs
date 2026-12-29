@@ -8,6 +8,7 @@
 //! `RealCore` method (or the runtime function) and converts the C shape back. The loader looks the table up for role 1 only, after `IMPORTS`.
 //! In host tests the shims are exported under their names (`no_mangle`), so a test can link `ImportCore` to them.
 use crate::package::core_api::{CoreApi, REAL_CORE};
+use dkrt_abi::binding::TargetId;
 use dkrt_abi::dev_addr::DevAddr;
 use dkrt_abi::settings_owner::Owner as SettingsOwner;
 use dkrt_abi::settings_refusal::Refusal;
@@ -330,6 +331,10 @@ pub mod shims {
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_track_type(track: u32) -> i32 {
         REAL_CORE.track_type(track)
+    }
+    #[cfg_attr(test, no_mangle)]
+    pub unsafe extern "C" fn dkc_parameter_code(module: u32, item: u32, track: u32) -> i32 {
+        REAL_CORE.parameter_code(TargetId::new(module, item), track)
     }
     #[cfg_attr(test, no_mangle)]
     pub unsafe extern "C" fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32 {
