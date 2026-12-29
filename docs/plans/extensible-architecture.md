@@ -1007,6 +1007,18 @@ Each feature after that is a test of the architecture. It is chosen for what it 
 
 **Each starts with its probe and a design for Em.** MIDI: the emulator half of probe 5, since it hooks stock code in a task that the installer cannot pause.
 
+### After the architecture review (Em, 2026-12-29)
+
+Two reviews ([structure](../design/architecture-review-structure.md), [layers](../design/architecture-review-layers.md)): the architecture carries MIDI. The rest of the plan, in this order:
+
+1. **A new SDK call is edited in two places,** not six; no shared line in the order list and the version. `callback_order` is explained in the service template.
+2. **MIDI** (6b, 6c).
+3. **With snapshots:** more than one service can save something in the project (`RecordPart` for several tags, the tag declared once).
+4. **With the filters:** one table of module kinds (a new kind takes about 16 files today, 10 is the target), and one common test for every packed module.
+5. **Later, one flash:** firmware addresses for code of the package, then `core/ui`, fast USB, card writing and the file routes, and the ColdFire side of the Syntakt's peer audio go to the card. It also ends the flash for a version number. Targets: DT2 160 KB, DN2 185 KB, Syntakt 146 KB flashed.
+
+**Cut:** track claims as a resource (the service names the holder already); `machines` able to leave (it needs more flashed code); a module that depends on a contract instead of a service (no user). Of step 3 of the shared resources only the MIDI mappings remain, as the test of 6.2. Of "`project` can leave" only the need that the packer derives remains.
+
 ### Phase 4: an extra LFO as a module
 
 **Goal:** modulation from a module, with no flash. **Needs:** Phase 3 and probe 4. **Order:** after the MIDI service and the filters, as an alternative to snapshots (see "Features: after Phase 3").
@@ -1105,7 +1117,7 @@ So there are two steps. The first makes module knobs respond like stock ones. Th
 7. **Stock knobs first:** `dk_param_*` covers the knobs of modules only. Mapping the cutoff needs the stock parameters behind the same calls and the same gate; a design of its own, before this PR.
 8. **Trying it on the emulator** (Em asked, 2026-12-28). The emulator takes CC, NRPN and raw MIDI today (`midi.cc`, `midi.nrpn`, `midi.in`, `midi.usb.in`), but only from code. The workbench gets a MIDI input for the emulator, as part of this PR's own tools: a small sender (CC or NRPN, channel, value slider) and a choice of a real MIDI port, forwarded to the emulated device (the desktop app has `midir` already). Tests: learn, matching, layers and clashes on the host; one device test that learns a CC through the real path, sends it again and reads the knob, then saves, restarts and reads it once more.
 9. **Learn** (Em, 2026-12-29). LEARN on; the user moves freely between tracks, pages and machines; the knob turned on the device is the target, and its old value is put back; the next CC or NRPN that comes in is the source. It then waits for the next knob; NO ends it. A mapping belongs to that knob of that machine on that track ("the selected track" can be a choice later). If the message already moves something, the user is told, and the mapping wins.
-10. **It behaves as stock MIDI does** (Em, 2026-12-29): a value lands also while a key is held, live recording locks the step, nothing is sent back out. A bound between two knobs is not kept for a received value (it cost about 900 bytes); SHOT itself plays its shortest piece when END is not after START (Em, 2026-12-29). Mappings of a module that is not loaded are kept and do nothing. At most 64 on a device, then NOT SAVED: FULL.
+10. **It behaves as stock MIDI does** (Em, 2026-12-29): a value lands also while a key is held, live recording locks the step, nothing is sent back out. A bound between two knobs is not kept for a received value (it cost about 900 bytes); SHOT itself plays the piece in between when END is before START (Em, 2026-12-29). Mappings of a module that is not loaded are kept and do nothing. At most 64 on a device, then NOT SAVED: FULL.
 11. **A screen for the mappings on the device** (Em, 2026-12-29), built from the components of our design system: a list, change, delete, and a name the user can give. Text entry is OUR component: its behaviour is there (`TextField` in `packages/dkcontrols`), its drawing, pixel for pixel like the stock name editor, is still to be made. The firmware's own editor (`dk_ui_text_input`) is not used here: it does not say when it is cancelled, a name cannot be cleared in it, and it stays open when its module goes.
 12. **The same in the workbench** (Em, 2026-12-29): browse, change, rename and delete the mappings, CC and NRPN, as the shortcut manager's page does for keys. One owner of the rules (what is valid, what clashes) for both.
 13. **The service follows the service template,** its layout, the standard suite and the contract cases; what mappings and key shortcuts have in common (the list, layers, saving, clashes) is one part with one contract test, not two copies. The screens go to Em before they are built.
