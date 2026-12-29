@@ -53,10 +53,13 @@ fn each_live_mapping_of_the_channel_and_number_answers() {
         mappings.set_live(slot, live(code));
     }
     let of = |message| -> Vec<(u32, u32, i32)> {
-        (0..mappings.top())
-            .filter_map(|slot| route(mappings, slot, message))
-            .map(|a| (a.code, a.track, a.raw))
-            .collect()
+        let mut from = 0;
+        std::iter::from_fn(|| {
+            let (slot, a) = route(mappings, from, message)?;
+            from = slot + 1;
+            Some((a.code, a.track, a.raw))
+        })
+        .collect()
     };
     let actions = of([0xb0, 20, 100]);
     assert_eq!(actions, [(36, 0, 100 << 8), (37, 1, 100 << 8)]);

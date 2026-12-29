@@ -49,10 +49,13 @@ fn mapping(target: u8, track: u8) -> Mapping {
 
 fn actions(midi: &Midi<FakeFirmware>) -> Vec<(u32, u8)> {
     let mappings = midi.host.mappings;
-    (0..mappings.top())
-        .filter_map(|slot| route(mappings, slot, [0xb0, 20, 1]))
-        .map(|a| (a.code, a.machine))
-        .collect()
+    let mut from = 0;
+    std::iter::from_fn(|| {
+        let (slot, a) = route(mappings, from, [0xb0, 20, 1])?;
+        from = slot + 1;
+        Some((a.code, a.machine))
+    })
+    .collect()
 }
 
 fn codes(midi: &Midi<FakeFirmware>) -> Vec<u32> {

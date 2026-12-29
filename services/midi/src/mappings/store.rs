@@ -1,7 +1,6 @@
 //! The saved value and the verbs that change it: `load`, `save` and `delete`. The value is the records as they lie in the table, one for the device. A value of a later
 //! version (another length, or a record with a target this one does not know) stays in the store and is not used; nothing is saved over it.
 use super::{Mapping, Mappings, EMPTY, MODULE, SLOTS};
-use core::sync::atomic::Ordering;
 use dkrt_abi::core_api::CoreApi;
 use dkrt_abi::provider::Status;
 use dkrt_abi::settings_owner::Owner;
@@ -22,7 +21,6 @@ impl Mappings {
 
     /// Empty the records. Only while no slot is live (before the load, and after one that did not work).
     fn clear(&self) {
-        self.top.store(0, Ordering::Release);
         // SAFETY: no slot is live, so only this task reads the records
         unsafe { core::ptr::write_bytes(self.bytes(), 0, SAVED_LEN) };
     }
@@ -48,12 +46,8 @@ impl Mappings {
             status => Err(status),
         };
         for slot in 0..SLOTS {
-            match self.record(slot).target {
-                EMPTY => {}
-                target if target <= MODULE && result.is_ok() => {
-                    self.top.store(slot as u8 + 1, Ordering::Release);
-                }
-                _ => result = Err(E_RUNTIME),
+            if self.record(slot).target > MODULE {
+                result = Err(E_RUNTIME);
             }
         }
         if result.is_err() {

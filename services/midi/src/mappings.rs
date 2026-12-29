@@ -4,7 +4,7 @@
 //! Two tasks read it. The MIDI task only reads, and it can preempt the UI task, never the other way round. So every change takes the slot dead with one store (`live`),
 //! writes it, and leaves it dead: the UI tick makes it live again when it has found the knob. The MIDI task sees a whole record or none.
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicU16, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU16, Ordering};
 use dkrt_abi::binding::TargetId;
 
 mod store;
@@ -74,8 +74,6 @@ pub struct Mappings {
     records: UnsafeCell<[Mapping; SLOTS]>,
     /// `code << 7 | machine`, 0 for a dead slot (no code is 0). Not saved.
     live: [AtomicU16; SLOTS],
-    /// The slots from here on are empty.
-    top: AtomicU8,
 }
 
 // SAFETY: one writer (the UI task), and the reader that can preempt it reads a record only while its slot is live, which no write leaves it
@@ -86,13 +84,7 @@ impl Mappings {
         Mappings {
             records: UnsafeCell::new([Mapping::NONE; SLOTS]),
             live: [const { AtomicU16::new(0) }; SLOTS],
-            top: AtomicU8::new(0),
         }
-    }
-
-    /// The slots that may hold a mapping: `0 .. top`.
-    pub fn top(&self) -> usize {
-        usize::from(self.top.load(Ordering::Acquire))
     }
 
     fn at(&self, slot: usize) -> *mut Mapping {
@@ -104,6 +96,22 @@ impl Mappings {
     pub fn record(&self, slot: usize) -> &Mapping {
         // SAFETY: a place of the array; see `Sync`
         unsafe { &*self.at(slot) }
+    }
+
+    /// The first slot from `from` on with the source `channel` and `cc`, live or dead. One 16-bit compare a slot: every message without a mapping pays this walk.
+    #[inline]
+    pub fn next_of(&self, from: usize, channel: u8, cc: u8) -> Option<usize> {
+        let wanted = u16::from_ne_bytes([channel, cc]);
+        // SAFETY: a record starts with its channel and CC number and is 8 such halfwords
+        let mut at = self.records.get().cast::<u16>().wrapping_add(from * 8);
+        for slot in from..SLOTS {
+            // SAFETY: `slot` is below `SLOTS`
+            if unsafe { *at } == wanted {
+                return Some(slot);
+            }
+            at = at.wrapping_add(8);
+        }
+        None
     }
 
     /// The code and machine of a live slot, as one word: `code << 7 | machine`; 0 for a dead one.
@@ -127,7 +135,7 @@ impl Mappings {
 
     /// Take every module knob dead, before its module's rows go.
     pub fn kill_modules(&self) {
-        for slot in 0..self.top() {
+        for slot in 0..SLOTS {
             if self.record(slot).target == MODULE {
                 self.set_live(slot, 0);
             }
@@ -139,10 +147,6 @@ impl Mappings {
         self.set_live(slot, 0);
         // SAFETY: the UI task, and the slot is dead
         unsafe { self.at(slot).write_volatile(*record) };
-        // `top` only grows until the next load: an empty slot below it is skipped as a dead one
-        if slot >= self.top() {
-            self.top.store(slot as u8 + 1, Ordering::Release);
-        }
     }
 }
 

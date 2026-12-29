@@ -6,6 +6,12 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
 
+/// The tracks of the device `id` that may be written. One copy for the two callers.
+#[inline(never)]
+pub fn limits(id: u32) -> Option<&'static TrackLimits> {
+    TrackLimits::of(id)
+}
+
 /// The parameter set of a code and track, by the function it sets a knob with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Set {
@@ -73,20 +79,20 @@ impl StockCall {
         firmware: &impl Firmware,
         limits: &TrackLimits,
     ) -> bool {
-        let (mut begun, mut taken) = (false, false);
-        for slot in 0..mappings.top() {
-            let Some(action) = route(mappings, slot, message) else {
-                continue;
-            };
-            if !begun {
-                self.begin();
-                begun = true;
-            }
+        // no mapping: the message leaves at once
+        let Some((mut slot, mut action)) = route(mappings, 0, message) else {
+            return false;
+        };
+        self.begin();
+        let mut taken = false;
+        loop {
             taken |= deliver(firmware, limits, &action);
+            match route(mappings, slot + 1, message) {
+                Some(next) => (slot, action) = next,
+                None => break,
+            }
         }
-        if begun {
-            self.end();
-        }
+        self.end();
         taken
     }
 }

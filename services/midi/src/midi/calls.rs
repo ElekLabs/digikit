@@ -1,10 +1,10 @@
 //! The calls a module makes (`dk_midi_*`, `<dk/platform/midi.h>`): one check for all of them, then the table.
 use super::{Host, Midi};
 use crate::mappings::{Mapping, Mappings, MAX_CODE, MODULE, SLOTS, STOCK};
+use crate::stock_call::limits;
 use crate::stock_knob;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
-use dkrt_abi::parameter::TrackLimits;
 use dkrt_abi::provider::Status;
 use dkrt_sdk::{E_CONTRACT, E_NOT_FOUND, E_RANGE, E_UNMAPPABLE};
 
@@ -52,7 +52,7 @@ impl<H: Host> Midi<H> {
     pub fn save<C: CoreApi>(&mut self, core: &C, mapping: &Mapping) -> Result<u32, Status> {
         let mappings = self.open(core)?;
         let mut m = *mapping;
-        let limits = TrackLimits::of(core.device_id()).ok_or(E_RANGE)?;
+        let limits = limits(core.device_id()).ok_or(E_RANGE)?;
         let track = u32::from(m.track);
         // by number, before any call into the firmware: a track the device does not let be written
         let known = track < limits.sound_tracks || limits.fx_track == Some(track);

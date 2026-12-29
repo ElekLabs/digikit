@@ -1,6 +1,6 @@
 //! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
 //! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
-use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, STOCK};
+use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
 use crate::stock_call::{Firmware, StockCall};
 use crate::stock_knob::{self, StockRow};
 use core::cell::Cell;
@@ -110,7 +110,7 @@ impl<H: Host> Midi<H> {
         let mappings = self.host.mappings();
         let stock_types = stock_knob::stock_types(core.device_id());
         let mut machines = 0u32;
-        for slot in 0..mappings.top() {
+        for slot in 0..SLOTS {
             let m = mappings.record(slot);
             if m.target == MODULE {
                 machines = machines.rotate_left(7) ^ core.track_type(u32::from(m.track)) as u32;

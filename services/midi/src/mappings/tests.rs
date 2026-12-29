@@ -45,7 +45,7 @@ fn a_saved_record_reads_back_after_a_restart_and_is_dead() {
     let again = loaded(&core);
     assert_eq!(*again.record(0), stock(20, 0, 36));
     assert_eq!(*again.record(1), module(127, 7));
-    assert_eq!((again.top(), again.live(0), again.live(1)), (2, 0, 0));
+    assert_eq!((again.live(0), again.live(1)), (0, 0));
     assert_eq!(core.settings.borrow()[0].1.len(), SAVED_LEN);
 }
 
@@ -117,7 +117,7 @@ fn a_later_version_is_not_used_and_stays_in_the_store() {
             .push((b"midi.map".to_vec(), later.clone()));
         // SAFETY: one thread
         assert_eq!(unsafe { mappings.load(&core) }, Err(E_RUNTIME));
-        assert_eq!(mappings.top(), 0);
+        assert_eq!(mappings.record(0).target, EMPTY);
         assert_eq!(core.settings.borrow()[0].1, later);
     }
 }
