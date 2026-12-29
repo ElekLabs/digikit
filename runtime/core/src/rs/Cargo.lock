@@ -304,6 +304,7 @@ dependencies = [
 name = "dkrt-svc-midi"
 version = "0.1.0"
 dependencies = [
+ "dkheader",
  "dkrt-abi",
  "dkrt-sdk",
 ]
@@ -316,6 +317,7 @@ dependencies = [
  "dkrt-svc-midi",
  "dkrt-svc-rows",
  "dkrt-svc-rt",
+ "dkrt-view-stack",
 ]
 
 [[package]]
