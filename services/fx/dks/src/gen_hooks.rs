@@ -59,39 +59,39 @@ pub extern "C" fn fxp_master() {}
 pub fn hook_words() -> [(u32, *const u8); 9] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.page_desc"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.page_desc") },
             fxp_acc as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.tab_label_test"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.tab_label_test") },
             fxp_label as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.filter_graph_test"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.filter_graph_test") },
             fxp_graph as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.fx_array.load"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.fx_array.load") },
             fxp_load as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.fx_array.init_exit"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.fx_array.init_exit") },
             fxp_init as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.sound_load_exit"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.sound_load_exit") },
             fxp_sound as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.kit_assign"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.kit_assign") },
             fxp_assign as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.kit_load_empty"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.kit_load_empty") },
             fxp_copy as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.master_page_draw.default"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.master_page_draw.default") },
             fxp_master as *const () as *const u8,
         ),
     ]

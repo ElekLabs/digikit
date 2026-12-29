@@ -146,7 +146,11 @@ pub unsafe fn declare_resident_query(ctx: *mut u8, entry: dkrt_sdk::ResidentQuer
     let entry = entry as *const u8;
     #[cfg(not(target_pointer_width = "32"))]
     let entry = entry_word(entry);
-    dk_service_declare_export(ctx, name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY), entry)
+    dk_service_declare_export(
+        ctx,
+        const { name_hash(dkrt_sdk::RESIDENT_QUERY_ENTRY) },
+        entry,
+    )
 }
 
 /// Whether `parts` (the names `service!` was given in `parts = [...]`) lists `part`: the const check that a service with record kinds adopts the `Records` part.

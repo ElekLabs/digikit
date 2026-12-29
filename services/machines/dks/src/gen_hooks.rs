@@ -114,23 +114,23 @@ pub extern "C" fn mf_multi_hook() {}
 pub fn hook_words() -> [(u32, *const u8); 5] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_draw"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_draw") },
             mf_draw_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_code"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_code") },
             mf_code_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_key"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_key") },
             mf_key_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_turn"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_turn") },
             mf_turn_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_multi"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_multi") },
             mf_multi_hook as *const () as *const u8,
         ),
     ]
@@ -141,63 +141,63 @@ pub fn hook_words() -> [(u32, *const u8); 5] {
 pub fn hook_words() -> [(u32, *const u8); 15] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.clone.5"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.clone.5") },
             mf_clone5 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.param_code.args"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.param_code.args") },
             mf_typearg as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.srcpage"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.srcpage") },
             mf_srcpage as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.group"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.group") },
             mf_group as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.type_page.count"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.type_page.count") },
             mf_typemap0 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.type_page.desc"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.type_page.desc") },
             mf_typemap1 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.param_code.map"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.param_code.map") },
             mf_typemap2 as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.type_reader.load"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.type_reader.load") },
             mf_reader as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.owner_type_load"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.owner_type_load") },
             mf_owner as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.frametype"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.frametype") },
             mf_frametype as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.machine.hook.list.getter"),
+            const { dkrt_svc_rt::name_hash("cf.machine.hook.list.getter") },
             mf_list_getter as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_draw"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_draw") },
             mf_draw_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_code"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_code") },
             mf_code_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_key"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_key") },
             mf_key_hook as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.page.hook.source_turn"),
+            const { dkrt_svc_rt::name_hash("cf.page.hook.source_turn") },
             mf_turn_hook as *const () as *const u8,
         ),
     ]

@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "local-count-user-tests",
+  "tags": ["test-only"],
+  "implicitDependencies": ["core/runtime-package", "dkrt-svc-rt", "dkrt-abi"],
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["service-panic.device.test.ts"],
+        "modules": ["test/local-count", "test/local-count-user"],
+        "devices": ["dt2"],
+        "plusdrive": true,
+        "sources": ["tests/fixtures/modules/local-count-user/src/**/*"]
+      }
+    ]
+  }
+}
