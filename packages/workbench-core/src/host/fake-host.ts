@@ -16,6 +16,8 @@ export type Reply = unknown;
 const ANSWERS_NOTHING = new Set([
   'ports.audio.stop',
   'analyzer.close',
+  'ports.midiIn.listen',
+  'ports.midiIn.close',
   'ports.midi.open',
   'ports.midi.close',
   'ports.midi.send',
@@ -105,6 +107,12 @@ export function createFakeHost(replies: Record<string, Reply> = {}): FakeHost {
         start: leaf('ports.audio.start'),
         stop: leaf('ports.audio.stop'),
         status: leaf('ports.audio.status'),
+      },
+      midiIn: {
+        list: leaf('ports.midiIn.list'),
+        listen: leaf('ports.midiIn.listen'),
+        close: leaf('ports.midiIn.close'),
+        recv: leaf('ports.midiIn.recv'),
       },
       midi: {
         ports: leaf('ports.midi.ports'),

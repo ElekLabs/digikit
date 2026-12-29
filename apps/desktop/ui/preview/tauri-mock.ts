@@ -102,6 +102,15 @@ export async function invoke<T>(
       return null as T;
     case 'remote_audio_stop':
       return undefined as T;
+    // the preview's computer has one virtual bus and the simulated device's port; nothing is ever played on them
+    case 'midi_inputs':
+      return ['IAC Driver Bus 1', ...firmware.midi.ports()] as T;
+    case 'midi_listen':
+    case 'midi_unlisten':
+      return undefined as T;
+    case 'midi_listen_recv':
+      await new Promise((resolve) => setTimeout(resolve, num(a.timeoutMs)));
+      return [] as T;
     case 'midi_ports':
       return firmware.midi.ports() as T;
     case 'midi_open':

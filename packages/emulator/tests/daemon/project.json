@@ -33,6 +33,18 @@
       },
       {
         "files": [
+          "panel-midi.device.test.ts"
+        ],
+        "devices": [
+          "dt2"
+        ],
+        "dsp": "zero",
+        "modules": [],
+        "plusdrive": true,
+        "firmwareOnly": "the stock USB MIDI receive path takes what the workbench's MIDI stream sends: a note reaches the note handlers and a CC sets the track's filter frequency word"
+      },
+      {
+        "files": [
           "events.device.test.ts"
         ],
         "dsp": "zero",

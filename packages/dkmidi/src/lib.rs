@@ -89,6 +89,14 @@ impl Sysex {
     }
 }
 
+/// What an input hands on to an emulated device: the channel messages and start, continue and stop of one callback. SysEx is left out, so
+/// nothing from an input port can enter the digikit protocol.
+pub fn channel_messages(assembler: &mut Sysex, bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut messages = assembler.feed_out(bytes);
+    messages.retain(|m| m.first() != Some(&0xF0));
+    messages
+}
+
 /// The names that are both an input and an output port, in the input's order.
 pub fn common_ports(inputs: &[String], outputs: &[String]) -> Vec<String> {
     inputs
@@ -109,6 +117,55 @@ impl Open {
     /// Send one whole message.
     pub fn send(&mut self, bytes: &[u8]) -> Result<(), String> {
         self.out.send(bytes).map_err(|e| e.to_string())
+    }
+}
+
+/// An input port being listened to; dropping it closes the port and ends a waiting `recv`.
+pub struct Listen {
+    _input: MidiInputConnection<()>,
+    pub rx: Arc<Mutex<Receiver<Vec<u8>>>>,
+}
+
+/// The names of the input ports.
+pub fn inputs(client: &str) -> Result<Vec<String>, String> {
+    let input = MidiInput::new(client).map_err(|e| e.to_string())?;
+    Ok(names_in(&input))
+}
+
+/// Listen to the input port called `name`: its channel messages and start, continue and stop, one whole message each.
+pub fn listen(client: &str, name: &str) -> Result<Listen, String> {
+    let input = MidiInput::new(client).map_err(|e| e.to_string())?;
+    let port = input
+        .ports()
+        .into_iter()
+        .find(|p| input.port_name(p).is_ok_and(|n| n == name))
+        .ok_or_else(|| format!("no MIDI input port {name:?}"))?;
+    let (tx, rx): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = channel();
+    let mut assembler = Sysex::default();
+    let conn = input
+        .connect(
+            &port,
+            &format!("{client} listen"),
+            move |_, bytes, _| {
+                for m in channel_messages(&mut assembler, bytes) {
+                    let _ = tx.send(m);
+                }
+            },
+            (),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(Listen {
+        _input: conn,
+        rx: Arc::new(Mutex::new(rx)),
+    })
+}
+
+/// The messages waiting, after up to `timeout` for the first one; `None` when the port was closed.
+pub fn recv_waiting(rx: &Receiver<Vec<u8>>, timeout: Duration) -> Option<Vec<Vec<u8>>> {
+    match rx.recv_timeout(timeout) {
+        Ok(first) => Some(std::iter::once(first).chain(rx.try_iter()).collect()),
+        Err(RecvTimeoutError::Timeout) => Some(Vec::new()),
+        Err(RecvTimeoutError::Disconnected) => None,
     }
 }
 
@@ -236,6 +293,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn an_input_passes_channel_and_transport_messages_and_no_sysex() {
+        let mut s = Sysex::default();
+        assert_eq!(
+            channel_messages(&mut s, &[0xF0, 1, 0xF7, 0xB0, 74, 9, 0xF8, 0xFA]),
+            vec![vec![0xB0, 74, 9], vec![0xFA]]
+        );
+    }
+
+    #[test]
+    fn waiting_messages_come_together_and_a_closed_port_ends_the_wait() {
+        let (tx, rx) = channel::<Vec<u8>>();
+        tx.send(vec![0xFA]).unwrap();
+        tx.send(vec![0xFC]).unwrap();
+        let soon = Duration::from_millis(10);
+        assert_eq!(recv_waiting(&rx, soon), Some(vec![vec![0xFA], vec![0xFC]]));
+        assert_eq!(recv_waiting(&rx, soon), Some(Vec::new()));
+        drop(tx);
+        assert_eq!(recv_waiting(&rx, soon), None);
+    }
 
     #[test]
     fn a_message_in_pieces_is_put_together_and_realtime_bytes_are_ignored() {

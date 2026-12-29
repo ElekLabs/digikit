@@ -141,6 +141,18 @@ export interface MidiHost {
   cancel(): Promise<void>;
 }
 
+/** A MIDI input of the computer, for the MIDI Controller: channel messages and start, continue and stop; SysEx is not passed. One port at a
+ * time, apart from `MidiHost`'s. */
+export interface MidiInputHost {
+  list(): Promise<string[]>;
+  /** Listen to `name` (closing the port before it). */
+  listen(name: string): Promise<void>;
+  /** Safe to repeat. */
+  close(): Promise<void>;
+  /** The messages since the last call, each one whole; empty after `timeoutMs`. Fails when the port is closed. */
+  recv(timeoutMs: number): Promise<number[][]>;
+}
+
 /** The USB bulk interface (nusb). One link at a time; the OUT-only pair has no `recv` (the replies come over SysEx). */
 export interface BulkHost {
   list(): Promise<BulkListed[]>;
@@ -172,6 +184,7 @@ export interface RemoteAudioHost {
 export interface PortsHost {
   audio?: RemoteAudioHost;
   midi: MidiHost;
+  midiIn: MidiInputHost;
   bulk: BulkHost;
 }
 
