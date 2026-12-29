@@ -11,6 +11,7 @@
 #include <dk/ui/metrics/font_boxes.h>
 #include <dk/ui/metrics/browser_list.h>
 #include <dk/ui/metrics/check_list.h>
+#include <dk/ui/metrics/key_caps.h>
 #include <dk/ui/metrics/list.h>
 #include <dk/ui/metrics/page_dots.h>
 #include <dk/ui/metrics/slot.h>
@@ -47,6 +48,7 @@
 #include <dk/ui/components/check_list.h>
 #include <dk/ui/components/column_row.h>
 #include <dk/ui/components/hint_strip.h>
+#include <dk/ui/components/key_caps.h>
 #include <dk/ui/components/page_dots.h>
 #include <dk/ui/components/param_page.h>
 #include <dk/ui/components/param_row.h>

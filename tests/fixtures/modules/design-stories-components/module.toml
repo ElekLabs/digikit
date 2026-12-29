@@ -29,6 +29,7 @@ sources = [
   "../../../../sdk/stories/components/browser_list.contract.c",
   "../../../../sdk/stories/components/check_list.contract.c",
   "../../../../sdk/stories/components/column_row.contract.c",
+  "../../../../sdk/stories/components/key_caps.contract.c",
   "../../../../sdk/stories/components/hint_strip.contract.c",
   "../../../../sdk/stories/components/page_dots.contract.c",
   "../../../../sdk/stories/components/param_page.contract.c",
