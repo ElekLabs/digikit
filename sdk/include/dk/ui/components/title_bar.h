@@ -5,13 +5,17 @@
  * Use it on a screen that your module draws. Give `dk_title_bar_draw` the box for the bar and the title text. The box is usually the title strip of `dk_layout_strips`.
  * The stock bar is 7 rows high. The 8th row of the title strip stays empty, and the content starts below it.
  *
+ * `dk_title_bar_plain_draw` is the second look: an unlit line with an optional icon and words at the left. It leaves a box at the right for a trailing part, such as the step squares of `dk_page_dots_steps_draw`.
+ *
  * Limits: the stock style shortens a title that is wider than 120 pixels to ".." and the end of the title. It does not shorten a title of more than 63 characters: the edge of the box cuts it.
  */
 #ifndef DK_UI_COMPONENTS_TITLE_BAR_H
 #define DK_UI_COMPONENTS_TITLE_BAR_H
 /* For maintainers: the stock measurements are in <dk/ui/metrics/strips.h>. The draw is in runtime/apps/ui-components/src/title_bar.c, in the system package.
+   The plain look is digikit's own; its draw is src/title_bar_plain.c, compiled into whoever uses it.
    The style crosses into the package, so `size` stays first (the growth rule is on `dk_param_row_style`). */
 #include <dk/platform/canvas.h>
+#include <dk/platform/sub_canvas.h>
 #include <dk/ui/layout/text_fit.h>
 #include <dk/ui/metrics/strips.h>
 
@@ -59,4 +63,56 @@ static inline dk_title_bar_style dk_title_bar_style_stock(void)
  * @since runtime 0.20.4
  */
 void dk_title_bar_draw(const dk_canvas *c, const char *text, const dk_title_bar_style *style);
+
+/** The measurements of a plain title bar. Get the values with `dk_title_bar_plain_style_stock` or `dk_title_bar_plain_style_over_page`. */
+typedef struct dk_title_bar_plain_style {
+    int32_t height;       /**< the rows of the bar; the call clears them */
+    int32_t text_x;       /**< the left column of the icon, or of the words without an icon */
+    int32_t text_y;       /**< the top row of the words */
+    int32_t icon_y;       /**< the top row of the icon */
+    int32_t icon_gap;     /**< the columns between the icon and the words */
+    int32_t trailing_y;   /**< the top row of the trailing box */
+    int32_t trailing_end; /**< the columns right of the trailing box */
+    int32_t rule_step; /**< the columns between the dots of a line in the last row; 0 for no line */
+} dk_title_bar_plain_style;
+
+/**
+ * Returns the style of a plain title bar on a screen of your own.
+ * @return the style
+ */
+static inline dk_title_bar_plain_style dk_title_bar_plain_style_stock(void)
+{
+    return (dk_title_bar_plain_style){DK_STRIP_PLAIN_H,
+                                      DK_STRIP_TITLE_TEXT_X,
+                                      DK_STRIP_PLAIN_TEXT_Y,
+                                      DK_STRIP_PLAIN_ICON_Y,
+                                      DK_STRIP_PLAIN_ICON_GAP,
+                                      DK_STRIP_PLAIN_TRAILING_Y,
+                                      DK_STRIP_PLAIN_TRAILING_END,
+                                      0};
+}
+
+/**
+ * Returns the style of a plain title bar that covers the header of a stock page: more rows, and a dotted line below.
+ * @return the style
+ */
+static inline dk_title_bar_plain_style dk_title_bar_plain_style_over_page(void)
+{
+    return (dk_title_bar_plain_style){DK_STRIP_OVER_PAGE_H,        DK_STRIP_TITLE_TEXT_X,
+                                      DK_STRIP_OVER_PAGE_TEXT_Y,   DK_STRIP_PLAIN_ICON_Y,
+                                      DK_STRIP_PLAIN_ICON_GAP,     DK_STRIP_OVER_PAGE_TRAILING_Y,
+                                      DK_STRIP_PLAIN_TRAILING_END, DK_STRIP_OVER_PAGE_RULE_STEP};
+}
+
+/**
+ * Draws a plain title bar at the top of the box `c`: an unlit line with an icon and words at the left.
+ * @param c the box, usually the screen; NULL or a canvas without a `fill_rect` or `text` call draws nothing, and the trailing box is then empty
+ * @param icon a glyph before the words; NULL for none
+ * @param text the words; NULL for none
+ * @param trailing_w the width of the trailing box at the right; 0 for none. The words are cut a few columns before it
+ * @param style the measurements; NULL for the style of a screen
+ * @return the trailing box, in which you draw the trailing part
+ */
+dk_sub_canvas dk_title_bar_plain_draw(const dk_canvas *c, const dk_glyph *icon, const char *text,
+                                      int32_t trailing_w, const dk_title_bar_plain_style *style);
 #endif
