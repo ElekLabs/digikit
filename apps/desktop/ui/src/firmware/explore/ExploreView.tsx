@@ -16,7 +16,7 @@ const processors: { cpu?: FirmwareCpu; label: string }[] = [
   { cpu: 'coldfire', label: 'Main processor' },
 ];
 
-export default function ExploreView(props: { exploration: Exploration; back?(): void }): JSX.Element {
+export default function ExploreView(props: { exploration: Exploration; back?(): void; backTo?: string }): JSX.Element {
   let field!: HTMLInputElement;
   let list: HTMLElement | undefined;
   onMount(() => props.exploration.visit());
@@ -47,7 +47,7 @@ export default function ExploreView(props: { exploration: Exploration; back?(): 
       <div class="explore-search">
         <Show when={props.back}>
           <button type="button" class="explore-chip" onClick={() => props.back?.()}>
-            Back to Profile
+            Back to {props.backTo}
           </button>
         </Show>
         <label class="explore-field">

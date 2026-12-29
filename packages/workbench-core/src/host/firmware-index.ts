@@ -77,6 +77,22 @@ export interface FirmwarePage {
   databases: FirmwareDatabase[];
 }
 
+/** An address of a release's code, in the processor's own unit: bytes on ColdFire, short words on SHARC. */
+export interface FirmwareAddress {
+  cpu: FirmwareCpu;
+  address: number;
+  /** A return address: the function of the call before it is meant. */
+  ret: boolean;
+}
+
+/** The function that holds an address, and how far into it the address is. */
+export interface FirmwareLocated extends FirmwareFunctionRef {
+  offset: number;
+}
+
+/** `unknown`: no function of the database holds the address. `no-database`: the processor has none that is ready. */
+export type FirmwareLocation = ({ state: 'found' } & FirmwareLocated) | { state: 'unknown' } | { state: 'no-database' };
+
 export interface FirmwareLinks {
   functions: (FirmwareFunctionRef & { sites: number })[];
   /** The functions the list leaves out. */
@@ -161,6 +177,8 @@ export interface FirmwareIndexCalls<Release> {
   /** Null when the database has no function at `entry`. `via` is the parameter the person came from. */
   function(release: Release, cpu: FirmwareCpu, entry: number, via?: string): Promise<FirmwareFunction | null>;
   parameter(release: Release, id: string): Promise<FirmwareParameter | null>;
+  /** One answer for each address, in their order. */
+  locate(release: Release, addresses: FirmwareAddress[]): Promise<FirmwareLocation[]>;
 }
 
 /** By the release's stock hash: the host picks the files. */

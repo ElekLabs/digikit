@@ -1,3 +1,4 @@
+import { createEffect, createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { memoryKeyValue } from '@digi/workbench-core/storage.ts';
 import type { SymbolKind } from '@digi/workbench-core/host/host.ts';
@@ -196,4 +197,20 @@ it('the explorer asks the databases the profile has: the chosen file, else the d
     { sha256: stock },
     { sha256: stock, sharc: '/mine/sharc' },
   ]);
+});
+
+it('tells who reads its revision when another file is chosen', async () => {
+  const symbols = createFirmwareSymbols(memoryKeyValue(), {
+    pick: async () => '/sample',
+    read: async (kind) => example(kind === 'catalog' ? 'sharc' : kind, 'name'),
+  });
+  const seen: number[] = [];
+  const dispose = createRoot((done) => {
+    createEffect(() => seen.push(symbols.revision()));
+    return done;
+  });
+  await symbols.choose('cf');
+  expect(seen.length).toBeGreaterThan(1);
+  expect(seen.at(-1)).toBe(symbols.revision());
+  dispose();
 });

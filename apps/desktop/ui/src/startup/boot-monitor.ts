@@ -9,6 +9,8 @@ import {
   readFault,
   stateModule,
   type DkBootReport,
+  type CodeAddress,
+  savedAddresses,
   type DkInfoFull,
   type ModuleState,
 } from '@digi/dk-session';
@@ -18,6 +20,14 @@ import { targetKey } from '@digi/workbench-core/transfer/session-core.ts';
 import { targetLabel, type TargetBinding } from '@digi/workbench-core/transfer/target.ts';
 import type { LogInput } from '@digi/workbench-core/log/log-entry.ts';
 import { windowShown } from '../log/log-follow-core.ts';
+import {
+  cardRecord,
+  crashedWhileWatched,
+  NOT_WATCHING,
+  observe,
+  watchSubject,
+  type CrashWatch,
+} from '../log/crash-watch.ts';
 
 function safeMessage(info: DkInfoFull): string | undefined {
   return describeSafeBoot(info)?.summary;
@@ -64,6 +74,8 @@ function failureLine(count: number, failed: BootFailure[] | undefined, states: M
 }
 
 interface BootMonitorOptions {
+  /** The stock hash of the firmware the target runs, for the address of a crash. */
+  release?(source: TargetBinding): Promise<string | undefined>;
   binding(): TargetBinding;
   enabled(): boolean;
   /** Local emulator boot generation. MIDI targets use the INFO fields alone. */
@@ -87,6 +99,7 @@ export function createBootMonitor(options: BootMonitorOptions) {
   });
   const shown = options.shown ?? windowShown;
   const observed = new Map<string, string>();
+  const watches = new Map<string, CrashWatch>();
 
   createEffect(() => {
     const initialScope = scope();
@@ -150,9 +163,15 @@ export function createBootMonitor(options: BootMonitorOptions) {
             ? failureLine(failures, failed, states, info.runtime)
             : `${modules(boot!.loaded)} loaded`;
         let detail = reportDetail(boot);
+        let addresses: CodeAddress[] | undefined;
         const expectedFault =
           boot?.reason === BOOT_LEVEL.SAFE_DSP ? 'dsp' : boot?.reason === BOOT_LEVEL.SAFE_PANIC ? 'panic' : undefined;
-        if ((info.fault_found || safe) && shown()) {
+        const subject = watchSubject(info.image_id, bootGeneration);
+        let watch = watches.get(key) ?? NOT_WATCHING;
+        const reported = !!(info.fault_found || safe);
+        // also read where the watch is to begin: what is on the card then is from before it
+        const begins = !!subject && !(watch.state === 'watching' && watch.subject === subject);
+        if ((reported || begins) && shown()) {
           try {
             const fault = await readFault({
               request: (cmd, body) => {
@@ -160,8 +179,19 @@ export function createBootMonitor(options: BootMonitorOptions) {
                 return session.request(cmd, body, true);
               },
             });
-            if (fault && (!expectedFault || fault.kind === expectedFault))
+            watch = observe(watch, subject, fault ? [cardRecord(fault)] : []);
+            watches.set(key, watch);
+            if (reported && fault && (!expectedFault || fault.kind === expectedFault)) {
               detail += `\nLast saved fault: ${faultSummary(fault)} (raw: 0x${fault.at.toString(16).padStart(8, '0')})`;
+              // only a CPU crash keeps an address
+              if (fault.kind === 'cpu') {
+                const address: CodeAddress = { label: 'pc', cpu: 'cf', addr: fault.at };
+                const release = crashedWhileWatched(watch, subject, cardRecord(fault))
+                  ? await options.release?.(source).catch(() => undefined)
+                  : undefined;
+                addresses = release ? [{ ...address, release }] : savedAddresses([address]);
+              }
+            }
           } catch {
             // The reported boot is still useful when the optional settings read fails.
           }
@@ -174,6 +204,7 @@ export function createBootMonitor(options: BootMonitorOptions) {
             level: safe || failures ? 'error' : 'info',
             text,
             detail,
+            ...(addresses ? { addresses } : {}),
             rt: { origin, module: '' },
           },
         ]);

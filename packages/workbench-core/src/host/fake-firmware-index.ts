@@ -207,5 +207,16 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
     async parameter(_sha256, id) {
       return parameterPage(id);
     },
+    async locate(_sha256, addresses) {
+      return addresses.map(({ cpu, address }) => {
+        if (options.noMain && cpu === 'coldfire') return { state: 'no-database' };
+        // a made-up function is 128 addresses long, or as long as the gap between the filler entries
+        const holder = all.find(
+          (item) =>
+            item.cpu === cpu && item.entry <= address && address < item.entry + (functions.includes(item) ? 128 : 16),
+        );
+        return holder ? { state: 'found', ...holder, offset: address - holder.entry } : { state: 'unknown' };
+      });
+    },
   };
 }

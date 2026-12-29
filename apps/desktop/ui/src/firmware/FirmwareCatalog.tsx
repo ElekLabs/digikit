@@ -23,6 +23,7 @@ export default function FirmwareCatalog(props: {
   select(selection: CatalogSelection): void;
   settings(): void;
   back?(): void;
+  backTo?: string;
 }) {
   let frame: HTMLIFrameElement | undefined;
   const [actionError, setActionError] = createSignal('');
@@ -96,7 +97,7 @@ export default function FirmwareCatalog(props: {
       <header class="firmware-catalog-controls">
         <Show when={props.back}>
           <button type="button" onClick={props.back}>
-            Back to Profile
+            Back to {props.backTo}
           </button>
         </Show>
         <label>

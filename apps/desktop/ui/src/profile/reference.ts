@@ -14,9 +14,12 @@ export function createProfileReference(deps: {
   });
   const [evidence, setEvidence] = createSignal<SavedEvidence>();
 
+  let shown: SavedProfile | undefined;
   createEffect(() => {
     const saved = profile();
-    setEvidence(saved && { pcs: saved.pcs });
+    // coming back to the view keeps what is there while it is resolved again, so the page does not jump
+    if (saved !== shown) setEvidence(saved && { pcs: saved.pcs, release: saved.sha256 });
+    shown = saved;
     if (!saved || !deps.visible() || !(saved.pcs.cf.length || saved.pcs.sharc.length)) return;
     let current = true;
     onCleanup(() => (current = false));

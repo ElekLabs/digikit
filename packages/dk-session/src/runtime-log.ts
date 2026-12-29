@@ -6,6 +6,7 @@ import type { DkLogEvent } from './dkupload-core.ts';
 import { faultRows, SITE_RUNNING, type Fault } from './fault.ts';
 import { lifecycleFields } from './lifecycle-event.ts';
 import type { AddrCpu } from './dkprof.ts';
+import type { CodeAddress } from './code-address.ts';
 import { PEER_STEP_ENTERED, peerEventFields, peerStageFields } from './peer-event.ts';
 import { recordStart } from './crash-record.ts';
 
@@ -435,20 +436,27 @@ function recordName(resolve: AddrNamer, cpu: AddrCpu, addr: number, ret = false)
   return n?.includes(': ') ? `${n}, unverified` : n;
 }
 
-/** A crash PC is an address. The last word of a DSP fault is a packed breadcrumb. */
-function addressNames(d: RuntimeEvent, resolve?: AddrNamer): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!resolve) return out;
+/**
+ * The code addresses an event carries. A crash PC is an address; the last word of a DSP fault is a packed breadcrumb and is none.
+ * Each comes with the name the maps give it, when they give one.
+ */
+export function eventAddresses(d: RuntimeEvent, resolve?: AddrNamer): CodeAddress[] {
   if (d.kind === 'CRASH_FOUND') {
-    const n = recordName(resolve, 'cf', d.args[0]!);
-    if (n) out.pc = n;
+    const name = resolve && recordName(resolve, 'cf', d.args[0]!);
+    return [{ label: 'pc', cpu: 'cf', addr: d.args[0]!, ...(name ? { name } : {}) }];
   }
   // step 1 of a peer boot records the program counter of the peer's entry: the peer's own address space (docs/INSTRUMENTATION.md "Peer events")
   if (d.kind === 'PEER_STAGE' && d.args[1] === PEER_STEP_ENTERED) {
-    const n = resolve('peer', d.args[2]!);
-    if (n) out.detail = n;
+    const name = resolve?.('peer', d.args[2]!);
+    return [{ label: 'peer entry', cpu: 'peer', addr: d.args[2]!, ...(name ? { name } : {}) }];
   }
-  return out;
+  return [];
+}
+
+/** The names after the fields of an event: an event carries at most one address, the `pc` of a crash or the peer's `detail`. */
+function addressNames(d: RuntimeEvent, resolve?: AddrNamer): Record<string, string> {
+  const name = eventAddresses(d, resolve)[0]?.name;
+  return name ? { [d.kind === 'CRASH_FOUND' ? 'pc' : 'detail']: name } : {};
 }
 
 const fieldText = (v: FieldValue): string => (v === null ? '-' : Array.isArray(v) ? v.join(',') : String(v));
@@ -535,6 +543,47 @@ function followers(events: DkLogEvent[], at: number, parts: ReadonlySet<number>)
 
 const hexWords = (words: number[]) => words.map(hex8).join(' ');
 
+/** The parts of a record that follow its first event. */
+const recordParts = (events: DkLogEvent[], at: number): DkLogEvent[] =>
+  followers(
+    events,
+    at,
+    new Set([LOG_KIND.CRASH_MOD, LOG_KIND.CRASH_REG, LOG_KIND.CRASH_STACK, LOG_KIND.CRASH_TAIL, LOG_KIND.DSP_DIAG]),
+  );
+
+/** The registers a crash record holds, by name. */
+function crashRegisters(parts: DkLogEvent[]): Map<string, number> {
+  const regs = new Map<string, number>();
+  for (const e of parts.filter((x) => x.kind === LOG_KIND.CRASH_REG))
+    e.args.slice(1).forEach((w, j) => e.args[0]! + j < 16 && regs.set(REGS[e.args[0]! + j]!, w));
+  return regs;
+}
+
+/** The stack words a crash or panic record holds, from a7. */
+function crashStack(parts: DkLogEvent[]): number[] {
+  const stack = new Map<number, number>();
+  for (const e of parts.filter((x) => x.kind === LOG_KIND.CRASH_STACK))
+    e.args.slice(1).forEach((w, j) => stack.set(e.args[0]! + j, w));
+  return stack.size ? Array.from({ length: Math.max(...stack.keys()) + 1 }, (_, i) => stack.get(i) ?? 0) : [];
+}
+
+const stackOffset = (word: number) => `+${(4 * word).toString(16).padStart(3, '0')}`;
+
+/** The address registers that name code. */
+const codeRegisters = (regs: ReadonlyMap<string, number>, resolve: AddrNamer): (CodeAddress & { label: string })[] =>
+  REGS.slice(8).flatMap((reg) => {
+    const addr = regs.get(reg);
+    const name = addr === undefined ? null : recordName(resolve, 'cf', addr);
+    return name ? [{ label: reg, cpu: 'cf', addr: addr!, name }] : [];
+  });
+
+/** A stack word that names code is probably a return address: the call is the instruction before it. */
+const codeOnStack = (words: number[], resolve: AddrNamer): (CodeAddress & { label: string })[] =>
+  words.flatMap((addr, i) => {
+    const name = addr % 2 === 0 ? recordName(resolve, 'cf', addr, true) : null;
+    return name ? [{ label: stackOffset(i), cpu: 'cf', addr, ret: true, name }] : [];
+  });
+
 /** The DSP diagnostic words of a record (DSP_DIAG events), `name=hex`. */
 function dspWords(events: DkLogEvent[]): string[] {
   const words = new Map<number, number>();
@@ -556,11 +605,7 @@ export function recordLines(
   resolve?: AddrNamer,
 ): string[] {
   const first = events[at]!;
-  const rest = followers(
-    events,
-    at,
-    new Set([LOG_KIND.CRASH_MOD, LOG_KIND.CRASH_REG, LOG_KIND.CRASH_STACK, LOG_KIND.CRASH_TAIL, LOG_KIND.DSP_DIAG]),
-  );
+  const rest = recordParts(events, at);
   const a = first.args;
   const lines = [`found at the boot, log event ${first.seq}`];
   if (kind === 'cpu') {
@@ -602,9 +647,7 @@ export function recordLines(
         : `${running ? `while ${who} was running` : `in ${who}`}; during ${CRASH_PHASES[Number(m.phase)] ?? `phase ${m.phase}`}; the boot had ${m.boot_was_stable ? 'already' : 'not yet'} reached its stable period`,
     );
   }
-  const regs = new Map<string, number>();
-  for (const e of rest.filter((x) => x.kind === LOG_KIND.CRASH_REG))
-    e.args.slice(1).forEach((w, j) => e.args[0]! + j < 16 && regs.set(REGS[e.args[0]! + j]!, w));
+  const regs = crashRegisters(rest);
   if (regs.size)
     for (let i = 0; i < 16; i += 4)
       lines.push(
@@ -612,24 +655,12 @@ export function recordLines(
           .map((r) => `${r} ${hex8(regs.get(r) ?? 0)}`)
           .join('  '),
       );
-  // the address registers that name code
-  for (const r of REGS.slice(8)) {
-    const n = resolve && regs.has(r) ? recordName(resolve, 'cf', regs.get(r)!) : null;
-    if (n) lines.push(`  ${r} points into ${n}`);
-  }
-  const stack = new Map<number, number>();
-  for (const e of rest.filter((x) => x.kind === LOG_KIND.CRASH_STACK))
-    e.args.slice(1).forEach((w, j) => stack.set(e.args[0]! + j, w));
-  if (stack.size) {
-    const words = Array.from({ length: Math.max(...stack.keys()) + 1 }, (_, i) => stack.get(i) ?? 0);
+  if (resolve) for (const r of codeRegisters(regs, resolve)) lines.push(`  ${r.label} points into ${r.name}`);
+  const words = crashStack(rest);
+  if (words.length) {
     lines.push('stack from a7:');
-    for (let i = 0; i < words.length; i += 8)
-      lines.push(`  +${(4 * i).toString(16).padStart(3, '0')}  ${hexWords(words.slice(i, i + 8))}`);
-    // a stack word that names code is probably a return address: the call is the instruction before it
-    const code = words.flatMap((w, i) => {
-      const n = w % 2 === 0 && resolve ? recordName(resolve, 'cf', w, true) : null;
-      return n ? [`  +${(4 * i).toString(16).padStart(3, '0')}  ${hex8(w)}  ${n}`] : [];
-    });
+    for (let i = 0; i < words.length; i += 8) lines.push(`  ${stackOffset(i)}  ${hexWords(words.slice(i, i + 8))}`);
+    const code = resolve ? codeOnStack(words, resolve).map((c) => `  ${c.label}  ${hex8(c.addr)}  ${c.name}`) : [];
     if (code.length) lines.push('stack words that point into code (return addresses?):', ...code);
   }
   const diag = dspWords(rest);
@@ -654,7 +685,23 @@ export function faultDetail(
   resolve?: AddrNamer,
 ): string {
   const lines = [...faultRows(f), '', 'kept on the card as dk/fault (survives power cycles)'];
-  const at = events.map((e) => recordStart(e) === f.kind).lastIndexOf(true);
+  const at = recordAt(f, events);
   if (at >= 0) lines.push('', ...recordLines(f.kind, events, at, names, resolve));
   return lines.join('\n');
+}
+
+/** Where the last record of this fault starts in `events`, or -1. */
+const recordAt = (f: Fault, events: DkLogEvent[]): number =>
+  events.map((e) => recordStart(e) === f.kind).lastIndexOf(true);
+
+/** The code addresses of a fault, the PC first: what `faultDetail` names, for a view that links them. */
+export function faultAddresses(f: Fault, events: DkLogEvent[], resolve?: AddrNamer): CodeAddress[] {
+  if (f.kind === 'dsp') return [];
+  const at = recordAt(f, events);
+  const parts = at < 0 ? [] : recordParts(events, at);
+  const pcName = f.kind === 'cpu' && resolve ? recordName(resolve, 'cf', f.at) : null;
+  const pc: CodeAddress[] =
+    f.kind === 'cpu' ? [{ label: 'pc', cpu: 'cf', addr: f.at, ...(pcName ? { name: pcName } : {}) }] : [];
+  if (!resolve) return pc;
+  return [...pc, ...codeRegisters(crashRegisters(parts), resolve), ...codeOnStack(crashStack(parts), resolve)];
 }

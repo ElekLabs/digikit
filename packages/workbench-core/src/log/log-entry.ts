@@ -1,6 +1,6 @@
 // What the workbench log holds: an entry, where it came from (its source) and how serious it is (its level). The vocabulary of every writer of the
 // log (the desktop app, the site, the shared pages) and of every reader (the drawer, a page's banner).
-import type { RuntimeEvent } from '@digi/dk-session';
+import type { CodeAddress, RuntimeEvent } from '@digi/dk-session';
 import { LOG_LEVELS, type LogLevel } from '../log-level.ts';
 
 export { LOG_LEVELS, type LogLevel };
@@ -42,6 +42,8 @@ export interface LogInput {
   text: string;
   /** Longer output (a compiler log); shown when the entry is expanded. */
   detail?: string;
+  /** The code addresses the text or the detail speaks of, the most telling first; the drawer links them. */
+  addresses?: CodeAddress[];
   /** The operation that wrote the entry (a job's id): the entries of one run share it. */
   op?: string;
   /** What the writer says about the entry beyond its text, for a reader that acts on it (a banner's recovery button). Its owner types it. */
