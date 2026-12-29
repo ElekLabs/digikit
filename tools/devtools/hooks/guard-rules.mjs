@@ -27,7 +27,7 @@ const SEGMENT_SPLIT = re(String.raw`${S}*(?:&&|\|\||[;|\n])${S}*`);
 // `run-many` and `affected` with a test-device target (`-t test-device`, `--targets=test-device--x--DEV`) select by the flag, not by the change.
 const DEVICE_TARGET = re(String.raw`(?:-t|--targets?)[ =]${NS}*test-device`);
 const PROJECTS_FLAG = re(String.raw`(?:^|${S})(?:-p|--projects?)(?:[ =]|${S})`);
-const MERGE_GATE = re(String.raw`${B}test:all${E}|${B}gate\.mjs${E}[^|;&\n]*--level[ =]all${E}`);
+const MERGE_GATE = re(String.raw`${B}(?:test:all|tia:record)${E}|${B}gate\.mjs${E}[^|;&\n]*--level[ =]all${E}`);
 // Nx started without tools/nx/nx.mjs (`pnpm nx:pilot`), which checks a big device run; `show` and `graph` only list.
 const DIRECT_NX = re(
   String.raw`(?:^| )(?:(?:pnpm(?: exec)?|npx) nx|${NS}*node_modules\/\.bin\/nx) (?!(?:show|graph) )`,

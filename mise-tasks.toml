@@ -300,8 +300,9 @@ description = "Test impact analysis (shadow): the device runs the coverage map s
 ["tia:record"]
 quiet = true
 env = { DIGI_GATE_COVERAGE = "1" }
-run = "node tools/nx/gate.mjs --level all"
-description = "test:all with guest coverage recording, for the test impact analysis: slower than a normal gate; writes the per-test coverage map out/coverage-map/<worktree>/ (raw files in dist/coverage); a cached device run records nothing. Takes the arguments of test:all"
+# a new DIGI_FRESH_PROOF makes every device run fresh (a replay records nothing); builds still come from the cache
+run = "DIGI_FRESH_PROOF=tia-$(date +%s) node tools/nx/gate.mjs --level all"
+description = "test:all with guest coverage recording, for the test impact analysis: slower than a normal gate; writes the per-test coverage map out/coverage-map/<worktree>/ (raw files in dist/coverage). Every selected device run runs again. Takes the arguments of test:all"
 
 ["test:ledger"]
 run = "node tools/nx/test-ledger.mjs"
