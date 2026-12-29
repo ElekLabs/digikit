@@ -1,3 +1,4 @@
+//! The wiring of LEARN: the keys, the control word, the save and the light.
 use super::*;
 use crate::fake::{FakeFirmware, KEYS};
 use crate::learn::{NO_SLOT, TIMEOUT};
@@ -20,7 +21,7 @@ fn push(core: &FakeCore, midi: &mut Midi<FakeFirmware>, knob: u32) -> bool {
     midi.learn_key(core, KEYS.first_push + knob, INPUT_FLAG_DOWN)
 }
 
-fn stage(core: &FakeCore, midi: &Midi<FakeFirmware>) -> u8 {
+fn stage(core: &FakeCore, midi: &Midi<FakeFirmware>) -> Stage {
     midi.learn_state(core).expect("state").stage
 }
 
@@ -32,8 +33,8 @@ fn a_press_and_a_control_save_the_mapping_by_the_save_that_exists() {
     assert!(push(&core, &mut midi, 0));
     assert!(midi.host.word.catch([0xb2, 20, 1]));
     midi.learn_tick(&core);
-    let state = midi.learn_state(&core).expect("state");
-    assert_eq!((state.stage, state.reason), (Stage::Knob as u8, 0));
+    let state = *midi.learn_state(&core).expect("state");
+    assert_eq!((state.stage, state.reason), (Stage::Knob, 0));
     let mapping = *midi.host.mappings.record(usize::from(state.slot));
     assert_eq!(
         (mapping.source, mapping.number, mapping.code),
@@ -51,10 +52,10 @@ fn a_press_takes_the_key_and_tells_a_refusal_and_waits_for_no_control() {
     midi.learn_start(&core).expect("start");
     midi.host.page_open.set(false);
     assert!(push(&core, &mut midi, 0));
-    let state = midi.learn_state(&core).expect("state");
+    let state = *midi.learn_state(&core).expect("state");
     assert_eq!(
         (state.stage, state.reason, state.slot),
-        (Stage::Knob as u8, E_STATE, NO_SLOT)
+        (Stage::Knob, E_STATE, NO_SLOT)
     );
     assert!(!midi.host.word.catch([0xb0, 20, 1]));
 }
@@ -77,7 +78,7 @@ fn the_end_by_no_by_time_or_by_stop_leaves_no_control_waited_for() {
             }
             _ => midi.learn_stop(&core).expect("stop"),
         }
-        assert_eq!(stage(&core, &midi), Stage::Off as u8, "{end}");
+        assert_eq!(stage(&core, &midi), Stage::Off, "{end}");
         assert!(!midi.host.word.catch([0xb0, 20, 1]), "{end}");
     }
 }
@@ -90,4 +91,13 @@ fn the_light_is_pulsed_while_learn_is_on() {
     midi.learn_tick(&core);
     midi.learn_tick(&core);
     assert_eq!(*midi.host.pulses.borrow(), [BLINK_TICKS]);
+}
+
+#[test]
+fn a_release_of_no_that_began_before_learn_does_not_end_it() {
+    let (core, mut midi) = setup();
+    midi.learn_key(&core, KEYS.no, INPUT_FLAG_DOWN);
+    midi.learn_start(&core).expect("start");
+    midi.learn_key(&core, KEYS.no, INPUT_FLAG_TAP);
+    assert_eq!(stage(&core, &midi), Stage::Knob);
 }

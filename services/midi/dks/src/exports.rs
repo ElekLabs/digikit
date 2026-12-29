@@ -84,17 +84,15 @@ pub unsafe extern "C" fn dk_midi_learn_state(out: *mut u8) -> i32 {
     if out.is_null() {
         return E_RANGE;
     }
-    match DK_SVC_OWNER
-        .with(|s| s.learn_state(&ImportCore))
-        .unwrap_or(Err(E_BUSY))
-    {
-        Ok(state) => {
+    DK_SVC_OWNER
+        .with(|s| {
+            let state = s.learn_state(&ImportCore)?;
             // SAFETY: the caller's struct
-            unsafe { out.cast::<LearnState>().write(state) };
-            0
-        }
-        Err(status) => status,
-    }
+            unsafe { out.cast::<LearnState>().write(*state) };
+            Ok(())
+        })
+        .unwrap_or(Err(E_BUSY))
+        .map_or_else(|status| status, |()| 0)
 }
 
 /// `dk_midi_names`.

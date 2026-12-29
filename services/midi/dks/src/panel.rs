@@ -3,7 +3,7 @@ use crate::device::DevicePanel;
 use crate::firmware::{Fw, WORD};
 use crate::hooks::dk_midi_key;
 use dkrt_svc_midi::control_word::ControlWord;
-use dkrt_svc_midi::learn::KeyIds;
+use dkrt_svc_midi::held_keys::KeyIds;
 use dkrt_svc_midi::panel::Panel;
 use dkrt_svc_rt::dkrt_abi::binding::TargetId;
 use dkrt_svc_rt::dkrt_abi::core_api::CoreApi;

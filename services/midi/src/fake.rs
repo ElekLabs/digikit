@@ -1,6 +1,6 @@
 //! A made firmware for the unit tests: the parameter rows, the parameter sets of the codes and what was called.
 use crate::control_word::ControlWord;
-use crate::learn::KeyIds;
+use crate::held_keys::KeyIds;
 use crate::mappings::Mappings;
 use crate::panel::Panel;
 use crate::stock_call::{Firmware, Set, StockCall};

@@ -1,6 +1,6 @@
 //! [`Panel`]: what LEARN needs of the device's front: the time, the keys it reads, the parameter page that is open, the module parameters and the light of NO.
 use crate::control_word::ControlWord;
-use crate::learn::KeyIds;
+use crate::held_keys::KeyIds;
 use dkrt_abi::binding::TargetId;
 use dkrt_abi::core_api::CoreApi;
 

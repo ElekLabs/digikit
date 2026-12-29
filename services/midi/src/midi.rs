@@ -1,6 +1,7 @@
 //! [`Midi`]: the service's shell, its state in the UI task. The tick loads the mappings once and makes their slots live: it looks up the code of each knob and takes it
 //! away again when a module comes or goes or a track's machine changes. The MIDI task never comes here; it reads [`Mappings`] through [`Route`](crate::route::Route).
-use crate::learn::Learn;
+use crate::held_keys::{HeldKeys, Press};
+use crate::learn::{Learn, LearnState, Stage, BLINK_TICKS};
 use crate::mappings::{Mapping, Mappings, ANY_MACHINE, MODULE, SLOTS, STOCK};
 use crate::panel::Panel;
 use crate::stock_call::{limits, Firmware, StockCall};
@@ -11,9 +12,10 @@ use dkrt_abi::provider::{Provider, Status, Step, Ticker};
 use dkrt_abi::service::tick_phase;
 use dkrt_sdk::{E_BUSY, E_RUNTIME};
 
+use self::calls::{on_ui_task, ANY_SLOT};
+
 pub(crate) mod calls;
 mod knob;
-pub(crate) mod learn;
 
 /// The service file's part: its two statics, which the MIDI task shares, and the firmware.
 pub trait Host: Firmware + Panel + Default {
@@ -37,7 +39,8 @@ pub struct Midi<H: Host> {
     serial: u32,
     machines: [u8; TRACKS],
     pub(crate) stale: bool,
-    pub(crate) learn: Learn,
+    learn: Learn,
+    keys: HeldKeys,
 }
 
 /// `Midi::stored` before the store has answered.
@@ -53,6 +56,7 @@ impl<H: Host> Midi<H> {
             machines: [0; TRACKS],
             stale: true,
             learn: Learn::new(),
+            keys: HeldKeys::new(),
         }
     }
 
@@ -72,6 +76,83 @@ impl<H: Host> Midi<H> {
         match self.stored {
             0 => Ok(()),
             status => Err(status),
+        }
+    }
+
+    /// Turn LEARN on; while it is on this changes nothing.
+    pub fn learn_start<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        self.open(core)?;
+        if self.learn.start(self.host.now()) {
+            // a NO that is down began before LEARN
+            self.keys.drop_tap();
+        }
+        Ok(())
+    }
+
+    /// Turn LEARN off; while it is off this changes nothing.
+    pub fn learn_stop<C: CoreApi>(&mut self, core: &C) -> Result<(), Status> {
+        on_ui_task(core)?;
+        self.learn.stop();
+        self.host.word().disarm();
+        Ok(())
+    }
+
+    pub fn learn_state<C: CoreApi>(&self, core: &C) -> Result<&LearnState, Status> {
+        on_ui_task(core)?;
+        Ok(self.learn.state())
+    }
+
+    /// One key event of the panel, in the UI task. True to take it: a new press of a data knob while LEARN is on.
+    pub fn learn_key<C: CoreApi>(&mut self, core: &C, code: u32, flags: u32) -> bool {
+        let Some(ids) = self.host.keys(core) else {
+            return false;
+        };
+        let press = self.keys.event(ids, code, flags);
+        if self.learn.stage() == Stage::Off {
+            return false;
+        }
+        match press {
+            Press::Other => false,
+            // the event goes on: stock may have it too
+            Press::No => {
+                self.learn.stop();
+                self.host.word().disarm();
+                false
+            }
+            Press::Knob(n) => {
+                let knob = match self.open(core) {
+                    Ok(limits) => self.knob(core, limits, n),
+                    Err(status) => Err(status),
+                };
+                // a control that came for the knob before is dropped
+                if knob.is_ok() {
+                    self.host.word().arm();
+                } else {
+                    self.host.word().disarm();
+                }
+                self.learn.select(knob, self.host.now());
+                true
+            }
+        }
+    }
+
+    /// Once per UI pass: the control that the MIDI task caught, the time-out and the light.
+    fn learn_tick<C: CoreApi>(&mut self, core: &C) {
+        if self.learn.stage() == Stage::Off {
+            return;
+        }
+        let now = self.host.now();
+        if let Some((channel, number)) = self.host.word().take() {
+            if self.learn.take(channel, number, now) {
+                let mapping = self.learn.state().mapping;
+                let slot = self.save(core, &mapping, ANY_SLOT);
+                self.learn.saved(slot);
+            }
+        }
+        if self.learn.tick(now) {
+            self.host.light(core, BLINK_TICKS);
+        } else if self.learn.stage() == Stage::Off {
+            self.host.word().disarm();
         }
     }
 

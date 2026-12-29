@@ -1,3 +1,5 @@
+mod learn;
+
 use super::calls::{Row, ABSENT, ANY_SLOT, UNKNOWN, WORKS};
 use super::*;
 use crate::fake::FakeFirmware;
