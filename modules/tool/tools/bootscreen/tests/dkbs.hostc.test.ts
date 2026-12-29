@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { crc32 } from 'node:zlib';
+import { C_SANITIZE_FLAGS } from '@digi/test-support/c-harness';
 import { decode, encode, type Frame } from '@digi/dkbs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -21,6 +22,8 @@ interface Run {
 function run(data: Uint8Array): Run {
   const result = spawnSync(binary, { input: data, timeout: 120_000, maxBuffer: 12 + 300 * 1028 });
   expect(result.error).toBeUndefined();
+  // A memory error exits with status 1, as a refused file does, and prints a report.
+  expect(result.stderr.toString(), 'no memory error').toBe('');
   const out = result.stdout;
   if (result.status !== 0) {
     expect(out.length, 'a refused file gives no frame').toBe(0);
@@ -80,6 +83,7 @@ beforeAll(() => {
       '-Wall',
       '-Wextra',
       '-Werror',
+      ...C_SANITIZE_FLAGS,
       '-I',
       path.join(module, 'src'),
       path.join(module, 'src/dkbs.c'),
