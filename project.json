@@ -350,7 +350,7 @@
         "parallel": false,
         "cwd": "."
       },
-      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against config/size-budget.json; growth fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; `lint` depends on it; `mise run size:budget` runs it."
+      "description": "The size budget (docs/ENGINEERING.md \"Size budget\"): the flashed part per device, the system package and each service file against the limits of config/size-budget.json; a size over its limit fails. Reads the built objects (a local build, else the objects store), no firmware and no toolchain; `lint` depends on it; `mise run size:budget` runs it."
     },
     "port-users": {
       "executor": "nx:run-commands",

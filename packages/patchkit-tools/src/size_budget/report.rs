@@ -1,6 +1,6 @@
 //! The text of the findings: what grew, by which symbols, and what to do about it.
 
-use super::baseline::{Finding, PATH};
+use super::baseline::{Finding, PATH, limit_for};
 use std::fmt::Write;
 
 pub fn num(n: i64) -> String {
@@ -15,19 +15,19 @@ pub fn num(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-const DO: &str = "Make it smaller, move it one layer out (flashed, package, module or service),\n  or raise the number in this PR with a reason line";
+const DO: &str = "Make it smaller, move it one layer out (flashed, package, module or service),\n  or raise the limit in this PR with a reason";
 
-/// The text of one finding; `symbols` is the heading and the table of an item that grew.
+/// The text of one finding; `symbols` is the heading and the table of an item over its limit.
 pub fn finding(f: &Finding, symbols: Option<(String, Vec<(String, i64)>)>) -> String {
     let mut o = String::new();
     match f {
-        Finding::Grew { item, max, now } => {
+        Finding::Over { item, limit, now } => {
             let _ = writeln!(
                 o,
-                "size budget: {item} grew: {} -> {} B (+{})",
-                num(*max),
+                "size budget: {item} is over its limit: {} B, limit {} (+{})",
                 num(*now),
-                num(now - max)
+                num(*limit),
+                num(now - limit)
             );
             if let Some((heading, rows)) = symbols {
                 let _ = writeln!(o, "  {heading}:");
@@ -35,22 +35,26 @@ pub fn finding(f: &Finding, symbols: Option<(String, Vec<(String, i64)>)>) -> St
                     let _ = writeln!(o, "    {:>9}  {name}", num(n));
                 }
             }
-            let _ = writeln!(o, "  {DO}: \"max\" and \"reason\" of {item} in {PATH}.");
+            let _ = writeln!(
+                o,
+                "  {DO}: \"limit\" {} and a new \"reason\" for {item} in {PATH}.",
+                limit_for(*now)
+            );
         }
         Finding::NoLimit { item, now } => {
             let _ = writeln!(
                 o,
-                "size budget: {item} ({} B) has no number in {PATH}: add \"max\" and \"reason\" for it.",
-                num(*now)
+                "size budget: {item} ({} B) has no limit: add \"limit\" {} and a \"reason\" for it in {PATH}.",
+                num(*now),
+                limit_for(*now)
             );
         }
-        Finding::Shrank { item, max, now } => {
+        Finding::Slack { item, limit, now } => {
             let _ = writeln!(
                 o,
-                "size budget: {item} shrank: {} -> {} B ({}): lower its number with `mise run size:budget -- --write`.",
-                num(*max),
+                "size budget: {item} lies far under its limit ({} B, limit {}): lower it with `mise run size:budget -- --write`.",
                 num(*now),
-                num(now - max)
+                num(*limit)
             );
         }
         Finding::Gone { item } => {

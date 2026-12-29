@@ -121,7 +121,7 @@ fn services(root: &Path, lib: &Library) -> Vec<String> {
         .collect()
 }
 
-/// `service/DEV/NAME`: the bytes of each `.dks`, packed in memory as its `pack` target packs it.
+/// `service/NAME`: the largest of its `.dks` files (one per device), packed in memory as its `pack` target packs it.
 fn service_files(root: &Path, lib: &Library, items: &mut Items) -> Result<()> {
     let ports = patchkit::port::Registry::from_dir(&root.join("ports"))?;
     for id in services(root, lib) {
@@ -148,14 +148,15 @@ fn service_files(root: &Path, lib: &Library, items: &mut Items) -> Result<()> {
                 .filter(|(_, r)| on(&r.devices, &dev))
                 .map(|(_, r)| repo_path(root, m, &r.path))
                 .collect();
-            items.insert(
-                format!("service/{dev}/{name}"),
-                Item {
-                    bytes: packed.bytes.len() as i64,
-                    objects,
-                    sections: Sections::All,
-                },
-            );
+            let file = Item {
+                bytes: packed.bytes.len() as i64,
+                objects,
+                sections: Sections::All,
+            };
+            let key = format!("service/{name}");
+            if items.get(&key).is_none_or(|i| i.bytes < file.bytes) {
+                items.insert(key, file);
+            }
         }
     }
     Ok(())

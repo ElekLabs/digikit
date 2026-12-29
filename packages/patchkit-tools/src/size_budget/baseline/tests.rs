@@ -4,9 +4,9 @@ fn baseline(items: &[(&str, i64, &str)]) -> Baseline {
     Baseline(
         items
             .iter()
-            .map(|(k, max, reason)| {
+            .map(|(k, bytes, reason)| {
                 let limit = Limit {
-                    max: *max,
+                    bytes: *bytes,
                     reason: (*reason).into(),
                 };
                 ((*k).to_string(), limit)
@@ -22,11 +22,22 @@ fn sizes(items: &[(&str, i64)]) -> BTreeMap<String, i64> {
 const FIRST: &str = "2026-12-29: first";
 
 #[test]
-fn growth_and_a_new_item_fail_shrinking_and_a_gone_item_do_not() {
-    let b = baseline(&[("a", 10, FIRST), ("b", 10, FIRST), ("c", 10, FIRST)]);
-    let found = b.judge(&sizes(&[("a", 11), ("b", 9), ("d", 1)]));
+fn a_limit_is_the_next_step_and_one_more() {
+    assert_eq!(limit_for(100_000), 98 * 1024 + 1024);
+    assert_eq!(limit_for(98 * 1024), 99 * 1024);
+    assert_eq!(limit_for(1000), 4 * 256 + 256);
+}
+
+#[test]
+fn only_over_the_limit_and_a_new_item_fail() {
+    let b = baseline(&[
+        ("a", 100_000, FIRST),
+        ("b", 100_000, FIRST),
+        ("c", 100_000, FIRST),
+    ]);
+    let found = b.judge(&sizes(&[("a", 100_001), ("b", 99_000), ("d", 1)]));
     let failing: Vec<bool> = found.iter().map(Finding::fails).collect();
-    assert_eq!(failing, [true, false, true, false], "{found:?}");
+    assert_eq!(failing, [true, true, false], "{found:?}");
 }
 
 #[test]
@@ -51,8 +62,13 @@ fn a_raise_needs_a_new_dated_reason() {
 }
 
 #[test]
-fn write_only_lowers() {
-    let mut b = baseline(&[("a", 10, FIRST), ("b", 10, FIRST), ("gone", 1, FIRST)]);
-    b.shrink(&sizes(&[("a", 20), ("b", 5), ("new", 3)]));
-    assert_eq!(b, baseline(&[("a", 10, FIRST), ("b", 5, FIRST)]));
+fn write_lowers_only_the_slack_limits() {
+    let mut b = baseline(&[
+        ("near", 102_400, FIRST),
+        ("far", 110_592, FIRST),
+        ("gone", 1, FIRST),
+    ]);
+    b.lower(&sizes(&[("near", 100_000), ("far", 100_000), ("new", 3)]));
+    let want = baseline(&[("far", 99 * 1024, FIRST), ("near", 102_400, FIRST)]);
+    assert_eq!(b, want);
 }

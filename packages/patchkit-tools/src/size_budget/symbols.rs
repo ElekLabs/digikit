@@ -81,6 +81,10 @@ impl Symbols {
         Ok(())
     }
 
+    pub fn total(&self) -> i64 {
+        self.0.values().sum()
+    }
+
     /// The `n` largest, biggest first.
     pub fn largest(&self, n: usize) -> Vec<(String, i64)> {
         top(self.0.iter().map(|(k, v)| (k.clone(), *v)).collect(), n)

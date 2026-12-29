@@ -1,16 +1,32 @@
-//! `config/size-budget.json`: the largest size each item may have, with the reason for its last raise. It goes down with `--write`; it
-//! goes up only by hand, with a new dated reason that the reviewer sees.
+//! `config/size-budget.json`: the limit of each item, with the reason for its last raise. A limit holds room above the size, so a change
+//! inside it touches nothing. It goes down with `--write`; it goes up only by hand, with a new dated reason that the reviewer sees.
 
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub const PATH: &str = "config/size-budget.json";
 
-const COMMENT: &str = "The size budget: bytes each item may have (patchkit-tools size-budget; docs/ENGINEERING.md \"Size budget\"). Lower a number with `mise run size:budget -- --write`. Raise one by hand: the new \"max\" and a new \"reason\", \"YYYY-MM-DD: one sentence\".";
+const COMMENT: &str = "The size budget: the limit of each item in bytes, not its size (patchkit-tools size-budget; docs/ENGINEERING.md \"Size budget\"). Raise one by hand: the new \"limit\" and a new \"reason\", \"YYYY-MM-DD: one sentence\". Lower the slack ones with `mise run size:budget -- --write`.";
+
+/// The step a limit is rounded to: 1 KiB, or 256 B for an item under 16 KiB.
+fn step(size: i64) -> i64 {
+    if size < 16 * 1024 { 256 } else { 1024 }
+}
+
+/// The limit for an item of `size`: the size rounded up to the next step, plus one step.
+pub fn limit_for(size: i64) -> i64 {
+    let step = step(size);
+    ((size + step - 1) / step + 1) * step
+}
+
+/// Whether a limit lies more than three steps above its item.
+fn slack(limit: i64, size: i64) -> bool {
+    limit - size > 3 * step(size)
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Limit {
-    pub max: i64,
+    pub bytes: i64,
     pub reason: String,
 }
 
@@ -20,15 +36,15 @@ pub struct Baseline(pub(super) BTreeMap<String, Limit>);
 /// What a size says against its limit.
 #[derive(PartialEq, Eq, Debug)]
 pub enum Finding {
-    Grew { item: String, max: i64, now: i64 },
+    Over { item: String, limit: i64, now: i64 },
     NoLimit { item: String, now: i64 },
-    Shrank { item: String, max: i64, now: i64 },
+    Slack { item: String, limit: i64, now: i64 },
     Gone { item: String },
 }
 
 impl Finding {
     pub fn fails(&self) -> bool {
-        matches!(self, Finding::Grew { .. } | Finding::NoLimit { .. })
+        matches!(self, Finding::Over { .. } | Finding::NoLimit { .. })
     }
 }
 
@@ -51,13 +67,13 @@ impl Baseline {
             .ok_or_else(|| format!("{PATH}: no \"items\" object"))?;
         let mut out = BTreeMap::new();
         for (key, v) in items {
-            let (Some(max), Some(reason)) = (v["max"].as_i64(), v["reason"].as_str()) else {
-                return Err(format!("{PATH}: {key} needs \"max\" and \"reason\""));
+            let (Some(bytes), Some(reason)) = (v["limit"].as_i64(), v["reason"].as_str()) else {
+                return Err(format!("{PATH}: {key} needs \"limit\" and \"reason\""));
             };
             out.insert(
                 key.clone(),
                 Limit {
-                    max,
+                    bytes,
                     reason: reason.into(),
                 },
             );
@@ -69,7 +85,7 @@ impl Baseline {
         let items: Map<String, Value> = self
             .0
             .iter()
-            .map(|(k, l)| (k.clone(), json!({"max": l.max, "reason": l.reason})))
+            .map(|(k, l)| (k.clone(), json!({"limit": l.bytes, "reason": l.reason})))
             .collect();
         let v = json!({"_comment": COMMENT, "items": items});
         format!("{v:#}\n")
@@ -79,10 +95,12 @@ impl Baseline {
         let mut out = vec![];
         for (item, &now) in sizes {
             let item = item.clone();
-            match self.0.get(&item).map(|l| l.max) {
+            match self.0.get(&item).map(|l| l.bytes) {
                 None => out.push(Finding::NoLimit { item, now }),
-                Some(max) if now > max => out.push(Finding::Grew { item, max, now }),
-                Some(max) if now < max => out.push(Finding::Shrank { item, max, now }),
+                Some(limit) if now > limit => out.push(Finding::Over { item, limit, now }),
+                Some(limit) if slack(limit, now) => {
+                    out.push(Finding::Slack { item, limit, now });
+                }
                 Some(_) => {}
             }
         }
@@ -109,22 +127,28 @@ impl Baseline {
             let Some(old) = before.and_then(|b| b.0.get(item)) else {
                 continue;
             };
-            if l.max > old.max && l.reason == old.reason {
+            if l.bytes > old.bytes && l.reason == old.reason {
                 out.push(format!(
-                    "{item}: \"max\" was raised from {} to {} without a new \"reason\"",
-                    old.max, l.max
+                    "{item}: \"limit\" was raised from {} to {} without a new \"reason\"",
+                    old.bytes, l.bytes
                 ));
             }
         }
         out
     }
 
-    /// Lower every limit to the size now and drop the items that are gone. Nothing rises and nothing is added.
-    pub fn shrink(&mut self, sizes: &BTreeMap<String, i64>) {
+    /// Lower the slack limits and drop the items that are gone. Nothing rises and nothing is added.
+    pub fn lower(&mut self, sizes: &BTreeMap<String, i64>) {
         self.0.retain(|k, _| sizes.contains_key(k));
         for (k, l) in &mut self.0 {
-            l.max = l.max.min(sizes[k]);
+            if slack(l.bytes, sizes[k]) {
+                l.bytes = limit_for(sizes[k]);
+            }
         }
+    }
+
+    pub fn limit(&self, item: &str) -> Option<i64> {
+        self.0.get(item).map(|l| l.bytes)
     }
 }
 

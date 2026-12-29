@@ -4,13 +4,17 @@
 use super::baseline::{Baseline, PATH};
 use super::items::Item;
 use super::symbols::Symbols;
+use patchkit::objstore::index::Index;
 use patchkit::objstore::{BRANCH, FOLDER, Store};
+use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub struct MergeBase {
     root: PathBuf,
     pub commit: String,
+    /// The objects index that stands for the commit, read once.
+    index: OnceCell<Result<Index, String>>,
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -33,6 +37,7 @@ impl MergeBase {
         Ok(MergeBase {
             root: root.to_path_buf(),
             commit: commit.trim().into(),
+            index: OnceCell::new(),
         })
     }
 
@@ -45,13 +50,21 @@ impl MergeBase {
         Baseline::parse(&git(&self.root, &["show", &spec])?).map(Some)
     }
 
+    fn index(&self) -> Result<&Index, String> {
+        let read = || {
+            let store = Store::open(&self.root, "origin").ok_or("not a git checkout")?;
+            let index = store.index_at(&self.commit).map_err(|e| e.to_string())?;
+            let spec = format!("+{BRANCH}:refs/remotes/origin/{BRANCH}");
+            // offline, what an earlier fetch left still answers
+            let _ = git(&self.root, &["fetch", "--quiet", "origin", &spec]);
+            Ok(index)
+        };
+        self.index.get_or_init(read).as_ref().map_err(Clone::clone)
+    }
+
     /// The symbols of `item` as main had them: the same objects, from the objects store.
     pub fn symbols(&self, item: &Item) -> Result<Symbols, String> {
-        let store = Store::open(&self.root, "origin").ok_or("not a git checkout")?;
-        let index = store.index_at(&self.commit).map_err(|e| e.to_string())?;
-        let spec = format!("+{BRANCH}:refs/remotes/origin/{BRANCH}");
-        // offline, what an earlier fetch left still answers
-        let _ = git(&self.root, &["fetch", "--quiet", "origin", &spec]);
+        let index = self.index()?;
         let mut out = Symbols::default();
         for path in &item.objects {
             // an object that main did not have is all growth
