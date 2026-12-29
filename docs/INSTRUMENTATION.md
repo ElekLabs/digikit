@@ -1069,6 +1069,35 @@ more. The report copies available validated media alongside the automatic compar
 for long cases. With `--format json`, stdout contains the final outcome and output paths.
 A failed report exits nonzero and preserves the requested report files.
 
+### Measure clicks and zipper noise while a knob moves
+
+`dsp-motion` moves every declared knob of a machine or effect while it sounds on the rig and
+reports what the movement leaves in the output. It sets no limit and fails nothing. From a
+checkout prepared as above (core libraries exported):
+
+```sh
+node tools/nx/rust-env.mjs -- cargo build -p dsp-quality --release --locked --offline
+"${CARGO_TARGET_DIR:-dist/native-target/nogen}/release/dsp-motion" \
+  --out out/runs/dsp-motion [--jobs 4] [--notes notes.html] [MODULE ...]
+```
+
+Without module ids it takes every machine and effect under `modules/` and in
+`PATCHKIT_MODULES`. It prints the seconds of each module and then the path of
+`out/runs/dsp-motion/motion.html`: a table of module, knob and motion sorted by the level of what
+the movement adds, the health at rest, and pictures and sound of the ten worst and three clean
+takes. `motion.json` holds every take, `wav/` the full recordings.
+
+The measures (`packages/dsp-quality/src/measure.rs`) work on one recording: the output is
+predicted sample by sample from the samples before it, so that tones and their slow change vanish
+and steps stay. A click is the largest value of what is left, zipper noise its middle 20 ms window,
+both against the loudest resting signal and against the same measure at the knob's rests. The
+exact difference to a render with the knob held is extra evidence that only a deterministic runner
+has. What they cannot tell: whether a fault is heard, and whether a change the knob asks for (a new
+pitch, a moved sample start) is a fault. Noise-like sounds hide faults.
+
+A knob is treated as a choice (jump only, listed apart) when its word is latched at note-on or
+its range holds 16 positions or fewer: no declaration says so yet.
+
 ### Listen to a send return
 
 The rig can generate two repeatable scenes for an effect. `send/percussion` sends a syncopated hat and

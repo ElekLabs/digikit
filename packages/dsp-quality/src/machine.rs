@@ -24,6 +24,7 @@ pub(crate) use self::block::MachineBlock;
 use self::block_hook::BlockHook;
 use self::call_registers::CallRegisters;
 use self::placement::{BLOCK_BP, FRAME, MachineBuild, RELEASE, TYPE_CACHE, UNPACK_BP};
+pub(crate) use self::sample_pool::sine_sample;
 use self::spec::{Layout, MachineSpec};
 
 const RECORDS: u32 = 0x2009_3000;

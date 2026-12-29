@@ -10,6 +10,7 @@ mod fx;
 mod listening;
 mod machine;
 mod measure;
+mod motion;
 mod output;
 mod placement;
 mod preview;
@@ -24,6 +25,7 @@ pub use measure::{
     AtRest, Difference, FLOOR_DB, Fault, MotionFaults, at_rest, db, difference, motion_faults,
     peak, residual, rms, without,
 };
+pub use motion::write_motion_report;
 pub use preview::render_configured_ab;
 pub use progress::{CasePlan, Progress, ProgressSink, Stage};
 pub use report::{Attachments, Format, QualityRun, run_checks, write_report};
