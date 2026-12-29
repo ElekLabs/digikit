@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use super::{
-    FirmwareIndex, FunctionRef, ParameterRef,
+    FirmwareIndex, FunctionRef, ParameterRef, gap,
     parameter_path::{Facts, ParameterPath},
     release_database::ReleaseDatabase,
     response::{How, Responder, responders},
@@ -58,10 +58,10 @@ impl FirmwareIndex {
         }
         if let Some(page) = found.as_mut() {
             if page.readers.is_empty() {
-                page.readers_note = self.why_dsp(ReleaseDatabase::why_no_reads);
+                page.readers_note = self.why_dsp(gap::reads);
             }
             if page.derives.is_empty() && page.signal.is_empty() {
-                page.responds_note = self.why_dsp(ReleaseDatabase::why_no_responses);
+                page.responds_note = self.why_dsp(gap::responds);
             }
             if let Some(db) = self.sharc.ready() {
                 let facts = Facts::of(&self.sharc, db, id).map_err(sql_error)?;

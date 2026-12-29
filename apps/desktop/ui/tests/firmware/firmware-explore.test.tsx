@@ -19,7 +19,7 @@ afterEach(() => {
 
 const sha256 = FAKE_RELEASES[0].sha256;
 
-function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExploreHost> = {}) {
+function mount(options: { noMain?: boolean; filler?: number } = {}, change: Partial<FirmwareExploreHost> = {}) {
   const host = {
     symbols: {
       explore: { ...createFakeExplore(options), ...change },
@@ -71,9 +71,12 @@ function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExplo
     return found[0];
   };
   const find = (role: string, name?: string) => vi.waitFor(() => get(role, name));
-  async function search(text: string) {
+  async function explore() {
     get('radio', 'Explore').click();
-    const field = (await find('searchbox', 'Search firmware')) as HTMLInputElement;
+    return (await find('searchbox', 'Search firmware')) as HTMLInputElement;
+  }
+  async function search(text: string) {
+    const field = await explore();
     field.value = text;
     field.dispatchEvent(new InputEvent('input', { bubbles: true }));
     return field;
@@ -82,21 +85,48 @@ function mount(options: { noMain?: boolean } = {}, change: Partial<FirmwareExplo
     element.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   const focused = () => document.activeElement!;
   const details = () => get('article', 'Details').textContent;
-  return { all, get, find, search, key, focused, details, setRequest, backToProfile };
+  return { all, get, find, explore, search, key, focused, details, setRequest, backToProfile };
 }
+
+test('without a search the whole list is there, and nothing is open', async () => {
+  const page = mount({ filler: 500 });
+  await page.explore();
+  await page.find('group', 'Parameters 7');
+  page.get('group', 'DSP 506');
+  expect(page.details()).toBe('Select a parameter or a function.');
+  // only the rows on screen are in the document
+  expect(page.all('option').length).toBeLessThan(60);
+
+  const first = page.all('option')[0];
+  first.focus();
+  page.key(first, 'End');
+  await vi.waitFor(() => expect(page.focused().textContent).toContain('a01f30'));
+  expect(page.focused().getAttribute('aria-posinset')).toBe(page.focused().getAttribute('aria-setsize'));
+  page.key(page.focused(), 'Enter');
+  await page.find('heading', 'FUN_a01f30');
+
+  // back on the tab, the list is where it was
+  page.get('radio', 'Catalog').click();
+  await page.explore();
+  expect(page.details()).toContain('FUN_a01f30');
+  await vi.waitFor(() => expect(page.all('option', 'FUN_a01f30')[0]?.getAttribute('aria-selected')).toBe('true'));
+  expect(page.get('option', 'FUN_a01f30').getAttribute('tabindex')).toBe('0');
+});
 
 test('results are grouped, and the keyboard moves through them and opens one', async () => {
   const page = mount();
   const field = await page.search('cutoff');
-  await page.find('group', 'Parameters');
+  await page.find('group', 'Parameters 1');
   page.get('group', 'DSP');
   page.get('group', 'Main processor');
 
   field.focus();
   page.key(field, 'ArrowDown');
   expect(page.focused().textContent).toContain('Demo · Amount');
-  page.key(page.focused(), 'ArrowDown');
-  page.key(page.focused(), 'ArrowDown');
+  // then the declared names, and after them the one from a finding
+  page.key(page.focused(), 'PageDown');
+  page.key(page.focused(), 'Home');
+  for (let step = 0; step < 3; step++) page.key(page.focused(), 'ArrowDown');
   expect(page.focused().textContent).toContain('Demo cutoff');
   page.key(page.focused(), 'Enter');
   await page.find('heading', 'Demo cutoff');
@@ -127,6 +157,15 @@ test('a function page links onward and counts what is unknown', async () => {
     expect((page.get('combobox', 'Firmware') as HTMLSelectElement).value).toBe(FAKE_RELEASES[1].sha256),
   );
   await page.find('heading', 'Demo cutoff');
+});
+
+test('a page of the main processor has no row that it could never fill', async () => {
+  const page = mount();
+  await page.search('sender');
+  (await page.find('option', 'Demo sender')).click();
+  await page.find('heading', 'Demo sender');
+  expect(page.details()).not.toMatch(/Reads|Responds to|Cost/);
+  expect(page.details()).toContain('Some calls through a register are not in this list.');
 });
 
 test('a missing database is named with its command, and the other one still answers', async () => {
@@ -178,7 +217,7 @@ test('results of an earlier query or release open nothing', async () => {
   let held = false;
   const page = mount(
     {},
-    { search: (release, query) => (held ? new Promise<never>(() => {}) : fake.search(release, query)) },
+    { list: (release, query) => (held ? new Promise<never>(() => {}) : fake.list(release, query)) },
   );
   const field = await page.search('cutoff');
   await page.find('option', 'Demo cutoff');
@@ -190,7 +229,7 @@ test('results of an earlier query or release open nothing', async () => {
   expect(old.getAttribute('aria-disabled')).toBe('true');
   old.click();
   page.key(field, 'Enter');
-  expect(page.details()).toContain('Search for');
+  expect(page.details()).toContain('Select a parameter');
 
   const release = page.get('combobox', 'Firmware') as HTMLSelectElement;
   release.value = FAKE_RELEASES[1].sha256;
@@ -204,15 +243,16 @@ test('a database that stops being readable while open shows its banner, not an e
   const page = mount(
     {},
     {
-      search: async (release, query) => {
-        const found = await fake.search(release, query);
+      list: async (release, query) => {
+        const found = await fake.list(release, query);
         if (!broken) return found;
         const databases = found.databases.map((database) =>
           database.cpu === 'sharc'
             ? { ...database, state: 'unreadable' as const, message: 'Cannot read it.', command: null }
             : database,
         );
-        return { ...found, dsp: { hits: [], more: false }, main: { hits: [], more: false }, databases };
+        const sections = found.sections.map((section) => ({ ...section, count: 0 }));
+        return { ...found, sections, rows: [], databases };
       },
     },
   );

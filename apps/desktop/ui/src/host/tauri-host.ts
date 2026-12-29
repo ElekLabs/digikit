@@ -9,7 +9,7 @@ import type {
   FirmwareDatabase,
   FirmwareFunction,
   FirmwareParameter,
-  FirmwareResults,
+  FirmwarePage,
 } from '@digi/workbench-core/host/firmware-index.ts';
 import { localStorageKeyValue } from '@digi/workbench-core/storage.ts';
 import type { DspQualityProgress } from '@digi/workbench-core/host/dsp-quality.ts';
@@ -170,7 +170,7 @@ export function createTauriHost(): Host {
       openReview: (path, sha256, entry) => invoke<void>('symbols_open_review', { path, sha256, entry }),
       index: {
         databases: (source) => invoke<FirmwareDatabase[]>('firmware_index_databases', { source }),
-        search: (source, query) => invoke<FirmwareResults>('firmware_index_search', { source, query }),
+        list: (source, query) => invoke<FirmwarePage>('firmware_index_list', { source, query }),
         function: (source, cpu, entry, via) =>
           invoke<FirmwareFunction | null>('firmware_index_function', { source, cpu, entry, via }),
         parameter: (source, id) => invoke<FirmwareParameter | null>('firmware_index_parameter', { source, id }),

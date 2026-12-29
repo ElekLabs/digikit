@@ -4,6 +4,8 @@
 pub(crate) mod commands;
 mod function;
 mod function_ref;
+mod gap;
+mod list;
 mod pair;
 mod parameter;
 mod parameter_path;
@@ -11,7 +13,6 @@ mod parameter_ref;
 mod release;
 mod release_database;
 mod response;
-mod search;
 
 use std::path::{Path, PathBuf};
 
@@ -19,10 +20,10 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use function::Function;
 pub(crate) use function_ref::FunctionRef;
+pub(crate) use list::{Page, Query};
 pub(crate) use parameter::Parameter;
 pub(crate) use parameter_ref::ParameterRef;
 pub(crate) use release_database::DatabaseStatus;
-pub(crate) use search::{Query, Results};
 
 use release_database::ReleaseDatabase;
 

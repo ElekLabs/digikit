@@ -38,6 +38,7 @@ pub(super) struct ReleaseDatabase {
     status: DatabaseStatus,
     db: Option<Connection>,
     meta: HashMap<String, String>,
+    revision: String,
 }
 
 impl ReleaseDatabase {
@@ -57,6 +58,8 @@ impl ReleaseDatabase {
             command: None,
             build_date: None,
         };
+        // before the snapshot: a change in between shows as a new revision on the next question
+        let revision = revision(&path);
         match check(port, cpu, &path) {
             Ok((db, meta)) => {
                 status.build_date = meta.get("build_date").filter(|d| !d.is_empty()).cloned();
@@ -64,6 +67,7 @@ impl ReleaseDatabase {
                     status,
                     db: Some(db),
                     meta,
+                    revision,
                 }
             }
             Err((state, message)) => {
@@ -82,6 +86,7 @@ impl ReleaseDatabase {
                     status,
                     db: None,
                     meta: HashMap::new(),
+                    revision,
                 }
             }
         }
@@ -105,30 +110,14 @@ impl ReleaseDatabase {
             .ok_or_else(|| self.status.message.clone().unwrap_or_default())
     }
 
-    /// Why a part of the views is empty, as the database says it.
-    pub(super) fn missing(&self, part: &str) -> Option<String> {
-        self.meta.get(&format!("missing:{part}")).cloned()
+    /// Whether the database says that it does not have a part of the views.
+    pub(super) fn is_missing(&self, part: &str) -> bool {
+        self.meta.contains_key(&format!("missing:{part}"))
     }
 
-    /// Why this database can have no load of a parameter; none when it looked.
-    pub(super) fn why_no_reads(&self) -> Option<String> {
-        match self.cpu() {
-            Processor::Coldfire => {
-                Some("The analysis of the main processor does not record loads.".into())
-            }
-            Processor::Sharc => self.missing("x_parameter"),
-        }
-    }
-
-    /// Why this database can have no observed response; none when runs are recorded.
-    pub(super) fn why_no_responses(&self) -> Option<String> {
-        match self.cpu() {
-            Processor::Coldfire => Some("Emulator runs record DSP functions only.".into()),
-            Processor::Sharc => self.missing("x_parameter").or_else(|| {
-                self.missing("x_responds")
-                    .map(|_| "No emulator run recorded for this device.".into())
-            }),
-        }
+    /// The state of the file on disk when it was opened.
+    pub(super) fn revision(&self) -> &str {
+        &self.revision
     }
 
     pub(super) fn function_ref(&self, entry: i64) -> rusqlite::Result<FunctionRef> {
@@ -216,6 +205,17 @@ fn check(
         ));
     }
     Ok((db, meta))
+}
+
+/// The size and time of the database and of its write-ahead log.
+fn revision(path: &std::path::Path) -> String {
+    let wal = PathBuf::from(format!("{}-wal", path.display()));
+    [path, wal.as_path()]
+        .map(|file| match std::fs::metadata(file) {
+            Ok(meta) => format!("{}@{:?}", meta.len(), meta.modified().ok()),
+            Err(_) => String::new(),
+        })
+        .join(" ")
 }
 
 fn read_meta(db: &Connection) -> rusqlite::Result<HashMap<String, String>> {
