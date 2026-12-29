@@ -111,12 +111,38 @@ pub fn top_view(brain: u32, words: &impl Words) -> Result<Option<TopView>, Unrea
     Ok(Some(TopView { view, class }))
 }
 
+/// The name of every view that core/ui makes for a module (`runtime/platform/ui/src/module_views.c` gives it to the stock `View` constructor, which keeps it at +0x28).
+const MODULE_VIEW_NAME: &[u8] = b"dkview\0";
+
+/// Whether `view` is an overlay of a module: a view of ours that is not opaque. It is drawn over the screen below it and passes every key on, so the screen below is
+/// still the one the user has. A full page of a module (opaque) and every view of the firmware are not. When the view pool is on the card, it answers this question.
+pub fn is_module_overlay(view: u32, words: &impl Words) -> bool {
+    let flags = offset_of!(View, dirty) as u32;
+    let opaque = (offset_of!(View, opaque) as u32 - flags) as usize;
+    view != 0
+        && words.word_or_zero(view.wrapping_add(flags)).to_be_bytes()[opaque] == 0
+        && names(
+            words.word_or_zero(view.wrapping_add(offset_of!(View, name) as u32)),
+            MODULE_VIEW_NAME,
+            words,
+        )
+}
+
+/// Whether the text at `address`, which need not be on a word, is `text`.
+fn names(address: u32, text: &[u8], words: &impl Words) -> bool {
+    address != 0
+        && text.iter().zip(address..).all(|(&c, at)| {
+            words.word_or_zero(at & !3).to_be_bytes()[(at & 3) as usize] == c
+        })
+}
+
 /// The most views [`view_under`] looks at: more than a stack of the firmware holds, so that a damaged list ends.
 const MOST_VIEWS: usize = 32;
 /// The most base classes [`view_under`] follows from a class.
 const BASES: usize = 6;
 
-/// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. A class is a view's vtable
+/// The first view below the top that is, or derives from, the class of `base`, when the view on top has the class `cover`; 0 for none. The overlays of modules
+/// ([`is_module_overlay`]) at the top of the stack do not count: the top is the first view below them. A class is a view's vtable
 /// pointer. Derivation is read from GCC's typeinfo objects: the word before a vtable is its typeinfo, and the third word of a typeinfo with one base is that base.
 ///
 /// The view that stays on top of the screen is the cover: whatever opens over a page (a menu, a popup, a list, a prompt, a module's view) is pushed above it, so a
@@ -131,7 +157,16 @@ pub fn view_under(brain: u32, words: &impl Words, cover: u32, base: u32) -> u32 
     let class_of = |view: u32| read(view.wrapping_add(offset_of!(View, vptr) as u32));
     let wanted = read(base.wrapping_sub(4));
     let mut node = read(sentinel.wrapping_add(prev));
-    if brain == 0 || wanted == 0 || class_of(read(node.wrapping_add(held))) != cover {
+    if brain == 0 || wanted == 0 {
+        return 0;
+    }
+    for _ in 1..MOST_VIEWS {
+        if node == sentinel || !is_module_overlay(read(node.wrapping_add(held)), words) {
+            break;
+        }
+        node = read(node.wrapping_add(prev));
+    }
+    if class_of(read(node.wrapping_add(held))) != cover {
         return 0;
     }
     for _ in 1..MOST_VIEWS {

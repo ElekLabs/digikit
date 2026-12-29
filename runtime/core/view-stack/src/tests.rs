@@ -131,3 +131,52 @@ fn anything_over_the_cover_means_none() {
     assert_eq!(under(&[COVER, OTHER]), 0, "no page at all");
     assert_eq!(view_under(0, &pages(&[COVER, PAGE]), COVER, PAGE), 0);
 }
+
+/// Where the text "dkview" is, not on a word, and another text.
+const OUR_NAME: u32 = 0x9002;
+const STOCK_NAME: u32 = 0x9100;
+
+/// [`pages`] with view `i` (from the top) named `name` and opaque or not.
+fn named(classes: &[u32], views: &[(usize, u32, bool)]) -> Memory {
+    let mut m = pages(classes);
+    m.0.insert(0x9000, u32::from_be_bytes(*b"..dk"));
+    m.0.insert(0x9004, u32::from_be_bytes(*b"view"));
+    m.0.insert(0x9008, 0);
+    m.0.insert(STOCK_NAME, u32::from_be_bytes(*b"Popu"));
+    for &(i, name, opaque) in views {
+        let view = 0x8000 + 0x100 * i as u32;
+        m.0.insert(view + 0x28, name);
+        m.0.insert(view + 0x14, u32::from_be_bytes([1, 0, u8::from(opaque), 0]));
+    }
+    m
+}
+
+fn under_named(classes: &[u32], views: &[(usize, u32, bool)]) -> u32 {
+    view_under(BRAIN, &named(classes, views), COVER, PAGE)
+}
+
+#[test]
+fn a_transparent_view_of_a_module_is_known_by_its_name_and_its_opaque_byte() {
+    let m = named(&[OTHER], &[(0, OUR_NAME, false)]);
+    assert!(is_module_overlay(0x8000, &m));
+    assert!(!is_module_overlay(0x8000, &named(&[OTHER], &[(0, OUR_NAME, true)])));
+    assert!(!is_module_overlay(0x8000, &named(&[OTHER], &[(0, STOCK_NAME, false)])));
+    assert!(!is_module_overlay(0x8000, &pages(&[OTHER])), "no name");
+    assert!(!is_module_overlay(0, &m));
+}
+
+#[test]
+fn the_overlays_of_modules_over_the_cover_do_not_hide_the_page() {
+    let overlay = (0, OUR_NAME, false);
+    assert_eq!(under_named(&[OTHER, COVER, PAGE], &[overlay]), 0x8200);
+    let two = [overlay, (1, OUR_NAME, false)];
+    assert_eq!(under_named(&[OTHER, OTHER, COVER, PAGE], &two), 0x8300);
+}
+
+#[test]
+fn a_page_of_a_module_and_a_popup_of_the_firmware_over_the_cover_hide_it() {
+    let full = (0, OUR_NAME, true);
+    assert_eq!(under_named(&[OTHER, COVER, PAGE], &[full]), 0);
+    let popup = [(0, STOCK_NAME, false), (1, OUR_NAME, false)];
+    assert_eq!(under_named(&[OTHER, OTHER, COVER, PAGE], &popup), 0);
+}
