@@ -1,4 +1,4 @@
-"""Decision logic of the heavy-run slots: admission order, gate priority, crashed holders, slot count.
+"""Decision logic of the heavy-run slots: admission order, crashed holders, slot count.
 
 Records and pids are injected; no process runs and no clock is read.
 """
@@ -12,8 +12,8 @@ import pytest
 from tools.devtools import benchlock, heavy_admission
 
 
-def rec(name: str, mode: str = "heavy", gate: bool = False, pid: int = 1) -> dict:
-    return {"_file": f"/q/{name}", "mode": mode, "gate": gate, "pid": pid}
+def rec(name: str, mode: str = "heavy", pid: int = 1) -> dict:
+    return {"_file": f"/q/{name}", "mode": mode, "pid": pid}
 
 
 @pytest.fixture(autouse=True)
@@ -34,14 +34,6 @@ def test_admits_in_arrival_order_up_to_the_cap():
     assert not heavy_admission.admissible(held, queue, "2")  # not first
     held = [rec("h1"), rec("h2")]
     assert not heavy_admission.admissible(held, queue, "1")  # no free slot
-
-
-def test_gate_goes_first_and_takes_one_slot_above_the_cap():
-    queue = [rec("1"), rec("2", gate=True)]
-    held = [rec("h1"), rec("h2")]
-    assert heavy_admission.admissible(held, queue, "2")
-    assert not heavy_admission.admissible(held, queue, "1")
-    assert not heavy_admission.admissible(held + [rec("h3")], queue, "2")
 
 
 def test_builds_are_not_counted_and_not_blocked():
