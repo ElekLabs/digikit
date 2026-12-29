@@ -14,6 +14,17 @@
 //   - any other reason (a lockfile moving the ecosystem, external dependencies) is live.
 
 import { readFileSync } from 'node:fs';
+import { HARNESS_GROUPS } from './device-owners.mjs';
+
+// The device and check targets whose affected tasks `test:fanout` and the gate plans (test-plans.mjs) record.
+export const DEVICE_AFFECTED_TARGETS = [
+  'test-device',
+  'test-conformance',
+  'smoke',
+  'pins',
+  'device',
+  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
+].join(',');
 
 export const COMMITTED_OBJECT = /\/build\/[^/]+\.dko\.(prov\.)?json$/;
 

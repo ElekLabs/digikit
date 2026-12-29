@@ -259,7 +259,7 @@ The owner of a device test is its path up to the last folder named `tests` (`<ow
 1. Documentation (`docs/`, Markdown) picks nothing.
 2. A changed `*.device.test.ts` picks itself, on every device it has.
 3. Another changed file in `<owner>/tests/<dir>/` picks the device tests directly in that folder. A file directly in `<owner>/tests/` picks none.
-4. A changed product file below `<owner>/` (nested crates too) picks every device test of that owner.
+4. A changed product file below `<owner>/` (nested crates too) picks every device test of that owner. An object's `*.dko.prov.json` counts: the object was rebuilt from other sources, and a run with the same bytes replays.
 5. A product file below `runtime/core/` picks by [area](#runtime-areas) instead.
 6. A change to shared product code (`shared` in `config/gate.json`) adds the [basic device check](#basic-device-check). Test code and host-proven files do not.
 7. A changed module picks its own `test-conformance`. Nothing else picks conformance.

@@ -7,7 +7,8 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readExplain, reasonsOf } from './explain.mjs';
+import { DEVICE_AFFECTED_TARGETS, readExplain, reasonsOf } from './explain.mjs';
+import { diffArgs } from './lock-touched.mjs';
 import { loadProjects } from './test-subset.mjs';
 import {
   byArea,
@@ -36,9 +37,9 @@ const explainAll = (base) => {
       [
         'tools/nx/nx.mjs',
         'affected',
-        `--base=${base}`,
+        ...diffArgs(base, undefined, here),
         '-t',
-        'test-device,test-conformance,smoke,pins,device',
+        DEVICE_AFFECTED_TARGETS,
         `--explain=${file}`,
       ],
       { cwd: here, stdio: 'ignore' },

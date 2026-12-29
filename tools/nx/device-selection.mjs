@@ -2,14 +2,13 @@
 // the graph nodes, the changed files and the data. Nothing predicts bytes: a run whose image, daemon and packs did not move replays.
 import { dirname, matchesGlob } from 'node:path';
 import { leavesOf, ownerOf } from './device-owners.mjs';
-import { isNotBuildFile } from './not-build-inputs.mjs';
 import { deviceOfLeaf } from './primary-device.mjs';
 import { classify, recordsOf } from './runtime-areas.mjs';
 import { isTestCode } from './test-source.mjs';
 
 const ownerOfTest = (path) => /^(.*)\/tests\//.exec(path)?.[1];
-const isProduct = (file, root) =>
-  !isNotBuildFile(file) && !file.endsWith('/project.json') && !isTestCode(file.slice(root.length + 1));
+// Markdown is left out before this. An object's sidecar (`*.dko.prov.json`) counts: it says that the object was rebuilt from other sources.
+const isProduct = (file, root) => !file.endsWith('/project.json') && !isTestCode(file.slice(root.length + 1));
 
 const deviceTests = (projects) =>
   projects.flatMap(({ name, root, targets, metadata }) =>
@@ -68,7 +67,8 @@ export const selectDeviceTests = ({ projects, changed, areas, shared, primary, a
       const entries = (area.areas ?? []).flatMap((name) => areas.areas[name].tests);
       const named = new Set(entries.flatMap((e) => recordsOf(e, projects)).map((r) => `${r.project}:${r.file}`));
       pick('area', file, (t) => named.has(`${t.project}:${t.file}`));
-    } else if (owner && isProduct(file, owner)) pick('owner', file, (t) => ownerOfTest(t.path) === owner);
+    } else if (owner && owner !== 'runtime/core' && isProduct(file, owner))
+      pick('owner', file, (t) => ownerOfTest(t.path) === owner);
   }
   return {
     tests: [...picks].map(([test, { targets, why }]) => ({ ...test, targets: [...targets], why })),

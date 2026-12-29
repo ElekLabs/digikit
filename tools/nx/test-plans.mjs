@@ -21,20 +21,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEVELS } from './gate.mjs';
-import { explainedTasks } from './explain.mjs';
+import { DEVICE_AFFECTED_TARGETS, explainedTasks } from './explain.mjs';
 import { diffArgs } from './lock-touched.mjs';
-import { HARNESS_GROUPS } from './device-owners.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// The device and check targets whose affected tasks the plans record.
-const DEVICE_AFFECTED_TARGETS = [
-  'test-device',
-  'test-conformance',
-  'smoke',
-  'pins',
-  'device',
-  ...HARNESS_GROUPS.map((g) => g.deviceCheck),
-].join(',');
 
 const sh = (command, args, cwd, env = {}) =>
   spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } });
