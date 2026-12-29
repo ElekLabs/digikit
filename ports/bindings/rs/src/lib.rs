@@ -595,6 +595,8 @@ pub mod menu {
 }
 
 pub mod midi {
+    // cf.midi.fn.cc_handler: no sig yet
+
     unsafe extern "C" {
         /// The firmware's MIDI send `void f(u32 len, const u8 *msg, u32 port)` (DT2 1.16 FUN_401217fc): port 2 sends to USB through the TX function with the TX mutex taken. Same hash on all four images.
         #[link_name = "cf.midi.fn.send"]
@@ -714,6 +716,18 @@ pub mod param {
         /// The parameter object of (project, code, track), the first argument of cf.param.fn.set_value, without a page: what the views' vtable 0xc4 jumps to with view+0x68. Picks the sound, FX, trig or MIDI set by the code's owner class.
         #[link_name = "cf.param.fn.object_of"]
         pub fn object_of(project: *mut u8, code: u32, track: u32) -> *mut u8;
+    }
+
+    unsafe extern "C" {
+        /// Slot 13 of the FX parameter set, as cf.param.fn.receive_sound (DT2 1.17 0x4003d3fc, DN2 0x40038f78, Syntakt 0x40014176).
+        #[link_name = "cf.param.fn.receive_fx"]
+        pub fn receive_fx(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
+    }
+
+    unsafe extern "C" {
+        /// Slot 13 of the Sound parameter set: sets one parameter of a track as a received CC does (DT2 1.17 0x4003d212, DN2 0x40038e88, Syntakt 0x40014086).
+        #[link_name = "cf.param.fn.receive_sound"]
+        pub fn receive_sound(set: *mut u8, code: u32, raw: i32, track: u32, lock: u32);
     }
 
     unsafe extern "C" {

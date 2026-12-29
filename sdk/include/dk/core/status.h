@@ -74,6 +74,7 @@ enum {
     DK_E_PEER_NOT_READY = -95, /**< peer not ready: the audio peer did not come up in time (a sample load or voice install waited for it and gave up) */
     DK_E_NO_EXECUTOR = -96, /**< a background job could not run: no task to run the queue (the kernel refused the runtime's I/O task on a device without the stock sample worker) */
     DK_E_HELD = -99, /**< a mode key (TRK, FUNC or PAGE) is held, so the knob was not turned; a set or a received value lands */
+    DK_E_UNMAPPABLE = -101, /**< the knob cannot be mapped: it is a Trig or MIDI knob, or no knob */
 };
 
 /** Replies of the upload commands. */

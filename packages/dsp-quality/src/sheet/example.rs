@@ -103,8 +103,8 @@ pub(super) fn knob(
         faults.zipper.moving_db,
         faults.zipper.rest_db
     );
-    if row.dropout() {
-        let _ = write!(text, " Dropout {:.0} dB.", faults.dip_db);
+    if let Some(dip) = faults.dip_db.filter(|_| row.dropout()) {
+        let _ = write!(text, " Dropout {dip:.0} dB.");
     }
     Ok(section(
         &row.module,

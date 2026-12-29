@@ -4,7 +4,7 @@ use super::{
     course::{BLOCK, Course, Motion},
     order::{examples, grouped},
     path::ParameterPath,
-    row::Row,
+    row::{Row, Verdict, of_channels},
     run::{Plan, run},
 };
 use crate::{
@@ -84,7 +84,7 @@ fn row(module: &str, knob: &str, click: f64, rest: f64) -> Row {
         faults: Some(MotionFaults {
             click: fault(click, rest),
             zipper: fault(-90.0, -90.0),
-            dip_db: 0.0,
+            dip_db: Some(0.0),
         }),
         change_db: 0.0,
         channel: 0,
@@ -99,7 +99,10 @@ fn severity_is_the_level_of_what_the_movement_adds() {
     silent.change_db = -100.0;
     assert!(!silent.likely() && silent.unjudged().is_some());
     let mut dropout = row("m", "a", -90.0, -90.0);
-    dropout.faults = dropout.faults.map(|f| MotionFaults { dip_db: -40.0, ..f });
+    dropout.faults = dropout.faults.map(|f| MotionFaults {
+        dip_db: Some(-40.0),
+        ..f
+    });
     assert!(dropout.likely() && dropout.severity() == -20.0);
     // a struck sound ends on its own, and a pitch knob asks for what the measures see
     dropout.struck = true;
@@ -195,4 +198,44 @@ fn rows_judge_every_knob_on_every_channel() {
         of("nothing", Motion::Jump).unjudged(),
         Some("no effect on this sound")
     );
+}
+
+#[test]
+fn a_measure_that_could_not_judge_a_row_does_not_call_it_clean() {
+    let mut pitch = row("m", "tune", -20.0, -60.0);
+    pitch.pitch = true;
+    assert_eq!(pitch.click_verdict(), Verdict::Unjudged);
+    let noisy = row("m", "noise", -2.0, -16.0);
+    assert_eq!(noisy.click_verdict(), Verdict::Unjudged);
+    assert_eq!(noisy.zipper_verdict(), Verdict::Clean);
+    let mut struck = row("m", "a", -90.0, -90.0);
+    struck.struck = true;
+    assert_eq!(struck.dropout_verdict(), Verdict::Unjudged);
+    struck.struck = false;
+    assert_eq!(struck.dropout_verdict(), Verdict::Clean);
+}
+
+#[test]
+fn the_channel_shown_is_the_one_with_the_fault() {
+    let clean = row("m", "a", -90.0, -90.0).faults.unwrap();
+    let dropout = MotionFaults {
+        dip_db: Some(-40.0),
+        ..clean
+    };
+    let zipper = MotionFaults {
+        zipper: Fault {
+            moving_db: -30.0,
+            rest_db: -90.0,
+        },
+        ..clean
+    };
+    for faulty in [dropout, zipper] {
+        assert_eq!(of_channels(&[Some(clean), Some(faulty)]).1, 1);
+        assert_eq!(of_channels(&[Some(faulty), Some(clean)]).1, 0);
+    }
+    // a louder channel whose rests hide faults does not hide the fault of the other one
+    let hidden = row("m", "a", -5.0, -12.0).faults.unwrap();
+    let click = row("m", "a", -30.0, -90.0).faults.unwrap();
+    let (merged, shown) = of_channels(&[Some(hidden), Some(click)]);
+    assert_eq!((merged.unwrap().click.moving_db, shown), (-30.0, 1));
 }

@@ -195,7 +195,7 @@ fn link_refuses_what_it_cannot_resolve() {
 #[test]
 fn the_object_carries_its_isa_record() {
     let p = elf::proto_from_elf(&tiny()).unwrap();
-    let o = cf::dko_from_proto(&p, Default::default()).unwrap();
+    let o = cf::dko_from_proto(&p, Default::default(), None).unwrap();
     assert_eq!(o.arch, "cf");
     assert_eq!(o.toolchain["isa_check"], o.isa_digest().unwrap());
     assert!(
@@ -267,9 +267,45 @@ fn a_68020_form_is_refused() {
         .unwrap();
     assert!(st.success());
     let p = elf::proto_from_elf(&std::fs::read(&o).unwrap()).unwrap();
-    let e = cf::dko_from_proto(&p, Default::default()).err().unwrap();
+    let e = cf::dko_from_proto(&p, Default::default(), None)
+        .err()
+        .unwrap();
     assert!(e.0.contains("outside ISA_A/B/C+EMAC"), "{e}");
     assert!(e.0.contains("illegal encoding"), "{e}");
+}
+
+/// The build allows the `rte` of the declared handler only in an object for devices that have its source.
+#[test]
+fn an_rte_is_built_only_in_the_declared_handler() {
+    use patchkit_object::interrupt::{Interrupt, InterruptDef};
+    let Some(env) = toolchain() else { return };
+    let d = build_dir("interrupt");
+    let (s, o) = (d.join("isr.s"), d.join("isr.o"));
+    let source = ".text\n.globl isr\n.type isr, @function\nisr:\n  rte\n  .size isr, . - isr\n";
+    std::fs::write(&s, source).unwrap();
+    let st = std::process::Command::new(env.m68k("as").unwrap())
+        .args(["-mcpu=54418", "-o"])
+        .arg(&o)
+        .arg(&s)
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let p = elf::proto_from_elf(&std::fs::read(&o).unwrap()).unwrap();
+    let defs = [InterruptDef {
+        source: "cf.rtos.interrupt.pit1".into(),
+        handler: "isr".into(),
+    }];
+    let declared = Interrupt::of("digikit/debug", &defs).unwrap().unwrap();
+    let both = ["dt2".to_string(), "dn2".to_string()];
+    let built = |interrupt| cf::dko_from_proto(&p, Default::default(), interrupt);
+    built(Some((declared, &both[..]))).unwrap();
+    let st = ["st".to_string()];
+    for devices in [&[][..], &st[..]] {
+        let e = built(Some((declared, devices))).err().unwrap();
+        assert!(e.0.contains("only"), "{e}");
+    }
+    let e = built(None).err().unwrap();
+    assert!(e.0.contains("declared interrupt handler"), "{e}");
 }
 
 fn build_dir(name: &str) -> PathBuf {
@@ -453,7 +489,7 @@ pub unsafe extern "C" fn endian_write(value: u32, p: *mut u32) {
             .all(|r| Some(&r.section) != helper.section.as_ref()),
         "the target helper must have no calls, including self recursion"
     );
-    let object = cf::dko_from_proto(&proto, info).unwrap();
+    let object = cf::dko_from_proto(&proto, info, None).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
     assert!(linked.image.len() < 0x6000);
 
@@ -636,7 +672,7 @@ opt-level = "s"
     .unwrap();
     std::fs::write(dir.path().join("src/lib.rs"), lib).unwrap();
     let (canonical, _, info) = rust::object_proto(env, &manifest, &[]).unwrap();
-    let object = cf::dko_from_proto(&canonical.proto, info).unwrap();
+    let object = cf::dko_from_proto(&canonical.proto, info, None).unwrap();
     let linked = patchkit::link::link(&object, 0x1000, &Default::default()).unwrap();
     let map = patchkit::addrmap::module_map(Some(&object), None, "test/canon", "00")
         .unwrap()

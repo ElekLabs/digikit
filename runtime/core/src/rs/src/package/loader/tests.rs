@@ -19,6 +19,8 @@ mod dsp_provider_tests;
 mod fit_check;
 mod host_boot_env;
 mod host_ops;
+mod leaving;
+mod leaving_assembly_tests;
 mod live;
 mod load;
 mod load_scratch;

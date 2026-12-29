@@ -9,6 +9,8 @@ mod retrigger;
 mod stability;
 mod stereo;
 mod tail;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     parallel::in_order,

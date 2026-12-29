@@ -17,7 +17,10 @@ const METHOD: &str = "<h2>Method</h2><ul>\
 <li>Each window is compared with the rest at the nearest knob positions. dB is relative to the loudest rest.</li>\
 <li>Device path: machine words pass the ColdFire filter (0.97/0.03 each block, 22 ms). Effect knobs and MIX are not filtered; \
 update rate 30 Hz is assumed (not measured for a knob turn).</li>\
-<li>True peak and loudness: ITU-R BS.1770. THD+N, idle noise, channel separation: after AES17. Inharmonic: energy that is no harmonic of the tone.</li>\
+<li>dBFS: 0 dB is an amplitude of 1.0, so a full-scale sine reads -3 dB RMS. (AES17 takes that sine as 0 dB.)</li>\
+<li>True peak and loudness: ITU-R BS.1770.</li>\
+<li>THD+N: power outside the strongest tone against all power. Inharmonic: the same outside the harmonics. 0 to 24 kHz, no DC, unweighted.</li>\
+<li>Idle noise: RMS, 0 to 24 kHz, unweighted. Channel separation: 997 Hz on one input, RMS of the other output against the fed one.</li>\
 <li>(max): all knobs at maximum. ! marks a likely fault: added click from -50 dB, added zipper from -60 dB, dropout from -20 dB (added: 6 dB over rest), clipping, \
 true peak over 0 dBTP, DC over -50 dBFS, no end of tail in 5 s, idle noise over -80 dBFS, growth over 6 dB, swapped or inverted channels, \
 retrigger step 6 dB over the sound. These marks sort the page. They are not limits.</li></ul>";

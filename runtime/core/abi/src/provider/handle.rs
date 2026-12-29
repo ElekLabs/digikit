@@ -2,9 +2,9 @@ use super::row::{check, CheckedRow, PartLookup};
 use super::tables::*;
 use super::{callback_status, Step};
 use super::{
-    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LEAVE, PART_LIFECYCLE,
-    PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS, PART_STATE,
-    PART_TICK,
+    ProviderRow, Status, PART_COMMAND, PART_DESCRIBE, PART_DSP, PART_LEAVE, PART_LET_GO,
+    PART_LIFECYCLE, PART_PARAMETERS, PART_PAYLOADS, PART_PROCESSOR, PART_QUERY, PART_RECORDS,
+    PART_STATE, PART_TICK,
 };
 use crate::dsp::{DspSec, Job};
 use crate::keys::KeysCopy;
@@ -37,6 +37,7 @@ pub struct ProviderHandle {
     payloads: *const PayloadsV1,
     parameters: *const ParameterStoreV1,
     leave: *const LeaveV1,
+    let_go: *const LetGoV1,
 }
 
 /// The table of a part that is inside `extent` and aligned, or the refusal.
@@ -74,6 +75,7 @@ impl ProviderHandle {
         payloads: core::ptr::null(),
         parameters: core::ptr::null(),
         leave: core::ptr::null(),
+        let_go: core::ptr::null(),
     };
 
     /// Resolve `row` (read from a package that lies in `extent`) for `instance`. `E_FORMAT` for a row, a table or a record kinds array outside `extent` or a null instance, `E_SVC_ABI` for a
@@ -135,6 +137,7 @@ impl ProviderHandle {
             payloads: table_of(row.part(PART_PAYLOADS, PAYLOADS_NEWEST), &extent)?,
             parameters: table_of(row.part(PART_PARAMETERS, PARAMETERS_NEWEST), &extent)?,
             leave: table_of(row.part(PART_LEAVE, LEAVE_NEWEST), &extent)?,
+            let_go: table_of(row.part(PART_LET_GO, LET_GO_NEWEST), &extent)?,
         })
     }
 
@@ -220,6 +223,16 @@ impl ProviderHandle {
         match self.leave.as_ref() {
             Some(t) => (t.can_detach)(self.instance, core),
             None => self.can_stop(core),
+        }
+    }
+    /// `Provider::let_go`; `Done` for a service with no such part.
+    ///
+    /// # Safety
+    /// `core` is the core the service was started with, and the call is made on its task.
+    pub unsafe fn let_go(&self, core: *const c_void) -> Step {
+        match self.let_go.as_ref() {
+            Some(t) if (t.let_go)(self.instance, core) != OK => Step::Pending,
+            _ => Step::Done,
         }
     }
     /// `Provider::can_leave`; `false` for a service with no leave part.

@@ -11,6 +11,7 @@ pub mod devdata;
 pub mod dsp;
 pub mod firmware;
 pub mod flash_rpc;
+pub mod interrupt_source;
 pub mod port;
 pub mod syx;
 pub mod test_input;

@@ -86,6 +86,7 @@ import { createLogFollow, followSession, type FollowEnv } from './log/log-follow
 import { createDkProfLoader } from './dkprof-env';
 import { createDeviceNames, createEmulatorNames, selectedSymbolImage } from './log/log-names-backend';
 import { ProfilerLoan } from '@digi/workbench-core/live/profiler-loan.ts';
+import { installDebugModule } from './live/install-debug';
 import { createWorkbenchLiveRun } from './live/live-run-backend';
 import { emulatorFollowable, windowShown } from './log/log-follow-core';
 import type { DesktopApps } from './desktop-app';
@@ -401,6 +402,7 @@ export default function WorkbenchShell(
   });
   onCleanup(untrack(() => fw.env.onPageLeave)({ left: () => void liveRun.stop() }));
   onCleanup(() => void liveRun.stop());
+  const installDebug = () => void installDebugModule(app, () => untrack(selected).check());
   const addressLinks: AddressLinks = {
     resolve: functionLocator.resolve,
     openFunction: ({ release, function: found }, from) =>
@@ -1229,6 +1231,7 @@ export default function WorkbenchShell(
                   back={returnPoint.back}
                   databasesChanged={functionLocator.forget}
                   liveRun={liveRun}
+                  installDebug={installDebug}
                 />
                 <Show when={page() === 'firmware'}>
                   <FirmwarePage />

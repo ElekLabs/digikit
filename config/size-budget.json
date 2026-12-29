@@ -34,31 +34,35 @@
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/fx": {
-      "limit": 100352,
+      "limit": 96256,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/lfo": {
-      "limit": 26624,
+      "limit": 23552,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/machines": {
-      "limit": 119808,
+      "limit": 115712,
       "reason": "2026-12-29: first limits, main of that day"
     },
+    "service/midi": {
+      "limit": 11008,
+      "reason": "2026-12-29: the midi service, step 1 (own code about 4.8 KB, the rest is the service glue)"
+    },
     "service/project": {
-      "limit": 104448,
+      "limit": 100352,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/samples": {
-      "limit": 64512,
+      "limit": 60416,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/sequencer": {
-      "limit": 36864,
+      "limit": 32768,
       "reason": "2026-12-29: first limits, main of that day"
     },
     "service/shortcuts": {
-      "limit": 35840,
+      "limit": 32768,
       "reason": "2026-12-29: first limits, main of that day"
     }
   }

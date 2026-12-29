@@ -6,7 +6,7 @@ use super::{
     course::{BLOCK, Course, Motion},
     path::ParameterPath,
     recording::Recording,
-    row::{NO_EFFECT_DB, Row},
+    row::{NO_EFFECT_DB, Row, of_channels},
 };
 use crate::{
     measure::{FLOOR_DB, difference, rms},
@@ -141,7 +141,7 @@ pub(crate) fn rows(take: &Take, device: &str, knob: &str, source: &Source) -> Ve
         .into_iter()
         .map(|kind| {
             let ranges: Vec<Range<usize>> = recording.motion(kind);
-            let (faults, channel) = recording.faults(kind, &take.residuals);
+            let (faults, channel) = of_channels(&recording.faults(kind, &take.residuals));
             // without a still take nothing says that the knob has no effect
             let change_db = if take.still.is_empty() {
                 0.0

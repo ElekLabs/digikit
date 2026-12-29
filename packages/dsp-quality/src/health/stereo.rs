@@ -1,4 +1,4 @@
-//! Which output a one-sided input reaches (AES17 channel separation), and how alike the two outputs are.
+//! Which output a one-sided input reaches (channel separation), and how alike the two outputs are.
 
 use super::{Check, Plan, Reading};
 use crate::{

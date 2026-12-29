@@ -51,8 +51,9 @@ pub struct MotionFaults {
     pub click: Fault,
     /// Noise that stays: the level that several windows of a stretch reach.
     pub zipper: Fault,
-    /// The quietest window of the movement against the quietest window of the rests beside it; 0 or less.
-    pub dip_db: f64,
+    /// The quietest window of the movement against the quietest window of the rests beside it, 0 or less; `None` when no
+    /// window could be compared, as beside a silent rest.
+    pub dip_db: Option<f64>,
 }
 
 impl MotionFaults {
@@ -61,9 +62,13 @@ impl MotionFaults {
         Self {
             click: self.click.worse(other.click),
             zipper: self.zipper.worse(other.zipper),
-            dip_db: self.dip_db.min(other.dip_db),
+            dip_db: deepest(self.dip_db, other.dip_db),
         }
     }
+}
+
+fn deepest(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    [a, b].into_iter().flatten().reduce(f64::min)
 }
 
 /// Which parts of a recording rest and which move. `positions` holds the knob position (0 to 1) of each [`BLOCK`] samples.
@@ -164,7 +169,7 @@ pub fn motion_faults(signal: &[f32], residual: &[f32], take: &Moving) -> Option<
         .collect();
     let mut out: Option<MotionFaults> = None;
     for stretch in take.motion.iter().filter(|r| !r.is_empty()) {
-        let (mut clicks, mut noise, mut dip_db) = (Vec::new(), Vec::new(), 0.0_f64);
+        let (mut clicks, mut noise, mut dip_db) = (Vec::new(), Vec::new(), None);
         for window in windows(stretch) {
             let beside: Vec<usize> = take.rests_beside(take.span(&window)).collect();
             let top = |measure: fn(&Rest) -> f64| {
@@ -186,7 +191,8 @@ pub fn motion_faults(signal: &[f32], residual: &[f32], take: &Moving) -> Option<
                 .map(|&i| rests[i].quietest)
                 .fold(f64::MAX, f64::min);
             if quietest >= SILENCE && window.len() == WINDOW {
-                dip_db = dip_db.min(db(rms(&signal[window]) / quietest));
+                let found = db(rms(&signal[window]) / quietest).min(0.0);
+                dip_db = deepest(dip_db, Some(found));
             }
         }
         let click = clicks.into_iter().reduce(Fault::worse)?;

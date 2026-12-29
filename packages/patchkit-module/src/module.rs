@@ -10,6 +10,10 @@ use std::collections::BTreeMap;
 pub struct Manifest {
     #[serde(skip)]
     pub sample_tracks: Option<crate::typed::SampleTracksDef>,
+    /// `[[interrupt]] source = "cf.rtos.interrupt.pit1"`, `handler = "my_isr"`: the one interrupt handler of a module that `ports/fw/interrupt.toml`
+    /// names, the only code of a file that may end with `rte` (`patchkit_object::interrupt`).
+    #[serde(default, rename = "interrupt")]
+    pub interrupts: Vec<patchkit_object::interrupt::InterruptDef>,
     pub module: ModuleInfo,
     #[serde(default)]
     pub targets: BTreeMap<String, String>,

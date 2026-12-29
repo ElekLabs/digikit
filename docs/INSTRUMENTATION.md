@@ -296,15 +296,17 @@ still fire from the page, and the report shows which probes had no hit.
 
 ## Running now (live measurement)
 
-Which functions of the running emulator's main processor run, how often and called by whom. The Workbench's Explore page shows it with
-its **Running now** and **Cost** (`normal`) switches. One owner,
+Which functions of the running target's main processor run, how often and called by whom. The Workbench's Explore page shows it with
+its **Running now** and **Cost** (`normal`) switches. Every target, device or emulator, is measured by the sampler of its debug module
+([modules/tool/digikit/debug](../modules/tool/digikit/debug/README.md) "Sampler"); an emulator is also seen from outside (what ran and the
+calls below), and its `cf.profile` measures the cost only where the sampler cannot. One owner,
 `LiveRun` (`packages/workbench-core/src/live/live-run.ts`): idle, starting, measuring, stopping, failed. It reads a window about every second
 from a `LiveSource` and ends by itself when the target stops, reloads or restores, or another one is selected. Nothing is on until it starts.
 
 | measure | turned on by | instrument | how |
 |---|---|---|---|
 | a function ran in the window, or did not | `start` | `coverage.start/dump` | counted: every executed instruction |
-| its share of the window's instructions (not of what it calls) | `showCost(setting)` | `cf.profile {interval, timing: false}` | sampled |
+| its share of the window's instructions (not of what it calls) | `showCost(setting)` | the sampler (250, 1000 or 4000 a second); without it `cf.profile {interval, timing: false}` | sampled |
 | calls of one chosen function, callers of the first 256 of a window | `watch(entry)` | `pc.probe.set/report` | counted |
 
 The second ColdFire of a two-CPU board has `cf.profile` only, so its samples are also what says which code runs. An instrument that another tool

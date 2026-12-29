@@ -54,7 +54,7 @@ fn numbers(captured: &Captured, row: &Row) -> Value {
         "zipper_blind": zipper_blind,
         "click": row.faults.map(|f| fault(f.click.moving_db, f.click.rest_db)),
         "zipper": row.faults.map(|f| fault(f.zipper.moving_db, f.zipper.rest_db)),
-        "dip_db": row.faults.map(|f| rounded(f.dip_db)),
+        "dip_db": row.faults.and_then(|f| f.dip_db).map(rounded),
     })
 }
 

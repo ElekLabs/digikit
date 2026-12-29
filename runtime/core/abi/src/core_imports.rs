@@ -101,6 +101,8 @@ macro_rules! core_imports {
             fn dkc_declared(owner: u32, kind: u32, index: u32, out: *mut u8) -> i32;
             // ---- appended: `CoreApi::track_type`.
             fn dkc_track_type(track: u32) -> i32;
+            // ---- appended: `CoreApi::parameter_code`: the module's and the parameter's id as numbers
+            fn dkc_parameter_code(module: u32, item: u32, track: u32) -> i32;
             // Called in `init` after `Provider::start`, beside `dk_service_declare_hook`: a patch the service takes, `len` (1, 2 or 4) bytes of `value` (big-endian, the low bytes) at the
             // patch site `site` (the `name_hash` of the `[[patch]]` name). The values are run-time facts (table addresses, counts), so they come from `start`, not from the file. A status.
             fn dk_service_declare_patch(ctx: *mut u8, site: u32, value: u32, len: u32) -> i32;

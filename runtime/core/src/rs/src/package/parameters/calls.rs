@@ -51,6 +51,16 @@ fn code(result: Result<(), Status>) -> i32 {
     }
 }
 
+/// `CoreApi::parameter_code`: the declared parameter, and the question to the store that owns it.
+pub(crate) fn code_of(target: TargetId, track: u32) -> i32 {
+    let mut info = ParameterInfo::EMPTY;
+    let at = dkrt_parameters::locate(&REAL_CORE, target, &mut info);
+    match at.and_then(|at| stores().row_code(&at, Some(Track(track)), &mut info.range)) {
+        Ok(code) => code.0 as i32,
+        Err(status) => status,
+    }
+}
+
 /// Once per UI pass, after the modules' ticks: the redraw that a set value asked for.
 pub(crate) fn flush() {
     PARAMETERS.get().flush(&Firmware);

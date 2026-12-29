@@ -5,30 +5,34 @@ use std::fmt::Write;
 use super::module_run::ModuleRun;
 use crate::{
     health::{Check, Reading},
-    motion::Row,
+    motion::{Row, Verdict},
 };
 
-/// The worst value of a knob check and whether it is a likely fault; `None` when no knob was judged.
+/// The worst value of a knob check and whether it is a likely fault; `None` when it could judge no row.
 fn knobs(rows: &[Row], check: Check) -> Option<(String, bool)> {
-    let judged: Vec<&Row> = rows.iter().filter(|r| r.measured().is_some()).collect();
-    if judged.is_empty() {
-        return None;
-    }
-    let value = |row: &Row| {
-        let f = row.measured()?;
-        match check {
-            Check::Click => row.click().then_some(f.click.moving_db),
-            Check::Zipper => row.zipper().then_some(f.zipper.moving_db),
-            // the sign turns the deepest into the largest
-            _ => row.dropout().then_some(-f.dip_db),
-        }
+    let verdicts: Vec<Verdict> = rows
+        .iter()
+        .map(|row| match check {
+            Check::Click => row.click_verdict(),
+            Check::Zipper => row.zipper_verdict(),
+            _ => row.dropout_verdict(),
+        })
+        .filter(|&verdict| verdict != Verdict::Unjudged)
+        .collect();
+    let faults = verdicts.iter().filter_map(|&verdict| match verdict {
+        Verdict::Fault(db) => Some(db),
+        _ => None,
+    });
+    // a dropout is the worse the lower it is
+    let worst = if check == Check::Dropout {
+        faults.reduce(f64::min)
+    } else {
+        faults.reduce(f64::max)
     };
-    let worst = judged.iter().filter_map(|r| value(r)).reduce(f64::max);
-    Some(match worst {
-        Some(db) if check == Check::Dropout => (format!("{:.0} dB", -db), true),
-        Some(db) => (format!("{db:.0} dB"), true),
-        None => ("none".into(), false),
-    })
+    match worst {
+        Some(db) => Some((format!("{db:.0} dB"), true)),
+        None => (!verdicts.is_empty()).then(|| ("none".into(), false)),
+    }
 }
 
 fn readings(all: &[Reading], check: Check) -> Option<(String, bool)> {
@@ -77,3 +81,6 @@ pub(super) fn overview(runs: &[ModuleRun]) -> String {
     out.push_str("</table></div>");
     out
 }
+
+#[cfg(test)]
+mod tests;

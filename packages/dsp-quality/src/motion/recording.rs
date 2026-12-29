@@ -29,12 +29,8 @@ impl Recording {
         without(&ranges, &self.onsets)
     }
 
-    /// The faults of one kind of motion, the worst of the channels per measure, and the channel to show.
-    pub(crate) fn faults(
-        &self,
-        kind: Motion,
-        residuals: &[Vec<f32>],
-    ) -> (Option<MotionFaults>, usize) {
+    /// The faults of one kind of motion in each channel.
+    pub(crate) fn faults(&self, kind: Motion, residuals: &[Vec<f32>]) -> Vec<Option<MotionFaults>> {
         let rests = without(&self.rests, &self.onsets);
         let motion = self.motion(kind);
         let take = Moving {
@@ -42,19 +38,11 @@ impl Recording {
             rests: &rests,
             motion: &motion,
         };
-        let mut out: Option<MotionFaults> = None;
-        let mut shown = 0;
-        for (channel, (signal, left)) in self.channels.iter().zip(residuals).enumerate() {
-            let Some(found) = motion_faults(signal, left, &take) else {
-                continue;
-            };
-            let merged = out.map_or(found, |held| held.worst(found));
-            if out.is_some_and(|held| merged.click.moving_db > held.click.moving_db) {
-                shown = channel;
-            }
-            out = Some(merged);
-        }
-        (out, shown)
+        self.channels
+            .iter()
+            .zip(residuals)
+            .map(|(signal, left)| motion_faults(signal, left, &take))
+            .collect()
     }
 
     pub(crate) fn residuals(&self) -> Vec<Vec<f32>> {

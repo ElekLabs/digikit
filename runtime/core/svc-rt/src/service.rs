@@ -101,6 +101,8 @@ macro_rules! service {
             $crate::dkrt_abi::provider::LifecycleV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         static DK_SVC_LEAVE: $crate::dkrt_abi::provider::LeaveV1 =
             $crate::dkrt_abi::provider::LeaveV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
+        static DK_SVC_LET_GO: $crate::dkrt_abi::provider::LetGoV1 =
+            $crate::dkrt_abi::provider::LetGoV1::of_in::<$svc, $crate::ImportCore, DkSvcEnter>();
         $($crate::service!(@part_table $part, $svc, DK_SVC_KINDS);)*
 
         static DK_SVC_PARTS: &[$crate::dkrt_abi::provider::PartRef] = &$crate::service!(@part_refs [
@@ -113,6 +115,11 @@ macro_rules! service {
                 $crate::dkrt_abi::provider::PART_LEAVE,
                 $crate::dkrt_abi::provider::LEAVE_NEWEST,
                 &DK_SVC_LEAVE as *const _ as *const (),
+            ),
+            $crate::dkrt_abi::provider::PartRef::new(
+                $crate::dkrt_abi::provider::PART_LET_GO,
+                $crate::dkrt_abi::provider::LET_GO_NEWEST,
+                &DK_SVC_LET_GO as *const _ as *const (),
             ),
         ] [$($part),*]);
         static DK_SVC_ROW: $crate::dkrt_abi::provider::ProviderRow =
@@ -227,11 +234,18 @@ macro_rules! service {
         #[cfg_attr(target_arch = "m68k", no_mangle)]
         pub static dk_svc_abi: u32 = $crate::dkrt_abi::service::SVC_ABI;
 
-        // Required by `no_std`: a panic in a service file calls the import `dkc_panic` (the runtime's panic).
+        // Required by `no_std`: a panic in a service file calls the import `dkc_panic` (the runtime's panic). Nothing of the `PanicInfo` is read, so the
+        // build sends core's reporting functions straight to `dk_panic_without_info` (patchkit `quiet_panics`); it refuses a crate without it.
+        #[cfg(target_arch = "m68k")]
+        #[no_mangle]
+        pub extern "C" fn dk_panic_without_info() -> ! {
+            unsafe { $crate::sys::dkc_panic() }
+        }
+
         #[cfg(target_arch = "m68k")]
         #[panic_handler]
         fn dk_svc_panic(_: &core::panic::PanicInfo) -> ! {
-            unsafe { $crate::sys::dkc_panic() }
+            dk_panic_without_info()
         }
     };
     // the part list of the row: the lifecycle entry and one entry for each adopted part with a table; `Reentry` has none (it only gives the owner its event queue)
@@ -428,7 +442,7 @@ macro_rules! service {
     };
     (@hooks $(($site:literal, $entry:path)),*) => {
         [$((
-            $crate::name_hash($site),
+            const { $crate::name_hash($site) },
             $entry as *const () as *const u8,
         )),*]
     };
@@ -439,9 +453,9 @@ macro_rules! service {
         let at = DK_SVC_OWNER.instance();
         // SAFETY: the instance made by `start`, alive until `fini`; `init` runs on the one task that makes and drops it
         let value = if at.is_null() { 0 } else { $pfn(unsafe { &*at }) };
-        unsafe { $crate::declare_patch($ctx, $crate::name_hash($pname), $crate::Patch::new(value, $plen)) }
+        unsafe { $crate::declare_patch($ctx, const { $crate::name_hash($pname) }, $crate::Patch::new(value, $plen)) }
     }};
     (@exports $(($ename:literal, $efn:path)),* $(,)?) => {
-        [$(($crate::name_hash($ename), $efn as usize as *const u8)),*]
+        [$((const { $crate::name_hash($ename) }, $efn as usize as *const u8)),*]
     };
 }

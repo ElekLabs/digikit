@@ -81,6 +81,7 @@ export const SOURCE_GLOBS = [
   'runtime/core/sdk/src/**',
   'devices/**',
   'ports/*-*/**/*.toml',
+  'ports/fw/interrupt.toml', // patchkit-firmware's build.rs embeds it
   'tests/scenarios/*.json',
   'sdk/decl/**',
   'sdk/proto/**',

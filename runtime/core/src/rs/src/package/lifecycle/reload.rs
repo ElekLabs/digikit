@@ -173,9 +173,9 @@ impl<P: PackagePlatform, M: Images, R: Registry> Rt<P, M, R> {
         let mut members = [0usize; REC_MAX];
         let n = self.closure(rec, &mut members);
         let members = &members[..n];
-        // as a module unload: a member whose file or I/O step still runs, or whose memory is held, is not taken down (nothing has changed)
+        // as a module unload: a member whose DSP side is not ready is not taken down (nothing has changed)
         for &r in members {
-            if !self.loader().package_retire_ready(PackageId(r as u8)) {
+            if !self.loader().package_dsp_ready(PackageId(r as u8)) {
                 return Change::Unchanged(E_BUSY);
             }
         }

@@ -41,27 +41,27 @@ pub extern "C" fn project_hook_paste() {}
 pub fn hook_words() -> [(u32, *const u8); 6] {
     [
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.slot_set"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.slot_set") },
             project_hook_slot as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.save_entry"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.save_entry") },
             project_hook_start as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.save_exit"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.save_exit") },
             project_hook_save as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.clear_one_exit"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.clear_one_exit") },
             project_hook_clear_one as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.clear_many_exit"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.clear_many_exit") },
             project_hook_clear_many as *const () as *const u8,
         ),
         (
-            dkrt_svc_rt::name_hash("cf.project.hook.paste_exit"),
+            const { dkrt_svc_rt::name_hash("cf.project.hook.paste_exit") },
             project_hook_paste as *const () as *const u8,
         ),
     ]

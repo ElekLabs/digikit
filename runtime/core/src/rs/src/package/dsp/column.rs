@@ -25,3 +25,10 @@ pub static mut DKRT_DSP_RANGES: DspColumn = unsafe { core::mem::zeroed() };
 pub fn col() -> &'static mut DspColumn {
     unsafe { &mut *core::ptr::addr_of_mut!(DKRT_DSP_RANGES) }
 }
+
+impl DspColumn {
+    /// Has a clear of the rows of `rec` begun and not finished?
+    pub(crate) fn clear_unfinished(&self, rec: usize) -> bool {
+        self.uncleared.contains(rec)
+    }
+}
