@@ -8,7 +8,7 @@ INSERT INTO xr_function VALUES
   (0x1000, 64, 'Voice block', NULL, 'declared', 'sure', NULL, NULL, 'voice', NULL, 20, 20, NULL, NULL),
   (0x1100, 64, 'Convert filter cutoff', NULL, 'finding', 'sure', NULL, NULL, NULL,
    'Turns the knob word into a coefficient', 64, 64, 'dn2-1.12', 0x2100),
-  (0x1200, 64, 'Convert knob value', NULL, 'note', 'sure', NULL, NULL, NULL, NULL, 20, 20, NULL, NULL),
+  (0x1200, 64, 'Convert knob value', NULL, 'observed', 'guess', NULL, NULL, NULL, NULL, 20, 20, NULL, NULL),
   (0x1300, 64, NULL, 'envelope or gain', NULL, NULL, NULL, NULL, NULL, NULL, 20, NULL, NULL, NULL),
   (0x1400, 64, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 20, 20, NULL, NULL),
   (0x1500, 64, 'Filter', NULL, 'carried', 'guess', 'dt2-1.16', 0x1490, NULL, NULL, 20, 20, NULL, NULL);
@@ -43,7 +43,8 @@ INSERT INTO xr_responds VALUES
   (0x1200, 'Filter/Q@38', 'turn-3', 'signal', NULL);
 
 -- entry, kind, text, ref
-INSERT INTO xr_evidence VALUES (0x1100, 'name', 'Convert filter cutoff', 'finding: example');
+INSERT INTO xr_evidence VALUES (0x1100, 'name', 'Convert filter cutoff', 'finding: example'),
+  (0x1400, 'ai_note', 'mixer: adds two buffers', 'written by AI for dt2-1.16 0x001000, confidence low');
 
 -- address, entry, text
 INSERT INTO xr_string VALUES (0x8000, 0x1400, 'example filter string');
@@ -60,4 +61,5 @@ INSERT INTO x_search VALUES
   ('parameter', NULL, 'Filter/Frequency@36', 'Filter Frequency', 'FREQ cutoff track'),
   ('parameter', NULL, 'Filter/Q@38', 'Filter Q', 'Q resonance track'),
   ('parameter', NULL, 'Amp/Decay Time@52', 'Amp Decay Time', 'DEC track'),
-  ('string', 0x1400, NULL, 'example filter string', '0x8000');
+  ('string', 0x1400, NULL, 'example filter string', '0x8000'),
+  ('ai_note', 0x1400, NULL, '', 'mixer: adds two buffers');

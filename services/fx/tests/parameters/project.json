@@ -9,7 +9,7 @@
         "files": ["set-value.device.test.ts"],
         "devices": { "where": "capabilities.dsp", "is": "sharc" },
         "dsp": "link",
-        "firmwareOnly": "the kit's effect value written through the firmware's setter by both calls, with no effect page open (the gate, the declarations and the rows are host and assembly tests)",
+        "firmwareOnly": "the kit's effect value written through the firmware's setter by a set, also with FUNC held, and by a turn, with no effect page open (the gate, the declarations and the rows are host and assembly tests)",
         "modules": ["test/dyn-fx-gain", "test/param-user", "core/services/fx", "core/services/project", "core/services/shortcuts", "digikit/debug"],
         "plusdrive": true,
         "incidental": [

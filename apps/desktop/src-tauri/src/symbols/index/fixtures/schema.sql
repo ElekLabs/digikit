@@ -26,4 +26,4 @@ CREATE VIEW x_string AS SELECT "address", "entry", "text" FROM xr_string;
 CREATE TABLE xr_meta ("key" TEXT, "value" TEXT);
 CREATE VIEW x_meta AS SELECT "key", "value" FROM xr_meta;
 CREATE VIRTUAL TABLE x_search USING fts5(kind UNINDEXED, entry UNINDEXED, id UNINDEXED, title, body, tokenize='trigram');
-INSERT INTO xr_meta VALUES ('views_version', '2');
+INSERT INTO xr_meta VALUES ('views_version', '3');

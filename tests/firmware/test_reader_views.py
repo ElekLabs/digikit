@@ -129,18 +129,21 @@ def search(db: sqlite3.Connection, term: str) -> list[tuple]:
 
 
 @pytest.mark.parametrize(
-    "name_source, mark",
+    "name_source, entry_mark, mark",
     [
-        ("declared", "sure"),
-        ("finding", "sure"),
-        ("note", "guess"),
-        ("carried", "guess"),
-        ("observed", "guess"),
-        ("symbol", "guess"),
+        ("symbol", "", "sure"),
+        ("declared", "V", "sure"),
+        ("finding", "[V]", "sure"),
+        ("declared", "D", "guess"),
+        ("finding", "[D]", "guess"),
+        ("observed", "V", "guess"),
+        ("carried", "", "guess"),
     ],
 )
-def test_only_declared_and_checked_names_are_sure(name_source: str, mark: str) -> None:
-    assert rv.mark_of(name_source) == mark
+def test_only_symbols_and_checked_names_are_sure(
+    name_source: str, entry_mark: str, mark: str
+) -> None:
+    assert rv.mark_of(name_source, entry_mark) == mark
 
 
 def test_every_view_has_the_columns_of_the_contract(made) -> None:

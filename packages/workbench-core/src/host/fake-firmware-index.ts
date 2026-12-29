@@ -4,10 +4,11 @@ import type {
   FirmwareExploreHost,
   FirmwareFunction,
   FirmwareFunctionRef,
-  FirmwareHit,
   FirmwareHow,
   FirmwareParameter,
   FirmwarePath,
+  FirmwareRow,
+  FirmwareSectionId,
 } from './firmware-index.ts';
 
 export const FAKE_RELEASES = [
@@ -26,7 +27,7 @@ const ref = (
   name,
   label: null,
   nameSource,
-  mark: nameSource === null ? null : ['declared', 'finding', 'note'].includes(nameSource) ? 'sure' : 'guess',
+  mark: nameSource === null ? null : ['declared', 'finding', 'symbol'].includes(nameSource) ? 'sure' : 'guess',
   carriedFrom: null,
   ...more,
 });
@@ -35,11 +36,25 @@ const block = ref(0x100100, 'Demo block', 'declared');
 const cutoff = ref(0x100200, 'Demo cutoff', 'finding');
 const knob = ref(0x100300, 'Demo knob value', 'observed', { carriedFrom: { device: 'dn2', firmware: '1.12' } });
 const filter = ref(0x100400, 'Demo filter', 'declared');
-const smoothing = ref(0x100500, 'Demo smoothing', 'note');
+const smoothing = ref(0x100500, 'Demo smoothing', 'finding');
 const envelope = ref(0x100600, null, null, { label: 'envelope' });
 const frame = ref(0x900100, 'Demo sender', 'declared');
 const filterPage = ref(0x900200, 'Demo page', 'symbol');
 const functions = [block, cutoff, knob, filter, smoothing, envelope, frame, filterPage];
+
+/** As many functions again of each processor as a list needs before it scrolls: every third has a name. */
+const filler = (count: number) =>
+  [0x200000, 0xa00000].flatMap((base) =>
+    Array.from({ length: count }, (_, i) =>
+      i % 3 ? ref(base + i * 16, null, null) : ref(base + i * 16, `Demo step ${i / 3 + 1}`, 'symbol'),
+    ),
+  );
+const sourceOrder = ['declared', 'finding', 'observed', 'carried', 'symbol'];
+/** As the index orders them: the named ones by source and name, then the rest by address. */
+const inOrder = (items: FirmwareFunctionRef[]) => {
+  const rank = (item: FirmwareFunctionRef) => (item.name ? sourceOrder.indexOf(item.nameSource!) : sourceOrder.length);
+  return items.toSorted((a, b) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? '') || a.entry - b.entry);
+};
 
 const demo = (name: string) => ({ id: `Demo/${name}@1`, page: 'Demo', name, scope: 'track' });
 const amount = demo('Amount');
@@ -83,12 +98,11 @@ function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
     role: null,
     text: null,
     insns: 64,
-    cost: sharc ? 64 : null,
-    costNote: sharc ? null : 'no static estimate for ColdFire code',
+    cost: sharc ? { insns: 64, note: null } : null,
     path: chosen ? pathOf(chosen, of) : null,
-    reads,
-    readsNote: sharc ? null : 'The analysis of the main processor does not record loads.',
-    responds,
+    reads: sharc ? reads : null,
+    readsNote: null,
+    responds: sharc ? responds : null,
     respondsNote: null,
     callers: { functions: of === cutoff ? [{ ...block, sites: 1 }] : [], more: 0 },
     callersOutside: 0,
@@ -96,11 +110,16 @@ function page(of: FirmwareFunctionRef, via?: string): FirmwareFunction {
     outside: of === cutoff ? [{ address: 0x100f00, jump: false }] : [],
     unknownCalls: of === cutoff ? 3 : 0,
     unknownJumps: 0,
-    callsNote: null,
+    callsNote: sharc ? null : 'Some calls through a register are not in this list.',
     pair: of === cutoff ? { device: 'dn2', sha256: FAKE_RELEASES[1]!.sha256, entry: cutoff.entry } : null,
     pairNote: null,
     evidence:
-      of === cutoff ? [{ kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' }] : [],
+      of === cutoff
+        ? [
+            { kind: 'observed', text: 'Derives state from Demo Amount.', ref: 'a made-up run' },
+            { kind: 'ai_note', text: 'demo mixer: adds two made-up buffers', ref: 'written by AI, made up' },
+          ]
+        : [],
   };
 }
 
@@ -123,6 +142,8 @@ function parameterPage(id: string): FirmwareParameter | null {
 export interface FakeExploreOptions {
   /** The main processor's database is not there. */
   noMain?: boolean;
+  /** Made-up functions of each processor beyond the few that have a page of their own. */
+  filler?: number;
 }
 
 export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExploreHost {
@@ -141,31 +162,46 @@ export function createFakeExplore(options: FakeExploreOptions = {}): FirmwareExp
       { cpu: 'coldfire', path: `${dir}/main/firmware.sqlite`, ...(options.noMain ? missing : ready) },
     ];
   };
+  const all = [...functions, ...filler(options.filler ?? 0)];
   return {
     releases: async () => FAKE_RELEASES,
     databases: async (sha256) => databases(sha256),
-    async search(sha256, query) {
+    async list(sha256, query) {
       const words = query.text.toLowerCase().split(/\s+/).filter(Boolean);
-      const matches = (text: string) => words.length > 0 && words.every((word) => text.toLowerCase().includes(word));
-      const hits = (cpu: 'sharc' | 'coldfire') => {
-        const asked = (!query.cpu || query.cpu === cpu) && !(options.noMain && cpu === 'coldfire');
-        const found: FirmwareHit[] = functions
-          .filter((item) => asked && item.cpu === cpu)
+      const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+      const asked = (cpu: 'sharc' | 'coldfire') =>
+        (!query.cpu || query.cpu === cpu) && !(options.noMain && cpu === 'coldfire');
+      const found = (cpu: 'sharc' | 'coldfire'): FirmwareRow[] =>
+        inOrder(all.filter((item) => asked(cpu) && item.cpu === cpu))
           .filter((item) => !query.namedOnly || item.name)
-          // every made-up function has to do with the cutoff
-          .filter((item) => matches(`${item.name ?? item.label} 0x${item.entry.toString(16)} demo cutoff`))
-          .map((item) => ({ ...item, string: null }));
-        return { hits: found.slice(0, query.limit), more: found.length > query.limit };
-      };
+          // every made-up function of its own page has to do with the cutoff
+          .filter((item) => {
+            const about = functions.includes(item) ? ' demo cutoff' : '';
+            return matches(`${item.name ?? item.label ?? ''} 0x${item.entry.toString(16)}${about}`);
+          })
+          .map((item) => ({ ...item, kind: 'function', string: null }));
+      const narrowed = parameters.filter((item) =>
+        matches(`${item.page} ${item.name} ${item === amount ? 'cutoff' : ''}`),
+      );
+      const sections: [FirmwareSectionId, FirmwareRow[]][] = [
+        [
+          'parameters',
+          asked('sharc') || asked('coldfire') ? narrowed.map((item) => ({ ...item, kind: 'parameter' })) : [],
+        ],
+        ['dsp', found('sharc')],
+        ['main', found('coldfire')],
+      ];
       return {
-        parameters: matches('Demo Amount cutoff') ? [amount] : [],
-        dsp: hits('sharc'),
-        main: hits('coldfire'),
+        revision: 'made-up',
+        sections: sections.map(([id, rows]) => ({ id, count: rows.length })),
+        offset: query.offset,
+        rows: sections.flatMap(([, rows]) => rows).slice(query.offset, query.offset + query.limit),
+        via: words.length && narrowed.length === 1 ? narrowed[0]!.id : null,
         databases: databases(sha256),
       };
     },
     async function(_sha256, cpu, entry, via) {
-      const found = functions.find((item) => item.cpu === cpu && item.entry === entry);
+      const found = all.find((item) => item.cpu === cpu && item.entry === entry);
       return found ? page(found, via) : null;
     },
     async parameter(_sha256, id) {

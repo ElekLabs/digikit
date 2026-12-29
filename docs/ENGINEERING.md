@@ -62,6 +62,27 @@ Related guides: [architecture](ARCHITECTURE.md) for the layers and what each may
 
 **Leave the stock path working.** With no module loaded, or after one fails, the firmware should behave as it did before.
 
+## Size budget
+
+The idea of the project is a small flashed core, a small package that is always loaded, and everything else in modules and services that the user chooses. A small footprint is also a small blast radius. Code goes into the outermost layer that can hold it:
+
+| Layer | Entry question | Numbers |
+| --- | --- | --- |
+| Flashed | Must it work without the card, or repair the card (boot-loop protection, load and unload, crash handling, Transfer)? | `flashed/DEVICE/image`, `flashed/DEVICE/bss`: the objects of the `device` patch set and what it requires |
+| System package, always loaded | Does mostly everything share it? | `package/image`, `package/bss`: as stage 1 places it |
+| Modules and their services | Would a user choose to load it? | `service/NAME`: the largest of its `.dks` files |
+
+`config/size-budget.json` holds a limit per item with the reason for it, not the size: the size rounded up to the next 1 KiB (256 B for an item under 16 KiB) plus one such step, so a change inside the room touches nothing. The command `size-budget` (`workspace:size-budget`) runs in CI as a step of the required `test` check (shard 1), where the objects of the ref exist; no local check depends on it. It prints every size, limit and room, and fails when an item is over its limit, when a new item has none, and when a limit was raised over the merge base without a new reason. A failure names the item and the five largest growths by symbol against main's objects. As information, not a failure, it lists the items that grew by more than 256 B against main (in CI on the run's summary page) and the ten largest fixed blocks of the package.
+
+The sizes come from the built objects, with no firmware and no image. `image` is the sum of the code and data sections of the ColdFire and DSP objects, `bss` of the cleared ones; a service is its largest `.dks`. What the patcher generates from manifests (registry rows and tables) is not counted; `patchkit size` measures the whole image ([size gate](PATCHING.md#size-gate)). Counted this way the flashed image is 208,000 to 232,000 bytes on 2026-12-29, against about 108 KB planned when the package was split off.
+
+```sh
+mise run size:budget                 # builds the objects that are stale, then every item
+mise run size:budget -- --write      # the same, and lower the limits that lie more than three steps above their sizes
+```
+
+It ends with `size budget: N items within their limits`. To raise a limit, first try to make the change smaller or move it one layer out. Else edit the item by hand: the new `limit` (the failure names it) and a new `reason`, `"YYYY-MM-DD: one sentence"`, so that a reviewer sees it. Lowering is never automatic and never a failure.
+
 ## Working with AI
 
 **A person stays accountable.** Whoever merges a change should be able to explain what it does and why it is designed that way.
@@ -124,6 +145,7 @@ A rule that no tool checks is a wish, and this table makes it visible. A check l
 | The level in a test file name is a known one | ast-grep `test-name-level` | 0 |
 | No device id or name in a test file name | ast-grep `test-name-no-device` | 0 |
 | Layers and import loops | `check:layers`, oxlint `import/no-cycle` | none allowed |
+| The flashed part, the system package and each service file stay within limits that rise only with a dated reason | `size-budget`, a CI step ([Size budget](#size-budget)) | the limits of `config/size-budget.json` |
 | State is private; a part of a service is its own module | the compiler | none |
 | Owner, idempotence, the right name, one implementation | people: the design shown first and the review | not counted |
 

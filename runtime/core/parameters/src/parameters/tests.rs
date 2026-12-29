@@ -76,7 +76,6 @@ fn a_refused_set_makes_no_firmware_call_at_all_on_any_device() {
         assert_eq!(set(&ok, KNOB, OTHER_MACHINE), Err(E_NOT_FOUND));
         assert_eq!(set(&ok, TargetId::new(1, 9), 0), Err(E_NOT_FOUND));
         assert_eq!(set(&moment(p.id, false, false), KNOB, 0), Err(E_CONTEXT));
-        assert_eq!(set(&moment(p.id, true, true), KNOB, 0), Err(E_HELD));
         assert_eq!(set(&moment(99, true, false), KNOB, 0), Err(E_RANGE));
         assert_eq!(firmware.calls(), [], "device {}", p.id);
     }
@@ -177,6 +176,38 @@ fn a_read_is_allowed_while_a_mode_key_is_held() {
         Track(0),
     );
     assert_eq!(got, Ok(0));
+}
+
+#[test]
+fn while_a_mode_key_is_held_a_set_and_a_received_value_land_and_a_turn_is_refused() {
+    let (parameters, stores) = (Parameters::new(), stores(&[KNOBS]));
+    let held = moment(profiles::DT2.id, true, true);
+    let firmware = FakeFirmware::default();
+    let write = |write| {
+        parameters.set(
+            &Device::new(&TABLES, &stores, &firmware),
+            &held,
+            KNOB,
+            Track(2),
+            0x100,
+            write,
+        )
+    };
+    assert_eq!(write(Write::Turn), Err(E_HELD));
+    assert_eq!(firmware.calls(), []);
+    assert_eq!(write(Write::Base), Ok(()));
+    assert_eq!(
+        firmware.calls(),
+        [
+            Call::ObjectOf(100, 2),
+            Call::Set(0x1002, 100, 0x100, 2, [0, 0, 1])
+        ]
+    );
+    assert_eq!(write(Write::Received), Ok(()));
+    assert_eq!(
+        firmware.calls().last(),
+        Some(&Call::Set(0x1002, 100, 0x100, 2, [1, 0, 1]))
+    );
 }
 
 #[test]

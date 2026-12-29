@@ -8,6 +8,8 @@ export function bindQuit(options: {
   host: Pick<WorkspaceHost, 'onQuitRequested'>;
   /** Whether the app may quit now (`workspace.quit`). */
   decide(): Promise<QuitDecision>;
+  /** Ends what would go on without the app (notes that sound), before it goes; bounded by its owner. */
+  leaving(): Promise<void>;
   report(message: string): void;
 }) {
   let active = true;
@@ -18,7 +20,11 @@ export function bindQuit(options: {
   });
   onMount(() => {
     void options.host
-      .onQuitRequested?.(options.decide)
+      .onQuitRequested?.(async () => {
+        const decision = await options.decide();
+        if (decision !== 'stay') await options.leaving().catch(() => {});
+        return decision;
+      })
       .then((unsubscribe) => {
         if (active) unlisten = unsubscribe;
         else unsubscribe();

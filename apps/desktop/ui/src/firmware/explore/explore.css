@@ -80,26 +80,48 @@
 .explore-results {
   flex: 0 0 min(36%, 420px);
   min-width: 220px;
-  overflow: auto;
+  min-height: 0;
   border-right: 1px solid var(--line);
+}
+.explore-list {
+  height: 100%;
+  overflow: auto;
+}
+.explore-rows {
+  position: relative;
+}
+.explore-section {
+  position: absolute;
+  right: 0;
+  left: 0;
 }
 .explore-list.stale {
   opacity: 0.5;
 }
 .explore-group {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  box-sizing: border-box;
   padding: 14px 16px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--panel);
   color: var(--ink-3);
   font-size: var(--t-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 .explore-option {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 9px 16px 9px 13px;
+  padding: 0 16px 0 13px;
   border: 0;
   border-left: 3px solid transparent;
   color: var(--ink);
@@ -119,11 +141,16 @@
 }
 .explore-option-name {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.explore-option-name > span:not(.explore-badge) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .explore-option-aside,
 .explore-string,
@@ -131,8 +158,9 @@
   color: var(--ink-3);
   font: var(--t-xs) var(--font-mono);
 }
-.explore-string {
-  flex-basis: 100%;
+.explore-badge,
+.explore-option-aside {
+  flex: none;
 }
 .explore-badge {
   padding: 2px 8px;
@@ -152,15 +180,6 @@
 .explore-badge[data-source='finding'] {
   color: var(--file-data);
   background: color-mix(in srgb, var(--file-data) 14%, transparent);
-}
-.explore-badge[data-source='agent'],
-.explore-badge[data-source='note'] {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-}
-.explore-badge[data-source='checked'] {
-  color: var(--action);
-  background: var(--action-soft);
 }
 .explore-page {
   flex: 1;
@@ -301,6 +320,9 @@
   user-select: all;
 }
 .explore-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 0 16px;
   color: var(--bad);
 }

@@ -1,49 +1,30 @@
-// The grouped results, as one list for the keyboard: arrows, Home and End move, Enter opens, Escape or Up from
-// the first returns to the search field.
-import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
-import type {
-  FirmwareCpu,
-  FirmwareHit,
-  FirmwareHits,
-  FirmwareParameterRef,
-  FirmwareResults,
-} from '@digi/workbench-core/host/firmware-index.ts';
-import type { ExploreItem } from './exploration';
+// The list of a release, as one list for the keyboard: arrows, Page keys, Home and End move, Enter opens,
+// Escape or Up from the first returns to the search field. Only the rows on screen are in the document.
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from 'solid-js';
+import type { FirmwareCpu, FirmwareRow, FirmwareSectionId } from '@digi/workbench-core/host/firmware-index.ts';
+import type { ExploreItem, ResultView } from './exploration';
 import { SourceBadge, functionTitle } from './function-name';
-import { hitItem, resultItems } from './result-items';
+import {
+  HEADING_HEIGHT,
+  ROW_HEIGHT,
+  drawnRange,
+  layoutOf,
+  moveCursor,
+  rowsPerView,
+  rowsToDraw,
+  scrollToShow,
+  type Block,
+} from './list-window';
+import { itemKey, rowItem } from './row-items';
 
-const keyOf = (item: ExploreItem) =>
-  item.kind === 'parameter' ? `p:${item.id}` : `f:${item.cpu}:${item.entry.toString(16)}`;
+const titles: Record<FirmwareSectionId, string> = { parameters: 'Parameters', dsp: 'DSP', main: 'Main processor' };
 
-function Option(props: {
-  selected: boolean;
-  tabbable: boolean;
-  disabled: boolean;
-  onFocus(): void;
-  onClick(): void;
-  aside: string;
-  children: JSX.Element;
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      role="option"
-      class="explore-option"
-      aria-selected={props.selected}
-      aria-disabled={props.disabled}
-      tabindex={props.tabbable ? 0 : -1}
-      onFocus={() => props.onFocus()}
-      onClick={() => props.onClick()}
-    >
-      <span class="explore-option-name">{props.children}</span>
-      <span class="explore-option-aside">{props.aside}</span>
-    </button>
-  );
-}
+/** The view's height until it is measured. */
+const VIEWPORT = 600;
 
 export default function ResultList(props: {
-  results: FirmwareResults;
-  /** The results answer an earlier question: shown dimmed, and they open nothing. */
+  view: ResultView;
+  /** The list answers an earlier question: shown dimmed, and it opens nothing. */
   stale: boolean;
   /** The processor asked for, if only one. */
   cpu?: FirmwareCpu;
@@ -53,69 +34,123 @@ export default function ResultList(props: {
   ref(element: HTMLElement): void;
 }): JSX.Element {
   let list!: HTMLDivElement;
-  const [focused, setFocused] = createSignal('');
-  const keys = createMemo(() => resultItems(props.results).map(keyOf));
-  const openKey = () => (props.open ? keyOf(props.open) : '');
-  /** The one option in the tab order. */
-  const tabKey = () => [focused(), openKey(), keys()[0]].find((key) => key && keys().includes(key));
-  const option = (item: ExploreItem) => ({
-    get selected() {
-      return keyOf(item) === openKey();
-    },
-    get tabbable() {
-      return keyOf(item) === tabKey();
-    },
-    onFocus: () => setFocused(keyOf(item)),
-    get disabled() {
-      return props.stale;
-    },
-    onClick: () => {
-      if (!props.stale) props.choose(item);
-    },
+  const [scrollTop, setScrollTop] = createSignal(untrack(() => props.view.place.scrollTop));
+  const [cursor, setCursor] = createSignal(untrack(() => props.view.place.cursor));
+  const [viewport, setViewport] = createSignal(VIEWPORT);
+  const head = createMemo(() => (props.view.loads(), props.view.pages.head()!), undefined, { equals: false });
+  const layout = createMemo(() => layoutOf(head().sections));
+  /** The one row in the tab order. */
+  const tabRow = () => Math.max(0, Math.min(cursor(), layout().rows - 1));
+  const row = (index: number) => (props.view.loads(), props.view.pages.row(index));
+  const openKey = () => (props.open ? itemKey(props.open) : '');
+
+  createEffect(() => {
+    head();
+    const [from, to] = drawnRange(layout(), scrollTop(), viewport());
+    if (!props.stale && to > from) props.view.load(from, to);
   });
-  /** Nothing is only found where a database could be asked. */
-  const nothing = () => {
-    const asked = props.results.databases.filter((database) => !props.cpu || database.cpu === props.cpu);
-    const ready = asked.filter((database) => database.state === 'ready').length;
-    if (!ready) return '';
-    return ready === asked.length ? 'Nothing found.' : 'Nothing found in the databases that are ready.';
+  const keep = (next: { cursor?: number; scrollTop?: number }) => Object.assign(props.view.place, next);
+  const moveTo = (index: number) => {
+    setCursor(index);
+    keep({ cursor: index });
+  };
+  const scrolled = (top: number) => {
+    setScrollTop(top);
+    keep({ scrollTop: top });
   };
 
+  onMount(() => {
+    const measure = () => setViewport(list.clientHeight || VIEWPORT);
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    onCleanup(() => observer.disconnect());
+    // once the list is in the document, where it was left
+    queueMicrotask(() => {
+      measure();
+      list.scrollTop = props.view.place.scrollTop;
+    });
+  });
+
+  /** Scrolls the row into view and gives it the focus. */
+  function focusRow(index: number) {
+    moveTo(index);
+    const top = scrollToShow(layout(), index, list.scrollTop, viewport());
+    list.scrollTop = top;
+    scrolled(top);
+    list.querySelector<HTMLElement>(`[data-row="${index}"]`)?.focus();
+  }
+  function choose(index: number) {
+    const found = row(index);
+    if (found && !props.stale) props.choose(rowItem(found, head().via));
+  }
   function onKeyDown(event: KeyboardEvent) {
-    const options = Array.from(list.querySelectorAll<HTMLElement>('[role="option"]'));
-    const at = options.indexOf(event.target as HTMLElement);
-    if (at < 0) return;
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: options.length - 1 }[event.key];
-    if (event.key === 'Escape' || (event.key === 'ArrowUp' && at === 0)) props.leave();
-    else if (event.key === 'Enter') options[at]!.click();
-    else if (to !== undefined) options[Math.min(to, options.length - 1)]!.focus();
+    const at = Number((event.target as HTMLElement).dataset.row ?? NaN);
+    if (Number.isNaN(at)) return;
+    const to = moveCursor(event.key, at, layout().rows, rowsPerView(viewport()));
+    if (to === 'leave') props.leave();
+    else if (event.key === 'Enter') choose(at);
+    else if (to !== undefined) focusRow(to);
     else return;
     event.preventDefault();
   }
 
-  function Functions(group: { label: string; hits: FirmwareHits }) {
+  /** Nothing is only found where a database could be asked. */
+  const nothing = () => {
+    const asked = head().databases.filter((database) => !props.cpu || database.cpu === props.cpu);
+    const ready = asked.filter((database) => database.state === 'ready').length;
+    if (!ready || layout().rows) return '';
+    return ready === asked.length ? 'Nothing found.' : 'Nothing found in the databases that are ready.';
+  };
+
+  function Option(option: { index: number; block: Block }): JSX.Element {
+    const found = () => row(option.index);
+    const selected = () => !!found() && itemKey(rowItem(found()!, null)) === openKey();
     return (
-      <Show when={group.hits.hits.length}>
-        <div role="group" aria-label={group.label}>
-          <div class="explore-group" aria-hidden="true">
-            {group.label}
-          </div>
-          <For each={group.hits.hits}>
-            {(hit: FirmwareHit) => (
-              <Option {...option(hitItem(props.results, hit))} aside={hit.entry.toString(16)}>
-                <span>{functionTitle(hit)}</span>
-                <SourceBadge of={hit} />
-                <Show when={hit.string}>
-                  <span class="explore-string">{hit.string}</span>
-                </Show>
-              </Option>
-            )}
-          </For>
-          <Show when={group.hits.more}>
-            <p class="explore-note">More results: type more to narrow them.</p>
-          </Show>
+      <button
+        type="button"
+        role="option"
+        class="explore-option"
+        style={{
+          top: `${HEADING_HEIGHT + (option.index - option.block.first) * ROW_HEIGHT}px`,
+          height: `${ROW_HEIGHT}px`,
+        }}
+        data-row={option.index}
+        aria-selected={selected()}
+        aria-disabled={props.stale || !found()}
+        aria-posinset={option.index - option.block.first + 1}
+        aria-setsize={option.block.count}
+        tabindex={option.index === tabRow() ? 0 : -1}
+        onFocus={() => moveTo(option.index)}
+        onClick={() => {
+          // not every engine focuses a clicked button
+          moveTo(option.index);
+          choose(option.index);
+        }}
+      >
+        <Show when={found()} fallback={<span class="explore-muted">…</span>}>
+          {(item) => <RowText row={item()} />}
+        </Show>
+      </button>
+    );
+  }
+
+  function Section(section: { id: FirmwareSectionId }): JSX.Element {
+    // a section that goes away keeps its last place until it is removed
+    const block = createMemo<Block>((last) => layout().blocks.find((item) => item.id === section.id) ?? last!);
+    const title = () => `${titles[section.id]} ${block().count.toLocaleString('en-US')}`;
+    const drawn = createMemo(() => rowsToDraw(block(), scrollTop(), viewport(), tabRow()));
+    return (
+      <div
+        role="group"
+        aria-label={title()}
+        class="explore-section"
+        style={{ top: `${block().top}px`, height: `${block().height}px` }}
+      >
+        <div class="explore-group" aria-hidden="true" style={{ height: `${HEADING_HEIGHT}px` }}>
+          {title()}
         </div>
-      </Show>
+        <For each={drawn()}>{(index) => <Option index={index} block={block()} />}</For>
+      </div>
     );
   }
 
@@ -131,26 +166,51 @@ export default function ResultList(props: {
       tabindex={-1}
       aria-label="Results"
       onKeyDown={onKeyDown}
+      onScroll={(event) => scrolled(event.currentTarget.scrollTop)}
     >
-      <Show when={props.results.parameters.length}>
-        <div role="group" aria-label="Parameters">
-          <div class="explore-group" aria-hidden="true">
-            Parameters
-          </div>
-          <For each={props.results.parameters}>
-            {(found: FirmwareParameterRef) => (
-              <Option {...option({ kind: 'parameter', id: found.id })} aside={`per ${found.scope}`}>
-                {found.page} · {found.name}
-              </Option>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Functions label="DSP" hits={props.results.dsp} />
-      <Functions label="Main processor" hits={props.results.main} />
-      <Show when={!keys().length && nothing()}>
+      <div class="explore-rows" style={{ height: `${layout().height}px` }}>
+        <For each={layout().blocks.map((block) => block.id)}>{(id) => <Section id={id} />}</For>
+      </div>
+      <Show when={nothing()}>
         <p class="explore-note">{nothing()}</p>
       </Show>
     </div>
+  );
+}
+
+function RowText(props: { row: FirmwareRow }): JSX.Element {
+  return (
+    <Show
+      when={props.row.kind === 'function' && props.row}
+      fallback={
+        <Show when={props.row.kind === 'parameter' && props.row}>
+          {(found) => (
+            <>
+              <span class="explore-option-name">
+                <span>
+                  {found().page} · {found().name}
+                </span>
+              </span>
+              <span class="explore-option-aside">per {found().scope}</span>
+            </>
+          )}
+        </Show>
+      }
+    >
+      {(found) => (
+        <>
+          <span class="explore-option-name">
+            <span title={functionTitle(found())}>{functionTitle(found())}</span>
+            <SourceBadge of={found()} />
+            <Show when={found().string}>
+              <span class="explore-string" title={found().string!}>
+                {found().string}
+              </span>
+            </Show>
+          </span>
+          <span class="explore-option-aside">{found().entry.toString(16)}</span>
+        </>
+      )}
+    </Show>
   );
 }

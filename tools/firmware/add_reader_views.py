@@ -29,7 +29,26 @@ def add(path: str) -> None:
         if not (_has(db, "meta") and _has(db, "functions")):
             raise SystemExit("add_reader_views: %s is no firmware database" % path)
         # Only the SHARC database keeps its decoded instructions.
-        (sharc_content if _has(db, "insn") else coldfire_content).publish(db)
+        if _has(db, "insn"):
+            _refuse_ai_names(db, path)
+            sharc_content.publish(db)
+        else:
+            coldfire_content.publish(db)
+
+
+def _refuse_ai_names(db: sqlite3.Connection, path: str) -> None:
+    """A catalog from before the AI notes left the names still names functions from them. The views cannot
+    repair that: the catalog has to be written again."""
+    if not _has(db, "catalog"):
+        return
+    if db.execute(
+        "SELECT 1 FROM catalog WHERE name_source IN ('note', 'carried') LIMIT 1"
+    ).fetchone():
+        raise SystemExit(
+            "add_reader_views: %s names functions from AI notes. Build it again: "
+            "uv run python -m tools.coldfire.fw build -i <release> --core dsp "
+            "--other <paired release>" % path
+        )
 
 
 def main(argv: list[str] | None = None) -> int:

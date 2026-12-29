@@ -88,6 +88,7 @@ macro_rules! __dk_case_tests {
             what_is_set_is_read_back
             the_range_limits_a_set
             a_refused_set_writes_nothing
+            a_held_key_refuses_only_a_turn
             after_unload_the_row_is_gone
         }
     };

@@ -7,6 +7,7 @@
 //!
 //! `measure` fills a [`SizeReport`] (numbers and errors, no printing); `render_text` and `to_json` show it.
 
+use crate::resident::closure;
 use patchkit::apply::{self, Options};
 use patchkit::error::*;
 use patchkit::module::{LibrarySource, library_with};
@@ -514,29 +515,7 @@ fn measure_device(
         record: true,
         flash_cap: false,
     };
-    // the requires closure, plus the modules a device rule (`needed_when`) makes mandatory beside a module of it
-    // (`apply` only checks that rule, it does not add the modules)
-    let close = |ids: &[String]| -> Result<Vec<String>> {
-        let mut all = lib.with_requires(ids)?.0;
-        loop {
-            let more: Vec<String> = lib
-                .modules
-                .iter()
-                .filter(|m| !all.iter().any(|a| a == m.id()))
-                .filter(|m| {
-                    m.manifest.module.needed_when.iter().any(|nw| {
-                        info.switches.get(&nw.switch).copied().unwrap_or(false)
-                            && all.contains(&nw.with)
-                    })
-                })
-                .map(|m| m.id().to_string())
-                .collect();
-            if more.is_empty() {
-                return Ok(all);
-            }
-            all = lib.with_requires(&[all, more].concat())?.0;
-        }
-    };
+    let close = |ids: &[String]| closure(&lib, info, ids);
     let measure = |ids: &[String]| -> Result<i64> {
         let all = close(ids)?;
         let a = apply::apply_with(&raw, reg, &lib, &all, opts)?;
